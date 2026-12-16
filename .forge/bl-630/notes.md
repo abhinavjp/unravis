@@ -72,3 +72,123 @@ Points a reviewer must weigh (found while reading, not yet judged):
 - `ReadSQLStatusFacts` prefers the local status file's crash report over the sidecar's; `SQLPublisher` gained dormant fields and has no
   production caller.
 - `sqlDiskBounds` now subtracts `blackbox.SQLCrashBudget(share)` from the sample share; `SQLCrashBudget` is `min(50 MiB, share/4)`.
+
+## Second pass: the red local-CLI door, the two open questions, the evidence (2026-12-17)
+
+### Root cause of the red `TestSQLCrashReportReachableFromLocalCLI`, and what changed
+
+The test wrote a status file whose `crashReport.newestUTC` was `2026-12-01T12:00:00Z`, while the rig's injected clock is
+fixed at `2026-10-27 11:05` local (`cmd/unravis-blackbox/main_test.go:108`). `bbsql.ValidCrashReport` refuses a report
+dated after the reader's clock plus one minute, so the state the test wrote could never carry a report: `readSQLStatus`
+blanked the whole SQL status to "off" and the CLI printed neither `crashReport` nor the text line. The local door itself
+was already wired (the text line and `obj["crashReport"]` were in place); only the fixture was impossible.
+
+Two changes:
+
+1. **Test:** the report time now comes from the rig's own clock (`g.d.now().UTC().Add(-time.Hour)`), so it can never
+   write a state the validator refuses by design. `TestSQLCrashReportInvalidIsDroppedNotPrinted` pins the other half: a
+   report the validator refuses is never printed.
+2. **Product:** an OPTIONAL crash report that fails validation is now DROPPED instead of blanking the whole SQL status,
+   in `readSQLStatus` and in `ReadSQLPublic`. `bbsql.ValidCrashReport` is unchanged and is still the only gate that lets a
+   report through at all. Why: with the key now known to the strict parser, a clock that steps back after a crash (or a
+   damaged report) would have turned the SQL section of the public `/status` to "off" - the mirror of "any inability to
+   prove privacy disables capture, not SQL recording". It is also what the writer already does (`buildSQLPublic` drops an
+   invalid report before writing). Before BL-630 the same file was refused anyway (unknown key), so nothing got weaker.
+
+### Decision 1: the negative pending-file grace stays
+
+`runSQLServiceLoopWith` keeps `Grace: -time.Nanosecond` (no grace) for `crashlog.Start`, and the comment now says why.
+The grace exists so a second copy that is still running is not swept. Here there is no second copy:
+
+- the Service Control Manager refuses to start a second instance of a service that is already running, and this is a
+  plain singleton service;
+- `bbsql.CheckFolderAccess` runs immediately before and refuses any process that is not the `UnravisBlackboxSql` identity,
+  so a console or helper copy never reaches the capture at all.
+
+With the 30 s grace kept, the ordinary crash case - the process dies and SCM restarts it within seconds - would leave the
+raw dump unsanitized and unreported until some later start, possibly days away. That is a real loss of the feature; the
+residual risk (an administrator who deliberately runs a second process under the service SID) is not a supported path.
+Kept.
+
+### Decision 2: who may read the local report
+
+Only the local `unravis-blackbox sql-status` verb reads it, in text and in `--json` (`cmd/unravis-blackbox/main.go`).
+Nothing else may:
+
+- `SQLStatus.CrashReport` is `json:"-"`, so the fixed HTTP `/status` document and the recording manifest keep their
+  shape; `TestSQLCrashLocalReaderAndStoppedPreserveReport` asserts the marshalled SQL status is still exactly the four
+  fixed fields;
+- the other local readers copy only fixed fields: `OSDoctorEnv.SQLStatus` and `internal/clicore/cmdtree` build their own
+  `SQLStatus` value and never carry the report, and `status` builds the same document `/status` serves;
+- the report reaches an unelevated local reader through the sidecar `sql-status.json`, a local file that is never served,
+  listed, copied or bundled (`TestSQLPublicIsNotServedListedOrCopied`).
+
+No route, screen, capability or sign-in wiring was added, and the public HTTP shape is unchanged.
+
+### What the added tests prove
+
+Windows security (`internal/blackbox/sqlcrash_windows_test.go`: real junctions, a real hard link, real descriptors):
+
+- `TestKnownSQLCrashFileAcceptsOnlyTheGoCaptureNames` - only `crash-<stamp>-<pid>-go{.txt,.pending,.reported.txt}` is
+  ever adopted; a `.dmp`, a loose `crash-*` name, a missing `-go`, pid 0, a non-numeric pid, a two-part pid and a bad
+  stamp are refused;
+- `TestSecureSQLCrashDirLocksTheFolderToTheThreeTrustees` / `TestSecureSQLCrashFileLocksEachCaptureFileToTheThreeTrustees` -
+  the folder and each capture file end up with a protected list for SYSTEM, BUILTIN\Administrators and the pinned SQL
+  service SID and nobody else, read back from the real descriptor after loosening it with a BUILTIN\Users entry;
+- `TestSecureSQLCrashDirRefusesAReparsePointInTheChain` - a junction above the folder and a junction in place of the
+  folder are refused with `ErrFolderChanged`, and the link target's descriptor is unchanged;
+- `TestSecureSQLCrashDirRefusesAHardLinkedFile` - a file with a second name is refused and nothing is written;
+- `TestSecureSQLCrashDirRefusesAnUnexpectedChild` - a subfolder, a `.dmp`, a loose `crash-*` name and a foreign file each
+  refuse the WHOLE folder and leave its descriptor as it was;
+- `TestSecureSQLCrashDirRefusesAnOwnerItDoesNotTrust` - a foreign owner on the folder, a foreign owner on a file inside,
+  and (with no seam at all) the real owner of a folder this account made are all refused with nothing written;
+- `TestSecureSQLCrashFileRefusesANameOrAFolderItDoesNotOwn` - the path shape and the name rule of the file lock.
+
+Panic/restart (`cmd/unravis-blackbox/sqlcrash_loop_test.go`: the real `runSQLServiceLoopWith` through `sqlLoopHooks`, a
+child test process that really dies so the Go runtime writes the dump, an injected clock, no sleeping):
+
+- `TestSQLCrashPanicInTheRunnerIsReportedOnceAtTheNextStart` - the raw dump survives the crash, the next start sanitizes
+  it, reports it once and marks it; an immediate restart reports nothing new and keeps the one summary; the status file
+  carries a count and a UTC time only (no path, panic or goroutine text);
+- `TestSQLCrashSeveralCrashesProduceExactlyOneBoundedReport` - three crashes that each died before they could report
+  leave every dump, and one start turns them into ONE report of 3 and marks all of them;
+- `TestSQLCrashFailedDurableWriteLeavesTheFilesUnmarkedAndRetries` - a blocked durable write logs the fixed sentence,
+  marks nothing, and the next start retries the same batch;
+- `TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport` - a tick, the status-off record and `PublishSQLStopped` keep
+  the report and unmark nothing;
+- `TestSQLCrashFootprintStaysInsideTheReservedBudget` - finished, reported and pending crash files together stay inside
+  `blackbox.SQLCrashBudget(share)`, the count stays inside the retention, and the sample share is reduced by exactly that
+  reserve (`sqlDiskBounds`).
+
+Reader behaviour (`internal/blackbox/sqlstatus_slow_test.go`): `slowReads` / `lastSlowAt` are parsed and range-checked
+instead of blanking the record (the keys the runner writes used to make the strict reader report SQL as off), while a
+negative count, a future or zero time, a non-number and any other unknown key still blank it.
+
+### Evidence
+
+`go vet` on the four packages is clean, and `gofmt -l` prints nothing for every file this pass touched.
+
+- `CGO_ENABLED=1 go test -count=1 ./internal/crashlog ./internal/bbsql ./internal/blackbox ./cmd/unravis-blackbox`
+  -> all four packages `ok` (`.forge/bl-630/green-tests.log`).
+- `CGO_ENABLED=1 go test -race -count=1 ...` -> `internal/crashlog`, `internal/bbsql` and `cmd/unravis-blackbox` `ok`;
+  `internal/blackbox` FAILED on this machine and the real output is kept in `.forge/bl-630/green-race.log`. The failures
+  are `TestCompositionFootprintGate` (the private-bytes gate, already red in the checkpoint's own `review-race.log`),
+  three `TestClumsy*` host-integration tests, `TestDiagLogCallbacksRunOutsideTheLock`, and then the package's 10-minute
+  alarm with `TestDumpsNewestFirstInABigFolder` still running. None of them touches SQL status, crash capture or the SQL
+  folder ACL. During that run two other `go test` processes were running on the same machine (one of them
+  `go test -count=1 -timeout 20m ./internal/blackbox ./cmd/unravis-blackbox` from this worktree, the other a
+  `go test -json ./...`), which is what these timing failures look like; `TestClumsyWrongReadKeyIsRefusedEveryWay`
+  passes in isolation in about 5 s.
+
+### Not proven
+
+- No real service deployment: no `UnravisBlackboxSql` service was installed, started or crashed; the service identity,
+  `CheckFolderAccess` against the locked folder and the service-SID token were never exercised for real. The dumps in the
+  tests are real Go panic dumps from a child test process, not from a deployed service.
+- The owner rule in the Windows security tests is reached through a new `sqlCrashOwner` seam (a package variable that
+  feeds `trustedSQLFolderOwner`; the rule itself is unchanged and is proven to refuse). The folder lock and the file locks
+  are proven on separate folders, because a non-trustee account cannot walk back into a folder it has just locked
+  (Windows adds SYNCHRONIZE to every `CreateFile`), so "one call locks the folder and its files" was not exercised end to
+  end on this non-elevated account.
+- No independent adversarial review and no separate security review; no full prepush; no live SQL Server.
+

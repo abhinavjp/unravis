@@ -1,0 +1,88 @@
+ok  	api-audit-explorer/internal/crashlog	2.745s
+ok  	api-audit-explorer/internal/bbsql	196.698s
+--- FAIL: TestCompositionFootprintGate (13.93s)
+    budget_composition_test.go:746: composition: 220 ticks, avg 45.859574ms/tick, max 295.6377ms/tick, 451 allocs/tick, 115101 bytes/tick
+    budget_composition_test.go:748: retained heap growth 17544 bytes (base 3062128, after 3079672); goroutines 2 -> 2
+    budget_composition_test.go:840: private bytes 263528448 exceed the budget 134217728
+    budget_composition_test.go:848: windows self-stat: heap 4649520 bytes, private 263528448 bytes, cpu 9.601% of one core over 10.0896406s => 4.403409ms CPU/tick
+--- FAIL: TestClumsyWrongReadKeyIsRefusedEveryWay (42.90s)
+    clumsy_test.go:57: server never listened
+    clumsy_test.go:47: RunHost did not stop
+    testing.go:1619: TempDir RemoveAll cleanup: unlinkat C:\Users\nachi\AppData\Local\Temp\TestClumsyWrongReadKeyIsRefusedEveryWay108246585\001\rec\diagnostics.log: The process cannot access the file because it is being used by another process.
+--- FAIL: TestClumsyFullDrivePausesThenResumesAndSaysSoOnTheStatusPage (28.56s)
+    clumsy_test.go:242: samples never reached 3
+--- FAIL: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (9.67s)
+    clumsy_test.go:282: only 1 ticks finished collecting, want 3
+--- FAIL: TestDiagLogCallbacksRunOutsideTheLock (12.51s)
+    diag_test.go:646: a callback that writes a line deadlocked the log
+    testing.go:1619: TempDir RemoveAll cleanup: unlinkat C:\Users\nachi\AppData\Local\Temp\TestDiagLogCallbacksRunOutsideTheLock2149940275\001\diagnostics.log: The process cannot access the file because it is being used by another process.
+panic: test timed out after 10m0s
+	running tests:
+		TestDumpsNewestFirstInABigFolder (21s)
+
+goroutine 15649 [running]:
+testing.(*M).startAlarm.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2961 +0x605
+created by time.goFunc
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/time/sleep.go:182 +0x45
+
+goroutine 1 [chan receive]:
+testing.(*T).Run(0xc000002200, {0x1413a15d8, 0x20}, 0x141fe3238)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2268 +0xb56
+testing.runTests.func1(0xc000002200)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2744 +0x85
+testing.tRunner(0xc000002200, 0xc000701a00)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2195 +0x1cb
+testing.runTests({0x14137babe, 0x12}, {0x1413ad7e9, 0x24}, 0xc000122228, {0x1413517a8, 0x70a, 0x70a}, {0xc2c0de590ad186d4, 0x8bb80ad325, ...})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2742 +0x9f8
+testing.(*M).Run(0xc0003b68c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2602 +0xf45
+api-audit-explorer/internal/blackbox.TestMain(0xc0003b68c0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/crash_test.go:37 +0x75
+main.main()
+	_testmain.go:3680 +0x172
+
+goroutine 13829 [select, 6 minutes]:
+api-audit-explorer/internal/blackbox.TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/clumsy_test.go:275 +0x179
+created by api-audit-explorer/internal/blackbox.TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest in goroutine 13842
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/bl-630/internal/blackbox/clumsy_test.go:272 +0x4fd
+
+goroutine 16002 [syscall]:
+syscall.syscalln(0xc00051e000?, 0x0?, {0xc0004a15d0?, 0x141279b00?, 0x0?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/syscall_windows.go:427 +0x48
+syscall.SyscallN(0x7ffdd6cd6a40, {0xc0004a15d0, 0x6, 0x6})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/syscall/dll_windows.go:99 +0x45
+internal/syscall/windows.NtOpenFile(0xc0004a1678, 0x10080, 0xc0004a1728, 0xc0004a16f8, 0x7, 0x204040)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/internal/syscall/windows/zsyscall_windows.go:572 +0x1e5
+internal/syscall/windows.Deleteat(0xbec, {0xc00098ea18, 0x8}, 0x40)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/internal/syscall/windows/at_windows.go:323 +0x1b4
+os.removefileat(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/root_windows.go:357
+os.removeAllFrom(0xbec, {0xc00098ea18, 0x8})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/removeall_at.go:68 +0x68
+os.removeAllFrom(0xb68, {0xc00041f15d, 0x3})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/removeall_at.go:123 +0x4a9
+os.removeAllFrom(0x38c, {0xc000036c02, 0x2a})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/removeall_at.go:123 +0x4a9
+os.removeAll({0xc000036be0, 0x4c})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/removeall_at.go:56 +0x3c5
+os.RemoveAll(...)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/os/path.go:74
+testing.removeAll({0xc000036be0, 0x4c})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:1658 +0x91
+testing.(*common).makeTempDir.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:1618 +0x4f
+testing.(*common).Cleanup.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:1462 +0x169
+testing.(*common).runCleanup(0xc000002400, 0x0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:1822 +0x226
+testing.tRunner.func2()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2189 +0x4d
+testing.tRunner(0xc000002400, 0x141fe3238)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2201 +0x1fe
+created by testing.(*T).Run in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2260 +0xb2b
+FAIL	api-audit-explorer/internal/blackbox	600.891s
+ok  	api-audit-explorer/cmd/unravis-blackbox	276.638s
+FAIL

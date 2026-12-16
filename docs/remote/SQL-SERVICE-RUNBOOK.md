@@ -92,6 +92,31 @@ saved setting. A config rollback also restores the SQL profile snapshot.
 - UNVERIFIED: whether a `bundle` zip contains the SQL samples. Nothing in the code read for this runbook shows it, so do not
   rely on `LogPull` for them.
 
+## SQL crash reports (BL-630)
+
+If the SQL service process itself dies (a Go panic or a fatal runtime error), the next start of the service writes one short
+summary of what it found, and nothing more. The summary is a single line of the **local** `sql-status` answer:
+
+```
+Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
+```
+
+- **What the number means.** It is how many finished crash files the last start found not yet reported; the time is the
+  newest of them, in UTC. One line is written per start that finds any: the service does not keep an event list, and an
+  immediate restart that finds nothing new reports nothing and keeps the old line.
+- **Where it is stored.** `<recordings folder>\sql\crash`, next to the samples and the status file. Raw dumps are written
+  there by the crashed process and are turned into a scrubbed copy at the next start.
+- **Who can read it.** The folder and every file in it are locked to `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators` and
+  `NT SERVICE\UnravisBlackboxSql` and nobody else. The raw dumps stay there and are never printed, copied into a bundle or
+  sent anywhere: the report carries a count and a UTC time only - never a path, a panic message, SQL text or driver text.
+  Reading the folder needs an elevated prompt; the summary line itself is in the local `sql-status` answer.
+- **What is kept.** The newest 10 finished crash files, and at most `min(50 MiB, one quarter of the SQL share)` of them
+  together; older ones are deleted at the next start. That reserve is taken out of the SQL sample share, so the samples and
+  the crash files together stay inside the owner's one `maxGB` budget.
+- **What it is not.** It is not on the recorder's web status (`/status`), not in the recording manifest, and not in the
+  app: it is a local diagnostic for whoever runs the host. A failure to capture or to report never stops SQL sampling;
+  the service only logs a fixed sentence and starts again.
+
 ## Revoke and rollback
 
 1. Stop the SQL service: `WriteRequest -Fn service.stop -Name UnravisBlackboxSql`, then approve. The revoke refuses to run
