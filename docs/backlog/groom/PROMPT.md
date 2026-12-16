@@ -41,7 +41,7 @@ gh pr create --draft --base develop --title "BL-123: short title" --body "Claime
 
 The draft PR is how others see your claim. Run `pick.mjs --id BL-123` once more; if someone else holds it with an earlier PR, close yours and pick again. Never push to another session's branch or edit the files of an open PR without saying so. If an item already has a `.forge/` folder, continue it instead of starting a second one.
 
-**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Order: discover, prototype, clarify, spec, plan, implement, review, merge. Prototype and clarify may be `not-needed`; say why.
+**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. Order: discover, prototype, clarify, spec, plan, implement, review, merge. Prototype and clarify may be `not-needed`; say why.
 
 | Stage | What you produce |
 |---|---|
