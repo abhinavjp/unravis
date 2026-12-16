@@ -652,17 +652,20 @@ try {
     } finally { if (-not $bystander.HasExited) { $bystander.Kill() } }
 
     $e2e = Join-Path $rpRoot 'e2eroot/tools/e2e'
-    New-Item -ItemType Directory -Force -Path $e2e | Out-Null
-    Set-Content -LiteralPath (Join-Path $e2e 'package.json') -Value '{"name":"x","version":"1.0.0"}'
-    Set-Content -LiteralPath (Join-Path $e2e 'package-lock.json') -Value '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}'
+    $audit = Join-Path $rpRoot 'e2eroot/tools/uiaudit'
+    New-Item -ItemType Directory -Force -Path $e2e, $audit | Out-Null
+    Set-Content -LiteralPath (Join-Path $audit 'package.json') -Value '{"name":"x","version":"1.0.0"}'
+    Set-Content -LiteralPath (Join-Path $audit 'package-lock.json') -Value '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}'
     $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
     Assert-That 'e2e: an install that leaves Playwright missing is refused before the checks' ($problem -match 'still not there') "$problem"
-    New-Item -ItemType Directory -Force -Path (Join-Path $e2e 'node_modules/@playwright/test') | Out-Null
-    Set-Content -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/package.json') -Value '{}'
-    Assert-That 'e2e: an installed Playwright is left as it is' ($null -eq (Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')))
+    New-Item -ItemType Directory -Force -Path (Join-Path $audit 'node_modules/@playwright/test') | Out-Null
+    Set-Content -LiteralPath (Join-Path $audit 'node_modules/@playwright/test/package.json') -Value '{}'
+    $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
+    Assert-That 'e2e: tools/e2e gets the Playwright of tools/uiaudit, as in CI' ($null -eq $problem -and (Test-Path -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/package.json'))) "$problem"
     Set-Content -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/cli.js') -Value "console.error('no browser for you'); process.exit(1);"
     $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
     Assert-That 'e2e: a browser that cannot be installed is refused before the checks' ($problem -match 'chromium could not be installed' -and $problem -match 'no browser for you') "$problem"
+    (Get-Item -LiteralPath (Join-Path $e2e 'node_modules') -Force).Delete()
     Assert-That 'whatsnew: the written notes are judged by the release check before they are committed' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')) -match '(?s)compile-notes\.mjs.*?check\.mjs --mode release --static --head WORKTREE.*?New-OwnedPathsCommit')
 
     . (Join-Path $PSScriptRoot 'Preflight-Release.ps1')

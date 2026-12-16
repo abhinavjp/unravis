@@ -2393,21 +2393,27 @@ function Get-CompletenessDemoExe([string]$Root, [scriptblock]$Builder = $null) {
     }
 }
 
-# The specs run from $Root/tools/e2e, so its Playwright must be installed there. $null when fine, else what is wrong.
+# The specs run from tools/e2e, which has no dependencies of its own: it runs on the Playwright that tools/uiaudit installs (one lock
+# file), linked in as CI does (nightly-e2e.yml). $null when the runner and its browser are there, else what is wrong.
 function Get-E2eRunnerProblem([string]$Root) {
-    $dir = Join-Path $Root 'tools/e2e'
-    if (-not (Test-Path -LiteralPath (Join-Path $dir 'package-lock.json') -PathType Leaf)) { return $null }
-    if (Test-Path -LiteralPath (Join-Path $dir 'node_modules/@playwright/test/package.json') -PathType Leaf) { return (Get-E2eBrowserProblem $dir) }
-    $modules = Get-Item -LiteralPath (Join-Path $dir 'node_modules') -Force -ErrorAction SilentlyContinue
-    if ($modules -and ($modules.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) { return 'tools/e2e/node_modules is a link to another checkout without Playwright; install it there.' }
-    $npm = Get-Command $(if ($IsWindows) { 'npm.cmd' } else { 'npm' }) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $npm) { return 'npm is not on PATH, so Playwright cannot be installed in tools/e2e.' }
-    Write-Host 'Release checks: installing Playwright in tools/e2e...'
-    $r = Invoke-BoundedProcess -Step 'e2e install' -FilePath $npm.Source -Arguments @('ci', '--no-audit', '--no-fund') -WorkingDirectory $dir -NoSecrets
-    if ($r.TimedOut) { return $r.Message }
-    if ($r.ExitCode -ne 0) { return "npm ci in tools/e2e failed (exit $($r.ExitCode))." }
-    if (-not (Test-Path -LiteralPath (Join-Path $dir 'node_modules/@playwright/test/package.json') -PathType Leaf)) { return 'npm ci in tools/e2e finished but @playwright/test is still not there.' }
-    return (Get-E2eBrowserProblem $dir)
+    $e2e = Join-Path $Root 'tools/e2e'
+    $audit = Join-Path $Root 'tools/uiaudit'
+    if (-not (Test-Path -LiteralPath (Join-Path $audit 'package-lock.json') -PathType Leaf) -or -not (Test-Path -LiteralPath $e2e -PathType Container)) { return $null }
+    $package = 'node_modules/@playwright/test/package.json'
+    if (Test-Path -LiteralPath (Join-Path $e2e $package) -PathType Leaf) { return (Get-E2eBrowserProblem $e2e) }
+    $modules = Join-Path $e2e 'node_modules'
+    if (Get-Item -LiteralPath $modules -Force -ErrorAction SilentlyContinue) { return "$modules exists without @playwright/test. Remove that folder (or link) and run again." }
+    if (-not (Test-Path -LiteralPath (Join-Path $audit $package) -PathType Leaf)) {
+        $npm = Get-Command $(if ($IsWindows) { 'npm.cmd' } else { 'npm' }) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $npm) { return 'npm is not on PATH, so Playwright cannot be installed in tools/uiaudit.' }
+        Write-Host 'Release checks: installing Playwright in tools/uiaudit...'
+        $r = Invoke-BoundedProcess -Step 'e2e install' -FilePath $npm.Source -Arguments @('ci', '--no-audit', '--no-fund') -WorkingDirectory $audit -NoSecrets
+        if ($r.TimedOut) { return $r.Message }
+        if ($r.ExitCode -ne 0) { return "npm ci in tools/uiaudit failed (exit $($r.ExitCode))." }
+        if (-not (Test-Path -LiteralPath (Join-Path $audit $package) -PathType Leaf)) { return 'npm ci in tools/uiaudit finished but @playwright/test is still not there.' }
+    }
+    $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $modules -Target (Join-Path $audit 'node_modules')
+    return (Get-E2eBrowserProblem $e2e)
 }
 
 # npm ci installs Playwright, not its browser. Asking it to install one that is there does nothing.
