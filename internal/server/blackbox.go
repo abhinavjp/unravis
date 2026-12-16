@@ -930,6 +930,16 @@ type TargetName struct {
 	State string `json:"state,omitempty"`
 }
 
+// AppPoolTarget is one detected IIS app pool target with up to three IIS sites configured to use it
+// (in numeric site-id order) and the count of any further sites.
+type AppPoolTarget struct {
+	Name      string              `json:"name"`
+	Running   *bool               `json:"running,omitempty"`
+	State     string              `json:"state,omitempty"`
+	Sites     []blackbox.PoolSite `json:"sites"`
+	SitesMore int                 `json:"sitesMore"`
+}
+
 // The fixed operational state codes of a detected target (W2-07). No other
 // value is ever sent, and never an error text.
 const (
@@ -951,7 +961,7 @@ const (
 // are independent (W2-06): each is attempted whatever the other does, and what
 // one source read is kept when the other fails.
 type bbTargetsDetection struct {
-	AppPools      []TargetName
+	AppPools      []AppPoolTarget
 	Services      []TargetName
 	AppPoolsState string // one of the bbSource codes
 	ServicesState string // one of the bbSource codes
@@ -964,9 +974,9 @@ func (d bbTargetsDetection) detected() bool {
 }
 
 type bbTargetsAnswer struct {
-	AppPools []TargetName `json:"appPools"`
-	Services []TargetName `json:"services"`
-	Detected bool         `json:"detected"`
+	AppPools []AppPoolTarget `json:"appPools"`
+	Services []TargetName    `json:"services"`
+	Detected bool            `json:"detected"`
 	// Per-source detection state (W2-06), optional for older clients: one of
 	// the bbSource codes. Detected stays the combined claim it always was.
 	AppPoolsState string `json:"appPoolsState,omitempty"`
@@ -986,6 +996,28 @@ func bbTargetList(in []TargetName) []TargetName {
 			continue
 		}
 		seen[t.Name] = true
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if len(out) > bbMaxTargets {
+		out = out[:bbMaxTargets]
+	}
+	return out
+}
+
+// bbAppPoolList sorts by name, drops duplicates and empty names, caps the list,
+// and ensures Sites is non-nil so an unused pool serializes as [] and 0.
+func bbAppPoolList(in []AppPoolTarget) []AppPoolTarget {
+	seen := make(map[string]bool, len(in))
+	out := make([]AppPoolTarget, 0, len(in))
+	for _, t := range in {
+		if t.Name == "" || seen[t.Name] {
+			continue
+		}
+		seen[t.Name] = true
+		if t.Sites == nil {
+			t.Sites = []blackbox.PoolSite{}
+		}
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -1018,7 +1050,7 @@ func (h *handler) bbTargets(w http.ResponseWriter, _ *http.Request) {
 		pools, services = nil, nil
 	}
 	writeJSON(w, http.StatusOK, bbTargetsAnswer{
-		AppPools: bbTargetList(pools), Services: bbTargetList(services), Detected: d.detected(),
+		AppPools: bbAppPoolList(pools), Services: bbTargetList(services), Detected: d.detected(),
 		AppPoolsState: d.AppPoolsState, ServicesState: d.ServicesState,
 	}, 256<<10)
 }
@@ -1056,7 +1088,7 @@ func detectTargetsEnv(env discover.Env) bbTargetsDetection {
 // claim. internal/discover has no read-only pool-state source (Env.Procs carries
 // image names only, never the command line that names a pool), so the running
 // state is not guessed from configuration.
-func bbAppPools(env discover.Env) ([]TargetName, string) {
+func bbAppPools(env discover.Env) ([]AppPoolTarget, string) {
 	if env.FS == nil {
 		return nil, bbSourceUnavailable
 	}
@@ -1083,9 +1115,20 @@ func bbAppPools(env discover.Env) ([]TargetName, string) {
 	if err != nil || ah == nil {
 		return nil, bbSourceUnavailable
 	}
-	out := make([]TargetName, 0, len(ah.Pools))
+	poolSites := blackbox.PoolSitesFromConfig(b)
+	out := make([]AppPoolTarget, 0, len(ah.Pools))
 	for _, p := range ah.Pools {
-		out = append(out, TargetName{Name: p.Name, State: bbTargetUnknown})
+		ps := poolSites[strings.ToLower(p.Name)]
+		sites := ps.Sites
+		if sites == nil {
+			sites = []blackbox.PoolSite{}
+		}
+		out = append(out, AppPoolTarget{
+			Name:      p.Name,
+			State:     bbTargetUnknown,
+			Sites:     sites,
+			SitesMore: ps.More,
+		})
 	}
 	return out, bbSourceDetected
 }
