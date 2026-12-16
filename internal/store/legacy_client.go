@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -245,6 +246,12 @@ func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Confi
 	ctx, cancel := context.WithTimeout(ctx, wireProbeTimeout)
 	defer cancel()
 	seen := make(chan int32, 1)
+	// A heartbeat that failed on every host the address names ends the probe at once with that failure (a closed port, a refused TLS
+	// handshake), instead of waiting out the probe's deadline. A mongodb+srv address names no hosts until it is resolved, so it waits.
+	seeds := seedHosts(probeURI)
+	failed := make(chan error, 1)
+	var failedMu sync.Mutex
+	failedHosts := map[string]bool{}
 	monitor := &event.ServerMonitor{
 		ServerHeartbeatSucceeded: func(e *event.ServerHeartbeatSucceededEvent) {
 			if e == nil || e.Reply.WireVersion == nil {
@@ -253,6 +260,30 @@ func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Confi
 			select {
 			case seen <- e.Reply.WireVersion.Max:
 			default: // the first answer is enough
+			}
+		},
+		ServerHeartbeatFailed: func(e *event.ServerHeartbeatFailedEvent) {
+			if e == nil || len(seeds) == 0 {
+				return
+			}
+			host, _, _ := strings.Cut(e.ConnectionID, "[")
+			failedMu.Lock()
+			failedHosts[strings.ToLower(host)] = true
+			all := true
+			for _, h := range seeds {
+				all = all && failedHosts[h]
+			}
+			failedMu.Unlock()
+			if !all {
+				return
+			}
+			err := e.Failure
+			if err == nil {
+				err = errNoWireVersion
+			}
+			select {
+			case failed <- err:
+			default:
 			}
 		},
 	}
@@ -269,12 +300,40 @@ func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Confi
 	select {
 	case wire := <-seen:
 		return wire, nil
+	case err := <-failed:
+		select {
+		case wire := <-seen: // a host answered as the last one failed
+			return wire, nil
+		default:
+		}
+		return 0, err
 	case <-ctx.Done():
 		if err := context.Cause(ctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 			return 0, err
 		}
 		return 0, errNoWireVersion
 	}
+}
+
+// seedHosts is the host list of a mongodb:// address in the driver's spelling (lower case, MongoDB's default port added); none for
+// mongodb+srv, whose hosts are known only once it is resolved.
+func seedHosts(uri string) []string {
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != "mongodb" {
+		return nil
+	}
+	var out []string
+	for _, h := range strings.Split(strings.ToLower(u.Host), ",") {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(h); err != nil {
+			h = net.JoinHostPort(strings.Trim(h, "[]"), "27017")
+		}
+		out = append(out, h)
+	}
+	return out
 }
 
 func withoutMongoCredentials(uri string) (string, error) {

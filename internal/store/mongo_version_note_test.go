@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -41,6 +42,9 @@ func TestCheckConnectionNamesAnUnreadableOldMongoPlainly(t *testing.T) {
 		}
 		if w := list[0].Current.Warning; strings.Contains(w, "wire version") || strings.Contains(w, "127.0.0.1") {
 			t.Fatalf("the remembered words carry driver text or the address: %q", w)
+		}
+		if list[0].Label != "" {
+			t.Fatalf("a check with no source remembered the label %q; want none (the memory holds no host)", list[0].Label)
 		}
 		if _, opMsgs := fake.counts(); opMsgs != 0 && c.wire < 6 {
 			t.Fatalf("the check sent %d commands to a 3.4 server", opMsgs)
@@ -154,5 +158,45 @@ func TestAddSourceWithoutTheHoldOpensAndKeepsTheOfferWaiting(t *testing.T) {
 	list, _ := book.List()
 	if len(list) != 1 || list[0].Change == nil || !list[0].Change.NeedsAccept || !strings.Contains(list[0].Change.Offer, "mongo-versions accept --key") {
 		t.Fatalf("memory = %+v; want the offer waiting", list)
+	}
+}
+
+// Review of BL-AUD-061, MUST 3: a connection added by its host alone (no label given) is named in the version memory by its public
+// connection id, never by its host; the label the person gave is kept as given. Nothing in the memory, its list or its offer holds the host.
+func TestVersionMemoryNamesAHostOnlyConnectionWithoutItsHost(t *testing.T) {
+	book := testVersionBook(t)
+	next := &versionedClient{fakeLegacyFlag: fakeLegacyFlag{legacy: true}, version: "3.4.24"}
+	s := newStore(func(context.Context, string, *tls.Config) (clientHandle, error) { return next, nil })
+	s.versions = book
+	first, err := s.AddSource(context.Background(), input("mongodb://customer-db.example:27017", "payroll", "ApiAuditLog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteSource(context.Background(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	next = &versionedClient{version: "4.4.29"}
+	second, err := s.AddSource(context.Background(), input("mongodb://customer-db.example:27017", "payroll", "ApiAuditLog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, _ := book.List()
+	if len(list) != 1 || list[0].Change == nil || list[0].Label != "connection "+second.ConnectionID {
+		t.Fatalf("memory = %+v; want one server named by its connection id %q with a change", list, second.ConnectionID)
+	}
+	raw, _ := json.Marshal(list)
+	if strings.Contains(string(raw), "customer-db") {
+		t.Fatalf("the memory holds the host: %s", raw)
+	}
+
+	named := testVersionBook(t)
+	s.versions = named
+	in := input("mongodb://other-db.example:27017", "payroll", "ApiAuditLog")
+	in.ConnectionLabel = "Payroll live"
+	if _, err := s.AddSource(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := named.List(); len(list) != 1 || list[0].Label != "Payroll live" {
+		t.Fatalf("memory = %+v; want the label the person gave", list)
 	}
 }

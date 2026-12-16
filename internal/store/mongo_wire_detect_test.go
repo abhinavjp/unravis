@@ -19,6 +19,9 @@ func TestWireProbeNamesMongo34ServerFromTheHandshake(t *testing.T) {
 	if err != nil || wire != 5 {
 		t.Fatalf("probe of a MongoDB 3.4 handshake = wire %d, error %v; want wire 5 and no error", wire, err)
 	}
+	if _, opMsgs := fake.counts(); opMsgs != 0 {
+		t.Fatalf("the probe sent %d OP_MSG commands to a 3.4 server; want none (it reads the handshake only)", opMsgs)
+	}
 }
 
 func TestWireProbeNamesMongo42ServerFromTheHandshake(t *testing.T) {
@@ -34,9 +37,22 @@ func TestWireProbeNamesMongo42ServerFromTheHandshake(t *testing.T) {
 func TestWireProbeGivesUpWithinItsDeadlineWhenNothingAnswers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	// Port 1 on the loopback refuses at once on every platform; the probe must return an error, not hang.
+	// Port 1 on the loopback refuses at once on every platform; the probe must return an error, not hang, and (review of BL-AUD-061,
+	// SHOULD 8) it returns on the failed heartbeat rather than waiting out its own deadline.
+	start := time.Now()
 	if wire, err := probeMongoWireVersion(ctx, "mongodb://127.0.0.1:1/?directConnection=true", nil); err == nil {
 		t.Fatalf("probe of a closed port = wire %d and no error; want an error", wire)
+	}
+	if took := time.Since(start); took >= wireProbeTimeout/2 {
+		t.Fatalf("probe of a closed port took %v; want it to stop at the failed heartbeat, well before its %v deadline", took, wireProbeTimeout)
+	}
+}
+
+func TestSeedHostsSpellHostsAsTheDriverDoes(t *testing.T) {
+	got := seedHosts("mongodb://A.example,b.example:27018/db")
+	want := []string{"a.example:27017", "b.example:27018"}
+	if strings.Join(got, " ") != strings.Join(want, " ") || seedHosts("mongodb+srv://c.example/db") != nil || seedHosts("mongodb://[::1]/db")[0] != "[::1]:27017" {
+		t.Fatalf("seedHosts = %v; want %v and none for mongodb+srv", got, want)
 	}
 }
 

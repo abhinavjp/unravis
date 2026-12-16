@@ -6591,7 +6591,7 @@
       {
         "path": "sources mongo-versions accept",
         "usage": "unravis sources mongo-versions accept --key KEY",
-        "summary": "Accept a MongoDB version change: read that server with the driver path its new version needs (your decision; a write)",
+        "summary": "Accept a MongoDB version change: record the driver path that server's new version needs as accepted (your decision; a write)",
         "readOnly": true,
         "needs": [
           "app",

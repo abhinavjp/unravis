@@ -186,7 +186,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis sources coverage SOURCE --start T --end T - How complete one source is for a window: documents per kind and day with the fields they have (a live read) [needs: app, sources]
 - unravis sources import-list --file FILE [--yes] - Save many audit sources from a list file (dry run unless --yes; nothing is opened) [needs: app, app, saved_connection] [changes: saves each valid entry as a source link to a connection that is already saved in the app; opens nothing (saved links open at the next start or on Start tracing)]
 - unravis sources list - List the connected sources [needs: app] [same as audit_list_sources]
-- unravis sources mongo-versions accept --key KEY - Accept a MongoDB version change: read that server with the driver path its new version needs (your decision; a write) [needs: app, app]
+- unravis sources mongo-versions accept --key KEY - Accept a MongoDB version change: record the driver path that server's new version needs as accepted (your decision; a write) [needs: app, app]
 - unravis sources mongo-versions list - Which MongoDB each audit server runs, the driver path that reads it, and version changes waiting for you (a local read) [needs: app, app]
 - unravis sources scan - Find the log files and sources on this PC and say which can be read and why not (a scan, read only) [needs: app, app]
 - unravis sources show SOURCE - What one source holds: documents, newest one, field paths and schema (a live read) [needs: app, sources]
