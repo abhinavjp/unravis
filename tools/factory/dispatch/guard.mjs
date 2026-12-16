@@ -59,7 +59,9 @@ export function evaluateGuard({
     const recheckAt = resets.length > 0 ? Math.max(...resets) : undefined;
     return wait('Usage proxy has reached the reserve', recheckAt);
   }
-  if (!usageWindows.every((window) => validPercent(proxy[window]))) return wait('Usage proxy is unknown');
+  // A window the source could only give as an old or unverifiable reading does not hold anything.
+  const unverified = Array.isArray(proxy.unverified) ? proxy.unverified : [];
+  if (!usageWindows.every((window) => validPercent(proxy[window]) || unverified.includes(window))) return wait('Usage proxy is unknown');
 
   if (!Array.isArray(running) || running.some((job) => !nonempty(job?.context?.item))) {
     return wait('Running jobs are unknown');

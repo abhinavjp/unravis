@@ -37,7 +37,7 @@ function argumentsFor(dir) {
   return taskArguments({
     script: path.join(dir, 'watchdog.mjs'), node: process.execPath,
     sweepScript: path.join(dir, 'sweep.mjs'), conductScript: path.join(dir, 'conduct.mjs'),
-    repo: dir, runtime: dir, refreshCommand: 'exit 0',
+    reportScript: path.join(dir, 'report.mjs'), repo: dir, runtime: dir, refreshCommand: 'exit 0',
   });
 }
 
@@ -163,7 +163,7 @@ function runWrapped(t, codes) {
   const args = argumentsFor(dir);
   const refresh = args.indexOf('powershell.exe');
   args.splice(refresh, 5, process.execPath, path.join(dir, 'refresh.mjs'));
-  codes = { refresh: 0, ...codes };
+  codes = { refresh: 0, report: 0, ...codes };
   for (const [name, code] of Object.entries(codes)) {
     fs.writeFileSync(path.join(dir, `${name}.mjs`), `console.log(${JSON.stringify(name)}); process.exit(${code});\n`);
   }
@@ -181,7 +181,8 @@ test('task-action-includes-conduct', (t) => {
   assert.deepEqual(args, [path.join(dir, 'watchdog.mjs'), '--act', '--then', process.execPath,
     path.join(dir, 'sweep.mjs'), '--root', dir, '--git-ref', 'origin/develop',
     '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'exit 0',
-    '--then', process.execPath, path.join(dir, 'conduct.mjs'), '--scheduled', '--root', dir]);
+    '--then', process.execPath, path.join(dir, 'conduct.mjs'), '--scheduled', '--root', dir,
+    '--then', process.execPath, path.join(dir, 'report.mjs'), '--write', '--root', dir]);
   assert.match(installer, /\$conductScript\s*=\s*Join-Path \$runtime 'tools\\factory\\conduct\\conduct\.mjs'/u);
   const action = installedAction(t);
   if (action) {
@@ -193,7 +194,8 @@ test('task-action-includes-conduct', (t) => {
     assert.deepEqual(rest.slice(1), taskArguments({
       script: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'watchdog', 'watchdog.mjs'),
       node: rest[0], sweepScript: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'sweep', 'sweep.mjs'),
-      conductScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'), repo: action.dir,
+      conductScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'),
+      reportScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'hourly-report.mjs'), repo: action.dir,
       runtime: action.runtime, refreshCommand,
     }));
     assert.ok(action.arguments.includes(`"${path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs')}"`));
@@ -224,10 +226,10 @@ test('task-action-uses-launcher', (t) => {
 test('exit-code-propagates', (t) => {
   const first = runWrapped(t, { watchdog: 7, sweep: 0, conduct: 0 });
   assert.equal(first.result.status, 7);
-  assert.deepEqual(first.steps.map((step) => step.exitCode), [7, 0, 0, 0]);
+  assert.deepEqual(first.steps.map((step) => step.exitCode), [7, 0, 0, 0, 0]);
   const later = runWrapped(t, { watchdog: 0, sweep: 9, refresh: 4, conduct: 8 });
   assert.equal(later.result.status, 0);
-  assert.deepEqual(later.steps.map((step) => step.exitCode), [0, 9, 4, 8]);
+  assert.deepEqual(later.steps.map((step) => step.exitCode), [0, 9, 4, 8, 0]);
   assert.match(later.log, /refresh[\s\S]*conduct/u);
   assert.match(fs.readFileSync(path.join(tasklog, 'hidden-launch.vbs'), 'utf8'), /WScript\.Quit\(code\)/u);
 });
@@ -357,6 +359,7 @@ test('refresh does not checkout stale FETCH_HEAD after fetch failure', (t) => {
   fs.writeFileSync(rest[1], 'console.log("watchdog"); process.exit(7);\n');
   fs.writeFileSync(rest[rest.indexOf('--then') + 2], 'console.log("sweep");\n');
   fs.writeFileSync(path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'), 'console.log("previous-runtime"); process.exit(8);\n');
+  fs.writeFileSync(path.join(action.runtime, 'tools', 'factory', 'conduct', 'hourly-report.mjs'), 'console.log("report");\n');
   fs.writeFileSync(calls, '');
   const logDir = path.join(action.dir, 'task logs');
   const wrapped = spawnSync(process.execPath, [wrapper, '--task', 'factory-watchdog', '--log-dir', logDir, '--', ...rest], {
@@ -365,13 +368,13 @@ test('refresh does not checkout stale FETCH_HEAD after fetch failure', (t) => {
   assert.equal(wrapped.status, 7, wrapped.stderr);
   assert.deepEqual(fs.readFileSync(calls, 'utf8').trim().split(/\r?\n/u), ['fetch']);
   const run = JSON.parse(fs.readFileSync(path.join(logDir, 'index.json'), 'utf8')).tasks['factory-watchdog'].runs[0];
-  assert.deepEqual(run.steps.map((step) => step.exitCode), [7, 0, 1, 8]);
+  assert.deepEqual(run.steps.map((step) => step.exitCode), [7, 0, 1, 8, 0]);
   assert.match(fs.readFileSync(path.join(logDir, 'factory-watchdog.log'), 'utf8'), /watchdog[\s\S]*sweep[\s\S]*previous-runtime/u);
 });
 
 test('scheduled-flag-used', (t) => {
   const args = argumentsFor(fixture(t));
-  const last = args.slice(args.lastIndexOf('--then') + 1);
+  const last = args.slice(args.lastIndexOf('--then', args.lastIndexOf('--then') - 1) + 1, args.lastIndexOf('--then'));
   assert.deepEqual(last.slice(2), ['--scheduled', '--root', path.dirname(last[1])]);
   assert.ok(!args.includes('--dry-run'));
 });
@@ -379,7 +382,8 @@ test('scheduled-flag-used', (t) => {
 test('no-reinstall-needed-after-level-change', async (t) => {
   const root = fixture(t);
   const env = { LOCALAPPDATA: path.join(root, 'local') };
-  const args = argumentsFor(root).slice(-3);
+  const all = argumentsFor(root);
+  const args = all.slice(0, all.lastIndexOf('--then')).slice(-3);
   const hashes = { 'tools/factory/lib': 'a'.repeat(40), 'tools/factory/conduct': 'b'.repeat(40) };
   let level = 0, executions = 0;
   const run = (cmd, argv) => {

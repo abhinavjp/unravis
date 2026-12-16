@@ -2,7 +2,8 @@
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
 
   // A block of text the person can copy: commands that only read, or a message for the server admin. Nothing here runs by itself.
-  // `textLabel` names the text for a screen reader ("Commands to run"); `copyLabel` is the copy button's words.
+  // `textLabel` names the text for a screen reader ("Commands to run"); `copyLabel` is the copy button's words. The `pre` has role
+  // group because ARIA 1.2 does not allow a name on a generic element, so some screen readers would drop it.
   let { label, text, open = false, textLabel = label, copyLabel = T.copy }: { label: string; text: string; open?: boolean; textLabel?: string; copyLabel?: string } = $props();
 
   let state = $state<'idle' | 'copied' | 'failed'>('idle');
@@ -20,7 +21,7 @@
 <details class="sv-cmd" {open}>
   <summary>{label}</summary>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre tabindex="0" aria-label={textLabel}>{text}</pre>
+  <pre tabindex="0" role="group" aria-label={textLabel}>{text}</pre>
   <div class="sv-cmd-actions">
     <button type="button" class="secondary-button" onclick={copy}>{state === 'copied' ? T.copied : copyLabel}</button>
     {#if state === 'failed'}<span class="sv-bad" role="status">{T.copyFailed}</span>{/if}
