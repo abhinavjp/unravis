@@ -1,12 +1,14 @@
 import { openChartsFromRow } from '../support/bbStatus';
-// BL-1045: the Blackbox charts show the server's own IIS site labels (site name plus W3SVC id) in the counter picker, the Everything
-// list and the legend. The demo recording may carry no IIS lines, so the series answer is read for real and three IIS lines are added.
+// BL-1045: the Blackbox charts show the server's own IIS site labels (site name plus W3SVC id). Since BL-AUD-076 (BL-1002) the IIS
+// request log lines are picked per website in their own "IIS request logs" group and drawn as one card per site; the app pool queue
+// line stays in the counter list and the legend. The demo recording may carry no IIS lines, so the series answer is read for real
+// and three IIS lines are added, with the labels the server writes.
 import { test, expect } from '../support/fixtures';
 
 test.use({ demoOptions: { cases: false } });
 
-const SHOP = 'Requests for site Shop (W3SVC91)';
-const BARE = 'Requests for site W3SVC92';
+const SHOP = 'Requests logged in the sample window (IIS site Shop, W3SVC91)';
+const BARE = 'Requests logged in the sample window (IIS W3SVC92)';
 const QUEUE = 'Requests waiting in queue (pool SiteNamesPool, used by site Shop (W3SVC93))';
 
 test('BL-1045 Blackbox charts name IIS sites by the server label in the picker, Everything and the legend', async ({ page }) => {
@@ -33,25 +35,28 @@ test('BL-1045 Blackbox charts name IIS sites by the server label in the picker, 
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();
 
-  // Counter picker: searching "Shop" finds the site lines and the queue line that names the site.
+  // Counter picker: searching "Shop" finds the queue line that names the site, and the Shop website in the IIS request logs group.
   await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('Shop');
-  const shop = charts.locator('label.bbc-pick', { hasText: SHOP });
   const queue = charts.locator('label.bbc-pick', { hasText: QUEUE });
-  await expect(shop).toHaveAttribute('title', SHOP);
   await expect(queue).toHaveAttribute('title', QUEUE);
-  await expect(charts.locator('label.bbc-pick')).toHaveCount(2);
+  const iisPicker = charts.getByTestId('bb-iislog-picker');
+  await expect(iisPicker).toBeVisible();
+  await expect(iisPicker.locator('summary span[title="Shop (W3SVC91)"]')).toBeVisible();
+  await expect(iisPicker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC92"]')).toHaveCount(0);
 
-  // The site with no name keeps its bare id and is found by that id.
+  // Ticking the queue line puts its label in the legend; the Shop website has its own card, named by the server's label.
+  await queue.getByRole('checkbox').check();
+  await expect(charts.locator('.bbc-lgt', { hasText: QUEUE })).toHaveAttribute('title', QUEUE);
+  const shopCard = charts.locator('[data-testid="bb-iislog-card"][data-site="W3SVC91"]');
+  await expect(shopCard).toContainText('Shop');
+
+  // The site with no name is found by its bare id, and its card keeps a plain title.
   await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('W3SVC92');
-  const bare = charts.locator('label.bbc-pick', { hasText: BARE });
-  await expect(bare).toHaveAttribute('title', BARE);
-
-  // Ticking a site line puts its label in the legend.
-  await bare.getByRole('checkbox').check();
-  await expect(charts.locator('.bbc-lgt', { hasText: BARE })).toHaveAttribute('title', BARE);
-  await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('Shop');
-  await shop.getByRole('checkbox').check();
-  await expect(charts.locator('.bbc-lgt', { hasText: SHOP })).toHaveAttribute('title', SHOP);
+  const barePick = iisPicker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC92"][data-key="requests"]');
+  await expect(iisPicker.locator('summary span[title="Site 92 (W3SVC92)"]')).toBeVisible();
+  await barePick.check();
+  await expect(barePick).toBeChecked();
+  await expect(charts.locator('[data-testid="bb-iislog-card"][data-site="W3SVC92"]')).toContainText('Site 92');
 
   // Everything: the same three labels, with the full label as the row tooltip.
   await charts.getByRole('button', { name: 'Everything', exact: true }).click();

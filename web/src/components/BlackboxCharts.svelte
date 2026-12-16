@@ -201,7 +201,7 @@
   let iisQuick = $state(false);
   const iisRows = $derived.by(() => {
     const q = search.trim().toLowerCase();
-    return iis.sites.map((s) => ({ s, rows: IIS_STRIPS.flatMap((st) => st.keys).map((k) => IIS_FIELD[k]).filter((f) => s.series[f.k] && (!q || (f.name + ' ' + s.title + ' ' + f.k + ' ' + IT.group).toLowerCase().includes(q))) }))
+    return iis.sites.map((s) => ({ s, rows: IIS_STRIPS.flatMap((st) => st.keys).map((k) => IIS_FIELD[k]).filter((f) => s.series[f.k] && (!q || (f.name + ' ' + s.title + ' ' + s.id + ' ' + f.k + ' ' + IT.group).toLowerCase().includes(q))) }))
       .filter((x) => !q || x.rows.length);
   });
   function iisToggle(site: string, k: string) {
@@ -600,7 +600,7 @@
                 <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
                 {#each iisRows as x (x.s.id)}
                   <details class="bbc-iis-site" open={!!search}>
-                    <summary><span title={x.s.title}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
+                    <summary><span title={x.s.title + ' (' + x.s.id + ')'}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
                     {#each x.rows as f (f.k)}
                       <label class="bbc-pick" title={f.mean}>
                         <input type="checkbox" data-testid="bb-iislog-pick" data-site={x.s.id} data-key={f.k} checked={(iisPicks[x.s.id] ?? []).includes(f.k)} onchange={() => iisToggle(x.s.id, f.k)} />

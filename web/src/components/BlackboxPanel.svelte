@@ -453,7 +453,7 @@
   async function openRecordFromCharts(item: BlackboxItem) {
     chartsFor = null;
     await tick();
-    await show({ kind: 'status', id: item.id });
+    void show({ kind: 'status', id: item.id });
     statusArea = 'recorder';
   }
   const check = (item: BlackboxItem) => {
