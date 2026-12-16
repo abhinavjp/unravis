@@ -1,7 +1,7 @@
 {
   "version": 1,
   "inventory": "docs/blackbox/COLLECTIONS-STATUS.md",
-  "unresolvedAllowed": 59,
+  "unresolvedAllowed": 3,
   "entries": {
     "1": {
       "name": "Redis figures `redis.info`",
@@ -288,7 +288,7 @@
     },
     "48": {
       "name": "SQL reader status words",
-      "unresolved": true
+      "excluded": "the SQL reader's own state words (bbsql status and the doctor), an answer about the recorder, not a collection"
     },
     "49": {
       "name": "SQL deadlock times (bb:deadlocks)",
@@ -298,7 +298,10 @@
     },
     "50": {
       "name": "SQL plan fingerprint",
-      "unresolved": true
+      "matrix": [
+        "sqlkind:qhash",
+        "sqlselector:sqlDmv.qhash"
+      ]
     },
     "51": {
       "name": "SQL ring-buffer health (bb:health)",
@@ -308,231 +311,321 @@
     },
     "52": {
       "name": "SQL blocker identity",
-      "unresolved": true
+      "matrix": [
+        "sqlselector:sqlDmv.blocking",
+        "sqlkind:requests"
+      ]
     },
     "53": {
       "name": "SQL backup, restore and CHECKDB running now",
-      "unresolved": true
+      "matrix": [
+        "sqlselector:sqlDmv.blocking",
+        "sqlkind:requests"
+      ]
     },
     "54": {
       "name": "SQL processor use: SQL against other programs",
-      "unresolved": true
+      "matrix": [
+        "planned:54"
+      ]
     },
     "55": {
       "name": "SQL Query Store state and top queries",
-      "unresolved": true
+      "matrix": [
+        "planned:55",
+        "sqlselector:sqlDmv.dbOptions"
+      ]
     },
     "56": {
       "name": "SQL missing index counts",
-      "unresolved": true
+      "matrix": [
+        "planned:56"
+      ]
     },
     "57": {
       "name": "SQL backups and Agent job failures",
-      "unresolved": true
+      "matrix": [
+        "planned:57"
+      ]
     },
     "58": {
       "name": "SQL integrity checks",
-      "unresolved": true
+      "matrix": [
+        "planned:58"
+      ]
     },
     "59": {
       "name": "SQL trace flags",
-      "unresolved": true
+      "matrix": [
+        "planned:59"
+      ]
     },
     "60": {
       "name": "Redis settings (CONFIG GET)",
-      "unresolved": true
+      "matrix": [
+        "planned:60"
+      ]
     },
     "61": {
       "name": "Redis log events",
-      "unresolved": true
+      "matrix": [
+        "planned:61"
+      ]
     },
     "62": {
       "name": "Redis data file size and age",
-      "unresolved": true
+      "matrix": [
+        "planned:62"
+      ]
     },
     "63": {
       "name": "Redis cluster, Sentinel and error counts",
-      "unresolved": true
+      "matrix": [
+        "planned:63"
+      ]
     },
     "64": {
       "name": "Redis on another machine",
-      "unresolved": true
+      "matrix": [
+        "planned:64"
+      ]
     },
     "65": {
       "name": "MongoDB cache",
-      "unresolved": true
+      "matrix": [
+        "group:mongo"
+      ]
     },
     "66": {
       "name": "MongoDB replica set",
-      "unresolved": true
+      "matrix": [
+        "group:mongo"
+      ]
     },
     "67": {
       "name": "MongoDB log events",
-      "unresolved": true
+      "matrix": [
+        "planned:67"
+      ]
     },
     "68": {
       "name": "MongoDB on another machine",
-      "unresolved": true
+      "matrix": [
+        "planned:68"
+      ]
     },
     "69": {
       "name": "IIS bindings and app pool settings",
-      "unresolved": true
+      "matrix": [
+        "planned:69"
+      ]
     },
     "70": {
       "name": "HTTPERR log counts",
-      "unresolved": true
+      "matrix": [
+        "planned:70"
+      ]
     },
     "71": {
       "name": "IIS per-site web service counters",
-      "unresolved": true
+      "matrix": [
+        "planned:71"
+      ]
     },
     "72": {
       "name": "API timing per route",
-      "unresolved": true
+      "matrix": [
+        "planned:72"
+      ]
     },
     "73": {
       "name": ".NET Core and ASP.NET Core counters",
-      "unresolved": true
+      "matrix": [
+        "planned:73"
+      ]
     },
     "74": {
       "name": "Core reading: processor, memory and drive space",
-      "unresolved": true
+      "unresolved": true,
+      "note": "read in the always-on base sample (cpu, memory, disk, volumes, top processes), which is not a registered group, so the matrix has no row for it yet: a matrix gap, not an exclusion; closing it means adding the base sample to the matrix sources"
     },
     "75": {
       "name": "Free space of every drive",
-      "unresolved": true
+      "unresolved": true,
+      "note": "read in the always-on base sample (cpu, memory, disk, volumes, top processes), which is not a registered group, so the matrix has no row for it yet: a matrix gap, not an exclusion; closing it means adding the base sample to the matrix sources"
     },
     "76": {
       "name": "Busiest programs (top 20)",
-      "unresolved": true
+      "unresolved": true,
+      "note": "read in the always-on base sample (cpu, memory, disk, volumes, top processes), which is not a registered group, so the matrix has no row for it yet: a matrix gap, not an exclusion; closing it means adding the base sample to the matrix sources"
     },
     "77": {
       "name": "Processor speed percent",
-      "unresolved": true
+      "matrix": [
+        "group:diskCpu"
+      ]
     },
     "78": {
       "name": "Read and write time of all disks together",
-      "unresolved": true
+      "matrix": [
+        "group:diskCpu"
+      ]
     },
     "79": {
       "name": "Network connections per program",
-      "unresolved": true
+      "matrix": [
+        "group:tcp"
+      ]
     },
     "80": {
       "name": "Last boot time",
-      "unresolved": true
+      "matrix": [
+        "group:facts"
+      ]
     },
     "81": {
       "name": "Network link speed",
-      "unresolved": true
+      "matrix": [
+        "group:facts"
+      ]
     },
     "82": {
       "name": "Server time zone",
-      "unresolved": true
+      "matrix": [
+        "group:facts"
+      ]
     },
     "83": {
       "name": "Clock sync offset (w32tm)",
-      "unresolved": true
+      "matrix": [
+        "group:memPressure"
+      ]
     },
     "84": {
       "name": "Scheduled tasks",
-      "unresolved": true
+      "matrix": [
+        "planned:84"
+      ]
     },
     "85": {
       "name": "Installed hotfixes",
-      "unresolved": true
+      "matrix": [
+        "planned:85"
+      ]
     },
     "86": {
       "name": "Firewall rule fingerprint",
-      "unresolved": true
+      "matrix": [
+        "planned:86"
+      ]
     },
     "87": {
       "name": "DNS settings and answers",
-      "unresolved": true
+      "matrix": [
+        "planned:87"
+      ]
     },
     "88": {
       "name": "Service state each reading",
-      "unresolved": true
+      "matrix": [
+        "planned:88"
+      ]
     },
     "89": {
       "name": "Service crash count and change time",
-      "unresolved": true
+      "matrix": [
+        "group:events"
+      ]
     },
     "90": {
       "name": "Dynamic port range and TIME_WAIT share",
-      "unresolved": true
+      "matrix": [
+        "planned:90"
+      ]
     },
     "91": {
       "name": "Virtual machine CPU steal",
-      "unresolved": true
+      "matrix": [
+        "planned:91"
+      ]
     },
     "92": {
       "name": "Windows Defender performance",
-      "unresolved": true
+      "matrix": [
+        "planned:92"
+      ]
     },
     "93": {
       "name": "Network bytes per program (ETW)",
-      "unresolved": true
+      "matrix": [
+        "planned:93"
+      ]
     },
     "94": {
       "name": "Per-minute summaries",
-      "unresolved": true
+      "matrix": [
+        "planned:94"
+      ]
     },
     "95": {
       "name": "Readings, files and gaps",
-      "unresolved": true
+      "excluded": "counts the recorder's own readings, files and gaps (blackbox status), not a collection of a monitored thing"
     },
     "96": {
       "name": "Recorder own processor and memory use",
-      "unresolved": true
+      "excluded": "the recorder's own processor and memory cost, written as markers and status, not a registered collection"
     },
     "97": {
       "name": "Held-back notes",
-      "unresolved": true
+      "excluded": "held-back markers: notes the recorder writes about its own groups"
     },
     "98": {
       "name": "Slower-by-design notes",
-      "unresolved": true
+      "excluded": "scheduled-cadence markers: notes the recorder writes about its own groups"
     },
     "99": {
       "name": "Recorder stop time and reason",
-      "unresolved": true
+      "excluded": "the recorder's own stop record (reliability group), not a monitored collection"
     },
     "100": {
       "name": "Recorder self-repair notes",
-      "unresolved": true
+      "excluded": "the recorder's own repair notes, not a monitored collection"
     },
     "101": {
       "name": "Recorder self-check report (doctor)",
-      "unresolved": true
+      "excluded": "the recorder self-check report (doctor); its answers are covered by BL-1173, not a collection"
     },
     "102": {
       "name": "Sources manifest (sources.json)",
-      "unresolved": true
+      "excluded": "the sources manifest file written by the recorder (SOURCES-MANIFEST.md), not a registered group"
     },
     "103": {
       "name": "Log file catalogue",
-      "unresolved": true
+      "excluded": "the log catalogue is written by the recorder's logs scan and read by the ops reader, not a registered group"
     },
     "104": {
       "name": "Kept history and earliest record",
-      "unresolved": true
+      "excluded": "reports what the recorder kept (retention), not a collection of a monitored thing"
     },
     "105": {
       "name": "Recorder settings history",
-      "unresolved": true
+      "excluded": "the signed history of the recorder's own settings, not a collection"
     },
     "106": {
       "name": "Support bundle (zip)",
-      "unresolved": true
+      "excluded": "the support bundle command packs existing recordings, it records nothing itself"
     },
     "107": {
       "name": "Scrubbed log tails in the bundle",
-      "unresolved": true
+      "matrix": [
+        "planned:107"
+      ]
     },
     "108": {
       "name": "Automatic snapshots on a trigger",
-      "unresolved": true
+      "matrix": [
+        "planned:108"
+      ]
     },
     "109": {
       "name": "SQL blocking chain (bb:blocking)",
