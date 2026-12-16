@@ -56,6 +56,11 @@ test('BL-830: Leave it out on an ERRORLOG that is not plain text finishes the co
   await expect(servers.getByText('Unravis cannot read this log file yet. Waiting will not fix it, so leave it out. The other files are fine.')).toBeVisible();
   const leaveOut = servers.getByRole('button', { name: 'Leave it out', exact: true });
   await expect(leaveOut).toBeEnabled();
+  expect(posts).toHaveLength(1);
+  // Every request that is not a read and goes to the servers API after the click is recorded (as in screen-gaps), so a retry,
+  // a cancel or any other write is caught, not only a second POST to /pulls.
+  const writesAfter: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/servers')) writesAfter.push(r.method() + ' ' + r.url()); });
   await leaveOut.click();
 
   // Leaving it out finishes the copy at once: step 7 lists it under what was left out, and the server was not asked again.
@@ -66,4 +71,5 @@ test('BL-830: Leave it out on an ERRORLOG that is not plain text finishes the co
   await expect(leftOutPanel.getByText('Left out', { exact: true })).toBeVisible();
   await expect(servers.getByRole('button', { name: 'Leave it out', exact: true })).toHaveCount(0);
   expect(posts).toHaveLength(1);
+  expect(writesAfter).toEqual([]);
 });
