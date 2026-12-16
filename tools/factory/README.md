@@ -48,6 +48,19 @@ not a pass: `status` lists it and history records it. `link` overwrites
 pr/branch/thread and adds backlog ids. `next` prints the active stage's unmet
 gates, the command to record each, and the `advance` command.
 
+## Reservations for another executor
+
+```text
+factory reserve list
+factory reserve add --executor E --package P --bl BL-1,BL-2 [--days 14]
+factory reserve release --package P [--bl BL-1] --reason "why"
+```
+
+`docs/factory/reservations.json` holds backlog ids kept for an executor outside this factory. Reserved is not claimed: a claim is
+a work item with a branch and a pull request. `queue` never offers a reserved id, and `start` and `link` refuse it unless
+`--executor` matches. A lease that passes `expiresAt` is flagged, not freed. If the executor is gone: close or take over its open
+pull requests, then `release` with a reason. Workers read `develop`, so a change applies once it is merged.
+
 ## Delegation ledger
 
 ```text
