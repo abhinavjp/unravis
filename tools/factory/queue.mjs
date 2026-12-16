@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseBacklog } from '../completeness/lib/backlog.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
 import { isDone, readClosed } from './lib/derived-done.mjs';
+import { readReservations, reservedIds } from './lib/reservations.mjs';
 import { handRecordedGates, listItems, readState, unmetGates } from './lib/state.mjs';
 
 const ID = '[A-Z][A-Z0-9]*-\\d+[a-z]?';
@@ -59,7 +60,7 @@ function workItems(states, closed) {
 }
 
 // Pure: backlog text and loaded states in, queue out.
-export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed } = {}) {
+export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed, reserved = new Map() } = {}) {
   const parsed = parseBacklog(backlogText ?? '');
   const ticked = new Set(parsed.filter((i) => i.ticked).map((i) => i.id));
   const order = new Map();
@@ -70,6 +71,7 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section, 
     .map((i) => ({ id: i.id, body: flat(i.body) }));
 
   const ready = parsed
+    .filter((i) => !reserved.has(i.id))
     .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section) && !VERIFY.test(i.body))
     .filter((i) => !section || i.section.toLowerCase().includes(section.toLowerCase()))
     .filter((i) => parseDependencies(i.body).every((dep) => dep === i.id || ticked.has(dep)))
@@ -125,7 +127,7 @@ export function main(argv = process.argv.slice(2), out = (s) => process.stdout.w
     for (const name of listItems(root)) {
       try { items.push(readState(root, name)); } catch (error) { process.stderr.write(`skipped ${name}: ${error.message}\n`); }
     }
-    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath) });
+    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath), reserved: reservedIds(readReservations(root)) });
     out(values.json ? JSON.stringify(queue, null, 2) + '\n'
       : formatText(queue, { limit, note: hasBacklog ? '' : 'Backlog: docs/BACKLOG.md not found' }));
     return 0;
