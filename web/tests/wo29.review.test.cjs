@@ -27,7 +27,7 @@ test('WO29-F02: the export download address is let go only after the browser has
   const save = fn(read('ExportPanel.svelte'), 'async function save()', '</script>');
   const m = /setTimeout\(\(\) => URL\.revokeObjectURL\(url\), ([\d_]+)\)/.exec(save);
   assert.ok(m, 'the object URL is revoked on a timer');
-  assert.ok(Number(m[1].replace(/_/g, '')) >= 1000, 'revoked at once, a browser can cancel the download');
+  assert.ok(Number(m[1].replace(/_/g, '')) >= 10000, 'revoked at once, a browser can cancel the download');
 });
 
 test('WO29-F03: a second throttled answer on the case key page restarts the wait instead of keeping the old timer', () => {
