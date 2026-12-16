@@ -38,6 +38,9 @@ type Sources struct {
 	SaltList func() ([]string, error)
 	// CoverageHasGroup reports whether the coverage door maps a group explicitly.
 	CoverageHasGroup func(group string) bool
+	// Planned lists the collections the status table says are not built yet (see PlannedInfo); each becomes a "planned" row at
+	// "not built".
+	Planned func() []PlannedInfo
 	// LegacyDoc returns the text of the old prose status doc, used only for best-effort legacyIds. A failure here
 	// is not fatal: Build just finds no legacy ids.
 	LegacyDoc func() (string, error)
@@ -161,6 +164,9 @@ func (s Sources) withDefaults() Sources {
 	}
 	if s.CoverageHasGroup == nil {
 		s.CoverageHasGroup = coverage.HasGroup
+	}
+	if s.Planned == nil {
+		s.Planned = realPlanned
 	}
 	if s.LegacyDoc == nil {
 		s.LegacyDoc = realLegacyDoc

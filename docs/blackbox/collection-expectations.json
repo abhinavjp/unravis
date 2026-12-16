@@ -477,6 +477,63 @@
           "backlog": "BL-1174"
         }
       }
+    },
+    {
+      "id": "not-built",
+      "title": "Collections the status table plans but nothing records yet (rows at \"not built\")",
+      "match": {
+        "kinds": [
+          "planned"
+        ]
+      },
+      "doors": [],
+      "notExpected": {
+        "chart": "not built: nothing records this yet, so there is nothing for this door to read",
+        "mcp": "not built: nothing records this yet, so there is nothing for this door to read",
+        "codemode": "not built: nothing records this yet, so there is nothing for this door to read",
+        "cli": "not built: nothing records this yet, so there is nothing for this door to read",
+        "opsReader": "not built: nothing records this yet, so there is nothing for this door to read",
+        "coverage": "not built: nothing records this yet, so there is nothing for this door to read",
+        "salt": "not built: nothing records this yet, so there is nothing for this door to read"
+      },
+      "stages": {
+        "collection": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "configuration": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "recording": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "storage": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "retrieval": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "visualization": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "investigation": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "diagnosis": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        },
+        "recovery": {
+          "state": "not_applicable",
+          "reason": "not built: the row only keeps the planned collection visible; its stages start when a registry row replaces it"
+        }
+      }
     }
   ]
 }
