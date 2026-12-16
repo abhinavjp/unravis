@@ -101,7 +101,7 @@ if ($Uninstall) {
         foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
         }
-        $sweepFiles = @('lib\ledger.mjs', 'lib\state.mjs', 'stages.json', 'ledger-hub.mjs',
+        $sweepFiles = @('lib\ledger.mjs', 'lib\state.mjs', 'lib\derived-done.mjs', 'stages.json', 'ledger-hub.mjs',
             'sweep\sweep.mjs', 'sweep\hub-jobs.mjs', 'sweep\status.mjs')
         if (Test-Path -LiteralPath $manifestFile -PathType Leaf) {
             try {

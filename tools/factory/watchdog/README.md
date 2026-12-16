@@ -34,21 +34,23 @@ Desktop `local_*.json` files older than 7 days or over 512 KB are skipped.
 | `--desktop-root` | `WATCHDOG_DESKTOP_ROOT` | `%LOCALAPPDATA%\Claude-Data` |
 | `--temp-root` | `WATCHDOG_TEMP_ROOT` | Node's OS temp directory |
 | `--state-dir` | `WATCHDOG_STATE_DIR` | `%LOCALAPPDATA%\Unravis\factory` |
-| `--hub-url` | `WATCHDOG_HUB_URL` | `http://127.0.0.1:8080` |
-| `--hub-token-file` | `WATCHDOG_HUB_TOKEN_FILE` | `~/.fjsecrets/hub_token` |
 | `--now` | `WATCHDOG_NOW` | Current time |
 
 `WATCHDOG_HOST_DOMAIN` defaults to `win32:` plus the lowercase hostname.
-`WATCHDOG_STALL_MINUTES` defaults to 45. The hub GET uses numeric loopback,
-one request with a 3-second deadline, and a 1 MiB response limit. The
+`WATCHDOG_STALL_MINUTES` defaults to 45. The hub check reads in-flight jobs from the remote Runner Hub. Its URL and
+token come only from the credentials file (`~/.fjsecrets/cloud_hub.env`, or the
+file named by `HUB_ENV`) through the sweep's `loadRemoteHub`; there is no flag
+for them. Without credentials the check is `unknown` (`no remote hub
+credentials`). The GET is one request with a 3-second deadline, no redirects,
+and a 1 MiB response limit. The
 transcript reader uses the last 64 KiB plus one byte to find a line boundary.
 
 An episode opens after two consecutive observations of a problem. The hub
-opens an episode on the third consecutive unknown check. It uses Docker
-status only during unknown checks. The only recovery commands are
+opens an `hub-unreachable` episode (subject `remote-hub`) on the third
+consecutive unknown check; it only asks a person to check the remote Runner
+Hub. The only recovery command is
 `Start-ScheduledTask -TaskName Unravis-Housekeeping` for overdue Ready
-Housekeeping and `docker start fj-hub` for a stopped container during an open
-hub episode. Attempts are limited to three per episode, with 5, 15, and 45
+Housekeeping. Attempts are limited to three per episode, with 5, 15, and 45
 minutes recorded after the respective attempts. Escalations repeat at 30
 minutes, then double up to 6 hours while the episode stays open.
 
@@ -81,7 +83,7 @@ has a fifteen-minute execution limit (it was five; a conductor step that ran 322
 node tools/factory/watchdog/test-watchdog.mjs
 ```
 
-The offline suite uses a temporary fixture directory and a loopback hub.
+The offline suite uses a temporary fixture directory and an injected remote hub reader (no network).
 On Windows, run `node tools/factory/watchdog/test-watchdog-real.mjs` manually
 to exercise Task Scheduler recovery and process creation times. The manual
 test temporarily registers `Unravis-FactoryWatchdog-Test`.

@@ -4,6 +4,7 @@ import { deriveItem } from '../conduct/derive.mjs';
 import { deskItems } from '../rounds/desk.mjs';
 import { unmetGates } from '../lib/state.mjs';
 import { itemName } from '../lib/cli-util.mjs';
+import { isDone, readClosed } from '../lib/derived-done.mjs';
 
 const COLS = [
   ['plan', 'Planning', 'discover, prototype, clarify, spec, plan'],
@@ -71,7 +72,7 @@ function number(values, { source, at, now, sample = false, size = null, text } =
 
 // The observer keeps develop and every open head separately. A partial read is
 // never treated as a complete list, even when some usable rows are retained.
-function statesFromFacts(facts) {
+function statesFromFacts(facts, closed) {
   const git = facts?.git;
   const github = facts?.github?.unknown && object(facts.github.value)
     ? { ...facts.github.value, unknown: true } : facts?.github?.value ?? facts?.github;
@@ -101,6 +102,7 @@ function statesFromFacts(facts) {
     }
   }
   for (const state of states.values()) {
+    if (Object.hasOwn(closed.items, state.item)) continue;
     const matching = list(pulls).filter((pr) => state.links?.pr != null ? pr.number === state.links.pr
       : state.links?.branch && state.links.branch === pr.head?.ref ||
         list(git?.links).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha));
@@ -113,8 +115,11 @@ function statesFromFacts(facts) {
   return { states: [...states.values()], complete, github, git };
 }
 
-function projectItem(state, { github, git, facts, rounds, dailyGates, sample, resolves }) {
-  const matches = list(github?.pulls).filter((pr) => state.links?.pr != null ? pr.number === state.links.pr
+function projectItem(state, { github, git, facts, rounds, dailyGates, sample, resolves, closed }) {
+  const done = isDone(state, closed);
+  const merge = done && Object.hasOwn(closed.items, state.item) ? closed.items[state.item] : null;
+  const linkedPr = merge?.pr ?? state.links?.pr;
+  const matches = list(github?.pulls).filter((pr) => linkedPr != null ? pr.number === linkedPr
     : state.links?.branch && state.links.branch === pr.head?.ref ||
       list(git?.links).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha));
   const pr = matches.length === 1 ? matches[0] : null;
@@ -122,11 +127,11 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
   const headValid = pr?.state !== 'open' || !!openHead && !openHead.error && !openHead.comparison?.unknown &&
     !!openHead.items?.[state.item]?.value && !openHead.items[state.item].unknown &&
     !list(git?.divergences).some((d) => d.item === state.item && d.head === pr.head?.sha);
-  const closed = Object.values(state.stages ?? {}).some((entry) =>
+  const recordedMerge = Object.values(state.stages ?? {}).some((entry) =>
     Number.isSafeInteger(entry?.closedBy?.pr) && fullSha(entry.closedBy.mergeSha));
-  const merged = pr?.merged_at ? true : state.stage === 'done' && closed ? true
+  const merged = merge || pr?.merged_at || done && recordedMerge ? true
     : pr && ['open', 'closed'].includes(pr.state) ? false
-      : state.stage === 'done' || matches.length > 1 || github?.unknown || github?.truncated?.pulls !== false ? null : false;
+      : done || matches.length > 1 || github?.unknown || github?.truncated?.pulls !== false ? null : false;
   const head = headValid && matches.length === 1 ? pr?.head?.sha : null;
   let derived = null;
   if (head && !github?.unknown && github?.truncated?.pulls === false) {
@@ -180,9 +185,9 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
   });
   const unmet = gates.filter((g) => g.status !== 'proven').map((g) => g.name);
   const absorbedBy = typeof state.absorbedBy === 'string' && state.absorbedBy.trim() ? state.absorbedBy : null;
-  const lane = absorbedBy ? 'plan' : merged === true ? 'done' : state.stage === 'implement' ? 'build'
+  const lane = merge ? 'done' : absorbedBy ? 'plan' : merged === true ? 'done' : state.stage === 'implement' ? 'build'
     : ['review', 'merge'].includes(state.stage) ? 'check' : stages.order.includes(state.stage) ? 'plan' : null;
-  const tag = absorbedBy ? 'Folded' : merged ? '' : state.stage === 'merge' ? 'Merge: waiting for the pull request'
+  const tag = merge ? '' : absorbedBy ? 'Folded' : merged ? '' : state.stage === 'merge' ? 'Merge: waiting for the pull request'
     : stages.order.includes(state.stage) ? state.stage[0].toUpperCase() + state.stage.slice(1) : 'Unknown';
   const truth = merged === true ? gates.length && !unmet.length ? 'verified' : 'merged-unverified'
     : gates.some((g) => g.status === 'failed') ? 'failing' : lane && merged === false ? 'in-progress' : 'unknown';
@@ -190,8 +195,10 @@ function projectItem(state, { github, git, facts, rounds, dailyGates, sample, re
   return { item: state.item, title: typeof state.title === 'string' ? state.title : state.item,
     stage: typeof state.stage === 'string' ? state.stage : 'unknown', stages: stageMap,
     stageUpdatedAt: date(state.stages?.[state.stage]?.updatedAt) ?? date(state.stageUpdatedAt),
-    unmet, blockers: safe(blockers, []), links: safe(state.links ?? {}, {}), gates, absorbedBy, head: fullSha(head) ? head : null,
-    pullRequest: pr ? { number: pr.number ?? null, state: pr.state ?? null, mergedAt: date(pr.merged_at) } : null,
+    unmet, blockers: safe(blockers, []), links: safe(merge ? { ...state.links, pr: merge.pr } : state.links ?? {}, {}),
+    gates, absorbedBy, head: fullSha(head) ? head : null,
+    pullRequest: merge ? { number: merge.pr, state: 'closed', mergedAt: date(merge.mergedAt) }
+      : pr ? { number: pr.number ?? null, state: pr.state ?? null, mergedAt: date(pr.merged_at) } : null,
     handoff: object(state.handoff) ? safe(state.handoff, null) : null, history: safe(list(state.history), []),
     decisions: safe(list(state.decisions), []), merged, lane, stageTag: tag, truth, sample: itemSample };
 }
@@ -272,18 +279,18 @@ function captureFacts({ states, complete, observed, facts, metrics, capturedAt, 
   };
 }
 
-// Pure projection: no process, filesystem or network access. The caller supplies
-// the conductor result, observer facts, rounds, optional daily snapshot and
-// measured metrics. Evidence is proven only when the supplied resolver confirms it.
+// Project the supplied observations and the local completion overlay. Gate
+// evidence is proven only when the supplied resolver confirms it.
 export function collect({ conductor, facts, rounds, daily, metrics = {}, sample = false,
-  now = Date.now, resolves = () => false } = {}) {
+  now = Date.now, resolves = () => false, closedPath } = {}) {
   const clock = now();
   if (!Number.isFinite(clock)) throw new Error('invalid board clock');
   const capturedAt = new Date(clock).toISOString();
   const factTime = date(facts?.generatedAt);
   const dailyValue = daily?.value ?? daily;
   sample = !!(sample || facts?.sample || conductor?.sample);
-  const observed = statesFromFacts(facts);
+  const closed = closedPath === undefined && facts?.closed ? facts.closed : readClosed(closedPath);
+  const observed = statesFromFacts(facts, closed);
   let states = observed.states;
   let complete = observed.complete;
   let itemsAt = factTime;
@@ -298,7 +305,7 @@ export function collect({ conductor, facts, rounds, daily, metrics = {}, sample 
   const validStates = states.filter((s) => object(s) && itemName(s.item));
   if (validStates.length !== states.length) complete = false;
   const items = validStates.map((s) => projectItem(s, { ...observed, facts, rounds: list(rounds),
-    dailyGates: dailyValue?.gates?.[s.item], sample, resolves }));
+    dailyGates: dailyValue?.gates?.[s.item], sample, resolves, closed }));
   if (items.some((item) => !item.lane || item.merged === null)) complete = false;
   const plan = Array.isArray(conductor?.plan) ? conductor.plan : [];
   const roundRows = deskItems(rounds).map((row) => {

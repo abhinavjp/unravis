@@ -201,5 +201,49 @@ for (const size of SIZES) {
       await expect(pop).toBeVisible();
       expect(rec.saves).toHaveLength(0);
     });
+
+    test(`BBCK-1 SQL: choosing Custom opens "Pick items one by one" and a close by the person stays closed (BL-1163) (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'sql', {});
+      world.failed = false;
+      await stubRecord(page);
+      const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'sql');
+      const panel = pop.locator('[data-record-pick="sql"]');
+      await expect(panel).toBeVisible();
+      await panel.locator(':scope > summary').click();
+      const picker = panel.locator('[data-record-picker="sql"]');
+      await expect(picker).toBeVisible();
+
+      const fold = picker.locator('details#cap-list[data-cl="sql"]');
+      await expect(fold).toBeVisible();
+      await expect(picker.locator('input[type="radio"][value="standard"]')).toBeChecked();
+      await expect(fold).toHaveJSProperty('open', false);
+      await expect(fold).not.toHaveAttribute('open', '');
+
+      const custom = picker.locator('input[type="radio"][value="custom"]');
+      await custom.check();
+      await expect(fold).toHaveJSProperty('open', true);
+      await expect(fold.locator('details.cap-grp').first()).toBeVisible();
+
+      const summary = fold.locator(':scope > summary');
+      await expect(summary).toHaveText('Pick items one by one');
+      await summary.click();
+      await expect(fold).toHaveJSProperty('open', false);
+      await expect(fold).not.toHaveAttribute('open', '');
+
+      const deadline = Date.now() + 1000;
+      await expect.poll(async () => {
+        const isOpen = await fold.evaluate((el: HTMLDetailsElement) => el.open);
+        if (isOpen) return 'reopened';
+        return Date.now() >= deadline ? 'stayed-closed' : 'waiting';
+      }, { intervals: [200], timeout: 2500 }).toBe('stayed-closed');
+      await expect(custom).toBeChecked();
+      await expect(fold).toHaveJSProperty('open', false);
+
+      await picker.locator('input[type="radio"][value="standard"]').check();
+      await custom.check();
+      await expect(fold).toHaveJSProperty('open', true);
+      await expect(fold.locator('details.cap-grp').first()).toBeVisible();
+    });
   });
 }

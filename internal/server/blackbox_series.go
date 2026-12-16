@@ -595,11 +595,12 @@ func bbSeriesUnit(key string) string {
 		return "pct"
 	case "maxQueueItemAge":
 		return "ms"
-	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "offsetUs", "roundtripUs":
+	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
 		return "us"
 	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec":
 		return "sec"
 	}
+	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
 	switch {
 	case strings.HasSuffix(l, "bytespersec"):
 		return "bytesPerSec"

@@ -34,7 +34,18 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 			{SPID: 61, Blocker: 60, WaitType: "LCK_M_X", WaitMs: 800, Class: "KEY", BlockerQHash: &headHash},
 			{SPID: 62, Blocker: 61, WaitType: "LCK_M_S", WaitMs: 300, Class: "PAGE"}})},
 		{T: at(1), Kind: "qhash", QHashes: []bbsql.QHash{
-			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700}}},
+			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700,
+				MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: true},
+			// Four busier pairs by CPU and one quiet pair that ran longest (blocked, almost no CPU): the cost lines go to the three busiest by
+			// CPU and the longest-execution lines are picked on their own, so both doors must choose the same pairs for both sets.
+			{Hash: "0x1111111111111111", Execs: 1, CPUUs: 90000, ElapsedUs: 91000, Reads: 7, ExecsCum: 5, CPUUsCum: 900000, ElapsedUsCum: 910000, ReadsCum: 70, MaxElapsedUs: 120000, MaxCPUUs: 90000, PlanCreated: 1765900800},
+			{Hash: "0x2222222222222222", Execs: 1, CPUUs: 80000, ElapsedUs: 81000, Reads: 7, ExecsCum: 5, CPUUsCum: 800000, ElapsedUsCum: 810000, ReadsCum: 70, MaxElapsedUs: 110000, MaxCPUUs: 80000, PlanCreated: 1765900800},
+			{Hash: "0x3333333333333333", Execs: 1, CPUUs: 70000, ElapsedUs: 71000, Reads: 7, ExecsCum: 5, CPUUsCum: 700000, ElapsedUsCum: 710000, ReadsCum: 70, MaxElapsedUs: 100000, MaxCPUUs: 70000, PlanCreated: 1765900800},
+			{Hash: "0x4444444444444444", Execs: 1, CPUUs: 60000, ElapsedUs: 61000, Reads: 7, ExecsCum: 5, CPUUsCum: 600000, ElapsedUsCum: 610000, ReadsCum: 70, MaxElapsedUs: 90000, MaxCPUUs: 60000, PlanCreated: 1765900800},
+			{Hash: "0x9999999999999999", Execs: 1, CPUUs: 100, ElapsedUs: 41_000_000, Reads: 1, ExecsCum: 5, CPUUsCum: 500, ElapsedUsCum: 41_000_500, ReadsCum: 3, MaxElapsedUs: 41_000_000, MaxCPUUs: 100, PlanCreated: 1765900800, NewRecord: true},
+			// A quiet query hash with two plans, one of which just appeared (a flip): the plan lines are a third, separate selection.
+			{Hash: "0x7777777777777777", PlanHash: "0x1111111111111111", Execs: 1, CPUUs: 10, ExecsCum: 5, CPUUsCum: 50, Plans: 2},
+			{Hash: "0x7777777777777777", PlanHash: "0x2222222222222222", ExecsCum: 1, CPUUsCum: 5, PlanChange: true, Plans: 2}}},
 	}
 	series := map[string]float64{}
 	for _, l := range sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)}).Lines {
@@ -70,6 +81,17 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 	}
 	if len(rows) < 40 {
 		t.Errorf("only %d figures compared: the fixture lost a kind", len(rows))
+	}
+	for k, want := range map[string]float64{
+		"sqlDmv.qhash.0x7777777777777777.0x2222222222222222.qPlanChange": 1, "sqlDmv.qhash.0x7777777777777777.0x2222222222222222.qPlans": 2,
+		"sqlDmv.qhash.0x7777777777777777.0x1111111111111111.qPlanChange": 0, "sqlDmv.qhash.0x7777777777777777.0x1111111111111111.qPlans": 2,
+	} {
+		if sv, ok := series[k]; !ok || sv != want {
+			t.Errorf("chart line %s = %v (present %v), want %v", k, sv, ok, want)
+		}
+		if rv, ok := rows[k]; !ok || rv != want {
+			t.Errorf("ops figure %s = %v (present %v), want %v", k, rv, ok, want)
+		}
 	}
 }
 

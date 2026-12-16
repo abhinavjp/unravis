@@ -4,7 +4,7 @@
   import type { PickAction, Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
-  import { capList } from '../lib/blackboxListFolds.svelte';
+  import { capList, listFold } from '../lib/blackboxListFolds.svelte';
   import { DEFAULT_LEVEL, LEVELS, LV, levelLabel, levelOf } from '../lib/blackboxLevels';
 
   let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
@@ -196,7 +196,7 @@
     <p class="hint">{T.sqlRights}</p>
     {#each groups as group, i (group.id)}
       {@const n = group.rows.filter(on).length}
-      <details class="cap-grp" data-cl="{area}.{i}" open={!!capList[area + '.' + i]} ontoggle={(e) => { if (!!capList[area + '.' + i] !== e.currentTarget.open) capList[area + '.' + i] = e.currentTarget.open; }}>
+      <details class="cap-grp" data-cl="{area}.{i}" use:listFold={{ key: area + '.' + i, initial: !!capList[area + '.' + i] }}>
         <summary>{group.label} <span class="chip" data-chip="g{i}">{T.groupOn(n, group.rows.length)}</span></summary>
         <div class="wz-list">{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
       </details>

@@ -43,6 +43,8 @@ Other switches: `-CheckOnly` (all checks, including the passphrase opening the k
 6. **Feed**: moves the channel's feed to this version (Sign-Release checks the signature against the old and new keys first), then **reads the feed back** and checks it is byte for byte the signed pair of this release.
 7. **Verify**: `verify-release.yml` on a clean runner, found by a one-off id in its run name. **If it fails, or cannot start or be found**, the version is withdrawn at once with a signed control file (`Set-Control.ps1 -Block <version>`, keeping any pause or blocks already set, signed with a key the previous release trusts) and the run stops with the reason. A withdrawn version is finished: the next run makes a newer one. Machines that have not installed it are not offered it.
 
+Before moving the feed, the Feed stage downloads the published release's assets, matches the manifest and signature hashes to the signing audit entry, and runs the downloaded setup's offline verification. Failure stops with the feed unchanged. This check also runs on `-From Feed` and under `-Yes`; it needs no secret.
+
 ## Key problems it finds by itself
 
 Each one stops the run with one line naming the key and the cause:

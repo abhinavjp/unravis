@@ -2,6 +2,7 @@ package cmdtree
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -139,6 +140,58 @@ func TestJourneyBlockingChainNamesTheHeadAndItsQuery(t *testing.T) {
 	}
 }
 
+// Journey 4 (BL-1173): a recording with blocking rows, read under a Standard-profile settings file that does not
+// tick blocking. The sql row's per-kind breakdown must say blocking is disabled by this server's profile, naming
+// the setting and the plain kind name, never silently empty; a kind the profile does tick (requests) still
+// reads observed.
+func TestJourneyBlockingDisabledByProfileNamesTheSetting(t *testing.T) {
+	fx := opsRecordWithSQL(t)
+	writeSQLHour(t, fx.dir, opsFixT0,
+		sqlLine(opsFixT0.Add(15*time.Second), "blocking",
+			`[{"bkSpid":10,"bkBlocker":500,"bkWaitType":"LCK_M_X","bkWaitMs":900,"bkClass":"KEY","bkBlockerQHash":"0x00AABBCCDDEEFF11"}]`),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+
+	oldCfg := opsConfigPath
+	t.Cleanup(func() { opsConfigPath = oldCfg })
+	cfgDir := filepath.ToSlash(t.TempDir())
+	cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+	body := `{"name":"box","folder":"` + cfgDir + `","logPaths":["` + cfgDir + `"],"sql":{"profile":"standard"}}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opsConfigPath = func() string { return cfgPath }
+
+	lastOK := opsFixT0.Add(time.Hour + 40*time.Second)
+	writeJourneyPublic(t, fx.dir, blackbox.SQLPublic{V: 1, State: "on", LastOK: &lastOK, SignIn: blackbox.SQLSignInWindows, WrittenAt: opsFixNow})
+
+	row := journeySQLRow(t, bbData(t, e.bbRun("coverage", bbFrom, bbTo)))
+	kinds, _ := row["kinds"].([]any)
+	if kinds == nil {
+		t.Fatalf("sql row has no kinds: %v", row)
+	}
+	var blocking, requests map[string]any
+	for _, raw := range kinds {
+		k, _ := raw.(map[string]any)
+		switch k["kind"] {
+		case "blocking":
+			blocking = k
+		case "requests":
+			requests = k
+		}
+	}
+	if blocking == nil || blocking["state"] != "disabled" {
+		t.Fatalf("blocking kind = %v, want disabled", blocking)
+	}
+	if say, _ := blocking["say"].(string); !strings.Contains(say, "standard") || !strings.Contains(say, "Full blocking chain") {
+		t.Errorf("blocking say must name the profile and the plain kind name: %q", say)
+	}
+	if requests == nil || requests["state"] != "observed" {
+		t.Fatalf("requests kind = %v, want observed", requests)
+	}
+}
+
 func writeJourneyPublic(t *testing.T, dir string, p blackbox.SQLPublic) {
 	t.Helper()
 	b, err := json.Marshal(p)
@@ -157,4 +210,73 @@ func containsAll(s string, parts ...string) bool {
 		}
 	}
 	return true
+}
+
+// Journey (BL-1172, packet item 9a): "which query ran longest, and was it a new record?" A cumulative total or an average hides a
+// single 41-second execution inside thousands of fast ones; sqlDmv.qhash must carry the longest single execution since the plan was
+// cached, when that plan was created, and whether this interval set a new record, with no statement text anywhere in the answer.
+func TestJourneyLongestSingleExecutionIsARecord(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	writeSQLHour(t, fx.dir, h10,
+		sqlLine(h10.Add(30*time.Second), "qhash",
+			`[{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qExecs":1,"qCpuUs":900,"qElapsedUs":1500,"qReads":70,`+
+				`"qExecsCum":40,"qCpuUsCum":9000,"qElapsedUsCum":15000,"qReadsCum":700,`+
+				`"qMaxElapsedUs":41000000,"qMaxCpuUs":39000000,"qPlanCreated":1765900800,"qNewRecord":true}]`),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	qh := sqlRowsOf(t, bbData(t, e.blackbox("--group", "sqlDmv.qhash")), "sqlDmv.qhash")
+	if len(qh) == 0 {
+		t.Fatal("sqlDmv.qhash returned no rows")
+	}
+	f := figuresOf(qh[0], "sqlDmv.qhash")
+	key := "qhash.0x0011223344556677.0xFFEEDDCCBBAA9988."
+	if f[key+"qMaxElapsedUs"] != float64(41_000_000) || f[key+"qPlanCreated"] != float64(1765900800) || f[key+"qNewRecord"] != float64(1) {
+		t.Fatalf("the longest single execution, its plan's creation time and the record flag must be in the answer: %v", f)
+	}
+	raw, _ := json.Marshal(qh)
+	for _, banned := range []string{"SELECT", "FROM sys.", "query_plan_hash", "dm_exec"} {
+		if strings.Contains(string(raw), banned) {
+			t.Errorf("statement text leaked into the answer: %s", raw)
+		}
+	}
+}
+
+// Journey (BL-1172, review round): the query that ran longest because it was BLOCKED uses almost no CPU, so it is not among the busiest
+// pairs by CPU. The longest-execution lines are picked on their own, so a 41-second blocked query that is only fifth by CPU, among
+// five busier ones, must still come back with its longest execution and its new-record flag.
+func TestJourneyLongestExecutionOfAQuietBlockedQueryIsStillServed(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	row := func(h string, cpu, maxElapsed int, newRecord bool) string {
+		return fmt.Sprintf(`{"qHash":"0x%s","qPlanHash":"0xFFEEDDCCBBAA9988","qExecs":1,"qCpuUs":%d,"qElapsedUs":%d,"qReads":7,`+
+			`"qExecsCum":40,"qCpuUsCum":%d,"qElapsedUsCum":%d,"qReadsCum":70,`+
+			`"qMaxElapsedUs":%d,"qMaxCpuUs":%d,"qPlanCreated":1765900800,"qNewRecord":%t}`,
+			h, cpu, cpu+10, cpu*10, cpu*10, maxElapsed, cpu, newRecord)
+	}
+	rows := []string{
+		row("1111111111111111", 90000, 120000, false), row("2222222222222222", 80000, 110000, false),
+		row("3333333333333333", 70000, 100000, false), row("4444444444444444", 60000, 90000, false),
+		row("5555555555555555", 50000, 80000, false),
+		row("9999999999999999", 120, 41_000_000, true), // the blocked one: almost no CPU, the longest run, a new record
+	}
+	writeSQLHour(t, fx.dir, h10, sqlLine(h10.Add(30*time.Second), "qhash", "["+strings.Join(rows, ",")+"]"))
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	qh := sqlRowsOf(t, bbData(t, e.blackbox("--group", "sqlDmv.qhash")), "sqlDmv.qhash")
+	if len(qh) == 0 {
+		t.Fatal("sqlDmv.qhash returned no rows")
+	}
+	f := figuresOf(qh[0], "sqlDmv.qhash")
+	key := "qhash.0x9999999999999999.0xFFEEDDCCBBAA9988."
+	if f[key+"qMaxElapsedUs"] != float64(41_000_000) || f[key+"qNewRecord"] != float64(1) {
+		t.Fatalf("the quiet blocked query that ran 41 s must be served by its longest execution: %v", f)
+	}
+	if _, ok := f[key+"qCpuUs"]; ok {
+		t.Errorf("a pair outside the busiest three by CPU must not get cost lines (it would break the 40-line cap): %v", f)
+	}
+	if len(f) > 40 {
+		t.Errorf("the sqlDmv.qhash group must fit the 40-line cap of the CLI and MCP, got %d lines", len(f))
+	}
 }

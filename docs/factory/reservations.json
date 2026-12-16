@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "reservations": [
+    {
+      "package": "ext-a-recorder-resilience",
+      "executor": "external",
+      "items": [
+        "BL-630",
+        "BL-710",
+        "SWP-1129-1"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-b-small-contracts",
+      "executor": "external",
+      "items": [
+        "BL-CF-05",
+        "SWP-1126-5",
+        "FID-17"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-c-sql-coverage-research",
+      "executor": "external",
+      "items": [
+        "BL-806"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-1-mcp-limits",
+      "executor": "external",
+      "items": [
+        "SWP-1125-1",
+        "SWP-1125-3"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-2-tray-glance",
+      "executor": "external",
+      "items": [
+        "SWP-1206-2"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-3-case-unlock",
+      "executor": "external",
+      "items": [
+        "BL-712"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-4-small-hardening",
+      "executor": "external",
+      "items": [
+        "BL-750",
+        "SWP-1206-5",
+        "BL-714"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    }
+  ]
+}

@@ -30,14 +30,14 @@ Register-ScheduledTask -TaskName ${task} -TaskPath '\\' -Description ${owner} -A
     let now = Date.now() + 4 * 60 * MINUTE;
     const paths = buildPaths([
       '--act', '--state-dir', path.join(root, 'state'), '--claude-home', path.join(root, 'claude'),
-      '--desktop-root', path.join(root, 'desktop'), '--temp-root', root, '--hub-token-file', path.join(root, 'unused'),
+      '--desktop-root', path.join(root, 'desktop'), '--temp-root', root,
     ], {}, () => now);
     // The production executor only knows Unravis-Housekeeping; this test task goes through allow and its own execute.
     const execute = (cmd, args) => {
       assert.deepEqual([cmd, args], startTask(name));
       return powershell(`Start-ScheduledTask -TaskName ${task} -ErrorAction Stop`, 30_000);
     };
-    const options = { housekeeping: name, allow: [startTask(name)], execute, dockerStatus: () => 'missing' };
+    const options = { housekeeping: name, allow: [startTask(name)], execute, checkHub: () => ({ status: 'ok', jobs: [] }) };
     assert.deepEqual((await runWatchdog(paths, options)).open, []);
     now += 10 * MINUTE;
     const run = await runWatchdog(paths, options);

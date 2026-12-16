@@ -94,7 +94,8 @@ export function parseScopeItems(text) {
       movedCount: movedList.length,
       dropReason: longField(it.body, 'Dropped'),
       ownerAck: longField(it.body, 'Owner-ack'),
-      ownerDelegation: longField(it.body, 'Owner-Delegation'),
+      // the id alone: text written after it on the same line is not part of the delegation
+      ownerDelegation: longField(it.body, 'Owner-Delegation').split(/\s+/)[0].replace(/[.;,]+$/, ''),
       blocker: /\bBlocker:\s*true\b/i.test(it.body),
       depends,
     };
