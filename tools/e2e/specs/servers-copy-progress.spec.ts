@@ -68,7 +68,9 @@ test('BL-AUD-083: a running copy estimates its time and explains a slow or stuck
 
   // Nothing for 3 minutes: the copy may be stuck; the help beside Resume says what a restart keeps.
   phase.now = 'stuck';
-  await expect(servers.getByText('Copy may be stuck')).toBeVisible();
+  // The notice and the source's row both carry the status tag, so each is checked in its own place (strict mode).
+  await expect(servers.locator('.copy-notice').getByText('Copy may be stuck')).toBeVisible();
+  await expect(servers.locator('tbody.copy-source').getByText('Copy may be stuck')).toBeVisible();
   await expect(servers.getByRole('button', { name: 'Resume the copy' })).toBeVisible();
   const resumeHelp = servers.getByRole('button', { name: 'Help about trying again' });
   await resumeHelp.click();
@@ -82,7 +84,8 @@ test('BL-AUD-083: a running copy estimates its time and explains a slow or stuck
 
 // BL-AUD-084: the words of the approved wizard prototype on real screens: the host field, the commands and admin note on the machine
 // step, the quiet note and the name of the bar of the file copying now.
-test('BL-AUD-084: the Servers wizard uses the approved prototype words for the address, the commands and a quiet copy', async ({ page }) => {
+test('BL-AUD-084: the Servers wizard uses the approved prototype words for the address, the commands and a quiet copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const phase: Phase = { now: 'quiet' };
   await fakeCopyServer(page, phase);
   await page.getByRole('button', { name: 'Servers', exact: true }).click();
@@ -96,13 +99,16 @@ test('BL-AUD-084: the Servers wizard uses the approved prototype words for the a
   await servers.getByText('Message for your server admin').click();
   const adminCopy = servers.getByRole('button', { name: 'Copy a note for your IT admin' });
   await adminCopy.click();
-  // The clipboard may be refused in a test browser; either way the press answers in place.
-  await expect(servers.getByText(/^(Copied|Copy failed\. Select the text and copy it yourself\.)$/)).toBeVisible();
+  // The clipboard is granted to the page (as in bb-wave2), so the check reads what was copied instead of a "Copied" label that
+  // goes away after 2.5 s.
+  const note = (await adminCopy.locator('xpath=ancestor::details[1]').locator('pre').innerText()).trim();
+  await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(note);
 
   for (const name of ['Connect to 1 machine', 'See what they have', 'Copy']) {
     await servers.getByRole('button', { name, exact: true }).click();
   }
-  await expect(servers.getByText('Still waiting for data')).toBeVisible();
+  await expect(servers.locator('.copy-notice').getByText('Still waiting for data')).toBeVisible();
+  await expect(servers.locator('tbody.copy-source').getByText('Still waiting for data')).toBeVisible();
   await expect(servers.getByText('The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy.')).toBeVisible();
   await expect(servers.getByRole('progressbar', { name: 'Current file progress: recording-2.ndjson' })).toBeVisible();
 });
