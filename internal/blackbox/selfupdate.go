@@ -250,9 +250,10 @@ func (u *SelfUpdater) Status() *UpdateStatus {
 }
 
 // Reconcile is called once when the service starts. A pending marker means the last run asked for an update: if this program is
-// the version it asked for, the update worked; if not and the marker is recent, it failed (and was rolled back), so that version is
-// skipped and not tried again until a newer one appears. A marker older than staleAfter says the helper never reached a result (it died
-// or was stopped before the swap): that version is tried once more, and skipped only if that try also ends without a result.
+// the version it asked for, the update worked; if not, the helper's own result decides (BL-710): "rolled-back" (or a "done" that
+// contradicts the running program) skips that version for good, "never-started" offers it exactly once more. A marker with no usable
+// result falls back to the old stand-in: a recent marker is read as a failed swap and skipped, a marker older than staleAfter as a
+// helper that never reached a result, which is tried once more and skipped only if that try also ends without a result.
 func (u *SelfUpdater) Reconcile(ctx context.Context) {
 	path := filepath.Join(u.Dir, pendingName)
 	var p pending
