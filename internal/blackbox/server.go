@@ -340,8 +340,11 @@ const sqlStatusMaxBytes = 4096
 // present. No instance name, version or error text can leak through the file.
 // slowReads and lastSlowAt (BL-812) are parsed and range-checked, not blanking
 // the record: the runner writes them, so a strict parser that did not know them
-// would report the whole SQL status off. The optional crashReport (BL-630) is
-// dropped when it fails bbsql.ValidCrashReport; it never blanks the record.
+// would report the whole SQL status off. An out-of-range value (a negative
+// count, a zero or a future time - the last one is what a clock step back after
+// a statement timeout leaves) is DROPPED and the record is kept, exactly as the
+// optional fields below are. The optional crashReport (BL-630) is dropped when
+// it fails bbsql.ValidCrashReport; it never blanks the record.
 func readSQLStatus(folder string, now time.Time) SQLStatus {
 	off := SQLStatus{State: "off"}
 	path := filepath.Join(SQLDataDir(folder), "status.json")
@@ -401,11 +404,15 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	if bbsql.ValidCrashReport(p.CrashReport, now) {
 		crash = p.CrashReport
 	}
+	// slowReads and lastSlowAt are never published (they are not fields of SQLStatus); the strict parser only has to KNOW
+	// the keys the runner writes, or the recorder's own file would blank its own SQL section. An out-of-range value is
+	// therefore dropped here and the record survives - a clock that stepped back after a statement timeout must not turn
+	// the recorder's own SQL section to "off", the same rule the optional fields above follow.
 	if p.SlowReads != nil && *p.SlowReads < 0 {
-		return off
+		p.SlowReads = nil
 	}
 	if p.LastSlowAt != nil && (p.LastSlowAt.IsZero() || p.LastSlowAt.After(now.Add(time.Minute))) {
-		return off
+		p.LastSlowAt = nil
 	}
 	st := SQLStatus{Enabled: *p.Enabled, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, CrashReport: crash}
 	if st.Failures < 0 {
