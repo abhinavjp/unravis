@@ -361,20 +361,32 @@ test('the host body leaves blank optional fields out and trims what stays', () =
 });
 
 test('hosts: read the whole entry, save with PUT, and the picker gets the saved labels', async () => {
-  const calls = mockServer((call) => ({ body: { version: 1, hosts: call.method === 'PUT' ? JSON.parse(call.body).hosts : [{ label: 'web-a', aliases: ['WEB-A'], role: 'iis', tz: 'UTC', logicalCores: 4.5, extra: 'x' }] } }));
+  const TAG = `"${'a'.repeat(64)}"`;
+  const tagged = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ETag: TAG } });
+  const calls = mockServer((call) => tagged({ version: 1, hosts: call.method === 'PUT' ? JSON.parse(call.body).hosts : [{ label: 'web-a', aliases: ['WEB-A'], role: 'iis', tz: 'UTC', logicalCores: 4.5, extra: 'x' }] }));
   const read1 = await cases.getHostEntries();
   assert.deepEqual(read1, [host({ aliases: ['WEB-A'], role: 'iis', tz: 'UTC' })], 'a core count that is not whole is dropped, unknown fields are ignored');
-  const kept = await cases.putHostEntries([host({ label: 'web-b', logicalCores: 2 })]);
+  const kept = await cases.putHostEntries([host({ label: 'web-b', logicalCores: 2 })], TAG);
   assert.equal(calls[1].method, 'PUT');
   assert.equal(calls[1].url, '/api/hosts');
   assert.equal(calls[1].headers.get('X-Audit-Token'), TOKEN);
+  assert.equal(calls[1].headers.get('If-Match'), TAG, 'the save carries the revision of the snapshot it read');
   assert.deepEqual(JSON.parse(calls[1].body), { version: 1, hosts: [{ label: 'web-b', logicalCores: 2 }] });
-  assert.equal(kept[0].logicalCores, 2);
+  assert.equal(kept.entries[0].logicalCores, 2);
+  assert.equal(kept.etag, TAG);
 });
 
 test('a refused host list carries its reason', async () => {
   mockServer(() => ({ status: 422, body: { error: 'bad', reason: 'invalid-hosts' } }));
-  await assert.rejects(cases.putHostEntries([host({ label: '' })]), (e) => e.status === 422 && e.reason === 'invalid-hosts' && !!importCopy.errorText(e));
+  await assert.rejects(cases.putHostEntries([host({ label: '' })], `"${'a'.repeat(64)}"`), (e) => e.status === 422 && e.reason === 'invalid-hosts' && !!importCopy.errorText(e));
+});
+
+test('a save with no revision, or one that is not a strong tag, never reaches the server', async () => {
+  const calls = mockServer(() => ({ body: { version: 1, hosts: [] } }));
+  for (const tag of ['', 'abc', 'W/"' + 'a'.repeat(64) + '"', '*', '"' + 'a'.repeat(63) + '"']) {
+    await assert.rejects(cases.putHostEntries([host({ label: 'web-b' })], tag), (e) => e.status === 428 && e.reason === 'hosts-precondition-required');
+  }
+  assert.equal(calls.length, 0);
 });
 
 test('timeline: the audit window goes in the body, and an unreadable answer is refused', async () => {

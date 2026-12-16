@@ -151,12 +151,23 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function slowApi(failFirstPut = false) {
   let stored = [];
   let puts = 0;
+  let revision = 0;
   const calls = [];
+  const snapshot = () => ({ entries: stored.map((entry) => ({ ...entry })), etag: `"${String(revision).padStart(64, '0')}"` });
   return {
     calls,
     stored: () => stored,
-    async get() { calls.push('get'); await sleep(5); return stored.map((entry) => ({ ...entry })); },
-    async put(list) { calls.push('put'); await sleep(5); puts++; if (failFirstPut && puts === 1) throw new Error('x'); stored = list; return list; }
+    async get() { calls.push('get'); await sleep(5); return snapshot(); },
+    async put(list, expected) {
+      calls.push('put');
+      await sleep(5);
+      puts++;
+      assert.equal(expected, snapshot().etag, 'the save carries the revision of the snapshot it read');
+      if (failFirstPut && puts === 1) throw new Error('x');
+      stored = list;
+      revision++;
+      return snapshot();
+    }
   };
 }
 

@@ -34,7 +34,7 @@ const { CaseApiError } = load('src/lib/cases.ts');
 const copy = load('src/lib/copy/zoneChoiceCopy.ts');
 const { suggestZone, labelProblem } = load('src/lib/zoneChoice.ts');
 
-const throwing = (error) => ({ get: async () => [], put: async () => { throw error; } });
+const throwing = (error) => ({ get: async () => ({ entries: [], etag: `"${'0'.repeat(64)}"` }), put: async () => { throw error; } });
 
 test('each answer of the server becomes its own reason, with the server code and status kept', async () => {
   const cases = [

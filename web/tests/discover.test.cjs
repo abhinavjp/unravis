@@ -52,7 +52,7 @@ function mockServer(handler) {
     calls.push(call);
     const answer = await handler(call, calls);
     if (answer instanceof Error) throw answer;
-    return new Response(answer.status === 204 ? null : JSON.stringify(answer.body ?? {}), { status: answer.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+    return new Response(answer.status === 204 ? null : JSON.stringify(answer.body ?? {}), { status: answer.status ?? 200, headers: { 'Content-Type': 'application/json', ...(answer.headers ?? {}) } });
   };
   return calls;
 }
@@ -656,18 +656,42 @@ test('the strip chart starts only once its box has a size', () => {
 test('the real client lists a proposed host once and does not list it twice', async () => {
   const host = { label: 'local', proposed: true, tz: 'Etc/UTC', cores: 4, aliases: ['WEB-A'] };
   let listed = { version: 1, hosts: [] };
+  let revision = 0;
   const calls = mockServer((call) => {
-    if (call.method === 'PUT') { listed = JSON.parse(call.body); return { status: 200, body: listed }; }
-    return { status: 200, body: listed };
+    if (call.method === 'PUT') { listed = JSON.parse(call.body); revision++; return { status: 200, body: listed, headers: { ETag: `"${String(revision).padStart(64, '0')}"` } }; }
+    return { status: 200, body: listed, headers: { ETag: `"${String(revision).padStart(64, '0')}"` } };
   });
   await discover.discoverClient.confirmHost(host);
   assert.equal(calls.filter((c) => c.method === 'PUT').length, 1);
+  assert.equal(calls.find((c) => c.method === 'PUT').headers.get('If-Match'), `"${'0'.repeat(64)}"`, 'the save carries the revision of the snapshot it read');
   assert.equal(listed.hosts[0].label, 'local');
   assert.equal(listed.hosts[0].tz, 'Etc/UTC');
   assert.equal(listed.hosts[0].logicalCores, 4);
   assert.deepEqual(listed.hosts[0].aliases, ['WEB-A']);
   await discover.discoverClient.confirmHost(host);
   assert.equal(calls.filter((c) => c.method === 'PUT').length, 1, 'a listed label makes no second save');
+});
+
+test('a scan that loses a race re-reads and keeps what the other writer added', async () => {
+  const host = { label: 'local', proposed: true, tz: 'Etc/UTC', cores: 4, aliases: ['WEB-A'] };
+  let listed = { version: 1, hosts: [{ label: 'web-a' }] };
+  let revision = 0;
+  let stale = 0;
+  const calls = mockServer((call) => {
+    const tag = `"${String(revision).padStart(64, '0')}"`;
+    if (call.method === 'PUT') {
+      // The first save answers "the list changed": another writer put a computer in between.
+      if (stale++ === 0) { listed = { version: 1, hosts: [{ label: 'web-a' }, { label: 'added-elsewhere', tz: 'Europe/London' }] }; revision++; return { status: 412, body: { error: 'stale', reason: 'hosts-stale' } }; }
+      listed = JSON.parse(call.body); revision++;
+      return { status: 200, body: listed, headers: { ETag: `"${String(revision).padStart(64, '0')}"` } };
+    }
+    return { status: 200, body: listed, headers: { ETag: tag } };
+  });
+  await discover.discoverClient.confirmHost(host);
+  const puts = calls.filter((c) => c.method === 'PUT');
+  assert.equal(puts.length, 2, 'one refused save, then one that re-read the list');
+  assert.deepEqual(listed.hosts.map((h) => h.label), ['web-a', 'added-elsewhere', 'local'], 'the computer the other writer added is kept');
+  assert.equal(listed.hosts[1].tz, 'Europe/London', 'and its own fields are untouched');
 });
 
 /* ------------------------------------------------------------------ clumsy-user fixes */
