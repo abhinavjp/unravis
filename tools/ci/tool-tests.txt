@@ -21,7 +21,6 @@ node tools/decisions/test-decisions.mjs
 node tools/factory/evidence/test-evidence.mjs
 @10 node tools/factory/test-routing.mjs
 node tools/factory/test-ledger-hub.mjs
-node tools/factory/test-reservations.mjs
 @8 node tools/factory/test-auto-start.mjs
 @8.5 node tools/factory/test-sync.mjs
 node tools/factory/test-queue.mjs
@@ -163,3 +162,4 @@ node tools/factory/test-token-guard.mjs
 node tools/e2e/fixtures/make-fixtures.mjs --check
 node --test tools/ci/test-check-blackbox-matrix.mjs
 node --test tools/ci/test-check-blackbox-expectations.mjs
+node tools/factory/test-reservations.mjs
