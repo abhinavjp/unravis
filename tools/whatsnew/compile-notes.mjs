@@ -13,6 +13,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { mentions, parseBacklog } from '../completeness/lib/backlog.mjs';
 import { buildEntry, loadFragments, mergeNotes, plainSubjects, problemsInEntry } from './lib.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,6 +48,16 @@ function gitSubjects(repoDir, tag) {
   return plainSubjects(r.stdout.split(/\r?\n/));
 }
 
+// Ids a change line must not name: backlog items that are not ticked, or are backend only. The release completeness gate refuses notes
+// that announce what nobody can reach (rc.94). Lines naming one are left out of the change list, and listed in the run's output.
+export function unfinishedIds(repoDir) {
+  const file = join(repoDir, 'docs', 'BACKLOG.md');
+  if (!existsSync(file)) return [];
+  const items = parseBacklog(readFileSync(file, 'utf8'));
+  const done = new Set(items.filter((i) => i.ticked && !i.backend).map((i) => i.id));
+  return [...new Set(items.map((i) => i.id).filter((id) => !done.has(id)))];
+}
+
 export function screenIdsOf(repoDir) {
   const file = join(repoDir, 'tools', 'screens', 'screens.json');
   if (!existsSync(file)) return null;
@@ -66,7 +77,11 @@ export function compile(o) {
     check(prepared);
     return { changed: false, message: 'Version ' + o.version + ' already has its notes and there are no fragments: nothing to do.' };
   }
-  const subjects = o.sinceTag ? gitSubjects(o.repo, o.sinceTag) : [];
+  const all = o.sinceTag ? gitSubjects(o.repo, o.sinceTag) : [];
+  const unfinished = unfinishedIds(o.repo);
+  const subjects = all.filter((line) => !unfinished.some((id) => mentions(line, id)));
+  const left = all.filter((line) => !subjects.includes(line));
+  const leftOut = left.length ? ' Left out ' + left.length + ' change line(s) that name unfinished backlog items:\n  ' + left.join('\n  ') : '';
   const entry = buildEntry({ version: o.version, date: o.date, fragments, subjects });
   const merged = mergeNotes(existing, entry);
   const now = merged.releases.find(matchesVersion);
@@ -80,7 +95,7 @@ export function compile(o) {
     writeFileSync(o.notes, text);
     if (o.consume) for (const f of fragments) unlinkSync(join(o.fragments, f.file));
   }
-  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + (prepared ? ' (merged into its earlier entry)' : '') + ': ' + now.highlights.length + ' highlight(s), ' + now.highlights.filter((h) => h.image).length + ' with a picture, ' + now.changes.length + ' change line(s).' };
+  return { changed: true, entry, fragments: fragments.length, message: (o.dry ? 'Would write' : 'Wrote') + ' notes for ' + o.version + (prepared ? ' (merged into its earlier entry)' : '') + ': ' + now.highlights.length + ' highlight(s), ' + now.highlights.filter((h) => h.image).length + ' with a picture, ' + now.changes.length + ' change line(s).' + leftOut };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

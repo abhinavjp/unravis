@@ -82,7 +82,7 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
     job('x1', { owner: 'other-project' }),
     job('long', { status: 'failed', error: 'e'.repeat(300), title: null }),
   ];
-  const h = await hub({ '/api/jobs': () => [200, jobs], '/api/usage': () => [200, { runners: { 'claude-opus': { five_hour: 12, seven_day: 40 } } }] });
+  const h = await hub({ '/api/jobs': () => [200, jobs], '/api/usage': () => [200, { runners: { 'claude-opus': { five_hour: 12, seven_day: 40, fetched_at: Date.now() / 1000 } } }] });
   const s = setup({ remote: h.url });
   const r = await sweep(s);
   assert.equal(r.code, 0);
@@ -222,24 +222,54 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   assert.equal(buildStatus({ root: s.root, ledgerEntries: [unrecorded, unrecorded] }).ledger.tokensTotal, null);
   assert.equal(buildStatus({ root: s.root, ledgerEntries: [unrecorded, { tokensTotal: 7 }, { tokensIn: 5, tokensOut: null }] }).ledger.tokensTotal, 12);
 
-  const usage = { runners: [{ runner: 'claude-opus', five_hour: { percent: 95 }, seven_day: { percent: 30 } }, { runner: 'codex', five_hour: 99, seven_day: 99 }] };
-  assert.deepEqual(parseUsage(usage), { fiveHourPct: 95, sevenDayPct: 30, limitFlag: true });
-  assert.deepEqual(parseUsage({ claude: { five_hour: 10, seven_day: 20 } }), { fiveHourPct: 10, sevenDayPct: 20, limitFlag: false });
-  assert.equal(parseUsage({}).limitFlag, null);
+  const nowS = Date.now() / 1000;
+  const usage = { runners: [{ runner: 'claude-opus', five_hour: { percent: 95 }, seven_day: { percent: 30 }, fetched_at: nowS }, { runner: 'codex', five_hour: 99, seven_day: 99, fetched_at: nowS }] };
+  const pick = ({ fiveHourPct, sevenDayPct, limitFlag, freshness }) => ({ fiveHourPct, sevenDayPct, limitFlag, freshness });
+  const is = (data, fiveHourPct, sevenDayPct, limitFlag, freshness = 'current') =>
+    assert.deepEqual(pick(parseUsage(data)), { fiveHourPct, sevenDayPct, limitFlag, freshness });
+  is(usage, 95, 30, true);
+  is({ claude: { five_hour: 10, seven_day: 20, fetched_at: nowS } }, 10, 20, false);
+  is({}, null, null, null, 'unknown');
   // Real hub shape: one full claude lane is not a limit while another lane has headroom; non-claude runners are ignored.
-  const real = { runners: [{ id: 'claude@a', usage: { five_hour: 96, seven_day: 40 } }, { id: 'claude@b', usage: { five_hour: 10, seven_day: 20 } }, { id: 'cline', usage: { five_hour: null, seven_day: null } }] };
-  assert.deepEqual(parseUsage(real), { fiveHourPct: 96, sevenDayPct: 40, limitFlag: false });
+  const lane = (id, five, seven, extra = {}) => ({ id, usage: { five_hour: five, seven_day: seven, fetched_at: nowS, ...extra } });
+  const real = { runners: [lane('claude@a', 96, 40), lane('claude@b', 10, 20), { id: 'cline', usage: { five_hour: null, seven_day: null } }] };
+  is(real, 96, 40, false);
   real.runners[1].usage.seven_day = 95;
-  assert.equal(parseUsage(real).limitFlag, true);
+  is(real, 96, 95, true);
+  // Readings the hub marks stale, that are old, undated or past their reset never count and never raise the flag.
+  for (const extra of [{ stale: true }, { fetched_at: nowS - 19 * 86400 }, { fetched_at: null }]) {
+    is({ runners: [lane('claude@old', 76, 96, extra)] }, null, null, null, 'stale');
+    is({ runners: [lane('claude@old', 76, 96, extra), lane('claude@b', 2, 19)] }, 2, 19, false);
+    is({ runners: [lane('claude@old', 1, 1, extra), lane('claude@b', 95, 95)] }, 95, 95, null);
+  }
+  is({ runners: [lane('claude@a', 5, 96, { seven_day_resets_at: nowS - 60 })] }, 5, null, false);
+  // Live shape on 16 Dec 2026: not marked stale, but read 3 hours ago. Shown as a last reading, not acted on.
+  const older = parseUsage({ runners: [lane('claude@a', 2, 19, { stale: false, fetched_at: nowS - 3 * 3600 }), lane('claude@b', 76, 96, { stale: true })] });
+  assert.equal(older.sevenDayPct, null);
+  assert.equal(older.limitFlag, null);
+  assert.equal(older.freshness, 'stale');
+  assert.deepEqual([older.lastReading.fiveHourPct, older.lastReading.sevenDayPct], [2, 19]);
+  // Usage only rises within a window: 90% or more holds until that window resets, however old or flagged.
+  for (const extra of [{ stale: true }, { fetched_at: nowS - 19 * 86400 }, { fetched_at: null }]) {
+    is({ runners: [lane('claude@old', 76, 96, { ...extra, seven_day_resets_at: nowS + 3600 })] }, null, 96, true);
+    is({ runners: [lane('claude@old', 76, 96, { ...extra, seven_day_resets_at: (nowS + 3600) * 1000 })] }, null, 96, true);
+    is({ runners: [lane('claude@old', 76, 89, { ...extra, seven_day_resets_at: nowS + 3600 })] }, null, null, null, 'stale');
+  }
+  is({ runners: [lane('claude@a', 2, 19, { fetched_at: nowS * 1000, seven_day_resets_at: (nowS + 3600) * 1000 })] }, 2, 19, false);
+  is({ runners: [lane('claude@a', 2, 96, { seven_day_resets_at: (nowS - 60) * 1000 })] }, 2, null, false);
+  const named = parseUsage({ runners: [lane('claude@someone@example.com', 1, 2)] });
+  assert.equal(named.sevenDayLane, 'claude@<account>');
+  assert.equal(named.observedAt, new Date(nowS * 1000).toISOString());
   const h = await hub({ '/api/usage': () => [200, usage] });
   const s2 = setup({ remote: h.url });
-  assert.deepEqual(await fetchUsage({ env: s2.env }), { fiveHourPct: 95, sevenDayPct: 30, limitFlag: true });
+  assert.equal((await fetchUsage({ env: s2.env })).limitFlag, true);
   await h.close();
   const bad = await hub({ '/api/usage': () => [500, {}] });
   const s3 = setup({ remote: bad.url });
-  assert.deepEqual(await fetchUsage({ env: s3.env }), { limitFlag: null, fiveHourPct: null, sevenDayPct: null });
+  is({}, null, null, null, 'unknown');
+  assert.equal((await fetchUsage({ env: s3.env })).limitFlag, null);
   await bad.close();
-  assert.deepEqual(await fetchUsage({ env: setup().env }), { limitFlag: null, fiveHourPct: null, sevenDayPct: null });
+  assert.equal((await fetchUsage({ env: setup().env })).freshness, 'unknown');
 }
 
 // 6. Busy skip.
