@@ -70,3 +70,20 @@ func TestSQLQueryPlanFiguresAndRank(t *testing.T) {
 		t.Error("the three selections no longer add up to the 40-line cap")
 	}
 }
+
+// TestSQLQueryCostFiguresOmitIntervalsOfAPlanChangeRow proves a plan-change row (no baseline) plots no interval figure, never a 0.
+func TestSQLQueryCostFiguresOmitIntervalsOfAPlanChangeRow(t *testing.T) {
+	normal := SQLQueryCostFigures(bbsql.QHash{Execs: 2, CPUUs: 3, ElapsedUs: 4, Reads: 5, ExecsCum: 12, CPUUsCum: 13, ElapsedUsCum: 14, ReadsCum: 15})
+	if len(normal) != 8 || normal["qCpuUs"] != 3 || normal["qReadsCum"] != 15 {
+		t.Errorf("normal row = %v, want 8 lines", normal)
+	}
+	flip := SQLQueryCostFigures(bbsql.QHash{PlanChange: true, ExecsCum: 12, CPUUsCum: 13, ElapsedUsCum: 14, ReadsCum: 15})
+	for _, k := range []string{"qExecs", "qCpuUs", "qElapsedUs", "qReads"} {
+		if _, has := flip[k]; has {
+			t.Errorf("a plan-change row carries the interval line %s: %v", k, flip)
+		}
+	}
+	if len(flip) != 4 || flip["qCpuUsCum"] != 13 {
+		t.Errorf("plan-change row = %v, want the four cumulative lines", flip)
+	}
+}

@@ -89,3 +89,22 @@ func SQLQueryLongestRank(q bbsql.QHash) float64 {
 	}
 	return r
 }
+
+// SQLQueryCostFigures turns one bb:qhash pair into its interval and cumulative cost lines, for both doors. A plan-change row has no
+// baseline, so it has no interval figures: those lines are left out (a reading not taken is absent, never 0) and only the cumulative
+// totals as read are given.
+func SQLQueryCostFigures(q bbsql.QHash) map[string]float64 {
+	f := map[string]float64{
+		"qExecsCum":     float64(q.ExecsCum),
+		"qCpuUsCum":     float64(q.CPUUsCum),
+		"qElapsedUsCum": float64(q.ElapsedUsCum),
+		"qReadsCum":     float64(q.ReadsCum),
+	}
+	if !q.PlanChange {
+		f["qExecs"] = float64(q.Execs)
+		f["qCpuUs"] = float64(q.CPUUs)
+		f["qElapsedUs"] = float64(q.ElapsedUs)
+		f["qReads"] = float64(q.Reads)
+	}
+	return f
+}
