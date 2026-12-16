@@ -62,3 +62,9 @@ The item line says "in app and prototype", so the approved charts prototype is c
   Green: `# pass 37 # fail 0`.
 - `npm test`: 5105 pass, 1 fail (blackbox.status.h2 source-text check of the dialog line) -> dialog line kept in its old form -> pass.
 - `npm run check`: 743 files 0 errors (5 warnings in files not touched).
+- proto-coverage (audit-explorer built in a scratch copy of this branch, then removed):
+  `node tools/requirements/proto-coverage.mjs --exe <built> web/prototype/blackbox-status-charts-PROTOTYPE.html` ->
+  `95%  507/531` (screens.json minPct 93, currentPct 95: unchanged; the 24 missing strings are not from this item).
+- Fidelity gate `--gate blackbox-status --enumerate-only`: not run (it launches Chromium, which is not installable here).
+- Parity: CLI `unravis blackbox fix-script sql --login NAME`, MCP `blackbox_get_fix_script` `login`; Code mode takes its
+  typing from the MCP description. No new /api route (the list answer gains `helpScripts.sqlLogin`).
