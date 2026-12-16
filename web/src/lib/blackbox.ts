@@ -274,22 +274,18 @@ export interface TargetInfo {
 }
 
 /**
- * One quiet line naming the IIS sites that use an app pool (BL-1088), or '' when none are sent.
+ * The IIS sites that use an app pool (BL-1088), joined by ", ", or '' when none are sent.
  * Pure: never invents names and never throws on missing fields.
  */
-export function poolSitesLine(t: TargetInfo | null | undefined): string {
+export function poolSitesList(t: TargetInfo | null | undefined): string {
   const sites = t?.sites;
   if (!Array.isArray(sites) || sites.length === 0) return '';
-  const items = sites.map((s) => {
+  return sites.map((s) => {
     const id = String(s?.id ?? '').trim().replace(/^0+(?=\d)/, '');
     const w3 = 'W3SVC' + id;
     const name = typeof s?.name === 'string' ? s.name.trim() : '';
     return name ? name + ' (' + w3 + ')' : w3;
-  });
-  const more = typeof t?.sitesMore === 'number' && Number.isFinite(t.sitesMore) && t.sitesMore > 0
-    ? ' and ' + t.sitesMore + ' more'
-    : '';
-  return 'Used by ' + items.join(', ') + more;
+  }).join(', ');
 }
 export interface TargetsAnswer {
   appPools: TargetInfo[]; services: TargetInfo[]; detected: boolean;
