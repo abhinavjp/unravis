@@ -1,5 +1,6 @@
-import { CaseApiError, getHostEntries, putHostEntries } from './cases';
-import type { HostEntry } from './cases';
+import { CaseApiError, getHostSnapshot, putHostEntries, modifyHosts, hostConflict } from './cases';
+import type { HostEntry, HostsApi } from './cases';
+export type { HostsApi } from './cases';
 import { findListedHost, labelProblem, listedOwnerLabel, zoneNameProblem } from './zoneChoice';
 import { listedLabel } from './hostDefault';
 
@@ -9,12 +10,7 @@ import { listedLabel } from './hostDefault';
  * saved a moment ago is never overwritten. In memory only.
  */
 
-export interface HostsApi {
-  get(): Promise<HostEntry[]>;
-  put(entries: HostEntry[]): Promise<HostEntry[]>;
-}
-
-export const realHostsApi: HostsApi = { get: () => getHostEntries(), put: (entries) => putHostEntries(entries) };
+export const realHostsApi: HostsApi = { get: () => getHostSnapshot(), put: (entries, tag) => putHostEntries(entries, tag) };
 
 export interface HostsView {
   /** The computers in the list, or null before the first read (or after one that failed). */
@@ -35,7 +31,7 @@ export function loadHosts(force = false, api: HostsApi = realHostsApi): Promise<
   hostsView.loading = true;
   inflight = (async () => {
     try {
-      hostsView.entries = await api.get();
+      hostsView.entries = (await api.get()).entries;
       hostsView.failed = false;
     } catch {
       hostsView.failed = true;
@@ -67,12 +63,12 @@ export function failure(error: unknown): SaveFailure {
   if (status === 0) return { ok: false, reason: 'network', ...detail };
   if (reason === 'hosts-readonly') return { ok: false, reason: 'readonly', ...detail };
   if (reason === 'host-name-taken') return { ok: false, reason: 'clash', ...detail };
-  if (reason === 'invalid-hosts') return { ok: false, reason: 'invalid', ...detail };
+  if (reason === 'invalid-hosts' || reason === 'hosts-stale' || reason === 'hosts-conflict' || reason === 'hosts-precondition-required') return { ok: false, reason: 'invalid', ...detail };
   if (reason === 'hosts-not-saved') return { ok: false, reason: 'not-saved', ...detail };
   return { ok: false, reason: 'failed', ...detail };
 }
 
-/** Saves go one after another: each reads the list and writes it back, so two at once would have the second write drop the first computer. */
+/** Local scheduling avoids needless collisions; snapshot CAS, not this per-tab queue, protects shared writes. */
 let writeTail: Promise<unknown> = Promise.resolve();
 
 /** Runs `work` after the save before it has finished. A failed save does not block the next one; the caller still gets its own result. */
@@ -96,15 +92,16 @@ export async function saveHost(label: string, tz: string, zoneOptional: boolean,
   if (!(zoneOptional && zone === '') && zoneNameProblem(zone) !== '') return { ok: false, reason: 'zone' };
   try {
     return await queued(async () => {
-      const fresh = await api.get();
-      if (labelProblem(name, fresh) === 'taken') {
-        hostsView.entries = fresh;
-        const owner = listedOwnerLabel(name, fresh); // only when the name is not the computer's own label
-        return (owner ? { ok: false, reason: 'taken', owner } : { ok: false, reason: 'taken' }) as SaveFailure;
-      }
-      hostsView.entries = await api.put([...fresh, blankEntry(name, zone)]);
+      const saved = await modifyHosts<SaveHostResult>((fresh) => {
+        if (labelProblem(name, fresh) === 'taken') {
+          const owner = listedOwnerLabel(name, fresh);
+          return { entries: null, result: owner ? { ok: false, reason: 'taken', owner } : { ok: false, reason: 'taken' } };
+        }
+        return { entries: [...fresh, blankEntry(name, zone)], result: { ok: true, label: name } };
+      }, api);
+      hostsView.entries = saved.snapshot.entries;
       hostsView.failed = false;
-      return { ok: true, label: name } as const;
+      return saved.result;
     });
   } catch (error) {
     return failure(error);
@@ -127,9 +124,11 @@ export async function saveHosts(labels: readonly string[], api: HostsApi = realH
   }
   try {
     return await queued(async () => {
-      const fresh = await api.get();
-      const added = wanted.filter((name) => labelProblem(name, fresh) !== 'taken');
-      hostsView.entries = added.length === 0 ? fresh : await api.put([...fresh, ...added.map((name) => blankEntry(name, ''))]);
+      const saved = await modifyHosts((fresh) => {
+        const added = wanted.filter((name) => labelProblem(name, fresh) !== 'taken');
+        return { entries: added.length === 0 ? null : [...fresh, ...added.map((name) => blankEntry(name, ''))], result: null };
+      }, api);
+      hostsView.entries = saved.snapshot.entries;
       hostsView.failed = false;
       // The spelling the list holds, which may differ in case from the one asked for.
       return { ok: true, labels: wanted.map((name) => listedLabel(name, hostsView.entries) || name) } as const;
@@ -145,11 +144,21 @@ export async function saveHostZone(label: string, tz: string, api: HostsApi = re
   if (zoneNameProblem(zone) !== '') return { ok: false, reason: 'zone' };
   try {
     return await queued(async () => {
-      const fresh = await api.get();
-      if (!fresh.some((entry) => entry.label === label)) return { ok: false, reason: 'failed' } as const;
-      hostsView.entries = await api.put(fresh.map((entry) => (entry.label === label ? { ...entry, tz: zone } : entry)));
+      let originalZone: string | undefined;
+      const saved = await modifyHosts<SaveHostResult>((fresh) => {
+        const found = fresh.find((entry) => entry.label === label);
+        if (!found) {
+          if (originalZone !== undefined) throw hostConflict();
+          return { entries: null, result: { ok: false, reason: 'failed' } };
+        }
+        // Other fields may change; a different concurrent zone must be reviewed.
+        if (originalZone !== undefined && found.tz !== originalZone && found.tz !== zone) throw hostConflict();
+        originalZone ??= found.tz;
+        return { entries: found.tz === zone ? null : fresh.map((entry) => entry.label === label ? { ...entry, tz: zone } : entry), result: { ok: true, label } };
+      }, api);
+      hostsView.entries = saved.snapshot.entries;
       hostsView.failed = false;
-      return { ok: true, label } as const;
+      return saved.result;
     });
   } catch (error) {
     return failure(error);

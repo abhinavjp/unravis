@@ -17,16 +17,17 @@ const W3C = (name) => `#Software: Microsoft Internet Information Services 10.0\r
 
 /** A stand-in for GET and PUT /api/hosts. */
 function fakeApi(start = [], opts = {}) {
-  let list = start.map((e) => ({ ...e }));
+  let list = start.map((e) => ({ ...e })), revision = 1;
   const api = {
     puts: 0,
     gets: 0,
-    async get() { api.gets++; if (opts.getFails) throw new Error('down'); return list.map((e) => ({ ...e })); },
-    async put(next) {
+    async get() { api.gets++; if (opts.getFails) throw new Error('down'); return { entries: list.map((e) => ({ ...e })), etag: `"r${revision}"` }; },
+    async put(next, expected) {
       api.puts++;
+      assert.equal(expected, `"r${revision}"`);
       if (opts.putStatus) throw new CaseApiError('locked', opts.putStatus, 'locked');
-      list = next.map((e) => ({ ...e }));
-      return list.map((e) => ({ ...e }));
+      list = next.map((e) => ({ ...e })); revision++;
+      return { entries: list.map((e) => ({ ...e })), etag: `"r${revision}"` };
     },
     labels: () => list.map((e) => e.label)
   };

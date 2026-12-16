@@ -7,7 +7,6 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"hash"
 	"io"
@@ -2013,16 +2012,40 @@ func (h *handler) caseEvents(w http.ResponseWriter, r *http.Request, raw string)
 
 /* ---------------------------------------------------------------- hosts */
 
+// hostsSnapshot hashes the exact wire representation, including its final newline.
+// Maps are immutable and bounded by hosts.Load; the tag is always 66 bytes.
+func hostsSnapshot(m *hosts.Map) ([]byte, string, error) {
+	doc, err := m.Marshal()
+	if err != nil {
+		return nil, "", err
+	}
+	doc = append(doc, '\n')
+	sum := sha256.Sum256(doc)
+	return doc, `"` + hex.EncodeToString(sum[:]) + `"`, nil
+}
+
+func writeHostsSnapshot(w http.ResponseWriter, doc []byte, tag string) {
+	if len(doc) > maxResponseBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, "Response exceeds a configured limit.")
+		return
+	}
+	w.Header().Set("ETag", tag)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(doc)
+}
+
 func (h *handler) getHosts(w http.ResponseWriter, _ *http.Request) {
 	if !h.casesAvailable(w) {
 		return
 	}
-	doc, err := h.hostsNow().Marshal()
+	doc, tag, err := hostsSnapshot(h.hostsNow())
 	if err != nil {
 		writeCaseFailure(w, http.StatusInternalServerError, "hosts-error", "The host map could not be read.")
 		return
 	}
-	writeJSON(w, http.StatusOK, json.RawMessage(doc), maxResponseBytes)
+	writeHostsSnapshot(w, doc, tag)
 }
 
 func (h *handler) putHosts(w http.ResponseWriter, r *http.Request) {
@@ -2061,6 +2084,24 @@ func (h *handler) putHosts(w http.ResponseWriter, r *http.Request) {
 	}
 	h.hostsMu.Lock()
 	defer h.hostsMu.Unlock()
+	// Validation above retains its precedence. Compare and persist in one critical
+	// section: an immutable GET snapshot alone does not protect a later PUT.
+	expected := r.Header.Values("If-Match")
+	if len(expected) == 0 || (len(expected) == 1 && expected[0] == "") {
+		writeCaseFailure(w, http.StatusPreconditionRequired, "hosts-precondition-required", "Read the computer list before saving it, then send its ETag in If-Match.")
+		return
+	}
+	_, currentTag, err := hostsSnapshot(h.hostMap)
+	if err != nil {
+		writeCaseFailure(w, http.StatusInternalServerError, "hosts-error", "The host map could not be read.")
+		return
+	}
+	// Only one exact strong tag is accepted: no weak, wildcard, list or repeated
+	// header bypass. Length comparison bounds work even for an oversized header.
+	if len(expected) != 1 || len(expected[0]) != len(currentTag) || expected[0] != currentTag {
+		writeCaseFailure(w, http.StatusPreconditionFailed, "hosts-stale", "The computer list changed. Reload it, review the computers, then save again. Your changes were not saved.")
+		return
+	}
 	if err := h.hostsSave(next); err != nil {
 		// The answer stays plain; the log keeps the cause (a locked file, a permission) so a failed save can be traced.
 		h.eventWarn(r, "hosts_save_failed", "error", err.Error())
@@ -2068,11 +2109,11 @@ func (h *handler) putHosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.hostMap = next
-	doc, err := next.Marshal()
+	doc, tag, err := hostsSnapshot(next)
 	if err != nil {
 		writeCaseFailure(w, http.StatusInternalServerError, "hosts-error", "The host map was saved but could not be read back.")
 		return
 	}
 	h.event(r, "settings_changed", "setting", "hosts")
-	writeJSON(w, http.StatusOK, json.RawMessage(doc), maxResponseBytes)
+	writeHostsSnapshot(w, doc, tag)
 }

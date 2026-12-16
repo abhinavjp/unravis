@@ -30,3 +30,29 @@ No new CLI/MCP/Code mode capability: this fixes concurrent writes on an existing
 
 ## Evidence
 Red evidence (before product changes): `CGO_ENABLED=1 go test ./internal/server -run '^TestHostsCAS' -count=1` exited 1: stale tab returned 200, 16 concurrent writes succeeded, ETags absent (`go-red.log`). Node 22 `node --test --test-name-pattern=BL-CF-05 tests/hostDefault.test.cjs` exited 1: snapshot/retry contract missing (`web-red.log`). `npm ci` succeeded (`npm-ci.log`). Pending: green tests, isolated browser build/run and final prepush results. Factory allocation already committed at 22c224e79; coordinator owns fresh review/security review/publication/integration.
+
+## Checkpoint state (2026-12-17, coordinator)
+
+The delegated agent stopped before finishing. Its uncommitted work is committed here as a checkpoint, **not** as a finished item.
+
+Present and readable in this worktree:
+
+- Server: `internal/server/cases.go` computes one strong ETag over the exact serialized snapshot (including its final newline), answers
+  GET and a successful PUT with it, and refuses a PUT without `If-Match` (428 `hosts-precondition-required`) or with anything but the one
+  exact strong tag (412 `hosts-stale`); the compare and the persist happen inside `hostsMu`.
+- Web: `web/src/lib/cases.ts` exposes a snapshot (`entries` + `etag`) and a conditional `putHostEntries(entries, expectedTag)`;
+  `modifyHosts` re-reads and re-applies intent, retries only a named `hosts-stale`, at most three attempts, and never replays an old
+  list. `wizardHosts.svelte.ts` (single add, batch add, zone edit) and `discover.ts` (`confirmHost`) use it.
+- Test callers were updated to send the precondition (`cases_test.go`, `hosts_save_test.go`, two web tests).
+- The changed Go files are gofmt-clean; `go build ./...` was not re-run by the coordinator on this checkpoint.
+
+Not done yet:
+
+1. **Verification breadth.** `go-green.log` covers only `-run '^TestHostsCAS'` (0.369 s). The whole `internal/server` package, the CGO
+   race run (`.forge/bl-cf-05/go-race.log` is empty — it was never produced) and the web suite (`node --test tests/*.test.cjs`) have not
+   been run on this change.
+2. **Plan step 4**: `tools/e2e/specs/computer-flows.spec.ts` (HOSTFLOW-01) still expects the old stale-wipe behaviour; the
+   independent-tab and wizard/scan interleavings are not written, and no browser run has been made.
+3. **Plan step 5**: no Help update and no `docs/whatsnew/fragments/` note. The visible change is a refusal message and preserved edits
+   through the existing failure channel; no layout, component or screen changes are intended.
+4. Independent adversarial review and separate security review; full prepush; integration.

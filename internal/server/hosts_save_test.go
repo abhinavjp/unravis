@@ -64,8 +64,8 @@ func TestHostsCASRefusesTwoTabLostUpdate(t *testing.T) {
 
 func TestHostsCASPreconditionPrecedenceAndNoBypass(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		tags []string
+		name   string
+		tags   []string
 		status int
 		reason string
 	}{
@@ -247,7 +247,7 @@ func TestPutHostsRealSealedFile(t *testing.T) {
 		WithCases(casestore.NewMemory(), sealed.Map(), importer.NewRegistry()),
 		WithHostsSaver(sealed.Save))
 	put := func(body string) int {
-		res := request(h, http.MethodPut, "/api/hosts", body, true)
+		res := hostCASRequest(h, body, request(h, http.MethodGet, "/api/hosts", "", true).Header().Get("ETag"))
 		if res.Code != http.StatusOK {
 			t.Logf("put %s -> %d %s", body, res.Code, res.Body)
 		}
@@ -285,7 +285,7 @@ func TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost(t *testing.T) {
 		WithCases(casestore.NewMemory(), sealed.Map(), importer.NewRegistry()),
 		WithHostsSaver(sealed.Save))
 	put := func(body string) (int, string) {
-		res := request(h, http.MethodPut, "/api/hosts", body, true)
+		res := hostCASRequest(h, body, request(h, http.MethodGet, "/api/hosts", "", true).Header().Get("ETag"))
 		return res.Code, res.Body.String()
 	}
 	if code, body := put(`{"version":1,"hosts":[{"label":"sandbox"},{"label":"UK-01","aliases":["BG-SRV-UK-01"],"tz":"Europe/London"}]}`); code != http.StatusOK {
