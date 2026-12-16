@@ -61,8 +61,8 @@
    "slug": "blackbox-charts-iislog",
    "prototype": "web/prototype/blackbox-charts-iislog-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 42,
-   "currentPct": 44,
+   "minPct": 62,
+   "currentPct": 62,
    "mustHave": []
   },
   {
