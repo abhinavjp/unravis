@@ -22,6 +22,9 @@
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
   import IisLogCards from './BlackboxIisLogCards.svelte';
+  import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
+  import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
+  import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
   import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine } from '../lib/blackboxIisLog';
   import { IIS_LOG_TEXT as IT } from '../lib/copy/blackboxIisLogCopy';
 
@@ -195,6 +198,8 @@
   // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
   // picked here per site. iisPicks[site] is the list of ticked fields; the cards fill in the usual lines for a new site.
   const iis = $derived(iisLogModel(answer));
+  const httpPools = $derived(httpPoolsModel(answer));
+  const HTTP_RANGE_WORDS = HTTP_POOL_TEXT.rangeWords;
   const iisShown = $derived(!!answer && answer.samples > 0 && (iis.present || iisOnServer(answer)));
   let iisPicks = $state<Record<string, string[]>>({});
   let iisGroupOpen = $state(true);
@@ -700,6 +705,9 @@
 
           {#if answer && !problem && iisShown && iis.present}
             <IisLogCards {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
+          {/if}
+          {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
+            <HttpPoolCards {answer} zone={timeZone.zone} {log} range={preset === 'detail' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()} />
           {/if}
 
         {:else if view === 'happened'}
