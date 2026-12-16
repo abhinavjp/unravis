@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "item": "aud-046-058",
+  "title": "Audit items BL-AUD-046..058: verify owner decisions on the real data path",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T22:08:13.836Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T22:08:13.836Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Audit items BL-AUD-046..058: verify owner decisions on the real data path"
+    },
+    {
+      "at": "2026-12-16T22:08:13.836Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/aud-046-058\",\"thread\":null,\"backlog\":[\"BL-AUD-046\",\"BL-AUD-047\",\"BL-AUD-048\",\"BL-AUD-049\",\"BL-AUD-050\",\"BL-AUD-051\",\"BL-AUD-052\",\"BL-AUD-053\",\"BL-AUD-054\",\"BL-AUD-055\",\"BL-AUD-056\",\"BL-AUD-057\",\"BL-AUD-058\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/aud-046-058",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-046",
+      "BL-AUD-047",
+      "BL-AUD-048",
+      "BL-AUD-049",
+      "BL-AUD-050",
+      "BL-AUD-051",
+      "BL-AUD-052",
+      "BL-AUD-053",
+      "BL-AUD-054",
+      "BL-AUD-055",
+      "BL-AUD-056",
+      "BL-AUD-057",
+      "BL-AUD-058"
+    ]
+  }
+}

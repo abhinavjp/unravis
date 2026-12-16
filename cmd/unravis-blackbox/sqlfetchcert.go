@@ -18,8 +18,9 @@ package main
 //   - TLS verification is skipped ONLY to read the certificate: a self-signed
 //     instance certificate cannot be verified before it is pinned. The bytes read
 //     are public. The address is this machine's loopback and the program that
-//     accepted the connection must be a Windows service (see below), so a man
-//     in the middle needs administrator rights on this PC. The owner can still
+//     accepted the connection must be a Windows service or run under a service
+//     account (see below), so a man in the middle needs a service account or
+//     administrator rights on this PC. The owner can still
 //     compare the printed SHA-256 with the one SQL Server shows before pinning.
 //   - It writes one file, <SQL data folder>\server.der (any other folder is
 //     refused: the folder comes from the admin-locked install record), through a
@@ -30,6 +31,8 @@ package main
 //     Windows service (bbredis.ConnTrusted, the Redis and Mongo check). Any local
 //     user can open the port while SQL Server is stopped; such a program is sent
 //     nothing, and no certificate is read or saved.
+//     For a named instance, a forged SQL Browser answer (UDP 1434) can only
+//     name a port; the TCP connection to that port is then checked like any other.
 //   - Limit load, not duration (owner rule): there is no overall timeout. A slow
 //     server is waited for. The connect guard (sqlFetchDialGuard) bounds the
 //     connect; after it, only a peer that sends nothing at all for
@@ -90,7 +93,7 @@ const (
 	reasonFetchProtocol = "fetch-protocol"
 	reasonFetchInstance = "fetch-instance"
 	reasonFetchSave     = "fetch-save"
-	// SWP-1129-3: the program on the port is not the SQL Server service.
+	// SWP-1129-3: the program on the port is not a Windows service or a program running under a service account.
 	reasonFetchNotTrusted = "fetch-not-trusted"
 )
 
@@ -101,7 +104,7 @@ func init() {
 	sqlReasonSentences[reasonFetchProtocol] = "The answer was not a SQL Server answer. Check probe.port."
 	sqlReasonSentences[reasonFetchInstance] = "The SQL Server Browser did not give a port for that instance. Check probe.instance, or set probe.port."
 	sqlReasonSentences[reasonFetchSave] = "The certificate could not be saved in the SQL data folder."
-	sqlReasonSentences[reasonFetchNotTrusted] = "The program on the local SQL Server port is not the SQL Server service, so nothing was sent to it and no certificate was saved. Check that the SQL Server service is running and that probe.port or probe.instance names it."
+	sqlReasonSentences[reasonFetchNotTrusted] = "The program on the local SQL Server port is not a Windows service or a program running under a service account, so nothing was sent to it and no certificate was saved. Check that the SQL Server service is running and that probe.port or probe.instance names it."
 }
 
 // fetchErr carries only a fixed reason; the underlying error is dropped at this boundary (C10).
