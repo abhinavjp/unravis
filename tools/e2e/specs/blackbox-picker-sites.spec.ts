@@ -6,13 +6,6 @@ const VIEWPORTS = [
   { name: '390', width: 390, height: 800 }
 ] as const;
 
-const THIS_PC_STUB = {
-  available: true,
-  scanned: true,
-  installed: false,
-  running: false
-};
-
 const TARGETS_STUB = {
   detected: true,
   appPoolsState: 'detected',
@@ -69,12 +62,24 @@ for (const vp of VIEWPORTS) {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test(`BL-1088: app pool Used by line shows sites, toggles on click, and fits at ${vp.name}px`, async ({ page }) => {
-      await page.route('**/api/blackbox/this-pc', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(THIS_PC_STUB)
-        })
+      await page.route(
+        (url) => url.pathname === '/api/blackbox',
+        async (route) => {
+          if (route.request().method() !== 'GET') {
+            await route.continue();
+            return;
+          }
+          const res = await route.fetch();
+          const body = await res.json();
+          body.thisPc = {
+            ...(body.thisPc ?? {}),
+            available: true,
+            scanned: true,
+            installed: false,
+            running: false
+          };
+          await route.fulfill({ response: res, json: body });
+        }
       );
       await page.route('**/api/blackbox/this-pc/targets', (route) =>
         route.fulfill({
