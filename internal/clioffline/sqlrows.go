@@ -617,6 +617,9 @@ func sqlQueryFigures(s *blackbox.SQLSample) map[string]float64 {
 		f[k+".qCpuUsCum"] = float64(q.CPUUsCum)
 		f[k+".qElapsedUsCum"] = float64(q.ElapsedUsCum)
 		f[k+".qReadsCum"] = float64(q.ReadsCum)
+		for field, v := range blackbox.SQLQueryLongestFigures(q) {
+			f[k+"."+field] = v
+		}
 	}
 	return f
 }

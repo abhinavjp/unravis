@@ -65,9 +65,13 @@ func WrittenKinds() []string {
 }
 
 // ValidQHash checks the fixed fingerprints, including recordings that predate
-// the optional plan fingerprint.
+// the optional plan fingerprint. BL-1172: a row claiming a new record with no
+// longest-execution figure to back it, or a plan creation time before the
+// unix epoch, is refused; recordings that predate the longest-execution
+// fields (NewRecord false, MaxElapsedUs and PlanCreated zero) still pass.
 func ValidQHash(q QHash) bool {
-	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash))
+	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash)) &&
+		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0
 }
 
 // ValidHealthEvent says whether e is a bb:health entry the writer could have stored:

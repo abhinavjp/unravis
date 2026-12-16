@@ -125,3 +125,34 @@ func containsAll(s string, parts ...string) bool {
 	}
 	return true
 }
+
+// Journey (BL-1172, packet item 9a): "which query ran longest, and was it a new record?" A cumulative total or an average hides a
+// single 41-second execution inside thousands of fast ones; sqlDmv.qhash must carry the longest single execution since the plan was
+// cached, when that plan was created, and whether this interval set a new record, with no statement text anywhere in the answer.
+func TestJourneyLongestSingleExecutionIsARecord(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	writeSQLHour(t, fx.dir, h10,
+		sqlLine(h10.Add(30*time.Second), "qhash",
+			`[{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qExecs":1,"qCpuUs":900,"qElapsedUs":1500,"qReads":70,`+
+				`"qExecsCum":40,"qCpuUsCum":9000,"qElapsedUsCum":15000,"qReadsCum":700,`+
+				`"qMaxElapsedUs":41000000,"qMaxCpuUs":39000000,"qPlanCreated":1765900800,"qNewRecord":true}]`),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	qh := sqlRowsOf(t, bbData(t, e.blackbox("--group", "sqlDmv.qhash")), "sqlDmv.qhash")
+	if len(qh) == 0 {
+		t.Fatal("sqlDmv.qhash returned no rows")
+	}
+	f := figuresOf(qh[0], "sqlDmv.qhash")
+	key := "qhash.0x0011223344556677.0xFFEEDDCCBBAA9988."
+	if f[key+"qMaxElapsedUs"] != float64(41_000_000) || f[key+"qPlanCreated"] != float64(1765900800) || f[key+"qNewRecord"] != float64(1) {
+		t.Fatalf("the longest single execution, its plan's creation time and the record flag must be in the answer: %v", f)
+	}
+	raw, _ := json.Marshal(qh)
+	for _, banned := range []string{"SELECT", "FROM sys.", "query_plan_hash", "dm_exec"} {
+		if strings.Contains(string(raw), banned) {
+			t.Errorf("statement text leaked into the answer: %s", raw)
+		}
+	}
+}

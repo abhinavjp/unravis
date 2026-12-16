@@ -1,0 +1,36 @@
+package blackbox
+
+import (
+	"reflect"
+	"testing"
+
+	"api-audit-explorer/internal/bbsql"
+)
+
+// TestSQLQueryLongestFiguresValuesAndZeroHandling (BL-1172) proves the one shared function both doors (the one-shot ops reader and
+// the chart series) call for a bb:qhash pair: the longest-execution fields become named numbers, qNewRecord is 1 or 0 only beside a
+// non-zero qMaxElapsedUs, and a pair with none of the longest-execution fields (an old recording) gives nothing at all.
+func TestSQLQueryLongestFiguresValuesAndZeroHandling(t *testing.T) {
+	tests := []struct {
+		name string
+		q    bbsql.QHash
+		want map[string]float64
+	}{
+		{"full row, new record", bbsql.QHash{MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: true},
+			map[string]float64{"qMaxElapsedUs": 41_000_000, "qMaxCpuUs": 39_000_000, "qPlanCreated": 1765900800, "qNewRecord": 1}},
+		{"full row, no new record this interval", bbsql.QHash{MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: false},
+			map[string]float64{"qMaxElapsedUs": 41_000_000, "qMaxCpuUs": 39_000_000, "qPlanCreated": 1765900800, "qNewRecord": 0}},
+		{"old recording: none of the fields set", bbsql.QHash{Hash: "0x0011223344556677", Execs: 4}, map[string]float64{}},
+		{"max elapsed with no plan-created yet (cannot happen, but must not crash)", bbsql.QHash{MaxElapsedUs: 9000},
+			map[string]float64{"qMaxElapsedUs": 9000, "qNewRecord": 0}},
+		{"cpu maximum alone, no elapsed maximum: no qNewRecord key (it is MaxElapsedUs's flag)", bbsql.QHash{MaxCPUUs: 500},
+			map[string]float64{"qMaxCpuUs": 500}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SQLQueryLongestFigures(tc.q); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("got %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}

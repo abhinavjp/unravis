@@ -22,18 +22,39 @@ type xqEntry struct {
 	execs, cpu, elapsed, read uint64
 }
 
+// xqRows leaves the BL-1172 longest-execution columns at a fixed 0: every delta scenario below is about the four original
+// counters, and a 0 maximum/plan-creation time on every row of every cycle keeps qMaxElapsedUs, qMaxCpuUs, qPlanCreated and
+// qNewRecord at their zero value throughout (0 is never higher than 0, and 0 always equals 0), so none of the existing
+// assertions below need to change. TestXQNewRecordScenarios exercises the three columns directly with xqMaxRow.
 func xqRows(entries ...xqEntry) []Row {
 	rows := make([]Row, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, Row{
-			"qhash":        e.hash,
-			"q_execs":      int64(e.execs),   //nolint:gosec // test values are small
-			"q_cpu_us":     int64(e.cpu),     //nolint:gosec // test values are small
-			"q_elapsed_us": int64(e.elapsed), //nolint:gosec // test values are small
-			"q_reads":      int64(e.read),    //nolint:gosec // test values are small
+			"qhash":            e.hash,
+			"q_execs":          int64(e.execs),   //nolint:gosec // test values are small
+			"q_cpu_us":         int64(e.cpu),     //nolint:gosec // test values are small
+			"q_elapsed_us":     int64(e.elapsed), //nolint:gosec // test values are small
+			"q_reads":          int64(e.read),    //nolint:gosec // test values are small
+			"q_max_elapsed_us": int64(0),
+			"q_max_cpu_us":     int64(0),
+			"q_plan_created":   int64(0),
 		})
 	}
 	return rows
+}
+
+// xqMaxRow is xqRows for one row, with the BL-1172 longest-execution columns given explicitly.
+func xqMaxRow(hash string, execs, cpu, elapsed, read, maxElapsed, maxCPU uint64, planCreated int64) Row {
+	return Row{
+		"qhash":            hash,
+		"q_execs":          int64(execs),      //nolint:gosec // test values are small
+		"q_cpu_us":         int64(cpu),        //nolint:gosec // test values are small
+		"q_elapsed_us":     int64(elapsed),    //nolint:gosec // test values are small
+		"q_reads":          int64(read),       //nolint:gosec // test values are small
+		"q_max_elapsed_us": int64(maxElapsed), //nolint:gosec // test values are small
+		"q_max_cpu_us":     int64(maxCPU),     //nolint:gosec // test values are small
+		"q_plan_created":   planCreated,
+	}
 }
 
 // xqD is the delta part of a QHash; the tables compare deltas only.
@@ -369,8 +390,9 @@ func TestXQJSONKeysAndInputContract(t *testing.T) {
 
 	good := func() Row { return xqRows(xqEntry{h, 424242, 424242, 424242, 424242})[0] }
 	forbidden := []string{"424242", "qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads",
-		"qHash", "qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum"}
-	for _, col := range []string{"qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads"} {
+		"qHash", "qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum",
+		"q_max_elapsed_us", "q_max_cpu_us", "q_plan_created", "qMaxElapsedUs", "qMaxCpuUs", "qPlanCreated"}
+	for _, col := range []string{"qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads", "q_max_elapsed_us", "q_max_cpu_us", "q_plan_created"} {
 		missing, null := good(), good()
 		delete(missing, col)
 		null[col] = nil
@@ -540,5 +562,120 @@ func TestQueryHashPlanHashNullAbsentAndDuplicate(t *testing.T) {
 	s := &qhashSampler{}
 	if payload, _, err := xsStep(s, 1, []Row{mk(10, plan, true), mk(11, plan, true)}); !errors.Is(err, errQHashPair) || payload != nil || len(s.prev) != 0 {
 		t.Fatalf("duplicate pair = %v, %v, prev %d", payload, err, len(s.prev))
+	}
+}
+
+// ---------------------------------------------------------------- 8. longest single execution (BL-1172)
+
+// TestXQNewRecordScenarios proves qNewRecord: true only when this interval's longest single execution beat every one since the
+// plan was cached (qMaxElapsedUs rose AND qPlanCreated stayed the same against the previous baseline); a recompile (qPlanCreated
+// changed) re-baselines the maxima with no record flag, even though the reported maximum can be higher than before; and a pair
+// whose cumulative counters went backwards is re-baselined at its new maxima with no record flag, because the whole row is
+// skipped before qNewRecord is even considered.
+func TestXQNewRecordScenarios(t *testing.T) {
+	h := xqH(1)
+	t.Run("higher max elapsed, same plan: new record", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || !got[0].NewRecord || got[0].MaxElapsedUs != 41_000_000 || got[0].MaxCPUUs != 4_000_000 || got[0].PlanCreated != 1700000000 {
+			t.Fatalf("got %#v", got)
+		}
+	})
+	t.Run("equal max elapsed: no record", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 5_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want qNewRecord false", got)
+		}
+	})
+	t.Run("lower max elapsed: no record, reported as-is", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 9_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 5_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord || got[0].MaxElapsedUs != 5_000_000 {
+			t.Fatalf("got %#v, want qNewRecord false and the lower maximum reported as-is", got)
+		}
+	})
+	t.Run("plan recompiled: higher max but no record, re-baselined", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 41_000_000, 39_000_000, 1700003600)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord || got[0].MaxElapsedUs != 41_000_000 || got[0].PlanCreated != 1700003600 {
+			t.Fatalf("got %#v, want the new maxima reported with no record flag", got)
+		}
+		// Re-baselined at the new maximum: an unchanged maximum next cycle is not a record against it.
+		payload, _, err = xsStep(s, 1, []Row{xqMaxRow(h, 3, 30, 30, 30, 41_000_000, 39_000_000, 1700003600)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ = payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want no record against the re-baselined maximum", got)
+		}
+	})
+	t.Run("counters going backwards: re-baselined with no record flag even though the max rose", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 100, 100, 100, 100, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 5, 20, 20, 20, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payload != nil {
+			t.Fatalf("payload = %#v, want nil: the counters went backwards", payload)
+		}
+		// Re-baselined at the new (higher) maximum from the skipped cycle: the next cycle's record is judged against it.
+		payload, _, err = xsStep(s, 1, []Row{xqMaxRow(h, 6, 30, 30, 30, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want no record against the re-baselined maximum", got)
+		}
+	})
+}
+
+// TestXQOldRecordingDecodesWithZeroMaxima proves a recording from before BL-1172 (no qMaxElapsedUs, qMaxCpuUs, qPlanCreated or
+// qNewRecord key at all) still decodes: the four fields read as their zero value and ValidQHash still accepts it.
+func TestXQOldRecordingDecodesWithZeroMaxima(t *testing.T) {
+	const old = `{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qExecs":4,"qCpuUs":900,"qElapsedUs":1500,"qReads":70,` +
+		`"qExecsCum":40,"qCpuUsCum":9000,"qElapsedUsCum":15000,"qReadsCum":700}`
+	var q QHash
+	if err := json.Unmarshal([]byte(old), &q); err != nil {
+		t.Fatal(err)
+	}
+	if q.MaxElapsedUs != 0 || q.MaxCPUUs != 0 || q.PlanCreated != 0 || q.NewRecord {
+		t.Errorf("old recording decoded with a non-zero longest-execution field: %#v", q)
+	}
+	if !ValidQHash(q) {
+		t.Errorf("old recording refused by ValidQHash: %#v", q)
 	}
 }

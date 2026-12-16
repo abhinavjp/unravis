@@ -4,13 +4,19 @@
 // https://learn.microsoft.com/en-us/sql/relational-databases/system-dynamic-management-views/sys-dm-exec-query-stats-transact-sql
 // (query_hash binary(8); execution_count, total_worker_time and
 // total_elapsed_time (microseconds) and total_logical_reads are cumulative
-// bigint while the plan stays cached). Permission: VIEW SERVER STATE (VIEW
-// SERVER PERFORMANCE STATE on SQL Server 2022 and later), inside the C8 ceiling.
+// bigint while the plan stays cached; max_elapsed_time and max_worker_time,
+// also microseconds, are the longest SINGLE execution since the plan was
+// cached, and creation_time is when that plan entered the cache). Permission:
+// VIEW SERVER STATE (VIEW SERVER PERFORMANCE STATE on SQL Server 2022 and
+// later), inside the C8 ceiling.
 //
 // The payload carries query and plan fingerprints (binary(8), each sent as 0x
-// plus 16 hex digits) and four per-interval deltas. Grouping and baselines use
-// the pair, so a query with two plans has independent counters. No text, plan
-// XML or handle leaves the server.
+// plus 16 hex digits), four per-interval deltas and the two running maxima
+// (BL-1172): the longest single execution since the plan was cached. A plan
+// recompile resets both maxima, which PlanCreated (unix seconds) exposes so a
+// drop in the maximum is never mistaken for a record being "forgotten". Grouping
+// and baselines use the pair, so a query with two plans has independent
+// counters. No text, plan XML or handle leaves the server.
 //
 // Known limits, stated on purpose (live proof owed, BACKLOG BL-575):
 //   - The hash is SQL Server's own query_hash, not salted: it holds no literal value, but it is the same on every server and in every case, so
@@ -43,7 +49,10 @@ const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1)
   SUM(execution_count) AS q_execs,
   SUM(total_worker_time) AS q_cpu_us,
   SUM(total_elapsed_time) AS q_elapsed_us,
-  SUM(total_logical_reads) AS q_reads
+  SUM(total_logical_reads) AS q_reads,
+  MAX(max_elapsed_time) AS q_max_elapsed_us,
+  MAX(max_worker_time) AS q_max_cpu_us,
+  DATEDIFF_BIG(SECOND, N'19700101', MAX(creation_time)) AS q_plan_created
 FROM sys.dm_exec_query_stats
 WHERE query_hash IS NOT NULL
 ` + qPlanGroup + `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`
@@ -57,18 +66,36 @@ var (
 	errQHashPair = errors.New("bbsql: duplicate query and plan hash pair")
 )
 
-// qhashRaw is the cumulative input row, kept apart from the delta payload.
+// qhashRaw is the cumulative input row, kept apart from the delta payload. It
+// also doubles as the baseline: the longest-execution maxima and the plan
+// creation time (BL-1172) need no delta, only last cycle's value to compare
+// against, so Decode keeps qhashRaw itself in its baseline map.
 type qhashRaw struct {
-	Hash     string  `json:"qHash"`
-	PlanHash *string `json:"qPlanHash"`
-	ExecsCum uint64  `json:"qExecsCum"`
-	CPUCum   uint64  `json:"qCpuUsCum"`
-	ElapCum  uint64  `json:"qElapsedUsCum"`
-	ReadsCum uint64  `json:"qReadsCum"`
+	Hash         string  `json:"qHash"`
+	PlanHash     *string `json:"qPlanHash"`
+	ExecsCum     uint64  `json:"qExecsCum"`
+	CPUCum       uint64  `json:"qCpuUsCum"`
+	ElapCum      uint64  `json:"qElapsedUsCum"`
+	ReadsCum     uint64  `json:"qReadsCum"`
+	MaxElapsedUs uint64  `json:"qMaxElapsedUs"`
+	MaxCPUUs     uint64  `json:"qMaxCpuUs"`
+	PlanCreated  int64   `json:"qPlanCreated"`
 }
 
 // QHash is the bb:qhash payload: per-interval deltas for one hash pair, with
 // their cumulative totals. Older recordings and SQL NULL omit the plan hash.
+//
+// MaxElapsedUs and MaxCPUUs (BL-1172, microseconds) are the longest SINGLE
+// execution of the pair since its plan was cached (sys.dm_exec_query_stats
+// max_elapsed_time / max_worker_time), not a total or an average: they can
+// show a single 40-second run that a cumulative figure would hide inside
+// thousands of fast ones. PlanCreated (unix seconds) is when the plan now
+// cached was created; it changing between two cycles means the plan was
+// recompiled, which resets both maxima, so a drop in MaxElapsedUs is never
+// reported as a record. NewRecord is true exactly when MaxElapsedUs rose
+// since the previous cycle AND PlanCreated stayed the same: this interval's
+// execution is the longest the cached plan has ever run. Older recordings
+// carry none of these fields, which decode as zero/false.
 type QHash struct {
 	Hash         string `json:"qHash"`
 	PlanHash     string `json:"qPlanHash,omitempty"`
@@ -80,6 +107,10 @@ type QHash struct {
 	CPUUsCum     uint64 `json:"qCpuUsCum"`
 	ElapsedUsCum uint64 `json:"qElapsedUsCum"`
 	ReadsCum     uint64 `json:"qReadsCum"`
+	MaxElapsedUs uint64 `json:"qMaxElapsedUs,omitempty"`
+	MaxCPUUs     uint64 `json:"qMaxCpuUs,omitempty"`
+	PlanCreated  int64  `json:"qPlanCreated,omitempty"`
+	NewRecord    bool   `json:"qNewRecord,omitempty"`
 }
 
 type qhashPair struct{ query, plan string }
@@ -103,6 +134,13 @@ func (s *qhashSampler) Observe(o Observation) { s.obs = o }
 // baseline. The map is rebuilt from this cycle's cap-limited rows, so it cannot
 // grow. Output is ordered by CPU this interval, largest first; each row also
 // carries the cumulative totals it was computed from.
+//
+// NewRecord (BL-1172) is computed only for a row that is emitted at all: a
+// pair skipped by the rules above (first cycle, no baseline, counters
+// backwards) carries no record flag, though it is still baselined for its
+// maxima like every other field. A pair whose plan was recompiled (PlanCreated
+// changed) is simply re-baselined at its new maxima; the engine reset them, so
+// a lower maximum is never reported as a regression.
 func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	var cur []qhashRaw
 	truncated, err := decodeRows(rows, &cur, CapQHash)
@@ -139,6 +177,10 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 			Hash: r.Hash, PlanHash: plan, Execs: r.ExecsCum - p.ExecsCum, CPUUs: r.CPUCum - p.CPUCum,
 			ElapsedUs: r.ElapCum - p.ElapCum, Reads: r.ReadsCum - p.ReadsCum,
 			ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
+			MaxElapsedUs: r.MaxElapsedUs, MaxCPUUs: r.MaxCPUUs, PlanCreated: r.PlanCreated,
+		}
+		if r.PlanCreated == p.PlanCreated && r.MaxElapsedUs > p.MaxElapsedUs {
+			d.NewRecord = true
 		}
 		if d.Execs == 0 && d.CPUUs == 0 && d.ElapsedUs == 0 && d.Reads == 0 {
 			continue
@@ -159,9 +201,11 @@ func init() {
 	registerExtraColumns(map[string]string{
 		"qhash": "qHash", "qplanhash": "qPlanHash", "q_execs": "qExecsCum", "q_cpu_us": "qCpuUsCum",
 		"q_elapsed_us": "qElapsedUsCum", "q_reads": "qReadsCum",
+		"q_max_elapsed_us": "qMaxElapsedUs", "q_max_cpu_us": "qMaxCpuUs", "q_plan_created": "qPlanCreated",
 	})
 	registerExtraRowSpec(reflect.TypeOf(qhashRaw{}), rowSpec{cols: map[string]colRule{
 		"qHash": req(), "qPlanHash": {nullable: true}, "qExecsCum": req(), "qCpuUsCum": req(), "qElapsedUsCum": req(), "qReadsCum": req(),
+		"qMaxElapsedUs": req(), "qMaxCpuUs": req(), "qPlanCreated": req(),
 	}})
 	RegisterExtraFactory(TierDeep, func() Sampler { return &qhashSampler{} })
 }

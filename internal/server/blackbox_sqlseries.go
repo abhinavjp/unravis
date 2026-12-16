@@ -277,6 +277,9 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 				add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
 				add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
 				add(key+".qReadsCum", s, float64(q.ReadsCum))
+				for field, v := range blackbox.SQLQueryLongestFigures(q) {
+					add(key+"."+field, s, v)
+				}
 			}
 		case "ag":
 			if len(s.AG) == 0 {

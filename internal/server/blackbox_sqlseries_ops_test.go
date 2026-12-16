@@ -30,7 +30,8 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 		{T: at(1), Kind: "locks", Locks: []bbsql.LockCount{
 			{DB: 5, Type: "KEY", Mode: "X", Status: "GRANT", Count: 10}, {DB: 5, Type: "KEY", Mode: "X", Status: "WAIT", Count: 2}, {DB: 7, Type: "PAGE", Mode: "S", Status: "GRANT", Count: 4}}},
 		{T: at(1), Kind: "qhash", QHashes: []bbsql.QHash{
-			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700}}},
+			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700,
+				MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: true}}},
 	}
 	series := map[string]float64{}
 	for _, l := range sqlAns(s, blackbox.SQLReadReport{Files: 1, Samples: len(s)}).Lines {
