@@ -1,0 +1,6 @@
+== the CAS tests under -race (the whole package dies on a pre-existing checkptr fatal, so only these are run) ==
+command: CGO_ENABLED=1 go test -race -count=1 -trimpath -run '^TestHostsCAS' ./internal/server
+Thu Dec 17 02:01:45 AST 2026
+ok  	api-audit-explorer/internal/server	1.509s
+race exit=0
+Thu Dec 17 02:04:22 AST 2026

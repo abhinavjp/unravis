@@ -43,8 +43,8 @@ function recordingApi(start) {
   const state = { list: start.map((e) => ({ ...e })), puts: [] };
   return {
     state,
-    get: async () => state.list.map((e) => ({ ...e })),
-    put: async (next) => { state.puts.push(next.map((e) => ({ ...e }))); state.list = next.map((e) => ({ ...e })); return state.list.map((e) => ({ ...e })); }
+    get: async () => ({ entries: state.list.map((e) => ({ ...e })), etag: `"r${state.puts.length}"` }),
+    put: async (next, expected) => { assert.equal(expected, `"r${state.puts.length}"`); state.puts.push(next.map((e) => ({ ...e }))); state.list = next.map((e) => ({ ...e })); return { entries: state.list.map((e) => ({ ...e })), etag: `"r${state.puts.length}"` }; }
   };
 }
 

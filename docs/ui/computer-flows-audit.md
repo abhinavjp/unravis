@@ -48,7 +48,7 @@ Two rows are not "places" but explain the rest: the client check of the zone (`z
 2. **A Redis log cannot be given a time zone.** The file is written in the computer's own clock, the page asks for a name but no zone (`hostNeed` is `none`), and the server then keeps the file as `tz-unlabelled`. The file is stuck. Test: HOSTFLOW-07a passes (it asks for a name, "Add" stays off until it has one); HOSTFLOW-07b and 07c are fixme.
 3. **The page and the server disagree on what a time zone is.** The page rejects Windows zone names that the server accepts; `confirmHost` sends the scan's zone without any check. Test: HOSTFLOW-08b (fixme), HOSTFLOW-01 (server accepts).
 4. **No way to see, rename, remove or correct a computer.** Zones can be fixed only from the Sources row and from the empty-zone fix. A wrong zone on a computer that has one, a typo in a name, or a computer made by mistake can only be changed by editing the file or calling the API. Test: none can exist yet.
-5. **Lost update.** The list is saved whole with no version check. The per-tab queue protects only one tab. Two tabs, or the page and a scan, overwrite each other. Test: HOSTFLOW-01 shows an old list wiping a newer one at the API.
+5. **Lost update (fixed by BL-CF-05).** The list used to be saved whole with no version check, so two tabs, or the page and a scan, overwrote each other. The save now carries the revision of the snapshot it read: the server refuses a save without one (428) or with any other (412 `hosts-stale`) and keeps the newer list, and the page re-reads and re-applies what the person meant instead of replaying an old list. Test: HOSTFLOW-01 (the API refuses a save made from an older list and keeps the newer one), HOSTFLOW-10 (a second tab saves in between), HOSTFLOW-11 (a wizard save and a page save interleave).
 6. **"Add all" hides failures in the wizard** (`CreateProgress.addAll` ignores each result) while the popup reports each one (`addAllServers`, `addFailReason`). The same button gives different feedback.
 7. **A name that is taken is handled four ways.** Success when no zone is needed (P4, P5), an error (P2), a generic failure (P8), a silent skip (P3, P10). Test: HOSTFLOW-03 (taken name in three letter cases).
 8. **Case rules differ.** `labelProblem`, `listedLabel` and the server are case-insensitive. `saveHostZone`, `hostProblem` and `confirmHost` are case-sensitive, so `bg-srv-uk-01` and `BG-SRV-UK-01` are one computer for the server and two for some screens.
@@ -105,7 +105,7 @@ Each is a BACKLOG item with an id starting `BL-CF-` (computer flow) or `BL-SG-` 
 
 | Claim | Verified how |
 |---|---|
-| Server contract (names, zone, 400 reasons, refused list changes nothing, stale list overwrites) | Playwright against the DEMO build (HOSTFLOW-01). Not run against a live server. |
+| Server contract (names, zone, 400 reasons, refused list changes nothing, a stale list is refused) | Playwright against the DEMO build (HOSTFLOW-01). Not run against a live server. |
 | Page behaviour per place | Playwright against the DEMO build. |
-| The inconsistencies in section 3 | Read from the code, and for items 1, 2, 3, 5 shown by a test. Items 4, 6 to 10 are from reading the code only. |
+| The inconsistencies in section 3 | Read from the code, and for items 1, 2, 3 shown by a test. Item 5 is fixed and its tests are named there. Items 4, 6 to 10 are from reading the code only. |
 | The Sandbox case on the owner's server | Not reproduced here. |
