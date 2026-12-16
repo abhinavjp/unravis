@@ -556,6 +556,22 @@ try {
 }
 finally { if (Test-Path -LiteralPath $bbRoot) { Remove-Item -LiteralPath $bbRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# The published release must verify before the feed can move, including on a resumed run.
+$releaseText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Release.ps1') -Raw
+$feedStart = $releaseText.IndexOf("if (Reach 'Feed')")
+$feedEnd = if ($feedStart -ge 0) { $releaseText.IndexOf('# 7 Verify', $feedStart) } else { -1 }
+$feedText = if ($feedStart -ge 0 -and $feedEnd -gt $feedStart) { $releaseText.Substring($feedStart, $feedEnd - $feedStart) } else { '' }
+$verifyAt = $feedText.IndexOf('Invoke-PreFeedVerify')
+$confirmAt = $feedText.IndexOf("Confirm-Typed 'feed'")
+$feedCallAt = $feedText.IndexOf("'Sign-Release.ps1'")
+Assert-That 'pre-feed: verification precedes confirmation and feed signing' ($verifyAt -ge 0 -and $confirmAt -gt $verifyAt -and $feedCallAt -gt $verifyAt)
+$functionStart = $releaseText.IndexOf('function Invoke-PreFeedVerify {')
+$functionText = if ($functionStart -ge 0 -and $feedStart -gt $functionStart) { $releaseText.Substring($functionStart, $feedStart - $functionStart) } else { '' }
+Assert-That 'pre-feed: downloaded setup runs offline verification' ($functionText -match '--verify\s+\$work')
+Assert-That 'pre-feed: no switch skips verification' ($releaseText -notmatch '(?i)\[switch\]\s*\$\w*(?:skip|no)\w*(?:pre.?feed|offline)' -and $feedText -notmatch '(?i)if\s*\([^\r\n]*(?:\$Yes|\$SkipVerify)')
+Assert-That 'pre-feed: temp folder is removed in finally' ($functionText -match '(?s)finally\s*\{\s*Remove-Item -LiteralPath \$work -Recurse -Force')
+Assert-That 'pre-feed: success and failure are audited' ($feedText -match "event = 'pre-feed-verified'" -and $feedText -match "event = 'pre-feed-verify-failed'")
+
 # Get-ScopeMarkerVerdict (ReleaseLib.ps1): Q17 pre-flight gate using a tiny fake exe and real check.mjs in a temp root.
 $smRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scopemarker-selftest-' + [guid]::NewGuid().ToString('N'))
 try {
