@@ -28,9 +28,13 @@ test('BL-AUD-080 tour: Skip tour says Esc closes it and the tour comes back late
   assert.match(read('src/components/Tour.svelte'), /class="quiet-button tour-btn tour-skip"[^\n]*title=\{T\.skipHint\}[^\n]*>\{T\.skip\}<\/button>/);
 });
 
-test('BL-AUD-080 Mongo connect: a user that can write is named in the prototype words, and the accept tick still asks', () => {
+test('BL-AUD-080 Mongo connect: a wide user is named truly (more than read), with the prototype advice, and the accept tick still asks', () => {
+  // The prototype says "This user can write." but the recorder calls a user wide for any right beyond its read list
+  // (internal/bbmongo/privileges.go), not only for writing. So the true "can do more than read" stays; the conflict with
+  // the prototype and docs/prototypes/contracts/recorder-connect.md ("wide (Mongo account can write)") is listed for nachi.
   assert.ok(proto.includes("const T_WIDE = 'This user can write. The recorder should have its own read-only user.';"));
-  assert.ok(MONGOX_TEXT.wide.startsWith('This user can write. The recorder should have its own read-only user.'));
+  assert.equal(MONGOX_TEXT.wide, 'This MongoDB user can do more than read. The recorder should have its own read-only user. Only continue if you accept that.');
+  assert.ok(!/can write/.test(MONGOX_TEXT.wide), 'no claim that the user can write');
   // The popup's own accept tick (docs/prototypes/drift/recorder-connect-mongo.md) still needs its reason next to it.
   assert.match(MONGOX_TEXT.wide, /Only continue if you accept that\.$/);
   const v = read('src/components/BlackboxMongoConnect.svelte');

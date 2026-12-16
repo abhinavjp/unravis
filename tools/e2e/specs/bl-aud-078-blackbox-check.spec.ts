@@ -42,6 +42,15 @@ test('BL-AUD-078: when this PC was asked and has no recorder, the drawer says th
   await expect(drawer.locator('[data-no-recorder-here]')).toHaveText('No recorder is installed here. You can still check each database.');
 });
 
+test('BL-AUD-078: after Scan this PC finds no recorder, the drawer says so once', async ({ page }) => {
+  await thisPcIs(page, { scanned: true, installed: false, running: false });
+  await goHome(page);
+  const drawer = await blackboxDrawer(page);
+  await drawer.getByRole('button', { name: 'Scan this PC', exact: true }).click();
+  await expect(drawer.getByText('This PC has no Blackbox. Place one here, or scan again after you install one.')).toBeVisible();
+  await expect(drawer.locator('[data-no-recorder-here]')).toHaveCount(0);
+});
+
 test('BL-AUD-078: a recorder on this PC is not called missing', async ({ page }) => {
   await thisPcIs(page, { scanned: true, installed: true });
   await goHome(page);
@@ -68,7 +77,6 @@ test('BL-AUD-078: a database with nothing saved explains What was checked: nothi
 
 test('BL-AUD-078: all three set up and passed says All three work. Nothing to fix.', async ({ page }) => {
   await stubChecks(page);
-  await thisPcIs(page, { sqlInstalled: true });
   await goHome(page);
   const more = await recorderMore(page, 'web-a');
   await more.getByRole('button', { name: 'Check all three' }).click();

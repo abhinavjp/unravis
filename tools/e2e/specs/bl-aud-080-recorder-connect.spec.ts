@@ -25,14 +25,20 @@ test('BL-AUD-080: Skip tour says that Esc closes the tour and keeps it for later
   await expect(skip).toHaveAttribute('title', 'Press Esc to close and see the tour later');
   await page.keyboard.press('Escape');
   await expect(skip).toHaveCount(0);
+  // "see the tour later": Esc saves nothing as seen, and the tour opens again from its first step.
+  const seen = await page.evaluate(() => Object.keys(localStorage).filter((k) => /tourSeen/.test(localStorage.getItem(k) ?? '')));
+  expect(seen, 'Esc saves no tour as seen').toEqual([]);
+  await drawer.locator('[data-tour="tutorial-panel"]').click();
+  await expect(skip, 'the tour comes back').toBeVisible();
+  await expect(page.locator('section.tour-pop[role="dialog"]').getByText(/^1 of \d+$/)).toBeVisible();
 });
 
-test('BL-AUD-080: a MongoDB user that can write is named in plain words and the accept tick still asks', async ({ page, api }) => {
+test('BL-AUD-080: a MongoDB user that can do more than read is named in plain words and the accept tick still asks', async ({ page, api }) => {
   const m = await Mock.install(page, api);
   await goHome(page);
   await m.reset(page, { width: 1440, height: 900 }, { ...MONGO_STATE.needsAccess, mongoState: 'wide', mongoHasCredential: true, mongoWide: true });
   const { popup } = await openPopup(page, 'mongo', 'flow');
-  await expect(popup.getByText('This user can write. The recorder should have its own read-only user. Only continue if you accept that.')).toBeVisible();
+  await expect(popup.getByText('This MongoDB user can do more than read. The recorder should have its own read-only user. Only continue if you accept that.')).toBeVisible();
   await expect(popup.getByLabel('I accept this')).toBeVisible();
   expect(m.sent).toEqual([]);
 });

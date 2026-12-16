@@ -12,7 +12,12 @@ blackbox-status-PROTOTYPE.html governs the Mongo encryption list); check the sta
 ## Built here (real data, no newer prototype for the place)
 - Start screen create card title: "Start with your logs" (scheduled-cadence.html, also approved, agrees; no prototype says "Create a new one").
 - Tour Skip button title: "Press Esc to close and see the tour later" (true: Esc calls onLater, Skip saves seen).
-- Mongo Connect wide result: "This user can write. The recorder should have its own read-only user." + the existing accept reason.
+- Mongo Connect wide result: "This MongoDB user can do more than read. The recorder should have its own read-only user." + the existing
+  accept reason. The prototype's "This user can write." is NOT built: the recorder calls a user wide for any right beyond its read list
+  (internal/bbmongo/privileges.go, internal/blackbox/mongo.go), not only for writing, so "can write" would be false for some users.
+  Listed for nachi: the prototype (T_WIDE) and docs/prototypes/contracts/recorder-connect.md ("wide (Mongo account can write)") say
+  "can write"; options: keep "can do more than read" (recommended, true for every wide user), or have the recorder report write rights
+  separately so "can write" is shown only when true.
 
 ## Left to 081 (they are the What happened view of scheduled-cadence.html, shown in both prototypes)
 Held back:, Clean stop and restart, Reading held back, This copy of Unravis cannot show which reading was held back, or why.,
@@ -39,6 +44,11 @@ Restart at, Look up event IDs in Event Viewer., Recording health, Network data i
 ## Contracts
 No route, CLI verb, MCP tool, state format or secretscrub change.
 
+## Parity
+no: wording only on existing screens (start card title, tour hint, Mongo wide sentence); the Mongo check and its wide answer are already reachable through the CLI, MCP and Code mode.
+
 ## Tests
-- web/tests/blackbox.connect.prototype080.test.cjs: red 0 pass 3 fail, green 3 pass.
+- web/tests/blackbox.connect.prototype080.test.cjs: red 0 pass 3 fail, green 3 pass. Review fix: the Mongo test now asserts the true
+  wording and no "can write" claim (red 2 pass 1 fail on the old wording, green 3 pass).
+- Spec: the Escape test now checks Esc saves nothing as seen and the tour opens again from step 1.
 - tools/e2e/specs/bl-aud-080-recorder-connect.spec.ts (written, not run: no browser). case-ui.spec.ts card text updated.

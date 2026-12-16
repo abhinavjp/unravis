@@ -31,7 +31,7 @@ test('BL-AUD-078 not set up: What was checked says nothing was tried', () => {
   const src = read('src/components/blackboxCheck/CheckConnection.svelte');
   const notset = src.slice(src.indexOf("{:else if st === 'notset'}"), src.indexOf('{:else if entry?.stopped}'));
   assert.match(notset, /data-check-help="notset"[^>]*aria-expanded=\{help\}/, 'the not-set-up answer has its own What was checked toggle');
-  assert.match(notset, /CHK_DONE_BY_REASON\.not_set_up/, 'and it lists the not-set-up lines');
+  assert.match(src, /chkNotSetDone/, 'and it lists the not-set-up lines');
   assert.match(notset, /data-set-it/, 'Set it up stays');
 });
 
@@ -55,5 +55,26 @@ test('BL-AUD-078 drawer: the recorder line, and the no-recorder line from the re
   const before = panel.slice(panel.lastIndexOf('{:else}', at), at);
   assert.match(before, /data-recorders-note>\{T\.recorderIs\}/, 'the recorder line sits over the list');
   // Only when this PC was really asked (scanned) and has no recorder: an unasked PC claims nothing.
-  assert.match(before, /\{#if thisPc\.scanned && !thisPc\.installed\}<p class="bb-note" data-no-recorder-here>\{T\.noRecorderHere\}/);
+  // And not while the scan note already says this PC has no Blackbox: one line, not two saying the same thing.
+  assert.match(before, /\{#if thisPc\.scanned && !thisPc\.installed && scanNote !== T\.thisPcNote\}<p class="bb-note" data-no-recorder-here>\{T\.noRecorderHere\}/);
+  assert.match(panel, /found\.scanned && !found\.installed\) scanNote = T\.thisPcNote/, 'the scan note that would repeat it');
+});
+
+test('BL-AUD-078 not set up: no false "no connection details are saved" claim on This PC or when the server answered', () => {
+  // A This PC row is set up by the recorder, not by a saved connection: it must not say no connection details are saved.
+  assert.deepEqual(W.chkNotSetDone('sql', { thisPcRow: true, sqlThisPc: true }), [W.CHK_NOT_SET_THIS_PC.sql, W.CHK_NOT_SET_NOTHING]);
+  assert.deepEqual(W.chkNotSetDone('redis', { thisPcRow: true }), [W.CHK_NOT_SET_THIS_PC.redis, W.CHK_NOT_SET_NOTHING]);
+  for (const k of ['sql', 'redis']) assert.ok(!W.chkNotSetDone(k, { thisPcRow: true }).includes('No connection details are saved for this source.'), k);
+  // The server answered not_set_up with its own reason: show that reason, and do not claim nothing was tried.
+  assert.deepEqual(W.chkNotSetDone('sql', { answer: 'The recorder has no SQL connection string.' }), ['The recorder has no SQL connection string.', W.CHK_NOT_SET_NO_CONNECTION]);
+  // A source with no saved details and no answer keeps the prototype lines.
+  assert.deepEqual(W.chkNotSetDone('mongo', {}), W.CHK_DONE_BY_REASON.not_set_up);
+  assert.deepEqual(W.chkNotSetDone('mongo', { thisPcRow: true }), W.CHK_DONE_BY_REASON.not_set_up);
+  const src = read('src/components/blackboxCheck/CheckConnection.svelte');
+  const notset = src.slice(src.indexOf("{:else if st === 'notset'}"), src.indexOf('{:else if entry?.stopped}'));
+  assert.match(notset, /\{#each notSetDone as line/, 'the not-set-up list uses the lines worked out for this row');
+  assert.match(src, /answer: res && !res\.ok && res\.reasonCode === 'not_set_up'/, 'a server not_set_up answer feeds the list');
+  // One What was checked block, not two: the bottom block stays hidden while the not-set-up answer shows its own.
+  assert.match(src, /\{#if help && res && st !== 'notset'\}/);
+  assert.match(read('src/components/blackboxCheck/ConnectionsSection.svelte'), /thisPcRow=\{!!item\.thisPc\}/);
 });
