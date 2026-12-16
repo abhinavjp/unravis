@@ -29,3 +29,13 @@ the table can repeat it from a script or an AI client (gap audit GAP-20, "Done, 
 ## Test-first record
 Not applicable to the prototype (no product code). When approved, a vitest on OperationTable's header titles and a Playwright check of
 one tooltip go with the build.
+
+## Factory state (review fix)
+- The item was started with `--stage implement`, which marked prototype not-needed, although its whole deliverable is a prototype.
+  Fixed with the factory tools only: `factory invalidate bl-1057 --from prototype` (prototype active again, later stages reopened, the
+  old implement records archived in the history with the reason), a blocker for the owner's approval, and a handoff.
+- The prepush fail recorded at a9e3754 was archived by that invalidation. The factory keeps only the verdict and the log of that run is
+  not on disk, so its cause cannot be re-proved; this item adds no product code. At prototype stage prepush is not a required gate:
+  sync prints why and records nothing. The gate is still run on this branch for the stacked BL-AUD-061 code (verdict in the report).
+- Gates still open: goldfish-review and owner-approved (attestations, not mine to record) and fidelity-gate (needs Playwright, which this
+  container cannot run).
