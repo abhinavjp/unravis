@@ -1,4 +1,4 @@
-// schema_sha256: 889cc770573806dc1e2ec39df7e262399f96f49e8f5465b95f15210616234803
+// schema_sha256: f4354be9a7d1d1d3c74934619dcfbf38eaf97a8075d1f245144b06ec0b9c4978
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2622,6 +2622,14 @@ declare namespace unravis {
      * Which database
      */
     kind: "sql" | "redis" | "mongo";
+    /**
+     * SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block
+     * when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed
+     * identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 printable
+     * characters, no semicolon and no -- , / * or * /
+     * [minLength 1, maxLength 128]
+     */
+    login?: string;
     /**
      * SQL Server only: grant (default) lets the recorder's login read; stopped starts the recorder's SQL
      * service
