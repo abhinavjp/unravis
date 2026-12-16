@@ -7,10 +7,28 @@ import (
 	"strings"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/mongoversion"
 )
 
 // errUnsupportedMongoVersion is a server whose version this app cannot read.
 var errUnsupportedMongoVersion = errors.New("unsupported MongoDB server version")
+
+// unsupportedServerError is errUnsupportedMongoVersion with what is known of the server, so the reply names its version plainly.
+type unsupportedServerError struct{ facts mongoversion.Facts }
+
+func (e *unsupportedServerError) Error() string        { return errUnsupportedMongoVersion.Error() }
+func (e *unsupportedServerError) Is(target error) bool { return target == errUnsupportedMongoVersion }
+
+func unsupportedServer(f mongoversion.Facts) error { return &unsupportedServerError{facts: f} }
+
+// unsupportedVersionMessage is the plain sentence for a server this build cannot read.
+func unsupportedVersionMessage(cause error) string {
+	var e *unsupportedServerError
+	if errors.As(cause, &e) && e.facts.Warning != "" {
+		return e.facts.Warning
+	}
+	return "This MongoDB server version is not supported. Unravis reads MongoDB 4.4 or newer, and 3.4 on its own path."
+}
 
 // collectionMissingError says the database has no collection of that name. Probe finds it when the read of the collection returns nothing
 // and the database does not list it. A collection that exists but is empty is not this error. hints are the collections of the
@@ -87,7 +105,7 @@ func sourceAddFailure(database, collection string, cause error) error {
 			Message: fmt.Sprintf("The account is not allowed to read the collection %s in the database %s.", collection, database),
 		}
 	case errors.Is(cause, errUnsupportedMongoVersion):
-		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: "This MongoDB server version is not supported. Unravis reads MongoDB 3.4 and 4.4 or newer."}
+		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: unsupportedVersionMessage(cause)}
 	}
 	var classified *audit.ConnectionError
 	if errors.As(categorizeConnectionError("source", cause), &classified) {

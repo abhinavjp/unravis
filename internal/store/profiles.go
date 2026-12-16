@@ -135,6 +135,11 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	}
 	version, warning, err := shared.client.Probe(ctx, validated.Database, validated.Collection)
 	if err != nil {
+		if ctx.Err() == nil && !errors.Is(err, errUnsupportedMongoVersion) {
+			if plain := unreadableServer(ctx, shared.client, err); plain != nil {
+				err = unsupportedServerFrom(plain)
+			}
+		}
 		if newShared {
 			closeClientWithTimeout(shared.client)
 		}
@@ -142,6 +147,12 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 			return audit.Source{}, ctx.Err()
 		}
 		return audit.Source{}, sourceAddFailure(validated.Database, validated.Collection, err)
+	}
+	if refusal := s.observeMongoVersion(validated.URI, shared, version); refusal != nil {
+		if newShared {
+			closeClientWithTimeout(shared.client)
+		}
+		return audit.Source{}, refusal
 	}
 	if err := ctx.Err(); err != nil {
 		if newShared {

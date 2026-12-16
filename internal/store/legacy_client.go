@@ -8,9 +8,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/mongoversion"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/event"
 	mongov1 "go.mongodb.org/mongo-driver/mongo"
@@ -25,13 +27,15 @@ import (
 // maxWireVersion 5. Authentication, certificate, and network errors alone
 // never select or downgrade the driver.
 type adaptiveMongoHandle struct {
-	mu              sync.RWMutex
-	switchMu        sync.Mutex
-	modern          clientHandle
-	legacy          clientHandle
-	uri             string
-	tlsConfig       *tls.Config
-	probeWire       func(context.Context, string, *tls.Config) (int32, error)
+	mu        sync.RWMutex
+	switchMu  sync.Mutex
+	modern    clientHandle
+	legacy    clientHandle
+	uri       string
+	tlsConfig *tls.Config
+	probeWire func(context.Context, string, *tls.Config) (int32, error)
+	// probedWire is the wire version the last capability probe read (0 = none); see serverWire.
+	probedWire      atomic.Int32
 	newLegacyClient func(context.Context, string, *tls.Config) (clientHandle, error)
 }
 
@@ -71,6 +75,33 @@ func usesLegacyMongo(client clientHandle) bool {
 	return ok && legacy.isLegacy()
 }
 
+// serverWire is the maxWireVersion known for the server without asking it again: from the capability probe, else from the modern
+// client's own heartbeats. 0 means not known yet.
+func (a *adaptiveMongoHandle) serverWire() int32 {
+	if w := a.probedWire.Load(); w > 0 {
+		return w
+	}
+	if m, ok := a.modern.(*mongoHandle); ok {
+		return m.wire.load()
+	}
+	return 0
+}
+
+// ServerFacts says which MongoDB generation the server runs and which driver path reads it (BL-1027). It uses the wire version already
+// seen; when none was, it runs the read-only handshake probe once (no login, no command). ok is false when the server did not answer.
+func (a *adaptiveMongoHandle) ServerFacts(ctx context.Context) (mongoversion.Facts, bool) {
+	wire := a.serverWire()
+	if wire == 0 {
+		probed, err := a.probeWire(ctx, a.uri, a.tlsConfig)
+		if err != nil || probed <= 0 {
+			return mongoversion.Facts{}, false
+		}
+		a.probedWire.Store(probed)
+		wire = probed
+	}
+	return mongoversion.FromWire(int(wire)), true
+}
+
 func (a *adaptiveMongoHandle) switchToLegacy(ctx context.Context, original error) error {
 	if a.isLegacy() {
 		return nil
@@ -92,6 +123,9 @@ func (a *adaptiveMongoHandle) switchToLegacy(ctx context.Context, original error
 		return original
 	}
 	wireVersion, err := a.probeWire(ctx, a.uri, a.tlsConfig)
+	if err == nil && wireVersion > 0 {
+		a.probedWire.Store(wireVersion)
+	}
 	if err != nil || wireVersion != 5 {
 		return original
 	}
@@ -320,7 +354,7 @@ func (m *legacyMongoHandle) Probe(ctx context.Context, database, collection stri
 		return "", "", err
 	}
 	if !isMongo34(build.Version) {
-		return build.Version, "", errUnsupportedMongoVersion
+		return build.Version, "", unsupportedServer(mongoversion.FromVersion(build.Version, 0))
 	}
 	readProbe := m.client.Database(database).Collection(collection).FindOne(ctx, bson.D{}, optionsv1.FindOne().SetProjection(bson.D{{Key: "_id", Value: 1}}))
 	if err := readProbe.Err(); err != nil {

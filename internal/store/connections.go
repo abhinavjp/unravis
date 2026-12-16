@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/mongoversion"
 	mongov1 "go.mongodb.org/mongo-driver/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/x/mongo/driver/topology"
@@ -68,12 +69,16 @@ func (s *Store) TestConnection(ctx context.Context, input audit.ConnectionInput)
 		}
 	}
 	if err := tester.Ping(ctx); err != nil {
+		if plain := unreadableServer(ctx, client, err); plain != nil {
+			return audit.ConnectionResult{}, plain
+		}
 		return audit.ConnectionResult{}, connectionTestFailure(ctx, "connection", err)
 	}
 	databases, err := tester.ListDatabases(ctx)
 	if err != nil {
 		return audit.ConnectionResult{}, connectionTestFailure(ctx, "discovery", err)
 	}
+	facts := serverFactsOf(ctx, client)
 
 	sort.Strings(databases)
 	unique := make([]string, 0, min(len(databases), maxDiscoveredDatabases))
@@ -82,11 +87,54 @@ func (s *Store) TestConnection(ctx context.Context, input audit.ConnectionInput)
 			continue
 		}
 		if len(unique) == maxDiscoveredDatabases {
-			return audit.ConnectionResult{Databases: unique, Warning: "Database list was capped at 1000 names."}, nil
+			return audit.ConnectionResult{Databases: unique, Warning: "Database list was capped at 1000 names.", Mongo: facts}, nil
 		}
 		unique = append(unique, database)
 	}
-	return audit.ConnectionResult{Databases: unique}, nil
+	return audit.ConnectionResult{Databases: unique, Mongo: facts}, nil
+}
+
+// serverFactsReader is a client that can say which MongoDB generation its server runs (the adaptive handle).
+type serverFactsReader interface {
+	ServerFacts(context.Context) (mongoversion.Facts, bool)
+}
+
+// serverFactsOf is the version note of a check (BL-1027): which MongoDB the server runs and which driver path reads it. nil when the
+// client cannot tell.
+func serverFactsOf(ctx context.Context, client clientHandle) *mongoversion.Facts {
+	reader, ok := client.(serverFactsReader)
+	if !ok {
+		return nil
+	}
+	facts, ok := reader.ServerFacts(ctx)
+	if !ok {
+		return nil
+	}
+	return &facts
+}
+
+// unreadableServer turns a failed check into the plain version warning when the server answered its handshake with a generation this
+// build cannot read. A login, certificate or network failure keeps its own answer: the version is only the cause when nothing else is.
+func unreadableServer(ctx context.Context, client clientHandle, cause error) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	var classified *audit.ConnectionError
+	if errors.As(categorizeConnectionError("connection", cause), &classified) {
+		switch classified.Stage {
+		case "authentication", "tls":
+			return nil
+		}
+		switch classified.Code {
+		case "dns_failure", "network_timeout", "connection_refused":
+			return nil
+		}
+	}
+	facts := serverFactsOf(ctx, client)
+	if facts == nil || facts.Readable {
+		return nil
+	}
+	return &audit.ConnectionError{Stage: "connection", Code: "unsupported_version", Message: facts.Warning}
 }
 
 func connectionTestFailure(ctx context.Context, stage string, cause error) error {
