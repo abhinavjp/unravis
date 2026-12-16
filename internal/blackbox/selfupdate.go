@@ -260,8 +260,9 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if len(data) > 4096 || json.Unmarshal(data, &p) != nil {
+	if len(data) > pendingMaxBytes || json.Unmarshal(data, &p) != nil {
 		_ = os.Remove(path)
+		_ = os.Remove(updateResultPath(u.Dir))
 		return
 	}
 	if p.To == u.Version {
@@ -276,6 +277,24 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 		}
 		u.logf("update to %s finished", p.To)
 		u.forgetRetry()
+	} else if outcome, ok := readUpdateResult(u.Dir, p); ok {
+		// BL-710: the helper recorded what became of the attempt, so the age of the marker no longer decides.
+		switch outcome {
+		case UpdateNeverStarted:
+			// The helper never reached the swap: that is not a failed update, so the version is offered again, once. If that try
+			// also ends without a result it is skipped. The retry is noted first and only goes ahead when the note was written
+			// (BL-717).
+			if !u.retriedBefore(p.To) && u.noteRetry(p.To) {
+				u.logf("an earlier update to %s never reached the swap; staying on %s and trying %s once more", p.To, u.Version, p.To)
+			} else {
+				u.logf("update to %s never reached the swap twice; staying on %s and not trying %s again", p.To, u.Version, p.To)
+				u.tracker().Skip(p.To)
+			}
+		default:
+			// Rolled back, or "done" while this program is not the one the marker names: never another try.
+			u.logf("update to %s did not take; staying on %s and not trying %s again", p.To, u.Version, p.To)
+			u.tracker().Skip(p.To)
+		}
 	} else if u.staleMarker(p) && !u.retriedBefore(p.To) && u.noteRetry(p.To) {
 		// The marker is old: the helper was most likely stopped before it swapped the program, so the update never ran to a result.
 		// That is not a failed update, so the version is offered again, once. If that try also ends without a result it is skipped.
@@ -286,6 +305,7 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 		u.tracker().Skip(p.To)
 	}
 	_ = os.Remove(path)
+	_ = os.Remove(updateResultPath(u.Dir)) // a judged result must not stay for the next attempt
 	u.cleanStage()
 }
 
@@ -407,6 +427,7 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		u.set("failed", v, "Could not write the update marker; nothing was changed.")
 		return res
 	}
+	_ = os.Remove(updateResultPath(u.Dir)) // an earlier attempt's result must not judge this one
 	u.set("installing", v, "Installing version "+v+". The recorder restarts for a few seconds.")
 	if err := u.Apply(path, sha); err != nil {
 		_ = os.Remove(filepath.Join(u.Dir, pendingName))
@@ -602,5 +623,7 @@ func fileSHA256Hex(path string) (string, error) {
 // DropStalePending removes a pending update marker beside exe without judging it. The service calls it when self-update cannot run
 // (off, development build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version.
 func DropStalePending(exe string) {
-	_ = os.Remove(filepath.Join(filepath.Dir(exe), "updates", pendingName))
+	dir := filepath.Join(filepath.Dir(exe), "updates")
+	_ = os.Remove(filepath.Join(dir, pendingName))
+	_ = os.Remove(updateResultPath(dir))
 }

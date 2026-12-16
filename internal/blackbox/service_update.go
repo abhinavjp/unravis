@@ -266,6 +266,9 @@ func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
 }
 
 func (m *Manager) update() (res UpdateResult, err error) {
+	// BL-710: say what became of this attempt before anything is stopped or copied, so a helper that is killed before the swap
+	// leaves "never-started" behind and the next start does not have to guess from the age of the marker.
+	m.noteOutcome(UpdateNeverStarted)
 	if !m.Env.IsAdmin() {
 		return res, ErrNotAdmin
 	}
@@ -304,7 +307,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	}
 	res.OldHash = oldSum
 	if samePath(src, exe) || (oldSum != "" && strings.EqualFold(oldSum, newSum)) {
-		return res, nil // already current: nothing is stopped or restarted
+		m.noteOutcome(UpdateDone) // already current: nothing is stopped or restarted
+		return res, nil
 	}
 
 	// Where to ask once it runs again. Unreadable settings leave the status
@@ -404,6 +408,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		default:
 			msg += " The previous program was put back. The recorder was stopped and stays stopped."
 		}
+		// BL-710: the update did not take, whatever became of the previous program: this version must not be offered again.
+		m.noteOutcome(UpdateRolledBack)
 		return updateFailed(msg, cause, rolled, running)
 	}
 
@@ -446,6 +452,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	if !wasRunning {
 		res.Updated = true
+		m.noteOutcome(UpdateDone)
 		return res, nil
 	}
 	if e := m.Svc.Start(ServiceName); e != nil {
@@ -469,6 +476,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		return res, back(cause, "The updated recorder started but stopped again.", haveOld)
 	}
 	res.Updated, res.Restarted = true, true
+	m.noteOutcome(UpdateDone)
 	return res, nil
 }
 

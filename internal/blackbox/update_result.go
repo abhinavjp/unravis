@@ -1,0 +1,124 @@
+package blackbox
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+// BL-710: the helper that runs an update records what became of it, so a restart on the old version does not have to guess from the
+// age of the pending marker. The file sits beside pending.json in the update folder, which only administrators and the system may
+// write. It carries the marker's own from and to, one word from a closed list and the time the word was written: no path, no error
+// text, no hash.
+
+// What the helper records. "rolled-back" means the update did not take: the previous program was put back, was still in place, or
+// could not be put back. In every one of those cases the version must not be offered again.
+const (
+	// UpdateNeverStarted says the helper was started for this marker and had not reached the swap when it last wrote.
+	UpdateNeverStarted = "never-started"
+	// UpdateRolledBack says the new program did not stay up and the previous program is the one in place.
+	UpdateRolledBack = "rolled-back"
+	// UpdateDone says the new program is in place.
+	UpdateDone = "done"
+)
+
+const (
+	updateResultName     = "result.json"
+	updateResultMaxBytes = 1024
+	pendingMaxBytes      = 4096
+)
+
+type updateResultDoc struct {
+	From    string    `json:"from"`
+	To      string    `json:"to"`
+	Outcome string    `json:"outcome"`
+	At      time.Time `json:"at"`
+}
+
+func updateResultPath(dir string) string { return filepath.Join(dir, updateResultName) }
+
+func validUpdateOutcome(outcome string) bool {
+	switch outcome {
+	case UpdateNeverStarted, UpdateRolledBack, UpdateDone:
+		return true
+	}
+	return false
+}
+
+// writeUpdateResult records an outcome for the marker the helper was started for.
+func writeUpdateResult(dir string, p pending, outcome string, now time.Time) error {
+	if !validUpdateOutcome(outcome) {
+		return errors.New("blackbox: unknown update outcome")
+	}
+	b, err := json.Marshal(updateResultDoc{From: p.From, To: p.To, Outcome: outcome, At: now.UTC()})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return writeFileAtomic(updateResultPath(dir), b, 0o600)
+}
+
+// readUpdateResult reads the helper's result for this marker. It answers false unless the file is a regular file of at most
+// updateResultMaxBytes that holds exactly the known keys with a word from the closed list, names the marker's own from and to, and was
+// written no earlier than the marker. Anything else is not a result for this attempt, and the caller falls back to the marker's age.
+func readUpdateResult(dir string, p pending) (string, bool) {
+	path := updateResultPath(dir)
+	fi, err := os.Lstat(path)
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > updateResultMaxBytes {
+		return "", false
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", false
+	}
+	defer func() { _ = f.Close() }()
+	b, err := io.ReadAll(io.LimitReader(f, updateResultMaxBytes+1))
+	if err != nil || len(b) > updateResultMaxBytes {
+		return "", false
+	}
+	var doc updateResultDoc
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&doc) != nil || dec.Decode(new(json.RawMessage)) != io.EOF {
+		return "", false
+	}
+	if !validUpdateOutcome(doc.Outcome) || doc.To == "" || doc.To != p.To || doc.From != p.From {
+		return "", false
+	}
+	if doc.At.IsZero() || doc.At.Before(p.At) {
+		return "", false
+	}
+	return doc.Outcome, true
+}
+
+// readPendingMarker reads pending.json the way Reconcile does, for the helper that has to name the marker it was started for.
+func readPendingMarker(dir string) (pending, bool) {
+	var p pending
+	data, err := os.ReadFile(filepath.Join(dir, pendingName))
+	if err != nil || len(data) > pendingMaxBytes || json.Unmarshal(data, &p) != nil {
+		return p, false
+	}
+	return p, true
+}
+
+// noteOutcome records what became of this update attempt. It is best effort: a helper that cannot write leaves no result, and the
+// service then judges the marker by its age exactly as before. An update started from the app's own button has no marker, and must
+// not leave a result that a later marker could read.
+func (m *Manager) noteOutcome(outcome string) {
+	progDir, err := m.Env.ProgramDir()
+	if err != nil {
+		return
+	}
+	dir := filepath.Join(progDir, "updates")
+	p, ok := readPendingMarker(dir)
+	if !ok {
+		return
+	}
+	_ = writeUpdateResult(dir, p, outcome, time.Now())
+}
