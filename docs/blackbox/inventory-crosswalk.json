@@ -1,0 +1,559 @@
+{
+  "version": 1,
+  "inventory": "docs/blackbox/COLLECTIONS-STATUS.md",
+  "unresolvedAllowed": 59,
+  "entries": {
+    "1": {
+      "name": "Redis figures `redis.info`",
+      "matrix": [
+        "group:redis"
+      ]
+    },
+    "2": {
+      "name": "MongoDB status `mongo.status`",
+      "matrix": [
+        "group:mongo"
+      ]
+    },
+    "3": {
+      "name": "MongoDB running operations `mongo.ops`",
+      "matrix": [
+        "group:mongoOps"
+      ]
+    },
+    "4": {
+      "name": "MongoDB slow operation count `mongo.slow`",
+      "matrix": [
+        "catalogue:mongo.slow"
+      ]
+    },
+    "5": {
+      "name": "Server facts `host.facts`",
+      "matrix": [
+        "group:facts"
+      ]
+    },
+    "6": {
+      "name": "Log and settings file locations `paths.files`",
+      "matrix": [
+        "group:paths"
+      ]
+    },
+    "7": {
+      "name": "Extra Windows counters `counters.extra`",
+      "matrix": [
+        "group:extraCounters"
+      ]
+    },
+    "8": {
+      "name": "Processor, disk and network `host.diskcpu`",
+      "matrix": [
+        "group:diskCpu"
+      ]
+    },
+    "9": {
+      "name": "Memory pressure `host.mempressure`",
+      "matrix": [
+        "group:memPressure"
+      ]
+    },
+    "10": {
+      "name": "TCP connections and resets `host.tcp`",
+      "matrix": [
+        "group:tcp"
+      ]
+    },
+    "11": {
+      "name": "Virtual machine counters `host.vm`",
+      "matrix": [
+        "group:vm"
+      ]
+    },
+    "12": {
+      "name": "Selected Windows events `host.events`",
+      "matrix": [
+        "group:events"
+      ]
+    },
+    "13": {
+      "name": "Crash dump list `host.dumps`",
+      "matrix": [
+        "group:dumps"
+      ]
+    },
+    "14": {
+      "name": "Watched programs: processor and memory `proc.top10`",
+      "matrix": [
+        "group:proc10"
+      ]
+    },
+    "15": {
+      "name": "Watched programs: disk and memory `proc.io`",
+      "matrix": [
+        "group:procIO"
+      ]
+    },
+    "16": {
+      "name": "HTTP request queues `web.http`",
+      "matrix": [
+        "group:http"
+      ]
+    },
+    "17": {
+      "name": "IIS sites and app pools `web.iis`",
+      "matrix": [
+        "group:iis"
+      ]
+    },
+    "18": {
+      "name": "IIS request log counts `web.iislog`",
+      "matrix": [
+        "group:iisLog"
+      ]
+    },
+    "19": {
+      "name": "ASP.NET requests and restarts `web.aspnet`",
+      "matrix": [
+        "group:aspnet"
+      ]
+    },
+    "20": {
+      "name": ".NET memory and threads `web.clr`",
+      "matrix": [
+        "group:clr"
+      ]
+    },
+    "21": {
+      "name": "SQL Server counters from Windows `sql.host`",
+      "matrix": [
+        "group:sqlHost"
+      ]
+    },
+    "22": {
+      "name": "SQL Server error log `sql.errlog`",
+      "matrix": [
+        "group:sqlLog"
+      ]
+    },
+    "23": {
+      "name": "SQL running requests (bb:requests)",
+      "matrix": [
+        "sqlkind:requests"
+      ]
+    },
+    "24": {
+      "name": "SQL wait statistics (bb:waits)",
+      "matrix": [
+        "sqlkind:waits"
+      ]
+    },
+    "25": {
+      "name": "SQL processor queues (bb:schedulers)",
+      "matrix": [
+        "sqlkind:schedulers"
+      ]
+    },
+    "26": {
+      "name": "SQL memory grants (bb:semaphores)",
+      "matrix": [
+        "sqlkind:semaphores"
+      ]
+    },
+    "27": {
+      "name": "SQL temporary database use (bb:tempdb)",
+      "matrix": [
+        "sqlkind:tempdb"
+      ]
+    },
+    "28": {
+      "name": "SQL data file waits (bb:filestats)",
+      "matrix": [
+        "sqlkind:filestats"
+      ]
+    },
+    "29": {
+      "name": "SQL availability group sync (bb:ag)",
+      "matrix": [
+        "sqlkind:ag"
+      ]
+    },
+    "30": {
+      "name": "SQL performance counters (bb:perfctr)",
+      "matrix": [
+        "sqlkind:perfctr"
+      ]
+    },
+    "31": {
+      "name": "SQL process memory (bb:mem)",
+      "matrix": [
+        "sqlkind:mem"
+      ]
+    },
+    "32": {
+      "name": "SQL memory users (bb:memclerks)",
+      "matrix": [
+        "sqlkind:memclerks"
+      ]
+    },
+    "33": {
+      "name": "SQL sessions (bb:conns)",
+      "matrix": [
+        "sqlkind:conns"
+      ]
+    },
+    "34": {
+      "name": "SQL open transactions (bb:trans)",
+      "matrix": [
+        "sqlkind:trans"
+      ]
+    },
+    "35": {
+      "name": "SQL waiting tasks (bb:waiting)",
+      "matrix": [
+        "sqlkind:waiting"
+      ]
+    },
+    "36": {
+      "name": "SQL availability group queues (bb:agdetail)",
+      "matrix": [
+        "sqlkind:agdetail"
+      ]
+    },
+    "37": {
+      "name": "SQL locks (bb:locks)",
+      "matrix": [
+        "sqlkind:locks"
+      ]
+    },
+    "38": {
+      "name": "SQL server facts (bb:facts)",
+      "matrix": [
+        "group:facts",
+        "sqlkind:facts"
+      ]
+    },
+    "39": {
+      "name": "SQL database settings (bb:factsdb)",
+      "matrix": [
+        "sqlkind:factsdb"
+      ]
+    },
+    "40": {
+      "name": "SQL server settings (bb:factscfg)",
+      "matrix": [
+        "sqlkind:factscfg"
+      ]
+    },
+    "41": {
+      "name": "SQL query memory grants waiting (bb:grants)",
+      "matrix": [
+        "sqlkind:grants"
+      ]
+    },
+    "42": {
+      "name": "SQL worker threads (bb:workers)",
+      "matrix": [
+        "sqlkind:workers"
+      ]
+    },
+    "43": {
+      "name": "SQL slow disk requests (bb:pendingio)",
+      "matrix": [
+        "sqlkind:pendingio"
+      ]
+    },
+    "44": {
+      "name": "SQL latch waits (bb:latches)",
+      "matrix": [
+        "sqlkind:latches"
+      ]
+    },
+    "45": {
+      "name": "SQL resource pool pressure (bb:rg)",
+      "matrix": [
+        "sqlkind:rg"
+      ]
+    },
+    "46": {
+      "name": "SQL top queries by fingerprint (bb:qhash)",
+      "matrix": [
+        "sqlkind:qhash"
+      ]
+    },
+    "47": {
+      "name": "SQL query text, scrubbed (bb:qtext)",
+      "matrix": [
+        "sqlkind:qtext"
+      ]
+    },
+    "48": {
+      "name": "SQL reader status words",
+      "unresolved": true
+    },
+    "49": {
+      "name": "SQL deadlock times (bb:deadlocks)",
+      "matrix": [
+        "sqlkind:deadlocks"
+      ]
+    },
+    "50": {
+      "name": "SQL plan fingerprint",
+      "unresolved": true
+    },
+    "51": {
+      "name": "SQL ring-buffer health (bb:health)",
+      "matrix": [
+        "sqlkind:health"
+      ]
+    },
+    "52": {
+      "name": "SQL blocker identity",
+      "unresolved": true
+    },
+    "53": {
+      "name": "SQL backup, restore and CHECKDB running now",
+      "unresolved": true
+    },
+    "54": {
+      "name": "SQL processor use: SQL against other programs",
+      "unresolved": true
+    },
+    "55": {
+      "name": "SQL Query Store state and top queries",
+      "unresolved": true
+    },
+    "56": {
+      "name": "SQL missing index counts",
+      "unresolved": true
+    },
+    "57": {
+      "name": "SQL backups and Agent job failures",
+      "unresolved": true
+    },
+    "58": {
+      "name": "SQL integrity checks",
+      "unresolved": true
+    },
+    "59": {
+      "name": "SQL trace flags",
+      "unresolved": true
+    },
+    "60": {
+      "name": "Redis settings (CONFIG GET)",
+      "unresolved": true
+    },
+    "61": {
+      "name": "Redis log events",
+      "unresolved": true
+    },
+    "62": {
+      "name": "Redis data file size and age",
+      "unresolved": true
+    },
+    "63": {
+      "name": "Redis cluster, Sentinel and error counts",
+      "unresolved": true
+    },
+    "64": {
+      "name": "Redis on another machine",
+      "unresolved": true
+    },
+    "65": {
+      "name": "MongoDB cache",
+      "unresolved": true
+    },
+    "66": {
+      "name": "MongoDB replica set",
+      "unresolved": true
+    },
+    "67": {
+      "name": "MongoDB log events",
+      "unresolved": true
+    },
+    "68": {
+      "name": "MongoDB on another machine",
+      "unresolved": true
+    },
+    "69": {
+      "name": "IIS bindings and app pool settings",
+      "unresolved": true
+    },
+    "70": {
+      "name": "HTTPERR log counts",
+      "unresolved": true
+    },
+    "71": {
+      "name": "IIS per-site web service counters",
+      "unresolved": true
+    },
+    "72": {
+      "name": "API timing per route",
+      "unresolved": true
+    },
+    "73": {
+      "name": ".NET Core and ASP.NET Core counters",
+      "unresolved": true
+    },
+    "74": {
+      "name": "Core reading: processor, memory and drive space",
+      "unresolved": true
+    },
+    "75": {
+      "name": "Free space of every drive",
+      "unresolved": true
+    },
+    "76": {
+      "name": "Busiest programs (top 20)",
+      "unresolved": true
+    },
+    "77": {
+      "name": "Processor speed percent",
+      "unresolved": true
+    },
+    "78": {
+      "name": "Read and write time of all disks together",
+      "unresolved": true
+    },
+    "79": {
+      "name": "Network connections per program",
+      "unresolved": true
+    },
+    "80": {
+      "name": "Last boot time",
+      "unresolved": true
+    },
+    "81": {
+      "name": "Network link speed",
+      "unresolved": true
+    },
+    "82": {
+      "name": "Server time zone",
+      "unresolved": true
+    },
+    "83": {
+      "name": "Clock sync offset (w32tm)",
+      "unresolved": true
+    },
+    "84": {
+      "name": "Scheduled tasks",
+      "unresolved": true
+    },
+    "85": {
+      "name": "Installed hotfixes",
+      "unresolved": true
+    },
+    "86": {
+      "name": "Firewall rule fingerprint",
+      "unresolved": true
+    },
+    "87": {
+      "name": "DNS settings and answers",
+      "unresolved": true
+    },
+    "88": {
+      "name": "Service state each reading",
+      "unresolved": true
+    },
+    "89": {
+      "name": "Service crash count and change time",
+      "unresolved": true
+    },
+    "90": {
+      "name": "Dynamic port range and TIME_WAIT share",
+      "unresolved": true
+    },
+    "91": {
+      "name": "Virtual machine CPU steal",
+      "unresolved": true
+    },
+    "92": {
+      "name": "Windows Defender performance",
+      "unresolved": true
+    },
+    "93": {
+      "name": "Network bytes per program (ETW)",
+      "unresolved": true
+    },
+    "94": {
+      "name": "Per-minute summaries",
+      "unresolved": true
+    },
+    "95": {
+      "name": "Readings, files and gaps",
+      "unresolved": true
+    },
+    "96": {
+      "name": "Recorder own processor and memory use",
+      "unresolved": true
+    },
+    "97": {
+      "name": "Held-back notes",
+      "unresolved": true
+    },
+    "98": {
+      "name": "Slower-by-design notes",
+      "unresolved": true
+    },
+    "99": {
+      "name": "Recorder stop time and reason",
+      "unresolved": true
+    },
+    "100": {
+      "name": "Recorder self-repair notes",
+      "unresolved": true
+    },
+    "101": {
+      "name": "Recorder self-check report (doctor)",
+      "unresolved": true
+    },
+    "102": {
+      "name": "Sources manifest (sources.json)",
+      "unresolved": true
+    },
+    "103": {
+      "name": "Log file catalogue",
+      "unresolved": true
+    },
+    "104": {
+      "name": "Kept history and earliest record",
+      "unresolved": true
+    },
+    "105": {
+      "name": "Recorder settings history",
+      "unresolved": true
+    },
+    "106": {
+      "name": "Support bundle (zip)",
+      "unresolved": true
+    },
+    "107": {
+      "name": "Scrubbed log tails in the bundle",
+      "unresolved": true
+    },
+    "108": {
+      "name": "Automatic snapshots on a trigger",
+      "unresolved": true
+    },
+    "109": {
+      "name": "SQL blocking chain (bb:blocking)",
+      "matrix": [
+        "sqlkind:blocking"
+      ]
+    }
+  },
+  "matrixOnly": {
+    "sqlselector:sqlDmv.agDetail": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.blocking": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.dbOptions": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.health": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.memory": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.perfActivity": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.perfBuffer": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.perfDatabases": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.perfLocking": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.perfMemory": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.pools": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.pressure": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlselector:sqlDmv.qhash": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows"
+  }
+}
