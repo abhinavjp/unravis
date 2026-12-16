@@ -37,8 +37,8 @@
    "slug": "recorder-connect",
    "prototype": "web/prototype/recorder-connect.html",
    "artifact": "unravis",
-   "minPct": 82,
-   "currentPct": 84,
+   "minPct": 86,
+   "currentPct": 86,
    "mustHave": []
   },
   {
