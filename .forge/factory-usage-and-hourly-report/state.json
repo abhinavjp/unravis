@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "factory-usage-and-hourly-report",
   "title": "Verifiable usage figures and a durable hourly report",
-  "stage": "implement",
+  "stage": "review",
   "stages": {
     "discover": {
       "status": "skipped",
@@ -30,7 +30,7 @@
       "updatedAt": "2026-12-16T18:07:33.695Z"
     },
     "implement": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "prepush",
@@ -55,12 +55,12 @@
           "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T18:55:53.519Z"
+      "updatedAt": "2026-12-16T18:55:53.958Z"
     },
     "review": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-16T18:07:33.695Z"
+      "updatedAt": "2026-12-16T18:55:53.958Z"
     },
     "merge": {
       "status": "pending",
@@ -125,6 +125,12 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T18:55:53.958Z",
+      "event": "advanced",
+      "stage": "implement",
+      "detail": "Advanced to review"
     }
   ],
   "links": {
