@@ -33,6 +33,80 @@ function fakeApi(start = [], opts = {}) {
   return api;
 }
 
+// BL-CF-05: snapshot ownership and recomputation are part of the writer contract.
+const cases = loadTypeScript('src/lib/cases.ts');
+function casApi(start, onFirstPut) {
+  let list = structuredClone(start), revision = 1;
+  const api = {
+    gets: 0, puts: [],
+    async get() { api.gets++; return { entries: structuredClone(list), etag: `"r${revision}"` }; },
+    async put(next, expected) {
+      api.puts.push({ entries: structuredClone(next), expected });
+      if (api.puts.length === 1 && onFirstPut) { list = onFirstPut(structuredClone(list)); revision++; }
+      if (expected !== `"r${revision}"`) throw new CaseApiError('stale', 412, 'hosts-stale');
+      list = structuredClone(next); revision++;
+      return { entries: structuredClone(list), etag: `"r${revision}"` };
+    },
+    list: () => list
+  };
+  return api;
+}
+
+test('BL-CF-05 wizard retries stale CAS with fresh revision and reapplies add without dropping aliases or zones', async () => {
+  hosts.resetHosts();
+  const api = casApi([entry('old')], (list) => [{ ...list[0], aliases: ['other.name'], tz: 'Europe/London', role: 'iis', logicalCores: 8, runtime: 'v2' }, entry('other-tab')]);
+  assert.deepEqual(await hosts.saveHost('mine', 'UTC', false, api), { ok: true, label: 'mine' });
+  assert.deepEqual(api.puts.map((p) => p.expected), ['"r1"', '"r2"']);
+  assert.deepEqual(api.list().map((e) => e.label), ['old', 'other-tab', 'mine']);
+  assert.deepEqual(api.list()[0], { ...entry('old', 'Europe/London'), aliases: ['other.name'], role: 'iis', logicalCores: 8, runtime: 'v2' });
+});
+
+test('BL-CF-05 retry rechecks ownership and never duplicates a concurrently added name or alias', async () => {
+  hosts.resetHosts();
+  const api = casApi([], () => [{ ...entry('owner'), aliases: ['mine'] }]);
+  const out = await hosts.saveHost('mine', '', true, api);
+  assert.equal(out.ok, false);
+  assert.equal(out.reason, 'taken');
+  assert.equal(out.owner, 'owner');
+  assert.equal(api.puts.length, 1, 'no stale second whole-list write');
+  assert.deepEqual(api.list().map((e) => e.label), ['owner']);
+});
+
+test('BL-CF-05 batch recomputes missing names on retry and preserves concurrent edits', async () => {
+  hosts.resetHosts();
+  const api = casApi([entry('old')], (list) => [...list, entry('MINE', 'UTC')]);
+  assert.deepEqual(await hosts.saveHosts(['mine', 'second'], api), { ok: true, labels: ['MINE', 'second'] });
+  assert.deepEqual(api.list().map((e) => e.label), ['old', 'MINE', 'second']);
+  assert.equal(api.list()[1].tz, 'UTC');
+  assert.equal(api.puts[1].expected, '"r2"');
+});
+
+test('BL-CF-05 zone retry refuses a conflicting concurrent edit instead of overwriting it', async () => {
+  hosts.resetHosts();
+  const api = casApi([entry('old')], (list) => [{ ...list[0], tz: 'Europe/London', aliases: ['keep'] }]);
+  const out = await hosts.saveHostZone('old', 'UTC', api);
+  assert.equal(out.ok, false);
+  assert.equal(out.status, 412);
+  assert.match(out.message, /Reload.*review.*save again/i);
+  assert.equal(api.puts.length, 1);
+  assert.equal(api.list()[0].tz, 'Europe/London');
+});
+
+test('BL-CF-05 shared intent helper retries only named stale preconditions and caps total work', async () => {
+  for (const [status, reason, attempts] of [[412, 'hosts-stale', 3], [412, 'hosts-conflict', 1], [428, 'hosts-precondition-required', 1], [500, 'hosts-not-saved', 1], [0, 'unreachable', 1]]) {
+    let gets = 0, puts = 0, applies = 0;
+    const api = {
+      async get() { gets++; return { entries: [], etag: `"r${gets}"` }; },
+      async put(_next, expected) { puts++; assert.equal(expected, `"r${gets}"`); throw new CaseApiError('private server detail', status, reason); }
+    };
+    await assert.rejects(cases.modifyHosts(() => { applies++; return { entries: [entry('mine')], result: null }; }, api), (error) => {
+      if (reason === 'hosts-stale') assert.match(error.message, /Reload.*review.*save again/i);
+      return error instanceof CaseApiError;
+    });
+    assert.equal(gets, attempts); assert.equal(puts, attempts); assert.equal(applies, attempts);
+  }
+});
+
 // ---- pure rules
 
 test('sniffW3cComputer reads s-computername from the first row under #Fields', () => {

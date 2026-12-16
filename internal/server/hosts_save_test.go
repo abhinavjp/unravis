@@ -1,9 +1,13 @@
 package server
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"api-audit-explorer/internal/casestore"
@@ -11,6 +15,153 @@ import (
 	"api-audit-explorer/internal/importer"
 	"api-audit-explorer/internal/sealedfile"
 )
+
+// hostCASRequest deliberately never supplies an implicit precondition.
+func hostCASRequest(h http.Handler, body string, tags ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPut, "/api/hosts", strings.NewReader(body))
+	req.Host = "127.0.0.1:8765"
+	req.Header.Set("X-Audit-Token", testToken)
+	req.Header.Set("Content-Type", "application/json")
+	for _, tag := range tags {
+		req.Header.Add("If-Match", tag)
+	}
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, req)
+	return res
+}
+
+func assertHostETag(t *testing.T, res *httptest.ResponseRecorder) string {
+	t.Helper()
+	tag := res.Header().Get("ETag")
+	want := fmt.Sprintf(`"%x"`, sha256.Sum256(res.Body.Bytes()))
+	if tag != want || len(tag) != 66 {
+		t.Errorf("ETag = %q, want fixed-size hash of exact response %q", tag, want)
+	}
+	return tag
+}
+
+func TestHostsCASRefusesTwoTabLostUpdate(t *testing.T) {
+	e := newCaseEnv(t, envConfig{})
+	a, b := e.get("/api/hosts"), e.get("/api/hosts")
+	tag := assertHostETag(t, a)
+	if b.Header().Get("ETag") != tag {
+		t.Fatal("unchanged snapshots have different tags")
+	}
+	first := hostCASRequest(e.h, hostsBodyFor([]string{`{"label":"web-a","aliases":["keep.example.test"],"tz":"Europe/London"}`}, "first", "UTC"), tag)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first save = %d %s", first.Code, first.Body)
+	}
+	nextTag := assertHostETag(t, first)
+	stale := hostCASRequest(e.h, hostsBodyFor([]string{`{"label":"web-a"}`}, "second", ""), tag)
+	if stale.Code != http.StatusPreconditionFailed || failureOf(t, stale).Reason != "hosts-stale" {
+		t.Fatalf("stale tab = %d %s; must not wipe first", stale.Code, stale.Body)
+	}
+	after := e.get("/api/hosts")
+	if after.Body.String() != first.Body.String() || assertHostETag(t, after) != nextTag || len(e.saved) != 1 {
+		t.Fatal("refused save changed the snapshot or reached the saver")
+	}
+}
+
+func TestHostsCASPreconditionPrecedenceAndNoBypass(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tags []string
+		status int
+		reason string
+	}{
+		{"missing", nil, 428, "hosts-precondition-required"},
+		{"empty", []string{""}, 428, "hosts-precondition-required"},
+		{"wildcard", []string{"*"}, 412, "hosts-stale"},
+		{"weak", []string{`W/"tag"`}, 412, "hosts-stale"},
+		{"malformed", []string{"tag"}, 412, "hosts-stale"},
+		{"oversized", []string{strings.Repeat("x", 8192)}, 412, "hosts-stale"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newCaseEnv(t, envConfig{})
+			res := hostCASRequest(e.h, hostsDoc, tc.tags...)
+			if res.Code != tc.status || failureOf(t, res).Reason != tc.reason || len(e.saved) != 0 {
+				t.Fatalf("precondition = %d %s", res.Code, res.Body)
+			}
+		})
+	}
+	e := newCaseEnv(t, envConfig{})
+	tag := e.get("/api/hosts").Header().Get("ETag")
+	for _, tags := range [][]string{{tag, tag}, {tag + ", " + tag}, {"W/" + tag}, {tag + " "}} {
+		if res := hostCASRequest(e.h, hostsDoc, tags...); res.Code != 412 {
+			t.Errorf("non-exact tag accepted: %d", res.Code)
+		}
+	}
+	// Validation and read-only errors retain their old precedence, even without a tag.
+	if res := hostCASRequest(e.h, `{"version":2,"hosts":[]}`); res.Code != 400 {
+		t.Errorf("invalid body precedence = %d", res.Code)
+	}
+	readonly := newCaseEnv(t, envConfig{noSaver: true})
+	if res := hostCASRequest(readonly.h, hostsDoc); res.Code != 503 {
+		t.Errorf("readonly precedence = %d", res.Code)
+	}
+}
+
+func TestHostsCASConcurrentSingleWinner(t *testing.T) {
+	e := newCaseEnv(t, envConfig{})
+	tag := e.get("/api/hosts").Header().Get("ETag")
+	const writers = 16
+	start := make(chan struct{})
+	results := make(chan *httptest.ResponseRecorder, writers)
+	var done sync.WaitGroup
+	for i := 0; i < writers; i++ {
+		done.Add(1)
+		go func(i int) {
+			defer done.Done()
+			<-start
+			results <- hostCASRequest(e.h, hostsBodyFor(nil, fmt.Sprintf("tab-%d", i), ""), tag)
+		}(i)
+	}
+	close(start)
+	done.Wait()
+	close(results)
+	wins := 0
+	for res := range results {
+		switch res.Code {
+		case 200:
+			wins++
+			assertHostETag(t, res)
+		case 412:
+		default:
+			t.Errorf("unexpected CAS result: %d %s", res.Code, res.Body)
+		}
+	}
+	if wins != 1 || len(e.saved) != 1 {
+		t.Fatalf("winners = %d, persistence calls = %d", wins, len(e.saved))
+	}
+}
+
+func TestHostsCASBoundsAndSaveFailure(t *testing.T) {
+	e := newCaseEnv(t, envConfig{})
+	items := make([]string, hosts.MaxHosts)
+	for i := range items {
+		items[i] = fmt.Sprintf(`{"label":"host-%03d"}`, i)
+	}
+	body := `{"version":1,"hosts":[` + strings.Join(items, ",") + `]}`
+	tag := e.get("/api/hosts").Header().Get("ETag")
+	res := hostCASRequest(e.h, body, tag)
+	if res.Code != 200 {
+		t.Fatalf("maximum map = %d %s", res.Code, res.Body)
+	}
+	tag = assertHostETag(t, res)
+	if res := hostCASRequest(e.h, hostsBodyFor(items, "one-too-many", ""), tag); res.Code != 400 {
+		t.Fatalf("host cap = %d", res.Code)
+	}
+	failing := newCaseEnv(t, envConfig{saveErr: fmt.Errorf("private disk failure")})
+	before := failing.get("/api/hosts")
+	res = hostCASRequest(failing.h, body, before.Header().Get("ETag"))
+	if res.Code != 500 || failureOf(t, res).Reason != "hosts-not-saved" {
+		t.Fatalf("save failure = %d %s", res.Code, res.Body)
+	}
+	after := failing.get("/api/hosts")
+	if before.Body.String() != after.Body.String() || before.Header().Get("ETag") != after.Header().Get("ETag") {
+		t.Fatal("save failure changed snapshot")
+	}
+}
 
 // hostsBodyFor builds the document the web app sends when it adds one computer: the existing entries as the
 // server listed them, plus the new one (web/src/lib/wizardHosts.svelte.ts saveHost and hostsBody).
