@@ -44,6 +44,8 @@ Where a backlog line offers two fixes, choosing is your engineering call: take t
 
 Much of package A is Windows-only behaviour. If you are not on Windows, write the Windows tests, say they are unrun, and leave the item unticked.
 
+Claude is working right now on BL-1110, BL-1082, BL-1083, BL-1084, BL-1085, BL-1005, BL-1174, BL-1176, BL-1177 and BL-1178 (claimed in `.forge/executor-rc95-claims`, branch `claude/exec-claims-rc95`). None is yours. It is also changing `tools/release/Preflight-Release.ps1`, `internal/cicli/`, `internal/localci/`, the factory usage status and the hourly report: **do not edit those.** If an item cannot be done without them, stop that item and tell nachi.
+
 ## Loop: one item at a time
 
 **1. Claim, before you change anything else.** Claiming turns your reservation into visible work.
