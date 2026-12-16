@@ -140,6 +140,58 @@ func TestJourneyBlockingChainNamesTheHeadAndItsQuery(t *testing.T) {
 	}
 }
 
+// Journey 4 (BL-1173): a recording with blocking rows, read under a Standard-profile settings file that does not
+// tick blocking. The sql row's per-kind breakdown must say blocking is disabled by this server's profile, naming
+// the setting and the plain kind name, never silently empty; a kind the profile does tick (requests) still
+// reads observed.
+func TestJourneyBlockingDisabledByProfileNamesTheSetting(t *testing.T) {
+	fx := opsRecordWithSQL(t)
+	writeSQLHour(t, fx.dir, opsFixT0,
+		sqlLine(opsFixT0.Add(15*time.Second), "blocking",
+			`[{"bkSpid":10,"bkBlocker":500,"bkWaitType":"LCK_M_X","bkWaitMs":900,"bkClass":"KEY","bkBlockerQHash":"0x00AABBCCDDEEFF11"}]`),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+
+	oldCfg := opsConfigPath
+	t.Cleanup(func() { opsConfigPath = oldCfg })
+	cfgDir := filepath.ToSlash(t.TempDir())
+	cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+	body := `{"name":"box","folder":"` + cfgDir + `","logPaths":["` + cfgDir + `"],"sql":{"profile":"standard"}}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opsConfigPath = func() string { return cfgPath }
+
+	lastOK := opsFixT0.Add(time.Hour + 40*time.Second)
+	writeJourneyPublic(t, fx.dir, blackbox.SQLPublic{V: 1, State: "on", LastOK: &lastOK, SignIn: blackbox.SQLSignInWindows, WrittenAt: opsFixNow})
+
+	row := journeySQLRow(t, bbData(t, e.bbRun("coverage", bbFrom, bbTo)))
+	kinds, _ := row["kinds"].([]any)
+	if kinds == nil {
+		t.Fatalf("sql row has no kinds: %v", row)
+	}
+	var blocking, requests map[string]any
+	for _, raw := range kinds {
+		k, _ := raw.(map[string]any)
+		switch k["kind"] {
+		case "blocking":
+			blocking = k
+		case "requests":
+			requests = k
+		}
+	}
+	if blocking == nil || blocking["state"] != "disabled" {
+		t.Fatalf("blocking kind = %v, want disabled", blocking)
+	}
+	if say, _ := blocking["say"].(string); !strings.Contains(say, "standard") || !strings.Contains(say, "Full blocking chain") {
+		t.Errorf("blocking say must name the profile and the plain kind name: %q", say)
+	}
+	if requests == nil || requests["state"] != "observed" {
+		t.Fatalf("requests kind = %v, want observed", requests)
+	}
+}
+
 func writeJourneyPublic(t *testing.T, dir string, p blackbox.SQLPublic) {
 	t.Helper()
 	b, err := json.Marshal(p)

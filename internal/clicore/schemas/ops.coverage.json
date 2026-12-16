@@ -30,7 +30,12 @@
       "stateReason": {"type": "string", "description": "Closed reason word that goes with state (for example not_installed, stopped, unknown, stale, partial)."},
       "say": {"type": "string", "description": "One plain sentence for the state."},
       "serviceState": {"enum": ["not_installed", "needs_grant", "working", "turned_off", "stopped", "unknown"], "description": "State of the Blackbox SQL service from its status files (sql row); unknown when the files cannot say."},
-      "profile": {"enum": ["standard", "everything", "deep", "unknown"], "description": "SQL profile in use (sql row); unknown when the recorder settings cannot be read."}}}},
+      "profile": {"enum": ["standard", "everything", "deep", "unknown"], "description": "SQL profile in use (sql row); unknown when the recorder settings cannot be read."},
+      "kinds": {"type": "array", "description": "sql row only: per-SQL-kind breakdown (for example blocking, qhash). Omitted when the recorder settings cannot be read, so a kind cannot be told disabled from enabled.", "items": {"type": "object", "required": ["kind", "state", "say"], "properties": {
+        "kind": {"type": "string"},
+        "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"]},
+        "stateReason": {"type": "string"},
+        "say": {"type": "string"}}}}}}},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "caps": {"type": "array", "items": {"type": "string"}}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "VERSION_INCOMPATIBLE", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],
