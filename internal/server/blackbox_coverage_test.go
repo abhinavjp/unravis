@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,8 +14,9 @@ import (
 // as missing and never counted, and a kind the recorder never wrote is "not recorded", never zero and never healthy.
 func TestBL1005CoverageWindowRouteReadsTheRecording(t *testing.T) {
 	b := newBBEnv(t, nil)
-	b.world.put("D:\\rec-a", bbRec("web-a", nil))
-	res := b.add("D:\\rec-a", "")
+	folder := filepath.Join(t.TempDir(), "rec-a")
+	b.world.put(folder, bbRec("web-a", nil))
+	res := b.add(folder, "")
 	if res.Code != http.StatusOK && res.Code != http.StatusCreated {
 		t.Fatalf("add = %d %s", res.Code, res.Body)
 	}
