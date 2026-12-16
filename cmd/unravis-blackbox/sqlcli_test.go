@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -94,6 +95,7 @@ func wireSQLRig(r *rig) *sqlRig {
 	// The SQL service refuses to start without a reader (BL-140 PR 7); the settings are an ordinary file here.
 	r.d.readSettings = os.ReadFile
 	r.d.hostRun = func(context.Context, blackbox.HostOptions) error { g.hostRuns++; return nil }
+	r.d.sqlSampleCheck = func(string, time.Time) bool { return true }
 	return g
 }
 

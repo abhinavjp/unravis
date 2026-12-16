@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bl1089-build",
+  "title": "BL-1089 prototype: SQL on This PC starts on the recorder's Windows account with the grant script; own name/IP note; Save this connection for next time on SQL, Redis, MongoDB",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bb41692"
+          ],
+          "rev": "bb41692112c58468e29e641b10a8daf38c2ba7d5",
+          "at": "2026-12-13T20:13:25.104Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bb41692"
+          ],
+          "rev": "bb41692112c58468e29e641b10a8daf38c2ba7d5",
+          "at": "2026-12-13T20:13:46.096Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6b1de60"
+          ],
+          "rev": "6b1de608345e22b03401d701a8e1d9e7a242be9d",
+          "at": "2026-12-13T20:54:33.541Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:6b1de60"
+          ],
+          "rev": "6b1de608345e22b03401d701a8e1d9e7a242be9d",
+          "at": "2026-12-13T20:54:58.335Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:1af06e2"
+          ],
+          "rev": "1af06e2043935be25b2e868ba2d05b48a92c5bea",
+          "at": "2026-12-13T21:13:34.351Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1af06e2"
+          ],
+          "rev": "1af06e2043935be25b2e868ba2d05b48a92c5bea",
+          "at": "2026-12-13T21:13:52.355Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T21:13:52.355Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:13:08.722Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1089 prototype: SQL on This PC starts on the recorder's Windows account with the grant script; own name/IP note; Save this connection for next time on SQL, Redis, MongoDB"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:13:08.722Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1089-build\",\"thread\":null,\"backlog\":[\"BL-1089\"]}"
+    },
+    {
+      "at": "2026-12-13T20:13:25.104Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:13:46.096Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T20:54:33.541Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:54:58.335Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-13T21:13:34.351Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T21:13:52.355Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1089-build",
+    "thread": null,
+    "backlog": [
+      "BL-1089"
+    ]
+  }
+}

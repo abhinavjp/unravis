@@ -190,6 +190,8 @@ export async function tagKeys(scope: Locator, picker = false): Promise<string[]>
       const fold = picker && b.matches('summary') ? b.parentElement : null;
       const key = hook ? pickButtons[hook as keyof typeof pickButtons]
         : fold === el ? 'record-fold'
+        : fold?.matches('details.cap-list') ? 'cap-list'
+        : fold?.matches('details.cap-grp') ? 'cap-grp'
         : fold?.matches('details[data-figures]') ? 'figures'
         : d.checkBtn !== undefined ? 'check'
         : d.checkEdit ? 'step:edit'

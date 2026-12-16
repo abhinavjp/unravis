@@ -68,13 +68,22 @@ $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
 function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
+if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
+# One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
+$preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
+    $pfArgs = @{ Repo = $Repo }
+    if ($UpTo) { $pfArgs.Ref = $UpTo }
+    if ($NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
+    & $preflightScript @pfArgs
+    if ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
+}
 # Refuse before any promotion action if drift is open or cannot be checked.
 $driftRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) { Stop-Here 'Promote refused: node is required to check prototype drift.' }
 Push-Location $driftRoot
 try { & node tools/release/drift-gate.mjs; $driftExit = $LASTEXITCODE } finally { Pop-Location }
 if ($driftExit -ne 0) { Stop-Here 'Promote refused: prototype drift gate failed. Resolve the strikes and their checks before promoting.' }
-if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
 
@@ -282,7 +291,7 @@ try {
         $nextRc = Get-NextVersion @($releaseTags) 'rc'
         $scopeNow = ''; $scopeBase = ''
         try { $scopeNow = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md to check the release scope: $($_.Exception.Message)" }
-        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at $newestTag to check the release scope: $($_.Exception.Message)" }
+        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=v$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at v$newestTag to check the release scope: $($_.Exception.Message)" }
         Set-Content -LiteralPath (Join-Path $scopeDir 'now.md') -Value $scopeNow -Encoding utf8
         Set-Content -LiteralPath (Join-Path $scopeDir 'base.md') -Value $scopeBase -Encoding utf8
         $ErrorActionPreference = 'Continue'
@@ -326,6 +335,19 @@ try {
         Write-Host $chainOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $chainDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Blackbox collection matrix (docs/blackbox/COLLECTION-MATRIX-CHECK.md): judges the whole tree at $sha through git (no network). Rules whose input does not exist
+# yet report pending and pass, so this changes nothing until the matrix lands. Same fail-closed handling as the requirements check above.
+$bbmRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$bbmOut = ''; $bbmExit = 2
+Push-Location $bbmRoot
+try {
+    $ErrorActionPreference = 'Continue'
+    $bbmOut = (& node (Join-Path $bbmRoot 'tools/ci/check-blackbox-matrix.mjs') --full --ref $sha 2>&1 | Out-String).Trim(); $bbmExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+} finally { Pop-Location }
+if ($bbmExit -eq 1) { Stop-Here "Promote refused: the blackbox collection matrix check failed at $($sha.Substring(0, 7)).`n$bbmOut`nSee docs/blackbox/COLLECTION-MATRIX-CHECK.md." }
+if ($bbmExit -ne 0) { Stop-Here "Promote stopped: the blackbox collection matrix check could not judge.`n$bbmOut" }
+Write-Host $bbmOut -ForegroundColor Gray
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------

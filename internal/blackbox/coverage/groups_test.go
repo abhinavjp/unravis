@@ -11,4 +11,16 @@ func TestBL1005GroupMapIsComplete(t *testing.T) {
 	if TypeOfGroup("sqlLog") != TypeSQL || TypeOfGroup("unknown") != TypeHost {
 		t.Fatal("mapping decision")
 	}
+	for g, want := range map[string]string{
+		"redis":         TypeRedis,
+		"mongo":         TypeMongo,
+		"mongoOps":      TypeMongo,
+		"facts":         TypeHostConfig,
+		"paths":         TypePaths,
+		"extraCounters": TypeExtraCounters,
+	} {
+		if got := TypeOfGroup(g); got != want {
+			t.Errorf("TypeOfGroup(%q) = %q, want %q", g, got, want)
+		}
+	}
 }

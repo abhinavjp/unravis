@@ -838,11 +838,11 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 	if s := types["sql"]; s["recorded"] != true || s["first"] != "2026-12-01T11:00:00Z" {
 		t.Errorf("sql %v", s)
 	}
-	// A window with no sample in it: nothing was recorded, so every type is stale and says so; sql is not listed.
+	// A window with no sample in it: nothing was recorded, so every type is stale and says so; sql is always listed so it carries its shared state.
 	d = bbData(t, e.bbRun("coverage", "2026-11-30T10:00:00Z", "2026-11-30T11:00:00Z"))
 	for _, dt := range d["dataTypes"].([]any) {
 		m := dt.(map[string]any)
-		if m["recorded"] != false || m["stale"] != true || m["first"] != nil || m["last"] != nil || m["lagSeconds"] != nil || m["gaps"] != float64(0) {
+		if m["recorded"] != false || m["readable"] != false || m["stale"] != true || m["first"] != nil || m["last"] != nil || m["lagSeconds"] != nil || m["gaps"] != float64(0) {
 			t.Errorf("empty window: %v", m)
 		}
 		// redis, mongo and iis_log with nothing recorded say why they may be off; the other types have nothing to add.
@@ -857,7 +857,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 			}
 		}
 	}
-	if n := len(d["dataTypes"].([]any)); n != 6 || d["newest"] != nil || d["stale"] != true {
+	if n := len(d["dataTypes"].([]any)); n != 7 || d["newest"] != nil || d["stale"] != true {
 		t.Errorf("empty window: %v", d)
 	}
 }
@@ -914,6 +914,14 @@ func TestOpsCoverageKeysAreTheKeysOfTheMCPCoverage(t *testing.T) {
 			t.Errorf("this coverage type has %q, which the MCP one does not", k)
 		}
 	}
+	// Also pin the optional SQL state keys when populated.
+	popTheirs := keys(mcp.BlackboxCoverageType{Reason: "r", State: "s", StateReason: "sr", Say: "say", ServiceState: "ss", Profile: "p"})
+	popMine := keys(opsCoverageType{Reason: "r", State: "s", StateReason: "sr", Say: "say", ServiceState: "ss", Profile: "p"})
+	for _, k := range []string{"readable", "state", "stateReason", "say", "serviceState", "profile"} {
+		if !popTheirs[k] || !popMine[k] {
+			t.Errorf("SQL state key %q: MCP %v, ops %v", k, popTheirs[k], popMine[k])
+		}
+	}
 	item, mineItem := keys(mcp.BlackboxCoverageItem{}), keys(opsCoverageData{})
 	for _, k := range []string{"recordId", "state", "truncated", "retainedFrom", "newest", "lagSeconds", "gaps", "stale", "dataTypes"} {
 		if !item[k] || !mineItem[k] {
@@ -934,7 +942,7 @@ func TestOpsBlackboxAndCoverageAreSelfDocumenting(t *testing.T) {
 		}
 	}
 	r = run(t, nil, "ops", "coverage", "--help")
-	for _, want := range []string{"--from", "--to", "Examples:", "ops coverage --from", "stale"} {
+	for _, want := range []string{"--from", "--to", "Examples:", "ops coverage --from", "stale", "readable", "serviceState", "profile"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("coverage help lacks %q", want)
 		}

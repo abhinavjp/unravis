@@ -35,7 +35,9 @@ for (const size of SIZES) {
     await expect(pop.locator('.pop-body > *')).toHaveCount(2);
     await expect(pop.locator('.card-top')).toHaveText(['Recorder', 'SQL Server', 'Redis', 'MongoDB', 'Disk space', 'Gaps', 'Files', 'Time zone']);
     await expect(pop.locator('.grid')).toHaveCSS('grid-template-columns', size.width > 859 ? /^([^ ]+ ){3}[^ ]+$/ : /^[^ ]+ [^ ]+$/);
-    await expect(pop.locator('.card .chip').first()).toHaveCSS('min-height', '0px');
+    // The prototype's card chip has no min-height (blackbox-status-charts-PROTOTYPE.html:111,182: computed `auto`), so it is not stretched to a touch-target height.
+    await expect(pop.locator('.card .chip').first()).toHaveCSS('min-height', 'auto');
+    expect((await pop.locator('.card .chip').first().boundingBox())!.height).toBeLessThan(30);
     // covers: data-act=goto, data-act, data-act=close
     for (const button of await pop.locator('button.card').all()) {
       const name = await button.locator('.card-top').innerText();

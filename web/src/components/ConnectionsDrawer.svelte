@@ -11,6 +11,17 @@
   // The two tabs follow the usual tab pattern for a screen reader: a tab list, the open tab marked selected, one tab stop for the whole row, and Left, Right,
   // Home and End to move between them. The arrows only move focus; Enter or Space opens the tab, because opening "New connection" clears the form and
   // moves focus into it, which must not happen just by passing over it.
+  // BBC-15: the new-connection boxes are not inside a form element, so the browser never offers to save the database password. A form was also what made Enter add
+  // the databases; the same is done here by hand, and only while the Add button could be pressed (a disabled button took no Enter before either).
+  function onFormKeys(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !['text', 'password'].includes(target.type)) return;
+    const add = event.currentTarget.querySelector<HTMLButtonElement>('[data-add-source]');
+    if (!add || add.disabled) return;
+    event.preventDefault();
+    add.click();
+  }
   function onTabKeys(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
     const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)')];
@@ -39,7 +50,8 @@
   {:else}
   <div role="tabpanel" id="connections-panel-new" aria-labelledby="connections-tab-new">
   {#if !app.info?.demo || panels.connectionStacked}
-  <form class="source-form" onsubmit={addSource}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="source-form" role="group" aria-label="New connection" onkeydown={onFormKeys}>
     {#if conn.sourceError}<div class="inline-error" role="alert">{conn.sourceError}</div>{/if}
     {#if conn.sourceSuccess}<p class="connection-status" role="status">{conn.sourceSuccess}</p>{/if}
     {#if conn.recentSaveError}<p class="connection-status warning" role="status">{#if conn.recentSaveErrorStage}<span class="error-stage">{conn.recentSaveErrorStage}</span>{/if}{conn.recentSaveError}</p>{/if}
@@ -52,8 +64,8 @@
     </fieldset>
     <fieldset class="connection-section">
     <legend>Authentication</legend>
-    <label for="source-username">Username</label><input id="source-username" bind:value={conn.addUsername} type="text" autocomplete="username" disabled={conn.sourceBusy} />
-    <label for="source-password">Password</label><input id="source-password" bind:value={conn.addPassword} type="password" autocomplete="new-password" disabled={conn.sourceBusy} />
+    <label for="source-account">Username</label><input id="source-account" name="db-account" bind:value={conn.addUsername} type="text" autocomplete="off" data-1p-ignore data-lpignore="true" disabled={conn.sourceBusy} />
+    <label for="source-cred">Password</label><input id="source-cred" name="db-cred-source" bind:value={conn.addPassword} type="password" autocomplete="new-password" data-1p-ignore data-lpignore="true" disabled={conn.sourceBusy} />
     {#if conn.savedCredentialAvailable && conn.savedConnectionId && !conn.addPassword}
       <p class="field-note saved-password-note" role="status">
         {conn.savedCredentialSessionOnly ? 'Password is available for this session only; it is not saved to this Windows account.' : 'A saved password will be used. The server never returns it to this page.'}
@@ -124,9 +136,9 @@
     {/if}
     <label for="source-collection">Audit log collection</label><input id="source-collection" bind:value={conn.addCollection} placeholder="ApiAuditLog" autocomplete="off" disabled={conn.sourceBusy} />
     <p class="field-note">Exact collection where API logs are stored. Defaults to ApiAuditLog.</p>
-    <button class="primary-button full-button" type="submit" disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy || (conn.addTLSMode === 'custom' && !conn.addCACertificate) || app.remainingSourceSlots === 0 || !conn.addLabel.trim() || !conn.addUri.trim() || !(conn.manualDatabase ? conn.manualDatabaseName.trim() : conn.selectedDatabases.length) || !conn.addCollection.trim() || (!conn.manualDatabase && conn.connectionTestedSignature !== conn.connectionSignature)}>{conn.sourceBusy ? 'Adding databases…' : conn.manualDatabase ? 'Add database' : 'Add selected databases'}</button>
+    <button class="primary-button full-button" type="button" data-add-source onclick={addSource} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy || (conn.addTLSMode === 'custom' && !conn.addCACertificate) || app.remainingSourceSlots === 0 || !conn.addLabel.trim() || !conn.addUri.trim() || !(conn.manualDatabase ? conn.manualDatabaseName.trim() : conn.selectedDatabases.length) || !conn.addCollection.trim() || (!conn.manualDatabase && conn.connectionTestedSignature !== conn.connectionSignature)}>{conn.sourceBusy ? 'Adding databases…' : conn.manualDatabase ? 'Add database' : 'Add selected databases'}</button>
     <p class="field-note">Credentials are used to test and save each database profile; they are not shown in the source list.</p>
-  </form>
+  </div>
   {:else}
   <div class="drawer-empty" data-demo-connections><strong>This is the demo</strong><p>The demo uses sample data, so new connections cannot be added here.</p></div>
   {/if}

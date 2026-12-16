@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,8 +17,8 @@ func TestFailSQLPrintsTheStageSentenceNeverTheCause(t *testing.T) {
 	cause := errors.New(`open C:\Users\bob\blackbox.json: password=hunter2 access is denied`)
 	stages := []string{"config-path", "config-invalid", "probe-port", "service-query", "sql-platform", "service-account", "program-dir",
 		"program-folder", "config-missing", "config-lock", "data-folder", "grant", "record-write", "record-lock", "record-read", "folder-mismatch",
-		"service-create", "state-write", "service-stop", "service-start", "service-remove", "login-cleanup", "text-cleanup", "launch-cleanup",
-		"not-admin", "already-installed", "not-installed"}
+		"service-create", "state-write", "service-stop", "service-start", "service-remove", "login-cleanup", "text-cleanup", "delete-data", "launch-cleanup",
+		"not-admin", "already-installed", "not-installed", "confirm-name", "login-invalid", "login-save", "login-handover", "sample-wait"}
 	generic, _ := blackbox.SQLStageWords("helper-result")
 	for _, stage := range stages {
 		want, ok := blackbox.SQLStageWords(stage)
@@ -128,5 +130,57 @@ func TestMongoTooWideSentenceIsTrueOnBothVersions(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Errorf("sentence %q lacks %q", s, want)
 		}
+	}
+}
+
+// BL-1103: an unreadable settings file (not ErrNotExist and not ErrInvalidConfig) still gets its own stage sentence, never helper-result.
+func TestLoadInstalledConfigUnreadableHasConfigMissingStage(t *testing.T) {
+	dir := t.TempDir()
+	_, err := loadInstalledConfig(dir)
+	if err == nil {
+		t.Fatal("expected error reading directory as config")
+	}
+	var out, errb bytes.Buffer
+	if code := (answer{out: &out, err: &errb, asJSON: true}).failSQL(err); code != exitFail {
+		t.Fatalf("code = %d, want %d", code, exitFail)
+	}
+	var doc map[string]any
+	if uerr := json.Unmarshal(out.Bytes(), &doc); uerr != nil {
+		t.Fatal(uerr)
+	}
+	want, _ := blackbox.SQLStageWords("config-missing")
+	if doc["stage"] != "config-missing" || doc["message"] != want {
+		t.Fatalf("got %v, want stage=config-missing message=%q", doc, want)
+	}
+}
+
+// BL-1103: install-sql, enable-sql and remove-sql check administrator rights before reading settings.
+func TestSQLCommandsCheckAdminBeforeReadingSettings(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), "broken.json")
+	if err := os.WriteFile(broken, []byte(`{invalid`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantMsg, _ := blackbox.SQLStageWords("not-admin")
+	for _, cmd := range []string{"install-sql", "enable-sql", "remove-sql"} {
+		t.Run(cmd, func(t *testing.T) {
+			env := &memEnv{prog: t.TempDir(), admin: false}
+			d := deps{
+				mgr:    &blackbox.Manager{Env: env},
+				sqlMgr: &blackbox.SQLManager{Svc: &memSvc{}, Env: env},
+				exeDir: func() string { return env.prog },
+			}
+			var out, errb bytes.Buffer
+			code := run([]string{cmd, "--config", broken, "--json"}, &out, &errb, d)
+			if code != exitFail {
+				t.Fatalf("%s: code = %d, want %d", cmd, code, exitFail)
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(out.Bytes(), &doc); err != nil {
+				t.Fatalf("%s: invalid json %q: %v", cmd, out.String(), err)
+			}
+			if doc["reason"] != string(blackbox.ReasonNoAdmin) || doc["stage"] != "not-admin" || doc["message"] != wantMsg {
+				t.Fatalf("%s: got %v, want not-admin (%q)", cmd, doc, wantMsg)
+			}
+		})
 	}
 }

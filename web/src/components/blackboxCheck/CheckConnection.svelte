@@ -189,11 +189,11 @@
       </div>
     {/if}
     {#if askPw && !setup}
-      <form class="pwd" onsubmit={(e) => { e.preventDefault(); go(pw); }}>
-        <label>{CHK_TEXT.redisPasswordLabel}<input type="password" autocomplete="off" bind:value={pw} bind:this={pwInput} aria-describedby={'pwn-' + key} /></label>
+      <div class="pwd" role="group" aria-label={CHK_TEXT.redisPasswordLabel}>
+        <label>{CHK_TEXT.redisPasswordLabel}<input type="password" name="db-cred-check" autocomplete="new-password" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(pw); } }} bind:value={pw} bind:this={pwInput} aria-describedby={'pwn-' + key} /></label>
         <span class="note" id={'pwn-' + key}>{CHK_TEXT.redisPasswordNote}</span>
-        <button type="submit" class="secondary-button" disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
-      </form>
+        <button type="button" class="secondary-button" onclick={() => go(pw)} disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
+      </div>
     {/if}
   </div>
 {/snippet}

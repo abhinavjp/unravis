@@ -36,6 +36,10 @@ const (
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
 var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "volumes"}
 
+// BlackboxSeriesGroups lists the groups the chart series route can draw, a copy of bbSeriesGroups. Exported for
+// internal/blackbox/matrix, which checks every collection against this door's own list.
+func BlackboxSeriesGroups() []string { return append([]string(nil), bbSeriesGroups...) }
+
 var bbSeriesLabels = map[string]string{
 	"procStarts":                        "Processes that started since the previous process read (one that starts and ends between two reads is not seen)",
 	"procExits":                         "Processes that ended since the previous process read",

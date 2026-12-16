@@ -109,7 +109,7 @@ test('the Redis boxes of another server are always shown, with the password, and
   assert.doesNotMatch(section, /k === 'redis' && r\.askAddress\}/);
   assert.match(section, /name="redis-host"/);
   assert.match(section, /name="redis-port"/);
-  assert.match(section, /name="redis-password"/);
+  assert.match(section, /name="db-cred-redis"/);
   assert.match(section, /hostInput\?\.focus\(\)/);
 });
 

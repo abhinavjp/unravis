@@ -98,3 +98,13 @@ test('BBCK-11 the note for the admin names the server and the problems and carri
   const n = W.adminNote('web-b', [{ title: 'Redis', note: 'refused the saved login' }]);
   assert.ok(n.includes('web-b') && n.includes('Redis: refused the saved login') && !/localhost|127\.0\.0\.1/.test(n));
 });
+
+test('BBC-12 BBC-14 the this-PC rule: fixed names, the server’s own names, and the host part of a typed SQL server', () => {
+  const own = ['web-a', '192.168.4.2'];
+  for (const h of ['localhost', '.', '(local)', '127.0.0.1', 'web-a', 'WEB-A', '192.168.4.2']) assert.equal(W.isThisPcHost(h, own), true, h);
+  for (const h of ['', 'sql01', '10.1.1.1']) assert.equal(W.isThisPcHost(h, own), false, h);
+  assert.equal(W.sqlHostOf(' tcp:web-a\\SQLEXPRESS,1433 '), 'web-a');
+  assert.equal(W.sqlHostOf('(local)\\X'), '(local)');
+  assert.equal(W.isThisPcServer('web-a,1433', own), true);
+  assert.equal(W.isThisPcServer('sql01,1433', own), false);
+});

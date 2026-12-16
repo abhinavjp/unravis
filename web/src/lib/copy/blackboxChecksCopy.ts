@@ -6,6 +6,12 @@ export const CK_TEXT = {
   custom: 'Custom',
   customPlain: { sql: 'Tick the counters and checks you want.', redis: 'Tick the groups you want.', mongo: 'Tick the groups you want.', recorder: 'Tick the groups you want.' } as Record<Area, string>,
   chooseHeading: 'Choose what to record',
+  /** Status picker only (BL-1089): the disclosure that holds the list, and the one line above it. */
+  pickOneByOne: 'Pick items one by one',
+  goodStart: (name: string): string => name + ' is a good start. You can leave it as it is.',
+  ownList: 'Your own list.',
+  sqlGlossShort: 'Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.',
+  groupOn: (on: number, total: number): string => on + ' of ' + total + ' on',
   undo: 'Undo',
   loading: 'Reading what the recorder can record…',
   loadFailed: 'The list of what can be recorded did not load.',

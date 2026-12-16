@@ -11,45 +11,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fieldsOf, tagsOf } from '../ci/check-backlog-reach.mjs';
+import { parseScopeItems } from './backlog-parser.mjs';
 
-const ITEM = /^(\s*)- \[([ xX~])\] \*{0,2}([A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+?)\*{0,2}(?=[\s:.)]|$)(.*)$/;
-const NEXT_FIELD = '(?:Merged|Moved|Dropped|Owner-ack|Group|Path|Test|Flag)';
-
-/** Value of a field that may contain ";" (a Moved reason): up to the next known field or the end of the item. */
-function longField(body, name) {
-  const re = new RegExp(`(?:^|[\\s;(])${name}:[ \\t]+(.*?)(?=;\\s*${NEXT_FIELD}:|$)`);
-  const m = re.exec(body);
-  return m ? m[1].trim().replace(/[.\s]+$/, '') : '';
-}
+export const OWNER_DELEGATION_ID = 'cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1';
 
 export function scopeItems(text) {
-  const raw = [];
-  let fenced = false;
-  let cur = null;
-  String(text).split(/\r?\n/).forEach((line, i) => {
-    if (/^\s*```/.test(line)) { fenced = !fenced; cur = null; return; }
-    if (fenced) return;
-    const m = ITEM.exec(line);
-    if (m) { cur = { id: m[3], mark: m[2].toLowerCase(), line: i + 1, body: m[4] }; raw.push(cur); return; }
-    if (cur && /^\s+\S/.test(line)) cur.body += ' ' + line.trim(); else cur = null;
-  });
-  return raw.map((it) => {
-    const tags = tagsOf(it.body);
-    const f = fieldsOf(it.body);
-    const rcTag = tags.map((t) => /(?:^|[\s(])rc\.(\d+)(?!\d)/.exec(t)).find(Boolean);
-    return {
-      id: it.id, line: it.line, mark: it.mark,
-      merged: it.mark === 'x' || Boolean(f.Merged),
-      dropped: it.mark === '~',
-      rc: rcTag ? Number(rcTag[1]) : null,
-      must: tags.includes('must'),
-      ownerAsk: tags.some((t) => t.startsWith('owner ask')),
-      moved: longField(it.body, 'Moved'),
-      dropReason: longField(it.body, 'Dropped'),
-      ownerAck: longField(it.body, 'Owner-ack'),
-    };
-  });
+  return parseScopeItems(text);
 }
 
 /** The reason of a move: text after ";" or after "->", at least 10 characters. */
@@ -65,12 +32,33 @@ function reasonOf(text, allowWhole) {
 
 const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function checkReleaseScope({ backlogText, baseText = null, target }) {
+function collectBlockerIds(scopeData) {
+  const ids = new Set();
+  if (!scopeData || typeof scopeData !== 'object') return ids;
+  for (const entry of Object.values(scopeData)) {
+    if (!entry || typeof entry !== 'object') continue;
+    for (const list of [entry.items, entry.deferrals]) {
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        if (item?.blocker === true && item.id) ids.add(item.id);
+      }
+    }
+  }
+  return ids;
+}
+
+const hasAckDate = (it) => /\d{4}-\d{2}-\d{2}/.test(it?.ownerAck ?? '');
+const hasAckCmsg = (it) => /\bcmsg_[A-Za-z0-9]+\b/.test(it?.ownerAck ?? '');
+
+export function checkReleaseScope({ backlogText, baseText = null, target, scopeData = null }) {
   const errors = [];
+  const warnings = [];
   const notes = [];
   const items = scopeItems(backlogText);
   const now = new Map();
   for (const it of items) if (!now.has(it.id)) now.set(it.id, it);
+  const scopeBlockers = collectBlockerIds(scopeData);
+  const isBlocker = (it, baseIt = null) => Boolean(it?.blocker || baseIt?.blocker || scopeBlockers.has(it?.id ?? baseIt?.id));
 
   // Rule A
   const ruleA = [];
@@ -80,6 +68,34 @@ export function checkReleaseScope({ backlogText, baseText = null, target }) {
   }
   ruleA.sort((a, b) => byId(a[0], b[0]));
   for (const [, msg] of ruleA) errors.push(msg);
+
+  // Validate Owner-Delegation, blocker move authority, and repeat-move limits.
+  const delegationFailed = new Set();
+  for (const it of items) {
+    if (it.ownerDelegation && it.ownerDelegation !== OWNER_DELEGATION_ID) {
+      delegationFailed.add(it.id);
+      errors.push(`${it.id} has invalid Owner-Delegation "${it.ownerDelegation}" (expected ${OWNER_DELEGATION_ID})`);
+      continue;
+    }
+    const blocker = isBlocker(it);
+    if (blocker && it.moved && !hasAckCmsg(it)) {
+      delegationFailed.add(it.id);
+      if (it.ownerDelegation) {
+        errors.push(`${it.id} is a release blocker and cannot be moved with Owner-Delegation alone; only nachi can move it (requires Owner-ack with a cmsg_ id)`);
+      } else if (baseText === null || baseText === undefined) {
+        errors.push(`${it.id} is a release blocker and was moved without Owner-ack containing a cmsg_ id; only nachi can move it`);
+      }
+      continue;
+    }
+    if (it.ownerDelegation === OWNER_DELEGATION_ID && !hasAckDate(it)) {
+      if (it.movedCount >= 3) {
+        delegationFailed.add(it.id);
+        errors.push(`${it.id} has ${it.movedCount} Moved: entries with Owner-Delegation (the delegation covers two moves; nachi must move it again)`);
+      } else if (it.movedCount === 2) {
+        warnings.push(`REPEAT-DEFER ${it.id}: moved twice under Owner-Delegation (goes first in the next cycle)`);
+      }
+    }
+  }
 
   // Rule B
   let movedOk = 0;
@@ -100,12 +116,24 @@ export function checkReleaseScope({ backlogText, baseText = null, target }) {
       const text = viaMoved ? c.moved : c.dropReason;
       if (!text) probs.push(c.dropped ? 'is dropped without "Dropped: <reason>" (or "Moved: rc.M -> rc.K; <reason>")' : `was moved without "Moved: rc.${b.rc} -> rc.K; <reason>"`);
       else {
-        if (viaMoved && !new RegExp(`rc\\.${b.rc}(?!\\d)`).test(text)) probs.push(`has a Moved: field that does not name the promised rc.${b.rc}`);
-        if (!reasonOf(text, !viaMoved)) probs.push('has no reason of at least 10 characters (after ";" or "->")');
+        const rcRe = new RegExp(`rc\\.${b.rc}(?!\\d)`);
+        if (viaMoved && !c.movedList.some((m) => rcRe.test(m))) probs.push(`has a Moved: field that does not name the promised rc.${b.rc}`);
+        if (viaMoved ? !c.movedList.some((m) => reasonOf(m, false)) : !reasonOf(text, true)) probs.push('has no reason of at least 10 characters (after ";" or "->")');
       }
-      if ((c.must || c.ownerAsk || b.must || b.ownerAsk) && !/\d{4}-\d{2}-\d{2}/.test(c.ownerAck)) probs.push('needs Owner-ack: <date> (descoping a Must or an owner ask is the owner\'s call)');
+      const blocker = isBlocker(c, b);
+      if (blocker) {
+        if (!(hasAckDate(c) && hasAckCmsg(c)) && !delegationFailed.has(b.id)) {
+          probs.push('is a release blocker; only nachi can move it (needs Owner-ack: YYYY-MM-DD (cmsg_...))');
+        }
+      } else if (c.must || c.ownerAsk || b.must || b.ownerAsk) {
+        const ackOk = hasAckDate(c);
+        const delOk = viaMoved && c.ownerDelegation === OWNER_DELEGATION_ID && c.movedCount <= 2 && !delegationFailed.has(b.id);
+        if (!ackOk && !delOk && !delegationFailed.has(b.id)) {
+          probs.push('needs Owner-ack: <date> (descoping a Must or an owner ask is the owner\'s call)');
+        }
+      }
       if (probs.length) ruleB.push([b.id, `${b.id} was promised to rc.${b.rc} and ${c.dropped ? 'dropped' : 'moved'} silently: ${probs.join('; ')}`]);
-      else movedOk++;
+      else if (!delegationFailed.has(b.id)) movedOk++;
     }
     ruleB.sort((a, b) => byId(a[0], b[0]));
     for (const [, msg] of ruleB) errors.push(msg);
@@ -115,7 +143,7 @@ export function checkReleaseScope({ backlogText, baseText = null, target }) {
 
   const mergedN = items.filter((it) => it.rc !== null && it.rc <= target && it.merged).length;
   notes.push(`scope rc.${target}: ${mergedN} promised items merged, ${movedOk} moved with reasons`);
-  return { ok: errors.length === 0, errors, notes };
+  return { ok: errors.length === 0, errors, warnings, notes };
 }
 
 /** "91", "0.1.0-rc.91", "v0.1.0-rc.91" -> 91; null for a stable version or anything else. */
@@ -142,17 +170,22 @@ function main() {
   if (target === null) usage(`--target "${opt('--target')}" is not a release candidate (use N, 0.1.0-rc.N or v0.1.0-rc.N)`);
   if (opt('--base-backlog') !== undefined && opt('--base-ref') !== undefined) usage('use --base-backlog or --base-ref, not both');
   const rel = 'docs/BACKLOG.md';
-  let backlogText; let baseText = null;
+  let backlogText; let baseText = null; let scopeData = null;
   try {
     const ref = opt('--ref');
     backlogText = ref ? gitShow(ref, rel) : fs.readFileSync(opt('--backlog') || path.join(root, rel), 'utf8');
     if (opt('--base-backlog') !== undefined) baseText = fs.readFileSync(opt('--base-backlog'), 'utf8');
     else if (opt('--base-ref') !== undefined) baseText = gitShow(opt('--base-ref'), rel);
+    const scopeArg = opt('--scope');
+    const defaultScope = path.join(root, 'docs', 'requirements', 'rc-scope.json');
+    if (scopeArg !== undefined) scopeData = JSON.parse(fs.readFileSync(scopeArg, 'utf8'));
+    else if (fs.existsSync(defaultScope)) scopeData = JSON.parse(fs.readFileSync(defaultScope, 'utf8'));
   } catch (e) {
     usage(`cannot judge: ${String((e && e.stderr) || e.message || e).trim()}`);
   }
-  const res = checkReleaseScope({ backlogText, baseText, target });
+  const res = checkReleaseScope({ backlogText, baseText, target, scopeData });
   for (const n of res.notes) console.log(`note: ${n}`);
+  for (const w of res.warnings) console.warn(`WARNING: ${w}`);
   // --git-evidence: say how many non-merge commits on HEAD (or --evidence-ref) mention each item, to help sort "built, waiting for a live check" from "never started".
   const evRef = opt('--evidence-ref') || 'HEAD';
   const commits = (id) => {

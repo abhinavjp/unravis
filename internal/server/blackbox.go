@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -362,8 +364,27 @@ type bbItem struct {
 	Facts       *bbFacts `json:"facts,omitempty"`
 }
 
+// localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
+// (blackbox.Manager.AuditLocalCertSkip). A BlackboxPC that does not offer it leaves the line to the app-side log event.
+type localCertAuditor interface {
+	AuditLocalCertSkip(kind, address, mode string) error
+}
+
+// auditLocalCertSkip writes the audit line for a certificate check skipped on this PC and says whether the administrator history has it.
+// When it does not, the app-side log event (the same words) is the record. The detail is the kind, the address and the mode: never a login.
+func (h *handler) auditLocalCertSkip(r *http.Request, pc BlackboxPC, kind, address, mode string) bool {
+	if a, ok := pc.(localCertAuditor); ok && a.AuditLocalCertSkip(kind, address, mode) == nil {
+		return true
+	}
+	h.event(r, blackbox.LocalCertSkipAuditEvent, "source", kind, "address", address, "mode", mode)
+	return false
+}
+
 type bbThisPC struct {
 	bbRestartStatus
+	// OwnNames are the names this PC answers to, lowercased: its host name, its FQDN when it can be resolved, and "localhost". Never an
+	// address. At most bbOwnNamesMax. The page uses them to tell "this PC" for a typed SQL, Redis or Mongo host.
+	OwnNames []string              `json:"ownNames"`
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
 	Facts    *bbFacts              `json:"facts,omitempty"`
@@ -753,8 +774,65 @@ func (b *blackboxHub) markUpdate(t *bbThisPC, items []bbItem) {
 	t.UpdateAvailable = blackbox.UpdateAvailable(t.RecorderVersion, t.ProgramVersion)
 }
 
+const (
+	bbOwnNamesMax     = 8
+	bbOwnNamesTimeout = 2 * time.Second
+	bbOwnNamesKeep    = 5 * time.Minute
+)
+
+// ownHostname and ownCanonicalName are the name seams: the OS host name and the resolver's canonical (full) name for it.
+var (
+	ownHostname      = os.Hostname
+	ownCanonicalName = func(ctx context.Context, host string) (string, error) {
+		return net.DefaultResolver.LookupCNAME(ctx, host)
+	}
+)
+
+var ownNamesCache struct {
+	sync.Mutex
+	at    time.Time
+	names []string
+}
+
+// ownNames lists this PC's names for the page (see bbThisPC.OwnNames). The answer is kept for a few minutes so a status refresh does not
+// ask the resolver every time.
+func ownNames() []string {
+	ownNamesCache.Lock()
+	defer ownNamesCache.Unlock()
+	if ownNamesCache.names != nil && time.Since(ownNamesCache.at) < bbOwnNamesKeep {
+		return append([]string(nil), ownNamesCache.names...)
+	}
+	names := make([]string, 0, bbOwnNamesMax)
+	add := func(n string) {
+		n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
+		if n == "" || len(n) > 255 || len(names) >= bbOwnNamesMax {
+			return
+		}
+		if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil {
+			return // a name, never an address
+		}
+		for _, have := range names {
+			if have == n {
+				return
+			}
+		}
+		names = append(names, n)
+	}
+	if host, err := ownHostname(); err == nil && strings.TrimSpace(host) != "" {
+		add(host)
+		ctx, cancel := context.WithTimeout(context.Background(), bbOwnNamesTimeout)
+		if full, err := ownCanonicalName(ctx, host); err == nil {
+			add(full)
+		}
+		cancel()
+	}
+	add("localhost")
+	ownNamesCache.names, ownNamesCache.at = names, time.Now()
+	return append([]string(nil), names...)
+}
+
 func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.LocalFound, scanErr error) bbThisPC {
-	t := bbThisPC{Available: b.deps.ThisPC != nil}
+	t := bbThisPC{Available: b.deps.ThisPC != nil, OwnNames: ownNames()}
 	for _, e := range entries {
 		if e.ThisPC {
 			t.Listed, t.ListID = true, e.ID
@@ -852,6 +930,16 @@ type TargetName struct {
 	State string `json:"state,omitempty"`
 }
 
+// AppPoolTarget is one detected IIS app pool target with up to three IIS sites configured to use it
+// (in numeric site-id order) and the count of any further sites.
+type AppPoolTarget struct {
+	Name      string              `json:"name"`
+	Running   *bool               `json:"running,omitempty"`
+	State     string              `json:"state,omitempty"`
+	Sites     []blackbox.PoolSite `json:"sites"`
+	SitesMore int                 `json:"sitesMore"`
+}
+
 // The fixed operational state codes of a detected target (W2-07). No other
 // value is ever sent, and never an error text.
 const (
@@ -873,7 +961,7 @@ const (
 // are independent (W2-06): each is attempted whatever the other does, and what
 // one source read is kept when the other fails.
 type bbTargetsDetection struct {
-	AppPools      []TargetName
+	AppPools      []AppPoolTarget
 	Services      []TargetName
 	AppPoolsState string // one of the bbSource codes
 	ServicesState string // one of the bbSource codes
@@ -886,9 +974,9 @@ func (d bbTargetsDetection) detected() bool {
 }
 
 type bbTargetsAnswer struct {
-	AppPools []TargetName `json:"appPools"`
-	Services []TargetName `json:"services"`
-	Detected bool         `json:"detected"`
+	AppPools []AppPoolTarget `json:"appPools"`
+	Services []TargetName    `json:"services"`
+	Detected bool            `json:"detected"`
 	// Per-source detection state (W2-06), optional for older clients: one of
 	// the bbSource codes. Detected stays the combined claim it always was.
 	AppPoolsState string `json:"appPoolsState,omitempty"`
@@ -908,6 +996,28 @@ func bbTargetList(in []TargetName) []TargetName {
 			continue
 		}
 		seen[t.Name] = true
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if len(out) > bbMaxTargets {
+		out = out[:bbMaxTargets]
+	}
+	return out
+}
+
+// bbAppPoolList sorts by name, drops duplicates and empty names, caps the list,
+// and ensures Sites is non-nil so an unused pool serializes as [] and 0.
+func bbAppPoolList(in []AppPoolTarget) []AppPoolTarget {
+	seen := make(map[string]bool, len(in))
+	out := make([]AppPoolTarget, 0, len(in))
+	for _, t := range in {
+		if t.Name == "" || seen[t.Name] {
+			continue
+		}
+		seen[t.Name] = true
+		if t.Sites == nil {
+			t.Sites = []blackbox.PoolSite{}
+		}
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -940,7 +1050,7 @@ func (h *handler) bbTargets(w http.ResponseWriter, _ *http.Request) {
 		pools, services = nil, nil
 	}
 	writeJSON(w, http.StatusOK, bbTargetsAnswer{
-		AppPools: bbTargetList(pools), Services: bbTargetList(services), Detected: d.detected(),
+		AppPools: bbAppPoolList(pools), Services: bbTargetList(services), Detected: d.detected(),
 		AppPoolsState: d.AppPoolsState, ServicesState: d.ServicesState,
 	}, 256<<10)
 }
@@ -978,7 +1088,7 @@ func detectTargetsEnv(env discover.Env) bbTargetsDetection {
 // claim. internal/discover has no read-only pool-state source (Env.Procs carries
 // image names only, never the command line that names a pool), so the running
 // state is not guessed from configuration.
-func bbAppPools(env discover.Env) ([]TargetName, string) {
+func bbAppPools(env discover.Env) ([]AppPoolTarget, string) {
 	if env.FS == nil {
 		return nil, bbSourceUnavailable
 	}
@@ -1005,9 +1115,20 @@ func bbAppPools(env discover.Env) ([]TargetName, string) {
 	if err != nil || ah == nil {
 		return nil, bbSourceUnavailable
 	}
-	out := make([]TargetName, 0, len(ah.Pools))
+	poolSites := blackbox.PoolSitesFromConfig(b)
+	out := make([]AppPoolTarget, 0, len(ah.Pools))
 	for _, p := range ah.Pools {
-		out = append(out, TargetName{Name: p.Name, State: bbTargetUnknown})
+		ps := poolSites[strings.ToLower(p.Name)]
+		sites := ps.Sites
+		if sites == nil {
+			sites = []blackbox.PoolSite{}
+		}
+		out = append(out, AppPoolTarget{
+			Name:      p.Name,
+			State:     bbTargetUnknown,
+			Sites:     sites,
+			SitesMore: ps.More,
+		})
 	}
 	return out, bbSourceDetected
 }

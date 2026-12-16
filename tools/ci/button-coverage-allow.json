@@ -638,11 +638,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.sourceBusy ? 'Adding databases…' : conn.manualDatab...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/blackboxCheck/CheckConnection.svelte::button {CHK_TEXT.help}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"

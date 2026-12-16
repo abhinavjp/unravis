@@ -180,6 +180,8 @@ func TestDSNWithLogin(t *testing.T) {
 	if mc.TLSConfig == nil || mc.TLSConfig.InsecureSkipVerify {
 		t.Error("TLS must be on and verified by default")
 	}
+	// BBC-06: the skip is for this PC only, so the trust checks use a local server.
+	cfg.Server = "localhost\\PROD"
 	cfg.TrustServerCertificate = true
 	dsn, _ = connDSN(cfg)
 	mc, _ = msdsn.Parse(dsn)

@@ -4,7 +4,7 @@ import { DETAIL } from './copy/blackboxDetailCopy';
 import type { SessionState } from './blackboxDetail';
 import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
-import { sqlMethodLead, sqlNoAccessLine, sqlSignInView } from './blackboxSql';
+import { sqlMethodLead, sqlNoAccessLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
@@ -90,7 +90,10 @@ function databaseCard(id: 'sql' | 'redis' | 'mongo', title: string, card: TechCa
   }
   const absent = item.thisPc && (id === 'redis' ? pc.redisState === 'not-installed' : id === 'mongo' && pc.mongoState === 'not-installed');
   if (absent) return { ...unreadCard(id, title), word: T.notSetUp, note: T.notFoundHere(true), off: 'setup' };
-  if (!card) return unreadCard(id, title);
+  // This PC's own recorder: never "Not read". The app could not ask, or the recorder said nothing: say so and offer to ask again.
+  if (!card) return item.thisPc && pc.installed ? { ...unreadCard(id, title), word: BBS_TEXT.noReport, note: BBS_TEXT.noReportUnread, action: { label: BBS_TEXT.checkAgain }, access: 'unknown' } : unreadCard(id, title);
+  // Never set up on this PC: grey and optional, like a database that is not installed.
+  if (item.thisPc && id !== 'sql' && card.word === BBS_TEXT.notSetUp) return { ...card, id, off: 'setup' };
   // Recording turned off on purpose: grey, the word Off, and (for SQL) one plain reason that says it is optional.
   if (id === 'sql' && card.word === BBS_TEXT.sqlOff) return { ...card, id, word: T.off, note: item.thisPc ? T.sqlOffThisPc : T.sqlOffOther, off: 'off' };
   if (id === 'redis' && card.word === BBS_TEXT.redisOff) return { ...card, id, word: T.off, off: 'off' };
@@ -119,7 +122,7 @@ export function areaCards(item: BlackboxItem, pc: ThisPc, when: (iso: string) =>
     if (state === 'untested') return { ...base, tone: 'idle', word: DETAIL.unchecked, note: id === 'sql' ? DETAIL.uncheckedSql : DETAIL.uncheckedDb };
     if (state === 'noaccess' || id === 'sql' && item.thisPc && pc.sqlState === 'needs-grant') {
       const notFound = pc.sqlReason === 'login' && !pc.sqlShowGrant;
-      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlSignInView(pc, item.thisPc, session).login) };
+      return { ...base, tone: 'bad', word: notFound ? DETAIL.noLogin : T.noAccess, note: notFound ? DETAIL.noLoginLine : sqlNoAccessLine(item.thisPc ? pc.sqlReason : undefined, sqlWho(sqlSignInView(pc, item.thisPc, session))) };
     }
     if (state !== 'ok' && base.tone !== 'good') return off ? { ...base, off } : base;
     const profile = item.thisPc ? pc.settings?.[id]?.profile : undefined;

@@ -136,7 +136,7 @@ test('DEV-12 a turned-on collector that cannot record stays red or amber, counte
   assert.equal(headlineOf(denied, it).text, '2 things need you: SQL Server and Redis');
   assert.equal(by(denied, 'sql').off, undefined);
   const grant = by(denied, 'sql');
-  assert.deepEqual(detailButtons(grant, it, pc({ sqlState: 'needs-grant' }), 'grant', 'on', false).map((b) => b.style), ['quiet', undefined, 'primary']);
+  assert.deepEqual(detailButtons(grant, it, pc({ sqlState: 'needs-grant' }), 'grant', 'on', false).map((b) => b.style), [undefined, undefined, 'primary']);
   // The service is set up but stopped: it was turned on and cannot record.
   const stopped = areaCards(item(), pc({ sqlRunning: false }), when, 'UTC');
   assert.equal(by(stopped, 'sql').off, undefined, 'a set-up collector that is stopped is not "off by choice"');
@@ -253,5 +253,42 @@ test('DEV-12 this PC cards are unchanged', () => {
     assert.equal(detail.isNotKnown(card, here, detail.dbMode(card)), false);
     assert.ok(buttons.length > 0);
     assert.ok(!buttons.some((b) => b.key === 'admin'));
+  }
+});
+
+test('BL-1125 the opened No report card (Redis, MongoDB): its own note, Check again (primary) then a quiet Set up; Not set up is unchanged', () => {
+  const it = item();
+  const noReportNote = (n) => `Unravis is set to record ${n}, but the recorder has sent nothing about it lately. Press Check again. If it stays like this, restart the recorder.`;
+  const cases = [
+    ['set up but silent', pc({ redisState: 'unknown', mongoState: 'unknown', settings: { name: 'web-a', targets: [], redis: { port: 6379 }, mongo: { port: 27017 } } })],
+    ['settings unread', pc({ redisState: 'unknown', mongoState: 'unknown', settings: undefined })]
+  ];
+  for (const [name, p] of cases) {
+    const cards = areaCards(it, p, when, 'UTC');
+    for (const [id, title] of [['redis', 'Redis'], ['mongo', 'MongoDB']]) {
+      const card = by(cards, id);
+      assert.equal(card.word, 'No report', name + ' ' + id);
+      assert.equal(card.access, 'unknown');
+      assert.equal(card.action?.label, 'Check again');
+      const mode = dbMode(card);
+      assert.equal(mode, 'setup');
+      assert.equal(detailSay(card, it, p, mode, 'on'), card.note, name + ' ' + id);
+      assert.ok(card.note && !/has not reported on/.test(card.note));
+      const buttons = detailButtons(card, it, p, mode, 'on', false);
+      assert.deepEqual(buttons.map((b) => [b.key, b.label, b.style]), [['check', 'Check again', 'primary'], ['sub:db-change', 'Set up ' + title + ' recording', 'quiet']], name + ' ' + id);
+      assert.equal(buttons[1].screen.view, 'db-change');
+      if (name === 'set up but silent') assert.equal(card.note, noReportNote(title));
+      // Other server: nothing changes (no Check again, no set-up).
+      const other = item({ thisPc: false });
+      assert.deepEqual(detailButtons(card, other, p, mode, 'on', false).map((b) => b.key), ['admin']);
+    }
+  }
+  // Not set up: the old sentence and the one set-up button.
+  const p = offPc({ redisState: 'unknown', mongoState: 'unknown' });
+  for (const [id, title] of [['redis', 'Redis'], ['mongo', 'MongoDB']]) {
+    const card = by(areaCards(it, p, when, 'UTC'), id);
+    assert.equal(card.word, 'Not set up');
+    assert.equal(detailSay(card, it, p, dbMode(card), 'on'), 'Not found on this PC. Nothing is broken. Set it up only if you use it.');
+    assert.deepEqual(detailButtons(card, it, p, dbMode(card), 'on', false).map((b) => [b.label, b.style]), [['Set up ' + title + ' recording', undefined]]);
   }
 });

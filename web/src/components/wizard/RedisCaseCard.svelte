@@ -61,7 +61,7 @@
       line = lead + ' ' + (result.reached === true ? reachedText(check.address) : unreachedText(check.address, answer?.state === 'failed' ? answer.reason : 'unknown') + ' ' + SOURCES_TEXT.addrFlagNote);
     }
     if (saved && row) {
-      if (localRedis.test(row.host)) {
+      if (localRedis(row.host)) {
         const blackbox = await blackboxApi.list().catch(() => null);
         if (blackbox?.thisPc.installed && blackbox.items.some((item) => item.thisPc)) recordingChoice = row.id;
       } else note = SOURCES_TEXT.redisUseThisPcOnly;

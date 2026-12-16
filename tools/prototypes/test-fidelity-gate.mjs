@@ -19,6 +19,7 @@ import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 import { coverDeviations } from './gate/deviations.mjs';
@@ -1171,6 +1172,54 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
   assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
 });
 
+// DEV-21 at 390 px: the Open status button is 148 px wide beside the doctor button.
+test('DEV-21 covers the 148 px Open status button only with a doctor button, and not 149', () => {
+  const state = { ...doctorState(), viewport: '390' };
+  const diffs = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 148x44'])];
+  coverDeviations(doctorGate, state, diffs);
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const other = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 149x44'])];
+  coverDeviations(doctorGate, state, other);
+  assert.equal(other[1].severity, 'FAIL');
+});
+
+// DEV-24 and DEV-24b: "(example)" sample connection names on the SQL saved-connection form.
+const exampleState = (screenId = 'sql-server-form-use-a-saved-connection-x', viewport = '1440', picked = 'Billing server (example) (password saved)') => ({ ...doctorState(), screenId, viewport, path: [{ name: 'Open status: web' }, { name: picked }] });
+const exampleDiffs = () => [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Billing server (example).']), fail('picture', null, null)];
+test('DEV-24 covers the example label and picture on the saved-connection form only, and only that text', () => {
+  const diffs = exampleDiffs();
+  const used = coverDeviations(doctorGate, exampleState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-24', 'DEV-24']);
+  assert.deepEqual(used, ['DEV-24']);
+  const elsewhere = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('overview'), elsewhere);
+  assert.equal(elsewhere[0].severity, 'FAIL');
+  const different = [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Other (example).'])];
+  coverDeviations(doctorGate, exampleState(), different);
+  assert.equal(different[0].severity, 'FAIL');
+  // Without the label in the picked saved connection the picture stays a FAIL: DEV-24 never hides another picture difference on this screen.
+  const unlabeled = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '1440', 'Orders reporting (password saved)'), unlabeled);
+  assert.ok(unlabeled.every((d) => d.severity === 'FAIL'));
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-24').approved, true);
+});
+
+test('DEV-24b covers the four sizes only at 390 px, after DEV-24, and no other element', () => {
+  const sizes = () => ['div.detail-wrap', 'div.fields', 'div.fld', 'span.hint'].map((e) => fail('element styles', [`${e}[0] size: 1x1`], [`${e}[0] size: 1x2`]));
+  const at390 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), at390);
+  assert.deepEqual(at390.slice(2).map((d) => d.deviation), ['DEV-24b', 'DEV-24b', 'DEV-24b', 'DEV-24b']);
+  const at1440 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState(), at1440);
+  assert.ok(at1440.slice(2).every((d) => d.severity === 'FAIL'));
+  const noBase = sizes();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), noBase);
+  assert.ok(noBase.every((d) => d.severity === 'FAIL'));
+  const pop = [...exampleDiffs(), fail('element styles', ['div.pop-body[0] size: 1x1'], ['div.pop-body[0] size: 1x2'])];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), pop);
+  assert.equal(pop[2].severity, 'FAIL');
+});
+
 // retryMissing: independent of Playwright; uses only ./gate/retry.mjs
 {
   const { retryMissing } = await import('./gate/retry.mjs');
@@ -1240,3 +1289,64 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
     assert.equal(out[1], results[1]);
   });
 }
+
+// A built-fixture SQL set-up is refused (409) only when the same denied login is tried again; it must never throw a ReferenceError.
+test('built fixtures: sql/setup refuses only the same denied login again', async () => {
+  const setup = async (fixture, body) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    const handler = routes.find(([matcher]) => matcher instanceof RegExp && matcher.test('/api/blackbox/this-pc/sql/setup'))[1];
+    let fulfilled = null;
+    let fell = false;
+    await handler({ request: () => ({ method: () => 'POST', postDataJSON: () => body }), fulfill: async (value) => { fulfilled = value; }, fallback: async () => { fell = true; } });
+    return { fulfilled, fell };
+  };
+  const body = { mode: 'login', server: 'sql01', username: 'blackbox_reader' };
+  const same = await setup({ who: 'pc', data: 'sample', prob: 'sqlperm', outcome: 'same' }, body);
+  assert.equal(same.fulfilled?.status, 409);
+  assert.equal(same.fulfilled.json.reason, 'access');
+  for (const fixture of [{ prob: 'sqlperm', outcome: 'pass' }, { prob: 'sqlperm', outcome: 'other' }, { prob: 'redis', outcome: 'same' }]) {
+    const result = await setup({ who: 'pc', data: 'sample', ...fixture }, body);
+    assert.equal(result.fulfilled, null, JSON.stringify(fixture));
+    assert.equal(result.fell, true, JSON.stringify(fixture));
+  }
+});
+
+// The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
+// "SQL permission missing", the same Windows account for the "many problems" data; a login typed in this visit then replaces it.
+test('built fixtures: denied SQL answers the login the prototype card names', async () => {
+  // Playwright offers a request to the most recently registered matching route first, so the route that answers is the LAST regex
+  // matching the URL (configureBuilt's own, registered after the shared stubWorld routes), not the first.
+  const lastRoute = (routes, url) => routes.findLast(([m]) => m instanceof RegExp && m.test(url))[1];
+  const answer = async (fixture, setupBody) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    if (setupBody) {
+      const setup = lastRoute(routes, '/api/blackbox/this-pc/sql/setup');
+      await setup({ request: () => ({ method: () => 'POST', postDataJSON: () => setupBody }), fulfill: async () => {}, fallback: async () => {} });
+    }
+    const status = lastRoute(routes, '/api/blackbox/this-pc');
+    let json = null;
+    const base = { thisPc: { name: 'web-a', settings: {} }, items: [] };
+    await status({ request: () => ({ method: () => 'GET' }), fetch: async () => ({ ok: () => true, json: async () => base }), fulfill: async (v) => { json = v.json; }, fallback: async () => {} });
+    return json.thisPc;
+  };
+  for (const outcome of ['pass', 'other', 'same']) {
+    const pc = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome });
+    assert.equal(pc.sqlSignIn, 'windows', outcome);
+    assert.equal(pc.sqlSignInFrom, 'recorder', outcome);
+    assert.equal(pc.sqlLogin, 'NT SERVICE\\UnravisBlackboxSql', outcome);
+    assert.equal(pc.sqlState, 'needs-grant', outcome);
+  }
+  const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', 'sql01']);
+  const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
+  assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
+});
+
+test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', async () => {
+  const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
+  assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
+});
