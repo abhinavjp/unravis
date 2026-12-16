@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox/state"
 )
 
 // DoctorState is the outcome of one doctor check.
@@ -152,6 +153,10 @@ type DoctorCheck struct {
 	Say    string         `json:"say"`
 	Fix    []string       `json:"fix,omitempty"`
 	Facts  map[string]any `json:"facts,omitempty"`
+	// Answer is the shared internal/blackbox/state word for this check, built from the closed doctor reason
+	// registry (see answerForCheck). It is additive: nil for a healthy check and for a reason the mapping does
+	// not know, so an older caller that ignores unknown fields reads exactly as before.
+	Answer *state.Answer `json:"answer,omitempty"`
 }
 
 // DoctorReport is the full read-only health report of `unravis-blackbox doctor`.
@@ -1148,8 +1153,85 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		rep.Checks = append(rep.Checks, evalLeftovers(env, elevated, hostSvc, hostErr, sqlSvc, sqlErr))
 	}
 
+	for i := range rep.Checks {
+		rep.Checks[i].Answer = answerForCheck(rep.Checks[i])
+	}
 	rep.Verdict = computeVerdict(rep.Checks)
 	return rep
+}
+
+// answerForCheck is the single place a DoctorCheck gets its shared state.Answer. It only suggests a state from
+// state.FromDoctorCheck, then builds it with that state's evidence-checked constructor; when the constructor
+// refuses for lack of evidence it falls back to state.StaleOrFailed, never to state.Observed. nil means the check
+// is healthy or its reason is not one the mapping knows (see FromDoctorCheck for the closed list).
+func answerForCheck(c DoctorCheck) *state.Answer {
+	s, reason, ok := state.FromDoctorCheck(c.ID, string(c.State), c.Reason)
+	if !ok {
+		return nil
+	}
+	var (
+		ans state.Answer
+		err error
+	)
+	switch s {
+	case state.StateServiceUnavailable:
+		ans, err = state.ServiceUnavailable(reason)
+	case state.StateInsufficientPermissions:
+		// The doctor's own Say/Fix text never names the grant for these reasons (it only points at SSMS or a
+		// script to run), so there is no non-secret name to give InsufficientPermissions; fall through below.
+		ans, err = state.InsufficientPermissions(doctorGrantName(c))
+	case state.StateDisabled:
+		ans, err = state.Disabled(doctorDisabledSetting(c))
+	case state.StateStaleOrFailed:
+		ans, err = state.StaleOrFailed(doctorAgeSeconds(c), reason)
+	default:
+		return nil
+	}
+	if err != nil {
+		// Lack of evidence for the suggested state: fall back to stale_or_failed, which only needs a reason.
+		ans, err = state.StaleOrFailed(-1, "error")
+		if err != nil {
+			return nil
+		}
+	}
+	return &ans
+}
+
+// doctorGrantName returns the grant name named in this reason's own Say or Fix text, or "" when none is named
+// (never a secret, never a password): today no entry names one, so InsufficientPermissions always falls back.
+func doctorGrantName(DoctorCheck) string {
+	return ""
+}
+
+// doctorDisabledSetting names the setting or self-latch that is off, for the checks state.FromDoctorCheck
+// suggests "disabled" for.
+func doctorDisabledSetting(c DoctorCheck) string {
+	switch c.ID {
+	case CheckMongo:
+		return "mongo.status"
+	case CheckRedis:
+		return "redis.info"
+	case CheckSQLReader:
+		if c.Reason == DoctorReasonTurnedOff {
+			return "sql.autoOff"
+		}
+	}
+	return "sql"
+}
+
+// doctorAgeSeconds reads the age the check already measured (recording's ageSeconds fact, or the SQL reader's
+// status-stale ageMinutes fact) so stale_or_failed carries real evidence when it has it. -1 means no age is known.
+func doctorAgeSeconds(c DoctorCheck) int64 {
+	if c.Facts == nil {
+		return -1
+	}
+	if v, ok := c.Facts["ageSeconds"].(int); ok {
+		return int64(v)
+	}
+	if v, ok := c.Facts["ageMinutes"].(int); ok {
+		return int64(v) * 60
+	}
+	return -1
 }
 
 func isSQLConfigured(sqlSvc SvcState, rec DoctorSQLInstallRecord, cfgOK bool, cfg Config, sqlRun SQLStatus, sqlFacts SQLFacts, sqlFound bool) bool {
