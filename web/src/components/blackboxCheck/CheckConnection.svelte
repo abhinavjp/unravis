@@ -164,7 +164,16 @@
     {:else if st === 'notset'}
       <p>{CHK_TEXT.notSet}</p>
       {#if fix}<p class="fix" data-check-fix><b>Fix:</b><span>{fix}</span></p>{/if}
-      {#if !setup && onSetIt}<div class="actions"><button type="button" class="secondary-button" data-set-it onclick={setIt}>{CHK_TEXT.setIt}</button></div>{/if}
+      <div class="actions">
+        {#if !setup && onSetIt}<button type="button" class="secondary-button" data-set-it onclick={setIt}>{CHK_TEXT.setIt}</button>{/if}
+        <button type="button" class="quiet-button" data-check-help="notset" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
+      </div>
+      {#if help}
+        <div class="help" data-check-help-list="notset">
+          <strong>{CHK_TEXT.help}</strong>
+          <ul>{#each CHK_DONE_BY_REASON.not_set_up as line (line)}<li>{line}</li>{/each}</ul>
+        </div>
+      {/if}
     {:else if entry?.stopped}
       <p class="note" role="status">{CHK_TEXT.stopped}</p>
     {:else if entry?.error}

@@ -169,6 +169,10 @@ The recorder can collect Redis figures, slow command names, latency spikes and c
   The first reads the password from standard input (or `--credential-stdin` JSON, or `--secret-handover ID --keeper-pipe NAME`) and saves it with the setting; the second is for a TLS Redis that asks for no password. Not verified on a live server yet.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
+## Check a database's connection
+
+Open the Blackbox panel (Blackbox in the header, or More > Blackbox on a narrow window), then More under a recorder. A recorder is the small program that watches a server's databases. Under Connections, Check connection signs in to SQL Server, Redis or MongoDB once and only reads; Check all three does the three one after the other. When all three are set up and pass, the summary says "All three work. Nothing to fix." A database with nothing saved says Not set up, and What was checked says that nothing was tried. When this PC was asked and has no recorder, the panel says so; you can still check the databases of a recorder on another server.
+
 ## Use in a case
 
 Step 9, Host and network, asks one question: was the web server or the SQL server short of CPU, memory or disk? A case that names a Blackbox as a source reads it once, for the incident window and the reference window. The case keeps only the Blackbox name. It never keeps the address, the folder or the read key.

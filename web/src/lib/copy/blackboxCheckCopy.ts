@@ -66,6 +66,8 @@ export const CHK_TEXT = {
   summaryNone: 'None of the three is set up yet.',
   checkAllEmpty: 'Nothing to check yet. Use "Set it up" under a database below, or type the Redis server name, then check again.',
   summaryRunning: (n: number): string => n + ' still checking.',
+  /** All three set up and all passed: the prototype's own words (BL-AUD-078). */
+  summaryAllThree: 'All three work. Nothing to fix.',
   summaryAll: (n: number): string => 'All ' + n + ' set up ' + (n === 1 ? 'database passed' : 'databases passed') + '. Nothing to fix.',
   summaryNonePassed: 'None passed. Fix them below.',
   summaryMixed: (ok: number, set: number, left: number): string => ok + ' of ' + set + ' passed.' + (left ? ' ' + left + ' not checked yet.' : ' Fix the others below.'),
@@ -122,6 +124,7 @@ export const CHK_DONE: Record<CheckKind, string[]> = {
 };
 export const CHK_DONE_SQL_THIS_PC: string[] = ["Asked the recorder for the result of its own Windows login.", 'Checked that this login can read server health data. It changed nothing.'];
 export const CHK_DONE_BY_REASON: Record<string, string[]> = {
+  not_set_up: ['No connection details are saved for this source.', 'Nothing was tried.'],
   login_refused: ['Connected to the server on the port above.', 'Tried the sign-in. The server refused it.', 'Nothing was read.'],
   cannot_reach: ['Tried to open a connection to the address and port above.', 'Nothing answered, so nothing else was tried.'],
   host_not_found: ['Looked up the server name.', 'No server was found, so nothing else was tried.'],
