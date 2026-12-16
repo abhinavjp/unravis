@@ -266,6 +266,9 @@ func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
 }
 
 func (m *Manager) update() (res UpdateResult, err error) {
+	// BL-710: say what became of this attempt before anything is stopped or copied, so a helper that is killed before the swap
+	// leaves "never-started" behind and the next start does not have to guess from the age of the marker.
+	m.noteOutcome(UpdateNeverStarted)
 	if !m.Env.IsAdmin() {
 		return res, ErrNotAdmin
 	}
@@ -304,7 +307,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	}
 	res.OldHash = oldSum
 	if samePath(src, exe) || (oldSum != "" && strings.EqualFold(oldSum, newSum)) {
-		return res, nil // already current: nothing is stopped or restarted
+		m.noteOutcome(UpdateDone) // already current: nothing is stopped or restarted
+		return res, nil
 	}
 
 	// Where to ask once it runs again. Unreadable settings leave the status
@@ -356,8 +360,15 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	}
 
 	// back puts the previous program in place again and starts it when it ran.
-	// It runs only after the program file may have changed.
-	back := func(cause error, msg string, haveOld bool) error {
+	// It runs only after the program file may have changed. swapped says whether
+	// the new program was ever put in place: when it was not, nothing was rolled
+	// back and the attempt stays "never-started".
+	back := func(cause error, msg string, haveOld, swapped bool) error {
+		// BL-710: say it before anything is stopped, put back or started again. The previous program reads this result the moment
+		// it runs, and a "never-started" still lying here would have it offer a version that has just been rolled back.
+		if swapped {
+			m.noteOutcome(UpdateRolledBack)
+		}
 		// The failed program may still run and hold its file: stop it first.
 		if cur, _ := m.Svc.State(ServiceName); cur != SvcStopped && cur != SvcNotInstalled {
 			_ = m.Svc.Stop(ServiceName)
@@ -404,6 +415,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		default:
 			msg += " The previous program was put back. The recorder was stopped and stays stopped."
 		}
+		// BL-710: the update did not take, whatever became of the previous program: this version must not be offered again. That
+		// word was written at the top of this function, before the previous program was started again.
 		return updateFailed(msg, cause, rolled, running)
 	}
 
@@ -433,7 +446,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		haveOld = true
 	}
 	if e := m.swapIn(staged, exe); e != nil {
-		return res, back(e, "The new recorder program could not be put in place.", haveOld)
+		return res, back(e, "The new recorder program could not be put in place.", haveOld, false)
 	}
 	programReplaced = true
 	if got, e := m.Env.FileSHA256(exe); e != nil || !strings.EqualFold(got, newSum) {
@@ -441,22 +454,23 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		if cause == nil {
 			cause = errors.New("the installed program does not match the new program")
 		}
-		return res, back(cause, "The installed program did not match the new one after the copy.", haveOld)
+		return res, back(cause, "The installed program did not match the new one after the copy.", haveOld, true)
 	}
 
 	if !wasRunning {
 		res.Updated = true
+		m.noteOutcome(UpdateDone)
 		return res, nil
 	}
 	if e := m.Svc.Start(ServiceName); e != nil {
-		return res, back(e, "The updated recorder did not start.", haveOld)
+		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
 	if e := m.waitFor(SvcRunning, updateStartTimeout); e != nil {
-		return res, back(e, "The updated recorder did not start.", haveOld)
+		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
 	if ap, ok := m.Env.(AliveProber); ok && port != 0 {
 		if e := ap.ProbeAlive(host, port); e != nil {
-			return res, back(e, "The updated recorder started but its status page did not answer.", haveOld)
+			return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
 		}
 	} else {
 		m.Env.Sleep(updateSettle)
@@ -466,9 +480,10 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		if cause == nil {
 			cause = fmt.Errorf("the service is %s", cur)
 		}
-		return res, back(cause, "The updated recorder started but stopped again.", haveOld)
+		return res, back(cause, "The updated recorder started but stopped again.", haveOld, true)
 	}
 	res.Updated, res.Restarted = true, true
+	m.noteOutcome(UpdateDone)
 	return res, nil
 }
 
