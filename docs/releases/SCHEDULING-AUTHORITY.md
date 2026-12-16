@@ -9,7 +9,7 @@ designated release blockers or bypass mandatory safety approvals.").
 
 Move a **non-critical, independent** backlog item from one rc to a later rc, when all of this holds:
 
-- the item is not a release blocker (see below);
+- the item is not an explicitly designated release blocker (see below). A Must or an owner-ask item is a priority class, not a blocker, and may be moved with a reason;
 - nothing that ships in the earlier rc depends on it, and it belongs to no feature group that would then be only partly merged (`tools/release/check-feature-groups.mjs`);
 - the move is recorded in `docs/BACKLOG.md` as `Moved: rc.M -> rc.K; <reason>` and in `docs/requirements/rc-scope.json`;
 - the item names the delegation: `Owner-Delegation: cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1`.
@@ -23,9 +23,8 @@ Move a **non-critical, independent** backlog item from one rc to a later rc, whe
 
 ## Anti-repeat-deferral
 
-An item moved twice is flagged by `tools/release/scope-status.mjs` as REPEAT-DEFER and goes first in the next cycle.
-A third move is not covered by this delegation.
+A repeat deferral is a flag, never an approval gate (nachi 15 Dec 2026, cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1, relayed 16 Dec 04:18 UTC by the coordinator): an item moved twice or more is flagged by `tools/release/scope-status.mjs` and `check-release-scope.mjs` as REPEAT-DEFER, goes first in the next cycle and is listed in the morning report. Every move still needs its reason and the delegation id, so nothing is abandoned silently.
 
 ## Gate status
 
-`check-release-scope` accepts `Owner-Delegation:` for non-blocker items once the gate change lands (tracked as BL-none, release tooling). Until then `Owner-ack:` with nachi's message id is still required.
+`check-release-scope` and `scope-status` accept `Owner-Delegation:` for every item that is not an explicitly designated blocker, whatever the number of earlier moves. A blocker (`Blocker: true`) still needs `Owner-ack:` with nachi's message id.

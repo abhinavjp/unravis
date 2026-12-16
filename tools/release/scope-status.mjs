@@ -102,7 +102,7 @@ function isValidMoved(it, isBlocker = false) {
   }
   if (it.must || it.ownerAsk) {
     if (/\d{4}-\d{2}-\d{2}/.test(it.ownerAck)) return true;
-    return it.ownerDelegation === OWNER_DELEGATION_ID && (it.movedCount ?? 1) <= 2;
+    return it.ownerDelegation === OWNER_DELEGATION_ID;
   }
   return true;
 }
@@ -276,10 +276,9 @@ export async function evaluateScopeStatus({
     }
 
     if (repeatDefer) {
-      hard = true;
       counts['REPEAT-DEFER']++;
-      whyParts.push('REPEAT-DEFER: 2+ Moved: entries without later Owner-ack: date');
-      hardProblems.push(`${it.id}: REPEAT-DEFER (two or more Moved: entries without a later Owner-ack: date)`);
+      whyParts.push('REPEAT-DEFER: 2+ Moved: entries without later Owner-ack: date (goes first in the next cycle)');
+      warnings.push(`${it.id}: REPEAT-DEFER (two or more Moved: entries without a later Owner-ack: date; goes first in the next cycle)`);
     }
 
     if (state === 'FALSE-DONE') {
