@@ -1,12 +1,13 @@
 // The external harness's work list: only the items reserved for it, with today's state. Read-only.
-// Run it from a checkout of origin/develop:  node docs/backlog/groom/pick.mjs [--id BL-123]
+// Run it from a checkout of origin/develop:  node docs/backlog/groom/pick.mjs [--executor external-2] [--id BL-123]
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const beside = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8'));
+const executor = process.argv.includes('--executor') ? process.argv[process.argv.indexOf('--executor') + 1] : 'external';
 const data = beside('groomed.json');
-const reservations = beside('../../factory/reservations.json').reservations.filter((r) => r.executor === 'external' && !r.releasedAt);
+const reservations = beside('../../factory/reservations.json').reservations.filter((r) => r.executor === executor && !r.releasedAt);
 const today = new Date().toISOString().slice(0, 10);
 const open = new Set(readFileSync('docs/BACKLOG.md', 'utf8').split(/\r?\n/)
   .map((l) => (l.match(/^- \[ \] (?:\*\*)?([\w-]+)/) ?? [])[1]));
