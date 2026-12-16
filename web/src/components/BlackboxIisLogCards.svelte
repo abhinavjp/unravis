@@ -4,7 +4,7 @@
   import type { SeriesAnswer } from '../lib/blackboxSeries';
   import {
     IIS_FIELD, IIS_FLAG, IIS_MORE, IIS_NOTED, badgeText, defaultPicks, fieldValue, flagRuns, gapReason, iisLogModel, isCountsOnly,
-    isUnreadable, isBehind, leftOutCount, leftOutSentence, seriesMax, siteChip, siteNotes, siteStrips, siteSummary, siteVerdict, switchedOff,
+    isUnreadable, isBehind, leftOutCount, showsEmpty, siteFullLabel, leftOutSentence, seriesMax, siteChip, siteNotes, siteStrips, siteSummary, siteVerdict, switchedOff,
     valueAt, windowWords, type IisShape, type IisSite, type IisStrip
   } from '../lib/blackboxIisLog';
   import { IIS_LOG_TEXT as T } from '../lib/copy/blackboxIisLogCopy';
@@ -198,7 +198,7 @@
 {/snippet}
 
 <section class="bbi" aria-labelledby="bbi-title" data-testid="bb-iislog" bind:clientWidth={width}>
-  {#if !model.sites.length}
+  {#if showsEmpty(model)}
     <div class="bbi-empty" data-testid="bb-iislog-empty">
       <h4 id="bbi-title">{T.emptyTitle}</h4>
       <p class="bbi-note">{T.emptyHint}</p>
@@ -225,9 +225,9 @@
         {@const ps = pickSet(s.id)}
         <article class="card" class:bad={unread} class:warn={!unread && (noTimes || isBehind(s))} data-site={s.id}>
           <header class="card-h">
-            <h4 title={s.title}>
+            <h4 title={siteFullLabel(s)}>
               <button type="button" class="card-t" data-testid="bb-iislog-card" data-site={s.id} aria-expanded={o} aria-controls={'bbi-b-' + s.id} onclick={() => { open = { ...open, [s.id]: !o }; }}>
-                {@render icon('chev')}<span class="nm">{s.title}</span>
+                {@render icon('chev')}<span class="nm">{s.title}</span> <span class="sid">({s.id})</span>
               </button>
             </h4>
             <span class="chip {ch.tone}">{@render icon(ch.tone)}{ch.text}</span>
@@ -397,6 +397,7 @@
   .card-h h4 { font-size: 14px; margin: 0; min-width: 0; flex: 1 1 160px; }
   .card-t { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; font-weight: 600; cursor: pointer; }
   .card-t .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .card-t .sid { flex: none; color: var(--text-2); font-weight: 400; }
   .card-t :global(svg) { width: 14px; height: 14px; flex: none; color: var(--text-2); }
   .card-t[aria-expanded='true'] :global(svg) { transform: rotate(90deg); }
   .sum { font-size: 12px; color: var(--text-2); }

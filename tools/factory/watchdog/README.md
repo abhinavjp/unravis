@@ -77,6 +77,12 @@ installed `watchdog\watchdog.mjs --act` every ten minutes while the user
 is logged on. The task hides its window, ignores overlapping runs, and
 has a fifteen-minute execution limit (it was five; a conductor step that ran 322 s on 11 Dec was past it, and Task Scheduler ends the whole process tree at the limit).
 
+## Hourly report
+
+The task's last step runs `conduct/hourly-report.mjs --write` from the runtime worktree. It writes one report per UAE hour (UTC+4)
+to `%LOCALAPPDATA%\Unravis\factory\board\reports\` (`latest.md` is the newest). Read it with `node tools/factory/factory.mjs report`
+or at `/report` on a running factory board. Nothing pushes it to the owner.
+
 ## Verification
 
 ```powershell

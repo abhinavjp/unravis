@@ -25,7 +25,7 @@
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
-  import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine } from '../lib/blackboxIisLog';
+  import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
   import { IIS_LOG_TEXT as IT } from '../lib/copy/blackboxIisLogCopy';
 
   // The Blackbox charts view: what one Blackbox recorded, drawn like Perfmon (pick counters, linear or log scale, a figures bar
@@ -605,7 +605,7 @@
                 <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
                 {#each iisRows as x (x.s.id)}
                   <details class="bbc-iis-site" open={!!search}>
-                    <summary><span title={x.s.title + ' (' + x.s.id + ')'}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
+                    <summary><span title={siteFullLabel(x.s)}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
                     {#each x.rows as f (f.k)}
                       <label class="bbc-pick" title={f.mean}>
                         <input type="checkbox" data-testid="bb-iislog-pick" data-site={x.s.id} data-key={f.k} checked={(iisPicks[x.s.id] ?? []).includes(f.k)} onchange={() => iisToggle(x.s.id, f.k)} />

@@ -20,8 +20,11 @@ import (
 // that counted nothing (the recorder had just attached, or the folder could not be read) adds no numeric point, so
 // the measurement line breaks there. Flag lines can still mark those readings.
 
+// bbIISLogMaxKeys is the group's own line cap: every field and flag of the 32 sites the recorder reads at most (iisLogMaxSites in
+// internal/blackbox), plus every group line (coverSec, omitted and the three left-out counts).
+var bbIISLogMaxKeys = 32*(len(bbIISLogFields)+len(bbIISLogFlags)) + len(bbIISLogGroupLines)
+
 const (
-	bbIISLogMaxKeys    = 32*25 + 2
 	bbIISLogByteBudget = 8 << 20
 	bbIISLogFullSites  = 8
 	bbIISLogPrefix     = "iisLog"
@@ -130,7 +133,7 @@ func (x *bbIISLogSeries) add(t time.Time, g *blackbox.IISLogGroup) {
 		x.bk.add(bbJoin(bbIISLogPrefix, "omitted"), t, float64(g.Omitted))
 	}
 	// Why sites are left out (BL-1002 P-04): a point only for a count above zero, and none at all from a recorder that
-	// does not write the field yet, so the screen falls back to its fixed sentence there.
+	// does not write the field yet, so the screen shows no left-out sentence there.
 	if lo := g.LeftOut; lo != nil {
 		for _, c := range []struct {
 			suffix string

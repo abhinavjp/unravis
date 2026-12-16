@@ -1145,7 +1145,8 @@
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
-          "tag": "new"
+          "tag": "new",
+          "collector": "host.facts"
         },
         {
           "id": "iisLog",
@@ -1164,7 +1165,8 @@
           "needs": [],
           "needsRight": "Read access to the IIS log folders (daily W3C logs with logging on)",
           "mergedNote": "",
-          "tag": "new"
+          "tag": "new",
+          "collector": "web.iislog"
         },
         {
           "id": "counters",
@@ -1199,7 +1201,8 @@
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
-          "tag": "new"
+          "tag": "new",
+          "collector": "paths.files"
         }
       ]
     }

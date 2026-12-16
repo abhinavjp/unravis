@@ -716,6 +716,32 @@
     "ticked": [],
     "textSize": 1000
    }
+  },
+  {
+   "name": "recorder: a Light saved before IIS request logs reads back with IIS request logs on (no web.iislog entry is on)",
+   "area": "recorder",
+   "saved": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": false,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "host.facts": {
+      "on": false
+     },
+     "paths.files": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "iisLog"
+    ],
+    "textSize": 1000
+   }
   }
  ],
  "toSettings": [

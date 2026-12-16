@@ -17,7 +17,7 @@ const relevant = (file) => inputs.includes(file) || fragmentFile(file) || regist
 export function parseArgs(args) {
   const options = { mode: 'agent', base: 'origin/develop', root: process.cwd() };
   const values = { mode: 'mode', base: 'base', head: 'head', 'pr-body-file': 'prBodyFile', root: 'root', today: 'today' };
-  const switches = { json: 'json', 'run-tests': 'runTests', 'check-baseline': 'checkBaseline', 'update-baseline': 'updateBaseline' };
+  const switches = { json: 'json', 'run-tests': 'runTests', 'check-baseline': 'checkBaseline', 'update-baseline': 'updateBaseline', static: 'staticOnly' };
   for (let index = 0; index < args.length; index++) {
     const key = args[index].slice(2);
     if (!args[index].startsWith('--')) throw new Error('Unknown argument ' + args[index]);

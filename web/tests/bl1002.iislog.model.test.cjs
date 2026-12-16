@@ -53,6 +53,9 @@ test('BL-AUD-076: one card per site, busiest first, named from the configuration
   assert.deepEqual(model.sites.map((s) => s.id), ['W3SVC2', 'W3SVC1']);
   assert.equal(model.sites[1].title, 'Default Web Site, staging');
   assert.equal(model.sites[0].title, 'Site 2');
+  // BL-1045: the id goes beside the name on the card and its picker entry.
+  assert.equal(m.siteFullLabel(model.sites[1]), 'Default Web Site, staging (W3SVC1)');
+  assert.equal(m.siteFullLabel(model.sites[0]), 'Site 2 (W3SVC2)');
   assert.deepEqual(model.sites[0].flags.flagReset, [T0 + 3 * B]);
   assert.deepEqual(model.cover, { lo: 15, hi: 30 });
   assert.equal(m.windowWords(model, 15), 'Every 15 to 30 s.');
@@ -141,6 +144,24 @@ test('the What to record row says whether IIS log numbers are recorded, with the
   const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8'));
   const row = cat.areas.recorder.items.find((i) => i.id === 'iisLog');
   assert.ok(row, 'recorder area has the iisLog row');
-  assert.equal(row.label, T.recRow);
+  // The row's words live in the catalog (every door reads them there); these are the prototype's words.
+  assert.equal(row.label, 'IIS request logs (numbers only)');
   assert.equal(row.cadence, 'Every 15 s');
+});
+
+test('BL-AUD-076: a left-out count from an older reading is not counted, and every site left out is not "no websites"', () => {
+  // Left out at bucket 1, read at bucket 2: the site is no longer missing.
+  const stale = m.iisLogModel(answer([
+    line('iisLog.W3SVC1.requests', 'x (IIS W3SVC1)', [pt(0, 5), pt(2, 5)]),
+    line('iisLog.leftOutNotDaily', 'x', [pt(1, 1)])
+  ]));
+  assert.equal(stale.leftOut, null);
+  assert.equal(m.badgeText(stale), '1 site read');
+  // Every site left out at the newest reading: the badge and the left-out note show, not the "No IIS websites were found" state.
+  const allOut = m.iisLogModel(answer([line('iisLog.coverSec', 'Seconds', [pt(2, 15)]), line('iisLog.leftOutNotDaily', 'x', [pt(2, 2)])]));
+  assert.equal(allOut.sites.length, 0);
+  assert.equal(m.showsEmpty(allOut), false);
+  assert.equal(m.badgeText(allOut), '0 of 2 sites read');
+  assert.match(m.leftOutSentence(allOut.leftOut), /2 sites have no log file for today/);
+  assert.equal(m.showsEmpty(m.iisLogModel(answer([line('iisLog.coverSec', 'Seconds', [pt(2, 15)])]))), true);
 });

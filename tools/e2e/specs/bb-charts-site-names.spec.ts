@@ -16,10 +16,13 @@ test('BL-1045 Blackbox charts name IIS sites by the server label in the picker, 
     // Ask for JSON (the older-server answer) so the lines can be edited; the page reads it the same way.
     const response = await route.fetch({ headers: { ...route.request().headers(), accept: 'application/json' } });
     const answer = await response.json();
+    // The cards draw the three busiest sites first, so the two added sites get counts far above the demo's own sites: Shop is the
+    // busiest and W3SVC92 the second, both drawn without Show more.
     const points = answer.lines[0].points;
+    const count = (n: number) => points.map((p: number[]) => [p[0], n, n, n]);
     answer.lines.push(
-      { key: 'iisLog.W3SVC91.requests', group: 'iisLog', label: SHOP, unit: 'count', points },
-      { key: 'iisLog.W3SVC92.requests', group: 'iisLog', label: BARE, unit: 'count', points },
+      { key: 'iisLog.W3SVC91.requests', group: 'iisLog', label: SHOP, unit: 'count', points: count(2_000_000) },
+      { key: 'iisLog.W3SVC92.requests', group: 'iisLog', label: BARE, unit: 'count', points: count(1_000_000) },
       { key: 'http.SiteNamesPool.currentQueueSize', group: 'http', label: QUEUE, unit: 'count', points }
     );
     // The picker lists a group only when the recorder read it, so mark the IIS groups as read (the demo may say it read none of them).
@@ -47,16 +50,20 @@ test('BL-1045 Blackbox charts name IIS sites by the server label in the picker, 
   // Ticking the queue line puts its label in the legend; the Shop website has its own card, named by the server's label.
   await queue.getByRole('checkbox').check();
   await expect(charts.locator('.bbc-lgt', { hasText: QUEUE })).toHaveAttribute('title', QUEUE);
+  // BL-1045: the card shows the server's name with the W3SVC id beside it.
   const shopCard = charts.locator('[data-testid="bb-iislog-card"][data-site="W3SVC91"]');
-  await expect(shopCard).toContainText('Shop');
+  await expect(shopCard).toContainText('Shop (W3SVC91)');
+  await expect(charts.getByTestId('bb-iislog-card').first()).toHaveAttribute('data-site', 'W3SVC91');
 
-  // The site with no name is found by its bare id, and its card keeps a plain title.
+  // The site with no name is found by its bare id, and its card keeps a plain title with the id beside it.
   await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('W3SVC92');
   const barePick = iisPicker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC92"][data-key="requests"]');
   await expect(iisPicker.locator('summary span[title="Site 92 (W3SVC92)"]')).toBeVisible();
   await barePick.check();
   await expect(barePick).toBeChecked();
-  await expect(charts.locator('[data-testid="bb-iislog-card"][data-site="W3SVC92"]')).toContainText('Site 92');
+  const bareCard = charts.locator('[data-testid="bb-iislog-card"][data-site="W3SVC92"]');
+  await expect(bareCard).toBeVisible();
+  await expect(bareCard).toContainText('Site 92 (W3SVC92)');
 
   // Everything: the same three labels, with the full label as the row tooltip.
   await charts.getByRole('button', { name: 'Everything', exact: true }).click();
