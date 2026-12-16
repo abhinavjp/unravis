@@ -145,3 +145,32 @@ func TestSQLRowsBlockingAndDBOptions(t *testing.T) {
 		}
 	}
 }
+
+// BL-1172 item 11: a quiet pair that flipped plan is served by its plan lines though it is only seventh by CPU, and the three
+// selections (cost, longest, plan) are chosen apart and fit the 40-line cap.
+func TestSQLQueryFiguresServeAQuietPlanFlipApart(t *testing.T) {
+	var qs []bbsql.QHash
+	for i := 1; i <= 5; i++ {
+		qs = append(qs, bbsql.QHash{Hash: "0x" + strings.Repeat(strconv.Itoa(i), 16), Execs: 1, CPUUs: uint64(100000 - i*1000), ElapsedUs: 5, Reads: 1,
+			ExecsCum: 5, CPUUsCum: 5, ElapsedUsCum: 5, ReadsCum: 5, MaxElapsedUs: uint64(1000 * i), MaxCPUUs: 7, PlanCreated: 1765900800})
+	}
+	const h, planA, planB = "0x7777777777777777", "0x1111111111111111", "0x2222222222222222"
+	qs = append(qs,
+		bbsql.QHash{Hash: h, PlanHash: planA, Execs: 1, CPUUs: 10, ExecsCum: 5, Plans: 2},
+		bbsql.QHash{Hash: h, PlanHash: planB, ExecsCum: 1, PlanChange: true, Plans: 2})
+	f := sqlQueryFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "qhash", QHashes: qs})
+	for name, want := range map[string]float64{
+		"qhash." + h + "." + planB + ".qPlanChange": 1, "qhash." + h + "." + planB + ".qPlans": 2,
+		"qhash." + h + "." + planA + ".qPlanChange": 0, "qhash." + h + "." + planA + ".qPlans": 2,
+	} {
+		if got, ok := f[name]; !ok || got != want {
+			t.Errorf("%s = %v (present %v), want %v", name, got, ok, want)
+		}
+	}
+	if _, ok := f["qhash."+h+"."+planB+".qCpuUs"]; ok {
+		t.Error("the quiet flipping pair got cost lines")
+	}
+	if len(f) != 40 {
+		t.Errorf("%d lines, want exactly the 40 of 3 cost x 8, 3 longest x 4 and 2 plan x 2", len(f))
+	}
+}
