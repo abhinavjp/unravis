@@ -363,7 +363,7 @@ func TestIISLogSeriesCapHoldsEverySiteLineAndEveryGroupLine(t *testing.T) {
 	var sites []blackbox.IISLogSite
 	for id := 1; id <= 32; id++ {
 		sites = append(sites, blackbox.IISLogSite{
-			Name: fmt.Sprintf("W3SVC%d", id),
+			Name:         fmt.Sprintf("W3SVC%d", id),
 			IISLogCounts: &blackbox.IISLogCounts{Requests: 10, Status2xx: 1, Status3xx: 1, Status4xx: 1, Status5xx: 1, Status500: 1, Status502: 1, Status503: 1, Status504: 1},
 			IISLogTimes:  &blackbox.IISLogTimes{Timed: 10, Over1s: 1, Over5s: 1, Over30s: 1, P50Ms: 1, P95Ms: 2, P99Ms: 3, MaxMs: 4},
 			Skipped:      1, BehindBytes: 1, Flags: flags,
