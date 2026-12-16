@@ -34,9 +34,9 @@ const (
 	// pseudoKindProgram is the kind the case's pseudonymizer keys a program by.
 	pseudoKindProgram = "program"
 
-	idxPrograms  = 1 << 23
-	maxPrograms  = 32 // per group and sample
-	programSlots = 16 // event index slots per program (at most 9 are used)
+	idxPrograms  = 1 << 24 // its own base: 1<<23 is the service-state base (servicestate.go), and both can be on one line
+	maxPrograms  = 32      // per group and sample
+	programSlots = 16      // event index slots per program (at most 9 are used)
 )
 
 // GapPrograms says what the per-program figures do not give.
@@ -63,12 +63,12 @@ func programLabel(key string, pseudonymize func(kind, value string) string) stri
 	if pseudonymize == nil {
 		return ""
 	}
-	p := pseudonymize(pseudoKindProgram, key)
-	i := strings.LastIndexByte(p, '-')
-	if i < 0 || !programHex.MatchString(p[i+1:]) {
+	// Only exactly "program-<hex>" is taken: any other shape (a prefix that carries the name, another kind) is no label.
+	hex, ok := strings.CutPrefix(pseudonymize(pseudoKindProgram, key), pseudoKindProgram+"-")
+	if !ok || !programHex.MatchString(hex) {
 		return ""
 	}
-	return word + "-" + p[i+1:]
+	return word + "-" + hex
 }
 
 // programFigure is one number of a per-program group and how the timeline names it.
@@ -143,7 +143,7 @@ func programEvents(l *line, t time.Time, no int64, opts importer.Options, host s
 			m     map[string]json.RawMessage
 		}
 		var rows []row
-		seen := map[string]bool{}
+		count := map[string]int{}
 		for _, tr := range grp.Targets {
 			var m map[string]json.RawMessage
 			var key string
@@ -160,13 +160,20 @@ func programEvents(l *line, t time.Time, no int64, opts importer.Options, host s
 				}
 				continue
 			}
-			if seen[label] {
-				nt.damaged = true // the same program twice in one sample, or two keys under one label: neither is guessed
-				continue
-			}
-			seen[label] = true
+			count[label]++
 			rows = append(rows, row{label, m})
 		}
+		// The same program twice in one sample, or two keys under one label: neither is guessed, so every target under that
+		// label is dropped, not only the second.
+		kept := rows[:0]
+		for _, r := range rows {
+			if count[r.label] > 1 {
+				nt.damaged = true
+				continue
+			}
+			kept = append(kept, r)
+		}
+		rows = kept
 		// The slots follow the labels, never the names, so not even the order of the events tells the names apart.
 		sort.Slice(rows, func(a, b int) bool { return rows[a].label < rows[b].label })
 		if len(rows) > maxPrograms {

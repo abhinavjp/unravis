@@ -173,6 +173,9 @@ func TestAProgramWithNoKeyedLabelIsLeftOut(t *testing.T) {
 		"fails closed":     func(string, string) string { return "" },
 		"echoes the name":  func(kind, v string) string { return kind + "-" + v },
 		"not hex":          func(kind, v string) string { return kind + "-payroll" },
+		"another prefix":   func(kind, v string) string { return "payroll-1a2b3c4d" },
+		"another kind":     func(kind, v string) string { return "pool-1a2b3c4d" },
+		"prefixed kind":    func(kind, v string) string { return "x" + kind + "-1a2b3c4d" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			evs, rep, err := parse(t, data, importer.Options{Pseudonymize: p})
@@ -247,11 +250,24 @@ func TestProgramNamesAreKnownToTheCaseExport(t *testing.T) {
 	if len(pe) == 0 {
 		t.Fatal("no program events")
 	}
+	// Each name must be in its own list: an object in counterObjects, a counter in counterNames (a name anywhere else in the
+	// file, or in the other list, is still dropped from the export).
+	list := func(start, end string) string {
+		i := strings.Index(string(src), start)
+		j := strings.Index(string(src)[i+1:], end)
+		if i < 0 || j < 0 {
+			t.Fatalf("no %s list in caseexport_enums.go", start)
+		}
+		return string(src)[i : i+1+j]
+	}
+	objects := list("counterObjects = fold(", "counterNames = fold(")
+	names := list("counterNames = fold(", "\n)\n")
 	for _, e := range pe {
-		for _, n := range []string{e.Attrs["object"], e.Attrs["counter"]} {
-			if !strings.Contains(string(src), strconv.Quote(n)) {
-				t.Errorf("%q is not in caseexport_enums.go", n)
-			}
+		if !strings.Contains(objects, strconv.Quote(e.Attrs["object"])) {
+			t.Errorf("object %q is not in counterObjects", e.Attrs["object"])
+		}
+		if !strings.Contains(names, strconv.Quote(e.Attrs["counter"])) {
+			t.Errorf("counter %q is not in counterNames", e.Attrs["counter"])
 		}
 	}
 }
@@ -262,5 +278,76 @@ func TestProgramGapSentencesClaimNoCause(t *testing.T) {
 		if err := evidence.LintCausal(g); err != nil {
 			t.Errorf("%q: %v", g, err)
 		}
+	}
+}
+
+// BL-700 review MUST 3: one sample line can hold the Redis and MongoDB state changes and every per-program group at once.
+// Each event of that line needs its own id; the program slots once started at the service-state base and the first two
+// program figures took the ids of the two state events.
+func TestOneLineWithServiceStatesAndEveryProgramGroupHasDistinctIDs(t *testing.T) {
+	t0 := time.Date(2001, 9, 9, 1, 47, 0, 0, time.UTC)
+	s := programSample(1, t0)
+	s.Redis = &blackbox.RedisGroup{State: blackbox.RedisPasswordRefused}
+	s.Mongo = &blackbox.MongoGroup{State: blackbox.MongoNotTrusted}
+	evs, rep, err := parse(t, programLines(t, s), importer.Options{Pseudonymize: keyed})
+	if err != nil || rep.Rejected != 0 {
+		t.Fatalf("err %v rejected %d", err, rep.Rejected)
+	}
+	if n := len(ofKind(evs, KindServiceState)); n != 2 {
+		t.Fatalf("%d service-state events, want Redis and MongoDB", n)
+	}
+	objects := map[string]bool{}
+	for _, e := range ofPrograms(evs) {
+		objects[e.Attrs["object"]] = true
+	}
+	if !objects[ObjectPrograms] || !objects[ObjectProgramsNET] {
+		t.Fatalf("program objects %v, want proc10, procIO and clr figures", objects)
+	}
+	ids := map[string]string{}
+	for _, e := range evs {
+		what := e.Kind + " " + e.Attrs["object"] + " " + e.Attrs["counter"] + " " + e.Attrs["service"]
+		if other, ok := ids[e.EvidenceID]; ok {
+			t.Fatalf("two events share the id %s: %q and %q", e.EvidenceID, other, what)
+		}
+		ids[e.EvidenceID] = what
+	}
+}
+
+// The index ranges of one line do not overlap, whatever the inputs: the program block ends before the next base.
+func TestProgramIndexRangeIsItsOwn(t *testing.T) {
+	end := idxPrograms + len(programGroups)*maxPrograms*programSlots
+	for _, base := range []int{idxServiceState, idxServiceState + 1, idxMongoStatus, idxMongoOpList, idxProcs, idxRunStart, idxGap, idxDumps} {
+		if base >= idxPrograms && base < end {
+			t.Errorf("index base %d lies inside the program range [%d, %d)", base, idxPrograms, end)
+		}
+	}
+}
+
+// BL-700 review MUST 4: two targets that come out under one label (the same program twice in a sample, or two keys the
+// pseudonymizer maps to one label) give no figures for that label at all; keeping the first would guess which is right.
+func TestALabelSeenTwiceKeepsNeitherTarget(t *testing.T) {
+	t0 := time.Date(2001, 9, 9, 1, 47, 0, 0, time.UTC)
+	s := programSample(1, t0)
+	s.ProcIO, s.CLR = nil, nil
+	s.Proc10.Targets = append(s.Proc10.Targets, blackbox.Proc10Target{Target: "pool:" + sentinel + "Payroll", CPUPct: fp(99)})
+	evs, rep, err := parse(t, programLines(t, s), importer.Options{Pseudonymize: keyed, Limits: importer.Limits{MaxRejectFraction: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dup := "pool-" + strings.TrimPrefix(keyed(pseudoKindProgram, "pool:"+sentinel+"Payroll"), pseudoKindProgram+"-")
+	var services int
+	for _, e := range ofPrograms(evs) {
+		if e.Attrs["instance"] == dup {
+			t.Fatalf("a figure of the label seen twice was kept: %s %s", e.Attrs["counter"], e.Attrs["value"])
+		}
+		if strings.HasPrefix(e.Attrs["instance"], "service-") {
+			services++
+		}
+	}
+	if services == 0 {
+		t.Fatal("the service, seen once, was lost too")
+	}
+	if !contains(rep.KnownGaps, GapGroupDamaged) {
+		t.Errorf("known gaps %v", rep.KnownGaps)
 	}
 }

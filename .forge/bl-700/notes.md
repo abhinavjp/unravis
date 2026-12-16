@@ -69,3 +69,17 @@ Investigation timeline are not built: they would need a prototype first).
   BL-700's own files touch no screen. Verdict `prepush: NOT ready to push (3 problem(s)).`
 - An earlier run flagged a drive-letter string in programs_test.go (windows-risk); it is a key string the reader must refuse,
   never a path on disk, and is marked `// winok:` (c439a3aa).
+
+## Review fixes (2026-12-16, after merging external2/fid-24)
+- MUST 3: idxPrograms was 1<<23, the service-state base. One line with a Redis or MongoDB state change and a program group
+  gave two events one id (the first program figure took Redis's, the second Mongo's). Now 1<<24 (free: the other bases are
+  1<<16..1<<23 sums; the program block is 3*32*16 = 1536 slots). Tests: TestOneLineWithServiceStatesAndEveryProgramGroupHasDistinctIDs
+  (a real sample with Redis and Mongo states plus proc10, procIO and clr; red: "two events share the id ... redis"),
+  TestProgramIndexRangeIsItsOwn.
+- MUST 4: a label seen twice kept the first target. Now every target under that label is dropped (and the group counts as
+  damaged). Test: TestALabelSeenTwiceKeepsNeitherTarget (red: the first CPU figure was kept).
+- SHOULD: the label is taken only from exactly "program-<hex>" (CutPrefix, not the text after the last dash). Test: three new
+  cases in TestAProgramWithNoKeyedLabelIsLeftOut (red without the change).
+- SHOULD: TestProgramNamesAreKnownToTheCaseExport checks objects against counterObjects and counters against counterNames, not
+  the whole file (checked by moving "Page File Bytes" into the objects list: the old form passed, the new one fails).
+- SHOULD: What's New now says what a person can see: the figures are kept in the case and its export carries them.
