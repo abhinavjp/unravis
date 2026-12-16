@@ -22,7 +22,9 @@ func TestSQLQueryLongestFiguresValuesAndZeroHandling(t *testing.T) {
 			map[string]float64{"qMaxElapsedUs": 41_000_000, "qMaxCpuUs": 39_000_000, "qPlanCreated": 1765900800, "qNewRecord": 0}},
 		{"old recording: none of the fields set", bbsql.QHash{Hash: "0x0011223344556677", Execs: 4}, map[string]float64{}},
 		{"max elapsed with no plan-created yet (cannot happen, but must not crash)", bbsql.QHash{MaxElapsedUs: 9000},
-			map[string]float64{"qMaxElapsedUs": 9000, "qNewRecord": 0}},
+			map[string]float64{"qMaxElapsedUs": 9000, "qMaxCpuUs": 0, "qNewRecord": 0}},
+		{"a real zero CPU maximum is kept when the pair has longest-execution data", bbsql.QHash{MaxElapsedUs: 700, PlanCreated: 1765900800},
+			map[string]float64{"qMaxElapsedUs": 700, "qMaxCpuUs": 0, "qPlanCreated": 1765900800, "qNewRecord": 0}},
 		{"cpu maximum alone, no elapsed maximum: no qNewRecord key (it is MaxElapsedUs's flag)", bbsql.QHash{MaxCPUUs: 500},
 			map[string]float64{"qMaxCpuUs": 500}},
 	}

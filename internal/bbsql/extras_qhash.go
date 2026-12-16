@@ -182,7 +182,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 		if r.PlanCreated == p.PlanCreated && r.MaxElapsedUs > p.MaxElapsedUs {
 			d.NewRecord = true
 		}
-		if d.Execs == 0 && d.CPUUs == 0 && d.ElapsedUs == 0 && d.Reads == 0 {
+		if !d.NewRecord && d.Execs == 0 && d.CPUUs == 0 && d.ElapsedUs == 0 && d.Reads == 0 {
 			continue
 		}
 		out = append(out, d)

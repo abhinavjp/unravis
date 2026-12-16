@@ -27,7 +27,7 @@ const (
 	bbSQLMaxWaitingLine = 20 // wait types with their own "tasks waiting now" line (bb:waiting)
 	bbSQLMaxLockType    = 12 // lock resource types with their own count line (bb:locks)
 	bbSQLMaxLockDB      = 10 // databases with their own lock count line (bb:locks)
-	bbSQLMaxQueryPairs  = 5  // 8 cost lines per pair fit the 40-line CLI and MCP cap
+	bbSQLMaxQueryPairs  = 3  // 12 cost and longest-execution lines per pair fit the 40-line CLI and MCP cap
 	sqlPageBytes        = 8192
 )
 

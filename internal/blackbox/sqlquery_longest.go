@@ -19,7 +19,9 @@ func SQLQueryLongestFigures(q bbsql.QHash) map[string]float64 {
 			f["qNewRecord"] = 0
 		}
 	}
-	if q.MaxCPUUs != 0 {
+	// A zero longest CPU time is a real reading (a sub-millisecond natively compiled query), so it is kept whenever the pair
+	// carries any longest-execution data at all.
+	if q.MaxCPUUs != 0 || q.MaxElapsedUs != 0 || q.PlanCreated != 0 {
 		f["qMaxCpuUs"] = float64(q.MaxCPUUs)
 	}
 	if q.PlanCreated != 0 {

@@ -44,7 +44,7 @@ const (
 	sqlMaxWaitingLines  = 20
 	sqlMaxLockTypeLines = 12
 	sqlMaxLockDBLines   = 10
-	sqlMaxQueryPairs    = 5
+	sqlMaxQueryPairs    = 3
 	sqlPageBytes        = 8192
 	// sqlMaxHealthEvents bounds the distinct health events one read keeps for the window.
 	sqlMaxHealthEvents = 10000

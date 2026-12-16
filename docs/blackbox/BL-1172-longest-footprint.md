@@ -35,3 +35,14 @@ of `max_elapsed_time` / `max_worker_time` values, and the behaviour against a
 live `sys.dm_exec_query_stats`. Limit kept on purpose: the statement still
 takes the top rows by cumulative CPU, so a pair that is hot but still outside
 that top 51 is not seen, and its longest execution is not seen either.
+
+## Known limits (independent review, stated so nobody assumes more than is there)
+
+- **Three pairs, not five.** Each pair now carries 12 lines (8 cost lines and up to 4 longest-execution lines), so the CLI and MCP 40-line cap fits three pairs (36 lines). The chart route and the ops reader both keep the three busiest pairs by CPU. A fourth and fifth busy query no longer appear in `sqlDmv.qhash`.
+- **`qPlanCreated` is the server's local clock, in seconds since 1970 as read from that clock**, not true UTC: the server hands over a local `creation_time` and no time-zone conversion is done in the statement. It is meant for "did the plan change" and for ordering, not as an absolute time; on a UTC server it is exact.
+- **`qPlanCreated` is the newest creation time among the cached entries of one query and plan pair.** If a second entry joins the pair, the number changes and `qNewRecord` reads false for that interval (it never reads true wrongly in that case). Two compilations within the same second look like one.
+- **`qNewRecord` is set only when the maximum rose since the previous five-minute sample and the plan creation time did not change.** The first sample after a service start only baselines. A pair that leaves the plan cache and returns is a new plan: no flag.
+- **A rising maximum is emitted even when every cumulative counter delta is zero**, so a record is not lost when one entry is evicted while another raises the maximum.
+- **A zero longest CPU time is kept** when the pair has any longest-execution data (a sub-millisecond natively compiled query can really report zero); it is absent only for recordings from before this change.
+- **Older readers.** A recording written with these fields is read by an older build that refuses unknown columns; this is the same trade as when `qPlanHash` was added. Newer readers read old recordings with the fields absent.
+- `DATEDIFF_BIG` needs SQL Server 2016 or later. Not run on a live server: the statement text and its lint are tested, the behaviour of the three aggregates on a real plan cache is not.

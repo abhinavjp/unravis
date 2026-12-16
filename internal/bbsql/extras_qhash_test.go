@@ -431,7 +431,8 @@ func TestXQStatementContract(t *testing.T) {
 	if CapQHash != 50 {
 		t.Fatalf("CapQHash = %d, want 50", CapQHash)
 	}
-	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash"} {
+	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash",
+		"MAX(max_elapsed_time) AS q_max_elapsed_us", "MAX(max_worker_time) AS q_max_cpu_us", "MAX(creation_time)) AS q_plan_created"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("statement lacks %q", want)
 		}
@@ -678,4 +679,30 @@ func TestXQOldRecordingDecodesWithZeroMaxima(t *testing.T) {
 	if !ValidQHash(q) {
 		t.Errorf("old recording refused by ValidQHash: %#v", q)
 	}
+}
+
+// TestXQLongestFieldsAreInTheStoredRow proves the three longest-execution fields (BL-1172) are written to the stored row when they
+// are set, under the exact names the readers use, and that a rising maximum is kept even when every cumulative delta is zero (an
+// eviction of one cached entry can offset the executions of another while the other raises the pair maximum).
+func TestXQLongestFieldsAreInTheStoredRow(t *testing.T) {
+	const h = "0x0011223344556677"
+	s := &qhashSampler{}
+	mk := func(maxElapsed uint64) []Row {
+		r := xqRows(xqEntry{h, 5, 5, 5, 5})
+		r[0]["q_max_elapsed_us"], r[0]["q_max_cpu_us"], r[0]["q_plan_created"] = maxElapsed, uint64(300), int64(1765900800)
+		return r
+	}
+	if _, _, err := xsStep(s, 1, mk(1000)); err != nil {
+		t.Fatal(err)
+	}
+	payload, _, err := xsStep(s, 1, mk(9000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := payload.([]QHash)
+	if len(rows) != 1 || !rows[0].NewRecord || rows[0].MaxElapsedUs != 9000 {
+		t.Fatalf("a rising maximum with zero deltas must still be emitted as a new record, got %#v", rows)
+	}
+	xsKeysEqual(t, xsJSONKeys(t, rows[0]), []string{"qHash", "qExecs", "qCpuUs", "qElapsedUs", "qReads",
+		"qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum", "qMaxElapsedUs", "qMaxCpuUs", "qPlanCreated", "qNewRecord"})
 }
