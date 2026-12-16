@@ -78,7 +78,7 @@ Use real UTC times near now for the window tests. The times below are examples.
 | --- | --- | --- | --- | --- |
 | 1 | `salt -t 300 BG-SRV-UK-01 unravis.health` | `ok=true`, `log_writable=true`, `schema=1` | | |
 | 2 | `salt -t 300 BG-SRV-UK-01 unravis.version` | `ok=true`, version in `untrusted_data` | | |
-| 3 | `salt -t 300 BG-SRV-UK-01 unravis.coverage` | `ok=true`, table in `untrusted_data` | | |
+| 3 | `salt -t 300 BG-SRV-UK-01 unravis.coverage from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | `ok=true`, table in `untrusted_data` | | |
 | 4 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-06T10:00:00Z to_utc=2026-12-06T11:00:00Z` | `ok=true`, 1-hour window | | |
 | 5 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=2026-12-05T00:00:00Z to_utc=2026-12-06T01:00:00Z` | `ok=false`, `error.code=window_too_large` (25 hours) | | |
 | 6 | `salt -t 300 BG-SRV-UK-01 unravis.blackbox from_utc=x to_utc=2026-12-06T11:00:00Z` | `ok=false`, `error.code=bad_window` | | |

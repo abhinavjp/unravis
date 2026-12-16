@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "matrix": "docs/blackbox/collection-matrix.json",
+  "nameKeys": ["collection", "group"],
+  "lintRoots": ["internal", "tools/salt"],
+  "lintExtensions": [".go", ".mjs", ".ts"],
+  "skipTests": true,
+  "allowFiles": [],
+  "state": {
+    "words": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"],
+    "allowPaths": ["internal/blackbox/state/**", "internal/blackbox/coverage/state_legacy*.go", "internal/clicore/schemas/**", "internal/clicore/cmdtree/testdata/**", "internal/mcp/testdata/**", "internal/codemode/bindings/testdata/**", "docs/**", "web/**"]
+  },
+  "triggers": [
+    "internal/blackbox/**",
+    "internal/bbsql/**",
+    "internal/bbredis/**",
+    "internal/bbmongo/**",
+    "internal/blackbox/doctor/**",
+    "cmd/unravis-blackbox/**",
+    "tools/salt/**",
+    "internal/ops/**",
+    "internal/mcp/**",
+    "internal/codemode/**",
+    "!**/*_test.go"
+  ],
+  "sentinel": {
+    "test": null,
+    "file": null,
+    "writers": ["app log", "diagnostics log", "ops audit", "MCP audit", "case export", "snapshot", "support bundle", "pull plan", "Salt output", "ops reader", "MCP", "Code Mode", "charts"]
+  },
+  "reuseMapRequiredFrom": "2026-12-18",
+  "baseline": "docs/blackbox/matrix-baseline.json"
+}

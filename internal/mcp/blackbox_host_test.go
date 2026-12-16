@@ -849,7 +849,7 @@ func TestBBCoverageDetailDropsSQLWhenItIsNotRecorded(t *testing.T) {
 	for _, d := range out["items"].([]any)[0].(map[string]any)["dataTypes"].([]any) {
 		names = append(names, d.(map[string]any)["type"].(string))
 	}
-	if strings.Join(names, ",") != "host_metrics,processes,events,redis,mongo,iis_log" {
+	if strings.Join(names, ",") != "host_metrics,processes,events,sql,redis,mongo,iis_log" {
 		t.Errorf("types %v", names)
 	}
 	// A recorder that has SQL points in the window shows the type even when the list says nothing about it.

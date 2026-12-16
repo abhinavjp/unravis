@@ -381,6 +381,26 @@ func (g *lazyGroup) Close() error {
 	return nil
 }
 
+// GroupRegistration is one registered recorder group's name and whether a host lacking its technology may go
+// without it. Exported for internal/blackbox/matrix, which lists every registered group as a row of the generated
+// collection matrix (docs/blackbox/collection-matrix.json).
+type GroupRegistration struct {
+	Name     string
+	Optional bool
+}
+
+// RegisteredGroups lists every registered recorder group, sorted by name.
+func RegisteredGroups() []GroupRegistration {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	out := make([]GroupRegistration, 0, len(registry))
+	for name, reg := range registry {
+		out = append(out, GroupRegistration{Name: name, Optional: reg.optional})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
 // registeredNames lists the registered group names, sorted (for tests).
 func registeredNames() []string {
 	registryMu.Lock()

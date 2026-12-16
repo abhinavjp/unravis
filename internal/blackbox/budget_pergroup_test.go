@@ -172,10 +172,13 @@ func TestSQLExtraPerGroupFootprint(t *testing.T) {
 		{"deadlocks", bbsql.CapDeadlocks, 18000, 22, 2176, func(_ int, i int, now time.Time) bbsql.Row {
 			return bbsql.Row{"timestamp_utc": now.Add(-time.Duration(i) * time.Second), "deadlock_count": int64(1)}
 		}},
-		{"qhash", bbsql.CapQHash, 384000, 3500, 16 << 10, func(round, i int, _ time.Time) bbsql.Row {
+		// BL-1172: q_max_elapsed_us and q_max_cpu_us track the same growing cumulative value (so qNewRecord is set on every row
+		// past the first) and q_plan_created is a fixed constant (so no round looks like a recompile): the widest-case shape.
+		{"qhash", bbsql.CapQHash, 410000, 3500, 20 << 10, func(round, i int, _ time.Time) bbsql.Row {
 			cum := int64(1000000000000000) + int64(round)*100000
 			return bbsql.Row{"qhash": "0xFFFFFFFFFFFFFFFF", "qplanhash": fmt.Sprintf("0x%016X", i),
-				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum}
+				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum,
+				"q_max_elapsed_us": cum, "q_max_cpu_us": cum, "q_plan_created": int64(1765900800)}
 		}},
 	} {
 		t.Run(b.kind, func(t *testing.T) {

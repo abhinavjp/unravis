@@ -465,6 +465,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-pr-backlog-id.mjs --base HEAD^1 --head HEAD --title "$PR_TITLE" --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-blackbox-matrix.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-blackbox-expectations.mjs --base HEAD^1 --head HEAD
             node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/requirements/check-approved-edits.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"

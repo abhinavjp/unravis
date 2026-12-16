@@ -100,29 +100,29 @@ dd{margin:0}
 <section class="summary-box" aria-labelledby="sum-h">
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
-<p><strong>How many:</strong> 108 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 8, PENDING 31.</p>
+<p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 9, PENDING 31.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">8</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile prog"><div class="big">9</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
 <div class="tile pend"><div class="big">31</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 8, PENDING 31 of 108"><span class="seg done" style="width:63.89%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:7.41%"><span aria-hidden="true">◐</span> 8</span><span class="seg pend" style="width:28.70%"><span aria-hidden="true">○</span> 31</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 9, PENDING 31 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:8.26%"><span aria-hidden="true">◐</span> 9</span><span class="seg pend" style="width:28.44%"><span aria-hidden="true">○</span> 31</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
 <div class="filters">
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
-<button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">108</span></button>
+<button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">8</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">9</span></button>
 <button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">31</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
 <button type="button" class="chip" id="expand" aria-pressed="false">Show all details</button>
 </div>
-<p id="showing" role="status" aria-live="polite">Showing 108 of 108</p>
+<p id="showing" role="status" aria-live="polite">Showing 109 of 109</p>
 <table id="tbl">
 <thead><tr><th scope="col">#</th><th scope="col">Collection (select to open details)</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Release</th></tr></thead>
 <tbody>
@@ -1854,6 +1854,22 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-697; docs/blackbox/WHOLE-STACK.md section 4.5</dd>
 </dl></td>
 </tr>
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="109 sql blocking chain (bb:blocking) sql server records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. numbers and query fingerprints only, no query text. in progress rc.94 target built in the recorder and served as figures by ops, cli, mcp and the chart; plain chart names are waiting for the build-fidelity re-attestation of the blackbox screen (bl-1172). not live-verified. internal/bbsql/extras_blocking.go; bl-1172; opt-in (everything)">
+<td class="num">109</td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r108"><span class="chev" aria-hidden="true">▸</span> SQL blocking chain (bb:blocking)</button></td>
+<td>SQL Server</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Built in the recorder and served as figures by ops, CLI, MCP and the chart; plain chart names are waiting for the build-fidelity re-attestation of the Blackbox screen (BL-1172). Not live-verified.</td>
+</tr>
+<tr class="detail" id="r108" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
+<td></td>
+<td colspan="4"><dl>
+<dt>What it is</dt><dd>Records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. Numbers and query fingerprints only, no query text.</dd>
+<dt>Why pending</dt><dd>rc.94 target</dd>
+<dt>Release</dt><dd>Built in the recorder and served as figures by ops, CLI, MCP and the chart; plain chart names are waiting for the build-fidelity re-attestation of the Blackbox screen (BL-1172). Not live-verified.</dd>
+<dt>Evidence</dt><dd>internal/bbsql/extras_blocking.go; BL-1172; opt-in (Everything)</dd>
+</dl></td>
+</tr>
 </tbody>
 </table>
 <p id="empty" hidden>No collection matches these filters.</p>
@@ -1862,7 +1878,7 @@ dd{margin:0}
 <footer><p class="sub">Generated from COLLECTIONS-STATUS.md. Do not edit by hand: run <code>node tools/blackbox/build-collections-status.mjs</code>.</p></footer>
 <script>
 (function () {
-  var total = 108;
+  var total = 109;
   var status = '';
   var items = Array.prototype.slice.call(document.querySelectorAll('tr.item'));
   var chips = Array.prototype.slice.call(document.querySelectorAll('.chip[data-status]'));

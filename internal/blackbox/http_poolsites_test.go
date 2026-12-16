@@ -114,3 +114,36 @@ func TestBL1045HTTPQueueSitesOverflowAndRefresh(t *testing.T) {
 		t.Errorf("IIS configuration read %d times, want 2", reads)
 	}
 }
+
+// BL-1088: PoolSitesFromConfig reuses the same pool-to-site map and ordering/limit rules as HTTP queue labels.
+func TestBL1088PoolSitesFromConfig(t *testing.T) {
+	const xml = `<configuration><system.applicationHost><sites>` +
+		`<site name="Shop" id="10"><application path="/" applicationPool="twoSitesPool"/></site>` +
+		`<site name="API" id="2"><application path="/" applicationPool="TwoSitesPool"/></site>` +
+		`<site id="5"><application path="/" applicationPool="NamelessPool"/></site>` +
+		`<site name="S9" id="9"><application path="/" applicationPool="FivePool"/></site>` +
+		`<site name="S1" id="1"><application path="/" applicationPool="FivePool"/></site>` +
+		`<site name="S4" id="4"><application path="/" applicationPool="FivePool"/></site>` +
+		`<site name="S3" id="3"><application path="/" applicationPool="FivePool"/></site>` +
+		`<site name="S20" id="20"><application path="/" applicationPool="FivePool"/></site>` +
+		`</sites></system.applicationHost></configuration>`
+	got := PoolSitesFromConfig([]byte(xml))
+	if got == nil {
+		t.Fatal("PoolSitesFromConfig returned nil")
+	}
+	two := got["twositespool"]
+	if two.More != 0 || !slices.Equal(two.Sites, []PoolSite{{Name: "API", ID: "2"}, {Name: "Shop", ID: "10"}}) {
+		t.Errorf("TwoSitesPool = %+v", two)
+	}
+	five := got["fivepool"]
+	if five.More != 2 || !slices.Equal(five.Sites, []PoolSite{{Name: "S1", ID: "1"}, {Name: "S3", ID: "3"}, {Name: "S4", ID: "4"}}) {
+		t.Errorf("FivePool = %+v", five)
+	}
+	nameless := got["namelesspool"]
+	if nameless.More != 0 || !slices.Equal(nameless.Sites, []PoolSite{{Name: "", ID: "5"}}) {
+		t.Errorf("NamelessPool = %+v", nameless)
+	}
+	if none, ok := got["unusedpool"]; ok || none.More != 0 || len(none.Sites) != 0 {
+		t.Errorf("UnusedPool = %+v, ok=%v", none, ok)
+	}
+}
