@@ -462,7 +462,8 @@ def _trust_policy():
 
 
 def _check_clock(directory):
-    """Refuse a clock that went back past the last time this minion checked (10.6). The stored value never goes down."""
+    """Refuse a clock that went back past the last time this minion checked (10.6). The stored value never goes down.
+    Returns when this state was started: an administrator replacing the file is the only clock reset (11.8.2)."""
     path = _os.path.join(directory, "clock.state")
     now = _now()
     with _file_lock(_os.path.join(directory, "audit.lock"), wait_seconds=1) as locked:
@@ -473,20 +474,22 @@ def _check_clock(directory):
             with open(path, "rb") as file:
                 stamp, _, mac = file.read(256).partition(b"|")
         except FileNotFoundError:
-            last = None
+            last, since = None, now.isoformat()
         else:
             if not _hmac.compare_digest(mac, _hmac.digest(key, stamp, "sha256").hex().encode("ascii")):
                 raise _Refusal("trust_clock")
-            last = _datetime.datetime.fromisoformat(stamp.decode("ascii"))
+            latest, _, since = stamp.decode("ascii").partition(",")
+            last = _datetime.datetime.fromisoformat(latest)
         if last is not None and now < last - _SKEW:
             raise _Refusal("trust_clock")
         if last is None or now > last:
-            stamp = now.isoformat().encode("ascii")
+            stamp = (now.isoformat() + "," + since).encode("ascii")
             with open(path + ".new", "wb") as file:
                 file.write(stamp + b"|" + _hmac.digest(key, stamp, "sha256").hex().encode("ascii"))
                 file.flush()
                 _os.fsync(file.fileno())
             _os.replace(path + ".new", path)
+    return since
 
 
 def _pairs(text):
@@ -784,14 +787,15 @@ def _trusted_binary(config, directory, response, record):
             raise _Refusal("config_in_wrong_place")
         policy = _trust_policy()
         record["generation"] = policy["generation"]
-        _check_clock(directory)
+        since = _check_clock(directory)
         path = _binary_path(config, checks)
         with _hold(path) as (file, handle):
             digest = record["sha256"] = _file_sha256(file)
             entry = _authorize(policy, digest, _signature_state(path, file, handle))
             checks["signature_ok"] = True
+            record.update(method="B", seq=entry["execSeq"])
             if response["fn"] in ("unravis.version", "unravis.health"):
-                response["trust"] = _trust_report(policy, entry)
+                response["trust"] = dict(_trust_report(policy, entry), clockStateSince=since)
             held = True
             yield path, handle
     except _Refusal as refusal:
@@ -1332,6 +1336,8 @@ def _execute(path, args, limits, response, include_reader_stderr, held, run_fold
                 close_job = _windows_job(process, limits["max_memory_mb"])
             response["limits_applied"]["memory"] = bool(close_job)
             if hasattr(process, "resume"):  # created suspended: bind it to the held file and the job first
+                if not close_job:
+                    raise OSError("The reader could not be put in a job object.")
                 process.verify_image(held)
                 process.resume()
         else:
@@ -1598,6 +1604,8 @@ def _invoke(name, values, public, raw_args, raw_kwargs, unexpected):
                             _write_audit(log_path, record, canonical, "start", response, 0)
                             bytes_out = _execute(path, args, limits, response,
                                                  config.get("include_reader_stderr") is True, held, folder)
+                            if response.get("reasons"):  # refused at launch (file_changed)
+                                record["trust_reason"] = response["reasons"][0]
             except (OSError, ValueError):
                 raise _Refusal("audit_unavailable") from None
     except _Refusal as refusal:

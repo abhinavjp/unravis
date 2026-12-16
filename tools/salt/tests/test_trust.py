@@ -35,7 +35,9 @@ def test_health_and_version_report_the_applied_policy(reader):
     assert (trust["method"], trust["generation"], trust["entrySeq"], trust["keyId"]) == ("B", 3, 10, "rc-1")
     assert len(trust["policySha256"]) == 64
     assert trust["moduleSha256"] == hashlib.sha256(MODULE.read_bytes()).hexdigest()
+    assert trust["clockStateSince"] == NOW.isoformat()
     assert reader.mod.version()["trust"]["policySha256"] == trust["policySha256"]
+    assert _log(reader)[-1]["method"] == "B" and _log(reader)[-1]["seq"] == 10
     assert reader.calls and "trust" not in reader.mod.coverage(**WINDOW)
 
 
@@ -408,3 +410,27 @@ def test_real_temp_folder_install_is_refused(real, monkeypatch):
                         lambda path: fresh._install_acl_ok(path))
     _refused(real.mod.health(), "path_unsafe")
 
+
+
+@windows
+def test_real_launch_of_a_different_file_is_refused_and_the_child_killed(real, monkeypatch):
+    other = real.binary.with_name("other.exe")
+    shutil.copyfile(real.binary, other)
+    started = []
+
+    class _Swapped(real.mod._NativeProcess):
+        def __init__(self, argv, **options):
+            super().__init__([str(other)] + argv[1:], **options)
+            started.append(self)
+
+    monkeypatch.setattr(real.mod, "_popen", _Swapped)
+    _refused(real.mod.version(), "file_changed")
+    assert started[0].wait(timeout=10) is not None
+    assert _log(reader=real)[-1]["trust_reason"] == "file_changed"
+
+
+@windows
+def test_real_launch_without_a_job_object_is_not_resumed(real, monkeypatch):
+    monkeypatch.setattr(real.mod, "_windows_job", lambda process, memory: None)
+    monkeypatch.setattr(real.mod._NativeProcess, "resume", lambda self: pytest.fail("resumed without a job"))
+    assert real.mod.version()["error"]["code"] == "reader_failed"

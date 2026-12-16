@@ -879,7 +879,7 @@ def test_audit_records_hmacs_and_metadata(reader):
     assert [row["result"] for row in (start, end, denied_args, start_failure, end_failure)] == [
         "start", "ok", "bad_value", "start", "denied"]
     assert set(end) == {"ts", "fn", "user", "jid", "args_hmac", "result", "exit_code",
-                        "duration_ms", "bytes_out", "sha256", "generation"}
+                        "duration_ms", "bytes_out", "sha256", "generation", "method", "seq"}
     assert end["sha256"] == EMPTY_SHA and end["generation"] == 3
     assert start["exit_code"] is None and start["bytes_out"] == 0
     assert end["exit_code"] == 0 and end["bytes_out"] > 0
