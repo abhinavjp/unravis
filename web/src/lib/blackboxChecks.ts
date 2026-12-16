@@ -247,7 +247,7 @@ export interface SavedSettings {
 }
 
 /** The Recorder rows that are collectors, by the id the recorder uses (an absent id is on). */
-export const RECORDER_COLLECTORS: Record<string, string> = { facts: 'host.facts', paths: 'paths.files' };
+export const RECORDER_COLLECTORS: Record<string, string> = { facts: 'host.facts', paths: 'paths.files', iisLog: 'web.iislog' };
 const RECORD_SWITCHES = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot'] as const;
 const SQL_HOST_COLLECTOR = 'sql.host';
 
