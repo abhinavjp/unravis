@@ -6,6 +6,14 @@ What changed in the tools the Unravis MCP server offers, one section per contrac
 
 Format of a section, read by the test: a `## Contract N` heading, a `Tools:` line (the tools, in the order `tools/list` returns them) and a `Code mode adds:` line (the two tools a code-mode server adds after them), each name in backticks, then free text.
 
+## Contract 25
+
+BL-AUD-061 (BL-1027, BL-1028): adds the read-only tool `audit_get_mongo_versions`. It reads the app's MongoDB version memory: for each audit server a source was opened on, `key` (a hash of the address, never the address), `label`, `current` (`wireVersion`, `generation`, `version`, `driverPath` `modern`, `mongo-3.4` or `none`, `readable`, `note`, `warning`), `seenAt` and `change` (a version change seen since: `from`, `to`, `seenAt`, `needsAccept`, `offer`), plus `waiting` (offers that wait for the person) and `truncated`. Takes no arguments, never talks to a MongoDB server and changes nothing; accepting an offer is the person's own command (`unravis sources mongo-versions accept KEY`), no tool takes it.
+
+Tools: `audit_get_activity`, `audit_get_guide`, `audit_list_sources`, `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_requests`, `audit_get_slowest`, `audit_get_breakdown`, `blackbox_get_status`, `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_facts`, `blackbox_get_diagnostics`, `blackbox_get_coverage`, `blackbox_list_items`, `blackbox_get_record`, `blackbox_set_record`, `blackbox_get_disks`, `blackbox_plan_disks`, `blackbox_check_connection`, `blackbox_get_fix_script`, `blackbox_doctor`, `connections_list`, `connections_forget`, `servers_list`, `servers_browse`, `servers_plan`, `servers_check`, `cases_list`, `cases_show`, `cases_lanes`, `cases_timeline`, `cases_health`, `cases_resource`, `hosts_list`, `discover_scan`, `audit_get_source_coverage`, `audit_get_patterns`, `audit_get_daily`, `audit_get_hourgrid`, `audit_get_endpoint_daily`, `audit_get_operations`, `audit_get_stall_minutes`, `audit_get_call_trace`, `update_status`, `audit_get_mongo_versions`, `ops_blackbox`, `ops_coverage`, `ops_case`, `ops_audit`, `ops_live`, `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle`
+
+Code mode adds: `unravis_types`, `unravis_execute`
+
 ## Contract 24
 
 GAP-25 (BL-611): adds the read-only tool `discover_scan`. It runs the Find on this PC scan of the app, waits up to 60 seconds, reads the result and forgets the scan, and says what log files and sources were found on the computer the app runs on and whether each can be read, and why not (needs administrator, could not open, empty, wrong format, not found in the usual place). No folder path and no machine name is ever returned, nothing is imported, and the scan is limited to one at a time and 3 in ten minutes. Display lines come from the host and are untrusted. CLI: `unravis sources scan`. Code mode: `unravis.discover_scan`.
