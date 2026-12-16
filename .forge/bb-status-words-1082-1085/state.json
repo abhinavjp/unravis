@@ -97,9 +97,20 @@
           "at": "2026-12-16T23:35:26.596Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:3be2ed1"
+          ],
+          "rev": null,
+          "at": "2026-12-16T23:52:28.180Z",
+          "note": "Corrects the earlier pass, which cited test runs: this gate is the completeness check, and it fails on the stale blackbox-status fidelity attestation",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T23:35:26.596Z"
+      "updatedAt": "2026-12-16T23:52:28.180Z"
     },
     "review": {
       "status": "pending",
@@ -199,6 +210,12 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":1161,\"branch\":\"claude/bb-status-words-rc95\",\"thread\":null,\"backlog\":[\"BL-1082\",\"BL-1083\",\"BL-1084\",\"BL-1085\"]}"
+    },
+    {
+      "at": "2026-12-16T23:52:28.180Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
     }
   ],
   "links": {
