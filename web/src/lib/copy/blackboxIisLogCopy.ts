@@ -1,5 +1,5 @@
 /**
- * Words of the "IIS request logs" group in Open charts, its Timeline lanes entry and its What to record row (BL-1002, BL-AUD-076).
+ * Words of the "IIS request logs" group in Open charts and the state line of its What to record row (the row's label and plain words are in the items catalog) (BL-1002, BL-AUD-076).
  * Same words as the approved prototype web/prototype/blackbox-charts-iislog-PROTOTYPE.html. Plain words first; log field names
  * (time-taken, HTTPERR) only in the help.
  */
@@ -69,7 +69,6 @@ export const IIS_LOG_TEXT = {
   quick: 'Only slow-or-failing lines',
   quickHint: 'Shows requests, 5xx failures, 95th percentile time and requests over 5 s for the busiest website.',
   quickShowing: (site: string) => 'Showing: ' + site + ' (requests, server errors, slowest 5%, over 5 s)',
-  usualLines: 'Usual lines',
   clear: 'Clear',
 
   doors: 'Ask an AI helper',
@@ -96,14 +95,7 @@ export const IIS_LOG_TEXT = {
   missingSites: 'missing sites',
   moreLinesHelp: 'more lines',
 
-  // Timeline lanes (Investigation timeline, Choose lanes).
-  lanesSite: 'Site',
-  lanesAdd: 'Add to timeline',
-
   // What to record.
-  recRow: 'IIS request logs (numbers only)',
-  recRowText: 'Counts and times of web requests for each website.',
-  recRowNeeds: 'Light on the server. The recorder account must read the IIS log folders.',
   recOn: (sec: number) => 'On. The recorder reads the logs about every ' + sec + ' seconds.',
   recOff: 'Off. Earlier recordings are kept; no new IIS log numbers are recorded.'
 } as const;

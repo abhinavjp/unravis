@@ -120,6 +120,9 @@ export function siteNameOf(label: string, id: string): string {
 }
 export const siteNumber = (id: string): string => id.replace(/^W3SVC/, '');
 export const siteTitle = (id: string, name: string): string => name || T.siteTitle(siteNumber(id));
+/** The full label of a card and its picker entry: the title with the W3SVC id beside it, "Shop (W3SVC91)" (BL-1045: the server's own
+ * site label is the name plus its id; the prototype's cards show the title alone). */
+export const siteFullLabel = (s: Pick<IisSite, 'id' | 'title'>): string => s.title + ' (' + s.id + ')';
 
 /** The bucket start times of a window: start, start + bucket, ... (the answer's own grid). */
 export function windowTimes(a: Pick<SeriesAnswer, 'start' | 'end' | 'bucketSeconds'>): number[] {
@@ -137,10 +140,13 @@ export function iisLogModel(a: SeriesAnswer | null): IisModel {
   const cov = a.groups.find((g) => g.group === IIS_LOG_GROUP);
   const by = new Map<string, IisSite>();
   let lastAt: number | null = null;
+  // readAt: the newest reading of a counted line (flags mark events, not readings).
+  let readAt: number | null = null;
   const seen = (pts: SeriesPoint[]) => { if (pts.length) lastAt = Math.max(lastAt ?? -Infinity, pts[pts.length - 1][0]); };
   for (const l of lines) {
     const m = SITE_KEY.exec(l.key);
     seen(l.points);
+    if (l.points.length && !/\.flag[A-Z]/.test(l.key)) readAt = Math.max(readAt ?? -Infinity, l.points[l.points.length - 1][0]);
     if (!m) continue;
     const [, id, field] = m;
     let s = by.get(id);
@@ -160,7 +166,9 @@ export function iisLogModel(a: SeriesAnswer | null): IisModel {
   sites.sort((x, y) => y.total - x.total || Number(siteNumber(x.id)) - Number(siteNumber(y.id)));
   const cs = group('coverSec')?.points ?? [];
   const cover = cs.length ? { lo: Math.round(Math.min(...cs.map((p) => p[2]))), hi: Math.round(Math.max(...cs.map((p) => p[3]))) } : null;
-  const lo = (k: string) => lastOf(group(k)?.points) ?? 0;
+  // A group count (left out, omitted) is current only when its last point is at the newest reading of the group: a site left out an
+  // hour ago and read since must not still count as missing.
+  const lo = (k: string) => { const pts = group(k)?.points; return pts?.length && pts[pts.length - 1][0] === readAt ? lastOf(pts) ?? 0 : 0; };
   const left = { notDaily: Math.round(lo('leftOutNotDaily')), off: Math.round(lo('leftOutOff')), central: Math.round(lo('leftOutCentral')) };
   return {
     present: lines.length > 0 || (cov?.read ?? 0) > 0,
@@ -185,6 +193,10 @@ export function leftOutSentence(lo: IisLeftOut | null): string | null {
   if (lo.central) parts.push(T.leftOutCentral(lo.central));
   return T.leftOutPrefix + parts.join('. ') + '.';
 }
+
+/** The "No IIS websites were found" state: no site lines and no site left out. When every site was left out (no log file for today,
+ * logging off), the cards are replaced by the badge and the left-out note with its How-to, never by "no websites were found". */
+export const showsEmpty = (m: Pick<IisModel, 'sites' | 'leftOut'>): boolean => !m.sites.length && !leftOutCount(m.leftOut);
 
 /** The badge: "3 sites read", or "1 of 4 sites read" when some sites are left out. */
 export function badgeText(m: IisModel): string {

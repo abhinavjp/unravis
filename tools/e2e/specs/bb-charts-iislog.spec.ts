@@ -38,7 +38,7 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
   const { charts, iis } = await openIisCharts(page);
 
   await expect(iis.getByRole('heading', { name: 'IIS request logs' })).toBeVisible();
-  await expect(iis.getByTestId('bb-iislog-badge')).toContainText('3 of 3 sites read');
+  await expect(iis.getByTestId('bb-iislog-badge')).toHaveText('3 sites read');
   const cards = iis.getByTestId('bb-iislog-card');
   await expect(cards).toHaveCount(3);
   await expect(cards.first()).toContainText('Default Web Site');
@@ -107,7 +107,9 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
 
 test('BL-AUD-076 IIS request logs: the recorder says why sites were left out, and the link goes to that sentence', async ({ page }) => {
   await editSeries(page, (a) => {
-    const at = a.lines.find((l) => l.key.startsWith('iisLog.'))?.points ?? [];
+    // The left-out count is read at the newest reading, so take the times of the line read last.
+    const last = (l: Line) => l.points[l.points.length - 1]?.[0] ?? -Infinity;
+    const at = a.lines.filter((l) => l.key.startsWith('iisLog.') && !/\.flag[A-Z]/.test(l.key)).sort((x, y) => last(y) - last(x))[0]?.points ?? [];
     const pts = at.map((p) => [p[0], 2, 2, 2]);
     a.lines.push(
       { key: 'iisLog.leftOutNotDaily', group: 'iisLog', label: 'IIS sites left out: log not daily', unit: 'count', points: pts },
@@ -125,6 +127,21 @@ test('BL-AUD-076 IIS request logs: the recorder says why sites were left out, an
   await how.click();
   await expect(how).toHaveAttribute('aria-expanded', 'true');
   await expect(leftOut.locator('xpath=following-sibling::*[1]').getByRole('listitem')).toHaveCount(3);
+});
+
+test('BL-AUD-076 IIS request logs: every website left out shows why and how to log them, not "no websites"', async ({ page }) => {
+  await editSeries(page, (a) => {
+    const last = (l: Line) => l.points[l.points.length - 1]?.[0] ?? -Infinity;
+    const at = a.lines.filter((l) => l.key.startsWith('iisLog.') && !/\.flag[A-Z]/.test(l.key)).sort((x, y) => last(y) - last(x))[0]?.points ?? [];
+    a.lines = a.lines.filter((l) => !/^iisLog\.W3SVC/.test(l.key));
+    a.lines.push({ key: 'iisLog.leftOutNotDaily', group: 'iisLog', label: 'IIS sites left out: log not daily', unit: 'count', points: at.map((p) => [p[0], 3, 3, 3]) });
+  });
+  const { iis } = await openIisCharts(page);
+  await expect(iis.getByTestId('bb-iislog-empty')).toHaveCount(0);
+  await expect(iis.getByTestId('bb-iislog-badge')).toHaveText('0 of 3 sites read');
+  await expect(iis.getByTestId('bb-iislog-leftout')).toContainText('3 sites have no log file for today');
+  await iis.getByTestId('bb-iislog-howlog').click();
+  await expect(iis.getByTestId('bb-iislog-leftout').locator('xpath=following-sibling::*[1]').getByRole('listitem')).toHaveCount(3);
 });
 
 test('BL-AUD-076 IIS request logs: with the logs read but no website, the empty state opens What to record on the IIS row', async ({ page }) => {
