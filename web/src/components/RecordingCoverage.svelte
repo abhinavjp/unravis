@@ -189,7 +189,8 @@
           <thead><tr><th scope="col">{T.data}</th><th scope="col">{T.rightNow}</th>{#each columns as column (column.name)}<th scope="col">{column.name}</th>{/each}</tr></thead>
           <tbody>
             {#each ROW_TYPES as type (type)}
-              {@const state = nowChip(row, row.dataTypes?.find((d) => d.type === type))}
+              {@const data = row.dataTypes?.find((d) => d.type === type)}
+              {@const state = nowChip(row, data)}
               <tr data-type={type}>
                 <th scope="row">{T.typeName(type)}{#if T.typeHint(type)}<span class="cov-rowhint">{T.typeHint(type)}</span>{/if}</th>
                 <td><span class="cov-chip {state.tone}" title={state.note}><span aria-hidden="true">{state.mark}</span>{state.word}</span></td>
@@ -197,7 +198,7 @@
                   <td>
                     {#if column.result}
                       {@const kind = column.result.kinds.find((k) => k.type === type)}
-                      {@const cell = windowChip(row, kind)}
+                      {@const cell = windowChip(row, data, kind)}
                       {#if cell.gaps}
                         <button type="button" class="cov-gapbtn" title={cell.note} onclick={() => void showGaps(column.name, T.typeName(type), cell.gaps ?? [], kind?.missingMore ?? 0)}><span aria-hidden="true">{cell.mark}</span> {cell.word}</button>
                       {:else}

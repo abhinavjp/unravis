@@ -23,7 +23,7 @@
   import Diagnostics from './BlackboxDiagnostics.svelte';
   import BlackboxCharts from './BlackboxCharts.svelte';
   import RecordingCoverage from './RecordingCoverage.svelte';
-  import { openCase } from '../lib/appState.svelte';
+  import { openCase, openTracing } from '../lib/appState.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusDialog from './BlackboxStatusDialog.svelte';
   import StatusRow from './BlackboxStatusRow.svelte';
@@ -94,7 +94,7 @@
   let chartsFor = $state<BlackboxItem | null>(null);
   let coverageFor = $state<BlackboxItem | null>(null);
   // The link back to the case: every Blackbox pop-up closes first, so the investigation is what the person sees.
-  function openCaseFromCoverage(caseId: string) { coverageFor = null; chartsFor = null; onClose(); openCase(caseId); }
+  function openCaseFromCoverage(caseId: string) { coverageFor = null; chartsFor = null; onClose(); openCase(caseId); openTracing(); }
   let redisOpen = $state(false);
   // Opened by a fix button of the Check box (not by the status card): the pop-up then opens straight on its form.
   let redisFix = $state(false);

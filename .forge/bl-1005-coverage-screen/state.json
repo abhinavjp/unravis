@@ -146,7 +146,11 @@
       "updatedAt": "2026-12-08T11:05:59.746Z"
     }
   },
-  "handoff": null,
+  "handoff": {
+    "summary": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both), and no fidelity gate was run for the coverage screen. PR 1165 has the shared reading and CLI, MCP, Code mode; the screen is in the second PR. packets-verified is not recorded.",
+    "next": "Owner: review both PRs; decide the fidelity route (BL-1183). Then packaged-build check before ticking BL-1005 and BL-AUD-055..058.",
+    "updatedAt": "2026-12-16T23:37:39.268Z"
+  },
   "blockers": [
     {
       "id": "B1",
@@ -288,11 +292,23 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:37:39.167Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1165,\"branch\":\"bl1005-coverage-screen\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
+    },
+    {
+      "at": "2026-12-16T23:37:39.268Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both), and no fidelity gate was run for the coverage screen. PR 1165 has the shared reading and CLI, MCP, Code mode; the screen is in the second PR. packets-verified is not recorded."
     }
   ],
   "links": {
-    "pr": null,
-    "branch": "bl1005-coverage-doors",
+    "pr": 1165,
+    "branch": "bl1005-coverage-screen",
     "thread": null,
     "backlog": [
       "BL-1005"

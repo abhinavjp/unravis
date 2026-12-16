@@ -99,9 +99,12 @@ export function nowChip(item: CoverageItem, row: TypeRow | undefined): Chip & { 
 }
 
 /** A window cell. `gaps` is set only for a partly recorded window, whose missing stretches can be opened. */
-export function windowChip(item: CoverageItem, kind: WindowKind | undefined): Chip & { note: string; gaps: Stretch[] | null } {
+export function windowChip(item: CoverageItem, row: TypeRow | undefined, kind: WindowKind | undefined): Chip & { note: string; gaps: Stretch[] | null } {
   if (!kind) return { ...CHIPS['cannot-tell'], note: '', gaps: null };
-  if (item.clockAhead) return { ...CHIPS.unreliable, note: T.clockNote, gaps: null };
+  // A window cell never says more than the "Right now" cell of its row: wrong clock, or a row that cannot be told.
+  const rightNow = nowChip(item, row);
+  if (rightNow.word === T.unreliable) return { ...CHIPS.unreliable, note: T.clockNote, gaps: null };
+  if (row?.status === 'cannot-tell' && kind.state !== 'recorded') return { ...CHIPS['cannot-tell'], note: rightNow.note, gaps: null };
   if (kind.state === 'partly') {
     const gaps = kind.missing ?? [];
     return { word: T.partly(gaps.length + (kind.missingMore ?? 0)), mark: '▲', tone: 'warn', note: T.minutes(kind.recordedMinutes, kind.totalMinutes), gaps };

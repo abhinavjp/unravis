@@ -19,9 +19,14 @@ test('BL1005 headline says stopped, clock, SQL and behind before recording', () 
 
 test('BL1005 a missing row or window is cannot tell, never healthy', () => {
   assert.equal(c.nowChip(item(), undefined).word, 'Cannot tell');
-  assert.equal(c.windowChip(item(), undefined).word, 'Cannot tell');
-  assert.equal(c.windowChip(item(), { type: 'sql', state: 'something-new', say: '' }).word, 'Cannot tell');
-  const partly = c.windowChip(item(), { type: 'queue', state: 'partly', recordedMinutes: 50, totalMinutes: 60, missing: [{ from: NOW, to: NOW }], say: '' });
+  assert.equal(c.windowChip(item(), undefined, undefined).word, 'Cannot tell');
+  assert.equal(c.windowChip(item(), undefined, { type: 'sql', state: 'something-new', say: '' }).word, 'Cannot tell');
+  // the window cell agrees with "Right now": a row that cannot be told is never "not recorded"; only recorded rows of a wrong clock are unreliable
+  const none = { type: 'sql', state: 'not-recorded', say: '' };
+  assert.equal(c.windowChip(item(), { type: 'sql', status: 'cannot-tell' }, none).word, 'Cannot tell');
+  assert.equal(c.windowChip(item({ clockAhead: true }), { type: 'sql', status: 'recording' }, none).word, 'Times unreliable');
+  assert.equal(c.windowChip(item({ clockAhead: true }), { type: 'sql', status: 'not-recorded' }, none).word, 'Not recorded');
+  const partly = c.windowChip(item(), undefined, { type: 'queue', state: 'partly', recordedMinutes: 50, totalMinutes: 60, missing: [{ from: NOW, to: NOW }], say: '' });
   assert.equal(partly.word, 'Partly recorded (1 gap) ›');
   assert.equal(partly.gaps.length, 1);
 });
