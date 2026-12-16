@@ -76,6 +76,8 @@ test('current hub usage is labelled as hub lanes and stale usage carries no numb
   write('status.json', { generatedAt: at, usage: { freshness: 'current', observedAt: at, fiveHourPct: 2, sevenDayPct: 19,
     fiveHourLane: 'claude@a', sevenDayLane: 'claude@a', lanes: { reported: 3, current: 1 } } });
   assert.match((await buildReport({ root, env, now, run })).markdown, /\[verified\] Runner Hub lanes \(not the owner's account\).*7 d 19%/u);
-  write('status.json', { generatedAt: at, usage: { freshness: 'stale', fiveHourPct: null, sevenDayPct: null } });
+  write('status.json', { generatedAt: at, usage: { freshness: 'stale', fiveHourPct: null, sevenDayPct: null,
+    lastReading: { fiveHourPct: 2, sevenDayPct: 19, observedAt: new Date(now - 3 * HOUR).toISOString() } } });
+  assert.match((await buildReport({ root, env, now, run })).markdown, /\[stale\] Runner Hub lanes, last reading from .*7 d 19%/u);
   assert.match((await buildReport({ root, env, now, run })).markdown, /\[stale\] Runner Hub lane usage: no current reading/u);
 });

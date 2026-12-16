@@ -241,6 +241,7 @@ First, the Salt admin: apply tier 2 of `docs/ops/REMOTE-SALT-SUDOERS.md` so the 
 - [x] **BL-055** Call detail "While this call ran" now reads the whole span of the call (highest API, IIS and database value while it ran), not one instant. Explainer panels (Not shown, How to read) collapse. (source: chat 2026-11-15) Unit-tested only; not yet checked live.
 - [ ] **BL-056** [Needs the audited app to write `_perfSqlMs`, `_perfRedisMs`, `_perfHttpMs`] Call detail breakdown bar and lead sentence. The live Brain Sandbox case has none of these fields, so the screen says "not recorded"; cannot be live-verified here. Latency-over-time switch and overlap highlight in Nearby calls stay deferred for the owner's go. (source: chat 2026-11-15)
 - [ ] **BL-201** Optional: bump Vite 8.3.5 to 8.3.8 with a regenerated dist, after the BL-031 gate has been green a while (hashed names change; the gate proves the result). Low urgency: the fix is for an exposed dev server and Unravis binds 127.0.0.1. Needs the owner's go. (source: BL-031 groom 2026-11-21)
+- [ ] **BL-1179** Factory: verifiable hub usage figures and an hourly status report in UAE time (owner ask, 16 Dec 2026). Built; tick after the watchdog task is reinstalled and a report has been written by the task itself. Open: nothing pushes the report to the owner, and the owner's own Claude account usage has no source.
 
 ## Blackbox whole stack (owner ask 2026-11-26; plan `docs/blackbox/WHOLE-STACK.md`, prototype approved 2026-11-26 20:18 UTC; nothing ticked until it works on the real server)
 

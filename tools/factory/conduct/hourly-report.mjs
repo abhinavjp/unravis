@@ -154,6 +154,10 @@ function usageLines(status, now) {
   } else {
     lines.push([usage.freshness === 'stale' ? 'stale' : 'unknown',
       `Runner Hub lane usage: no current reading (${usage.freshness === 'stale' ? 'the hub only has old readings' : 'none available'}).`]);
+    const last = usage.lastReading;
+    if (last && Number.isFinite(Date.parse(last.observedAt))) {
+      lines.push(['stale', `Runner Hub lanes, last reading from ${uaeTime(Date.parse(last.observedAt))} UAE: 5 h ${pct(last.fiveHourPct)}, 7 d ${pct(last.sevenDayPct)}. Not acted on.`]);
+    }
   }
   return lines;
 }
@@ -242,12 +246,17 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     if (conductor.error) stalled(labelOf(conductor.passTime, now), `Conductor failed: ${clean(conductor.error, 160)}`);
   } else stalled('unknown', 'The last conductor pass cannot be read.');
   const jobs = failedHubJobs(dir, since);
-  if (jobs) addList(stalled, 'verified', `Hub job failed ${sinceText}`, jobs);
-  else stalled('unknown', 'Failed hub jobs cannot be read.');
+  // A short failure list is only as good as its source: an old sweep may have missed jobs.
+  const sweptLabel = labelOf(readJson(path.join(dir, 'sweep.json'))?.lastRunAt, now);
+  if (jobs) addList(stalled, sweptLabel, `Hub job failed ${sinceText}`, jobs);
+  if (!jobs || sweptLabel !== 'verified') stalled(jobs ? sweptLabel : 'unknown', 'Failed hub jobs may be missing: the hub sweep record is old or unreadable.');
   const tasks = failedTasks(env);
   if (tasks) addList(stalled, 'verified', 'Failed', tasks);
   else stalled('unknown', 'Scheduled task results cannot be read.');
-  if (!sections.at(-1).lines.length) stalled('verified', 'Nothing recorded as stalled or failed.');
+  if (!sections.at(-1).lines.length) {
+    const complete = read && open && conductor && status?.items && sweptLabel === 'verified';
+    stalled(complete ? 'verified' : 'unknown', 'Nothing recorded as stalled or failed.');
+  }
 
   const release = section('Release');
   if (remote.rcTag) release('verified', `Latest release candidate tag: ${remote.rcTag}${previous?.rcTag && previous.rcTag !== remote.rcTag ? ` (was ${previous.rcTag})` : ''}.`);

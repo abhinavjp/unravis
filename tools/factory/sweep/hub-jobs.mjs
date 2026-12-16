@@ -160,7 +160,7 @@ const USAGE_SOURCE = 'runner-hub /api/usage';
 const USAGE_SCOPE = 'hub claude lanes, not the owner account';
 const WINDOWS = [['five', 'five_hour', 'fiveHour'], ['seven', 'seven_day', 'sevenDay']];
 const noUsage = () => ({ limitFlag: null, fiveHourPct: null, sevenDayPct: null, freshness: 'unknown', observedAt: null,
-  source: USAGE_SOURCE, scope: USAGE_SCOPE, fiveHourLane: null, sevenDayLane: null, lanes: null, unverified: [] });
+  source: USAGE_SOURCE, scope: USAGE_SCOPE, fiveHourLane: null, sevenDayLane: null, lanes: null, lastReading: null, unverified: [] });
 
 // Epoch seconds or an ISO string, as milliseconds; NaN when absent or unreadable.
 const hubTime = (value) => isNum(value) ? value * 1000 : typeof value === 'string' ? Date.parse(value) : NaN;
@@ -180,13 +180,15 @@ export function parseUsage(data, { now = Date.now() } = {}) {
     const fetched = hubTime(node.fetched_at ?? node.fetchedAt);
     const fresh = node.stale !== true && Number.isFinite(fetched)
       && fetched <= now + CLOCK_SKEW_MS && now - fetched <= USAGE_MAX_AGE_MS;
-    const lane = { id: laneLabel(label), fetched, fresh, reported: {}, value: {} };
+    const lane = { id: laneLabel(label), fetched, fresh, reported: {}, value: {}, last: {} };
     for (const [key, snake, camel] of WINDOWS) {
       const value = pct(node[snake] ?? node[camel]);
       if (value === null) continue;
       lane.reported[key] = true;
       const resets = hubTime(node[`${snake}_resets_at`] ?? (node[snake] ?? node[camel])?.resets_at);
       if (fresh && !(resets <= now)) lane.value[key] = value;
+      // Not marked stale by the hub but possibly older than the limit: shown to people, never acted on.
+      if (node.stale !== true && Number.isFinite(fetched) && !(resets <= now)) lane.last[key] = value;
     }
     if (Object.keys(lane.reported).length) lanes.push(lane);
   };
@@ -206,6 +208,11 @@ export function parseUsage(data, { now = Date.now() } = {}) {
   const fresh = lanes.filter((lane) => lane.fresh);
   // Flag only when every claude lane has a current reading and is full: shared lanes belong to other people, one
   // full lane is not a limit, and a lane without a current reading has unknown headroom.
+  const known = lanes.filter((lane) => Object.keys(lane.last).length);
+  const highest = (key) => known.some((lane) => lane.last[key] !== undefined)
+    ? Math.max(...known.map((lane) => lane.last[key] ?? 0)) : null;
+  const lastReading = known.length ? { fiveHourPct: highest('five'), sevenDayPct: highest('seven'),
+    observedAt: new Date(Math.min(...known.map((lane) => lane.fetched))).toISOString() } : null;
   const full = (lane) => (lane.value.five ?? 0) >= 90 || (lane.value.seven ?? 0) >= 90;
   const limitFlag = fresh.some((lane) => !full(lane)) ? false : fresh.length === lanes.length ? true : null;
   return {
@@ -219,6 +226,7 @@ export function parseUsage(data, { now = Date.now() } = {}) {
     fiveHourLane: five?.id ?? null,
     sevenDayLane: seven?.id ?? null,
     lanes: { reported: lanes.length, current: fresh.length },
+    lastReading,
     // Windows the hub reported only with old or unverifiable readings.
     unverified: WINDOWS.filter(([key]) => !best(key) && lanes.some((lane) => lane.reported[key]))
       .map(([key]) => key === 'five' ? 'pct5h' : 'pct7d'),

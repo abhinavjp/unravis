@@ -90,6 +90,7 @@ export function buildStatus({ root, now = new Date(), ledgerEntries = [], usage 
       fiveHourLane: usage?.fiveHourLane ?? null,
       sevenDayLane: usage?.sevenDayLane ?? null,
       lanes: usage?.lanes ?? null,
+      lastReading: usage?.lastReading ?? null,
     },
   };
 }

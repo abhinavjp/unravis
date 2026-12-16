@@ -243,6 +243,12 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
     is({ runners: [lane('claude@old', 1, 1, extra), lane('claude@b', 95, 95)] }, 95, 95, null);
   }
   is({ runners: [lane('claude@a', 5, 96, { seven_day_resets_at: nowS - 60 })] }, 5, null, false);
+  // Live shape on 16 Dec 2026: not marked stale, but read 3 hours ago. Shown as a last reading, not acted on.
+  const older = parseUsage({ runners: [lane('claude@a', 2, 19, { stale: false, fetched_at: nowS - 3 * 3600 }), lane('claude@b', 76, 96, { stale: true })] });
+  assert.equal(older.sevenDayPct, null);
+  assert.equal(older.limitFlag, null);
+  assert.equal(older.freshness, 'stale');
+  assert.deepEqual([older.lastReading.fiveHourPct, older.lastReading.sevenDayPct], [2, 19]);
   const named = parseUsage({ runners: [lane('claude@someone@example.com', 1, 2)] });
   assert.equal(named.sevenDayLane, 'claude@<account>');
   assert.equal(named.observedAt, new Date(nowS * 1000).toISOString());
