@@ -575,6 +575,7 @@ test('BL-AUD-083: the copy step has the help the approved copy-progress prototyp
   assert.match(pull, /text=\{T\.copySlowHelp\}/, 'the slow note has its help');
   assert.match(pull, /text=\{T\.copyResumeHelp\}/, 'the resume button has its help when the copy looks stuck');
   assert.match(read('src/components/servers/CopyProgress.svelte'), /etaChipText\(/, 'the ETA chip uses the shared rule');
+  assert.match(pull, /<CopyProgress\b[^\n]*\brunning=\{!!current\}/, 'the copy step tells the progress bar a copy is running, or Estimating time never shows');
 });
 
 test('the active file list is capped and supports older progress', () => {
