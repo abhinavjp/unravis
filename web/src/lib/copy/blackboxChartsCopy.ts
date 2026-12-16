@@ -133,7 +133,7 @@ export const BBC_TEXT = {
   markRestart: 'Restart',
   restartAt: (time: string) => 'Restart at ' + time,
   /** The words of a restart mark on the timeline: "Restart at 08:12. Clean stop and restart. The earlier run ..." (no empty parts). */
-  restartMark: (time: string, title: string, detail: string) => ['Restart at ' + time, title, detail].filter((x) => x !== '').join('. '),
+  restartMark: (time: string, title: string, detail: string) => ['Restart at ' + time, title, detail].filter((x) => !!x).join('. '),
   tooMany: (n: number) => 'Only the first ' + n + ' counters are drawn. Remove some to see the rest.',
   sameAsPerfmon: 'Same counters as Perfmon. Names in brackets are what Perfmon calls them.',
   timesIn: (zone: string) => 'Times are in ' + zone + '.',
