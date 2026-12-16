@@ -26,8 +26,9 @@ var SampleKinds = map[string]int{
 	"health":      CapHealth, // Legacy BL-790 ring-buffer recordings
 	deadlocksKind: CapDeadlocks,
 	"qhash":       CapQHash,
-	"waiting":     CapWaiting, // BL-792, Everything tier
-	"locks":       CapLocks,   // BL-792, Everything tier
+	"waiting":     CapWaiting,  // BL-792, Everything tier
+	"blocking":    CapBlocking, // BL-1172, Everything tier: the full blocking chain
+	"locks":       CapLocks,    // BL-792, Everything tier
 	// The rest of the Everything tier (BL-792, GAP-10): the single-row kinds take no row count, so their cap is the one row.
 	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
 	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
@@ -162,6 +163,25 @@ func normalizeHeadBlocker(r *Requests) error {
 // ValidWaiting says whether w is a bb:waiting row the writer could have stored. The
 // writer's own Decode calls this same function, so reader and writer cannot drift.
 func ValidWaiting(w Waiting) bool { return waitTypeRe.MatchString(w.WaitType) }
+
+// ValidBlocking says whether b is a bb:blocking row the writer could have stored (BL-1172): both session numbers in 1..32767 and
+// distinct, the wait type and resource class in their fixed shapes, and each query hash either absent or the strict 0x plus 16 hex
+// digits, never the all-zero hash (Decode turns that into nil, the same convention as the head-blocker hash of ValidRequests). The
+// writer's own Decode calls this same function, so reader and writer cannot drift.
+func ValidBlocking(b Blocking) bool {
+	if b.SPID < 1 || b.SPID > maxSessionID || b.Blocker < 1 || b.Blocker > maxSessionID || b.SPID == b.Blocker {
+		return false
+	}
+	if !waitTypeRe.MatchString(b.WaitType) || !blockClassRe.MatchString(b.Class) {
+		return false
+	}
+	for _, h := range []*string{b.QHash, b.BlockerQHash} {
+		if h != nil && (!qHashRe.MatchString(*h) || strings.EqualFold(*h, zeroQueryHash)) {
+			return false
+		}
+	}
+	return true
+}
 
 // ValidLockCount says whether l is a bb:locks row the writer could have stored: the
 // type, mode and status are engine enums, kept only in their strict shapes. The writer's

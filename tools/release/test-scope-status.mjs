@@ -160,7 +160,7 @@ test('[x] item without a commit mentioning its id is FALSE-DONE', async () => {
   }
 });
 
-test('two Moved entries without a later Owner-ack is REPEAT-DEFER', async () => {
+test('two Moved entries without a later Owner-ack is REPEAT-DEFER warning and exits 0', async () => {
   const dir = makeTempRepo();
   try {
     fs.writeFileSync(
@@ -177,10 +177,13 @@ test('two Moved entries without a later Owner-ack is REPEAT-DEFER', async () => 
       cwd: dir,
       deps: makeDeps(),
     });
-    assert.equal(res.exitCode, 1);
+    assert.equal(res.exitCode, 0);
     assert.equal(res.report.counts['REPEAT-DEFER'], 1);
     assert.equal(res.report.items[0].repeatDefer, true);
-    assert.match(res.report.hardProblems.join('\n'), /REPEAT-DEFER/);
+    assert.match(res.report.items[0].why, /REPEAT-DEFER/);
+    assert.match(res.report.warnings.join('\n'), /REPEAT-DEFER/);
+    assert.ok(!res.report.hardProblems.some((p) => /REPEAT-DEFER/.test(p)));
+    assert.match(res.markdown, /goes first in the next cycle/);
 
     assert.equal(
       hasRepeatDefer('Moved: rc.90 -> rc.91; aaaaaaaaaaa; Moved: rc.91 -> rc.92; bbbbbbbbbbb; Owner-ack: 2026-12-10'),

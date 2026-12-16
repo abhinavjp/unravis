@@ -6,7 +6,10 @@
   "lintExtensions": [".go", ".mjs", ".ts"],
   "skipTests": true,
   "allowFiles": [],
-  "state": { "words": [], "allowPaths": [] },
+  "state": {
+    "words": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"],
+    "allowPaths": ["internal/blackbox/state/**", "internal/blackbox/coverage/state_legacy*.go", "internal/clicore/schemas/**", "internal/clicore/cmdtree/testdata/**", "internal/mcp/testdata/**", "internal/codemode/bindings/testdata/**", "docs/**", "web/**"]
+  },
   "triggers": [
     "internal/blackbox/**",
     "internal/bbsql/**",
