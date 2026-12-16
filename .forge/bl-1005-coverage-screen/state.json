@@ -131,9 +131,31 @@
           "at": "2026-12-16T23:25:51.159Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b7ebffd"
+          ],
+          "rev": "b7ebffd0e8c6310f67a24042c8638b28a4096e29",
+          "at": "2026-12-16T23:56:30.488Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b7ebffd"
+          ],
+          "rev": "b7ebffd0e8c6310f67a24042c8638b28a4096e29",
+          "at": "2026-12-16T23:56:39.116Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T23:25:51.159Z"
+      "updatedAt": "2026-12-16T23:56:39.116Z"
     },
     "review": {
       "status": "pending",
@@ -304,6 +326,18 @@
       "event": "handoff",
       "stage": "implement",
       "detail": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both), and no fidelity gate was run for the coverage screen. PR 1165 has the shared reading and CLI, MCP, Code mode; the screen is in the second PR. packets-verified is not recorded."
+    },
+    {
+      "at": "2026-12-16T23:56:30.488Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:56:39.116Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
