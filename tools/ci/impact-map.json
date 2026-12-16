@@ -1080,6 +1080,9 @@
    "bb-check-connection.spec.ts": [
     "blackbox"
    ],
+   "bl-aud-078-blackbox-check.spec.ts": [
+    "blackbox"
+   ],
    "bb-check-fidelity.spec.ts": [
     "blackbox"
    ],
