@@ -55,6 +55,8 @@ git add .forge/bl-123 && git commit -m "BL-123: claim" && git push -u origin HEA
 gh pr create --draft --base develop --title "BL-123: short title" --body "Claimed by the external harness (reservation in docs/factory/reservations.json)."
 ```
 
+Replace `bl-123` and `BL-123` with your item's id; the work item and branch names are the id in lower case (`swp-1123-1`).
+
 The draft PR is how others see your claim. If `pick.mjs --id` shows another PR holding the item, stop and tell nachi. Never push to another branch.
 
 **2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` (after the claim) prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. `--bl` with the real item id is required. The `packets-verified` gate belongs to the factory's own dispatcher: leave it unrecorded. The pipeline is discover, prototype, clarify, spec, plan, implement, review, merge. Your claim starts at implement, so write the discover, spec and plan evidence in the PR body; the stages still happen. Prototype and clarify may be `not-needed`; say why.
