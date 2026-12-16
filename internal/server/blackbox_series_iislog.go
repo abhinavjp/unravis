@@ -98,6 +98,9 @@ var bbIISLogFlags = []struct{ flag, suffix, event string }{
 var bbIISLogGroupLines = []struct{ suffix, label string }{
 	{"coverSec", "Seconds each IIS request-log sample covers"},
 	{"omitted", "IIS sites with logging on that were not read (over the site limit)"},
+	{"leftOutNotDaily", "IIS sites left out: log not daily"},
+	{"leftOutOff", "IIS sites left out: logging off"},
+	{"leftOutCentral", "IIS sites left out: one central log"},
 }
 
 // bbIISLogSeries collects the charted numbers of the iisLog group over a window.
@@ -125,6 +128,18 @@ func (x *bbIISLogSeries) add(t time.Time, g *blackbox.IISLogGroup) {
 	}
 	if g.Omitted > 0 {
 		x.bk.add(bbJoin(bbIISLogPrefix, "omitted"), t, float64(g.Omitted))
+	}
+	// Why sites are left out (BL-1002 P-04): a point only for a count above zero, and none at all from a recorder that
+	// does not write the field yet, so the screen falls back to its fixed sentence there.
+	if lo := g.LeftOut; lo != nil {
+		for _, c := range []struct {
+			suffix string
+			n      int
+		}{{"leftOutNotDaily", lo.NotDaily}, {"leftOutOff", lo.Off}, {"leftOutCentral", lo.Central}} {
+			if c.n > 0 {
+				x.bk.add(bbJoin(bbIISLogPrefix, c.suffix), t, float64(c.n))
+			}
+		}
 	}
 	for _, site := range g.Sites {
 		if _, ok := blackbox.IISLogSiteNumber(site.Name); !ok {
