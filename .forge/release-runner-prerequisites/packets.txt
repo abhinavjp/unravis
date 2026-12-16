@@ -1,0 +1,4 @@
+Test-Release.ps1: 226 checks passed. Test-ReleaseManager.ps1: 498, 0 failed. test-whatsnew: 18 passed. test-check, test-promote-dist (45), test-preflight-adversarial (8): passed.
+Test-RcSlot: 1 failure ("other promote refusal (exit 7) stays failed"), same on clean origin/develop.
+Real run on this PC: click matrix all three specs passed (989 s) on a worktree with no e2e node_modules and no UNRAVIS_EXE; worktree left clean.
+Real data: static completeness exits 1 on fbd04ce01 (rc.94 notes before the fix), 0 on develop.
