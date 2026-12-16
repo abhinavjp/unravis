@@ -13,6 +13,26 @@ import (
 
 var errSQLCrashUnsafe = errors.New("blackbox: unsafe SQL crash storage")
 
+// sqlCrashOwner reads the owner of an open handle. It is a test seam in the same
+// shape as ownerSID and setNamedSecurityInfo in sqlservice_windows.go: it only
+// FEEDS trustedSQLFolderOwner, which stays the one rule and is never replaced,
+// so a test can prove the rest of the guard (reparse chain, hard link, unexpected
+// child, the permission list) on a folder this account owns.
+var sqlCrashOwner = func(h windows.Handle) (string, error) {
+	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	if err != nil {
+		return "", err
+	}
+	owner, _, err := sd.Owner()
+	if err != nil {
+		return "", err
+	}
+	if owner == nil {
+		return "", nil
+	}
+	return owner.String(), nil
+}
+
 // openSQLCrashObject holds the verified object against rename/delete during
 // inspection and ACL mutation. Hardlinks are rejected by openACLFile before any
 // write. Owners are ONLY SYSTEM, Administrators or the pinned SQL service SID.
@@ -32,15 +52,11 @@ func openSQLCrashObject(path string, dir bool, sid string, access uint32) (windo
 	if err := checkedFolderPath(got, err, path); err != nil {
 		return fail(err)
 	}
-	sd, err := windows.GetSecurityInfo(h, windows.SE_FILE_OBJECT, windows.OWNER_SECURITY_INFORMATION)
+	owner, err := sqlCrashOwner(h)
 	if err != nil {
 		return fail(err)
 	}
-	owner, _, err := sd.Owner()
-	if err != nil {
-		return fail(err)
-	}
-	if owner == nil || !trustedSQLFolderOwner(owner.String(), sid) {
+	if !trustedSQLFolderOwner(owner, sid) {
 		return fail(errSQLCrashUnsafe)
 	}
 	return h, nil

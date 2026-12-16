@@ -194,7 +194,8 @@ func PublishSQLSignIn(folder, signIn string, now time.Time) (*time.Time, error) 
 // ReadSQLPublic reads the public SQL status at folder. A missing, oversize (over 4 KB), non-regular or linked file, bad JSON,
 // an unknown field, a second JSON value, a missing required field, an unknown state or sign-in word, a number out of range, a
 // time in the future or a writtenAt over 30 minutes old gives false: a word the file holds is never passed through unless it is
-// one of the fixed ones. A reason or code outside its closed set is dropped and the rest is kept, as readSQLStatus does.
+// one of the fixed ones. A reason or code outside its closed set is dropped and the rest is kept, as readSQLStatus does; so is an
+// optional crashReport that fails bbsql.ValidCrashReport (BL-630), which is local-only and never part of the HTTP /status shape.
 func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 	path := filepath.Join(folder, SQLPublicFile)
 	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
@@ -256,10 +257,13 @@ func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 	if p.LoginSavedAt != nil && (p.LoginSavedAt.IsZero() || p.LoginSavedAt.After(now.Add(sqlPublicSkew))) {
 		return SQLPublic{}, false
 	}
-	if !bbsql.ValidCrashReport(p.CrashReport, now) {
-		return SQLPublic{}, false
+	// The crash report is optional and local: one that fails its own validation is dropped (exactly as buildSQLPublic
+	// drops one before writing), never a reason to refuse the whole public file and so hide the sign-in facts.
+	var crash *bbsql.CrashReport
+	if bbsql.ValidCrashReport(p.CrashReport, now) {
+		crash = p.CrashReport
 	}
-	out := SQLPublic{V: *p.V, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, SignIn: *p.SignIn, LoginSavedAt: p.LoginSavedAt, WrittenAt: *p.WrittenAt, CrashReport: p.CrashReport}
+	out := SQLPublic{V: *p.V, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, SignIn: *p.SignIn, LoginSavedAt: p.LoginSavedAt, WrittenAt: *p.WrittenAt, CrashReport: crash}
 	if (out.State == "on" || out.State == "backing-off") && p.Note != nil && bbsql.ValidRightsNote(*p.Note) {
 		out.Note = *p.Note
 	}

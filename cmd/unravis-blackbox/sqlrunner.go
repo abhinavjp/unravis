@@ -97,8 +97,11 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 		log("sql: " + bbsql.CodeFolder)
 		return err
 	}
-	// SCM owns this singleton process: the previous process has exited before
-	// a restart, so no grace wait delays its report until another start.
+	// The pending-file grace is deliberately skipped (a negative grace = none). The grace exists so a second copy that is
+	// still running is not swept; here there is no second copy: the Service Control Manager refuses to start a second
+	// instance of a service that is already running, and CheckFolderAccess above already refused any process that is not
+	// the UnravisBlackboxSql identity. With the grace kept, an immediate SCM restart - the ordinary crash case - would
+	// leave the dump unsanitized and unreported until some later start, which could be days away.
 	opts := crashlog.Options{Dir: blackbox.CrashDir(o.Dir), Grace: -time.Nanosecond,
 		MaxBytes:  blackbox.SQLCrashBudget(o.Config.MaxBytes() / sqlBudgetShare),
 		SecureDir: blackbox.SecureSQLCrashDir, SecureFile: blackbox.SecureSQLCrashFile}
