@@ -43,7 +43,10 @@ export const HTTP_POOL_TEXT = {
   showAll: 'Show all pools',
   quickNone: (range: string) => 'No pools had waiting requests in ' + range + '.',
   quickSome: (n: number, list: string) => 'Showing ' + n + (n === 1 ? ' queueing pool: ' : ' queueing pools: ') + list + '.',
-  rejectedHead: (pool: string, at: string) => pool + ' turned requests away at ' + at + '.',
+  // Hedged until BL-1003 P-03 proves on a live server whether RejectedRequests is a count per reading or a running total since IIS
+  // started: the prototype's "<pool> turned requests away at <time>." would date a running total to the reading it was first seen in.
+  // The prototype's words wait on the owner (see .forge/bl-aud-077/notes.md).
+  rejectedHead: (pool: string, at: string) => pool + ' shows requests turned away, first seen at ' + at + '.',
   rejectedCount: 'Turned away: count not confirmed yet.',
   queueReached: (n: string) => ' Queue reached ' + n + '.',
   waitingNow: (pool: string, now: string, peak: string, at: string) => pool + ' has ' + now + ' waiting now (up to ' + peak + ' at ' + at + ').',

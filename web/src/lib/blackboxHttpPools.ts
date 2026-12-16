@@ -20,6 +20,10 @@ export const HTTP_MACHINE: PoolField[] = [
   { f: 'blockedAsyncIORequestsPerSec', title: 'New requests held by limits', counter: 'Total Blocked Async I/O Requests', sub: '', zeroMsg: 'Nothing held' }
 ];
 const POOL_FIELDS = new Set(HTTP_FIELDS.map((x) => x.f));
+/** ArrivalRate is a per-second rate (the recorder reads it as a PDH rate, the counter is "rate at which requests arrive"), but the
+ * series answer gives it "count" because the key does not say so (the server's unit waits on BL-1003 P-03's live read). The card
+ * says "requests/sec" for it; a unit the server sends other than "count" is kept as it is. */
+export const poolFieldUnit = (f: string, unit: string): string => (f === 'arrivalRate' && unit === 'count' ? 'perSec' : unit);
 const MACHINE_FIELDS = new Set(HTTP_MACHINE.map((x) => x.f));
 /** The prototype draws the busiest 5 at first and up to 6 at a time. */
 export const FIRST_POOLS = 5;
@@ -83,7 +87,7 @@ export function httpPoolsModel(a: SeriesAnswer | null): HttpModel {
     let p = pools.get(name);
     if (!p) { p = { name, sites: [], sitesMore: 0, series: {}, units: {}, peak: 0, age: 0, rej: 0 }; pools.set(name, p); }
     p.series[f] = l.points;
-    p.units[f] = l.unit;
+    p.units[f] = poolFieldUnit(f, l.unit);
     if (f === 'currentQueueSize') { const s = poolSites(l.label); p.sites = s.sites; p.sitesMore = s.more; }
   }
   for (const p of pools.values()) {
@@ -111,6 +115,8 @@ export function queueingPools(m: HttpModel, range: string): { names: string[]; a
 
 /** A number as the cards write it: whole numbers as they are, others with one decimal. */
 export const num = (v: number): string => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toString();
+/** The unit of a pool strip: from the first pool that has the line, else the field's own (a pool without the line has no unit). */
+export const stripUnit = (m: Pick<HttpModel, 'pools'>, f: string): string => m.pools.find((p) => p.units[f])?.units[f] ?? poolFieldUnit(f, 'count');
 /** The words for a unit of the series answer, beside a strip title. */
 export function unitWords(unit: string | undefined): string {
   switch (unit) {
@@ -158,11 +164,24 @@ export const flatZero = (lines: Array<SeriesPoint[] | undefined>): boolean => {
 };
 export const noReading = (lines: Array<SeriesPoint[] | undefined>): boolean => lines.every((pts) => !(pts ?? []).length);
 
-/** The pools of the selection whose oldest-age line is empty while another pool drew one ("No line for OrdersPool: ..."). */
+/** True when the pool's queue-size line was read and stayed at 0: only then does an empty oldest-age line mean "nothing was waiting"
+ * (an age line can also be empty because it was not read, while requests waited). */
+export const neverWaited = (p: HttpPool): boolean => flatZero([p.series.currentQueueSize]);
+
+/** The oldest-age strip's "No line here: nothing was waiting." holds only when every pool of the selection never waited. */
+export const ageCaptionHolds = (m: HttpModel, sel: string[]): boolean => {
+  const pools = m.pools.filter((p) => sel.includes(p.name));
+  return pools.length > 0 && pools.every(neverWaited);
+};
+
+/** The pools of the selection whose oldest-age line is empty while another pool drew one ("No line for OrdersPool: ..."), counting
+ * only pools whose queue size stayed at 0 (for any other pool "nothing was waiting" would not be true). */
 export function ageGapNote(m: HttpModel, sel: string[]): string | null {
   const pools = m.pools.filter((p) => sel.includes(p.name));
-  const none = pools.filter((p) => !(p.series.maxQueueItemAge ?? []).length);
-  if (!none.length || none.length === pools.length) return null;
+  const empty = pools.filter((p) => !(p.series.maxQueueItemAge ?? []).length);
+  if (!empty.length || empty.length === pools.length) return null;
+  const none = empty.filter(neverWaited);
+  if (!none.length) return null;
   return T.gapNote(none.length === 1 ? none[0].name : T.gapPools(none.length));
 }
 
@@ -176,7 +195,8 @@ export function poolStatus(m: HttpModel, when: (ms: number) => string, range: st
   }
   const atOf = (pts: SeriesPoint[] | undefined, v: number) => (pts ?? []).find((x) => x[3] === v)?.[0] ?? null;
   if (rej) {
-    const at = atOf(rej.series.rejectedRequests, rej.rej);
+    // The first reading above 0 in the window: true whether the counter is per reading or a running total (P-03 not proven yet).
+    const at = (rej.series.rejectedRequests ?? []).find((x) => x[3] > 0)?.[0] ?? null;
     return { tone: 'bad', head: T.rejectedHead(poolWithSites(rej), at === null ? '' : when(at)), lines: [T.rejectedCount + T.queueReached(num(rej.peak))] };
   }
   if (worst && worst.peak > 0) {

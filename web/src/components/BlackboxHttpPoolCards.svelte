@@ -3,10 +3,11 @@
   import { chartTime } from '../lib/chartTime';
   import type { SeriesAnswer, SeriesPoint } from '../lib/blackboxSeries';
   import {
-    FIRST_POOLS, HTTP_FIELDS, HTTP_MACHINE, MAX_POOLS, POOL_COLORS, POOL_DASHES, ageGapNote, firstPools, flatZero, httpPoolsModel, lineStats,
+    FIRST_POOLS, HTTP_FIELDS, HTTP_MACHINE, MAX_POOLS, POOL_COLORS, POOL_DASHES, ageCaptionHolds, ageGapNote, stripUnit, firstPools, flatZero, httpPoolsModel, lineStats,
     machineAllZero, noIis, noReading, num, poolStatus, queueingPools, sharesQueue, sitesWords, unitWords, valueAt, type PoolField
   } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT as T } from '../lib/copy/blackboxHttpPoolsCopy';
+  import { BBC_TEXT as CT } from '../lib/copy/blackboxChartsCopy';
 
   // The "Waiting requests per pool" cards of Open charts (BL-1003, BL-AUD-077), as the approved prototype draws them
   // (web/prototype/blackbox-charts-iisqueue-PROTOTYPE.html): the busiest five pools on four small strips, a status line in
@@ -186,6 +187,8 @@
         {#if onlyAnswer}<div class="answer" role="status" data-testid="bb-httpq-answer"><span>{onlyAnswer}</span>
           <button type="button" class="secondary-button" data-testid="bb-httpq-showall" onclick={showAll}>{T.showAll}</button></div>{/if}
         <div class="status {status.tone}" role="status" data-testid="bb-httpq-status" data-tone={status.tone}><div><h4>{status.head}</h4>{#each status.lines as p (p)}<p>{p}</p>{/each}</div></div>
+        <!-- The answer carried fewer lines than were recorded: a pool or a line may be missing from these strips (the charts' own words). -->
+        {#if answer.truncated}<p class="cap" data-testid="bb-httpq-cut">{CT.truncated}</p>{/if}
         <div class="legend">
           {#each drawn as p, i (p.name)}
             {@const sz = p.series.currentQueueSize ?? []}
@@ -206,7 +209,7 @@
           </div>
         {/if}
         {#each HTTP_FIELDS as f, idx (f.f)}
-          {@render strip('p' + idx, f, poolLines(f.f), model.pools[0]?.units[f.f], f.f === 'maxQueueItemAge', f.f === 'maxQueueItemAge' ? ageGapNote(model, chosen) : null)}
+          {@render strip('p' + idx, f, poolLines(f.f), stripUnit(model, f.f), f.f === 'maxQueueItemAge' && ageCaptionHolds(model, chosen), f.f === 'maxQueueItemAge' ? ageGapNote(model, chosen) : null)}
         {/each}
       </section>
     {/if}

@@ -27,3 +27,15 @@ Reuse map:
 
 Not built: the lane picker (BL-1003 P-07), live proof on UK-01 (P-10), the units check (P-03): oldest age is shown with the
 unit the series answer gives (ms), the prototype says seconds.
+
+Review fixes (2026-12-16):
+- Requests arriving reads "requests/sec": the recorder reads ArrivalRate as a PDH rate, the series answer still says "count"
+  (bbSeriesUnit waits on P-03's live read), so the model maps count to perSec for that field only (poolFieldUnit).
+- Turned away, owner decision open: the prototype's head "<pool> turned requests away at <time>." is hedged to
+  "<pool> shows requests turned away, first seen at <time>." (first reading above 0) until P-03 proves whether
+  RejectedRequests is per reading or a running total. Options: keep the hedge until P-03 (recommended), or go back to the
+  prototype words now.
+- The oldest-age caption "No line here: nothing was waiting." and the "No line for <pool>" note only for pools whose queue size
+  stayed at 0.
+- A cut answer (answer.truncated) shows the charts' own sentence on the pools card; the prototype's numbered "These doors
+  show N of M lines" (cmdCut) is not used because the answer carries no total.

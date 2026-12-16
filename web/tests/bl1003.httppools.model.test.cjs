@@ -77,8 +77,35 @@ test('BL-AUD-077: still waiting at the last reading reads "has N waiting now"; t
   ]);
   const st = m.poolStatus(m.httpPoolsModel(rej), when, 'x', null);
   assert.equal(st.tone, 'bad');
-  assert.equal(st.head, 'P turned requests away at 10:03.');
+  // Hedged until BL-1003 P-03: a running total would be dated wrongly by "turned requests away at", so the line says when it was
+  // first seen above 0, which is true either way.
+  assert.equal(st.head, 'P shows requests turned away, first seen at 10:03.');
   assert.deepEqual(st.lines, ['Turned away: count not confirmed yet. Queue reached 1000.']);
+  const total = answer([
+    line('http.P.currentQueueSize', q('P', ''), [pt(2, 1000), pt(3, 1000), pt(4, 0)]),
+    line('http.P.rejectedRequests', 'Rejected', [pt(2, 7), pt(3, 7), pt(4, 9)])
+  ]);
+  assert.equal(m.poolStatus(m.httpPoolsModel(total), when, 'x', null).head, 'P shows requests turned away, first seen at 10:02.');
+});
+
+test('BL-AUD-077: arriving requests are per second; the oldest-age caption says "nothing was waiting" only when nothing waited', () => {
+  const a = answer([
+    line('http.A.currentQueueSize', q('A', ''), flat(0)),
+    line('http.A.arrivalRate', 'Arriving', flat(3)),
+    line('http.B.currentQueueSize', q('B', ''), [pt(0, 0), pt(1, 4), pt(2, 0)]),
+    line('http.C.currentQueueSize', q('C', ''), [pt(0, 2), pt(1, 2)]),
+    line('http.C.maxQueueItemAge', 'Oldest', [pt(0, 80), pt(1, 90)], 'ms')
+  ]);
+  const md = m.httpPoolsModel(a);
+  assert.equal(m.stripUnit(md, 'arrivalRate'), 'perSec');
+  assert.equal(m.unitWords(m.stripUnit(md, 'arrivalRate')), 'requests/sec');
+  assert.equal(m.poolFieldUnit('arrivalRate', 'perSec'), 'perSec');
+  assert.equal(m.poolFieldUnit('rejectedRequests', 'count'), 'count');
+  // A never waited and has no age line: named. B waited but has no age line: not "nothing was waiting".
+  assert.equal(m.ageGapNote(md, ['A', 'C']), 'No line for A: nothing was waiting.');
+  assert.equal(m.ageGapNote(md, ['B', 'C']), null);
+  assert.equal(m.ageCaptionHolds(md, ['A']), true);
+  assert.equal(m.ageCaptionHolds(md, ['A', 'B']), false);
 });
 
 test('BL-AUD-077: busiest five at first, the queueing pools on "Show only queueing pools", and the plain answer', () => {

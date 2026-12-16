@@ -10,7 +10,7 @@ import { openChartsFromRow } from '../support/bbStatus';
 test.use({ demoOptions: { cases: false } });
 
 type Line = { key: string; group: string; label: string; unit: string; points: number[][] };
-type Answer = { lines: Line[]; groups: Array<{ group: string; read: number; missing: number; slow: number; busy: number }> };
+type Answer = { truncated?: boolean; lines: Line[]; groups: Array<{ group: string; read: number; missing: number; slow: number; busy: number }> };
 
 async function editSeries(page: Page, edit: (a: Answer) => void) {
   await page.route(/\/api\/blackbox\/[^/]+\/series(\?.*)?$/, async (route: Route) => {
@@ -39,6 +39,9 @@ test('BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, hel
   await expect(status).toHaveAttribute('data-tone', 'bad');
   await expect(status).toContainText('OrdersPool');
   await expect(status).toContainText('Turned away: count not confirmed yet.');
+  // Hedged until the live read proves whether RejectedRequests is per reading or a running total (BL-1003 P-03).
+  await expect(status).toContainText('OrdersPool shows requests turned away, first seen at');
+  await expect(cards.getByTestId('bb-httpq-cut')).toHaveCount(0);
 
   // The legend: busiest first; pressing a pool marks it, pressing again unmarks.
   const marks = cards.getByTestId('bb-httpq-mark');
@@ -88,6 +91,18 @@ test('BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, hel
     await btn.click();
     await expect(btn).toHaveText('Copied');
   }
+});
+
+test('BL-AUD-077 Waiting requests per pool: arriving requests read per second, and a cut answer says lines may be missing', async ({ page }) => {
+  await editSeries(page, (a) => {
+    a.truncated = true;
+    for (const l of a.lines) if (/^http\.[^.]+\.arrivalRate$/.test(l.key)) l.points = l.points.map((p) => [p[0], 5, 5, 5]);
+  });
+  const { cards } = await openPoolCards(page);
+  await expect(cards.getByTestId('bb-httpq-cut')).toHaveText('There are more counters than one answer can carry. Some are not listed.');
+  const arriving = cards.locator('section.strip', { has: cards.locator('#hpc-h-p3') });
+  await expect(arriving.locator('h4')).toHaveText('Requests arriving');
+  await expect(arriving.locator('.unit')).toHaveText('requests/sec');
 });
 
 test('BL-AUD-077 Waiting requests per pool: past five pools, a chooser and thin lines', async ({ page }) => {
