@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -91,7 +92,7 @@ func TestOverlayTakesANewSpecEntry(t *testing.T) {
 		writeT(t, w, impactMapPath, withSpecs(newSpecEntry))
 	})
 	wantImpact(t, wts, "new.spec.ts", "old.spec.ts", "gone.spec.ts")
-	if !strings.Contains(log, "added [new.spec.ts]") || !strings.Contains(log, "tooling change pending") {
+	if !strings.Contains(log, `added ["new.spec.ts"]`) || !strings.Contains(log, "tooling change pending") {
 		t.Fatalf("the log must say what was taken:\n%s", log)
 	}
 }
@@ -135,5 +136,35 @@ func TestOverlayRefusesBadEntries(t *testing.T) {
 			wts, _ := impactCase(t, func(w string) { writeT(t, w, impactMapPath, m) })
 			wantImpact(t, wts, "old.spec.ts", "gone.spec.ts")
 		})
+	}
+}
+
+func TestOverlayLimits(t *testing.T) {
+	var many strings.Builder
+	for i := range maxNewSpecs + 1 {
+		fmt.Fprintf(&many, `"n%d.spec.ts": ["blackbox"], `, i)
+	}
+	for name, tc := range map[string]struct{ m, want string }{
+		"too many new entries": {withSpecs(many.String() + newSpecEntry), "more than 200"},
+		"map too large":        {withSpecs(newSpecEntry) + strings.Repeat(" ", maxImpactMapBytes), "larger than"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wts, log := impactCase(t, func(w string) { writeT(t, w, impactMapPath, tc.m) })
+			wantImpact(t, wts, "old.spec.ts", "gone.spec.ts")
+			if !strings.Contains(log, tc.want) {
+				t.Fatalf("the log must say why (%q):\n%s", tc.want, log)
+			}
+		})
+	}
+}
+
+func TestLogNamesQuotesCutsAndCaps(t *testing.T) {
+	names := []string{"a\n# forged\x1b[2J", strings.Repeat("x", 500)}
+	for range maxLoggedNames {
+		names = append(names, "b")
+	}
+	got := logNames(names)
+	if strings.ContainsAny(got, "\n\x1b") || strings.Contains(got, strings.Repeat("x", maxLoggedNameLen+1)) || !strings.HasSuffix(got, "and 2 more") {
+		t.Fatalf("%s", got)
 	}
 }

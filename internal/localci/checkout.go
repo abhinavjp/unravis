@@ -476,9 +476,11 @@ func (c *Checkout) overlayBase(ctx context.Context, wt *Worktree, protect []stri
 	}
 	// Said in the transcript, so that a failure caused by a tooling change of the pull request is not a puzzle.
 	if len(replaced) > 0 {
-		args := append([]string{"diff", "--no-renames", "--name-only", wt.BaseSHA, wt.Commit, "--"}, replaced...)
-		if out, _, err := c.git(ctx, c.Store.RepoPath(), nil, args...); err == nil && out != "" {
-			c.note("tooling change pending: these files of the pull request are read from the base branch for this run: " + strings.Join(strings.Fields(out), " "))
+		quiet := *c
+		quiet.Log = nil // the raw names are the pull request's: only logNames writes them
+		args := append([]string{"diff", "--no-renames", "--name-only", "-z", wt.BaseSHA, wt.Commit, "--"}, replaced...)
+		if out, _, err := quiet.git(ctx, c.Store.RepoPath(), nil, args...); err == nil && out != "" {
+			c.note("tooling change pending: these files of the pull request are read from the base branch for this run: " + logNames(strings.Split(strings.TrimRight(out, "\x00"), "\x00")))
 		}
 	}
 	if mapProtected {

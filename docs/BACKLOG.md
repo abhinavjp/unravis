@@ -1553,5 +1553,5 @@ nachi verified the built Blackbox doctor in the UI and in the CLI, MCP and Code 
 
 ## Home Stretch pull request trust (branch `fix/hs-pr-tooling-trust`; found 2026-12-16; needs an owner decision, nothing built)
 
-- [ ] **BL-1179** [Should, security] A branch written and pushed only under the owner account runs its own workflows and `tools/ci` in Home Stretch, so another AI harness using that account could weaken a gate for its own run. Decide: read the runner definition from the base for every pull request and report tooling changes as pending, or keep owner trust.
-- [ ] **BL-1180** [Should, security] A collaborator pull request can still edit gate code outside `tools/ci` for its own local run: `tools/factory/**` (matrix check and baseline), `tools/completeness/**`, `tools/requirements/**`. Decide which of these join the base-read paths.
+- [ ] **BL-1180** [Should, security] A branch written and pushed only under the owner account runs its own workflows and `tools/ci` in Home Stretch, so another AI harness using that account could weaken a gate for its own run. Decide: read the runner definition from the base for every pull request and report tooling changes as pending, or keep owner trust.
+- [ ] **BL-1181** [Should, security] A collaborator pull request can still edit gate code outside `tools/ci` for its own local run: `tools/factory/**` (matrix check and baseline), `tools/completeness/**`, `tools/requirements/**`. Decide which of these join the base-read paths.

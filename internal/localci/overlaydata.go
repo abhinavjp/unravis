@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -27,6 +28,14 @@ const (
 	e2eSpecDir    = "tools/e2e/specs/"
 )
 
+// The limits on what a pull request can make the runner read, list and log.
+const (
+	maxImpactMapBytes = 2 << 20
+	maxNewSpecs       = 200
+	maxLoggedNames    = 20
+	maxLoggedNameLen  = 100
+)
+
 var specName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.spec\.ts$`)
 
 // overlayImpactSpecs runs after the protected paths of wt hold their base content. Every doubt leaves the base
@@ -38,6 +47,13 @@ func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 	read := func(commit string) (map[string]any, string) {
 		if !quiet.regularBlob(ctx, commit, impactMapPath) {
 			return nil, "not a regular file"
+		}
+		size, _, err := quiet.git(ctx, quiet.Store.RepoPath(), nil, "cat-file", "-s", commit+":"+impactMapPath)
+		if err != nil {
+			return nil, err.Error()
+		}
+		if n, err := strconv.ParseInt(size, 10, 64); err != nil || n > maxImpactMapBytes {
+			return nil, "larger than " + strconv.Itoa(maxImpactMapBytes) + " bytes"
 		}
 		out, _, err := quiet.git(ctx, quiet.Store.RepoPath(), nil, "cat-file", "blob", commit+":"+impactMapPath)
 		if err != nil {
@@ -67,16 +83,30 @@ func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 		return nil
 	}
 
+	fresh := 0
+	for name := range prSpecs {
+		if _, have := baseSpecs[name]; !have {
+			fresh++
+		}
+	}
+	if fresh > maxNewSpecs {
+		c.note(impactMapPath + ": the pull request's file is not used (" + strconv.Itoa(fresh) + " new e2e.specs entries, more than " + strconv.Itoa(maxNewSpecs) + "); the base file stays")
+		return nil
+	}
+	specs, err := quiet.specFiles(ctx, wt.Commit)
+	if err != nil {
+		c.note(impactMapPath + ": the spec files cannot be listed; the base file stays")
+		return nil //nolint:nilerr // every doubt leaves the base file
+	}
+
 	var added, removed, refused []string
 	for name, v := range prSpecs {
 		if _, have := baseSpecs[name]; have {
 			continue
 		}
 		switch {
-		case !specName.MatchString(name) || !quiet.regularBlob(ctx, wt.Commit, e2eSpecDir+name):
-			refused = append(refused, name+" (no such spec file)")
-		case !knownAreas(v, areas):
-			refused = append(refused, name+" (needs at least one area, all of them known on the base branch)")
+		case !specName.MatchString(name) || !specs[name] || !knownAreas(v, areas):
+			refused = append(refused, name)
 		default:
 			added = append(added, name)
 		}
@@ -85,8 +115,7 @@ func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 		if _, keep := prSpecs[name]; keep || !specName.MatchString(name) {
 			continue
 		}
-		out, _, err := quiet.git(ctx, quiet.Store.RepoPath(), nil, "ls-tree", wt.Commit, "--", e2eSpecDir+name)
-		if err == nil && out == "" {
+		if _, there := specs[name]; !there {
 			removed = append(removed, name)
 		}
 	}
@@ -94,7 +123,7 @@ func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 	sort.Strings(removed)
 	sort.Strings(refused)
 	if len(refused) > 0 {
-		c.note(impactMapPath + ": entries not taken from the pull request: " + strings.Join(refused, ", "))
+		c.note(impactMapPath + ": entries not taken from the pull request (each needs a spec file in the merge and only areas of the base branch): " + logNames(refused))
 	}
 	if len(added)+len(removed) == 0 {
 		return nil
@@ -113,11 +142,46 @@ func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 		return err
 	}
 	// The base content was just checked out, so the folders on the way are plain folders of the base.
-	if err := os.WriteFile(filepath.Join(wt.Path, filepath.FromSlash(impactMapPath)), buf.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(wt.Path, filepath.FromSlash(impactMapPath)), buf.Bytes(), 0o644); err != nil { //nolint:gosec // a checkout file, the same mode git gives it
 		return err
 	}
-	c.note(impactMapPath + ": base file plus the pull request's e2e.specs entries; added [" + strings.Join(added, " ") + "] removed [" + strings.Join(removed, " ") + "]; any other change to it is not used")
+	c.note(impactMapPath + ": base file plus the pull request's e2e.specs entries; added [" + logNames(added) + "] removed [" + logNames(removed) + "]; any other change to it is not used")
 	return nil
+}
+
+// specFiles lists the spec folder of commit in one call: every name in it, true when it is an ordinary file.
+func (c *Checkout) specFiles(ctx context.Context, commit string) (map[string]bool, error) {
+	out, _, err := c.git(ctx, c.Store.RepoPath(), nil, "ls-tree", "-z", commit, "--", e2eSpecDir)
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]bool{}
+	for _, rec := range strings.Split(out, "\x00") {
+		meta, path, ok := strings.Cut(rec, "\t")
+		if !ok {
+			continue
+		}
+		mode, _, _ := strings.Cut(meta, " ")
+		files[strings.TrimPrefix(path, e2eSpecDir)] = mode == "100644" || mode == "100755"
+	}
+	return files, nil
+}
+
+// logNames writes names a pull request chose into the transcript: quoted (no forged lines or terminal codes),
+// each cut short, and only the first few.
+func logNames(names []string) string {
+	var out []string
+	for i, n := range names {
+		if i == maxLoggedNames {
+			out = append(out, "and "+strconv.Itoa(len(names)-i)+" more")
+			break
+		}
+		if len(n) > maxLoggedNameLen {
+			n = n[:maxLoggedNameLen] + "..."
+		}
+		out = append(out, strconv.QuoteToASCII(n))
+	}
+	return strings.Join(out, " ")
 }
 
 // regularBlob says whether commit holds an ordinary file (not a link or a folder) at path.
