@@ -85,8 +85,8 @@
    "slug": "blackbox-check",
    "prototype": "web/prototype/blackbox-check.html",
    "artifact": "unravis",
-   "minPct": 80,
-   "currentPct": 82,
+   "minPct": 96,
+   "currentPct": 96,
    "mustHave": []
   },
   {
