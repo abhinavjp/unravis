@@ -29,7 +29,7 @@ else is installed. It works in Windows PowerShell 5.1 and PowerShell 7.
 | `SSH_HOST_KEY_FINGERPRINT` | `SHA256:...` of the master's key. Required to trust a host. |
 | `SALT_MINION_TARGETS` | Comma list of exact minion ids Salt commands may target. No globs. Empty means no minion commands. |
 | `SALT_USE_SUDO` | Default true: runs `sudo -n salt ...`. If sudo needs a password the tool stops and says so; it never feeds the password to sudo. |
-| `REMOTE_LOG_PATHS` | Comma list of folders log reads may touch. Empty means no file reads. Keep these folders writable only by administrators and service accounts (see the link rule under Safety rules). A colon is allowed only as a drive letter followed by a separator (`C:\logs`, `C:/logs`); an entry with a colon anywhere else, or a drive-relative one (`C:logs`), is now refused at start — rename the folder or correct the entry. |
+| `REMOTE_LOG_PATHS` | Comma list of folders log reads may touch. Empty means no file reads. Keep these folders writable only by administrators and service accounts (see the link rule under Safety rules). A colon is allowed only as a drive letter followed by a separator (`C:\logs`, `C:/logs`); an entry with a colon anywhere else, or a drive-relative one (`C:logs`), is now refused when the tool reads its settings — every action except `Audit`, which only reads the local audit log. Rename the folder or correct the entry. |
 | `REMOTE_MODE` | `readonly` (default) or `write`. |
 | `SQL_GRANT_ALLOWED` | Default `false`. `blackbox.grantsql` and `blackbox.revokesql` are refused unless this is `true` (and `REMOTE_MODE=write`). See the C14 change below. |
 

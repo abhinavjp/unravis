@@ -111,7 +111,7 @@ function Get-RemoteConfig {
     $targets = Split-List (V 'SALT_MINION_TARGETS')
     foreach ($t in $targets) { if ($t -notmatch '^[A-Za-z0-9][A-Za-z0-9._\-]{0,127}\z') { throw "SALT_MINION_TARGETS entry '$t' must be an exact minion id (no wildcards)." } }
     $logPaths = Split-List (V 'REMOTE_LOG_PATHS')
-    foreach ($p in $logPaths) { if (-not (Test-PathCharset $p)) { throw "REMOTE_LOG_PATHS entry '$p' has characters that are not allowed (letters, digits, space, . \ / _ - only, and ':' only as the drive letter of a Windows path)." } if ($p -match '\.\.') { throw "REMOTE_LOG_PATHS entry '$p' must not contain '..'." } }
+    foreach ($p in $logPaths) { if (-not (Test-PathCharset $p)) { throw "REMOTE_LOG_PATHS entry '$p' is not an allowed folder: use letters, digits, space, . \ / _ - only, and ':' only as a drive letter followed by a separator (C:\logs or C:/logs; not C:logs and not a.log:metadata)." } if ($p -match '\.\.') { throw "REMOTE_LOG_PATHS entry '$p' must not contain '..'." } }
     $mode = (V 'REMOTE_MODE').Trim().ToLowerInvariant()
     if ($mode -eq '') { $mode = 'readonly' }
     if ($mode -notin 'readonly', 'write') { throw "REMOTE_MODE must be readonly or write." }
