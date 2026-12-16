@@ -109,6 +109,17 @@ func verifySQLCrashFolder(dir, sid string) ([]string, error) {
 // SecureSQLCrashDir runs after CheckFolderAccess. The SQL parent already has
 // its strict DACL/owner proof; hold the whole reparse-free chain while verifying
 // and securing the child. Never adopt an ordinary user-owned crash directory.
+//
+// The chain above the crash folder is held with FILE_READ_ATTRIBUTES only. Those
+// handles exist to refuse a reparse point and to pin each folder against rename
+// (openDirNoFollow shares read and write but never delete), and that needs no
+// more right than reading attributes. GrantSQLLaunchAccess gives the service SID
+// read/execute on the program, read on the settings file and traverse on the
+// folders it passes through - SeChangeNotifyPrivilege covers traverse, not
+// READ_CONTROL - so asking for READ_CONTROL on an ancestor the service only
+// passes through would switch the whole feature off on a correctly installed
+// host. The crash folder itself is still opened with READ_CONTROL (its owner is
+// read) and with READ_CONTROL|WRITE_DAC where its permission list is written.
 func SecureSQLCrashDir(dir string) error {
 	dir = filepath.Clean(dir)
 	if !filepath.IsAbs(dir) || !strings.EqualFold(filepath.Base(dir), CrashDirName) || !strings.EqualFold(filepath.Base(filepath.Dir(dir)), SQLDataSubdir) {
@@ -124,8 +135,8 @@ func SecureSQLCrashDir(dir string) error {
 			_ = windows.CloseHandle(h)
 		}
 	}()
-	for p := dir; ; p = filepath.Dir(p) {
-		h, err := openDirNoFollow(p, windows.READ_CONTROL)
+	for p := filepath.Dir(dir); ; p = filepath.Dir(p) {
+		h, err := openDirNoFollow(p, windows.FILE_READ_ATTRIBUTES)
 		if err != nil {
 			return err
 		}

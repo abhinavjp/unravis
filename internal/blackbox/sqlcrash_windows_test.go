@@ -346,3 +346,85 @@ func TestSecureSQLCrashFileRefusesANameOrAFolderItDoesNotOwn(t *testing.T) {
 		}
 	}
 }
+
+// BL-630 (adversarial review, SHOULD): every other test in this file reaches the owner rule through the sqlCrashOwner seam,
+// and the one test that uses the real read proves the REFUSAL direction. A defect in the real owner read would therefore
+// fail closed - these tests would stay green while capture is permanently off in production. This one exercises the real
+// read in the SUCCESS direction, with no seam installed at all.
+//
+// Deterministic half: on a folder this account owns, the real handle read must equal the independent Win32 named read, and
+// the value must be a real SID in the canonical string form the rule accepts for a trustee.
+// Opportunistic half: when this machine has a folder a trustee really owns that this account can open, the real adoption
+// path (openSQLCrashObject) must ACCEPT it. A machine without one still runs the deterministic half.
+func TestSQLCrashRealOwnerReadAcceptsATrusteeOwnedObject(t *testing.T) {
+	sid := mustSQLSID(t)
+
+	// The canonical string form the read returns (sid.String()) is exactly what trustedSQLFolderOwner compares with
+	// EqualFold, so a trustee's SID must survive that round trip and be accepted.
+	for _, trustee := range []string{bbsql.FolderOwnerSID(), sidSystemSID, sid} {
+		parsed, err := windows.StringToSid(trustee)
+		if err != nil {
+			t.Fatalf("a trustee SID does not parse: %s (%v)", trustee, err)
+		}
+		if !trustedSQLFolderOwner(parsed.String(), sid) {
+			t.Fatalf("the rule refuses the trustee %s in the form the real read returns (%s)", trustee, parsed.String())
+		}
+	}
+
+	// The real read on a handle this account owns: the same answer as the independent named read, and a real SID.
+	dir := bl630CrashFolder(t)
+	h, err := openDirNoFollow(dir, windows.READ_CONTROL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sqlCrashOwner(h)
+	_ = windows.CloseHandle(h)
+	if err != nil {
+		t.Fatalf("the real owner read failed on a folder this account owns: %v", err)
+	}
+	want, err := ownerSIDFromWindows(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got == "" || !strings.EqualFold(got, want) {
+		t.Fatalf("the handle read says %q, the named read says %q: the real owner read is not the Windows one", got, want)
+	}
+	parsed, err := windows.StringToSid(got)
+	if err != nil || !strings.EqualFold(parsed.String(), got) {
+		t.Fatalf("the real owner read returned %q, which is not a canonical SID string: %v", got, err)
+	}
+
+	// The success direction through the real read, on an object a trustee really owns.
+	found := false
+	for _, p := range []string{os.Getenv("ProgramData"), os.Getenv("ProgramFiles"), os.Getenv("SystemRoot"), filepath.VolumeName(dir) + `\`} {
+		if p == "" {
+			continue
+		}
+		owner, err := ownerSIDFromWindows(p)
+		if err != nil || !trustedSQLFolderOwner(owner, sid) {
+			continue
+		}
+		probe, err := openDirNoFollow(p, windows.READ_CONTROL)
+		if err != nil {
+			continue // this account cannot open it; that says nothing about the read
+		}
+		read, readErr := sqlCrashOwner(probe)
+		_ = windows.CloseHandle(probe)
+		if readErr != nil {
+			t.Fatalf("the real owner read failed on %s, which the trustee %s owns: %v", p, owner, readErr)
+		}
+		adopted, err := openSQLCrashObject(p, true, sid, windows.READ_CONTROL)
+		if err != nil {
+			t.Fatalf("the real adoption path refused %s, which the trustee %s owns: %v", p, owner, err)
+		}
+		_ = windows.CloseHandle(adopted)
+		if !trustedSQLFolderOwner(read, sid) || !strings.EqualFold(read, owner) {
+			t.Fatalf("on %s the real read returned %q, the named read %q", p, read, owner)
+		}
+		found = true
+		break
+	}
+	if !found {
+		t.Log("no trustee-owned folder this account can open was found on this machine; the deterministic half above still ran")
+	}
+}
