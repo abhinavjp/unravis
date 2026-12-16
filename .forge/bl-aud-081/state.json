@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "bl-aud-081",
+  "title": "BL-AUD-081 scheduled-cadence prototype strings",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:45:42.497Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-081 scheduled-cadence prototype strings"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:45:42.497Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-081\",\"thread\":null,\"backlog\":[\"BL-AUD-081\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-081",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-081"
+    ]
+  }
+}
