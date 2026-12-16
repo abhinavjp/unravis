@@ -38,3 +38,7 @@ expectations layer a later work order adds, not this file.
 `withheld` overrides every door for a SQL kind the reader refuses to ever serve (see `bbsql.NotServedKinds`).
 `gaps` lists only the doors with a `no` for a collection that is actually recorded (a group or a served SQL kind);
 a catalogue-only entry or a SQL selector is never itself "recorded", so it carries no gaps of its own.
+
+## Planned rows (kind `planned`)
+
+Every PENDING row of `COLLECTIONS-STATUS.md` that no registry builds is a row of kind `planned` (`planned:<status row number>`, `implemented: false`, every door `not_applicable` with the reason "not built", no gaps). The list is `plannedCollections` in `internal/blackbox/matrix/planned.go`, the one hand-kept input of the matrix; `TestPlannedRowsMatchTheStatusTable` fails when a planned row is no longer PENDING or a PENDING row is missing. When a collection is built, its planned row leaves the list and the registry row takes over.
