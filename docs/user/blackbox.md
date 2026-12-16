@@ -129,6 +129,18 @@ When the recorder reads the IIS logs of a web server, the charts show one card f
 - **Switched off.** When the IIS lines stop while the recorder carries on, the charts say that reading the IIS logs was switched off. On this PC, **Open What to record** goes to the recorder's own What to record, where the row **IIS request logs (numbers only)** turns the reading on or off. Only numbers are kept: no address, page name or user name.
 - **AI helpers.** The same numbers come from `unravis blackbox series --group iisLog`, the MCP tool `blackbox_get_series` and `unravis.blackbox_get_series` in Code mode. The group's own lines `iisLog.leftOutNotDaily`, `iisLog.leftOutOff` and `iisLog.leftOutCentral` count the sites left out and why.
 
+## Waiting requests per pool in the charts
+
+On a web server, the charts also show **Waiting requests per pool**: the busiest five app pools (a pool is a group of websites that run together, each with its own queue) on four strips: requests waiting, the oldest waiting request, requests turned away and requests arriving. The line at the top says in plain words which pool turned requests away or had requests waiting, and when.
+
+- **Usually 0.** Any waiting means a website is slower than it should be. Websites in one pool share one queue, so Unravis cannot tell which of them was slow.
+- **More than five pools.** **Choose pools** picks up to six to draw; **Show all as thin lines** draws the others faintly behind them. **Show only queueing pools** draws only the pools that had waiting requests.
+- **Lines at 0** fold to one row (for example "Nothing waited"); **Show chart** opens them. The oldest waiting request has no value while nothing is waiting, so its strip says "No line here: nothing was waiting." instead of drawing 0.
+- **Numbers** under a strip gives the last, average, lowest and highest value of each pool and the counter's Windows name.
+- The second card, **Waiting inside the website engine (ASP.NET)**, holds the three machine-wide lines. Only look there if the first card shows waiting requests.
+- The units of the oldest waiting request and of requests turned away are as the series answer gives them; they are not yet checked on a live server. The text says "count not confirmed yet" where it cannot tell how many requests were turned away.
+- The same lines come from `unravis blackbox series --group http`, the MCP tool `blackbox_get_series` and `unravis.blackbox_get_series` in Code mode.
+
 ## Redis and MongoDB on the server
 
 The recorder can collect Redis figures, slow command names, latency spikes and client counts from this PC. It can also collect MongoDB connections, operations, memory, queues and active operations. Give each a read-only user. For MongoDB on this PC, enter `localhost`, this machine's own name (for example `uk-01-mongo.brainpayroll.co.uk`) or its own IP address, with the port.
