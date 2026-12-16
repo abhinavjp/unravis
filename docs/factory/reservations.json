@@ -2,39 +2,18 @@
   "schema": 1,
   "reservations": [
     {
-      "package": "ext-a-secret-files",
-      "executor": "external",
-      "items": [
-        "SWP-1123-1",
-        "BL-750",
-        "SWP-1206-5"
-      ],
-      "reservedAt": "2026-12-16",
-      "expiresAt": "2026-12-30"
-    },
-    {
-      "package": "ext-b-port-trust-and-read-bounds",
-      "executor": "external",
-      "items": [
-        "SWP-1129-3",
-        "SWP-1129-1",
-        "SWP-1206-2"
-      ],
-      "reservedAt": "2026-12-16",
-      "expiresAt": "2026-12-30"
-    },
-    {
-      "package": "ext-c-recorder-resilience",
+      "package": "ext-a-recorder-resilience",
       "executor": "external",
       "items": [
         "BL-630",
-        "BL-710"
+        "BL-710",
+        "SWP-1129-1"
       ],
       "reservedAt": "2026-12-16",
       "expiresAt": "2026-12-30"
     },
     {
-      "package": "ext-d-small-contracts",
+      "package": "ext-b-small-contracts",
       "executor": "external",
       "items": [
         "BL-CF-05",
@@ -45,7 +24,7 @@
       "expiresAt": "2026-12-30"
     },
     {
-      "package": "ext-e-sql-coverage-research",
+      "package": "ext-c-sql-coverage-research",
       "executor": "external",
       "items": [
         "BL-806"

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readReservations, reservedIds } from '../lib/reservations.mjs';
 import { buildQueue, parseDependencies } from '../queue.mjs';
 import { buildJudgeBundle } from '../attest/bundle.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
@@ -52,7 +53,7 @@ export function starter({ root = process.cwd(), env = process.env, facts, reques
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.size > maxBacklog) return unknown('Backlog unavailable or too large');
     const items = listItems(root).map((name) => readState(root, name));
-    const queue = buildQueue({ backlogText: fs.readFileSync(file, 'utf8'), items, limit: 1000 });
+    const queue = buildQueue({ backlogText: fs.readFileSync(file, 'utf8'), items, limit: 1000, reserved: reservedIds(readReservations(root)) });
     if (queue.counts.ready > queue.ready.length) return unknown('Ready queue is incomplete');
     const github = facts?.github?.value ?? facts?.github;
     if (!Array.isArray(requests) || requests.some((request) => request?.kind === 'implement' &&

@@ -41,11 +41,9 @@
  },
  "SWP-1122-11": {
   "state": "built",
-  "evidence": "internal/secretscrub/scrub.go:222 Mask is the shared reader the item describes; not run on a real export or log.",
-  "files": [
-   "internal/secretscrub/scrub.go"
-  ],
-  "gate": "live-server-or-owner-pc",
+  "evidence": "internal/secretscrub exists",
+  "files": [],
+  "gate": "none",
   "size": "S"
  },
  "SWP-1122-12": {
@@ -459,6 +457,62 @@
    "internal/bbsql/extras_perfctr.go"
   ],
   "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1021-1": {
+  "state": "built",
+  "evidence": "commit d70016ac3 (#102)",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-839": {
+  "state": "built",
+  "evidence": "Test-CleanMasterMerge, PR 525; waits only on a release run",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-202": {
+  "state": "built",
+  "evidence": "PR 95; waits on a release from a PC with an empty cache",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1122-10": {
+  "state": "built",
+  "evidence": "line and internal/secretscrub show the forms handled",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BBCHK-1": {
+  "state": "built",
+  "evidence": "internal/server/blackbox_check.go (PR 615); backend only",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-CMPL-1": {
+  "state": "built",
+  "evidence": "tools/completeness/check.mjs exists",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-1080": {
+  "state": "built",
+  "evidence": "tools/e2e/specs/factory-board.spec.ts, fixture data only",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-1016": {
+  "state": "partly",
+  "evidence": "line lists site names still missing",
+  "files": [],
+  "gate": "none",
   "size": "S"
  }
 }

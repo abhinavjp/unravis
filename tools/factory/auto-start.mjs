@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { isProductFile } from './check-routing.mjs';
 import { FactoryError, itemName, parseArgs, requireAllowed, requireValid } from './lib/cli-util.mjs';
 import { init, parseLinks } from './lib/state.mjs';
+import { readReservations, reservedIds } from './lib/reservations.mjs';
 
 const GIT_TIMEOUT = 10_000;
 const MAX_NAME = 48;
@@ -117,11 +118,13 @@ export function autoStart(options = {}) {
   if (picked.existing) return skip(`already linked to work item ${picked.existing}`, picked.existing);
 
   const item = picked.name;
+  // Ids reserved for an external executor are linked only from its own branches.
+  const held = branch.startsWith('external/') ? new Map() : reservedIds(readReservations(root));
   const title = subjects[0].trim() || branch.replace(/[-/]+/gu, ' ');
   const messages = gitOk(root, ['log', '--format=%B', `${base}..${head}`]);
   const backlogFile = path.join(root, 'docs', 'BACKLOG.md');
   const backlogText = existsSync(backlogFile) ? readFileSync(backlogFile, 'utf8') : null;
-  const bl = findBacklogIds([branch, messages], backlogText);
+  const bl = findBacklogIds([branch, messages], backlogText).filter((id) => !held.has(id));
   const links = parseLinks({ branch, pr, bl: bl.length ? bl.join(',') : undefined });
   const summary = ['branch', ...(pr ? ['pr'] : []), ...bl].join(', ');
   const reason = `${item} at implement (links: ${summary})`;
