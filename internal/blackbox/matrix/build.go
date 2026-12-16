@@ -3,6 +3,7 @@ package matrix
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"api-audit-explorer/internal/blackbox"
@@ -55,6 +56,9 @@ func Build(src Sources) (Matrix, error) {
 	}
 	for _, sel := range src.SQLSelectors() {
 		rows = append(rows, buildSQLSelectorRow(sel, doors, src.CoverageHasGroup))
+	}
+	for _, p := range src.Planned() {
+		rows = append(rows, buildPlannedRow(p))
 	}
 
 	for i := range rows {
@@ -309,6 +313,23 @@ func buildSQLSelectorRow(name string, doors doorLists, hasGroup func(string) boo
 		Doors:       d,
 		StateWords:  stateWordsPlaceholder(),
 		Gaps:        []string{}, // a selector is not itself "recorded"; its underlying sqlkinds carry the gap
+	}
+}
+
+// buildPlannedRow is a collection nothing records yet: not implemented, no door can read it, no gap is claimed (nothing is recorded to
+// be missed). It exists so the matrix lists every collection the status table plans.
+func buildPlannedRow(p PlannedInfo) Row {
+	na := DoorState{State: "not_applicable", Reason: "not built: nothing records this yet, so no door has anything to read"}
+	return Row{
+		ID:          "planned:" + strconv.Itoa(p.Row),
+		Kind:        "planned",
+		Title:       p.Title,
+		Implemented: false,
+		Registry:    "docs/blackbox/COLLECTIONS-STATUS.md row " + strconv.Itoa(p.Row) + " (not built)",
+		LegacyIds:   []string{},
+		Doors:       Doors{Chart: na, MCP: na, CodeMode: na, CLI: na, OpsReader: na, Coverage: na, Salt: na},
+		StateWords:  stateWordsPlaceholder(),
+		Gaps:        []string{},
 	}
 }
 

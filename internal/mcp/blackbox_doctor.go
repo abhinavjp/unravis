@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/state"
 )
 
 const (
@@ -59,6 +60,10 @@ type BlackboxDoctorCheck struct {
 	Reason string   `json:"reason,omitempty"`
 	Say    string   `json:"say,omitempty"`
 	Fix    []string `json:"fix,omitempty"`
+	// Answer is the shared internal/blackbox/state word for this check (nil for a healthy check or an
+	// unmapped reason). It is decoded straight from the app's JSON: its own UnmarshalJSON already refuses an
+	// answer with no evidence, so it needs no re-derivation from the reason registry the way Say and Fix do.
+	Answer *state.Answer `json:"answer,omitempty"`
 }
 
 // BlackboxDoctorSQLPortCandidate is one SQL Server TCP port candidate returned by blackbox_doctor without machine/instance names.
@@ -341,6 +346,9 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			checks = append(checks, BlackboxDoctorCheck{
 				ID:    c.ID,
 				State: c.State,
+				// A healthy check never carries an answer (FromDoctorCheck's own rule), but c.Answer is
+				// already nil for "ok" states, so this is just carrying it through like any other check.
+				Answer: c.Answer,
 			})
 			continue
 		}
@@ -351,6 +359,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 				State:  c.State,
 				Reason: "unknown",
 				Say:    bbDocUnknownSay,
+				Answer: c.Answer,
 			})
 			continue
 		}
@@ -368,6 +377,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			Reason: entry.Reason,
 			Say:    bbDocCleanText(entry.Say, bbDocMaxSay),
 			Fix:    fix,
+			Answer: c.Answer,
 		})
 		planInputs = append(planInputs, blackbox.PlanInput{
 			CheckID: c.ID,

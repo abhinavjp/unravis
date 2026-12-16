@@ -70,9 +70,12 @@ func WrittenKinds() []string {
 // longest-execution figure to back it, or a plan creation time before the
 // unix epoch, is refused; recordings that predate the longest-execution
 // fields (NewRecord false, MaxElapsedUs and PlanCreated zero) still pass.
+// BL-1172 item 11: PlanChange with no plan hash is refused, and so is Plans
+// of 1 or less (when set) or above 200 (the writer keeps at most 50 pairs).
 func ValidQHash(q QHash) bool {
 	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash)) &&
-		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0
+		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0 &&
+		(!q.PlanChange || q.PlanHash != "") && (q.Plans == 0 || (q.Plans >= 2 && q.Plans <= 200))
 }
 
 // ValidHealthEvent says whether e is a bb:health entry the writer could have stored:

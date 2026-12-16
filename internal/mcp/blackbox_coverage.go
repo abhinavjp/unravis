@@ -75,6 +75,11 @@ type BlackboxCoverageType struct {
 	Say          string `json:"say,omitempty"`
 	ServiceState string `json:"serviceState,omitempty"`
 	Profile      string `json:"profile,omitempty"`
+	// Kinds breaks the sql entry down per SQL kind (BL-1173), populated only when the sql service is not
+	// working: this door reads no per-kind row counts, so it never claims observed or no_data for a kind (those
+	// need rows); a disabled or service-down state does not, and is the same for every kind as the sql entry's
+	// own state, so it is safe to report for the kinds this door knows are always recorded (coverage.StandardSQLKinds()).
+	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
 }
 
 // BlackboxCoverageItem is the coverage of one Blackbox.
@@ -514,6 +519,21 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 	ct.ServiceState = out.ServiceState
 	ct.Profile = out.Profile
 	ct.Readable = out.Readable
+	if svc != coverage.ServiceWorking {
+		// This door has no per-kind row count (it reads no recording), so it can never say a kind is observed
+		// or no_data without inventing evidence. A disabled or service-down state does not depend on rows, and
+		// is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
+		// seven kinds this door knows are always recorded, whatever the profile it cannot see.
+		ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
+			Recorded: coverage.StandardSQLKinds(),
+			Service:  out.ServiceState,
+			Readable: out.Readable,
+			Known:    true,
+		})
+		// Only the kinds this door knows are recorded: for an extra kind it cannot see the profile, so "not recorded" would be a guess.
+		std := coverage.StandardSQLKinds()
+		ct.Kinds = slices.DeleteFunc(ct.Kinds, func(k coverage.SQLKindState) bool { return !slices.Contains(std, k.Kind) })
+	}
 	return ct
 }
 

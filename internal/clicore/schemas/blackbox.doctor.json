@@ -88,6 +88,34 @@
               "items": {
                 "type": "string"
               }
+            },
+            "answer": {
+              "type": "object",
+              "description": "The one shared internal/blackbox/state word for this check and its evidence, when this check's own state and reason map to a data state; left out for a healthy check.",
+              "required": [
+                "state",
+                "say"
+              ],
+              "properties": {
+                "state": {
+                  "enum": [
+                    "observed",
+                    "no_incident",
+                    "no_data",
+                    "disabled",
+                    "service_unavailable",
+                    "insufficient_permissions",
+                    "recorded_not_exposed",
+                    "stale_or_failed"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "say": {
+                  "type": "string"
+                }
+              }
             }
           }
         }
