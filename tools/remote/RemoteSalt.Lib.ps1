@@ -111,7 +111,7 @@ function Get-RemoteConfig {
     $targets = Split-List (V 'SALT_MINION_TARGETS')
     foreach ($t in $targets) { if ($t -notmatch '^[A-Za-z0-9][A-Za-z0-9._\-]{0,127}\z') { throw "SALT_MINION_TARGETS entry '$t' must be an exact minion id (no wildcards)." } }
     $logPaths = Split-List (V 'REMOTE_LOG_PATHS')
-    foreach ($p in $logPaths) { if (-not (Test-PathCharset $p)) { throw "REMOTE_LOG_PATHS entry '$p' has characters that are not allowed (letters, digits, space, . : \ / _ - only)." } if ($p -match '\.\.') { throw "REMOTE_LOG_PATHS entry '$p' must not contain '..'." } }
+    foreach ($p in $logPaths) { if (-not (Test-PathCharset $p)) { throw "REMOTE_LOG_PATHS entry '$p' has characters that are not allowed (letters, digits, space, . \ / _ - only, and ':' only as the drive letter of a Windows path)." } if ($p -match '\.\.') { throw "REMOTE_LOG_PATHS entry '$p' must not contain '..'." } }
     $mode = (V 'REMOTE_MODE').Trim().ToLowerInvariant()
     if ($mode -eq '') { $mode = 'readonly' }
     if ($mode -notin 'readonly', 'write') { throw "REMOTE_MODE must be readonly or write." }
@@ -154,7 +154,20 @@ function Write-Audit {
 }
 
 # ---------------------------------------------------------------- argument safety
-function Test-PathCharset { param([string]$Path) return ($Path -match '^[A-Za-z0-9_ .:\\/\-]{1,260}\z') }
+function Test-OnlyDriveColon {
+    # A colon is the Windows drive separator only when it follows a single letter at the very start (C:\...). Anywhere else a colon names
+    # an NTFS alternate data stream (a.log:metadata), which is a different file from the one that was approved, so it is refused.
+    param([string]$Path)
+    $rest = if ($Path -match '^[A-Za-z]:') { $Path.Substring(2) } else { $Path }
+    return (-not $rest.Contains(':'))
+}
+
+function Test-PathCharset {
+    param([string]$Path)
+    if ($Path.Length -lt 1 -or $Path.Length -gt 260) { return $false }
+    if ($Path -notmatch '^[A-Za-z0-9_ .:\\/\-]+\z') { return $false }
+    return (Test-OnlyDriveColon $Path)
+}
 
 function Test-YamlSafe {
     # Salt reads CLI arguments as YAML: "key: value" would become a dict and " #" starts a comment.
@@ -187,7 +200,12 @@ function Test-PathAllowed {
     }
     return $false
 }
-function Test-PathCharsetWild { param([string]$Path) return ($Path -match '^[A-Za-z0-9_ .:\\/\-*?]{1,260}\z') }
+function Test-PathCharsetWild {
+    param([string]$Path)
+    if ($Path.Length -lt 1 -or $Path.Length -gt 260) { return $false }
+    if ($Path -notmatch '^[A-Za-z0-9_ .:\\/\-*?]+\z') { return $false }
+    return (Test-OnlyDriveColon $Path)
+}
 
 function Test-SafeWord {
     # A single plain word: service name, grain name, log name. Letters, digits and . _ - only.

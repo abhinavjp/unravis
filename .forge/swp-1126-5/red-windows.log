@@ -1,0 +1,29 @@
+FAIL: strict charset rejects stream C:\ProgramData\Unravis\a.log:metadata
+FAIL: wild charset rejects stream C:\ProgramData\Unravis\a.log:metadata
+FAIL: allowed path rejects stream C:\ProgramData\Unravis\a.log:metadata
+FAIL: strict charset rejects stream C:/ProgramData/Unravis/a.log:metadata
+FAIL: wild charset rejects stream C:/ProgramData/Unravis/a.log:metadata
+FAIL: allowed path rejects stream C:/ProgramData/Unravis/a.log:metadata
+FAIL: strict charset rejects stream C:\ProgramData\Unravis\folder:metadata\a.log
+FAIL: wild charset rejects stream C:\ProgramData\Unravis\folder:metadata\a.log
+FAIL: allowed path rejects stream C:\ProgramData\Unravis\folder:metadata\a.log
+FAIL: strict charset rejects stream C:\ProgramData\Unravis\a.log::metadata
+FAIL: wild charset rejects stream C:\ProgramData\Unravis\a.log::metadata
+FAIL: allowed path rejects stream C:\ProgramData\Unravis\a.log::metadata
+FAIL: strict charset rejects stream /var/log/unravis/a.log:metadata
+FAIL: wild charset rejects stream /var/log/unravis/a.log:metadata
+FAIL: allowed path rejects stream /var/log/unravis/a.log:metadata
+FAIL: strict charset rejects stream relative.log:metadata
+FAIL: wild charset rejects stream relative.log:metadata
+FAIL: strict charset rejects stream :metadata
+FAIL: wild charset rejects stream :metadata
+FAIL: strict charset rejects stream 1:\logs\a.log
+FAIL: wild charset rejects stream 1:\logs\a.log
+FAIL: wildcard stream rejected C:\ProgramData\Unravis\*.log:metadata
+FAIL: allowed wildcard stream rejected C:\ProgramData\Unravis\*.log:metadata
+FAIL: wildcard stream rejected /var/log/unravis/*.log:metadata
+FAIL: allowed wildcard stream rejected /var/log/unravis/*.log:metadata
+FAIL: configured root with stream rejected
+FAIL: Salt file.read stream rejected
+FAIL: Windows content command stream rejected
+FAIL: Linux content command colon rejected

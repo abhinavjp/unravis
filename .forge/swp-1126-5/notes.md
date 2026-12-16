@@ -27,3 +27,17 @@ No HTTP route, CLI verb, MCP tool, Code mode binding, state schema or secretscru
 2. Implement only validator/check and docs, rerun exact command and fragment validation.
 3. Fresh independent security review; fix findings and rerun. Full `bash tools/ci/prepush.sh` with no skipped checks; baseline failures disclosed, no weakened checks. Dispatcher `packets-verified` remains unrecorded.
 4. Coordinator merges updated integration into this task and no-ff integrates only after checks/review; impacted tests rerun there. Backlog remains open until actual live/reachability proof; remote minion ACL/link behavior is not live-verified.
+
+## Decisions taken during implementation (2026-12-17)
+
+- The colon rule is one shared helper (`Test-OnlyDriveColon`) used by both validators: a colon is allowed only as `[A-Za-z]:` at the very
+  start. The 1..260 length cap and the character classes are unchanged (the cap is now an explicit length test, because a regex that
+  skips the drive prefix would otherwise have allowed 261 characters).
+- `REMOTE_LOG_PATHS` error text now names the rule (":" only as the drive letter).
+- Scope narrowed against the first draft of this plan: **no `docs/user/` page and no `docs/whatsnew/fragments/` file.** Nothing a person
+  sees in the app changes; `docs/user` pages are the in-app Help (`web/src/lib/help/pages.ts` lists `PAGE_ORDER`, and remote Salt is not
+  in it), so a new page would be unreachable and would need a screen change. Per `docs/whatsnew/README.md`, a change nobody can see
+  needs no fragment; the pull request says "no visible change". The operator-facing words live in `docs/ops/REMOTE-SALT.md`.
+- Evidence: `.forge/swp-1126-5/red-windows.log` (29 failing checks before the fix) and `.forge/swp-1126-5/green-windows.log`
+  (`767 passed, 0 failed`) from `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/remote/Test-RemoteSalt.ps1` on Windows
+  10.0.26300. Not live-verified: no SSH connection, no minion, no junction on a real server was exercised.
