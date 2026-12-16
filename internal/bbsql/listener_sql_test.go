@@ -3,6 +3,7 @@ package bbsql
 import (
 	"context"
 	"database/sql/driver"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -268,7 +269,8 @@ func fakeSQLBrowser(t *testing.T, tcpPort int) *atomic.Int32 {
 			}
 			got.Add(1)
 			body := "ServerName;THISPC;InstanceName;INST;IsClustered;No;Version;16.0.1000.6;tcp;" + strconv.Itoa(tcpPort) + ";;"
-			resp := append([]byte{0x05, byte(len(body)), byte(len(body) >> 8)}, body...)
+			resp := binary.LittleEndian.AppendUint16([]byte{0x05}, uint16(len(body))) //nolint:gosec // a fixed reply of under 100 bytes
+			resp = append(resp, body...)
 			_, _ = pc.WriteTo(resp, from)
 		}
 	}()
@@ -386,10 +388,11 @@ func TestAbandonedConnectAnsweringWithTheDriversTypedNilIsNotClosed(t *testing.T
 	t.Cleanup(func() { orphanDone = old })
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	inner := lateTypedNilConnector{}
+	inner := lateTypedNilConnector{release: make(chan struct{})}
 	if conn, err := connectGuarded(ctx, inner); err == nil || conn != nil {
 		t.Fatalf("connectGuarded = %v, %v; want no connection and the budget's error", conn, err)
 	}
+	close(inner.release) // the watchdog has given up: only now does the connector answer
 	select {
 	case <-finished:
 	case <-time.After(30 * time.Second):
@@ -397,11 +400,10 @@ func TestAbandonedConnectAnsweringWithTheDriversTypedNilIsNotClosed(t *testing.T
 	}
 }
 
-type lateTypedNilConnector struct{}
+type lateTypedNilConnector struct{ release chan struct{} }
 
-func (lateTypedNilConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	<-ctx.Done()
-	time.Sleep(20 * time.Millisecond) // answer after the watchdog has given up
+func (c lateTypedNilConnector) Connect(context.Context) (driver.Conn, error) {
+	<-c.release
 	var typed *mssql.Conn
 	return typed, errors.New("login failed")
 }
