@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "cf5f8468016d4ece8c6b0d982a437e0d",
   "host": "9f484c6ac779",
   "pid": 37212,
   "requester": "exec thread rc.94",
   "started": "2026-12-16T20:06:30.8687208Z",
-  "heartbeat": "2026-12-16T20:45:14.8182762Z",
+  "heartbeat": "2026-12-16T20:51:07.0120484Z",
   "channel": "rc",
   "version": "0.1.0-rc.94",
-  "stage": "Wait",
+  "stage": "idle",
   "commit": "0755cf42956979069da07ae9966bb5ca459a34ee",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "outcome": "done",
-    "requester": "Backlog build and releases",
-    "reason": "",
-    "at": "2026-12-16T06:38:47.8845868Z",
-    "version": "0.1.0-rc.93"
+    "at": "2026-12-16T20:51:06.6084833Z",
+    "requester": "exec thread rc.94",
+    "outcome": "stopped",
+    "reason": "release.yml run 49900664734 failed (failure): https://github.com/abhinavjp/unravis/actions/runs/49900664734",
+    "version": "0.1.0-rc.94"
   }
 }
