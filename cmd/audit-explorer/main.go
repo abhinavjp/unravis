@@ -362,7 +362,10 @@ func run(args []string, getenv func(string) string) error {
 		}
 		serverOptions = append(serverOptions, server.WithPower(idlePower))
 	}
+	coverageMount := server.NewCoverageScreenMount()
+	serverOptions = append(serverOptions, server.WithCoverageScreen(coverageMount))
 	served := server.New(wired.repo, explorer.Assets(), token, f.demo, serverOptions...)
+	mountCoverageScreen(served, token, coverageMount)
 	codeBroker := mountCodeMode(getenv, served, token, codeMount)
 	if f.demo && !pipeMode {
 		closeDemoMCP := openDemoMCP(appCtx, getenv, wired.repo, mcpMount)
