@@ -682,12 +682,14 @@ test('exact number lookup takes precedence, coalesces requests and deduplicates 
   } };
   const listed = exactPr(7, 'listed', 'open');
   const result = await readPullLookups({ runner, pulls: [listed], cachePath: null,
+    lookups: { numbers: { 7: true }, branches: { listed: { complete: true, numbers: [7] } } },
     links: [{ pr: 42, branch: 'unused' }, { pr: 42 }, { branch: 'topic' }, { pr: 7 }, { branch: 'listed' }] });
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].slice(0, 3), ['api', 'repos/{owner}/{repo}/pulls/42', '--jq']);
   assert.equal(calls[1][3], `map(${calls[0][3]})`);
   assert.deepEqual(result.pulls, [listed, row]);
-  assert.deepEqual(result.lookups.numbers, { 42: true });
+  assert.deepEqual(result.lookups.numbers, { 7: true, 42: true });
+  assert.deepEqual(result.lookups.branches.listed, { complete: true, numbers: [7] });
 });
 
 test('merged branch result is reused by number while branch membership is read again', async (t) => {

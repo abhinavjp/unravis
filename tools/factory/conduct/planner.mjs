@@ -7,6 +7,7 @@ import { approvalActions } from './approve-actions.mjs';
 import { proposeChecks } from '../learn/propose.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { isWorkRequest } from '../dispatch/store.mjs';
+import { exactMatch, isDone, sameRepo } from '../lib/derived-done.mjs';
 import stages from '../stages.json' with { type: 'json' };
 
 const interval = 10 * 60 * 1000;
@@ -35,10 +36,6 @@ function strictUtc(value) {
 }
 const itemValues = (items) => Object.values(isObj(items) ? items : {}).filter(isObj);
 const linksOf = (entry) => isObj(entry?.links) ? entry.links : {};
-const sameRepo = (pr) => {
-  const head = pr.head?.repo?.full_name, base = pr.base?.repo?.full_name;
-  return typeof head === 'string' && head.length > 0 && head === base;
-};
 
 // facts is an observer snapshot. facts.items optionally supplies derivation inputs
 // (prepush, packets, lint, rounds, attestationReader, carryForward) per item.
@@ -55,7 +52,10 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
   const recheck = iso(now + interval);
   const output = new Map();
   const health = [];
-  const add = (value) => { if (!output.has(value.key)) output.set(value.key, value); };
+  const closed = facts.closed;
+  const add = (value) => {
+    if (!isDone({ item: value.item }, closed) && !output.has(value.key)) output.set(value.key, value);
+  };
   const wait = (item, key, why, at = recheck, evidence = []) => add(action({
     key, kind: 'wait', item, why, since,
     command: { type: 'recheck', at }, guard: { reason: why, recheckAt: at }, evidence,
@@ -135,7 +135,7 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
       guard: { owner: true }, evidence: [`.forge/${round.item}/decisions/${round.roundId}.round.json`] }));
   }
   for (let entry of records.sort((a, b) => String(a?.item) < String(b?.item) ? -1 : String(a?.item) > String(b?.item) ? 1 : 0)) {
-    if (!itemName(entry?.item) || !stages.order.includes(entry.stage)) continue;
+    if (!itemName(entry?.item) || isDone(entry, closed) || !stages.order.includes(entry.stage)) continue;
     const item = entry.item;
     try {
       const itemLinks = linksOf(entry);
@@ -148,11 +148,7 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
       }
       const pr = matches[0];
       const byNumber = itemLinks.pr != null;
-      const branchLookup = github?.lookups?.branches?.[itemLinks.branch];
-      const exactMatch = pr && (byNumber && github?.lookups?.numbers?.[pr.number] === true ||
-        itemLinks.branch === pr.head?.ref && branchLookup?.complete === true &&
-        Array.isArray(branchLookup.numbers) && branchLookup.numbers.length === 1 && branchLookup.numbers[0] === pr.number);
-      const verifiedMatch = github?.truncated?.pulls === false || exactMatch;
+      const verifiedMatch = github?.truncated?.pulls === false || exactMatch(itemLinks, pr, github);
       if (state == null && pr?.state === 'open') {
         const snapshot = snapshots.find((head) => head.ref === pr.head?.sha);
         const observed = snapshot?.items?.[item];
@@ -311,6 +307,7 @@ export function plan(facts, state, ledger, requests, usage, { wiring = false } =
     } else {
       let created = false;
       for (const entry of rows(facts.starter.items)) {
+        if (isDone(entry, closed)) continue;
         const key = actionKey('backlog', entry.id, 'implement');
         if (level < 2) {
           add(action({ key, kind: 'you', item: entry.item, why: `Ready to start: ${entry.id} ${entry.title}`,

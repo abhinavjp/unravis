@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { Budget, createRunner, guard, observed, unknown } from './lib.mjs';
+import { exactMatch } from '../lib/derived-done.mjs';
 
 const PAGE_SIZE = 20;
 // 100 rows of pull-request JSON exceed the runner output cap (measured: output-cap on this repo), so pages stay at 60.
@@ -115,15 +116,20 @@ async function saveLookupCache(file, rows) {
   }
 }
 
-export async function readPullLookups({ runner, budget = new Budget(), pulls = [], links = [], cachePath = defaultLookupCache() }) {
-  const lookups = emptyLookups();
-  const listedNumbers = new Set(pulls.map((pr) => pr.number));
-  const listedBranches = new Set(pulls.map((pr) => pr.head?.ref));
+export async function readPullLookups({ runner, budget = new Budget(), pulls = [], links = [],
+  lookups: priorLookups, cachePath = defaultLookupCache() }) {
+  const lookups = { numbers: { ...priorLookups?.numbers }, branches: { ...priorLookups?.branches },
+    unknown: [...(priorLookups?.unknown ?? [])] };
+  const prior = { lookups: priorLookups };
   const requests = new Map();
-  for (const { pr, branch } of links) {
+  for (const link of links) {
+    const { pr, branch } = link;
+    if (pulls.some((row) => exactMatch(link, row, prior))) continue;
     if (pr != null) {
-      if (!listedNumbers.has(pr)) requests.set(`number:${pr}`, { number: pr });
-    } else if (typeof branch === 'string' && branch && !listedBranches.has(branch)) {
+      delete lookups.numbers[pr];
+      requests.set(`number:${pr}`, { number: pr });
+    } else if (typeof branch === 'string' && branch) {
+      delete lookups.branches[branch];
       requests.set(`branch:${branch}`, { branch });
     }
   }
@@ -157,8 +163,8 @@ export async function readPullLookups({ runner, budget = new Budget(), pulls = [
   }));
 
   let rewrite = cached?.rewrite;
-  const found = [];
-  const branches = new Map();
+  const pullsByNumber = new Map(pulls.map((pr) => [pr.number, pr]));
+  const branches = new Map(Object.entries(lookups.branches));
   for (const [index, request] of pending.entries()) {
     const rows = results[index];
     if (rows.unknown) {
@@ -170,10 +176,7 @@ export async function readPullLookups({ runner, budget = new Budget(), pulls = [
       complete: rows.length < BRANCH_PAGE_SIZE, numbers: [...new Set(rows.map((pr) => pr.number))],
     });
     for (const pr of rows) {
-      if (!listedNumbers.has(pr.number)) {
-        listedNumbers.add(pr.number);
-        found.push(pr);
-      }
+      if (request.number != null || lookups.numbers[pr.number] !== true) pullsByNumber.set(pr.number, pr);
       if (merged(pr) && (!cache.has(pr.number) || cache.get(pr.number).base?.repo?.full_name !== pr.base?.repo?.full_name)) {
         cache.set(pr.number, pr);
         rewrite = true;
@@ -182,7 +185,7 @@ export async function readPullLookups({ runner, budget = new Budget(), pulls = [
   }
   lookups.branches = Object.fromEntries(branches);
   if (cachePath && rewrite) await guard(() => saveLookupCache(cachePath, cache.values()), { budget });
-  return { pulls: [...pulls, ...found], lookups };
+  return { pulls: [...pullsByNumber.values()], lookups };
 }
 
 // pullCap bounds each PR list (newest first); only open PRs need head reads.

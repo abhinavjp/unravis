@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildQueue, parseDependencies } from './queue.mjs';
 import { block, init } from './lib/state.mjs';
+import { closedFile, writeClosed } from './lib/derived-done.mjs';
 
 const script = resolve(dirname(fileURLToPath(import.meta.url)), 'queue.mjs');
 const BACKLOG = `# Backlog
@@ -83,7 +84,8 @@ test('CLI text and json', () => {
   init(root, 'foo-bar', 'Foo', { stage: 'implement' });
   init(root, 'pr-123-x', 'Pr');
   block(root, 'pr-123-x', 'waiting for owner');
-  const run = (...a) => spawnSync(process.execPath, [script, '--root', root, ...a], { encoding: 'utf8', timeout: 120000 });
+  const env = { ...process.env, LOCALAPPDATA: join(root, 'local') };
+  const run = (...a) => spawnSync(process.execPath, [script, '--root', root, ...a], { encoding: 'utf8', timeout: 120000, env });
   const text = run();
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /Work items \(2 open\)/);
@@ -98,6 +100,27 @@ test('CLI text and json', () => {
   assert.equal(json.workItems[0].blockers[0].id, 'B1');
   assert.equal(run('--limit', 'x').status, 2);
   assert.equal(run('--bogus').status, 2);
+});
+
+test('CLI hides overlaid items and keeps the old output with a missing overlay', () => {
+  const root = mkdtempSync(join(tmpdir(), 'queue-closed-'));
+  dirs.push(root);
+  const env = { ...process.env, LOCALAPPDATA: join(root, 'local') };
+  init(root, 'merged', 'Merged', { stage: 'implement' });
+  init(root, 'open', 'Open');
+  const run = () => {
+    const result = spawnSync(process.execPath, [script, '--root', root, '--json'], { encoding: 'utf8', env });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  const before = run();
+  assert.equal(before.counts.workItems, 2);
+  assert.deepEqual(before.workItems.map((item) => item.item).sort(), ['merged', 'open']);
+  const at = '2026-12-16T12:00:00Z';
+  writeClosed(closedFile(env), { schema: 1, items: { merged: { pr: 42, mergeSha: 'a'.repeat(40), mergedAt: at, verifiedAt: at } } });
+  const after = run();
+  assert.deepEqual(after.workItems, before.workItems.filter((item) => item.item === 'open'));
+  assert.equal(after.counts.workItems, 1);
 });
 
 try {

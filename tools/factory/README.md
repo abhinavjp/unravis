@@ -71,6 +71,8 @@ The two schema files document the state and ledger entry shapes.
 
 ## Automatic (no human step)
 
+The conductor records verified merges into `develop` in the local `%LOCALAPPDATA%\Unravis\factory\closed.json` overlay. The planner, observer, queue, sweep status and board treat those items as done without changing their `.forge` state files.
+
 ```text
 node tools/factory/auto-start.mjs [--base REF] [--branch NAME] [--pr N] [--commit] [--dry-run]
 node tools/factory/sync.mjs [<item>] [--prepush pass|fail] [--completeness] [--fidelity] [--ci] [--commit]

@@ -69,6 +69,31 @@ test('dry-run-default', async (t) => {
   assert.equal(f.restarts(), 0);
 });
 
+test('verified merged item is recorded once before planning', async (t) => {
+  const f = fixture(t);
+  const github = f.facts.github.value;
+  const mergedAt = '2026-12-09T11:00:00.000Z';
+  const verifiedAt = f.facts.generatedAt;
+  Object.assign(github.pulls[0], { state: 'closed', merged_at: mergedAt, merge_commit_sha: head });
+  github.lookups = { numbers: { 42: true } };
+  const file = path.join(f.local, 'closed.json');
+  let checks = 0;
+  const options = { ...f.options, now: () => Date.parse(verifiedAt), verifyAncestor: (sha) => {
+    checks++;
+    return sha === head;
+  } };
+  assert.equal((await conduct(options)).plan.some((action) => action.item === 'demo'), false);
+  const expected = { schema: 1, items: { demo: { pr: 42, mergeSha: head, mergedAt, verifiedAt } } };
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected);
+  const old = new Date('2026-12-01T00:00:00Z');
+  fs.utimesSync(file, old, old);
+  const expectedMtime = fs.statSync(file).mtimeMs;
+  assert.equal((await conduct(options)).plan.some((action) => action.item === 'demo'), false);
+  assert.equal(checks, 1);
+  assert.equal(fs.statSync(file).mtimeMs, expectedMtime);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), expected);
+});
+
 test('act-needs-flag', async (t) => {
   const f = fixture(t);
   const opts = { ...f.options, makePlan: () => [action] };

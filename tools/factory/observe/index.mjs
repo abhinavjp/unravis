@@ -6,8 +6,10 @@ import { readHubJobs } from './hub.mjs';
 import { readUsage } from './usage.mjs';
 import { readSessions } from './sessions.mjs';
 import { loadLocalHub, loadRemoteHub } from '../sweep/hub-jobs.mjs';
+import { isDone, readClosed } from '../lib/derived-done.mjs';
 
-export async function observe({ budgetMs = 60000, readers = {}, runner, hubs, lookupCachePath } = {}) {
+export async function observe({ budgetMs = 60000, readers = {}, runner, hubs, lookupCachePath,
+  closedPath, closed = readClosed(closedPath) } = {}) {
   const budget = new Budget(budgetMs);
   runner ??= createRunner({ budget });
   const run = (fn, timeoutMs = 15000) => guard(fn, { budget, timeoutMs });
@@ -33,9 +35,10 @@ export async function observe({ budgetMs = 60000, readers = {}, runner, hubs, lo
     const develop = gitRead?.snapshots?.find((snapshot) => snapshot.ref === 'origin/develop');
     const links = Object.values(develop?.items ?? {}).flatMap((entry) => {
       const state = entry?.value;
-      return !entry?.unknown && state?.stage !== 'done' && state?.links ? [state.links] : [];
+      return !entry?.unknown && state?.links && !isDone(state, closed) ? [state.links] : [];
     });
-    const exact = await readPullLookups({ runner, budget, pulls: Array.isArray(pulls) ? pulls : [], links, cachePath: lookupCachePath });
+    const exact = await readPullLookups({ runner, budget, pulls: Array.isArray(pulls) ? pulls : [], links,
+      lookups: github.value.lookups, cachePath: lookupCachePath });
     if (pulls?.unknown && github.value.advisoryWorkflows?.unknown && !exact.pulls.length && !exact.lookups.unknown.length) {
       github = pulls;
     } else {

@@ -422,6 +422,15 @@ test('exact merged branch lookup links and a recorded number closes with a trunc
   assert.equal(close.command.mergeSha, old);
 });
 
+test('overlaid item produces no actions or waits, including an open decision round', () => {
+  const x = truncatedMergedLookup();
+  x.facts.rounds = [{ item: 'demo', status: 'pending', roundId: 'R1', revision: 1 }];
+  assert.deepEqual(run(x).filter((entry) => entry.item === 'demo').map((entry) => entry.kind).sort(), ['auto', 'you']);
+  x.facts.closed = { schema: 1, items: { demo: { pr: 42, mergeSha: old, mergedAt: x.pr.merged_at,
+    verifiedAt: x.facts.generatedAt } } };
+  assert.deepEqual(run(x).filter((entry) => entry.item === 'demo'), []);
+});
+
 test('incomplete or mismatched exact branch lookup still waits', () => {
   for (const evidence of [{ complete: false, numbers: [42] }, { complete: true, numbers: [43] }]) {
     const x = truncatedMergedLookup();
