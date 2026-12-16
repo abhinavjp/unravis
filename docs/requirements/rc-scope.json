@@ -256,5 +256,56 @@
    }
   ],
   "deferrals": []
+ },
+ "rc.94": {
+  "cutAt": "2026-12-17T12:00:00Z",
+  "items": [
+   {
+    "id": "BL-1088",
+    "title": "Blackbox picker rows say which sites use an app pool",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "approvedWords": "I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92",
+    "markers": [
+     "Used by"
+    ],
+    "note": "Built in PR 1129 behind the gated Blackbox status screen; NOT live-verified on a machine with IIS app pools."
+   },
+   {
+    "id": "BL-1163",
+    "title": "Choosing Custom opens Pick items one by one and a close by the person stays closed",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1",
+    "approvedWords": "scheduling is delegated (Owner-Delegation)",
+    "markers": [
+     "Pick items one by one"
+    ],
+    "note": "Built in PR 1129; found by the screen gate and covered by a Playwright test; NOT live-verified on a real recorder."
+   },
+   {
+    "id": "BL-1172",
+    "title": "Investigation stage: the blocking chain and the longest single execution reach every door and the chart",
+    "owner": "Collection-to-investigation program",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMPpSByb6kzsmN2XrbYxwfEi",
+    "approvedWords": "Imagine Blackbox records extraordinarily valuable evidence during a production incident, but the investigator cannot retrieve it",
+    "markers": [
+     "qMaxElapsedUs",
+     "qPlanCreated"
+    ],
+    "note": "Built parts only (PRs 1124 and 1133, plain chart names in PR 1129); NOT live-verified. The open rest is BL-1178 in rc.95."
+   },
+   {
+    "id": "BL-1173",
+    "title": "Doctor speaks the shared state word and ops coverage says why each SQL kind is empty",
+    "owner": "Collection-to-investigation program",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMPpSByb6kzsmN2XrbYxwfEi",
+    "approvedWords": "Imagine Blackbox records extraordinarily valuable evidence during a production incident, but the investigator cannot retrieve it",
+    "markers": [
+     "stateReason"
+    ],
+    "note": "Built part only (PR 1136); NOT live-verified. The open rest is BL-1177 in rc.95."
+   }
+  ],
+  "deferrals": []
  }
 }
