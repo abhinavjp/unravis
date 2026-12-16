@@ -34,23 +34,28 @@ var specName = regexp.MustCompile(`^[A-Za-z0-9._-]+\.spec\.ts$`)
 func (c *Checkout) overlayImpactSpecs(ctx context.Context, wt *Worktree) error {
 	quiet := *c
 	quiet.Log = nil // two whole JSON files per checkout would drown the transcript
-	read := func(commit string) (map[string]any, error) {
+	// read gives the map of one commit, or why it cannot be used.
+	read := func(commit string) (map[string]any, string) {
 		if !quiet.regularBlob(ctx, commit, impactMapPath) {
-			return nil, errors.New("not a regular file")
+			return nil, "not a regular file"
 		}
 		out, _, err := quiet.git(ctx, quiet.Store.RepoPath(), nil, "cat-file", "blob", commit+":"+impactMapPath)
 		if err != nil {
-			return nil, err
+			return nil, err.Error()
 		}
-		return parseObject([]byte(out))
+		m, err := parseObject([]byte(out))
+		if err != nil {
+			return nil, err.Error()
+		}
+		return m, ""
 	}
-	base, err := read(wt.BaseSHA)
-	if err != nil {
+	base, why := read(wt.BaseSHA)
+	if why != "" {
 		return nil // no usable base map: there is nothing to add to
 	}
-	pr, err := read(wt.Commit)
-	if err != nil {
-		c.note(impactMapPath + ": the pull request's file is not used (" + err.Error() + "); the base file stays")
+	pr, why := read(wt.Commit)
+	if why != "" {
+		c.note(impactMapPath + ": the pull request's file is not used (" + why + "); the base file stays")
 		return nil
 	}
 	baseE2E, _ := base["e2e"].(map[string]any)

@@ -31,8 +31,20 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-16T18:07:30.397Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6bc635c"
+          ],
+          "rev": "6bc635c351ceb0b006095d14ca9b75c6f43e2018",
+          "at": "2026-12-16T18:50:26.768Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T18:50:26.768Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +102,12 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"fix/hs-pr-tooling-trust\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T18:50:26.768Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
     }
   ],
   "links": {
