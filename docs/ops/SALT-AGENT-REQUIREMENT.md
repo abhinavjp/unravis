@@ -1,5 +1,7 @@
 # Salt Agent Requirement for Unravis
 
+> **Superseded in part (2026-12-16).** The trust model of this document (signature pins from minion config, no hash list) is replaced by `SALT-TRUST-MODEL.md` v5, section 11. Do not roll out trust configuration from this document; it is rewritten with the module change. The pinned module SHA-256 will be published here per release.
+
 Audience: the team that owns the Salt master.
 This document asks for a change on the master and the minions.
 The Unravis team supplies one file and does not deploy it.
