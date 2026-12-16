@@ -1331,7 +1331,11 @@ func init() {
 func bbTargetsFake(pools, services []TargetName, detected bool) func(*BlackboxDeps) {
 	return func(d *BlackboxDeps) {
 		d.DetectTargets = func() bbTargetsDetection {
-			det := bbTargetsDetection{AppPools: pools, Services: services}
+			appPools := make([]AppPoolTarget, 0, len(pools))
+			for _, p := range pools {
+				appPools = append(appPools, AppPoolTarget{Name: p.Name, Running: p.Running, State: p.State})
+			}
+			det := bbTargetsDetection{AppPools: appPools, Services: services}
 			if detected {
 				det.AppPoolsState, det.ServicesState = bbSourceDetected, bbSourceDetected
 			} else {
@@ -1371,13 +1375,14 @@ func TestBBTargetsShape(t *testing.T) {
 		t.Fatalf("running state lost: %+v", out)
 	}
 	// Every entry carries name, the optional running bool and the optional
-	// fixed state code, and nothing else.
+	// fixed state code (plus sites and sitesMore on appPools), and nothing else.
 	var raw struct {
 		AppPools []map[string]any `json:"appPools"`
 		Services []map[string]any `json:"services"`
 	}
 	decodeBody(t, res, &raw)
-	for _, list := range [][]map[string]any{raw.AppPools, raw.Services} {
+	for i, list := range [][]map[string]any{raw.AppPools, raw.Services} {
+		isPool := i == 0
 		for _, entry := range list {
 			if entry["name"] == nil {
 				t.Fatalf("entry without a name: %v", entry)
@@ -1392,6 +1397,20 @@ func TestBBTargetsShape(t *testing.T) {
 				case "state":
 					if v != bbTargetRunning && v != bbTargetStopped && v != bbTargetUnknown {
 						t.Fatalf("state is not a fixed code: %v", entry)
+					}
+				case "sites":
+					if !isPool {
+						t.Fatalf("unexpected entry key %q on service: %v", k, entry)
+					}
+					if _, ok := v.([]any); !ok {
+						t.Fatalf("sites is not a list: %v", entry)
+					}
+				case "sitesMore":
+					if !isPool {
+						t.Fatalf("unexpected entry key %q on service: %v", k, entry)
+					}
+					if _, ok := v.(float64); !ok {
+						t.Fatalf("sitesMore is not a number: %v", entry)
 					}
 				default:
 					t.Fatalf("unexpected entry key %q: %v", k, entry)
@@ -1444,15 +1463,15 @@ func TestBBTargetsCapsAndDedup(t *testing.T) {
 	if len(out.AppPools) != 256 || len(out.Services) != 256 {
 		t.Fatalf("caps: pools %d services %d, want 256 each", len(out.AppPools), len(out.Services))
 	}
-	for _, list := range [][]TargetName{out.AppPools, out.Services} {
+	for _, list := range [][]string{bbPoolNames(out.AppPools), bbNames(out.Services)} {
 		seen := map[string]bool{}
-		for i, tn := range list {
-			if seen[tn.Name] {
-				t.Fatalf("duplicate name %q", tn.Name)
+		for i, name := range list {
+			if seen[name] {
+				t.Fatalf("duplicate name %q", name)
 			}
-			seen[tn.Name] = true
-			if i > 0 && list[i-1].Name >= tn.Name {
-				t.Fatalf("not sorted at %d: %q then %q", i, list[i-1].Name, tn.Name)
+			seen[name] = true
+			if i > 0 && list[i-1] >= name {
+				t.Fatalf("not sorted at %d: %q then %q", i, list[i-1], name)
 			}
 		}
 	}
@@ -1698,7 +1717,7 @@ func TestDetectTargetsIndependentSources(t *testing.T) {
 			if d.AppPoolsState != tc.poolsState || d.ServicesState != tc.servicesState || d.detected() != tc.detected {
 				t.Fatalf("states = %q/%q detected=%v, want %q/%q %v", d.AppPoolsState, d.ServicesState, d.detected(), tc.poolsState, tc.servicesState, tc.detected)
 			}
-			if got := bbNames(d.AppPools); !bbSameNames(got, tc.poolNames) {
+			if got := bbPoolNames(d.AppPools); !bbSameNames(got, tc.poolNames) {
 				t.Fatalf("pools = %v, want %v", got, tc.poolNames)
 			}
 			if got := bbNames(d.Services); !bbSameNames(got, tc.serviceNames) {
@@ -1727,6 +1746,81 @@ func bbNames(list []TargetName) []string {
 		out = append(out, t.Name)
 	}
 	return out
+}
+
+// bbPoolNames lists the names of an app-pool target list, for comparisons.
+func bbPoolNames(list []AppPoolTarget) []string {
+	out := make([]string, 0, len(list))
+	for _, t := range list {
+		out = append(out, t.Name)
+	}
+	return out
+}
+
+// TestBL1088BBTargetsPoolSites checks that GET /api/blackbox/this-pc/targets attaches
+// up to 3 IIS sites (in numeric site-id order) and sitesMore to each app pool, and
+// emits an empty list and 0 when a pool has no sites.
+func TestBL1088BBTargetsPoolSites(t *testing.T) {
+	t.Setenv("windir", `C:\TestWindows`)
+	f := fake.New()
+	xml := `<configuration><system.applicationHost>` +
+		`<applicationPools>` +
+		`<add name="TwoSitesPool" />` +
+		`<add name="FiveSitesPool" />` +
+		`<add name="UnusedPool" />` +
+		`</applicationPools>` +
+		`<sites>` +
+		`<site name="Shop" id="10"><application path="/" applicationPool="twoSitesPool" /></site>` +
+		`<site name="API" id="2"><application path="/" applicationPool="TwoSitesPool" /><application path="/v2" applicationPool="TwoSitesPool" /></site>` +
+		`<site name="S5" id="5"><application path="/" applicationPool="FiveSitesPool" /></site>` +
+		`<site name="S1" id="1"><application path="/" applicationPool="FiveSitesPool" /></site>` +
+		`<site name="S4" id="4"><application path="/" applicationPool="FiveSitesPool" /></site>` +
+		`<site name="S3" id="3"><application path="/" applicationPool="FiveSitesPool" /></site>` +
+		`<site name="S2" id="20"><application path="/" applicationPool="FiveSitesPool" /></site>` +
+		`</sites>` +
+		`</system.applicationHost></configuration>`
+	f.FS.AddFile(bbTestCfgPath, int64(len(xml)), time.Now(), []byte(xml))
+	bbAddTestServices(f)
+	det := detectTargetsEnv(f.Env(nil))
+	b := newBBEnv(t, func(deps *BlackboxDeps) {
+		deps.DetectTargets = func() bbTargetsDetection { return det }
+	})
+	res := b.e.get("/api/blackbox/this-pc/targets")
+	if res.Code != http.StatusOK {
+		t.Fatalf("targets = %d %s", res.Code, res.Body)
+	}
+	var out bbTargetsAnswer
+	decodeBody(t, res, &out)
+	byName := make(map[string]AppPoolTarget, len(out.AppPools))
+	for _, p := range out.AppPools {
+		byName[p.Name] = p
+	}
+	if len(byName) != 3 {
+		t.Fatalf("expected 3 app pools, got %+v", out.AppPools)
+	}
+	// Pool with two sites: numeric order (2 before 10), deduplicated across applications.
+	two := byName["TwoSitesPool"]
+	if two.SitesMore != 0 || len(two.Sites) != 2 ||
+		two.Sites[0] != (blackbox.PoolSite{Name: "API", ID: "2"}) ||
+		two.Sites[1] != (blackbox.PoolSite{Name: "Shop", ID: "10"}) {
+		t.Fatalf("TwoSitesPool = %+v", two)
+	}
+	// Pool with five sites: capped at 3 in numeric id order (1, 3, 4), sitesMore=2.
+	five := byName["FiveSitesPool"]
+	if five.SitesMore != 2 || len(five.Sites) != 3 ||
+		five.Sites[0] != (blackbox.PoolSite{Name: "S1", ID: "1"}) ||
+		five.Sites[1] != (blackbox.PoolSite{Name: "S3", ID: "3"}) ||
+		five.Sites[2] != (blackbox.PoolSite{Name: "S4", ID: "4"}) {
+		t.Fatalf("FiveSitesPool = %+v", five)
+	}
+	// Pool with no sites: empty list [] and 0 in JSON.
+	unused := byName["UnusedPool"]
+	if unused.Sites == nil || len(unused.Sites) != 0 || unused.SitesMore != 0 {
+		t.Fatalf("UnusedPool = %+v", unused)
+	}
+	if !strings.Contains(res.Body.String(), `"name":"UnusedPool","state":"unknown","sites":[],"sitesMore":0`) {
+		t.Fatalf("UnusedPool JSON missing empty sites [] and sitesMore 0: %s", res.Body.String())
+	}
 }
 
 // bbSameNames compares two name lists (nil and empty are the same).
