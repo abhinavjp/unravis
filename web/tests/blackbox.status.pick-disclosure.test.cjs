@@ -22,9 +22,14 @@ test('BL1089-1: the prototype still has the disclosure, the group chip and the o
 
 test('BL1089-2: the list sits in <details id="cap-list"> named exactly Pick items one by one, open for Custom or when the person opened it', () => {
   assert.match(copy, /pickOneByOne: 'Pick items one by one'/);
-  assert.match(picker, /<details id="cap-list" class="cap-list" data-cl=\{area\} open=\{!!capList\[area\] \|\| custom\} ontoggle=/);
+  assert.match(picker, /<details id="cap-list" class="cap-list" data-cl=\{area\} use:listFold=\{\{ key: area, initial: !!capList\[area\] \|\| custom \}\}>/);
+  assert.doesNotMatch(picker, /<details id="cap-list"[^>]* open=/); // one owner: no reactive open attribute
   assert.match(picker, /<summary>\{T\.pickOneByOne\}<\/summary>/);
-  assert.match(picker, /ontoggle=\{\(e\) => \{ if \(!!capList\[area\] !== e\.currentTarget\.open\) capList\[area\] = e\.currentTarget\.open; \}\}/);
+  const folds = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'blackboxListFolds.svelte.ts'), 'utf8');
+  assert.match(folds, /if \(!!capList\[args\.key\] !== el\.open\) capList\[args\.key\] = el\.open;/);
+  assert.match(folds, /update\s*\(\s*next:/);
+  assert.match(folds, /if\s*\(!prev\s*&&\s*next\.initial\s*&&\s*!el\.open\)\s*\{\s*skip\s*=\s*true;\s*el\.open\s*=\s*true;\s*\}/);
+  assert.match(folds, /prev\s*=\s*next\.initial;/);
   assert.doesNotMatch(picker, /<summary[^>]*onclick/);
   assert.match(picker, /const custom = \$derived\(view\.pick === 'custom'\)/);
 });
@@ -38,8 +43,9 @@ test('BL1089-3: the one line and the shorter SQL hint use the prototype words', 
 });
 
 test('BL1089-4: each SQL check theme is a closed <details class="cap-grp"> whose summary is the theme and a live "N of M on" chip', () => {
-  assert.match(rows, /<details class="cap-grp" data-cl="\{area\}\.\{i\}" open=\{!!capList\[area \+ '\.' \+ i\]\} ontoggle=/);
-  assert.match(rows, /ontoggle=\{\(e\) => \{ if \(!!capList\[area \+ '\.' \+ i\] !== e\.currentTarget\.open\) capList\[area \+ '\.' \+ i\] = e\.currentTarget\.open; \}\}/);
+  assert.match(rows, /<details class="cap-grp" data-cl="\{area\}\.\{i\}" use:listFold=\{\{ key: area \+ '\.' \+ i, initial: !!capList\[area \+ '\.' \+ i\] \}\}>/);
+  assert.doesNotMatch(rows, /<details class="cap-grp"[^>]* open=/);
+
   assert.doesNotMatch(rows, /<summary[^>]*onclick/);
   assert.match(rows, /\{group\.label\} <span class="chip" data-chip="g\{i\}">\{T\.groupOn\(n, group\.rows\.length\)\}<\/span>/);
   assert.match(rows, /group\.rows\.filter\(on\)\.length/);

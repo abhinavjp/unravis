@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "item": "rc94-screen",
+  "title": "Blackbox status screen: bring back the five held review fixes (WO29-F05, F06, WO30-F03, WO31-F05, F06)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:53c4e8e"
+          ],
+          "rev": "53c4e8e5a135ffc48bc256378ee4732739d29945",
+          "at": "2026-12-16T16:46:44.155Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:53c4e8e"
+          ],
+          "rev": "53c4e8e5a135ffc48bc256378ee4732739d29945",
+          "at": "2026-12-16T16:46:53.622Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:67c4b4a"
+          ],
+          "rev": "67c4b4a3f921dd063efa51c189af668cd9ce1cf1",
+          "at": "2026-12-16T16:56:47.596Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:67c4b4a"
+          ],
+          "rev": "67c4b4a3f921dd063efa51c189af668cd9ce1cf1",
+          "at": "2026-12-16T16:56:55.912Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:dcbdeb0"
+          ],
+          "rev": "dcbdeb094c89676c24c59524b3add0ed9263fbfd",
+          "at": "2026-12-16T17:04:52.108Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:dcbdeb0"
+          ],
+          "rev": "dcbdeb094c89676c24c59524b3add0ed9263fbfd",
+          "at": "2026-12-16T17:05:07.632Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T17:05:07.632Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T16:35:48.984Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox status screen: bring back the five held review fixes (WO29-F05, F06, WO30-F03, WO31-F05, F06)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T16:35:48.984Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc94-screen\",\"thread\":null,\"backlog\":[\"BL-1088\",\"BL-1163\"]}"
+    },
+    {
+      "at": "2026-12-16T16:46:44.155Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T16:46:53.622Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T16:56:47.596Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T16:56:55.912Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T17:04:52.108Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T17:05:07.632Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc94-screen",
+    "thread": null,
+    "backlog": [
+      "BL-1088",
+      "BL-1163"
+    ]
+  }
+}

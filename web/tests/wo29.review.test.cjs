@@ -42,3 +42,16 @@ test('WO29-F04: the payload viewer clears its "Copied" timer when it closes', ()
   assert.match(viewer, /import \{ onDestroy \} from 'svelte';/);
   assert.match(viewer, /onDestroy\(\(\) => clearTimeout\(timer\)\);/);
 });
+
+test('WO29-F05: Blackbox lanes do not stay on "loading" when the read they started is cancelled with nothing to read next', () => {
+  const lanes = read('BlackboxLanes.svelte');
+  const effect = fn(lanes, '$effect(() => {\n    const ids = [...chosen];', 'onDestroy(');
+  assert.match(effect, /if \(present !== true \|\| !\(to > from\)\) \{ if \(untrack\(\(\) => status\) === 'loading'\) status = 'idle'; return; \}/);
+});
+
+test('WO29-F06: a record picker answer for a replaced read is dropped, not written over the newer choice', () => {
+  const pick = read('BlackboxRecordPick.svelte');
+  const load = fn(pick, 'Promise.all([loadItemsOnce(abort.signal), blackboxApi.recordGet(area, abort.signal)]).then(([items, view]) => {', 'return () => abort.abort();');
+  const guard = load.indexOf('if (abort.signal.aborted) return;');
+  assert.ok(guard >= 0 && guard < load.indexOf('catalog = items.catalog;'), 'the answer is checked before it is used');
+});

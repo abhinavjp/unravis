@@ -17,6 +17,8 @@
     const abort = new AbortController();
     error = '';
     loadItemsOnce(abort.signal).then((r) => {
+      // A read this effect has let go of (Try again pressed again, or the gate left the page) does not write over the newer one.
+      if (abort.signal.aborted) return;
       if (r.ok) catalog = r.catalog;
       else error = r.error;
     }, () => {});
