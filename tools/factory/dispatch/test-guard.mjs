@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readUsage } from '../observe/usage.mjs';
 import * as guard from './guard.mjs';
+import { parseUsage } from '../sweep/hub-jobs.mjs';
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -255,4 +256,20 @@ test('wait-has-reason-and-recheck', () => {
   assert.equal(refused.decision, 'refuse');
   assert.ok(refused.reason.trim());
   assert.equal(refused.recheckAt, null);
+});
+
+test('old-high-reading-holds-until-its-window-resets', async () => {
+  const at = Date.now() / 1000;
+  const read = (resets) => readUsage({ reader: async () => parseUsage({ runners: [{ id: 'claude@a', usage: { stale: true,
+    fetched_at: at - 19 * 86400, five_hour: 1, seven_day: 96, seven_day_resets_at: resets } }] }) });
+  assert.match(decide({ usage: await read(at + 3600), now: Date.now() }).reason, /reserve/u);
+  for (const resets of [at - 3600, null]) assert.equal(decide({ usage: await read(resets), now: Date.now() }).decision, 'start');
+});
+
+test('old-hub-reading-without-a-hold-does-not-throttle', async () => {
+  const observation = await readUsage({ reader: async () => ({ fiveHourPct: null, sevenDayPct: null, unverified: ['pct5h', 'pct7d'] }) });
+  assert.equal(decide({ usage: observation, now: Date.now() }).decision, 'start');
+  // A current window still holds when the other one has only an old reading.
+  const half = await readUsage({ reader: async () => ({ fiveHourPct: 95, sevenDayPct: null, unverified: ['pct7d'] }) });
+  assert.match(decide({ usage: half, now: Date.now() }).reason, /reserve/u);
 });
