@@ -68,3 +68,13 @@ The item line says "in app and prototype", so the approved charts prototype is c
 - Fidelity gate `--gate blackbox-status --enumerate-only`: not run (it launches Chromium, which is not installable here).
 - Parity: CLI `unravis blackbox fix-script sql --login NAME`, MCP `blackbox_get_fix_script` `login`; Code mode takes its
   typing from the MCP description. No new /api route (the list answer gains `helpScripts.sqlLogin`).
+
+## Gate (prepush, in throwaway copies merged with origin/develop; the branch itself is unchanged)
+- First runs found, and this branch fixed: the new spec missing from tools/ci/impact-map.json and from a backlog Test: field
+  (7696618d, 2d commit after), the MCP catalog digest, Code mode typing and capability goldens for the new `login` input
+  (6ec047fb), and a Test: field that did not end at the spec name.
+- Last run (6ec047fb + develop, PREPUSH_FAILFAST=0): steps 2-12 and 14 ok; step 1 FAILED (develop moved 4 commits during the
+  run); step 13 FAILED on `fidelity: blackbox-status: prototype attestation stale` and `built screen attestation stale` plus
+  the R4 Test: field (fixed after, `node tools/completeness/check.mjs --mode pr` rc=0). Verdict `prepush: NOT ready to push`.
+- The fidelity attestation needs `tools/prototypes/fidelity-gate.mjs --gate blackbox-status` (Chromium) and
+  `node tools/prototypes/attest.mjs --slug blackbox-status --report-dir <dir>`; Chromium cannot be installed here. Blocked.
