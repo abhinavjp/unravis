@@ -41,6 +41,8 @@ var (
 	// opsOpenFile opens every file of the reader: the settings copy, manifest.json and the hourly files. It opens with
 	// FILE_SHARE_READ|WRITE|DELETE, so the live recorder is never blocked. A test wraps it to prove that nothing is opened any other way.
 	opsOpenFile = guard.OpenShared
+	// opsConfigPath says where the recorder's settings file is for reading the SQL profile. A test points it at a temp file.
+	opsConfigPath = func() string { return blackbox.PublicConfigPath() }
 )
 
 const (
@@ -85,11 +87,12 @@ func defaultRecordingsFolder() (string, error) {
 	return filepath.Clean(cfg.Folder), nil
 }
 
-// opsRecording is one opened recording: the source, the manifest and the host name as it is used in ids.
+// opsRecording is one opened recording: the source, the manifest, the host name as it is used in ids, and the recordings folder.
 type opsRecording struct {
 	src  *blackbox.FolderSource
 	m    blackbox.Manifest
 	host string
+	dir  string
 }
 
 var opsSafeHost = regexp.MustCompile(`[^A-Za-z0-9._-]`)
@@ -145,7 +148,7 @@ func openRecording(ctx context.Context) (*opsRecording, *clicore.Error) {
 	if len(m.Files) == 0 && m.FirstSample == nil {
 		return nil, opsNoRecording()
 	}
-	return &opsRecording{src: src, m: m, host: opsHostName(m.Host)}, nil
+	return &opsRecording{src: src, m: m, host: opsHostName(m.Host), dir: dir}, nil
 }
 
 // opsRecordingError turns a read error into an ops answer with fixed words (never the path).

@@ -67,6 +67,7 @@ Same pattern appears in public write-ups: a `Stop` hook that runs a deterministi
 - Hook timing numbers (ms) for a no-op stop and a relevant stop, in the PR.
 - No UI is involved, so no prototype. Update `docs/BACKLOG.md` with a new section and items (next free ids), ticked only when verified.
 - Housekeeping: clean temp files and worktrees after.
+- Reuse and completeness (owner rule, nachi 15 Dec 2026 13:36 UTC): the PR body has a "## Reuse map" (3 to 6 lines) for Blackbox, ops, MCP and Code Mode changes; the parent requirement stays open until its matrix row is `investigation-ready` and its journey test passes; `node tools/ci/check-blackbox-matrix.mjs --base origin/develop --head HEAD` is clean or pending with a stated reason; no SQL statement text reaches an external interface, export or log.
 
 ## Factory names (final, from commit decccb12 on claude/reach-guards, may not be pushed yet; fetch it as base if it exists)
 - BACKLOG fields are "Name: value" ended by ";" or end of line: `Group: <slug>`, `Path: <home > ... click path | CLI: <cmd> | MCP: <tool>>`, `Test: <spec file>`, `Flag: off-by-default <name>`, `Merged: PR #615, rc.78`. Tag "backend only" in an item's first [bracket] means it can never be ticked.

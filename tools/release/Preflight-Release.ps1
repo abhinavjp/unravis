@@ -17,7 +17,8 @@ param(
     [switch]$Json,
     [string]$Root = '',
     [hashtable]$CheckOverrides = $null,
-    [int]$TimeoutSeconds = 15
+    [int]$TimeoutSeconds = 120,
+    [string]$LockId = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -37,7 +38,7 @@ function Invoke-ExternalWithTimeout {
         [string]$FilePath,
         [string[]]$Arguments = @(),
         [string]$WorkingDirectory = '',
-        [int]$TimeoutSec = 15
+        [int]$TimeoutSec = 120
     )
     $psi = [System.Diagnostics.ProcessStartInfo]::new()
     $psi.FileName = $FilePath
@@ -59,7 +60,7 @@ function Invoke-ExternalWithTimeout {
         return [pscustomobject]@{
             ExitCode = 124
             StdOut   = ''
-            StdErr   = "Timed out after ${TimeoutSec}s: $FilePath $($Arguments -join ' ')"
+            StdErr   = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"
             TimedOut = $true
         }
     }
@@ -205,7 +206,7 @@ function Test-PreflightTools {
 }
 
 function Test-PreflightLock {
-    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec)
+    param([string]$RepoName, [string]$TargetVersion, [int]$TimeoutSec, [string]$LockId = '')
     $dataDir = if ($env:UNRAVIS_RELEASE_DATA) { $env:UNRAVIS_RELEASE_DATA } elseif ($IsWindows) { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Unravis\release' } else { Join-Path $HOME '.local/share/unravis-release' }
     $problems = @()
 
@@ -218,14 +219,20 @@ function Test-PreflightLock {
                 $fs = [System.IO.File]::Open($lockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
             } catch {
                 $who = ''
+                $heldBySelf = $false
                 $infoPath = Join-Path $dataDir 'lock-info.json'
                 if (Test-Path -LiteralPath $infoPath -PathType Leaf) {
                     try {
                         $i = Get-Content -Raw -LiteralPath $infoPath | ConvertFrom-Json
                         $who = " ($($i.requester), pid $($i.pid), stage $($i.stage))"
+                        if ($LockId -and $i.id -and ([string]$i.id -eq $LockId)) {
+                            $heldBySelf = $true
+                        }
                     } catch {}
                 }
-                $problems += "local release.lock is held$who"
+                if (-not $heldBySelf) {
+                    $problems += "local release.lock is held$who"
+                }
             } finally {
                 if ($fs) { $fs.Dispose() }
             }
@@ -250,7 +257,8 @@ function Test-PreflightLock {
                     $hostId = Get-HostId
                     $alive = [bool]$rec -and ($rec.host -eq $hostId) -and (Test-HolderAlive ([int]$rec.pid) $rec.started)
                     $b = Test-ReleaseLockBusy $rec $hostId (Get-Date) $true $alive
-                    if ($b.Busy) {
+                    $heldBySelf = [bool]$LockId -and [bool]$rec -and ($rec.host -eq $hostId) -and [bool]$rec.id -and ([string]$rec.id -eq $LockId)
+                    if ($b.Busy -and -not $heldBySelf) {
                         $problems += "remote release lock held by $($rec.requester) for $($rec.version) ($($b.Reason))"
                     }
                 }
@@ -345,14 +353,25 @@ function Test-PreflightMarkersInSources {
     if ($r.ExitCode -eq 0) {
         return New-GateResult 'Markers in sources' 'OK' "all rc.$rcN markers present in tracked sources" ''
     }
-    $detail = "missing source markers for rc.$rcN"
-    try {
-        $missing = @($r.StdOut | ConvertFrom-Json)
-        if ($missing.Count -gt 0) {
-            $sample = ($missing | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker)" }) -join '; '
-            $detail = "$($missing.Count) missing marker(s): $sample"
-        }
-    } catch {}
+    if ($r.TimedOut) {
+        return New-GateResult 'Markers in sources' 'FAIL' "markers-sources timed out after $TimeoutSec s on a busy machine; rerun" "node tools/requirements/markers-sources.mjs --rc $rcN"
+    }
+    $detail = ''
+    if ($r.StdOut -and $r.StdOut.Trim()) {
+        try {
+            $parsed = $r.StdOut | ConvertFrom-Json -ErrorAction Stop
+            $missing = @($parsed | Where-Object { $_ -and ($_.id -or $_.marker) })
+            if ($missing.Count -gt 0) {
+                $sample = ($missing | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker)" }) -join '; '
+                $detail = "$($missing.Count) missing marker(s): $sample"
+            }
+        } catch {}
+    }
+    if (-not $detail) {
+        $errPart = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+        if ($errPart.Length -gt 180) { $errPart = $errPart.Substring(0, 180) + '...' }
+        $detail = if ($errPart) { "markers-sources crashed (exit $($r.ExitCode)): $errPart" } else { "markers-sources crashed (exit $($r.ExitCode))" }
+    }
     return New-GateResult 'Markers in sources' 'FAIL' $detail "node tools/requirements/markers-sources.mjs --rc $rcN"
 }
 
@@ -620,6 +639,15 @@ function Format-PreflightTable([object[]]$Results) {
     return ($lines -join "`n")
 }
 
+function Get-WaitingWhatsNewFragments([string]$LsTreeOutput) {
+    if (-not $LsTreeOutput) { return @() }
+    return @($LsTreeOutput -split "`r?`n" |
+        ForEach-Object { $_.Trim() } |
+        Where-Object { $_ -and (Split-Path -Leaf $_) -clike '*.json' })
+}
+
+if ($MyInvocation.InvocationName -eq '.') { return }
+
 # ---- Entry point ------------------------------------------------------------------------------------------------------
 $libPath = Join-Path $PSScriptRoot 'ReleaseLib.ps1'
 if (-not (Test-Path -LiteralPath $libPath -PathType Leaf)) {
@@ -702,7 +730,7 @@ try {
     $fragmentFiles = @()
     $lsTree = Invoke-ExternalWithTimeout -FilePath $gitCmd.Source -Arguments @('-C', $repoRoot, 'ls-tree', '--name-only', $sha, 'docs/whatsnew/fragments/') -TimeoutSec $TimeoutSeconds
     if ($lsTree.ExitCode -eq 0) {
-        foreach ($p in @($lsTree.StdOut -split "`r?`n" | Where-Object { $_ -and $_ -notmatch '/README\.md$' })) {
+        foreach ($p in @(Get-WaitingWhatsNewFragments $lsTree.StdOut)) {
             $name = Split-Path -Leaf $p
             $waitingNotes += $name
             $fText = Read-FileAtRef -RepoRoot $repoRoot -Sha $sha -RelPath $p -RepoName $Repo -TimeoutSec $TimeoutSeconds
@@ -716,7 +744,7 @@ try {
 
     $results = @(
         (Invoke-PreflightGate 'Tools present' { Test-PreflightTools $repoRoot $sha $DistNodeVersion $TimeoutSeconds } $CheckOverrides),
-        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds -LockId $LockId } $CheckOverrides),
         (Invoke-PreflightGate 'Drift gate' { Test-PreflightDrift $repoRoot $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Release scope' { Test-PreflightReleaseScope $repoRoot $targetVersion $backlogFile $baseBacklogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Requirements chain' { Test-PreflightRequirementsChain $repoRoot $targetVersion $sha $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),

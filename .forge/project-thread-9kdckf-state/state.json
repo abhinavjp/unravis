@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "item": "project-thread-9kdckf-state",
+  "title": "Blackbox: one shared answer-state vocabulary (eight states with evidence, legacy mapping)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:4fdac2c"
+          ],
+          "rev": "4fdac2c0f4757e0acc5f4a152523593fdf8208d3",
+          "at": "2026-12-15T14:16:02.510Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4fdac2c"
+          ],
+          "rev": "4fdac2c0f4757e0acc5f4a152523593fdf8208d3",
+          "at": "2026-12-15T14:16:14.218Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0f26003"
+          ],
+          "rev": "0f260033cfb4f238ad8ba2e02aab303ad74b9aa3",
+          "at": "2026-12-15T14:32:48.979Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0f26003"
+          ],
+          "rev": "0f260033cfb4f238ad8ba2e02aab303ad74b9aa3",
+          "at": "2026-12-15T14:33:00.102Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:df8d2e0"
+          ],
+          "rev": "df8d2e0a34c24e58a9a0b0f34a84afb11e337882",
+          "at": "2026-12-15T14:42:09.309Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:df8d2e0"
+          ],
+          "rev": "df8d2e0a34c24e58a9a0b0f34a84afb11e337882",
+          "at": "2026-12-15T14:42:17.857Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3931256"
+          ],
+          "rev": "393125636b1775e0fdc424b864a772d341d1333f",
+          "at": "2026-12-15T18:11:18.966Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3931256"
+          ],
+          "rev": "393125636b1775e0fdc424b864a772d341d1333f",
+          "at": "2026-12-15T18:11:29.698Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2e655a5"
+          ],
+          "rev": "2e655a5e2a71395b4312a72bac29298f8af5c7e2",
+          "at": "2026-12-15T21:40:31.135Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2e655a5"
+          ],
+          "rev": "2e655a5e2a71395b4312a72bac29298f8af5c7e2",
+          "at": "2026-12-15T21:40:48.127Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:d0ee787"
+          ],
+          "rev": "d0ee787f02a3d6c5d40c0409f74d4643f04fc081",
+          "at": "2026-12-15T21:57:02.255Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:d0ee787"
+          ],
+          "rev": "d0ee787f02a3d6c5d40c0409f74d4643f04fc081",
+          "at": "2026-12-15T21:57:11.297Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-15T21:57:11.297Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T14:07:05.158Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox: one shared answer-state vocabulary (eight states with evidence, legacy mapping)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T14:07:05.158Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf-state\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-15T14:16:02.510Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T14:16:14.218Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T14:32:48.979Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-15T14:33:00.102Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T14:42:09.309Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T14:42:17.857Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T18:11:18.966Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T18:11:29.698Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T21:40:31.135Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T21:40:48.127Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T21:57:02.255Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T21:57:11.297Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf-state",
+    "thread": null,
+    "backlog": []
+  }
+}

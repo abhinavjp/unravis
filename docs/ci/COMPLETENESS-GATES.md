@@ -43,6 +43,10 @@ Owner rule 2026-12-03: anything the UI can do must also be possible through the 
 - **Review:** the reviewer checks the answer is true (THREAD-GATE section 4, "Parity"). The machine checks the answer exists and is well formed, not that the command works.
 - **Not a rule yet:** the check does not read the diff for a new control or check that a named command exists. Backlog BL-950 tracks that step.
 
+## Collection lifecycle: a collection an investigator cannot use is not done
+
+Every Blackbox collection is answered through nine stages: collection, configuration, recording, storage, retrieval, visualization, investigation, diagnosis, recovery. `docs/blackbox/collection-expectations.json` says per class which doors must read it and how each stage stands; `docs/blackbox/collection-matrix.json` (generated from the code registries) says what exists. `tools/ci/check-blackbox-expectations.mjs` fails a collection no class covers, a stage left blank, a gap naming no backlog item, and any expected door that does not read a collection without a reason or a known-gap entry. It runs in the pre-push hook and the fast gate by impact (Blackbox, ops, MCP, Code Mode, coverage or Salt files, the matrix or the expectations changed). The known-gap baseline only shrinks. Details: `docs/blackbox/COLLECTION-EXPECTATIONS.md`.
+
 ## Known limits
 
 The source-fallback caller search can miss callers built from separate strings; direct collector construction and dynamically named registrations are not scanned. The rc.78 notes had no exact item, group or endpoint reference, so R5 did not flag them. These show up as questions or misses in review, not as silent passes of a ticked item (R1 still needs proof).
