@@ -5,6 +5,10 @@ Owner delegation, 15 Dec 2026, nachi's message `cmsg_0154i2a1DFEjyop1DCimMhQM1od
 between RCs, with proper justification and traceability. Do not silently abandon requirements, defer explicitly
 designated release blockers or bypass mandatory safety approvals.").
 
+Reaffirmed by Abhinav, 16 Dec 2026 17:28 UTC (`cmsg_01VVUHoHEyyvssnDwyqE3iAc7c5SEanNmidTjTq2vjSyS4`): release scheduling within the approved scope belongs to the release owner and is not asked again. Cancelling a requirement, a security exception or a quality-gate waiver stays with the owner.
+
+The rule is implemented once, in `tools/release/check-release-scope.mjs`. No other script re-checks who may move an item.
+
 ## What the release owner (Claude) may do on its own
 
 Move a **non-critical, independent** backlog item from one rc to a later rc, when all of this holds:
