@@ -27,6 +27,9 @@ test('BL1089-2: the list sits in <details id="cap-list"> named exactly Pick item
   assert.match(picker, /<summary>\{T\.pickOneByOne\}<\/summary>/);
   const folds = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'blackboxListFolds.svelte.ts'), 'utf8');
   assert.match(folds, /if \(!!capList\[args\.key\] !== el\.open\) capList\[args\.key\] = el\.open;/);
+  assert.match(folds, /update\s*\(\s*next:/);
+  assert.match(folds, /if\s*\(!prev\s*&&\s*next\.initial\s*&&\s*!el\.open\)\s*\{\s*skip\s*=\s*true;\s*el\.open\s*=\s*true;\s*\}/);
+  assert.match(folds, /prev\s*=\s*next\.initial;/);
   assert.doesNotMatch(picker, /<summary[^>]*onclick/);
   assert.match(picker, /const custom = \$derived\(view\.pick === 'custom'\)/);
 });

@@ -13,11 +13,18 @@ export const capList = $state<Record<string, boolean>>({});
  */
 export function listFold(el: HTMLDetailsElement, args: { key: string; initial: boolean }) {
   let skip = false;
+  let prev = args.initial;
   if (args.initial && !el.open) { skip = true; el.open = true; }
   const onToggle = () => {
     if (skip) { skip = false; if (el.open) return; }
     if (!!capList[args.key] !== el.open) capList[args.key] = el.open;
   };
   el.addEventListener('toggle', onToggle);
-  return { destroy() { el.removeEventListener('toggle', onToggle); } };
+  return {
+    update(next: { key: string; initial: boolean }) {
+      if (!prev && next.initial && !el.open) { skip = true; el.open = true; }
+      prev = next.initial;
+    },
+    destroy() { el.removeEventListener('toggle', onToggle); },
+  };
 }
