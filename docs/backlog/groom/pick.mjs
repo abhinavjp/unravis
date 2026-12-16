@@ -25,7 +25,7 @@ for (const r of reservations) {
   if (!wanted) console.log(`\n${r.package} (reserved until ${r.expiresAt}${r.expiresAt < today ? ', EXPIRED: ask nachi before starting' : ''})`);
   for (const id of r.items.filter((i) => !wanted || i === wanted)) {
     const item = data.items.find((i) => i.id === id);
-    const state = !open.has(id) ? 'done or dropped' : holders(id).length ? `claimed: ${holders(id).join(', ')}` : 'ready';
+    const state = !open.has(id) ? 'done or dropped' : holders(id).length ? `claimed: ${holders(id).join(', ')}` : 'yours, not started';
     if (wanted) console.log(JSON.stringify({ ...item, package: r.package, state }, null, 2));
     else console.log(`  ${id}\t${item?.moscow ?? '?'}\t${state}\t${item?.title ?? ''}`);
   }

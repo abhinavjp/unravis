@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { readReservations, refuseReserved, release, reserve, reservedIds } from './lib/reservations.mjs';
+import { parseLinks } from './lib/state.mjs';
 import { buildQueue } from './queue.mjs';
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'reservations-'));
@@ -26,6 +27,11 @@ test('an expired lease is flagged but still holds', () => {
   const root = temp();
   reserve(root, { executor: 'codex', pack: 'p', items: ['BL-1'], days: 1, today: at });
   assert.equal(reservedIds(readReservations(root), new Date('2026-12-20')).get('BL-1').expired, true);
+});
+
+test('two-part ids such as sweep and feature ids can be claimed', () => {
+  assert.deepEqual(parseLinks({ bl: 'BL-CF-05,SWP-1123-1' }).backlog, ['BL-CF-05', 'SWP-1123-1']);
+  assert.throws(() => parseLinks({ bl: 'SWP' }), /Invalid --bl/);
 });
 
 test('the queue never offers a reserved item', () => {

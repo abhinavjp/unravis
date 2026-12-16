@@ -26,19 +26,21 @@ Read now: `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, and the header of `docs/BACKLOG
 
 ## Your work, and only yours
 
-Another executor (Claude and its factory) is building everything else in this repo at the same time. These twelve are reserved for you; it will not touch them. You must not touch anything else in the backlog. If you find another problem, write it in your report; do not fix it.
+Another executor (Claude and its factory) is building everything else in this repo at the same time. These twelve are reserved for you (recorded in `../unravis-ref/docs/factory/reservations.json`, until 2026-12-30; after that date ask nachi before starting one); it will not touch them. You must not touch anything else in the backlog. If you find another problem, write it in your report; do not fix it.
 
-Do one package at a time, one PR per item (one PR per package only when two items change the same function). Suggested order:
+Do one package at a time, one claim and one PR per item. The one exception is SWP-1123-1 with BL-750 (same file): one claim with `--bl BL-750,SWP-1123-1` and one PR. Suggested order:
 
 | Package | Items | Outcome | Watch for |
 |---|---|---|---|
-| A. Secret files on Windows | SWP-1123-1, BL-750, SWP-1206-5 | Typed SQL login and Mongo credentials are never exposed through a shared folder, link or junction | A and BL-750 change `internal/blackbox/sqllogin_file.go`: do them in one PR. Security review required. |
+| A. Secret files on Windows | SWP-1123-1, BL-750, SWP-1206-5 | Typed SQL login and Mongo credentials are never exposed through a shared folder, link or junction | SWP-1123-1 and BL-750 change `internal/blackbox/sqllogin_file.go`: one PR. Security review required. |
 | B. Port trust and read bounds | SWP-1129-3, SWP-1129-1, SWP-1206-2 | No credential goes to an untrusted listener; the recorder and tray never read whole folders or files without a bound | Footprint numbers before and after. Security review for 1129-3. |
 | C. Recorder resilience | BL-630, BL-710 | The SQL service captures its crashes; a failed self-update says what happened | Windows service code. |
 | D. Small contracts | BL-CF-05, SWP-1126-5, FID-17 | Host list cannot be silently overwritten; log path rule refuses `:` streams; capability words are filtered | BL-CF-05 changes `web/src` too: if a screen changes, the prototype stage applies. |
 | E. SQL coverage research | BL-806 | `docs/research/blackbox-sql-vs-brent-ozar.md`, from primary sources, and the SQL table of the coverage matrix re-scored | Documents only. Cite every source. |
 
 The full backlog line in `docs/BACKLOG.md` is the requirement. `node ../unravis-ref/docs/backlog/groom/pick.mjs` shows which are still ready; `--id <id>` shows one. Some are partly fixed already: check the code first, and finish only what is left (`../unravis-ref/docs/backlog/groom/verified.json` has file and line notes).
+
+Where a backlog line offers two fixes, choosing is your engineering call: take the safer one and say why; ask only if it changes what a person sees or must do. For a security or robustness fix, proof on live data means a Windows test that reproduces the failure plus the exact command nachi can run on a real PC; until someone has run it, leave the item unticked.
 
 Much of packages A to C is Windows-only behaviour. If you are not on Windows, write the Windows tests, say they are unrun, and leave the item unticked.
 
@@ -55,7 +57,7 @@ gh pr create --draft --base develop --title "BL-123: short title" --body "Claime
 
 The draft PR is how others see your claim. If `pick.mjs --id` shows another PR holding the item, stop and tell nachi. Never push to another branch.
 
-**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` (after the claim) prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. The pipeline is discover, prototype, clarify, spec, plan, implement, review, merge. Your claim starts at implement, so write the discover, spec and plan evidence in the PR body; the stages still happen. Prototype and clarify may be `not-needed`; say why.
+**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` (after the claim) prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. `--bl` with the real item id is required. The `packets-verified` gate belongs to the factory's own dispatcher: leave it unrecorded. The pipeline is discover, prototype, clarify, spec, plan, implement, review, merge. Your claim starts at implement, so write the discover, spec and plan evidence in the PR body; the stages still happen. Prototype and clarify may be `not-needed`; say why.
 
 | Stage | What you produce |
 |---|---|
