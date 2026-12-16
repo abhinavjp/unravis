@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "release-runner-prerequisites",
   "title": "Release sequence prerequisites enforced in code",
-  "stage": "implement",
+  "stage": "review",
   "stages": {
     "discover": {
       "status": "skipped",
@@ -30,14 +30,37 @@
       "updatedAt": "2026-12-16T19:24:17.666Z"
     },
     "implement": {
-      "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-16T19:24:17.666Z"
+      "status": "passed",
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            ".forge/release-runner-prerequisites/packets.txt"
+          ],
+          "rev": null,
+          "at": "2026-12-16T20:35:51.619Z",
+          "note": null,
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".forge/release-runner-prerequisites/prepush.txt"
+          ],
+          "rev": null,
+          "at": "2026-12-16T20:35:51.683Z",
+          "note": null,
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T20:35:51.743Z"
     },
     "review": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-16T19:24:17.666Z"
+      "updatedAt": "2026-12-16T20:35:51.743Z"
     },
     "merge": {
       "status": "pending",
@@ -84,6 +107,24 @@
       "event": "skipped",
       "stage": "plan",
       "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:35:51.619Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T20:35:51.683Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T20:35:51.743Z",
+      "event": "advanced",
+      "stage": "implement",
+      "detail": "Advanced to review"
     }
   ],
   "links": {
