@@ -1,7 +1,6 @@
 package store
 
 import (
-	"errors"
 	"log/slog"
 	"net/url"
 
@@ -35,7 +34,31 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 	if decision.Open {
 		return nil
 	}
-	return &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change", Message: decision.Change.Offer}
+	if !s.holdDriverChange {
+		// The change waits in the memory (the CLI and MCP list it with its offer); the source opens as it did before this build. Holding
+		// it closed shows the person a new refusal on the screens, which waits for the approved offer screen (BL-AUD-061).
+		slog.Info("a MongoDB server now needs another driver path; the change waits for the person's accept", "server", decision.Key)
+		return nil
+	}
+	return &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change", Message: "The source was not opened. " + decision.Change.Offer}
+}
+
+// rememberUnreadable records a server this build cannot read, with the plain words of why, so `unravis sources mongo-versions list`
+// can say it. A memory that cannot be written is logged and changes nothing else.
+func (s *Store) rememberUnreadable(uri, label string, facts mongoversion.Facts) {
+	if s.versions == nil {
+		return
+	}
+	hosts := hostsOf(uri)
+	if hosts == "" {
+		return
+	}
+	if label == "" {
+		label = hosts
+	}
+	if _, err := s.versions.Observe(mongoversion.KeyOf(hosts), label, facts); err != nil {
+		slog.Warn("the MongoDB version memory could not be updated", "error", err)
+	}
 }
 
 // hostsOf is the host list of a MongoDB address without the user name, the password, the path or the options.
@@ -45,13 +68,4 @@ func hostsOf(uri string) string {
 		return ""
 	}
 	return u.Host
-}
-
-// unsupportedServerFrom turns the plain check answer back into the probe error the source add classifies.
-func unsupportedServerFrom(plain error) error {
-	var ce *audit.ConnectionError
-	if errors.As(plain, &ce) {
-		return &unsupportedServerError{facts: mongoversion.Facts{Warning: ce.Message}}
-	}
-	return plain
 }

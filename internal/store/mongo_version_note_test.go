@@ -14,8 +14,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// BL-1027: Check connection names the server's MongoDB plainly. A server this build cannot read gets one sentence that says which
-// MongoDB it runs and why it is not read, instead of the driver's wire-version text; nothing on the server is changed.
+// BL-1027: a server this build cannot read is named plainly. Check connection answers with the code and the sentence the screens already
+// show (unsupported_version, instead of "could not be reached"); the plain words of which MongoDB it runs and why go to the version
+// memory, which `unravis sources mongo-versions list` shows. No command reaches a 3.4 server and nothing on it is changed.
 func TestCheckConnectionNamesAnUnreadableOldMongoPlainly(t *testing.T) {
 	cases := []struct {
 		wire int32
@@ -26,20 +27,34 @@ func TestCheckConnectionNamesAnUnreadableOldMongoPlainly(t *testing.T) {
 	}
 	for _, c := range cases {
 		fake := startFakeOldMongo(t, c.wire)
+		book := testVersionBook(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		_, err := New().TestConnection(ctx, audit.ConnectionInput{URI: fake.uri()})
+		_, err := New(WithMongoVersionBook(book)).TestConnection(ctx, audit.ConnectionInput{URI: fake.uri()})
 		cancel()
 		var ce *audit.ConnectionError
-		if !errors.As(err, &ce) || ce.Code != "unsupported_version" || !strings.HasPrefix(ce.Message, c.want) {
-			t.Fatalf("check of a wire %d server = %#v; want code unsupported_version and a message starting %q", c.wire, err, c.want)
+		if !errors.As(err, &ce) || ce.Code != "unsupported_version" || ce.Message != unsupportedVersionSentence {
+			t.Fatalf("check of a wire %d server = %#v; want code unsupported_version with the screens' sentence", c.wire, err)
 		}
-		if strings.Contains(ce.Message, "wire version") || strings.Contains(ce.Message, "127.0.0.1") {
-			t.Fatalf("message carries driver text or the address: %q", ce.Message)
+		list, err := book.List()
+		if err != nil || len(list) != 1 || !strings.HasPrefix(list[0].Current.Warning, c.want) || list[0].Current.Readable {
+			t.Fatalf("memory after a wire %d check = %+v, %v; want one unreadable server whose words start %q", c.wire, list, err, c.want)
+		}
+		if w := list[0].Current.Warning; strings.Contains(w, "wire version") || strings.Contains(w, "127.0.0.1") {
+			t.Fatalf("the remembered words carry driver text or the address: %q", w)
 		}
 		if _, opMsgs := fake.counts(); opMsgs != 0 && c.wire < 6 {
 			t.Fatalf("the check sent %d commands to a 3.4 server", opMsgs)
 		}
 	}
+}
+
+func testVersionBook(t *testing.T) *mongoversion.Book {
+	t.Helper()
+	book, err := mongoversion.Open(filepath.Join(t.TempDir(), "mongoversions.dat"), flipSeal{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return book
 }
 
 func TestServerFactsUseTheModernHeartbeatWithoutASecondHandshake(t *testing.T) {
@@ -74,13 +89,10 @@ func (c *versionedClient) Close(context.Context) error { c.closed = true; return
 // BL-1028: a server first read on the 3.4 path that now runs 4.4 is not opened with the 4.4 driver by itself. The source add is refused
 // with the offer, nothing stays open, and after the person accepts the change the same add opens the source.
 func TestAddSourceHoldsADriverPathChangeUntilAccepted(t *testing.T) {
-	book, err := mongoversion.Open(filepath.Join(t.TempDir(), "mongoversions.dat"), flipSeal{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := testVersionBook(t)
 	next := &versionedClient{fakeLegacyFlag: fakeLegacyFlag{legacy: true}, version: "3.4.24"}
 	s := newStore(func(context.Context, string, *tls.Config) (clientHandle, error) { return next, nil })
-	s.versions = book
+	s.versions, s.holdDriverChange = book, true
 	first, err := s.AddSource(context.Background(), input("mongodb://Old-Mongo:27017", "payroll", "ApiAuditLog"))
 	if err != nil {
 		t.Fatalf("first add on 3.4: %v", err)
@@ -120,3 +132,27 @@ func (flipSeal) Protect(v []byte) ([]byte, error) {
 	return out, nil
 }
 func (f flipSeal) Unprotect(v []byte) ([]byte, error) { return f.Protect(v) }
+
+// Until the offer screen is approved the hold is off (BL-AUD-061): the same change opens the source as before, and the change waits in
+// the memory with its offer for `unravis sources mongo-versions list` and accept.
+func TestAddSourceWithoutTheHoldOpensAndKeepsTheOfferWaiting(t *testing.T) {
+	book := testVersionBook(t)
+	next := &versionedClient{fakeLegacyFlag: fakeLegacyFlag{legacy: true}, version: "3.4.24"}
+	s := newStore(func(context.Context, string, *tls.Config) (clientHandle, error) { return next, nil })
+	s.versions = book
+	first, err := s.AddSource(context.Background(), input("mongodb://old-mongo:27017", "payroll", "ApiAuditLog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteSource(context.Background(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	next = &versionedClient{version: "4.4.29"}
+	if _, err := s.AddSource(context.Background(), input("mongodb://old-mongo:27017", "payroll", "ApiAuditLog")); err != nil {
+		t.Fatalf("add without the hold = %v; want it open as before", err)
+	}
+	list, _ := book.List()
+	if len(list) != 1 || list[0].Change == nil || !list[0].Change.NeedsAccept || !strings.Contains(list[0].Change.Offer, "mongo-versions accept --key") {
+		t.Fatalf("memory = %+v; want the offer waiting", list)
+	}
+}

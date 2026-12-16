@@ -85,7 +85,7 @@ func TestBookDriverPathChangeWaitsForAcceptAndNeverSwitchesSilently(t *testing.T
 	if err != nil || d.Open || d.Change == nil || !d.Change.NeedsAccept {
 		t.Fatalf("3.4 -> 4.4 connect = %+v, %v; want not open, an offer", d, err)
 	}
-	if !strings.Contains(d.Change.Offer, "unravis sources mongo-versions accept --key "+key) || !strings.Contains(d.Change.Offer, "does not switch drivers by itself") {
+	if !strings.Contains(d.Change.Offer, "unravis sources mongo-versions accept --key "+key) || !strings.Contains(d.Change.Offer, "does not switch drivers without your decision") {
 		t.Fatalf("offer text = %q", d.Change.Offer)
 	}
 	first := d.Change.SeenAt
@@ -206,4 +206,21 @@ func itoa(i int) string {
 		s = string(rune('0'+i%10)) + s
 	}
 	return s
+}
+
+// A server that no path of this build reads has no driver to switch from or to: its change is a notice, never a held offer.
+func TestBookUnreadableServerChangeIsANotice(t *testing.T) {
+	b, _ := testBook(t)
+	key := KeyOf("old:27017")
+	if _, err := b.Observe(key, "old", FromVersion("4.2.25", 8)); err != nil {
+		t.Fatal(err)
+	}
+	d, err := b.Observe(key, "old", FromVersion("4.4.29", 9))
+	if err != nil || !d.Open || d.Change == nil || d.Change.NeedsAccept {
+		t.Fatalf("4.2 -> 4.4 = %+v, %v; want an open notice", d, err)
+	}
+	list, _ := b.List()
+	if list[0].Current.DriverPath != PathModern {
+		t.Fatalf("current = %+v", list[0].Current)
+	}
 }

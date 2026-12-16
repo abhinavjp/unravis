@@ -135,9 +135,15 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 	}
 	version, warning, err := shared.client.Probe(ctx, validated.Database, validated.Collection)
 	if err != nil {
-		if ctx.Err() == nil && !errors.Is(err, errUnsupportedMongoVersion) {
-			if plain := unreadableServer(ctx, shared.client, err); plain != nil {
-				err = unsupportedServerFrom(plain)
+		if ctx.Err() == nil {
+			facts, known := unsupportedFactsOf(err)
+			if !known && !errors.Is(err, errUnsupportedMongoVersion) {
+				if f := unreadableServer(ctx, shared.client, err); f != nil {
+					facts, known, err = *f, true, unsupportedServer(*f)
+				}
+			}
+			if known {
+				s.rememberUnreadable(validated.URI, shared.label, facts)
 			}
 		}
 		if newShared {

@@ -69,8 +69,9 @@ func (s *Store) TestConnection(ctx context.Context, input audit.ConnectionInput)
 		}
 	}
 	if err := tester.Ping(ctx); err != nil {
-		if plain := unreadableServer(ctx, client, err); plain != nil {
-			return audit.ConnectionResult{}, plain
+		if facts := unreadableServer(ctx, client, err); facts != nil {
+			s.rememberUnreadable(uri, "", *facts)
+			return audit.ConnectionResult{}, &audit.ConnectionError{Stage: "connection", Code: "unsupported_version", Message: unsupportedVersionSentence}
 		}
 		return audit.ConnectionResult{}, connectionTestFailure(ctx, "connection", err)
 	}
@@ -113,9 +114,10 @@ func serverFactsOf(ctx context.Context, client clientHandle) *mongoversion.Facts
 	return &facts
 }
 
-// unreadableServer turns a failed check into the plain version warning when the server answered its handshake with a generation this
-// build cannot read. A login, certificate or network failure keeps its own answer: the version is only the cause when nothing else is.
-func unreadableServer(ctx context.Context, client clientHandle, cause error) error {
+// unreadableServer is what the server said of itself when a failed check came from a generation this build cannot read (its handshake
+// answered with a wire version no path reads). A login, certificate or network failure keeps its own answer: the version is only the
+// cause when nothing else is. nil when the version is not the cause.
+func unreadableServer(ctx context.Context, client clientHandle, cause error) *mongoversion.Facts {
 	if ctx.Err() != nil {
 		return nil
 	}
@@ -134,7 +136,7 @@ func unreadableServer(ctx context.Context, client clientHandle, cause error) err
 	if facts == nil || facts.Readable {
 		return nil
 	}
-	return &audit.ConnectionError{Stage: "connection", Code: "unsupported_version", Message: facts.Warning}
+	return facts
 }
 
 func connectionTestFailure(ctx context.Context, stage string, cause error) error {

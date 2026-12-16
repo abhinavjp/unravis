@@ -21,13 +21,18 @@ func (e *unsupportedServerError) Is(target error) bool { return target == errUns
 
 func unsupportedServer(f mongoversion.Facts) error { return &unsupportedServerError{facts: f} }
 
-// unsupportedVersionMessage is the plain sentence for a server this build cannot read.
-func unsupportedVersionMessage(cause error) string {
+// unsupportedVersionSentence is the answer the screens already show for a server this build cannot read. The plain per-version words
+// (facts.Warning) go to the version memory, which the CLI and MCP list, not to the screens: new words there wait for an approved
+// prototype (BL-AUD-061).
+const unsupportedVersionSentence = "This MongoDB server version is not supported. Unravis reads MongoDB 3.4 and 4.4 or newer."
+
+// unsupportedFactsOf is what the failed probe knew of the server, when it was a version refusal that knew it.
+func unsupportedFactsOf(cause error) (mongoversion.Facts, bool) {
 	var e *unsupportedServerError
 	if errors.As(cause, &e) && e.facts.Warning != "" {
-		return e.facts.Warning
+		return e.facts, true
 	}
-	return "This MongoDB server version is not supported. Unravis reads MongoDB 4.4 or newer, and 3.4 on its own path."
+	return mongoversion.Facts{}, false
 }
 
 // collectionMissingError says the database has no collection of that name. Probe finds it when the read of the collection returns nothing
@@ -105,7 +110,7 @@ func sourceAddFailure(database, collection string, cause error) error {
 			Message: fmt.Sprintf("The account is not allowed to read the collection %s in the database %s.", collection, database),
 		}
 	case errors.Is(cause, errUnsupportedMongoVersion):
-		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: unsupportedVersionMessage(cause)}
+		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: unsupportedVersionSentence}
 	}
 	var classified *audit.ConnectionError
 	if errors.As(categorizeConnectionError("source", cause), &classified) {

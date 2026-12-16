@@ -163,7 +163,7 @@ func (b *Book) Observe(key, label string, seen Facts) (Decision, error) {
 			e.Label = label
 		}
 		e.SeenAt = now
-		if e.Current.DriverPath != seen.DriverPath {
+		if e.Current.DriverPath != seen.DriverPath && e.Current.DriverPath != PathNone && seen.DriverPath != PathNone {
 			c := &Change{From: e.Current, To: seen, SeenAt: now, NeedsAccept: true, Offer: offerText(e.Label, e.Current, seen, key)}
 			if e.Change != nil && e.Change.NeedsAccept && sameGeneration(e.Change.To, seen) {
 				c.SeenAt = e.Change.SeenAt // the same offer again: keep when it was first seen
@@ -275,7 +275,7 @@ func offerText(label string, from, to Facts, key string) string {
 		who = "The MongoDB server " + label
 	}
 	return fmt.Sprintf("%s changed from MongoDB %s to %s since Unravis last read it. Unravis read it with %s; MongoDB %s needs %s. "+
-		"Unravis does not switch drivers by itself, so the source was not opened. Accept the change to read it with %s: "+
+		"Unravis does not switch drivers without your decision. Accept the change to read it with %s from now on: "+
 		"unravis sources mongo-versions accept --key %s", who, from.Generation, to.Generation, pathWords(from.DriverPath), to.Generation,
 		pathWords(to.DriverPath), pathWords(to.DriverPath), key)
 }
