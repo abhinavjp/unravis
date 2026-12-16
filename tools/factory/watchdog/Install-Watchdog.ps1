@@ -181,6 +181,8 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $sweepScript = Join-Path $destination 'sweep\sweep.mjs'
     $conductScript = Join-Path $runtime 'tools\factory\conduct\conduct.mjs'
     if (!(Test-Path -LiteralPath $conductScript -PathType Leaf)) { throw 'The conductor is missing from the runtime. Nothing was installed.' }
+    # Runs from the runtime like the conductor; it writes at most one report per UAE hour.
+    $reportScript = Join-Path $runtime 'tools\factory\conduct\hourly-report.mjs'
     $launcherFiles = Get-HiddenLauncherFiles
     $launcherSource = Split-Path -Parent $hiddenTaskScript
     $launcherTarget = Get-HiddenLauncherDir
@@ -196,7 +198,8 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
     $taskArguments = @($script, '--act', '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
         '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $refreshCommand,
-        '--then', $node, $conductScript, '--scheduled', '--root', $runtime)
+        '--then', $node, $conductScript, '--scheduled', '--root', $runtime,
+        '--then', $node, $reportScript, '--write', '--root', $runtime)
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
         -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
