@@ -28,15 +28,19 @@ const holders = (id) => [
   ...work.filter((w) => w.id === id).map((w) => `work item ${w.name} (${w.stage}; may be finished, check its PR)`),
 ];
 
+// Lines that say they are waiting on a person are not ready to build.
+const GATED = /wizard answer|waits? for (?:the )?(?:owner|nachi)|needs (?:the )?(?:owner|nachi)|owner (?:answer|go|decision) (?:is )?(?:open|needed|owed|pending)|open (?:owner )?(?:wizard|question)/i;
+const gated = new Set(lines.filter((l) => l.startsWith('- [ ]') && GATED.test(l)).map((l) => (l.match(/^- \[ \] (?:\*\*)?([\w-]+)/) ?? [])[1]));
+
 if (arg('--id')) {
   const item = data.items.find((i) => i.id === arg('--id'));
   if (!item) { console.log('Not in the snapshot: read its line in docs/BACKLOG.md.'); process.exit(0); }
-  console.log(JSON.stringify({ ...item, stillOpen: open.has(item.id), heldBy: holders(item.id) }, null, 2));
+  console.log(JSON.stringify({ ...item, stillOpen: open.has(item.id), waitsOnOwner: gated.has(item.id), heldBy: holders(item.id) }, null, 2));
   process.exit(0);
 }
 const rank = { Must: 0, Should: 1 };
 const ready = data.items
-  .filter((i) => i.moscow in rank && ['Unclaimed', 'Partial'].includes(i.status) && open.has(i.id) && !holders(i.id).length)
+  .filter((i) => i.moscow in rank && ['Unclaimed', 'Partial'].includes(i.status) && open.has(i.id) && !gated.has(i.id) && !holders(i.id).length)
   .filter((i) => !i.depends.some((d) => open.has(d)) && !/only the owner|same work as|probably obsolete/i.test(i.flag ?? ''))
   .sort((a, b) => rank[a.moscow] - rank[b.moscow] || (a.status === 'Partial' ? 0 : 1) - (b.status === 'Partial' ? 0 : 1) || (a.rc || 'rc.999').localeCompare(b.rc || 'rc.999', 'en', { numeric: true }));
 console.log(`${ready.length} ready items (snapshot ${data.head.slice(0, 9)}; claims checked now)`);

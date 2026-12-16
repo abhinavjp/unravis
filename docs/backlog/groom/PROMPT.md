@@ -13,7 +13,7 @@ git worktree add ../unravis-ref origin/claude/project-thread-gfg6eg   # read-onl
 cd web && npm ci && cd ..
 ```
 
-(If that branch is gone, it was merged: use `docs/backlog/groom/` in your own checkout.)
+(If that branch no longer exists, it was merged: use `docs/backlog/groom/` in your own checkout instead of `../unravis-ref/...`.)
 You need Go, Node, Git, bash and a signed-in `gh`. If one is missing, say so and stop.
 
 Read now: `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, and the header of `docs/BACKLOG.md`. Read the others only when a stage names them.
@@ -28,7 +28,7 @@ Read now: `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, and the header of `docs/BACKLOG
 
 **0. Pick.** From your checkout of current develop:
 `node ../unravis-ref/docs/backlog/groom/pick.mjs` (then `--id BL-123` for one item).
-Take the first item you can actually verify with what you have. Read its whole line in `docs/BACKLOG.md` and any plan it names. Search the code and `git log` to see whether it already exists. Skip (and tell nachi why) if it needs the owner, a live server you cannot reach, a new collector or agent nobody approved, or someone else holds it.
+Take the first item you can finish and verify with what you have, and say why you passed over any above it. Also look in `.forge/` and `web/prototype/` for work on the same screen under another name (it may hold an approved or half-reviewed prototype to reuse). Read its whole line in `docs/BACKLOG.md` and any plan it names. Search the code and `git log` to see whether it already exists. Skip (and tell nachi why) if it needs the owner, a live server you cannot reach, a new collector or agent nobody approved, or someone else holds it.
 
 **1. Claim, before you change anything else.** Another session may be working right now.
 
@@ -41,13 +41,13 @@ gh pr create --draft --base develop --title "BL-123: short title" --body "Claime
 
 The draft PR is how others see your claim. Run `pick.mjs --id BL-123` once more; if someone else holds it with an earlier PR, close yours and pick again. Never push to another session's branch or edit the files of an open PR without saying so. If an item already has a `.forge/` folder, continue it instead of starting a second one.
 
-**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. Order: discover, prototype, clarify, spec, plan, implement, review, merge. Prototype and clarify may be `not-needed`; say why.
+**2. Walk the stages.** `node tools/factory/factory.mjs next bl-123` prints the unmet gates and the exact commands to record them. Record a gate only with a real evidence file. Some gates ask for an attestation from the factory dispatcher, which you do not have: put that evidence in the PR body, leave the gate unrecorded and say so. Never hand-write a gate into `state.json`. Order: discover, prototype, clarify, spec, plan, implement, review, merge. `next` works only after the claim below. Prototype and clarify may be `not-needed`; say why.
 
 | Stage | What you produce |
 |---|---|
 | discover | The goal in one paragraph, what exists today (files, tests), and the acceptance criteria. |
 | prototype | Required for any new or changed screen: one standalone desktop HTML file, per `docs/prototypes/PIPELINE.md`; a fresh first-time-user review; then **stop for nachi's approval**. Build what was approved, or list each deviation and get it approved. |
-| clarify | Only real owner decisions (product behaviour, risk, cost). Ask 3 to 5 at once, each with options and your recommendation. Look first for an existing answer in the backlog line and `docs/`. |
+| clarify | Only real owner decisions (product behaviour, risk, cost). Ask 3 to 5 at once as a numbered list, each with options and your recommendation. Look first for an existing answer in the backlog line and `docs/`. |
 | spec, plan | Short: behaviour, failure states, files, tests. |
 | implement | Test first where practical; a test that fails without the change. Run `bash tools/ci/prepush.sh` until it says ready to push. |
 | review | A reviewer with fresh context who did not write it, using `docs/ci/THREAD-GATE.md` section 4. A separate security review by your strongest model or a person for anything touching credentials, rights, files being deleted, input from the network, signing, update or release. No second agent available: say "awaiting independent review" and ask nachi. Never review your own work and call it independent. |
