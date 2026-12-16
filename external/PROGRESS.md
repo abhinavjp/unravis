@@ -8,7 +8,9 @@ Date: 2026-12-16. Integration: local `external/integration`, targeting `develop`
 
 No remote integration branch or draft PR exists (`git ls-remote` returned no matching ref; `gh pr list` returned `[]`). The conditional `gh pr create` was never reached. Consequently the required published claim/progress board cannot be established. **No product implementation, item branches, factory work-item starts, item gates, independent product reviews or integrations have occurred.** All allocated items are blocked at this shared prerequisite, not individually implemented or proven. No claim of end-to-end delivery or green CI.
 
-Needs nachi: establish working GitHub push authentication for `abhinavjp/unravis`, without assuming permission to change repository settings. After that, resume from this board and create the authorized draft PR; do not redo setup or research unnecessarily.
+Follow-up: the user authorized testing/storing a replacement fine-grained PAT. It validated for the same account and was stored using gh's Windows keyring (not a file or memory record), but a Git push dry-run still returned 403. GitHub documents fine-grained PAT contributions to collaborator-owned repositories as unsupported; see the source and redacted results in `external/evidence/authentication.txt`. No actual push or PR creation occurred.
+
+Needs nachi: use browser-based gh authentication or an appropriate classic PAT with working Git push access for `abhinavjp/unravis`, without assuming permission to change repository settings. Enter replacement credentials locally, not in chat; rotate the disclosed token. After that, resume from this board and create the authorized draft PR; do not redo setup or research unnecessarily.
 
 ## Completed setup and evidence
 
@@ -70,7 +72,7 @@ BL-806 research: existing 100-row catalogue is present but matrix section 0 stil
 
 ## Independent checkpoint review
 
-A fresh-context reviewer found no new MUST defect in this documentation-only checkpoint. Two SHOULDs were addressed: checksum source/command provenance (`external/evidence/toolchain-verification.txt`) and a stricter completed-gate publication condition; the PR absence query was also rerun with `--state all` and returned `[]`. Review evidence: `external/evidence/checkpoint-review.txt`. This is a checkpoint review only, not review of any implemented item. Publication remains blocked; no fresh push was attempted after the user's PAT question, which was not a confirmation that authentication changed.
+A fresh-context reviewer found no new MUST defect in this documentation-only checkpoint. Two SHOULDs were addressed: checksum source/command provenance (`external/evidence/toolchain-verification.txt`) and a stricter completed-gate publication condition; the PR absence query was also rerun with `--state all` and returned `[]`. Review evidence: `external/evidence/checkpoint-review.txt`. This is a checkpoint review only, not review of any implemented item. At review time, no fresh push was attempted merely because the user asked about PATs. The later explicit authorization to test/store a replacement credential is recorded above; its dry-run also failed and publication remains blocked.
 
 ## Resume procedure and boundaries
 
