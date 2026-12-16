@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "project-thread-9kdckf-planfix",
+  "title": "BL-1172 item 11 review fixes: no interval figures on a plan-change row, strict plan-change validation, 30-minute plan window, boundary tests",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4962acf"
+          ],
+          "rev": "4962acf3415974dbf20d688a8c8c62d0ea93d32e",
+          "at": "2026-12-16T09:55:19.546Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4962acf"
+          ],
+          "rev": "4962acf3415974dbf20d688a8c8c62d0ea93d32e",
+          "at": "2026-12-16T09:55:32.283Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:7f8aa15"
+          ],
+          "rev": "7f8aa15ed9282325588882661cb7b3c1b48f267d",
+          "at": "2026-12-16T10:29:12.984Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7f8aa15"
+          ],
+          "rev": "7f8aa15ed9282325588882661cb7b3c1b48f267d",
+          "at": "2026-12-16T10:29:24.867Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T10:29:24.867Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T09:36:42.732Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1172 item 11 review fixes: no interval figures on a plan-change row, strict plan-change validation, 30-minute plan window, boundary tests"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T09:36:42.732Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf-planfix\",\"thread\":null,\"backlog\":[\"BL-1172\"]}"
+    },
+    {
+      "at": "2026-12-16T09:55:19.546Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T09:55:32.283Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T10:29:12.984Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T10:29:24.867Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf-planfix",
+    "thread": null,
+    "backlog": [
+      "BL-1172"
+    ]
+  }
+}

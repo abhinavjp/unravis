@@ -214,7 +214,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 		}
 		p, ok := s.prev[key]
 		// A plan that is only now climbing into the top 50 was not "changed to": it must have been created since the previous cycle
-		// (creation_time, 60 s of slack for clock rounding), else the query did not change plan, the row is only new to this list.
+		// (creation_time within planFreshWindow of the previous cycle), else the query did not change plan, the row is only new to this list.
 		if !ok && plan != "" && hadPlan[r.Hash] && freshPlan(r.PlanCreated, s.prevTime) {
 			// A flip: the query hash ran a different plan last sample. No baseline, so no interval figures.
 			out = append(out, QHash{
@@ -257,10 +257,17 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	return out, truncated, nil
 }
 
-// freshPlan reports whether a plan created at planCreated (unix seconds) was created since prev, the previous cycle's time. Unknown on
-// either side (no creation time, no previous cycle time) is not fresh: a flip is never claimed without the evidence.
+// planFreshWindow is how long before the previous cycle a plan may have been created and still count as a change. The sampler only
+// sees the top 50 pairs by cumulative CPU, and a new plan starts at zero, so it can take several cycles to appear; 30 minutes covers
+// that climb and also absorbs a clock difference between this host and the SQL Server. The answer's row time is when the sampler first
+// saw the plan, never earlier than the real change; the plan's creation time is carried in the row.
+const planFreshWindow = 30 * time.Minute
+
+// freshPlan reports whether a plan created at planCreated (unix seconds) was created within planFreshWindow of prev, the previous
+// cycle's time (or later). Unknown on either side (no creation time, no previous cycle time) is not fresh: a flip is never claimed
+// without the evidence.
 func freshPlan(planCreated int64, prev time.Time) bool {
-	return planCreated > 0 && !prev.IsZero() && planCreated >= prev.Unix()-60
+	return planCreated > 0 && !prev.IsZero() && planCreated >= prev.Add(-planFreshWindow).Unix()
 }
 
 func init() {

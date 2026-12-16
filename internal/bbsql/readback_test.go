@@ -65,13 +65,13 @@ func TestValidQHashPlanFields(t *testing.T) {
 		mod  func(q *QHash)
 		want bool
 	}{
-		{"plan change", func(q *QHash) { q.PlanChange = true }, true},
+		{"plan change", func(q *QHash) { q.PlanChange, q.PlanCreated = true, 1000 }, true},
 		{"plan change with no plan hash", func(q *QHash) { q.PlanChange, q.PlanHash = true, "" }, false},
 		{"plans 2", func(q *QHash) { q.Plans = 2 }, true},
-		{"plans 200", func(q *QHash) { q.Plans = 200 }, true},
+		{"plans at the writer cap", func(q *QHash) { q.Plans = CapQHash }, true},
 		{"plans 1", func(q *QHash) { q.Plans = 1 }, false},
 		{"plans negative", func(q *QHash) { q.Plans = -2 }, false},
-		{"plans 201", func(q *QHash) { q.Plans = 201 }, false},
+		{"plans above the writer cap", func(q *QHash) { q.Plans = CapQHash + 1 }, false},
 	} {
 		q := base
 		tc.mod(&q)
@@ -100,6 +100,38 @@ func TestReadbackValidatorsAgreeWithTheWriter(t *testing.T) {
 		_, _, err := locksSampler{}.Decode([]Row{{"lock_db": int64(5), "lock_type": l.Type, "lock_mode": l.Mode, "lock_status": l.Status, "lock_count": int64(1)}})
 		if got := ValidLockCount(l); got != (err == nil) {
 			t.Errorf("lock %+v: reader %v, writer err %v", l, got, err)
+		}
+	}
+}
+
+// TestValidQHashPlanChangeIsExactlyWhatDecodeEmits proves the reader accepts a plan-change row only in the shape Decode writes it
+// (item 11): no interval figures, not a new record, a known plan creation time, Plans from 2 up to CapQHash.
+func TestValidQHashPlanChangeIsExactlyWhatDecodeEmits(t *testing.T) {
+	const h, p = "0x0011223344556677", "0x1111111111111111"
+	flip := QHash{Hash: h, PlanHash: p, PlanChange: true, PlanCreated: 1000, ExecsCum: 5, Plans: 2}
+	tests := []struct {
+		name string
+		mut  func(q *QHash)
+		want bool
+	}{
+		{"as the writer emits it", func(q *QHash) {}, true},
+		{"one plan hash seen", func(q *QHash) { q.Plans = 0 }, true},
+		{"plans at the writer cap", func(q *QHash) { q.Plans = CapQHash }, true},
+		{"plans above the writer cap", func(q *QHash) { q.Plans = CapQHash + 1 }, false},
+		{"plans of 1", func(q *QHash) { q.Plans = 1 }, false},
+		{"no plan hash", func(q *QHash) { q.PlanHash = "" }, false},
+		{"no creation time", func(q *QHash) { q.PlanCreated = 0 }, false},
+		{"interval executions", func(q *QHash) { q.Execs = 99 }, false},
+		{"interval cpu", func(q *QHash) { q.CPUUs = 1 }, false},
+		{"interval elapsed", func(q *QHash) { q.ElapsedUs = 1 }, false},
+		{"interval reads", func(q *QHash) { q.Reads = 1 }, false},
+		{"new record", func(q *QHash) { q.NewRecord = true; q.MaxElapsedUs = 5 }, false},
+	}
+	for _, tc := range tests {
+		q := flip
+		tc.mut(&q)
+		if got := ValidQHash(q); got != tc.want {
+			t.Errorf("%s: ValidQHash = %v, want %v (%+v)", tc.name, got, tc.want, q)
 		}
 	}
 }

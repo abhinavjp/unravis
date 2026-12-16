@@ -51,9 +51,13 @@ func incidentHost(t *testing.T, spike bool) *opsFixture {
 }
 
 func incQH(hash, plan string, execs, cpuUs, elapsedUs, maxElapsedUs int64, extra string) string {
-	return fmt.Sprintf(`{"qHash":%q,"qPlanHash":%q,"qExecs":%d,"qCpuUs":%d,"qElapsedUs":%d,"qReads":10,"qExecsCum":%d,"qCpuUsCum":%d,"qElapsedUsCum":%d,"qReadsCum":100,`+
+	reads := int64(0) // a row with no interval activity (the plan-change row) has no reads either, as the writer emits it
+	if execs > 0 {
+		reads = 10
+	}
+	return fmt.Sprintf(`{"qHash":%q,"qPlanHash":%q,"qExecs":%d,"qCpuUs":%d,"qElapsedUs":%d,"qReads":%d,"qExecsCum":%d,"qCpuUsCum":%d,"qElapsedUsCum":%d,"qReadsCum":100,`+
 		`"qMaxElapsedUs":%d,"qMaxCpuUs":%d,"qPlanCreated":%d%s}`,
-		hash, plan, execs, cpuUs, elapsedUs, execs*10, cpuUs*10, elapsedUs*10, maxElapsedUs, maxElapsedUs/10, opsFixT0.Add(-time.Hour).Unix(), extra)
+		hash, plan, execs, cpuUs, elapsedUs, reads, execs*10, cpuUs*10, elapsedUs*10, maxElapsedUs, maxElapsedUs/10, opsFixT0.Add(-time.Hour).Unix(), extra)
 }
 
 // incWindow is the reader window of an answer: from, to as RFC 3339.
@@ -184,6 +188,15 @@ func TestIncidentLongQueryAfterAPlanChange(t *testing.T) {
 	want := at.UTC().Format(time.RFC3339)
 	if flipAt != want {
 		t.Fatalf("step 2: plan change found at %q, want %s (rows %v)", flipAt, want, incRowTimes(all))
+	}
+	// The flip row has no baseline: it plots no interval figure for the new plan (a reading not taken is absent, never 0).
+	for _, r := range all {
+		f := figuresOf(r, "sqlDmv.qhash")
+		if f["qhash."+incSpikeHash+"."+incPlanB+".qPlanChange"] == float64(1) {
+			if _, has := f["qhash."+incSpikeHash+"."+incPlanB+".qCpuUs"]; has {
+				t.Errorf("step 2: the plan-change row plots an interval figure: %v", f)
+			}
+		}
 	}
 	// Step 3: the flip is before the slowdown (the 44 s record), and before-the-flip rows carry no plan-change flag.
 	if flipAt >= all[2]["t"].(string) {
