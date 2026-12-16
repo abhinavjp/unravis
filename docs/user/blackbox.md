@@ -173,6 +173,10 @@ The recorder can collect Redis figures, slow command names, latency spikes and c
 
 Open the Blackbox panel (Blackbox in the header, or More > Blackbox on a narrow window), then More under a recorder. A recorder is the small program that watches a server's databases. Under Connections, Check connection signs in to SQL Server, Redis or MongoDB once and only reads; Check all three does the three one after the other. When all three are set up and pass, the summary says "All three work. Nothing to fix." A database with nothing saved says Not set up, and What was checked says that nothing was tried. When this PC was asked and has no recorder, the panel says so; you can still check the databases of a recorder on another server.
 
+## Connect MongoDB: a user that can write
+
+When the MongoDB user you test can write, the Connect pop-up says: "This user can write. The recorder should have its own read-only user." The recorder still only reads. Make the read-only user with the script in step 2, or tick I accept this to go on with that user. In the Blackbox tutorial, Skip tour saves it as seen; press Esc to close the tour and see it later.
+
 ## Use in a case
 
 Step 9, Host and network, asks one question: was the web server or the SQL server short of CPU, memory or disk? A case that names a Blackbox as a source reads it once, for the incident window and the reference window. The case keeps only the Blackbox name. It never keeps the address, the folder or the read key.

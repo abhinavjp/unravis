@@ -1083,6 +1083,10 @@
    "bl-aud-078-blackbox-check.spec.ts": [
     "blackbox"
    ],
+   "bl-aud-080-recorder-connect.spec.ts": [
+    "blackbox",
+    "case-wizard"
+   ],
    "bb-check-fidelity.spec.ts": [
     "blackbox"
    ],
