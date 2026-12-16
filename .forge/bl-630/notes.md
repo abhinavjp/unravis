@@ -170,15 +170,18 @@ negative count, a future or zero time, a non-number and any other unknown key st
 
 - `CGO_ENABLED=1 go test -count=1 ./internal/crashlog ./internal/bbsql ./internal/blackbox ./cmd/unravis-blackbox`
   -> all four packages `ok` (`.forge/bl-630/green-tests.log`).
-- `CGO_ENABLED=1 go test -race -count=1 ...` -> `internal/crashlog`, `internal/bbsql` and `cmd/unravis-blackbox` `ok`;
-  `internal/blackbox` FAILED on this machine and the real output is kept in `.forge/bl-630/green-race.log`. The failures
-  are `TestCompositionFootprintGate` (the private-bytes gate, already red in the checkpoint's own `review-race.log`),
-  three `TestClumsy*` host-integration tests, `TestDiagLogCallbacksRunOutsideTheLock`, and then the package's 10-minute
-  alarm with `TestDumpsNewestFirstInABigFolder` still running. None of them touches SQL status, crash capture or the SQL
-  folder ACL. During that run two other `go test` processes were running on the same machine (one of them
-  `go test -count=1 -timeout 20m ./internal/blackbox ./cmd/unravis-blackbox` from this worktree, the other a
-  `go test -json ./...`), which is what these timing failures look like; `TestClumsyWrongReadKeyIsRefusedEveryWay`
-  passes in isolation in about 5 s.
+- `CGO_ENABLED=1 go test -race -count=1 ./internal/crashlog ./internal/bbsql ./internal/blackbox ./cmd/unravis-blackbox`
+  -> `internal/crashlog` (2.098 s), `internal/bbsql` (86.377 s) and `cmd/unravis-blackbox` (90.856 s) `ok`; `internal/blackbox`
+  FAILED, and the real output is kept in `.forge/bl-630/green-race.log`. Two failures, both in code this item does not touch:
+  `TestCompositionFootprintGate` (`private bytes 264151040 exceed the budget 134217728`; the test is listed in
+  `docs/desktop/baseline-go-race.windows.txt`), and then `fatal error: checkptr: misaligned pointer conversion` at
+  `internal/blackbox/resolve_map_windows.go:126` in `enumServiceProcs`, reached from
+  `TestRunHostWithSelectedTargetsRecordsCleanly`. The same two failures come back when the package is run alone under `-race`
+  (`.forge/bl-630/race-blackbox-diagnostic.log`, 173.317 s), so they are not a load artefact.
+- The checkptr fatal is **not** in the race baseline. No packet of this workstream touches `resolve_map_windows.go` or
+  `resolve_map.go` (`git diff --name-only origin/develop...HEAD` on those two paths is empty for every packet), and the same
+  fatal at the same line appeared in the BL-710 race run. The clean-develop reproduction that settles it is still to be run;
+  until then no claim is made that `-race` is green for this item.
 
 ### Not proven
 
