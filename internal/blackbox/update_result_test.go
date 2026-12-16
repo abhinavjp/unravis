@@ -26,6 +26,14 @@ type bl710Result struct {
 
 func bl710UpdatesDir(progDir string) string { return filepath.Join(progDir, "updates") }
 
+// bl710StartFor writes the marker this helper is started for and pins the helper to it, as the recorder's own updater does when it
+// starts the update program.
+func bl710StartFor(t *testing.T, g *svcRig, p pending) {
+	t.Helper()
+	bl710WriteMarker(t, g.prog, p)
+	g.m.ForMarker = markerToken(p)
+}
+
 func bl710WriteMarker(t *testing.T, progDir string, p pending) {
 	t.Helper()
 	dir := bl710UpdatesDir(progDir)
@@ -188,7 +196,7 @@ func TestBL710ADamagedResultIsIgnored(t *testing.T) {
 // The helper writes the word before it changes anything, so a helper killed before the swap leaves never-started behind.
 func TestBL710HelperWritesNeverStartedBeforeAnythingChanges(t *testing.T) {
 	g := updateRig(t)
-	bl710WriteMarker(t, g.prog, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
 	g.env.admin = false // it refuses before it stops or copies anything
 	if _, err := g.m.Update(); err == nil {
 		t.Fatal("an update without administrator rights must refuse")
@@ -208,7 +216,7 @@ func TestBL710HelperWritesNeverStartedBeforeAnythingChanges(t *testing.T) {
 // Nothing was swapped because the staged copy did not match: still never-started, never rolled-back.
 func TestBL710HelperWritesNeverStartedWhenNothingWasSwapped(t *testing.T) {
 	g := updateRig(t)
-	bl710WriteMarker(t, g.prog, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
 	g.env.hashFor = func(p string) (string, bool) {
 		if strings.Contains(filepath.Base(p), ".new-") {
 			return strings.Repeat("0", 64), true
@@ -226,7 +234,7 @@ func TestBL710HelperWritesNeverStartedWhenNothingWasSwapped(t *testing.T) {
 
 func TestBL710HelperWritesRolledBack(t *testing.T) {
 	g := updateRig(t)
-	bl710WriteMarker(t, g.prog, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
 	g.svc.failStarts = 1 // the new program does not start; the old one is put back
 	_, err := g.m.Update()
 	var ue *UpdateError
@@ -243,7 +251,7 @@ func TestBL710HelperWritesDone(t *testing.T) {
 	for name, stopped := range map[string]bool{"running": false, "stopped": true} {
 		t.Run(name, func(t *testing.T) {
 			g := updateRig(t)
-			bl710WriteMarker(t, g.prog, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+			bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
 			if stopped {
 				g.svc.state = SvcStopped
 			}
@@ -278,5 +286,90 @@ func TestBL710ANewMarkerClearsAnEarlierResult(t *testing.T) {
 	r.u.Reconcile(context.Background()) // the version is skipped after this rollback
 	if _, ok := bl710ReadResult(t, r.u.Dir); ok {
 		t.Fatal("a judged result must not stay for the next attempt")
+	}
+}
+
+// The word has to be on disk before the previous program is started again: the program that starts reads the update folder at once,
+// and a "never-started" still lying there would have it offer a version that has just been rolled back.
+func TestBL710TheRolledBackWordIsWrittenBeforeTheOldProgramStartsAgain(t *testing.T) {
+	g := updateRig(t)
+	bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	g.svc.failStarts = 1 // the new program does not start; the old one is put back and started again
+	var seen []string
+	g.svc.onStart = func() {
+		if res, ok := bl710ReadResult(t, bl710UpdatesDir(g.prog)); ok {
+			seen = append(seen, res.Outcome)
+			return
+		}
+		seen = append(seen, "none")
+	}
+	if _, err := g.m.Update(); err == nil {
+		t.Fatal("an update whose new program does not start must fail")
+	}
+	if len(seen) < 2 {
+		t.Fatalf("programs started: %v", seen)
+	}
+	if last := seen[len(seen)-1]; last != "rolled-back" {
+		t.Fatalf("the restarted program read %q; it must read rolled-back", last)
+	}
+}
+
+// Nothing was swapped, so nothing was rolled back: the version keeps the one extra try the guard allows.
+func TestBL710ASwapThatNeverHappenedStaysNeverStarted(t *testing.T) {
+	g := updateRig(t)
+	bl710StartFor(t, g, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	g.m.rename = func(from, to string) error {
+		return &os.LinkError{Op: "rename", Old: from, New: to, Err: errors.New("Access is denied.")}
+	}
+	if _, err := g.m.Update(); err == nil {
+		t.Fatal("a swap that is refused must fail the update")
+	}
+	res, ok := bl710ReadResult(t, bl710UpdatesDir(g.prog))
+	if !ok || res.Outcome != "never-started" {
+		t.Fatalf("result %+v (present %v): nothing was swapped, so this is not a rollback", res, ok)
+	}
+	if updText(t, g.installedExe()) != "MZ program" {
+		t.Fatal("the program changed")
+	}
+}
+
+// An update started from the app's own button is not started for a marker, and writes no result even when a marker from an earlier
+// attempt is still lying in the update folder.
+func TestBL710AnUpdateNotStartedForAMarkerWritesNoResult(t *testing.T) {
+	g := updateRig(t)
+	bl710WriteMarker(t, g.prog, pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()})
+	if _, err := g.m.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if res, ok := bl710ReadResult(t, bl710UpdatesDir(g.prog)); ok {
+		t.Fatalf("a result for a marker this update was not started for: %+v", res)
+	}
+}
+
+// The same, for an update started for another attempt of the same version than the marker on disk.
+func TestBL710AnUpdateStartedForAnotherAttemptWritesNoResult(t *testing.T) {
+	g := updateRig(t)
+	onDisk := pending{From: "1.1.0", To: "1.2.0", At: time.Now().Add(-time.Minute).UTC()}
+	bl710WriteMarker(t, g.prog, onDisk)
+	g.m.ForMarker = markerToken(pending{From: onDisk.From, To: onDisk.To, At: onDisk.At.Add(time.Second)})
+	if _, err := g.m.Update(); err != nil {
+		t.Fatal(err)
+	}
+	if res, ok := bl710ReadResult(t, bl710UpdatesDir(g.prog)); ok {
+		t.Fatalf("a result for another attempt than the one on disk: %+v", res)
+	}
+}
+
+// An earlier attempt's result goes before the new marker can exist, so a crash between the two cannot leave a result that judges the
+// next attempt.
+func TestBL710AnEarlierResultGoesBeforeTheNewMarker(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: "1.1.0", To: "1.2.0", Outcome: "rolled-back", At: time.Now().UTC()})
+	if err := os.MkdirAll(filepath.Join(r.u.Dir, pendingName), 0o700); err != nil { // the marker cannot be written
+		t.Fatal(err)
+	}
+	r.u.CheckOnce(context.Background())
+	if res, ok := bl710ReadResult(t, r.u.Dir); ok {
+		t.Fatalf("an earlier attempt's result survived a marker that could not be written: %+v", res)
 	}
 }

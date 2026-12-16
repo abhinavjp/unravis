@@ -537,7 +537,15 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			}
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
-		Apply:   func(path, sha string) error { return update.StartVerified(path, sha, "update", "--expect-sha256", sha) },
+		Apply: func(path, sha string) error {
+			args := []string{"update", "--expect-sha256", sha}
+			// BL-710: name the marker this attempt was started for, so the helper's result can only ever judge that attempt. A
+			// marker that cannot be read here means the helper records nothing and the age rule decides, exactly as before.
+			if p, ok := readPendingMarker(dir); ok {
+				args = append(args, "--for-marker", markerToken(p))
+			}
+			return update.StartVerified(path, sha, args...)
+		},
 		Confirm: 2 * time.Minute,
 	}
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.

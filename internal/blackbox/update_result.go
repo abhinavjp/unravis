@@ -2,6 +2,8 @@ package blackbox
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -40,6 +42,14 @@ type updateResultDoc struct {
 }
 
 func updateResultPath(dir string) string { return filepath.Join(dir, updateResultName) }
+
+// markerToken is the one word that names a marker: the same from, to and time always give the same word and a different marker gives
+// a different one. The updater passes it to the helper it starts, and the helper writes a result only while the marker on disk still
+// has that word. It is a digest, so the word itself carries no version and no time.
+func markerToken(p pending) string {
+	sum := sha256.Sum256([]byte(p.From + "\x00" + p.To + "\x00" + p.At.UTC().Format(time.RFC3339Nano)))
+	return hex.EncodeToString(sum[:])
+}
 
 func validUpdateOutcome(outcome string) bool {
 	switch outcome {
