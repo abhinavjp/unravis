@@ -47,8 +47,10 @@ test('Blackbox charts: What happened lists dumps, restarts and Windows events, a
   // a hostile file name is text, never an element
   await expect(charts.getByText('Crash dump: <img src=x onerror=alert(1)>.dmp')).toBeVisible();
   await expect(charts.locator('img')).toHaveCount(0);
-  // A start after a clean stop is called Clean stop and restart (BL-AUD-081); any other start keeps The recorder started again.
-  await expect(charts.getByText(/^(Clean stop and restart|The recorder started again)$/).first()).toBeVisible();
+  // The demo's only restart follows a crash (internal/server/blackbox_demo.go), so it keeps The recorder started again;
+  // Clean stop and restart is for a start after a clean stop (BL-AUD-081) and is not in this demo range.
+  await expect(charts.getByText('The recorder started again')).toBeVisible();
+  await expect(charts.getByText('Clean stop and restart')).toHaveCount(0);
   // the first-time tour is up: Esc closes only the tour; the Windows events list is folded away until asked for
   await page.keyboard.press('Escape');
   await expect(page.locator('.tour')).toHaveCount(0);

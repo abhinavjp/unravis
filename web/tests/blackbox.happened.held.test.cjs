@@ -49,7 +49,7 @@ test('an unknown group still shows the reading as held back, with no group name'
   assert.equal(it.chip, 'recorder at its limit');
 });
 
-test('a held-back detail that does not fit the fixed format shows no detail and never echoes the text', () => {
+test('a held-back detail that does not fit the fixed format shows the fixed cannot-show sentence and never echoes the text', () => {
   const hostile = ['<img src=x onerror=alert(1)>', 'own-cpu:<img src=x onerror=alert(1)>', 'own-cpu:' + 'a'.repeat(33), 'someday-new-reason:facts', 'OWN-CPU:facts', 'own-cpu', ':', 'own-cpu:facts\nextra', '', '__proto__:facts', 'constructor:facts', 'toString:facts', undefined, 42, null, { a: 1 }];
   for (const detail of hostile) {
     const { items } = only(mark('throttled', detail));
@@ -164,6 +164,10 @@ test('a restart gap says the stop was clean only when the recording confirms it,
   const clean = h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-stop', '2026-11-30T10:35:05Z')] }));
   assert.equal(clean.items.length, 1, 'the restart note and the gap are one row');
   assert.equal(clean.items[0].clean, true);
+  // BL-AUD-081: a gap the recording confirms as a clean stop has the same title as a clean restart note.
+  assert.equal(clean.items[0].title, 'Clean stop and restart');
+  assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-crash', '2026-11-30T10:35:05Z')] })).items[0].title, 'The recorder was stopped and started again', 'an unconfirmed stop keeps its own title');
+  assert.equal(h.happenedItems(base({ gaps: [gap] })).items[0].title, 'The recorder was stopped and started again');
   assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-crash', '2026-11-30T10:35:05Z')] })).items[0].clean, undefined);
   assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', '<b>x</b>', '2026-11-30T10:35:05Z')] })).items[0].clean, undefined);
   assert.equal(h.happenedItems(base({ gaps: [gap] })).items[0].clean, undefined);

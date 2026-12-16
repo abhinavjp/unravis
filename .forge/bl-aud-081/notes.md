@@ -32,12 +32,28 @@ The What happened strings appear in recorder-connect.html too, so both screens g
 - web/src/components/BlackboxCharts.svelte restart lane mark: reused; title and aria-label built by BBC_TEXT.restartMark.
 
 ## Contracts
-No route, CLI verb, MCP tool, state format or secretscrub change. Words only, on existing data. Parity: no (wording only).
+No route, CLI verb, MCP tool, state format or secretscrub change. Words only, on existing data.
+
+## Parity
+no: wording only on the existing What happened view and charts; the recorder notes, gaps and series are already reachable through the CLI, MCP and Code mode.
 
 ## Tests
 - web/tests/blackbox.happened.prototype081.test.cjs (red without the change: 0 pass 6 fail; green: 6 pass).
-- Updated to the new words: web/tests/blackbox.happened.held.test.cjs, web/tests/blackbox.charts.happened.test.cjs, tools/e2e/specs/bb-charts.spec.ts.
+- Updated to the new words: web/tests/blackbox.happened.held.test.cjs, web/tests/blackbox.charts.happened.test.cjs.
+- tools/e2e/specs/bb-charts.spec.ts keeps its exact "The recorder started again" check (the demo's only restart follows a crash) and
+  now also checks Clean stop and restart is not shown there.
 - tools/e2e/specs/bl-aud-081-scheduled-cadence.spec.ts (written, not run: no browser here).
 
 ## Windows safety
 No file, path, process or service code touched.
+
+## Review fixes (package 2 review)
+- A restart gap the recording confirms as a clean stop is titled "Clean stop and restart", like the clean restart note
+  (held.test: red 1 fail on the old title, green).
+- bb-charts.spec.ts: the exact assertion is back (the review found the regex let a wrong title pass).
+- docs/user/blackbox.md: held-back notes are in the list under the timeline, not on it; "cannot show which reading, or why" is only
+  for a note that cannot be read; an unknown reading is "Reading held back" with its reason.
+- Stale test name in blackbox.happened.held.test.cjs renamed to what it asserts.
+- Unused BBC_TEXT.restartAt removed; restartMark already builds "Restart at <time>" (test asserts no such entry).
+- docs/prototypes/drift/scheduled-cadence.md: only the recorded fact updated (the held-back row now says "Held back: X"); the ruling
+  column is unchanged and nothing is written in nachi's name.

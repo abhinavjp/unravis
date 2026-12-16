@@ -182,7 +182,7 @@ When the MongoDB user you test has any right beyond reading, the Connect pop-up 
 Open charts, then **What happened**, to see the timeline of the time range you are looking at: crash dumps, restarts of the recorder, Windows events, and time with no recording.
 
 - **Restart marks.** Each mark on the Restarts lane starts with **Restart at** and the time, then says what kind of start it was. A start after a clean stop is called **Clean stop and restart**: the earlier run stopped cleanly and there is nothing for you to do.
-- **Held back.** When the recorder held back a reading, the timeline says **Held back:** and which reading. If this copy of Unravis cannot tell which reading it was, it says **Reading held back** and that it cannot show which reading, or why.
+- **Held back.** When the recorder held back a reading, the list under the timeline says **Held back:** and which reading, with the reason. A reading this copy of Unravis does not know is called **Reading held back**, still with the reason. If the recorder's note cannot be read at all, the line also says that this copy of Unravis cannot show which reading was held back, or why.
 - **Windows events.** The list gives each event's ID. Look up event IDs in Event Viewer on the recorded PC.
 - **Recording health.** The table under the timeline gives the Blackbox state, the samples in this range, the time with no recording and the recording files.
 

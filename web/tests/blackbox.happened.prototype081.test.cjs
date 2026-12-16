@@ -67,7 +67,7 @@ test('BL-AUD-081 restart: a clean stop note is Clean stop and restart; a crash k
 
 test('BL-AUD-081 timeline: a restart mark says Restart at <time>', () => {
   assert.ok(proto.includes("'Restart at ' + hm(m)"));
-  assert.equal(BBC_TEXT.restartAt('08:12'), 'Restart at 08:12');
+  assert.ok(!('restartAt' in BBC_TEXT), 'the words are built by restartMark; no unused copy entry');
   assert.equal(BBC_TEXT.restartMark('08:12', 'Clean stop and restart', 'The earlier run had stopped cleanly. Nothing for you to do.'),
     'Restart at 08:12. Clean stop and restart. The earlier run had stopped cleanly. Nothing for you to do.');
   assert.equal(BBC_TEXT.restartMark('08:12', 'The recorder started again', ''), 'Restart at 08:12. The recorder started again', 'no empty part');

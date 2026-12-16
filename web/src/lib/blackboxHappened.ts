@@ -232,7 +232,10 @@ export function happenedItems(a: SeriesAnswer): Happened {
   const gapSpans = gaps.filter((g) => g.kind === 'restart' || g.kind === 'crash' || g.kind === 'disk');
   // The recording confirms a clean stop when a restart note says "after-stop" at the end of the gap (the note itself is then not listed twice).
   const stops = a.markers.filter((m) => m.kind === 'restart' && m.detail === 'after-stop').map((m) => Date.parse(m.t)).filter(Number.isFinite);
-  for (const g of gapSpans) if (g.kind === 'restart' && stops.some((t) => t >= g.t - 60_000 && t <= (g.end ?? g.t) + 60_000)) g.clean = true;
+  for (const g of gapSpans) if (g.kind === 'restart' && stops.some((t) => t >= g.t - 60_000 && t <= (g.end ?? g.t) + 60_000)) {
+    g.clean = true;
+    g.title = 'Clean stop and restart';
+  }
   const noted = a.markers.map(noteItem).filter((x): x is HappenedItem => !!x).filter(inRange);
   const notes = noted.filter((n) => n.kind !== 'scheduled')
     .filter((n) => !(n.kind === 'restart' && gapSpans.some((g) => n.t >= g.t - 60_000 && n.t <= (g.end ?? g.t) + 60_000)));
