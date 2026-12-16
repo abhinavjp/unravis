@@ -17,9 +17,10 @@ package main
 //     changed, and no close_notify is written after the handshake.
 //   - TLS verification is skipped ONLY to read the certificate: a self-signed
 //     instance certificate cannot be verified before it is pinned. The bytes read
-//     are public. Because the address is this machine's loopback, a man in the
-//     middle needs code running on this PC already. The owner can compare the
-//     printed SHA-256 with the one SQL Server shows before pinning.
+//     are public. The address is this machine's loopback and the program that
+//     accepted the connection must be a Windows service (see below), so a man
+//     in the middle needs administrator rights on this PC. The owner can still
+//     compare the printed SHA-256 with the one SQL Server shows before pinning.
 //   - It writes one file, <SQL data folder>\server.der (any other folder is
 //     refused: the folder comes from the admin-locked install record), through a
 //     temporary file in that folder, and refuses to replace anything that is not
