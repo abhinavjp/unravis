@@ -48,3 +48,13 @@ change and passes with it; the known words, the sign-in facts and the length cap
    unrecorded.
 5. Coordinator merges the integration branch into this task, integrates with `--no-ff`, reruns the impacted tests. The backlog stays open
    until the change is reachable in a real run.
+
+## Evidence (2026-12-17, Windows 10.0.26300, Go 1.27.5, Node 22.22.0)
+
+- Red, final tests against the original code: `.forge/fid-17/red-server.log` (three failures: unknown words reached the page, unknown-only
+  words gave capabilities, a 32-word answer kept unknown words) and `.forge/fid-17/red-blackbox.log` (`undefined: KnownCapabilityWords`).
+- Green: `.forge/fid-17/green-server.log`, `.forge/fid-17/green-blackbox.log`, `vet.log` (exit 0), `packages.log`
+  (`internal/server` 323 s and `internal/blackbox` 129 s, both ok) and `race.log` (`CGO_ENABLED=1 go test -race`, both ok).
+- The 32-word cap is unchanged: an answer with more than 32 words still gives no capabilities at all, exactly 32 is answered and filtered.
+- Not done: independent adversarial review, separate security review, full prepush, integration. No live recorder was contacted; the
+  behaviour is proven against the in-memory recorder world and the real this-PC route only.

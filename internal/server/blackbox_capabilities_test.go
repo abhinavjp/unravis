@@ -2,6 +2,7 @@ package server
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,9 +56,19 @@ func TestFID17KnownWordsAndTheLengthCapAreUnchanged(t *testing.T) {
 		t.Fatalf("known words = %q, sign-in = %q/%v", pc.RecorderCapabilities, pc.SQLSignIn, pc.SQLSignInFacts)
 	}
 
-	st.Capabilities = append(blackbox.RecorderCapabilities(), "extra.one", "extra.two", "extra.three")
+	// An answer with more than 32 words is still refused as a whole, even when the known words are in it.
+	tooMany := slices.Clone(blackbox.RecorderCapabilities())
+	for i := 0; i < 40; i++ {
+		tooMany = append(tooMany, "extra.word"+strconv.Itoa(i))
+	}
+	st.Capabilities = tooMany
 	if pc = e.thisPC(); len(pc.RecorderCapabilities) != 0 || pc.SQLSignInFacts {
 		t.Fatalf("an answer with more than 32 words must give none: %q", pc.RecorderCapabilities)
+	}
+	// Exactly 32 words is still answered, and only the known ones are kept.
+	st.Capabilities = tooMany[:32]
+	if pc = e.thisPC(); !slices.Equal(pc.RecorderCapabilities, blackbox.RecorderCapabilities()) || !pc.SQLSignInFacts {
+		t.Fatalf("32 words with the known ones in them = %q", pc.RecorderCapabilities)
 	}
 
 	// A recorder that cannot be asked still gives none.
