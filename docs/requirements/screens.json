@@ -69,8 +69,8 @@
    "slug": "blackbox-charts-iisqueue",
    "prototype": "web/prototype/blackbox-charts-iisqueue-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 41,
-   "currentPct": 43,
+   "minPct": 75,
+   "currentPct": 75,
    "mustHave": []
   },
   {
