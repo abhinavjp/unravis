@@ -1049,6 +1049,10 @@
     "blackbox-charts"
    ],
    "bb-charts-site-names.spec.ts": ["blackbox"],
+   "bb-charts-iislog.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
