@@ -613,6 +613,104 @@ try {
 }
 finally { if (Test-Path -LiteralPath $smRoot) { Remove-Item -LiteralPath $smRoot -Recurse -Force -ErrorAction SilentlyContinue } }
 
+# --- Release prerequisites and bounded steps (rc.94) ---
+$rpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-prereq-selftest-' + [guid]::NewGuid().ToString('N'))
+$rpSaved = @{ exe = $env:UNRAVIS_EXE; path = $env:PATH }
+try {
+    . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
+    Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $rpRoot | Out-Null
+    $pwshExe = (Get-Process -Id $PID).Path
+
+    foreach ($f in 'Preflight-Release.ps1', 'Promote-Develop.ps1') {
+        $text = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $f)
+        Assert-That "prereq: $f pins the same Node as ReleaseLib" ($text -match "\`$DistNodeVersion = '$([regex]::Escape($script:ReleaseNodeVersion))'")
+    }
+    $here = "$(& node --version)".Trim().TrimStart('v')
+    $hereDir = Split-Path -Parent (Get-Command node -CommandType Application | Select-Object -First 1).Source
+    Assert-That 'prereq: the folder holding the wanted node is found' ((Find-PinnedNode $here @($rpRoot, $hereDir)) -eq $hereDir)
+    Assert-That 'prereq: another node version is never accepted' ($null -eq (Find-PinnedNode '0.0.1' @($hereDir)))
+    $pin = Use-PinnedNode '0.0.1' @($hereDir)
+    Assert-That 'prereq: a missing pinned node says so and leaves PATH alone' (-not $pin.Ok -and $pin.Message -match 'Node 0\.0\.1 is required' -and $env:PATH -eq $rpSaved.path) $pin.Message
+
+    Set-Content -LiteralPath (Join-Path $rpRoot 'go.mod') -Value "module x`n`ngo 99.0.0"
+    Assert-That 'prereq: go missing is named with the go.mod version' ((Get-GoForModuleProblem $rpRoot 'no-such-go-for-selftest') -match 'needs Go 99\.0\.0 and go is not on PATH')
+
+    $r = Invoke-BoundedProcess -Step 'selftest' -FilePath $pwshExe -Arguments @('-NoProfile', '-Command', 'Write-Output hello; exit 3')
+    Assert-That 'bounded: exit code and output come back' ($r.ExitCode -eq 3 -and $r.StdOut -match 'hello' -and -not $r.TimedOut) "$($r.ExitCode) $($r.StdOut)"
+    $bystander = Start-Process $pwshExe -ArgumentList '-NoProfile', '-Command', 'Start-Sleep 120' -PassThru -WindowStyle Hidden
+    try {
+        $pidFile = Join-Path $rpRoot 'child.pid'
+        $script = "`$c = Start-Process '$pwshExe' -ArgumentList '-NoProfile','-Command','Start-Sleep 120' -PassThru -NoNewWindow; Set-Content '$pidFile' `$c.Id; Start-Sleep 120"
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        $r = Invoke-BoundedProcess -Step 'selftest hang' -FilePath $pwshExe -Arguments @('-NoProfile', '-Command', $script) -TimeoutSeconds 15
+        Assert-That 'bounded: a hung step is stopped with a plain message' ($r.TimedOut -and $r.ExitCode -eq 124 -and $r.Message -match "'selftest hang' did not finish" -and $clock.Elapsed.TotalSeconds -lt 60) $r.Message
+        $childId = if (Test-Path -LiteralPath $pidFile) { [int](Get-Content -LiteralPath $pidFile) } else { 0 }
+        Start-Sleep -Milliseconds 500
+        Assert-That 'bounded: the processes the step started are stopped' ($childId -gt 0 -and -not (Get-Process -Id $childId -ErrorAction SilentlyContinue)) "child $childId"
+        Assert-That 'bounded: other processes are left alone' (-not $bystander.HasExited)
+    } finally { if (-not $bystander.HasExited) { $bystander.Kill() } }
+
+    $e2e = Join-Path $rpRoot 'e2eroot/tools/e2e'
+    $audit = Join-Path $rpRoot 'e2eroot/tools/uiaudit'
+    New-Item -ItemType Directory -Force -Path $e2e, $audit | Out-Null
+    Set-Content -LiteralPath (Join-Path $audit 'package.json') -Value '{"name":"x","version":"1.0.0"}'
+    Set-Content -LiteralPath (Join-Path $audit 'package-lock.json') -Value '{"name":"x","version":"1.0.0","lockfileVersion":3,"requires":true,"packages":{"":{"name":"x","version":"1.0.0"}}}'
+    $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
+    Assert-That 'e2e: an install that leaves Playwright missing is refused before the checks' ($problem -match 'still not there') "$problem"
+    New-Item -ItemType Directory -Force -Path (Join-Path $audit 'node_modules/@playwright/test') | Out-Null
+    Set-Content -LiteralPath (Join-Path $audit 'node_modules/@playwright/test/package.json') -Value '{}'
+    $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
+    Assert-That 'e2e: tools/e2e gets the Playwright of tools/uiaudit, as in CI' ($null -eq $problem -and (Test-Path -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/package.json'))) "$problem"
+    Set-Content -LiteralPath (Join-Path $e2e 'node_modules/@playwright/test/cli.js') -Value "console.error('no browser for you'); process.exit(1);"
+    $problem = Get-E2eRunnerProblem (Join-Path $rpRoot 'e2eroot')
+    Assert-That 'e2e: a browser that cannot be installed is refused before the checks' ($problem -match 'chromium could not be installed' -and $problem -match 'no browser for you') "$problem"
+    (Get-Item -LiteralPath (Join-Path $e2e 'node_modules') -Force).Delete()
+    Assert-That 'whatsnew: the written notes are judged by the release check before they are committed' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Prepare-WhatsNew.ps1')) -match '(?s)compile-notes\.mjs.*?check\.mjs --mode release --static --head WORKTREE.*?New-OwnedPathsCommit')
+
+    . (Join-Path $PSScriptRoot 'Preflight-Release.ps1')
+    $fake = Join-Path $rpRoot 'pfstatic'
+    New-Item -ItemType Directory -Force -Path (Join-Path $fake 'tools/completeness') | Out-Null
+    Set-Content -LiteralPath (Join-Path $fake 'tools/completeness/check.mjs') -Value "const a=process.argv.slice(2).join(' '); if(!a.startsWith('--mode release --static --head abc123 --root ')) process.exit(2); if(process.env.PF_FAKE==='1'){console.log('Why is BL-9 in the notes? [R5]');process.exit(1)}"
+    $ok = Test-PreflightCompletenessStatic $fake 'abc123' 60
+    $env:PF_FAKE = '1'
+    $bad = try { Test-PreflightCompletenessStatic $fake 'abc123' 60 } finally { Remove-Item Env:PF_FAKE }
+    Assert-That 'preflight: the static completeness gate judges the Ref and passes a clean one' ($ok.Status -eq 'OK') "$($ok.Status) $($ok.Detail)"
+    Assert-That 'preflight: a static completeness question fails the gate with its text' ($bad.Status -eq 'FAIL' -and $bad.Detail -match 'Why is BL-9 in the notes') "$($bad.Status) $($bad.Detail)"
+
+    $repo = Join-Path $rpRoot 'repo'
+    New-Item -ItemType Directory -Force -Path (Join-Path $repo 'cmd/audit-explorer'), (Join-Path $repo 'web/dist') | Out-Null
+    Set-Content -LiteralPath (Join-Path $repo 'cmd/audit-explorer/main.go') -Value 'package main'
+    Set-Content -LiteralPath (Join-Path $repo 'web/dist/index.html') -Value 'committed'
+    $rpGit = { param([string[]]$a) & git -C $repo -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=false -c core.autocrlf=false @a 2>&1 | Out-Null }
+    & $rpGit @('init', '-q'); & $rpGit @('add', '-A'); & $rpGit @('commit', '-q', '-m', 'one')
+    $script:rpBuilds = 0
+    $builder = { param($root, $exe) $script:rpBuilds++; Set-Content -LiteralPath $exe -Value "build $script:rpBuilds" }
+    $first = Get-CompletenessDemoExe $repo $builder
+    $again = Get-CompletenessDemoExe $repo $builder
+    Assert-That 'demo: built once and reused for the same tree' ($first -and $first -eq $again -and $script:rpBuilds -eq 1) "$first builds=$script:rpBuilds $script:DemoExeProblem"
+    Set-Content -LiteralPath (Join-Path $repo 'web/dist/index.html') -Value 'stale local build'
+    $again = Get-CompletenessDemoExe $repo $builder
+    Assert-That 'demo: a changed generated folder does not matter' ($again -eq $first -and $script:rpBuilds -eq 1) $script:DemoExeProblem
+    Set-Content -LiteralPath (Join-Path $repo 'cmd/audit-explorer/main.go') -Value 'package main // edited'
+    Assert-That 'demo: uncommitted build inputs are refused, not built from another tree' ($null -eq (Get-CompletenessDemoExe $repo $builder) -and $script:DemoExeProblem -match 'uncommitted changes' -and $script:rpBuilds -eq 1) $script:DemoExeProblem
+    & $rpGit @('add', '-A'); & $rpGit @('commit', '-q', '-m', 'two')
+    $second = Get-CompletenessDemoExe $repo $builder
+    Assert-That 'demo: a changed tree is built again' ($second -and $second -ne $first -and $script:rpBuilds -eq 2) $script:DemoExeProblem
+    Set-Content -LiteralPath $second -Value 'tampered'
+    $null = Get-CompletenessDemoExe $repo $builder
+    Assert-That 'demo: an exe whose bytes changed is built again' ($script:rpBuilds -eq 3) $script:DemoExeProblem
+    & $rpGit @('commit', '-q', '--allow-empty', '-m', 'three')
+    Set-Content -LiteralPath (Join-Path $repo 'cmd/audit-explorer/other.go') -Value 'package main'
+    & $rpGit @('add', '-A'); & $rpGit @('commit', '-q', '-m', 'four')
+    Assert-That 'demo: a build that makes no exe is a refusal' ($null -eq (Get-CompletenessDemoExe $repo { param($root, $exe) }) -and $script:DemoExeProblem -match 'could not be built') $script:DemoExeProblem
+}
+finally {
+    $env:PATH = $rpSaved.path
+    if ($null -eq $rpSaved.exe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $rpSaved.exe }
+    if (Test-Path -LiteralPath $rpRoot) { Remove-Item -LiteralPath $rpRoot -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 # --- One-pass pre-flight (Preflight-Release.ps1, Q19) ---
 $pfScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
 $pfRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-preflight-selftest-' + [guid]::NewGuid().ToString('N'))
@@ -627,7 +725,7 @@ try {
     & git -C $pfRoot tag v0.1.0-rc.1
 
     $okMap = @{}
-    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
         $name = $g
         $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
     }
@@ -636,7 +734,7 @@ try {
     $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
     Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
     $parsed = $jsonOut | ConvertFrom-Json
-    Assert-That 'preflight: json reports 15 gates' (@($parsed.checks).Count -eq 15 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+    Assert-That 'preflight: json reports 16 gates' (@($parsed.checks).Count -eq 16 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
 
     # 2. Two checks fail -> both appear in ONE table, exit 1
     $twoFail = $okMap.Clone()
