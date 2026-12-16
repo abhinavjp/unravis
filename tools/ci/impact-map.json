@@ -1044,6 +1044,8 @@
     "sources",
     "timeline"
    ],
+   "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
+   "bb-coverage-case.spec.ts": ["blackbox"],
    "bb-open-charts.spec.ts": [
     "blackbox",
     "blackbox-charts"
