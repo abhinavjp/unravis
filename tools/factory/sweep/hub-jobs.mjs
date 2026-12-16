@@ -47,24 +47,47 @@ export function loadLocalHub(env = process.env) {
   return { name: 'local', url: (env.HUB_LOCAL_URL || 'http://127.0.0.1:8080').replace(/\/+$/u, ''), token, owners: allowedOwners(env) };
 }
 
+// Read a response body as text; null when it exceeds maxBytes.
+async function readCapped(response, maxBytes) {
+  if (!Number.isFinite(maxBytes)) return response.text();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  for await (const chunk of response.body ?? []) {
+    bytes += chunk.byteLength;
+    if (bytes > maxBytes) { await response.body.cancel().catch(() => {}); return null; }
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 // GET JSON with one retry on 502/503/504. Returns { ok, data } or { ok:false, reason }.
-export async function hubGet(hub, route, { deadline = Infinity, retryMs = 2000 } = {}) {
+// Options: timeoutMs (per request cap), maxBytes (response cap), retry (false = single attempt),
+// follow (false = never follow redirects), fetchFn (tests).
+export async function hubGet(hub, route, { deadline = Infinity, retryMs = 2000, timeoutMs = REQUEST_TIMEOUT_MS,
+  maxBytes = Infinity, retry = true, follow = true, fetchFn = fetch } = {}) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     const left = deadline - Date.now();
     if (left <= 0) return { ok: false, reason: 'deadline' };
     let response;
     try {
-      response = await fetch(hub.url + route, {
+      response = await fetchFn(hub.url + route, {
         headers: { Authorization: `Bearer ${hub.token}`, 'User-Agent': USER_AGENT },
-        signal: AbortSignal.timeout(Math.max(500, Math.min(REQUEST_TIMEOUT_MS, left))),
+        signal: AbortSignal.timeout(Math.max(500, Math.min(timeoutMs, left))),
+        ...(follow ? {} : { redirect: 'manual' }),
       });
-      if ([502, 503, 504].includes(response.status) && attempt === 1) {
+      if (retry && [502, 503, 504].includes(response.status) && attempt === 1) {
         await response.body?.cancel().catch(() => {});
         await sleep(Math.min(retryMs, Math.max(0, deadline - Date.now())));
         continue;
       }
-      if (!response.ok) return { ok: false, reason: `http ${response.status}` };
-      return { ok: true, data: JSON.parse(await response.text()) };
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        return { ok: false, reason: `http ${response.status}` };
+      }
+      const text = await readCapped(response, maxBytes);
+      if (text === null) return { ok: false, reason: 'response too large' };
+      return { ok: true, data: JSON.parse(text) };
     } catch (error) {
       if (error?.name === 'TimeoutError' || error?.name === 'AbortError') return { ok: false, reason: 'timeout' };
       if (error instanceof SyntaxError) return { ok: false, reason: 'bad json' };

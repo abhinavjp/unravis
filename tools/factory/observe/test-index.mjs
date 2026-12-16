@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { writeClosed } from '../lib/derived-done.mjs';
 import { observe } from './index.mjs';
 
 const readers = {
@@ -61,4 +65,74 @@ test('github-down-marks-pr-heads-unknown', async () => {
   assert.equal(result.git.headsUnknown.reason, 'github unreadable');
   const ok = await observe({ readers, hubs });
   assert.equal(ok.git.headsUnknown, undefined);
+});
+
+test('observe supplements the global list using only unfinished develop items', async () => {
+  const listed = { number: 1, state: 'open', head: { ref: 'listed', sha: 'abc' } };
+  const historical = { number: 2, state: 'closed', merged_at: '2026-01-01', head: { ref: 'topic' } };
+  const truncated = { pulls: true, heads: {} };
+  const calls = [];
+  const state = (links, stage = 'implement') => ({ value: { links, stage } });
+  const result = await observe({
+    readers: {
+      ...readers,
+      github: ({ closedHorizonDays }) => {
+        assert.equal(closedHorizonDays, 7);
+        return { value: { pulls: [listed], truncated, lookups: { numbers: { 1: true } } } };
+      },
+      git: ({ heads }) => {
+        assert.deepEqual(heads, [{ ref: 'abc', branch: 'listed' }]);
+        calls.push('git');
+        return { snapshots: [
+          { ref: 'origin/develop', items: {
+            linked: state({ pr: 1 }), byBranch: state({ branch: 'topic' }), done: state({ pr: 3 }, 'done'),
+          } },
+          { ref: 'abc', items: { headOnly: state({ pr: 4 }) } },
+        ] };
+      },
+    },
+    runner: { gh: async ([, endpoint]) => {
+      calls.push(endpoint);
+      return { value: JSON.stringify([historical]) };
+    } },
+    lookupCachePath: null,
+    hubs,
+  });
+  assert.deepEqual(calls, ['git', 'repos/{owner}/{repo}/pulls?state=all&head={owner}:topic&per_page=10']);
+  assert.deepEqual(result.github.value.pulls, [listed, historical]);
+  assert.deepEqual(result.github.value.lookups, { branches: { topic: { complete: true, numbers: [2] } }, numbers: { 1: true }, unknown: [] });
+  assert.deepEqual(result.github.value.truncated, truncated);
+});
+
+test('observe skips overlaid items and replaces a listed pull with its exact read', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'observe-closed-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const closedPath = path.join(dir, 'closed.json');
+  const at = '2026-12-16T12:00:00Z';
+  const listed = { number: 42, state: 'open', head: { ref: 'listed', sha: 'a'.repeat(40) } };
+  const listedBranch = { number: 43, state: 'open', head: { ref: 'topic', sha: 'b'.repeat(40) } };
+  const merged = { ...listed, state: 'closed', merged_at: at, merge_commit_sha: 'c'.repeat(40) };
+  writeClosed(closedPath, { schema: 1, items: { finished: { pr: 41, mergeSha: merged.merge_commit_sha,
+    mergedAt: at, verifiedAt: at } } });
+  const calls = [];
+  const result = await observe({
+    closedPath, lookupCachePath: null, hubs,
+    readers: {
+      ...readers,
+      github: () => ({ value: { pulls: [listed, listedBranch], truncated: { pulls: true } } }),
+      git: () => ({ snapshots: [{ ref: 'origin/develop', items: {
+        finished: { value: { item: 'finished', stage: 'implement', links: { pr: 41 } } },
+        listed: { value: { item: 'listed', stage: 'implement', links: { pr: 42 } } },
+        topic: { value: { item: 'topic', stage: 'implement', links: { branch: 'topic' } } },
+      } }] }),
+    },
+    runner: { gh: async ([, endpoint]) => {
+      calls.push(endpoint);
+      return { value: JSON.stringify(endpoint.endsWith('/42') ? merged : [listedBranch]) };
+    } },
+  });
+  assert.deepEqual(calls, ['repos/{owner}/{repo}/pulls/42', 'repos/{owner}/{repo}/pulls?state=all&head={owner}:topic&per_page=10']);
+  assert.deepEqual(result.github.value.lookups, { numbers: { 42: true },
+    branches: { topic: { complete: true, numbers: [43] } }, unknown: [] });
+  assert.deepEqual(result.github.value.pulls, [merged, listedBranch]);
 });

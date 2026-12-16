@@ -64,9 +64,31 @@
           "at": "2026-12-16T12:49:01.523Z",
           "note": null,
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c316a5b"
+          ],
+          "rev": "c316a5bb510f6e2ff2c5fe5ac6addd176e88a04b",
+          "at": "2026-12-16T13:29:58.831Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c316a5b"
+          ],
+          "rev": "c316a5bb510f6e2ff2c5fe5ac6addd176e88a04b",
+          "at": "2026-12-16T13:29:59.001Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T12:49:01.523Z"
+      "updatedAt": "2026-12-16T13:29:59.001Z"
     },
     "review": {
       "status": "pending",
@@ -148,6 +170,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":1144,\"branch\":\"claude/project-thread-tswvm0\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T13:29:58.831Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T13:29:59.001Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {

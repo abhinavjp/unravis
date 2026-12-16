@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { get } from 'node:http';
 import path from 'node:path';
-import { command, HOUSEKEEPING, powershell, psLiteral } from './actions.mjs';
+import { HOUSEKEEPING, powershell, psLiteral } from './actions.mjs';
+import { hubGet, loadRemoteHub } from '../../sweep/hub-jobs.mjs';
 import { readTranscript } from './transcript-tail.mjs';
 
 export const MINUTE = 60_000;
@@ -189,50 +189,20 @@ ConvertTo-Json -InputObject @{ starts = $starts; tasks = $tasks } -Compress`);
   return { starts, tasks };
 }
 
-export async function dockerStatus(run = command) {
-  const output = await run('docker', ['ps', '-a', '--filter', 'name=^fj-hub$', '--format', '{{.Names}}|{{.Status}}']);
-  const status = output.split(/\r?\n/u).find((line) => line.startsWith('fj-hub|'))?.slice(7);
-  if (/^(Exited|Stopped)(\s|$)/iu.test(status ?? '')) return 'stopped';
-  if (/^Up(\s|$)/iu.test(status ?? '')) return 'running';
-  return status ? 'present' : 'missing';
-}
-
-function getJobs(url, token) {
-  return new Promise((resolve, reject) => {
-    const request = get(url, {
-      agent: false, headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(3000),
-    }, (response) => {
-      response.on('error', reject);
-      if (response.statusCode !== 200) {
-        resolve(null);
-        response.destroy();
-        return;
-      }
-      response.setEncoding('utf8');
-      let body = '';
-      let bytes = 0;
-      response.on('data', (chunk) => {
-        bytes += Buffer.byteLength(chunk);
-        if (bytes > 1024 * 1024) request.destroy(new Error('Hub response too large'));
-        else body += chunk;
-      });
-      response.on('end', () => resolve(body));
-    });
-    request.on('error', reject);
-  });
-}
-
-export async function checkHub({ hubUrl, hubTokenFile }, now) {
+// Remote Runner Hub in-flight jobs. The URL and token come only from the credentials file
+// (loadRemoteHub); reasons never include the host or token.
+export async function checkHub(_paths, now, { env = process.env, load = loadRemoteHub, get = hubGet } = {}) {
+  const unknown = (reason) => ({ status: 'unknown', reason, jobs: [] });
   try {
-    const url = URL.parse(hubUrl);
-    if (url?.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.username || url.password) {
-      return { status: 'unknown', jobs: [] };
-    }
-    const token = fs.readFileSync(hubTokenFile, 'utf8').trim();
-    if (!token) return { status: 'unknown', jobs: [] };
-    const body = await getJobs(new URL('/api/jobs?limit=100', url), token);
-    const { items, total } = JSON.parse(body) ?? {};
-    if (!Array.isArray(items)) return { status: 'unknown', jobs: [] };
+    const { hub } = load(env);
+    if (!hub) return unknown('no remote hub credentials');
+    const res = await get(hub, '/api/jobs?limit=100', {
+      timeoutMs: 3000, maxBytes: 1024 * 1024, retry: false, follow: false,
+    });
+    if (!res?.ok) return unknown(typeof res?.reason === 'string' ? res.reason : 'request failed');
+    const { items, total } = res.data ?? {};
+    if (!Array.isArray(items)) return unknown('unexpected response');
+    const token = hub.token;
     const jobs = new Map();
     for (const job of items.slice(0, 100)) {
       if (!job || !['string', 'number'].includes(typeof job.id) || typeof job.status !== 'string' ||
@@ -249,6 +219,6 @@ export async function checkHub({ hubUrl, hubTokenFile }, now) {
     }
     return { status: 'ok', jobs: [...jobs.values()], total: Number.isFinite(total) ? total : items.length };
   } catch {
-    return { status: 'unknown', jobs: [] };
+    return unknown('check failed');
   }
 }
