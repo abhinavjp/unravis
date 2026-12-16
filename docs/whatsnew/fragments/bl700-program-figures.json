@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Watched programs come into a case",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A Blackbox recording read into a case now brings the processor, memory, disk and .NET figures of each program you watch. Each program is shown by a label of the case, never by its app pool or service name, and keeps that label in the case."
+    }
+  ]
+}
