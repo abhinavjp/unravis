@@ -62,3 +62,10 @@ Investigation timeline are not built: they would need a prototype first).
 - Export red (enums reverted): `Blackbox Programs / % Processor Time exported as map[... object:[removed]]`. Green: ok.
 - Real route: `--- PASS: TestBlackboxProgramFiguresImportWithNoName`.
 - `go test -race ./internal/importer/bbsource -run Program -count=3`: ok.
+
+## Gate (prepush, in a throwaway copy of 6c619898 merged with origin/develop)
+- Steps 2-12 and 14 ok (Go tests of the affected packages ok, lint ok, web ok). Step 1 FAILED: develop moved 3 commits during
+  the run. Step 13 FAILED only on the blackbox-status fidelity attestation, which comes from FID-24 (this branch carries it);
+  BL-700's own files touch no screen. Verdict `prepush: NOT ready to push (3 problem(s)).`
+- An earlier run flagged a drive-letter string in programs_test.go (windows-risk); it is a key string the reader must refuse,
+  never a path on disk, and is marked `// winok:` (c439a3aa).
