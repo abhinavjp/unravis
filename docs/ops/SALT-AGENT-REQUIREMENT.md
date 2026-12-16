@@ -1,6 +1,6 @@
 # Salt Agent Requirement for Unravis
 
-> **Superseded in part (2026-12-16).** The trust model of this document (signature pins from minion config, no hash list) is replaced by `SALT-TRUST-MODEL.md` v7, section 11. Do not roll out trust configuration from this document; it is rewritten with the module change. The pinned module SHA-256 will be published here per release.
+> **Do not deploy yet (2026-12-17).** The module now follows `SALT-TRUST-MODEL.md` section 11: trust data comes only from pillar, not from minion config. The sync tool that writes that pillar (`trustsync`) is not built, the owner has not confirmed the pillar-source precondition (section 3), and the module is not live-verified on a server. The pinned module SHA-256 will be published here per release.
 
 Audience: the team that owns the Salt master.
 This document asks for a change on the master and the minions.
@@ -28,7 +28,7 @@ How it is delivered:
 - The Salt admin must review the file and pin its SHA-256 hash. A new module file needs a new review.
 - The Salt admin places it under `_modules` on the master.
 - The Salt admin runs `saltutil.sync_modules` for the allowed minions. This copies the module from the master to the minions.
-- After the sync, check that the minion sees exactly seven functions.
+- After the sync, check that the minion sees exactly the functions listed below.
 
 ```
 salt MINION-ID sys.list_functions unravis
@@ -43,11 +43,13 @@ The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The S
 - Builds the argument list itself. The caller cannot pass a raw command.
 - Runs the `unravis.exe` set in the minion config. The default is `C:\Program Files\Unravis\bin\unravis.exe`.
 - Never uses a shell or `cmd.run`.
-- Checks Authenticode and pins the leaf certificate thumbprint for `unravis.exe` under machine-wide Program Files. The check uses no revocation lookup or file hash.
-- Refuses links in the path.
+- Runs a build only when its SHA-256 is a `reader` entry in the pillar trust list, is not blocked and is not below the floor (see "Trust data" below).
+- Holds the file open from the check to the end of the run, so it cannot be changed or replaced in between.
+- Refuses links, hard links, alternate data streams and folders that a non-administrator can change.
+- Starts it with image loads limited (no remote or low-integrity images, System32 first), in a new administrator-only working folder.
 - Runs at below-normal priority.
 - Caps run time and output.
-- Runs one reader at a time per minion. The run lock is acquired before the binary trust check. `health` skips the run lock.
+- Runs one reader at a time per minion. The run lock is acquired before the binary trust check, by `health` too (it waits up to 2 seconds, then answers `busy`).
 - Audits calls locally with the Salt user, time, argument HMAC, and result.
 - Marks all data from servers as untrusted.
 - Has no write function at all.
@@ -90,7 +92,7 @@ The minion has `allow_live` off by default. With the setting on, the reader retu
 
 ### Minion config
 
-The module reads its settings from the minion config, not from the caller and not from pillar sent by the caller.
+The module reads its settings from the minion config, not from the caller. Trust data is the exception: it comes only from pillar.
 
 On Windows the default path is:
 
@@ -103,8 +105,6 @@ Adjust the path for your install. A filled example. The thumbprint below is a PL
 ```yaml
 unravis:
   binary: 'C:\Program Files\Unravis\bin\unravis.exe'
-  signer_thumbprints:
-    - '0000000000000000000000000000000000000000'
   log_path: 'C:\ProgramData\UnravisSaltModule\audit.log'
   max_window_hours: 24
   timeout_seconds: 120
@@ -114,22 +114,53 @@ unravis:
   include_reader_stderr: false
 ```
 
-The example shows the defaults except for the signer thumbprint, which must be supplied. The ceiling for `max_window_hours` and `max_output_bytes` is their default value. The ceiling is 300 seconds for `timeout_seconds` and 1024 MB for `max_memory_mb`. Values above a ceiling are cut down to it. The reader is designed to stop itself at 60 seconds. The module timeout only kills a runaway reader.
+The example shows the defaults. The ceiling for `max_window_hours` and `max_output_bytes` is their default value. The ceiling is 300 seconds for `timeout_seconds` and 1024 MB for `max_memory_mb`. Values above a ceiling are cut down to it. The reader is designed to stop itself at 60 seconds. The module timeout only kills a runaway reader.
 
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | `allow_live` | `false` | Set to `true` to let `unravis.live` reach the reader. Otherwise the module returns `live_disabled`. |
 | `include_reader_stderr` | `false` | Set to `true` to include a cleaned `stderr_tail` for reader exit errors or a cleaned `raw_head` for malformed output. A valid reader error payload is also available with this setting. By default these failures return the exit code and module error with no reader data. |
 
-The module reads `binary` for the program path and requires `signer_thumbprints`, a list of 40-digit hexadecimal SHA-1 thumbprints.
+The module reads `binary` for the program path. `signer_thumbprints` and every other trust setting in minion config is refused (`config_in_wrong_place`).
 
-The real signer thumbprint comes from the Unravis release certificate. Get it from the Unravis owner. Never take it from the RC Agent or the caller.
+Never set `allow_non_windows` on a real server.
 
-Never set `allow_non_windows` or `require_signature: false` on a real server. Windows ignores `require_signature: false` and still requires real pins. Keep development config off servers.
+### Trust data (pillar `unravis_trust`)
+
+Write it on the Salt master only, from a pillar source that only master administrators can change. No pillar source or file root the master merges may be writable from a download location. Until `trustsync` exists, an administrator writes it by hand, taking the hash from a source independent of the download: the signed release manifest names the app zip's SHA-256; verify the zip against it, then hash `unravis.exe` inside.
+
+```yaml
+unravis_trust:
+  schema: 1
+  generation: 1                        # goes up on every change
+  issuedAt: '2026-12-17T00:00:00Z'
+  expiresAt: '2027-01-15T00:00:00Z'    # at most 60 days after issuedAt
+  syncedAt: '2026-12-17T00:00:00Z'     # when this data was last checked against the feed
+  max_age: 1209600                     # seconds (14 days); older than this refuses
+  channel: rc                          # rc or stable
+  exec_floor: {rc: 0}                  # a build below this execSeq is refused
+  allow_unsigned_until: '2027-03-01T00:00:00Z'
+  blocked_sha256: []
+  entries:
+    - sha256: '0000000000000000000000000000000000000000000000000000000000000000'   # PLACEHOLDER
+      version: '0.0.0-rc.0'
+      execSeq: 1
+      role: reader                     # only reader authorizes a run
+      signature_status: unsigned
+      channel: rc
+```
+
+Missing, extra or malformed fields refuse the whole list. After a change run `saltutil.refresh_pillar`, then `unravis.health`: it reports the generation and `policySha256` it applied.
+
+### What an unsigned build may do
+
+Release candidates are unsigned. Only `version`, `health`, `coverage` and `blackbox` run; `audit`, `case`, `live`, `logs_*` and `diag_*` answer `binary_untrusted` with the reason `keeper_needs_signature`. A signed file is refused (`signed_method_a_unconfigured`) until the internal CA signing is set up. The command lines in section 6 for sites without the module are unchanged.
 
 ### Windows install requirement
 
-Install Unravis machine-wide under Program Files. The Salt or Windows admin must restrict writes to the installation folder to SYSTEM and Administrators to protect the executable during the small gap between the trust check and launch.
+Install Unravis machine-wide under Program Files. Only SYSTEM, Administrators and TrustedInstaller may change the install folder, `bin` or the exe, and no other account may delete or re-permission a folder above them. The module refuses anything else (`path_unsafe`).
+
+An upgrade that replaces `unravis.exe` while a read is running fails with a sharing violation. The shared run lock for setup is not built yet: upgrade when the RC Agent is not reading.
 
 ## 3. Limit the RC Agent identity
 

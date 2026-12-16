@@ -435,3 +435,15 @@ Verdict on v5: **not ready**. Findings N1 to N12 and their answers in v6 (`SALT-
 - **N11** the Keeper has no block list. Answered: residual risk (11.12).
 - **N12** `audit`, `logs`, `diag` Keeper-free is unproven. Answered: refused for unsigned builds until proven (11.3.6, 11.9).
 Also: `clock_reset_seen` dropped (not implementable), the helper interpreter is `sys.executable`, `trust_revocation_unknown` is the single word.
+
+## Round 6 (2026-12-16): review of v6
+
+The verdict was "ready after the listed fixes". The fixes D1 to D13 were applied in commit `b5fc170a0` (model v7). The reviewer's report itself was not recorded here.
+
+## Module code (2026-12-17): method B in `tools/salt/_modules/unravis.py`
+
+Built: pillar-only trust data, validated whole; closed refusal words under `binary_untrusted`; held handle from check to end of run; hard link, stream, reparse and per-ACE folder rules; native suspended launch with image-load mitigation, file-ID compare and the job object assigned before the child runs; stored clock check; run lock for every verb; unsigned builds limited to `version`, `health`, `coverage`, `blackbox`. The module does no ed25519 check: it trusts pillar (11.2).
+
+Not built: `trustsync`; the signed policy file; method A and its revocation helper (needs the internal CA); the fixed `%ProgramData%\Unravis\salt\run.lock` shared with setup (11.3.1; the lock is still beside the audit log, and an upgrade during a read fails with a sharing violation); the install state with `source_hash` (11.8.1); `config_warning` in health (11.2.1); the audit root held by handle (10.5).
+
+Verified on a Windows 11 PC as an ordinary user, with folder rights faked for a scratch folder: a Go build of `unravis.exe` from this branch (SHA-256 `16bd98a051125fb5ecf5fb5135f4fb35db479621c10c64d428671ef8de36631d`) ran `version`, `coverage` and `blackbox` through the module. Still open from 11.9: everything under SYSTEM and the Salt minion's Python, a real per-machine install, the Keeper pin (P4), a planted DLL and a file-open trace.
