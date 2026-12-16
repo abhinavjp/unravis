@@ -200,7 +200,7 @@ func TestProgramGroupsStayBounded(t *testing.T) {
 	s := programSample(1, t0)
 	s.ProcIO, s.CLR = nil, nil
 	s.Proc10.Targets = append(s.Proc10.Targets,
-		blackbox.Proc10Target{Target: "C:\\inetpub\\" + sentinel + "\\app.exe", CPUPct: fp(1)},
+		blackbox.Proc10Target{Target: "C:\\inetpub\\" + sentinel + "\\app.exe", CPUPct: fp(1)}, // winok: a target key string the reader must refuse, never opened as a file
 		blackbox.Proc10Target{Target: "pool:" + sentinel + "Payroll", CPUPct: fp(99)})
 	for i := 0; i < maxPrograms+5; i++ {
 		s.Proc10.Targets = append(s.Proc10.Targets, blackbox.Proc10Target{Target: "pool:" + sentinel + itoa(int64(i)), CPUPct: fp(1)})
