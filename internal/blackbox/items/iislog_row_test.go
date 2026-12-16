@@ -59,3 +59,32 @@ func TestRecorderRowIISLogSwitchesOnlyItsCollector(t *testing.T) {
 		}
 	}
 }
+
+// The row-to-collector map is read from the catalog's "collector" field (R1 of check-blackbox-matrix: no door keeps a literal
+// list of collector names), and only a Recorder row may carry one.
+func TestRecorderCollectorsComeFromTheCatalog(t *testing.T) {
+	got := RecorderCollectors()
+	want := map[string]string{}
+	for _, it := range Load().Areas[AreaRecorder].Items {
+		if it.Collector != "" {
+			want[it.ID] = it.Collector
+		}
+	}
+	if len(got) == 0 || len(got) != len(want) || got["iisLog"] != "web.iislog" {
+		t.Fatalf("RecorderCollectors() = %v, catalog says %v", got, want)
+	}
+	c := Catalog{Areas: map[string]AreaCatalog{}}
+	for k, v := range Load().Areas { // a copy: Load's catalog is shared
+		v.Items = slices.Clone(v.Items)
+		c.Areas[k] = v
+	}
+	if err := Validate(c); err != nil {
+		t.Fatalf("the copied catalog does not validate: %v", err)
+	}
+	a := c.Areas[AreaSQL]
+	a.Items = append(a.Items, Item{ID: "stray", Kind: KindCheck, Cost: CostLight, Label: "x", Plain: "x", Collector: "web.iislog"})
+	c.Areas[AreaSQL] = a
+	if err := Validate(c); err == nil {
+		t.Error("a Checks row naming a collector passed validation")
+	}
+}
