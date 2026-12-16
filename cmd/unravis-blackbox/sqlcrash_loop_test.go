@@ -1,0 +1,362 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/crashlog"
+)
+
+// BL-630, the SQL service half. These tests drive the REAL wiring
+// (runSQLServiceLoopWith) through its sqlLoopHooks seams: no SQL server, no
+// service install, no real ACL (that is proven by the Windows security tests in
+// internal/blackbox), no sleeping and no ordering assumption - the clock is
+// injected and every assertion is made on files on disk.
+//
+// A crash dump can only be produced by a process that really dies: an in-process
+// panic that a test recovers writes nothing to the crash output file
+// runtime/debug installed. So the crashing half runs in a child copy of this
+// test binary (TestSQLCrashChildProcess), and the "next start" runs here.
+
+const (
+	bl630ChildDirEnv   = "BL630_SQL_CRASH_DIR"
+	bl630ChildWhereEnv = "BL630_SQL_CRASH_WHERE"
+	// bl630CrashRunner dies inside the runner, after this start has already reported what earlier starts left.
+	bl630CrashRunner = "runner"
+	// bl630CrashWiring dies in the wiring, BEFORE this start could report anything: the earlier dumps must survive
+	// untouched for the next start.
+	bl630CrashWiring = "wiring"
+)
+
+func bl630Config() blackbox.Config {
+	return blackbox.Config{KeepDays: 7, MaxGB: 2, MinFreePercent: 10}
+}
+
+// bl630Hooks is the seam set every start here uses. The crash options carry the
+// SAME byte reserve the production wiring computes
+// (blackbox.SQLCrashBudget(cfg.MaxBytes()/sqlBudgetShare)) and the same negative
+// grace; only the two ACL callbacks are left out, because a test folder is owned
+// by the account running the test and SecureSQLCrashDir rightly refuses to adopt
+// it. The clock is injected so nothing depends on wall-clock ordering.
+func bl630Hooks(where string, run func(context.Context, *bbsql.Runner) error) sqlLoopHooks {
+	return bl630HooksFor(bl630Config(), where, run)
+}
+
+func bl630HooksFor(cfg blackbox.Config, where string, run func(context.Context, *bbsql.Runner) error) sqlLoopHooks {
+	now := time.Now().UTC()
+	hooks := sqlLoopHooks{
+		checkFolder: func(string) error { return nil },
+		crashOptions: &crashlog.Options{
+			Grace:    -time.Nanosecond,
+			MaxBytes: blackbox.SQLCrashBudget(cfg.MaxBytes() / sqlBudgetShare),
+		},
+		configureRunner: func(r *bbsql.Runner) { r.Now = func() time.Time { return now } },
+		runRunner:       func(context.Context, *bbsql.Runner) error { return nil },
+	}
+	if run != nil {
+		hooks.runRunner = run
+	}
+	switch where {
+	case bl630CrashWiring:
+		hooks.configureRunner = func(*bbsql.Runner) { panic("bl-630: the process died before it could report") }
+	case bl630CrashRunner:
+		hooks.runRunner = func(context.Context, *bbsql.Runner) error { panic("bl-630: the process died in the runner") }
+	}
+	return hooks
+}
+
+// bl630SQLDir is <temp>/sql, so the crash folder is <temp>/sql/crash - the only
+// shape blackbox.SecureSQLCrashDir accepts.
+func bl630SQLDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "sql")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// bl630Start runs one start of the SQL service loop and returns what it logged.
+func bl630Start(t *testing.T, dir string, run func(context.Context, *bbsql.Runner) error) []string {
+	t.Helper()
+	return bl630StartWith(t, bl630Config(), dir, run)
+}
+
+func bl630StartWith(t *testing.T, cfg blackbox.Config, dir string, run func(context.Context, *bbsql.Runner) error) []string {
+	t.Helper()
+	var logs []string
+	o := sqlRunOptions{Config: cfg, Dir: dir, Log: func(f string, a ...any) { logs = append(logs, fmt.Sprintf(f, a...)) }}
+	if err := runSQLServiceLoopWith(context.Background(), o, bl630HooksFor(cfg, "", run)); err != nil {
+		t.Fatalf("the SQL service start failed: %v", err)
+	}
+	return logs
+}
+
+// bl630SpawnCrash runs one crashing child process against dir.
+func bl630SpawnCrash(t *testing.T, dir, where string) {
+	t.Helper()
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSQLCrashChildProcess$", "-test.count=1")
+	cmd.Env = append(os.Environ(), bl630ChildDirEnv+"="+dir, bl630ChildWhereEnv+"="+where)
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("the child process did not crash, so no dump was written: %s", out)
+	}
+	if !strings.Contains(string(out), "panic:") {
+		t.Fatalf("the child process failed without a panic: %v\n%s", err, out)
+	}
+}
+
+// TestSQLCrashChildProcess is the child half: it runs the real loop and dies.
+// The parents below spawn it; run on its own (no env) it has nothing to do.
+func TestSQLCrashChildProcess(t *testing.T) {
+	dir := os.Getenv(bl630ChildDirEnv)
+	if dir == "" {
+		t.Skip("the child half of the SQL crash tests; the parents spawn it with " + bl630ChildDirEnv)
+	}
+	o := sqlRunOptions{Config: bl630Config(), Dir: dir}
+	_ = runSQLServiceLoopWith(context.Background(), o, bl630Hooks(os.Getenv(bl630ChildWhereEnv), nil))
+	t.Fatal("the child process was expected to die in the crash hook")
+}
+
+type bl630CrashFiles struct {
+	finished, reported, pending []string
+	bytes                       int64
+}
+
+func bl630List(t *testing.T, dir string) bl630CrashFiles {
+	t.Helper()
+	var out bl630CrashFiles
+	entries, err := os.ReadDir(blackbox.CrashDir(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.bytes += info.Size()
+		switch {
+		case strings.HasSuffix(e.Name(), ".reported.txt"):
+			out.reported = append(out.reported, e.Name())
+		case strings.HasSuffix(e.Name(), ".pending"):
+			out.pending = append(out.pending, e.Name())
+		case strings.HasSuffix(e.Name(), ".txt"):
+			out.finished = append(out.finished, e.Name())
+		default:
+			t.Fatalf("the crash folder holds a file this package never writes: %s", e.Name())
+		}
+	}
+	return out
+}
+
+func bl630StatusText(t *testing.T, dir string) string {
+	t.Helper()
+	b, err := os.ReadFile(bbsql.StatusPath(dir)) //nolint:gosec // the test's own temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// A panic in the runner leaves the raw dump behind; the NEXT start sanitizes it, reports it exactly once and marks it.
+func TestSQLCrashPanicInTheRunnerIsReportedOnceAtTheNextStart(t *testing.T) {
+	dir := bl630SQLDir(t)
+	bl630SpawnCrash(t, dir, bl630CrashRunner)
+
+	before := bl630List(t, dir)
+	if len(before.pending) != 1 || len(before.finished) != 0 {
+		t.Fatalf("the crashed start left %d raw and %d finished dumps, want one raw dump", len(before.pending), len(before.finished))
+	}
+	if b, err := os.ReadFile(filepath.Join(blackbox.CrashDir(dir), before.pending[0])); err != nil || len(b) == 0 {
+		t.Fatalf("the raw dump is empty or unreadable: %v", err)
+	}
+	if _, err := os.Stat(bbsql.StatusPath(dir)); err == nil {
+		t.Fatal("a crashed start wrote a status file")
+	}
+
+	bl630Start(t, dir, nil)
+	p := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	if p == nil || p.Count != 1 {
+		t.Fatalf("the next start reported %+v, want one crash", p)
+	}
+	after := bl630List(t, dir)
+	if len(after.pending) != 0 || len(after.reported) != 1 {
+		t.Fatalf("after the report: %d raw, %d finished, %d reported, want only the marked file", len(after.pending), len(after.finished), len(after.reported))
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
+		t.Fatalf("the report did not mark the file: %v %v", left, err)
+	}
+
+	// An immediate restart reports nothing new and keeps the one summary.
+	bl630Start(t, dir, nil)
+	if p2 := bbsql.ReadCrashReport(dir, time.Now().UTC()); p2 == nil || p2.Count != 1 || !p2.NewestUTC.Equal(p.NewestUTC) {
+		t.Fatalf("a restart changed the report: %+v then %+v", p, p2)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
+		t.Fatalf("a restart reported again: %v %v", left, err)
+	}
+	// The report carries a count and a UTC time only: never a path, a panic or driver text.
+	text := bl630StatusText(t, dir)
+	if strings.Contains(text, "panic") || strings.Contains(text, dir) || strings.Contains(text, "goroutine") {
+		t.Fatalf("the status file carries dump text: %s", text)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(text), &doc); err != nil {
+		t.Fatal(err)
+	}
+	crash, ok := doc["crashReport"].(map[string]any)
+	if !ok || len(crash) != 2 || crash["count"] != float64(1) {
+		t.Fatalf("the report is not one bounded count/newest pair: %v", doc["crashReport"])
+	}
+}
+
+// Several crashes that each died before they could report leave every dump for the next start, which turns them into ONE report.
+func TestSQLCrashSeveralCrashesProduceExactlyOneBoundedReport(t *testing.T) {
+	dir := bl630SQLDir(t)
+	const crashes = 3
+	for i := 0; i < crashes; i++ {
+		bl630SpawnCrash(t, dir, bl630CrashWiring)
+	}
+	if before := bl630List(t, dir); len(before.pending) != 1 || len(before.finished) != crashes-1 {
+		t.Fatalf("after %d crashes: %d raw and %d finished dumps", crashes, len(before.pending), len(before.finished))
+	}
+
+	bl630Start(t, dir, nil)
+	p := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	if p == nil || p.Count != crashes {
+		t.Fatalf("the report is %+v, want one report counting %d crashes", p, crashes)
+	}
+	if p.Count > crashlog.DefaultMaxFiles {
+		t.Fatalf("the report counted %d crashes, more than the retention keeps", p.Count)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
+		t.Fatalf("the one report did not mark every file: %v %v", left, err)
+	}
+	if after := bl630List(t, dir); len(after.reported) != crashes || len(after.pending) != 0 {
+		t.Fatalf("after the report: %d marked, %d raw", len(after.reported), len(after.pending))
+	}
+}
+
+// A durable status write that fails leaves the files unmarked; the next start retries the same batch.
+func TestSQLCrashFailedDurableWriteLeavesTheFilesUnmarkedAndRetries(t *testing.T) {
+	dir := bl630SQLDir(t)
+	bl630SpawnCrash(t, dir, bl630CrashRunner)
+	// A folder where status.json has to be: the atomic replacement cannot succeed, so nothing may be acknowledged.
+	blocker := bbsql.StatusPath(dir)
+	if err := os.Mkdir(blocker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	logs := bl630Start(t, dir, nil)
+	if !strings.Contains(strings.Join(logs, "\n"), "Could not store the previous crash report") {
+		t.Fatalf("the failed store was not logged: %v", logs)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 1 {
+		t.Fatalf("a failed durable write marked the file: %v %v", left, err)
+	}
+
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	bl630Start(t, dir, nil)
+	if p := bbsql.ReadCrashReport(dir, time.Now().UTC()); p == nil || p.Count != 1 {
+		t.Fatalf("the retry did not report: %+v", p)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
+		t.Fatalf("the retry did not mark the file: %v %v", left, err)
+	}
+}
+
+// A tick, the status-off record and a clean stop all keep the one report.
+func TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport(t *testing.T) {
+	dir := bl630SQLDir(t)
+	bl630SpawnCrash(t, dir, bl630CrashRunner)
+	// An auto-off state is the one tick that needs no server; it still writes the status file.
+	if err := os.WriteFile(filepath.Join(dir, "state.json"),
+		[]byte(`{"interval":60000000000,"failures":0,"autoOff":true,"slowStrikes":0,"state":"auto-off"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bl630Start(t, dir, func(_ context.Context, r *bbsql.Runner) error { return r.Tick(time.Now().UTC()) })
+	want := bbsql.ReadCrashReport(dir, time.Now().UTC())
+	if want == nil || want.Count != 1 {
+		t.Fatalf("the report after a tick is %+v", want)
+	}
+	if !strings.Contains(bl630StatusText(t, dir), `"auto-off"`) {
+		t.Fatalf("the tick did not write its own status: %s", bl630StatusText(t, dir))
+	}
+
+	// A clean stop writes the off record and must carry the report over.
+	if err := blackbox.PublishSQLStopped(filepath.Dir(dir)); err != nil {
+		t.Fatal(err)
+	}
+	stopped := bl630StatusText(t, dir)
+	if !strings.Contains(stopped, `"state":"off"`) || !strings.Contains(stopped, `"crashReport"`) {
+		t.Fatalf("the clean stop erased the report: %s", stopped)
+	}
+	if got := bbsql.ReadCrashReport(dir, time.Now().UTC()); got == nil || got.Count != want.Count || !got.NewestUTC.Equal(want.NewestUTC) {
+		t.Fatalf("the clean stop changed the report: %+v then %+v", want, got)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 0 {
+		t.Fatalf("the clean stop unmarked a file: %v %v", left, err)
+	}
+}
+
+// The persistent footprint: finished, reported and pending crash files together stay inside the reserved budget, and the sample
+// share is reduced by exactly that budget.
+func TestSQLCrashFootprintStaysInsideTheReservedBudget(t *testing.T) {
+	// The smallest owner budget the validator accepts, so the reserve is a few MiB and the fixture stays small.
+	cfg := blackbox.Config{KeepDays: 1, MaxGB: 0.1, MinFreePercent: 1}
+	share := cfg.MaxBytes() / sqlBudgetShare
+	budget := blackbox.SQLCrashBudget(share)
+	if _, _, maxBytes := sqlDiskBounds(cfg); maxBytes != share-budget {
+		t.Fatalf("the sample cap is %d, want the share %d minus the crash reserve %d", maxBytes, share, budget)
+	}
+
+	dir := bl630SQLDir(t)
+	crash := blackbox.CrashDir(dir)
+	if err := os.MkdirAll(crash, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// More raw, finished and already-reported bytes than the reserve holds, each file well under it so the prune can always
+	// leave the newest one whole.
+	const each = 2 << 20
+	names := []string{
+		"crash-20261201T120000Z-101-go.pending",
+		"crash-20261201T120100Z-102-go.txt",
+		"crash-20261201T120200Z-103-go.reported.txt",
+		"crash-20261201T120300Z-104-go.txt",
+		"crash-20261201T120400Z-105-go.reported.txt",
+	}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(crash, n), make([]byte, each), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if before := bl630List(t, dir); before.bytes <= budget {
+		t.Fatalf("the fixture is %d bytes, which the reserve %d already holds: the assertion proves nothing", before.bytes, budget)
+	}
+
+	bl630StartWith(t, cfg, dir, nil)
+
+	after := bl630List(t, dir)
+	if after.bytes > budget {
+		t.Fatalf("the crash folder holds %d bytes, over the reserved %d: %+v", after.bytes, budget, after)
+	}
+	if len(after.finished)+len(after.reported) > crashlog.DefaultMaxFiles {
+		t.Fatalf("the crash folder holds %d finished files, over the retention count", len(after.finished)+len(after.reported))
+	}
+	// The pruned files are gone, not renamed: nothing but this package's own names is ever in the folder.
+	if len(after.finished)+len(after.reported)+len(after.pending) == 0 {
+		t.Fatal("the prune left nothing at all")
+	}
+}
