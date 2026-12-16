@@ -206,7 +206,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	sqlCut := sqlRead.BytesCut || sqlRead.Interrupted || sqlRead.Stopped || sqlRead.Report.Limited || sqlRead.Report.Dropped > 0
 	truncated := cutShort || sqlCut || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
 	sqlServiceState, sqlMissingGrant, _ := opsReadSQLServiceStatus(rec.dir, now)
-	sqlProfile, sqlExtras, sqlProfileKnown := opsReadSQLProfile()
+	sqlProfile, sqlExtras, sqlProfileKnown, sqlChecksExplicit := opsReadSQLProfile()
 	data := opsCoverageData{
 		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
 		Window: opsWindowText(w), TimeZone: "UTC", IntervalSeconds: interval, StaleAfterSeconds: int(mcp.BlackboxStaleAfter / time.Second),
@@ -279,12 +279,15 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			ct.Profile = out.Profile
 			ct.Readable = out.Readable
 			ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
-				Recorded: append(append([]string{}, coverage.StandardSQLKinds()...), sqlExtras...),
-				Rows:     sqlRowsByKind,
-				Service:  out.ServiceState,
-				Readable: out.Readable,
-				Profile:  out.Profile,
-				Known:    sqlProfileKnown,
+				Recorded:       append(append([]string{}, coverage.StandardSQLKinds()...), sqlExtras...),
+				Rows:           sqlRowsByKind,
+				Service:        out.ServiceState,
+				Readable:       out.Readable,
+				Profile:        out.Profile,
+				Known:          sqlProfileKnown,
+				ChecksExplicit: sqlChecksExplicit,
+				WindowEnd:      end,
+				Now:            now,
 			})
 		} else {
 			ct.Readable = ct.Recorded
@@ -324,20 +327,20 @@ func maxTime(a, b time.Time) time.Time {
 // opsReadSQLProfile reads the sql.profile word and the effective SQL extras (Config.SQLEffectiveExtras) from the
 // same settings file. known is false when the file could not be read, so a caller cannot tell a kind this
 // server's profile leaves out from a kind it ticks (BL-1173).
-func opsReadSQLProfile() (profile string, extras []string, known bool) {
+func opsReadSQLProfile() (profile string, extras []string, known, checksExplicit bool) {
 	p := opsConfigPath()
 	if p == "" {
-		return coverage.ProfileUnknown, nil, false
+		return coverage.ProfileUnknown, nil, false, false
 	}
 	// A settings file that is not there says nothing about the profile: "standard" would be a guess, not a reading.
 	if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
-		return coverage.ProfileUnknown, nil, false
+		return coverage.ProfileUnknown, nil, false, false
 	}
 	cfg, err := blackbox.LoadConfigForRead(p)
 	if err != nil {
-		return coverage.ProfileUnknown, nil, false
+		return coverage.ProfileUnknown, nil, false, false
 	}
-	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLEffectiveExtras(), true
+	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLEffectiveExtras(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
 }
 
 // opsReadSQLServiceStatus derives the closed serviceState from the SQL status files

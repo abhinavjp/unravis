@@ -97,7 +97,7 @@ func TestSQLKindStatesServiceDownInheritsForEveryRecordedKind(t *testing.T) {
 	out := SQLKindStates(SQLKindInput{
 		Known:    true,
 		Recorded: StandardSQLKinds(),
-		Rows:     map[string]int{"requests": 9}, // rows must not override a down service: no evidence beats a clean signal here
+		Rows:     map[string]int{"requests": 9}, // in a live window rows must not override a down service, as for the sql entry
 		Service:  ServiceStopped,
 		Readable: false,
 		Profile:  "standard",
@@ -106,8 +106,8 @@ func TestSQLKindStatesServiceDownInheritsForEveryRecordedKind(t *testing.T) {
 	if !ok {
 		t.Fatal("requests missing")
 	}
-	if requests.State != string(state.StateObserved) {
-		t.Errorf("requests with rows = %+v, want observed even though the service is stopped (rows are direct evidence)", requests)
+	if requests.State != string(state.StateServiceUnavailable) {
+		t.Errorf("requests with rows in a LIVE window = %+v, want the service-down answer (as the sql entry gives): rows that may be old do not stand against a stopped service", requests)
 	}
 	waits, ok := findKind(out, "waits")
 	if !ok || waits.State != string(state.StateServiceUnavailable) || waits.StateReason != "stopped" {
@@ -147,5 +147,33 @@ func TestSQLKindStatesCoverEverySampleKind(t *testing.T) {
 		if !slices.ContainsFunc(out, func(ks SQLKindState) bool { return ks.Kind == kind }) {
 			t.Errorf("kind %q from bbsql.SampleKinds is missing from the output", kind)
 		}
+	}
+}
+
+// A window that ended long ago is history: a service that is down NOW says nothing about the rows inside it, so the kind with rows is
+// observed (the same rule SQLState applies to the sql entry).
+func TestSQLKindStatesRowsInAPastWindowAreObservedWhateverTheServiceDoesNow(t *testing.T) {
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	out := SQLKindStates(SQLKindInput{
+		Known: true, Recorded: StandardSQLKinds(), Rows: map[string]int{"requests": 9},
+		Service: ServiceStopped, Profile: "standard", Now: now, WindowEnd: now.Add(-3 * time.Hour),
+	})
+	if r, ok := findKind(out, "requests"); !ok || r.State != string(state.StateObserved) {
+		t.Errorf("requests = %+v, want observed for a past window", r)
+	}
+	if w, ok := findKind(out, "waits"); !ok || w.State == string(state.StateObserved) {
+		t.Errorf("waits = %+v, a kind with no rows is never observed", w)
+	}
+}
+
+// An explicit sql.checks list decides what is recorded: a kind left out is disabled by sql.checks, and the Say does not blame the profile.
+func TestSQLKindStatesNameSqlChecksWhenTheListIsExplicit(t *testing.T) {
+	out := SQLKindStates(SQLKindInput{Known: true, Recorded: StandardSQLKinds(), Service: ServiceWorking, Readable: true, Profile: "everything", ChecksExplicit: true})
+	b, ok := findKind(out, "blocking")
+	if !ok || b.State != string(state.StateDisabled) {
+		t.Fatalf("blocking = %+v, want disabled", b)
+	}
+	if strings.Contains(b.Say, "profile") {
+		t.Errorf("an explicit checks list is not the profile, but the Say blames it: %q", b.Say)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"time"
 
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox/items"
@@ -55,6 +56,12 @@ type SQLKindInput struct {
 	// Known is false when the settings file that lists the recorded kinds could not be read: then nothing can be
 	// said per kind (a kind cannot be told disabled from enabled), so SQLKindStates returns nil.
 	Known bool
+	// ChecksExplicit is true when the settings carry an explicit sql.checks list: then the recorded kinds are exactly that list, a kind
+	// left out is disabled by sql.checks (not by the profile) and the Say must not blame the profile.
+	ChecksExplicit bool
+	// WindowEnd and Now say whether the window read is live: rows seen in the window are evidence for their kind, but a service that is down
+	// NOW only overrides them for a live window (the same rule SQLState applies to the sql entry). Zero values count as live.
+	WindowEnd, Now time.Time
 }
 
 // SQLKindState is the per-kind entry of the sql coverage data type.
@@ -79,7 +86,10 @@ func allSQLKinds() []string {
 }
 
 // sqlKindDisabledSetting is the state.Disabled setting name for a kind this server's profile does not tick.
-func sqlKindDisabledSetting(kind string) string {
+func sqlKindDisabledSetting(kind string, checksExplicit bool) string {
+	if checksExplicit {
+		return "sql.checks:" + kind
+	}
 	return "sql.extras:" + kind
 }
 
@@ -121,21 +131,24 @@ func SQLKindStates(in SQLKindInput) []SQLKindState {
 
 func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
 	if !slices.Contains(in.Recorded, kind) {
-		ans, err := state.Disabled(sqlKindDisabledSetting(kind))
+		ans, err := state.Disabled(sqlKindDisabledSetting(kind, in.ChecksExplicit))
 		if err != nil {
 			// sqlKindDisabledSetting always builds a short printable name, so this never happens; stale_or_failed
 			// is the safe fallback for a state that otherwise refuses to validate, never observed.
 			ans, _ = state.StaleOrFailed(-1, "error")
 			return SQLKindState{Kind: kind, State: string(ans.State), StateReason: ans.Reason, Say: ans.Say}
 		}
-		return SQLKindState{
-			Kind:  kind,
-			State: string(ans.State),
-			Say: fmt.Sprintf("Not recorded: this server's SQL profile (%s) does not include %s. Tick it under Record > SQL Server.",
-				in.Profile, sqlKindPlainName(kind)),
+		say := fmt.Sprintf("Not recorded: this server's SQL profile (%s) does not include %s. Tick it under Record > SQL Server.",
+			in.Profile, sqlKindPlainName(kind))
+		if in.ChecksExplicit {
+			say = fmt.Sprintf("Not recorded: %s is not in this server's chosen list of SQL checks. Tick it under Record > SQL Server.", sqlKindPlainName(kind))
 		}
+		return SQLKindState{Kind: kind, State: string(ans.State), Say: say}
 	}
-	if rows := in.Rows[kind]; rows > 0 {
+	live := in.WindowEnd.IsZero() || in.Now.IsZero() || in.Now.Sub(in.WindowEnd) <= liveWindowSlack
+	// Rows are evidence for their kind, but for a live window a service that is down (a refused login, not installed, stopped) is the
+	// answer, as for the sql entry itself (SQLState): rows that may be old do not stand against it.
+	if rows := in.Rows[kind]; rows > 0 && (svc == ServiceWorking || svc == ServiceUnknown || !live) {
 		// rows > 0 is direct evidence for this kind alone, whatever the overall service word says (SQLState gives
 		// fresh rows the same priority over a stale service word). There is no per-kind timestamp to give
 		// state.Observed, so the shared state word is reported without forging one.

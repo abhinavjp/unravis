@@ -145,3 +145,19 @@ func TestDoctorFailingSQLReaderShowsAnswerState(t *testing.T) {
 		t.Fatalf("answer.state = %q, want service_unavailable or stale_or_failed for reason %q", c.Answer.State, c.Reason)
 	}
 }
+
+// A refused permission must stay insufficient_permissions with a closed grant word, never fall back to stale_or_failed/error for lack of a
+// name (the review round caught exactly that).
+func TestDoctorDeniedStaysInsufficientPermissions(t *testing.T) {
+	for _, c := range []DoctorCheck{
+		{ID: CheckSQLReader, State: DoctorFail, Reason: DoctorReasonDenied},
+		{ID: CheckSQLReader, State: DoctorFail, Reason: DoctorReasonRights},
+		{ID: CheckMongo, State: DoctorFail, Reason: MongoDenied},
+		{ID: CheckRedis, State: DoctorFail, Reason: RedisDenied},
+	} {
+		a := answerForCheck(c)
+		if a == nil || a.State != state.StateInsufficientPermissions {
+			t.Errorf("%s/%s answer = %+v, want insufficient_permissions", c.ID, c.Reason, a)
+		}
+	}
+}

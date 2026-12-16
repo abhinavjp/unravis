@@ -1177,8 +1177,8 @@ func answerForCheck(c DoctorCheck) *state.Answer {
 	case state.StateServiceUnavailable:
 		ans, err = state.ServiceUnavailable(reason)
 	case state.StateInsufficientPermissions:
-		// The doctor's own Say/Fix text never names the grant for these reasons (it only points at SSMS or a
-		// script to run), so there is no non-secret name to give InsufficientPermissions; fall through below.
+		// The doctor's own Say/Fix text never names the grant (it points at SSMS or a script to run), so a closed word per
+		// dependency stands in, as the SQL coverage entry does; a refused permission must stay insufficient_permissions.
 		ans, err = state.InsufficientPermissions(doctorGrantName(c))
 	case state.StateDisabled:
 		ans, err = state.Disabled(doctorDisabledSetting(c))
@@ -1198,9 +1198,15 @@ func answerForCheck(c DoctorCheck) *state.Answer {
 }
 
 // doctorGrantName returns the grant name named in this reason's own Say or Fix text, or "" when none is named
-// (never a secret, never a password): today no entry names one, so InsufficientPermissions always falls back.
-func doctorGrantName(DoctorCheck) string {
-	return ""
+// (never a secret, never a password); no entry names one, so a closed word per dependency stands in for it.
+func doctorGrantName(c DoctorCheck) string {
+	switch c.ID {
+	case CheckMongo:
+		return "mongo_access"
+	case CheckRedis:
+		return "redis_access"
+	}
+	return "sql_grant" // the same closed word the SQL coverage entry uses when it cannot name the grant
 }
 
 // doctorDisabledSetting names the setting or self-latch that is off, for the checks state.FromDoctorCheck
