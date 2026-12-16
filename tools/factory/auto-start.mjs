@@ -124,7 +124,9 @@ export function autoStart(options = {}) {
   const messages = gitOk(root, ['log', '--format=%B', `${base}..${head}`]);
   const backlogFile = path.join(root, 'docs', 'BACKLOG.md');
   const backlogText = existsSync(backlogFile) ? readFileSync(backlogFile, 'utf8') : null;
-  const bl = findBacklogIds([branch, messages], backlogText).filter((id) => !held.has(id));
+  const found = findBacklogIds([branch, messages], backlogText);
+  for (const id of found.filter((i) => held.has(i))) console.warn(`auto-start: ${id} is reserved for ${held.get(id).executor}; not linked. Do not build it here.`);
+  const bl = found.filter((id) => !held.has(id));
   const links = parseLinks({ branch, pr, bl: bl.length ? bl.join(',') : undefined });
   const summary = ['branch', ...(pr ? ['pr'] : []), ...bl].join(', ');
   const reason = `${item} at implement (links: ${summary})`;
