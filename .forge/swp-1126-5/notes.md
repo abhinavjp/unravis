@@ -38,9 +38,10 @@ No HTTP route, CLI verb, MCP tool, Code mode binding, state schema or secretscru
   sees in the app changes; `docs/user` pages are the in-app Help (`web/src/lib/help/pages.ts` lists `PAGE_ORDER`, and remote Salt is not
   in it), so a new page would be unreachable and would need a screen change. Per `docs/whatsnew/README.md`, a change nobody can see
   needs no fragment; the pull request says "no visible change". The operator-facing words live in `docs/ops/REMOTE-SALT.md`.
-- Evidence: `.forge/swp-1126-5/red-windows.log` (29 failing checks before the fix) and `.forge/swp-1126-5/green-windows.log`
-  (`767 passed, 0 failed`) from `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/remote/Test-RemoteSalt.ps1` on Windows
-  10.0.26300. Not live-verified: no SSH connection, no minion, no junction on a real server was exercised.
+- Evidence: `.forge/swp-1126-5/red-windows.log` (the final test file against the original validators: `748 passed, 45 failed`) and
+  `.forge/swp-1126-5/green-windows.log` (`793 passed, 0 failed`) from
+  `powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/remote/Test-RemoteSalt.ps1` on Windows 10.0.26300. Not live-verified:
+  no SSH connection, no minion, no junction on a real server was exercised.
 
 ## Review fixes (2026-12-17)
 
@@ -54,4 +55,22 @@ Findings and dispositions are in `.forge/swp-1126-5/review-adversarial.md` and `
 - Tests grew: drive-relative forms (validators, allowed path, config root), the recipe builder and the pull gate now have their own
   stream checks. The red log is the raw output of the final test file against the original validators (`748 passed, 45 failed`); the
   green log is `793 passed, 0 failed`.
-- Not done: a second independent pass over the fixes (they were verified by the offline suite only).
+- A third independent pass then reviewed only the fixes (`59d15f176..99c3d0a94`) and said "accept"
+  (`.forge/swp-1126-5/review-delta.md`); its one text finding (the refusal message still contradicted `C:logs`) and its one
+  documentation finding (`Audit` returns before the settings are read) are fixed in `c0ad1fc3b`.
+
+## Gate (2026-12-17)
+
+First run, `bash tools/ci/prepush.sh` in a detached **LF** worktree at `eae9dcb78`, while a second gate and several `go test` runs
+were on the same machine: steps 1, 2, 3, 4, 7, 8, 11, 13, 14, 15 and 16 ok; 5, 6, 10 and 12 skipped (no Go, module or web file
+changed); **step 9 FAILED** — `13 failing, 39 in baseline, 9 new`. Logs: `.forge/swp-1126-5/gate-prepush-lf-first-run.log` and
+`gate-result-first-run.json`.
+
+This branch changes **no Go file at all** (`git diff --name-only origin/develop...HEAD -- '*.go'` prints nothing), and the blobs of
+the two named failing tests are identical to `origin/develop` (`clumsy_test.go` `d198cf3f…`, `diag_test.go` `b53ead91…`), so step 9
+cannot be caused by this change. The two named new failures were
+`TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest` ("only 1 ticks finished collecting, want 3") and
+`TestDiagLogCallbacksRunOutsideTheLock` ("a callback that writes a line deadlocked the log"); on clean `origin/develop` `f870063c8`
+both pass alone (`1/1` and `3/3`, `external/evidence/clean-f870063c8-two-tests-alone.log` and `-loaded.log`), and the same
+`TestClumsyStopInTheMiddle…` also failed in the BL-806 gate, a second branch that likewise changes no Go file. The gate is re-run on
+a quiet machine; no gate pass is claimed until then.
