@@ -53,9 +53,31 @@
           "at": "2026-12-16T20:54:20.348Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "web blackbox tests 1137/1137; svelte-check 0 errors; e2e bb-open-charts + blackbox-status-fixhelp 15/15 on demo exe"
+          ],
+          "rev": null,
+          "at": "2026-12-16T20:55:59.334Z",
+          "note": null,
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush on merged tree: all steps ok except 13 completeness: blackbox-status fidelity attestation stale (gate run pending)"
+          ],
+          "rev": null,
+          "at": "2026-12-16T20:55:59.522Z",
+          "note": null,
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T20:54:20.348Z"
+      "updatedAt": "2026-12-16T20:55:59.522Z"
     },
     "review": {
       "status": "pending",
@@ -125,6 +147,18 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T20:55:59.334Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T20:55:59.522Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
     }
   ],
   "links": {
