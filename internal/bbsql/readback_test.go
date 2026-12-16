@@ -30,6 +30,33 @@ func TestSampleKindCapsMatchTheWriter(t *testing.T) {
 	}
 }
 
+// ValidQHash (BL-1172) accepts a recording from before the longest-execution fields existed, and refuses a qNewRecord with no
+// qMaxElapsedUs to back it or a qPlanCreated before the unix epoch, without otherwise tightening the existing hash checks.
+func TestValidQHash(t *testing.T) {
+	base := QHash{Hash: xqH(1), PlanHash: xqH(2)}
+	if !ValidQHash(base) {
+		t.Errorf("an old-style row with none of the BL-1172 fields was refused: %+v", base)
+	}
+	withRecord := base
+	withRecord.MaxElapsedUs, withRecord.PlanCreated, withRecord.NewRecord = 41_000_000, 1700000000, true
+	if !ValidQHash(withRecord) {
+		t.Errorf("a record backed by a positive qMaxElapsedUs was refused: %+v", withRecord)
+	}
+	noMax := withRecord
+	noMax.MaxElapsedUs = 0
+	if ValidQHash(noMax) {
+		t.Errorf("a record with no qMaxElapsedUs was accepted: %+v", noMax)
+	}
+	negative := withRecord
+	negative.PlanCreated = -1
+	if ValidQHash(negative) {
+		t.Errorf("a negative qPlanCreated was accepted: %+v", negative)
+	}
+	if !ValidQHash(QHash{Hash: xqH(1), MaxCPUUs: 7}) {
+		t.Error("a positive qMaxCpuUs with no qNewRecord was refused")
+	}
+}
+
 // The reader's validators accept exactly what the writer's own Decode accepts.
 func TestReadbackValidatorsAgreeWithTheWriter(t *testing.T) {
 	waits := []string{"LCK_M_X", "PAGEIOLATCH_SH", "RUNNING", "", "lck_m_x", "LCK M X", "A;DROP", "X'--", string(make([]byte, 61))}

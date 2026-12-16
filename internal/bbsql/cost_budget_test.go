@@ -76,7 +76,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:memclerks":     {Load: loadDMV},
 	"bb:pendingio":     {Load: loadDMV},
 	"bb:perfctr":       {Load: loadDMV},
-	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; TOP 51 bounds only the reply", RowCap: 50},
+	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; TOP 51 bounds only the reply", RowCap: 50},
 	"bb:qtext":         {Load: loadPlanCache},
 	"bb:requests":      {Load: loadRequestsBlocker},
 	"bb:rg":            {Load: loadDMV},
