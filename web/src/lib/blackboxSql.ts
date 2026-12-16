@@ -149,3 +149,35 @@ export function sqlScriptFor(source: string, version: '2022' | '2019'): string {
   const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
   return version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
 }
+
+/** Where the login goes in the recorder's grant template for a SQL login (blackbox.SQLLoginPlaceholder). */
+export const SQL_LOGIN_PLACEHOLDER = '{{login}}';
+
+/** A character that does not print: control, format, private use, unassigned, surrogate, or any space but the plain one (Go's unicode.IsPrint is false). */
+const NOT_PRINTED = /[\p{C}\p{Z}]/u;
+
+/**
+ * FID-24: a SQL login written into a script as a bracketed identifier, with `]` doubled, or undefined for a name that cannot be written safely.
+ * The rule is the recorder's (blackbox.SQLGrantScriptFor, which uses dbhealth.QuoteIdent): trimmed, 1 to 128 characters, no semicolon, no `--`, `/*`
+ * or `*` + `/`, and every character printable, so the script an admin reads is the script SSMS runs. Both sides are checked against
+ * internal/blackbox/testdata/sql-login-ident.json.
+ */
+export function sqlLoginIdent(login: string): string | undefined {
+  const name = login.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+  const chars = [...name];
+  if (chars.length === 0 || chars.length > 128) return undefined;
+  if (name.includes(';') || name.includes('--') || name.includes('/*') || name.includes('*/')) return undefined;
+  if (chars.some((c) => c !== ' ' && NOT_PRINTED.test(c))) return undefined;
+  return '[' + name.replaceAll(']', ']]') + ']';
+}
+
+/**
+ * FID-24: the grant for the SQL login the recorder signs in with, from the recorder's own template (the Blackbox list answer's `helpScripts.sqlLogin`).
+ * Undefined when there is no template, no login, or a login `sqlLoginIdent` refuses: the caller then shows the Windows-login script with the
+ * "give these same rights to that login" line, as before.
+ */
+export function sqlGrantForLogin(template: string | undefined, login: string | undefined): string | undefined {
+  if (!template || !login || !template.includes(SQL_LOGIN_PLACEHOLDER)) return undefined;
+  const ident = sqlLoginIdent(login);
+  return ident ? template.replaceAll(SQL_LOGIN_PLACEHOLDER, ident) : undefined;
+}

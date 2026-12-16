@@ -482,3 +482,26 @@ func TestBBCK8MongoHostIsReadAndTheRestDropped(t *testing.T) {
 		}
 	}
 }
+
+// FID-24: with login, the SQL grant names the recorder's SQL login; a name that cannot be written safely is refused and never echoed.
+func TestFID24FixScriptGrantsToTheGivenSQLLogin(t *testing.T) {
+	f := newBbcFake(t)
+	got := bbcCall(t, f.bridge(), "blackbox_get_fix_script", `{"kind":"sql","login":"blackbox_reader"}`)
+	want, err := statuscards.FixForLogin("sql", "", "blackbox_reader")
+	if err != nil || got["script"] != want.Script || got["why"] != statuscards.WhyGrant {
+		t.Fatalf("%v %v", err, got)
+	}
+	const hostile = "x]; GRANT CONTROL SERVER TO [x"
+	for _, args := range []string{
+		`{"kind":"sql","login":"` + hostile + `"}`, `{"kind":"sql","login":"a--b"}`, `{"kind":"sql","why":"stopped","login":"blackbox_reader"}`,
+		`{"kind":"redis","login":"blackbox_reader"}`, `{"kind":"sql","login":"` + strings.Repeat("a", 129) + `"}`,
+	} {
+		_, err := f.bridge().call(context.Background(), "blackbox_get_fix_script", json.RawMessage(args))
+		if Code(err) != CodeInvalidArguments || (err != nil && strings.Contains(err.Error(), "CONTROL SERVER")) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+	if f.count() != 0 {
+		t.Errorf("a fix script needs no request: %s", f.hitList())
+	}
+}
