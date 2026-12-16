@@ -2,7 +2,8 @@
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
 
   // A block of text the person can copy: commands that only read, or a message for the server admin. Nothing here runs by itself.
-  let { label, text, open = false }: { label: string; text: string; open?: boolean } = $props();
+  // `textLabel` names the text for a screen reader ("Commands to run"); `copyLabel` is the copy button's words.
+  let { label, text, open = false, textLabel = label, copyLabel = T.copy }: { label: string; text: string; open?: boolean; textLabel?: string; copyLabel?: string } = $props();
 
   let state = $state<'idle' | 'copied' | 'failed'>('idle');
   // One reset timer at a time: a second press starts the 2.5 s again (an earlier timer would cut its "Copied" short), and leaving the page stops it.
@@ -19,9 +20,9 @@
 <details class="sv-cmd" {open}>
   <summary>{label}</summary>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre tabindex="0">{text}</pre>
+  <pre tabindex="0" aria-label={textLabel}>{text}</pre>
   <div class="sv-cmd-actions">
-    <button type="button" class="secondary-button" onclick={copy}>{state === 'copied' ? T.copied : T.copy}</button>
+    <button type="button" class="secondary-button" onclick={copy}>{state === 'copied' ? T.copied : copyLabel}</button>
     {#if state === 'failed'}<span class="sv-bad" role="status">{T.copyFailed}</span>{/if}
   </div>
 </details>

@@ -1073,3 +1073,32 @@ test('one range for all servers drops a single-row plan read still running (WO32
   assert.equal(flow.rows[b].plan, weekPlan);
   assert.equal(flow.rows[b].state, 'ok');
 });
+
+/* ------------------------------------------------ BL-AUD-084: approved wizard prototype wording */
+
+test('BL-AUD-084: the range choices use the approved wizard prototype words', () => {
+  assert.equal(sv.rangeLabel('window'), 'Case window only');
+  assert.equal(sv.rangeLabel('case'), 'Case window + reference');
+  assert.equal(sv.rangeLabel('24'), 'Last 24 hours');
+  assert.equal(sv.rangeLabel('72'), 'Last 3 days');
+  assert.equal(sv.rangeLabel('168'), 'Last 7 days');
+});
+
+test('BL-AUD-084: connect, trust and copy words match the approved wizard prototype', () => {
+  assert.equal(SV_TEXT.fieldHost, 'Salt master address');
+  assert.equal(SV_TEXT.trustPurpose, 'Compare this ID with the one your admin gives you.');
+  assert.equal(SV_TEXT.trustGood, 'The fingerprint from your PC and the one from the server are the same. If they differ, stop and tell your admin.');
+  assert.equal(SV_TEXT.commandsToRun, 'Commands to run');
+  assert.equal(SV_TEXT.copyAdminNote, 'Copy a note for your IT admin');
+  assert.equal(SV_TEXT.copyQuietNote, 'The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy.');
+  assert.equal(SV_TEXT.copyFileProgress('a.ndjson'), 'Current file progress: a.ndjson');
+  const trust = read('src/components/servers/TrustStep.svelte');
+  assert.match(trust, /purpose=\{T\.trustPurpose\}/, 'the trust step shows the short purpose line');
+  assert.match(trust, /\{T\.trustLead\}/, 'the longer explanation stays on the trust step');
+  for (const step of ['TrustStep', 'PickStep', 'ReachStep']) {
+    const source = read('src/components/servers/' + step + '.svelte');
+    assert.match(source, /copyLabel=\{T\.copyAdminNote\}/, step + ': the admin note has its own copy button words');
+  }
+  assert.match(read('src/components/servers/CommandBlock.svelte'), /aria-label=\{textLabel\}/, 'the command text has an accessible name');
+  assert.match(read('src/components/servers/CopySource.svelte'), /T\.copyFileProgress\(/, 'a copying file bar is named as the current file');
+});
