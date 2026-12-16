@@ -1,21 +1,41 @@
 package coverage
 
 const (
-	TypeHost      = "host_metrics"
-	TypeProcesses = "processes"
-	TypeEvents    = "events"
-	TypeSQL       = "sql"
-	TypeIISLog    = "iis_log"
-	TypeQueue     = "queue"
-	TypeServices  = "services"
+	TypeHost          = "host_metrics"
+	TypeProcesses     = "processes"
+	TypeEvents        = "events"
+	TypeSQL           = "sql"
+	TypeIISLog        = "iis_log"
+	TypeQueue         = "queue"
+	TypeServices      = "services"
+	TypeRedis         = "redis"
+	TypeMongo         = "mongo"
+	TypeHostConfig    = "host_config"
+	TypePaths         = "paths"
+	TypeExtraCounters = "extra_counters"
 )
 
 var Order = []string{TypeHost, TypeProcesses, TypeEvents, TypeSQL, TypeIISLog, TypeQueue, TypeServices}
+
+// groups maps each sample group name to its coverage data type.
+// redis, mongo/mongoOps, facts, paths and extraCounters have their own types
+// (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics
+// and are not judged by the host heartbeat.
 var groups = map[string]string{
-	"cpu": TypeHost, "memory": TypeHost, "disk": TypeHost, "network": TypeHost, "volumes": TypeHost, "procs": TypeHost, "logs": TypeHost, "host": TypeHost, "iis": TypeHost, "diskCpu": TypeHost, "clr": TypeHost, "tcp": TypeHost, "aspnet": TypeHost, "memPressure": TypeHost, "vm": TypeHost, "extraCounters": TypeHost, "paths": TypeHost, "facts": TypeHost, "redis": TypeHost, "mongo": TypeHost, "mongoOps": TypeHost,
+	"cpu": TypeHost, "memory": TypeHost, "disk": TypeHost, "network": TypeHost, "volumes": TypeHost, "procs": TypeHost, "logs": TypeHost, "host": TypeHost, "iis": TypeHost, "diskCpu": TypeHost, "clr": TypeHost, "tcp": TypeHost, "aspnet": TypeHost, "memPressure": TypeHost, "vm": TypeHost,
+	"extraCounters": TypeExtraCounters, "paths": TypePaths, "facts": TypeHostConfig,
+	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo,
 	"proc10": TypeProcesses, "procIO": TypeProcesses, "processes": TypeProcesses, "events": TypeEvents, "dumps": TypeEvents, "sqlHost": TypeSQL, "sqlDmv": TypeSQL,
 	// sqlLog is SQL data, although the old mapping defaulted it to host.
 	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "http": TypeQueue, "services": TypeServices,
+}
+
+// HasGroup reports whether group has an explicit entry in the coverage type map, as opposed to falling back to
+// TypeHost by default. Exported for internal/blackbox/matrix, which must tell "mapped to host_metrics on purpose"
+// apart from "not mapped at all".
+func HasGroup(group string) bool {
+	_, ok := groups[group]
+	return ok
 }
 
 func TypeOfGroup(group string) string {

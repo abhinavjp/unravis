@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "rc93-bl1088",
+  "title": "BL-1088: IIS app pool targets carry up to three sites and the count of further sites (backend of the This PC row)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:b04d42c"
+          ],
+          "rev": "b04d42c3f6e0b44ebe561d2c49508d5c06b5385c",
+          "at": "2026-12-16T01:09:20.983Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b04d42c"
+          ],
+          "rev": "b04d42c3f6e0b44ebe561d2c49508d5c06b5385c",
+          "at": "2026-12-16T01:09:30.404Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1944054"
+          ],
+          "rev": "1944054a2fe63a5635ca0cd7f05a24ef66d88842",
+          "at": "2026-12-16T01:17:45.866Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1944054"
+          ],
+          "rev": "1944054a2fe63a5635ca0cd7f05a24ef66d88842",
+          "at": "2026-12-16T01:17:54.124Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T01:17:54.124Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T00:59:47.550Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1088: IIS app pool targets carry up to three sites and the count of further sites (backend of the This PC row)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T00:59:47.550Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc93-bl1088\",\"thread\":null,\"backlog\":[\"BL-1088\"]}"
+    },
+    {
+      "at": "2026-12-16T01:09:20.983Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T01:09:30.404Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T01:17:45.866Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T01:17:54.124Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc93-bl1088",
+    "thread": null,
+    "backlog": [
+      "BL-1088"
+    ]
+  }
+}

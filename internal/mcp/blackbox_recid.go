@@ -8,20 +8,23 @@ import "time"
 
 // The data types of a coverage answer.
 const (
-	BlackboxTypeHost      = bbTypeHost
-	BlackboxTypeProcesses = bbTypeProcesses
-	BlackboxTypeEvents    = bbTypeEvents
-	BlackboxTypeSQL       = bbTypeSQL
-	BlackboxTypeRedis     = bbTypeRedis
-	BlackboxTypeMongo     = bbTypeMongo
-	BlackboxTypeIISLog    = bbTypeIISLog
+	BlackboxTypeHost          = bbTypeHost
+	BlackboxTypeProcesses     = bbTypeProcesses
+	BlackboxTypeEvents        = bbTypeEvents
+	BlackboxTypeSQL           = bbTypeSQL
+	BlackboxTypeRedis         = bbTypeRedis
+	BlackboxTypeMongo         = bbTypeMongo
+	BlackboxTypeIISLog        = bbTypeIISLog
+	BlackboxTypeHostConfig    = bbTypeHostConfig
+	BlackboxTypePaths         = bbTypePaths
+	BlackboxTypeExtraCounters = bbTypeExtraCounters
 )
 
 // BlackboxStaleAfter is how old the newest record of a data type may be before the type is stale.
 const BlackboxStaleAfter = bbStaleAfter
 
 // BlackboxTypeStale reports whether one coverage data type is stale at now.
-// host_metrics and processes are stale when their newest record is older than BlackboxStaleAfter (or missing).
+// host_metrics, processes and the config-like types (host_config, paths, extra_counters) are stale when their newest record is older than BlackboxStaleAfter (or missing).
 // events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (hostLast) is stale.
 func BlackboxTypeStale(kind string, last, hostLast *time.Time, now time.Time) bool {
 	ref := last

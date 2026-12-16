@@ -46,7 +46,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               nothing is changed or removed.`,
 	"enable-sql": `  enable-sql  Activate the installed SQL service after the owner grant:
               confirms the installed settings and folder, clears the
-              persisted off latch (owner-only) and starts the service.
+              persisted off latch (owner-only), starts the service, and
+              waits for it to write a reading (or fails with sample-wait
+              so you can check the grant and run sql-status).
               Warnings about extra permissions on the settings folder are
               shown the same way and never stop the start.`,
 	"repair-service": `  repair-service  Set the UnravisBlackbox service to start by itself with Windows and

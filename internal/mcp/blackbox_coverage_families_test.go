@@ -49,8 +49,12 @@ func TestBBCoverageDetailListsRedisMongoAndIISLogWithAReasonWhenOff(t *testing.T
 	if h := byType["host_metrics"]; h["reason"] != nil {
 		t.Errorf("host_metrics needs no reason: %v", h)
 	}
-	// The families no longer count as host_metrics: a series group of redis, mongo, mongoOps or iisLog belongs to its own type.
-	for g, want := range map[string]string{"redis": "redis", "mongo": "mongo", "mongoOps": "mongo", "iisLog": "iis_log", "iis": "host_metrics", "http": "host_metrics"} {
+	// The families no longer count as host_metrics: a series group of redis, mongo, mongoOps, iisLog, facts, paths or extraCounters belongs to its own type.
+	for g, want := range map[string]string{
+		"redis": "redis", "mongo": "mongo", "mongoOps": "mongo", "iisLog": "iis_log",
+		"facts": "host_config", "paths": "paths", "extraCounters": "extra_counters",
+		"iis": "host_metrics", "http": "host_metrics",
+	} {
 		if got := bbTypeOfGroup(g); got != want {
 			t.Errorf("group %s is %s, want %s", g, got, want)
 		}

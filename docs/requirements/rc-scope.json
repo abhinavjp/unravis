@@ -27,18 +27,8 @@
      "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE"
     ],
     "markers": [
-     "Use it anyway",
-     "add --accept-wide"
-    ]
-   },
-   {
-    "id": "BL-1103",
-    "title": "install-sql, enable-sql, remove-sql: each failure names its own cause and fix",
-    "owner": "Harden Blackbox recorder reliability",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMWhSAT98Arv7RAHR4w6h3jJ",
-    "approvedWords": "We need to fix this as early as possible",
-    "markers": [
-     "The program folder can be changed by"
+     "has more rights than it needs to read server figures",
+     "Everyone can change this folder"
     ]
    },
    {
@@ -48,26 +38,8 @@
     "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM1jgRbHrcD7drEERjaqz4ZE",
     "approvedWords": "If I am connecting from inside the server why do we need TLS? So that case should be allowed",
     "markers": [
-     "On without checking"
+     "without checking the certificate"
     ]
-   },
-   {
-    "id": "BL-1088",
-    "title": "App pool rows in the target picker show 'used by <site>' (BL-1045 leftover)",
-    "owner": "Backlog build and releases",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC",
-    "approvedWords": "tagged rc.90 in the backlog and silently omitted from rc.90",
-    "markers": [
-     "sitesMore"
-    ]
-   },
-   {
-    "id": "BL-AUD-009",
-    "title": "Connection strings for SQL/Mongo are offered as a step inside the Blackbox install wizard",
-    "owner": "Harden Blackbox recorder reliability",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMQ6TzJnkcSisHSwDxjunMXX",
-    "markersNeeded": true,
-    "markers": []
    },
    {
     "id": "BL-AUD-066",
@@ -149,7 +121,7 @@
     "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
     "markers": [
      "attentionsPerSec",
-     "noLazyWritesPerSec"
+     "lazyWritesPerSec"
     ]
    },
    {
@@ -185,31 +157,102 @@
     "markers": [
      "valkey"
     ]
+   },
+   {
+    "id": "BL-1125",
+    "title": "Redis, MongoDB and SQL on a PC with an admin-only Blackbox settings file: the status reads the recorder's world-readable settings copy, so a person who is not an administrator sees the real state, never \"Not read\"",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQM4ZRBmeFvvn2GQL3V4a7byj",
+    "alsoApprovedRef": [
+     "cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J"
+    ],
+    "note": "Built in PR 1030, NOT live-verified on a non-admin PC (BACKLOG). Markers are the status words from web/src/lib/blackboxStatus.ts.",
+    "markers": [
+     "No report",
+     "Not set up"
+    ]
+   },
+   {
+    "id": "BL-1051",
+    "title": "Redis slow commands, latency spikes and Mongo running operations served as rows on the CLI, MCP and Code Mode (command names and times only)",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMGpPaivpYa5YSS6HypwenT7",
+    "approvedWords": "Everything possible from the UI must be possible via CLI or code mode",
+    "note": "Built in PR 1014, NOT live-verified: the local recorder has no Redis or MongoDB collection. Markers are the field names served by the CLI and MCP.",
+    "markers": [
+     "slowCommands",
+     "latencySpikes",
+     "mongoOperations"
+    ]
    }
   ],
-  "deferrals": []
+  "deferrals": [
+   {
+    "id": "BL-1082",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "the recorder-stopped status words are built first in rc.92 together with the fold fix in one status-screen gate; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   },
+   {
+    "id": "BL-1083",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "the Low and Could-not-read disk-space status is built first in rc.92 together with the fold fix in one status-screen gate; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   },
+   {
+    "id": "BL-AUD-009",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "connection strings in the install wizard are partly done; the rest is rc.92 work; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   },
+   {
+    "id": "BL-1110",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "the status prototype re-baseline is due 19 Dec 2026 and follows the rc.92 screen gate; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   },
+   {
+    "id": "BL-AUD-074",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "the rc.91 versus rc.90 speed comparison is measured after rc.91 is out; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   },
+   {
+    "id": "BL-1088",
+    "ref": "cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo",
+    "reason": "the picker row second line needs sites added to the targets answer, built in rc.92; owner words: \"I approve moving BL-1082, BL-1083, BL-1088, BL-AUD-009, BL-1110 and BL-AUD-074 to RC.92\""
+   }
+  ]
  },
  "rc.92": {
   "items": [
    {
-    "id": "BL-1005",
-    "title": "Blackbox coverage screen (approved Round 4 and 5 decisions BL1005-USE, BL1005-WINDOW, BL1005-REFWIN, BL1005-PROTO2)",
-    "owner": "Backlog build and releases",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMvPcBBXBjyOjUzC5PkxHKxJ",
-    "approvedWords": "BL1005-WINDOW: B - Coverage gets its own date and time picker",
+    "id": "BL-1103",
+    "title": "install-sql, enable-sql, remove-sql: each failure names its own cause and fix",
+    "owner": "Harden Blackbox recorder reliability",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMWhSAT98Arv7RAHR4w6h3jJ",
+    "approvedWords": "We need to fix this as early as possible",
     "markers": [
-     "Help with coverage",
-     "Change investigation window"
-    ]
-   },
+     "has not written a reading yet"
+    ],
+    "note": "Committed for rc.91, found not built by the clean-machine check (rc.91 withdrawn, 15 Dec 2026). Built in rc.92: admin check first, one sentence per stage, enable-sql waits for a real reading. Built, NOT live-verified on a Windows service."
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.93": {
+  "cutAt": "2026-12-17T18:00:00Z",
+  "items": [
    {
-    "id": "BL-1141",
-    "title": "Show the event provider and its one-line meaning in the web Windows events table and the what-happened text",
-    "owner": "Blackbox build-out",
-    "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
-    "note": "The web column label and wording come from the prototype this item needs first (blackbox-status is an approved screen under the fidelity gate); add them here with the build PR.",
-    "markersNeeded": true,
-    "markers": []
+    "id": "BL-1170",
+    "title": "One state word per answer, and the SQL service state, profile and readable on ops coverage and MCP coverage, so recorded-but-unreadable SQL is never an empty all-clear",
+    "owner": "Collection-to-investigation program",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMPpSByb6kzsmN2XrbYxwfEi",
+    "approvedWords": "Imagine Blackbox records extraordinarily valuable evidence during a production incident, but the investigator cannot retrieve it",
+    "alsoApprovedRef": [
+     "cmsg_0154i2a1DFEjyop1DCimMhQMGY7JxbgaQdXhHzbzcgXQQM"
+    ],
+    "markers": [
+     "serviceState",
+     "stateReason",
+     "recorded_not_exposed"
+    ],
+    "note": "Built in PR for BL-1170, NOT live-verified on a server: needs unravis ops coverage through Salt on a host with SQL recording."
    }
   ],
   "deferrals": []

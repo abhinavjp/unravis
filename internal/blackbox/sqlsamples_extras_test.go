@@ -81,7 +81,7 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 	for kind := range bbsql.SampleKinds {
 		if _, ok := extraPayloads()[kind]; !ok {
 			switch kind {
-			case "requests", "waits", "schedulers", "semaphores", "tempdb", "filestats", "ag", "health", "deadlocks", "qhash", "waiting", "locks":
+			case "requests", "waits", "schedulers", "semaphores", "tempdb", "filestats", "ag", "health", "deadlocks", "qhash", "waiting", "locks", "blocking":
 			default:
 				t.Errorf("kind %q has no round-trip payload in this test", kind)
 			}

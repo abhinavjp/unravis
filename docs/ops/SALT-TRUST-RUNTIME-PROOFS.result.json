@@ -1,0 +1,75 @@
+{
+ "P2_native_createprocess_with_mitigation": {
+  "created": true,
+  "exit": 0,
+  "stdout_bytes": 57573,
+  "stdout_head": "# Unravis\n\n> Unravis reads production audit logs (and Blackbox recordings) to find out what made a request slow. An AI tool can use it three ways: MCP tools ove",
+  "error": null,
+  "image_load_policy_flags_of_the_child": 7,
+  "bit0_no_remote_bit1_no_low_label_bit2_prefer_system32": "flags: 1=NoRemote 2=NoLowLabel 4=PreferSystem32"
+ },
+ "P1_modules_loaded_by_the_lone_copy": {
+  "count": 12,
+  "all_in_system32_or_the_exe_itself": true,
+  "outside_windows_dir": [],
+  "list": [
+   "r.exe",
+   "SSPICLI.DLL",
+   "UMPDC.dll",
+   "ntdll.dll",
+   "powrprof.dll",
+   "secur32.dll",
+   "KERNEL32.DLL",
+   "KERNELBASE.dll",
+   "RPCRT4.dll",
+   "bcryptprimitives.dll",
+   "ucrtbase.dll",
+   "ws2_32.dll"
+  ]
+ },
+ "P1_files_in_private_folder_after_run": [
+  "r.exe"
+ ],
+ "P1b_no_module_from_private_folder": true,
+ "P2b_same_run_without_mitigation_exit": 0,
+ "P2c_subprocess_popen_has_startupinfoex_attribute_list": false,
+ "P2c_subprocess_startupinfo_fields": [
+  "copy",
+  "dwFlags",
+  "hStdError",
+  "hStdInput",
+  "hStdOutput",
+  "lpAttributeList",
+  "wShowWindow"
+ ],
+ "P4_wintrust_file_info_with_held_handle": {
+  "embedded_signed_node_exe": {
+   "opened": true,
+   "final_path": "\\\\?\\C:\\Program Files\\nodejs\\node.exe",
+   "verify_with_handle_and_path": "0x0",
+   "verify_with_handle_only": "0x0",
+   "writer_open_blocked": true,
+   "writer_error": 5,
+   "delete_access_open_blocked": true,
+   "delete_error": 5
+  },
+  "unsigned_reader_copy": {
+   "opened": true,
+   "final_path": "\\\\?\\C:\\Users\\Abhinav\\AppData\\Local\\Temp\\saltproof\\work\\priv-70f697fb\\r.exe",
+   "verify_with_handle_and_path": "0x800b0100",
+   "verify_with_handle_only": "0x800b0100",
+   "writer_open_blocked": true,
+   "writer_error": 32,
+   "delete_access_open_blocked": true,
+   "delete_error": 32
+  },
+  "handle_of_signed_with_path_of_unsigned": "0x0",
+  "handle_of_unsigned_with_path_of_signed": "0x800b0100",
+  "copy_of_signed_untouched_via_handle": "0x0",
+  "copy_of_signed_tampered_one_byte_via_handle": "0x80096010"
+ },
+ "meta": {
+  "python": "3.13.15",
+  "exe_bytes": 32545280
+ }
+}

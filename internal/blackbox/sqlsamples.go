@@ -103,8 +103,11 @@ type SQLSample struct {
 	// per wait type. Locks is the bb:locks payload: lock counts by database, resource
 	// type, mode and status. Numbers and engine enums only.
 	Waiting []bbsql.Waiting
-	Locks   []bbsql.LockCount
-	QHashes []bbsql.QHash
+	// Blocking is the bb:blocking payload (BL-1172): one row per blocked task, with its position in the blocking chain (depth, head
+	// and cycle) added at READ time by bbsql.ChainDepth — the recorder stores only the flat numbers, never a chain.
+	Blocking []bbsql.ChainRow
+	Locks    []bbsql.LockCount
+	QHashes  []bbsql.QHash
 	// The rest of the Everything tier (BL-792, GAP-10), numbers and engine names only. The single-row kinds are one object, the others a list.
 	PendingIO *bbsql.PendingIO
 	Grants    *bbsql.Grants
@@ -463,6 +466,14 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	"waiting": func(rows []byte, limit int, s *SQLSample) bool {
 		return everyRowHasExactly(rows, "waitType", "wtTasks", "wtMaxMs", "wtBlocked", "wtBlockers", "wtMaxBlockMs") &&
 			decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
+	},
+	"blocking": func(rows []byte, limit int, s *SQLSample) bool {
+		var raw []bbsql.Blocking
+		if !decodeArrayRows(rows, limit, &raw, bbsql.ValidBlocking) {
+			return false
+		}
+		s.Blocking = bbsql.ChainDepth(raw) // computed at read time; never stored by the writer
+		return true
 	},
 	"locks": func(rows []byte, limit int, s *SQLSample) bool {
 		return everyRowHasExactly(rows, "lockDb", "lockType", "lockMode", "lockStatus", "lockCount") &&
