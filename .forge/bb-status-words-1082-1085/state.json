@@ -193,10 +193,16 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:38:26.519Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1161,\"branch\":\"claude/bb-status-words-rc95\",\"thread\":null,\"backlog\":[\"BL-1082\",\"BL-1083\",\"BL-1084\",\"BL-1085\"]}"
     }
   ],
   "links": {
-    "pr": null,
+    "pr": 1161,
     "branch": "claude/bb-status-words-rc95",
     "thread": null,
     "backlog": [
