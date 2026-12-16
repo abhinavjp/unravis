@@ -1,11 +1,13 @@
 package blackbox
 
 import (
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"io"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -320,28 +322,63 @@ type iisConfig struct {
 	} `xml:"system.applicationHost"`
 }
 
+// PoolSite is one IIS site that uses an app pool: Name is empty when the site has no name of its own, and ID is the numeric site id.
+type PoolSite struct {
+	Name string `json:"name"`
+	ID   string `json:"id"`
+}
+
+// PoolSites is the bounded, numerically sorted list of IIS sites using one app pool and the count of further sites.
+type PoolSites struct {
+	Sites []PoolSite
+	More  int
+}
+
 type iisPoolSites struct {
 	names []string
+	sites []PoolSite
 	more  int
+}
+
+// PoolSitesFromConfig parses applicationHost.config bytes and returns each lower-cased app pool's up to three IIS sites
+// (in numeric site-id order) and the count of further sites. Returns nil when the config cannot be parsed.
+func PoolSitesFromConfig(data []byte) map[string]PoolSites {
+	cfg, err := parseIISConfig(data)
+	if err != nil {
+		return nil
+	}
+	raw := cfg.queueSites()
+	out := make(map[string]PoolSites, len(raw))
+	for pool, ps := range raw {
+		out[pool] = PoolSites{Sites: slices.Clone(ps.sites), More: ps.more}
+	}
+	return out
 }
 
 // queueSites gives each pool up to three site labels in numeric site order, and the count of all remaining sites.
 func (cfg iisConfig) queueSites() map[string]iisPoolSites {
+	type siteEntry struct {
+		shown string
+		site  PoolSite
+	}
 	sites := cfg.AppHost.Sites
-	byPool := make(map[string]map[uint64]string)
+	byPool := make(map[string]map[uint64]siteEntry)
 	for _, site := range sites.Site {
 		id := strings.TrimSpace(site.ID)
 		if !digitsOnly(id) || len(site.Applications) == 0 {
 			continue
 		}
 		number, _ := strconv.ParseUint(id, 10, 64) // digitsOnly allows at most 10 decimal digits
-		shown := iisSiteShown(id, site.Name)
+		entry := siteEntry{
+			shown: iisSiteShown(id, site.Name),
+			site:  PoolSite{Name: iisShownSiteName(id, cleanIISSiteName(site.Name)), ID: strconv.FormatUint(number, 10)},
+		}
 		for _, app := range site.Applications {
 			pool := strings.ToLower(iisInheritedAttr(app.Pool, sites.Defaults.Application.Pool, "DefaultAppPool"))
 			if byPool[pool] == nil {
-				byPool[pool] = make(map[uint64]string)
+				byPool[pool] = make(map[uint64]siteEntry)
 			}
-			byPool[pool][number] = shown
+			byPool[pool][number] = entry
 		}
 	}
 	out := make(map[string]iisPoolSites, len(byPool))
@@ -353,10 +390,13 @@ func (cfg iisConfig) queueSites() map[string]iisPoolSites {
 		sort.Slice(numbers, func(i, j int) bool { return numbers[i] < numbers[j] })
 		count := min(len(numbers), 3)
 		names := make([]string, 0, count)
+		poolSites := make([]PoolSite, 0, count)
 		for _, number := range numbers[:count] {
-			names = append(names, sites[number])
+			e := sites[number]
+			names = append(names, e.shown)
+			poolSites = append(poolSites, e.site)
 		}
-		out[pool] = iisPoolSites{names: names, more: len(numbers) - count}
+		out[pool] = iisPoolSites{names: names, sites: poolSites, more: len(numbers) - count}
 	}
 	return out
 }
@@ -417,18 +457,22 @@ func iisSources(env SourcesEnv, getenv func(string) string, windir string) []Sou
 }
 
 func readIISConfig(env SourcesEnv, windir string) (iisConfig, error) {
-	var cfg iisConfig
 	if env.ReadFile == nil {
-		return cfg, fs.ErrNotExist
+		return iisConfig{}, fs.ErrNotExist
 	}
 	data, err := env.ReadFile(windir+`\System32\inetsrv\config\applicationHost.config`, maxIISConfigBytes)
 	if err != nil {
-		return cfg, err
+		return iisConfig{}, err
 	}
-	dec := xml.NewDecoder(strings.NewReader(string(data)))
+	return parseIISConfig(data)
+}
+
+func parseIISConfig(data []byte) (iisConfig, error) {
+	var cfg iisConfig
+	dec := xml.NewDecoder(bytes.NewReader(data))
 	// Take any declared encoding as it is; a wrong one shows as a parse error and gives no entries.
 	dec.CharsetReader = func(_ string, in io.Reader) (io.Reader, error) { return in, nil }
-	err = dec.Decode(&cfg)
+	err := dec.Decode(&cfg)
 	return cfg, err
 }
 
