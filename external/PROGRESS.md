@@ -6,19 +6,25 @@
 
 Local integration: `external/integration`. Current merged upstream: `origin/develop` `a0869d662`; integration merge `7aa5da427`. All 14 original IDs remain reserved to `external` through 2026-12-30. The new `external-2` reservations are NOT ours. No remote integration branch or PR exists. Authentication evidence: `external/evidence/authentication.txt`; no token is stored in project files or memory (the user-authorized token is in gh's Windows keyring).
 
+2026-12-17: the three delegated agents (BL-630, BL-CF-05, BL-806) stopped on the remote inference allowance before reporting; the user
+instructed to continue with the session's own credits and to stop when they run out. Their uncommitted work is still in the three
+worktrees and is being reviewed and finished here, not assumed. The complete integration gate ran once and did **not** pass: steps 4 and 9
+fail for reasons reproduced on a clean checkout of the gate's base (`external/evidence/gate-failures-clean-develop.md`). Nothing is
+published; no gate is recorded as passed.
+
 ## Items
 
 Branches below are planned until their creation/commits are recorded. Primary A/B/C can proceed in independent worktrees; shared-file items finish/integrate before starting the next. Reserve begins only when every primary item is done or blocked.
 
 | ID | Status | Branch | Last item commit | Evidence | Next step / not proven |
 | --- | --- | --- | --- | --- | --- |
-| BL-630 | implementing | external/bl-630 | 29a123d21 (factory registration) | reservation; source trace; .forge/bl-630 | independent coding agent; secure SQL crash/local status tests and gate |
+| BL-630 | agent stopped; work in worktree | external/bl-630 | 7909c4385 (plan commit) | reservation; source trace; .forge/bl-630; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
 | BL-710 | queued after BL-630 | external/bl-710 | none | reservation; source trace | durable helper outcome/reconciliation; tests, security review and gate |
 | SWP-1129-1 | queued after BL-710 | external/swp-1129-1 | none | merged bounded scanner; historical footprint | remove remaining tick scan; before/after footprint; race |
-| BL-CF-05 | implementing | external/bl-cf-05 | 22c224e79 (factory registration) | host PUT/queue/caller trace; .forge/bl-cf-05 | independent coding agent; stale-write CAS and home-start e2e |
-| SWP-1126-5 | queued after BL-CF-05 | external/swp-1126-5 | none | full requirement read | second-colon denial and log-folder security note; Windows tests |
-| FID-17 | queued after SWP-1126-5 | external/fid-17 | none | unfiltered capability boundary | canonical capability filter and regression |
-| BL-806 | implementing documentation | external/bl-806 | 409cebb58 (factory registration) | existing catalogue; primary-source research; .forge/bl-806 | independent documentation agent; re-score and small SQL matrix edit |
+| BL-CF-05 | agent stopped; work in worktree | external/bl-cf-05 | a9cfeac77 (contract + red tests) | host PUT/queue/caller trace; .forge/bl-cf-05; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
+| SWP-1126-5 | implemented and reviewed; not integrated | external/swp-1126-5 | 99c3d0a94 | `.forge/swp-1126-5/{red,green}-windows.log`, `review-adversarial.md`, `review-security.md` | prepush on the task branch, then integrate; not proven: no minion, no junction, no second review pass over the review fixes |
+| FID-17 | implemented; package tests running | external/fid-17 | 881ab9887 (red) + implementation in the worktree | `.forge/fid-17/{red,green}-server.log`, `{red,green}-blackbox.log`, `notes.md` | commit the implementation with its logs, independent + security review, gate, integrate |
+| BL-806 | agent stopped; work in worktree | external/bl-806 | 409cebb58 (factory registration) | existing catalogue; primary-source research; .forge/bl-806; uncommitted doc edits and verifier in the worktree | check the re-score against the pinned sources, keep only the small SQL matrix edit, review |
 | SWP-1125-1 | reserve waiting | external/swp-1125-1 | none | full requirement read | verify merged rate/ledger limits; finish only remaining gaps; security review |
 | SWP-1125-3 | reserve waiting | external/swp-1125-3 | none | full requirement read | verify merged TTL/rate limits; remaining UI needs prototype approval |
 | SWP-1206-2 | reserve waiting | external/swp-1206-2 | none | full requirement read | bounded manifest-only tray glance; before/after measurement |
@@ -27,7 +33,9 @@ Branches below are planned until their creation/commits are recorded. Primary A/
 | SWP-1206-5 | reserve waiting | external/swp-1206-5 | none | full requirement read | anchored Mongo credential write and Windows junction/race proof |
 | BL-714 | reserve waiting | external/bl-714 | none | full three-gap requirement read | encrypted ZIP denial; remove no-op; deterministic liveness test |
 
-All three primary worktrees were created and their factory registrations committed. Independent coding/documentation agents are running; no implementation result is known yet. Backlog remains unchanged/open. No item gate, review, integration or live verification is claimed.
+All three primary worktrees were created and their factory registrations committed. The delegated agents stopped before reporting, so no
+agent result is claimed: their worktrees hold uncommitted changes that are reviewed here before anything is committed or integrated.
+Backlog remains unchanged/open. No item gate, review, integration or live verification is claimed for BL-630, BL-CF-05 or BL-806.
 
 ## Setup and baseline already established
 
@@ -36,6 +44,11 @@ Session-local Go 1.27.5, Node 22.22.0, gcc and Playwright 1.65.2/Chromium are av
 Go/gcc archive hashes were verified against official/download-asset metadata: `external/evidence/toolchain-verification.txt`. The initial selected race configuration command compiled but ran **no tests**; `race-toolchain-compilation-only.log` is not concurrency evidence. No Playwright spec has run yet.
 
 Clean develop prepush rejected an empty diff (`baseline-develop.log`). The first claim gate was behind upstream; merged it, then the full gate timed out after 1,200,000 ms at the affected-package test step. `claim-prepush-ended-early.log` is NOT a pass; `claim-prepush-stale-result.json` remains stale/running and cannot attest a gate.
+
+The complete integration gate was then run to the end (`external/evidence/integration-claim-complete-gate.log`): steps 4 and 9 FAILED,
+everything else was ok or skipped because this branch changes no Go, module or web file. Both failures were reproduced on a clean
+detached checkout of the gate's base `a0869d662`; see `external/evidence/gate-failures-clean-develop.md`. No baseline entry was added
+and no check was weakened.
 
 Three CI-tool failures reproduced three times on clean `37c37ff13`:
 
