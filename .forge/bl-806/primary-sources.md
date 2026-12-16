@@ -4,8 +4,10 @@ Every citation in `docs/research/blackbox-sql-vs-brent-ozar.md` points at the **
 `94c281ae29c042330ccf71246090bc4267caae7c`. The verifier `.forge/bl-806/verify.mjs` checks the cited line ranges against local
 copies of six files from that commit.
 
-Those copies are **not committed**: the Kit is third-party source under the MIT licence (its own README, "License" section, says so at
-this pin), and this repository does not redistribute it. They were fetched read-only and stay untracked in the worktree.
+Those copies are not in the working tree: the Kit is third-party source under the MIT licence (its own README, "License" section, says so
+at this pin), and this repository does not redistribute it. They were fetched read-only and stay untracked in the worktree. They were
+committed once on this branch and removed again, so the branch history still contains them (`git cat-file -e
+c12e43804:.forge/bl-806/primary-sp_Blitz.sql` succeeds); nothing in the merged tree reads them.
 
 ## How to fetch them again (read-only, no authentication change)
 
@@ -28,6 +30,8 @@ the check must not silently pass against an unseen file.
 
 ## What the copies were used for
 
-- Bounds: every cited `#L<start>[-L<end>]` range lies inside its file.
-- Content: each cited range was read and names the check the row describes (for example `BZ L303` names `Top Wait Stats | 152`).
+- Bounds (the verifier checks this): every cited `#L<start>[-L<end>]` range lies inside its file, and every cited repository file exists
+  with the cited line inside it. The verifier does not read the meaning of a cited line.
+- Content (checked by reading, not by the verifier): each cited range was read and names the check the row describes (for example
+  `BZ L303` names `Top Wait Stats | 152`).
 - No live server, database or product run was involved; the catalogue's "Live proof" line stays **NLV for every numbered row and group**.
