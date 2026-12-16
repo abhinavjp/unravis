@@ -38,3 +38,29 @@ CodeMode: NA — no capability or typing change.
 Security: NA for implementation change — existing statement-text/object-name boundary is audited and preserved; no access or credentials requested.
 Windows: NA for product behavior — documentation/verifier only; run checks in the existing Windows Git Bash environment.
 Footprint: NA for product footprint — no binary, agent, service, collector or generated assets change; only small documentation evidence.
+
+## Review round and gate (2026-12-17)
+
+An independent fresh-context review read the whole packet and said "accept with fixes"
+(`.forge/bl-806/review-independent.md`). Its one SHOULD — row 21 cited `internal/blackbox/sample.go:40-45` (CPU and memory
+fields) for the recordings-volume free space it means, which is `DiskFreePct` at `sample.go:47` — is fixed, and its two NOTEs
+(the Kit caches are still reachable in the branch history; the verifier checks bounds, not content) are now stated in the
+document and in `primary-sources.md`. `verify.mjs` still passes with all six mutants rejected.
+
+First gate run, `bash tools/ci/prepush.sh` in a detached **LF** worktree at `00cbf2998`, while a second gate and several
+`go test` runs shared the machine: steps 1, 2, 3, 7, 8, 11, 13, 14, 15 and 16 ok; 5, 6, 10 and 12 skipped (no Go, module or
+web file changed); **step 4 FAILED** on `node tools/ci/test-prepush-result.mjs` and **step 9 FAILED** (`9 failing, 39 in
+baseline, 6 new`). Logs: `gate-prepush-lf-first-run.log`, `gate-result-first-run.json`.
+
+Neither failure can come from this branch, which changes no Go file (`git diff --name-only origin/develop...HEAD -- '*.go'`
+prints nothing) and no tooling file:
+
+- `node tools/ci/test-prepush-result.mjs` **passes alone** at the same commit in the same worktree — 20 tests, 0 failed,
+  30.8 s (`tool-prepush-result-alone.log`). The gate runs its tool tests six at a time and retries a failed one once; both
+  attempts were made while a second gate was running the same pool on the same machine.
+- Step 9's named new failures were `TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest` ("only 1 ticks
+  finished collecting, want 3") and `internal/localci.TestAgentRunsRequestsAndRespectsSlots`. The first also failed in the
+  SWP-1126-5 gate, a second branch that likewise changes no Go file, and passes alone on clean `origin/develop` `f870063c8`
+  (`1/1` and `3/3`, `external/evidence/clean-f870063c8-two-tests-*.log`).
+
+The gate is re-run on a quiet machine; no gate pass is claimed until then.
