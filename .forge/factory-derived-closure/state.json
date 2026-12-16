@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-16T13:27:27.625Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush full pass at c316a5b (16/16)"
+          ],
+          "rev": "c316a5bb5",
+          "at": "2026-12-16T13:30:26.922Z",
+          "note": null,
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "13 factory suites + watchdog/sweep suites pass; live: 112 of 127 items closed into scratch overlay"
+          ],
+          "rev": "c316a5bb5",
+          "at": "2026-12-16T13:30:26.977Z",
+          "note": null,
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T13:30:26.977Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-tswvm0\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T13:30:26.922Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T13:30:26.977Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
