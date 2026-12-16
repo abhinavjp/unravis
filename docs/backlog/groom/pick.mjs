@@ -1,6 +1,5 @@
 // The external harness's work list: only the items reserved for it, with today's state. Read-only.
-// Run it from a checkout of origin/develop:  node <ref>/docs/backlog/groom/pick.mjs [--id BL-123]
-// Reservations are read from the reference checkout; BACKLOG.md and claims are read from where you stand.
+// Run it from a checkout of origin/develop:  node docs/backlog/groom/pick.mjs [--id BL-123]
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

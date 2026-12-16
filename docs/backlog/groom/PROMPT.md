@@ -6,18 +6,16 @@ Unravis (repo `github.com/abhinavjp/unravis`) is a read-only Windows tool that h
 
 ## Before anything
 
-Run `git fetch origin && git cat-file -e origin/develop:docs/factory/reservations.json`. If it fails, your reservations and the factory support for your item ids are not on `develop` yet: **stop and tell nachi.** Do not claim or build anything.
+After cloning, check that `docs/factory/reservations.json` exists on current `origin/develop` and lists your items. If not: **stop and tell nachi.** Do not claim or build anything.
 
 ## Setup (once)
 
 ```bash
 git clone https://github.com/abhinavjp/unravis.git && cd unravis      # default branch: develop
-git fetch origin claude/project-thread-gfg6eg
-git worktree add ../unravis-ref origin/claude/project-thread-gfg6eg   # read-only backlog references
 cd web && npm ci && cd ..
 ```
 
-(If that branch no longer exists, it was merged: use `docs/backlog/groom/` in your own checkout instead of `../unravis-ref/...`.)
+Everything this prompt names is in that checkout.
 You need Go, Node, Git, bash and a signed-in `gh`. If one is missing, say so and stop.
 
 Read now: `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, and the header of `docs/BACKLOG.md`. Read the others only when a stage names them.
@@ -26,11 +24,11 @@ Read now: `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, and the header of `docs/BACKLOG
 
 1. The owner's own words to you, then `docs/BACKLOG.md` on current `origin/develop` (the only authoritative backlog), then approved prototypes and `docs/requirements/rc-scope.json`.
 2. Current code and tests say what exists.
-3. `../unravis-ref/docs/backlog/groom/groomed.json` is a dated snapshot: per id the outcome, category, MoSCoW, where that priority came from, status, dependencies and acceptance. Only "confirmed" is an owner decision. "recorded in backlog" (often written by an earlier AI sweep), "earlier grooming" and "new recommendation" are priorities you may question. "Built, unverified" means check the code and verify, do not rebuild.
+3. `docs/backlog/groom/groomed.json` is a dated snapshot: per id the outcome, category, MoSCoW, where that priority came from, status, dependencies and acceptance. Only "confirmed" is an owner decision. "recorded in backlog" (often written by an earlier AI sweep), "earlier grooming" and "new recommendation" are priorities you may question. "Built, unverified" means check the code and verify, do not rebuild.
 
 ## Your work, and only yours
 
-Another executor (Claude and its factory) is building everything else in this repo at the same time. These seven are reserved for you (recorded in `../unravis-ref/docs/factory/reservations.json`, until 2026-12-30; after that date ask nachi before starting one); it will not touch them. You must not touch anything else in the backlog. If you find another problem, write it in your report; do not fix it.
+Another executor (Claude and its factory) is building everything else in this repo at the same time. These seven are reserved for you (recorded in `docs/factory/reservations.json`, until 2026-12-30; after that date ask nachi before starting one); it will not touch them. You must not touch anything else in the backlog. If you find another problem, write it in your report; do not fix it.
 
 Do one package at a time, one claim and one PR per item. Suggested order:
 
@@ -40,7 +38,7 @@ Do one package at a time, one claim and one PR per item. Suggested order:
 | B. Small contracts | BL-CF-05, SWP-1126-5, FID-17 | The host list cannot be silently overwritten; the log path rule refuses `:` streams; capability words are filtered | BL-CF-05 changes `web/src` too: if a screen changes, the prototype stage applies. |
 | C. SQL coverage research | BL-806 | `docs/research/blackbox-sql-vs-brent-ozar.md` from primary sources, and the SQL table of the coverage matrix re-scored | Documents only; cite every source. An unmerged branch (`claude/bbx-sqlread`) also edits the matrix: keep that edit small. |
 
-The full backlog line in `docs/BACKLOG.md` is the requirement. `node ../unravis-ref/docs/backlog/groom/pick.mjs` shows which are still ready; `--id <id>` shows one. Some are partly fixed already: check the code first, and finish only what is left (`../unravis-ref/docs/backlog/groom/verified.json` has file and line notes).
+The full backlog line in `docs/BACKLOG.md` is the requirement. `node docs/backlog/groom/pick.mjs` shows which are still ready; `--id <id>` shows one. Some are partly fixed already: check the code first, and finish only what is left (`docs/backlog/groom/verified.json` has file and line notes).
 
 Where a backlog line offers two fixes, choosing is your engineering call: take the safer one and say why; ask only if it changes what a person sees or must do. For a security or robustness fix, proof on live data means a Windows test that reproduces the failure plus the exact command nachi can run on a real PC; until someone has run it, leave the item unticked.
 
@@ -52,7 +50,7 @@ Much of package A is Windows-only behaviour. If you are not on Windows, write th
 
 ```bash
 git fetch origin && git switch -c external/bl-123 origin/develop
-node ../unravis-ref/tools/factory/factory.mjs start bl-123 --root . --title "BL-123 short title" --branch external/bl-123 --bl BL-123 --executor external --stage implement
+node tools/factory/factory.mjs start bl-123 --title "BL-123 short title" --branch external/bl-123 --bl BL-123 --executor external --stage implement
 git add .forge/bl-123 && git commit -m "BL-123: claim" && git push -u origin HEAD
 gh pr create --draft --base develop --title "BL-123: short title" --body "Claimed by the external harness (reservation in docs/factory/reservations.json)."
 ```
