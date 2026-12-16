@@ -418,3 +418,20 @@ Static review of `SALT-TRUST-MODEL.md` v4 (section 10 normative) against `SALT-T
 **Before enabling:** F1 to F3 preconditions enforced; the Keeper contract decided (F8) and proof 4 on a real install; copy-and-run re-proven as SYSTEM under the Salt Python; a method-A proof with a test CA; F4 to F7 fixed in the text; the requirement document rewritten and the reason list closed.
 
 Next step (owner-visible decisions): F1 threat boundary (is minion-config write SYSTEM-equivalent?) and F8 Keeper contract. v5 of the model follows those two answers.
+
+## Round 5 (2026-12-16): fresh no-context review of v5
+
+Verdict on v5: **not ready**. Findings N1 to N12 and their answers in v6 (`SALT-TRUST-MODEL.md` section 11):
+- **N1 blocker** section 3 counted "a repo that feeds pillar" as attacker A while 11.2 claimed no pillar isolation. Answered: attacker A narrowed to download locations; pillar sources and file roots the master merges or serves are the master administrator boundary, stated as a precondition (section 3, 11.2).
+- **N2 blocker** the "one data set, one conformance suite" claim for the Module and the Keeper was false (the Keeper pin is an install-time self-pin of the file's own hash and leaf thumbprint; it has no block list, floor or expiry). Answered: the claim is deleted; the two are stated as independent and the residual risk recorded (11.3.6, 11.12).
+- **N3** kept text contradicting section 11. Answered: 11.11 lists every removed sentence.
+- **N4** the share-mode text overclaimed and the launch was not bound to the held file. Answered: precise text and a suspended start with a file-ID compare (11.3.1).
+- **N5** upgrades fail under the held handle. Answered: setup and the install state take the same run lock (11.3.1).
+- **N6** the 30-day expiry is an availability risk. Answered: 60-day expiry, 30-day re-issue cadence, alert at 14 days, accepted risk (11.4.2, 11.12).
+- **N7** the path rule cannot be computed as effective rights. Answered: per-ACE rule, inherit-only ignored, owner rule, 8.3 aliases defined (11.3.2).
+- **N8** local denial of service. Answered: listed in residual risk (11.12).
+- **N9** `execSeq` source for a re-signed build. Answered: per-entry signed mapping (11.4.3).
+- **N10** helper split. Answered: the helper performs only the revocation lookup (11.3.5).
+- **N11** the Keeper has no block list. Answered: residual risk (11.12).
+- **N12** `audit`, `logs`, `diag` Keeper-free is unproven. Answered: refused for unsigned builds until proven (11.3.6, 11.9).
+Also: `clock_reset_seen` dropped (not implementable), the helper interpreter is `sys.executable`, `trust_revocation_unknown` is the single word.
