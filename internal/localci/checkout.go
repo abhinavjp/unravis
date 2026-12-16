@@ -452,8 +452,11 @@ func removeNoFollow(root, rel string) error {
 	return nil
 }
 
-// overlayBase replaces the protected paths of the worktree by their content at the base tip.
+// overlayBase replaces the protected paths of the worktree by their content at the base tip. The one exception
+// is additive spec data of the impact map (overlayImpactSpecs).
 func (c *Checkout) overlayBase(ctx context.Context, wt *Worktree, protect []string) error {
+	var replaced []string
+	mapProtected := false
 	for _, p := range protect {
 		p = filepath.ToSlash(filepath.Clean(filepath.FromSlash(strings.TrimSpace(p))))
 		if p == "." || p == ".git" || strings.HasPrefix(p, ".git/") || !filepath.IsLocal(filepath.FromSlash(p)) {
@@ -462,12 +465,24 @@ func (c *Checkout) overlayBase(ctx context.Context, wt *Worktree, protect []stri
 		if err := removeNoFollow(wt.Path, p); err != nil {
 			return err
 		}
+		replaced = append(replaced, p)
+		mapProtected = mapProtected || p == impactMapPath || strings.HasPrefix(impactMapPath, p+"/")
 		if _, _, err := c.git(ctx, c.Store.RepoPath(), nil, "cat-file", "-e", wt.BaseSHA+":"+p); err != nil {
 			continue // the base has nothing there: the path stays empty
 		}
 		if _, _, err := c.git(ctx, wt.Path, nil, "checkout", wt.BaseSHA, "--", p); err != nil {
 			return err
 		}
+	}
+	// Said in the transcript, so that a failure caused by a tooling change of the pull request is not a puzzle.
+	if len(replaced) > 0 {
+		args := append([]string{"diff", "--no-renames", "--name-only", wt.BaseSHA, wt.Commit, "--"}, replaced...)
+		if out, _, err := c.git(ctx, c.Store.RepoPath(), nil, args...); err == nil && out != "" {
+			c.note("tooling change pending: these files of the pull request are read from the base branch for this run: " + strings.Join(strings.Fields(out), " "))
+		}
+	}
+	if mapProtected {
+		return c.overlayImpactSpecs(ctx, wt)
 	}
 	return nil
 }
