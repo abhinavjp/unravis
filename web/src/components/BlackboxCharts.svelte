@@ -569,7 +569,7 @@
           {/if}
           {#if iis.sites.length}
             <div class="bbc-quick" role="group" aria-label={IT.group}>
-              <button type="button" class="bbc-q" data-testid="bb-iislog-quick" aria-pressed={iisQuick} onclick={iisAskQuick}>{IT.quick}</button>
+              <button type="button" class="bbc-q" data-testid="bb-iislog-quick" aria-pressed={iisQuick} title={IT.quickHint} onclick={iisAskQuick}>{IT.quick}</button>
               {#if iisQuick}<span class="bbc-iis-chip">{IT.quickShowing(iis.sites[0].title.slice(0, 30))}</span>{/if}
             </div>
           {/if}
@@ -965,6 +965,10 @@
   .bbc-quick strong { font-size: 12px; color: var(--text-2); font-weight: 600; }
   .bbc-q { text-align: left; padding: 5px 8px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
   .bbc-q:hover { border-color: var(--control-line); }
+  .bbc-q[aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); }
+  .bbc-iis-chip { align-self: flex-start; font-size: 11.5px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .bbc-iis-site { margin-left: var(--space-2); }
+  .bbc-iis-site > summary { font-size: 12.5px; }
   .bbc-verdict { margin: var(--space-2) 0 0; font-size: 14px; font-weight: 600; color: var(--text); }
   .bbc-explain { display: grid; gap: 4px; margin-top: var(--space-2); padding: var(--space-2) var(--space-3); font-size: 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .bbc-explain p { margin: 0; max-width: 66ch; }

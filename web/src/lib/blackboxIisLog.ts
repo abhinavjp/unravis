@@ -341,3 +341,11 @@ export function iisOnServer(a: SeriesAnswer | null): boolean {
 
 /** The keys a card draws, for the parity test (REQ-023): every field and flag the model reads. */
 export const drawnSiteKeys = (): string[] => [...IIS_FIELDS.map((f) => f.k), ...IIS_FLAGS.map((f) => f.k)];
+
+/** The sentence under the IIS request log row in What to record (BL-1002 P-10):
+ * on, with the recorder's cadence read from the row's own "Every N s" text, or off. */
+export function iisRecordNote(on: boolean, cadence: string): string {
+  if (!on) return T.recOff;
+  const m = /(\d+)\s*s\b/.exec(cadence);
+  return T.recOn(m ? Number(m[1]) : 15);
+}

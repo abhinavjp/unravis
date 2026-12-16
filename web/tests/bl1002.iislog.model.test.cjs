@@ -133,3 +133,14 @@ test('BL-AUD-076: the words of the screen are the approved prototype\'s', () => 
   }
   for (const f of m.IIS_FLAGS) assert.ok(proto.includes(f.text) || proto.includes(f.text.replace(/'/g, "\\'")), f.text);
 });
+
+test('the What to record row says whether IIS log numbers are recorded, with the row cadence', () => {
+  assert.equal(m.iisRecordNote(true, 'Every 15 s'), 'On. The recorder reads the logs about every 15 seconds.');
+  assert.equal(m.iisRecordNote(true, 'Every 30 s'), 'On. The recorder reads the logs about every 30 seconds.');
+  assert.equal(m.iisRecordNote(false, 'Every 15 s'), T.recOff);
+  const cat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'internal', 'blackbox', 'items', 'catalog.json'), 'utf8'));
+  const row = cat.areas.recorder.items.find((i) => i.id === 'iisLog');
+  assert.ok(row, 'recorder area has the iisLog row');
+  assert.equal(row.label, T.recRow);
+  assert.equal(row.cadence, 'Every 15 s');
+});

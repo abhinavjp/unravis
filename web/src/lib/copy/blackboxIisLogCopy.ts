@@ -67,6 +67,7 @@ export const IIS_LOG_TEXT = {
   notReadNone: (n: number) => 'IIS request logs: none of the ' + n + ' readings had it.',
 
   quick: 'Only slow-or-failing lines',
+  quickHint: 'Shows requests, 5xx failures, 95th percentile time and requests over 5 s for the busiest website.',
   quickShowing: (site: string) => 'Showing: ' + site + ' (requests, server errors, slowest 5%, over 5 s)',
   usualLines: 'Usual lines',
   clear: 'Clear',
