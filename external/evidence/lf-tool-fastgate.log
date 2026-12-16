@@ -1,0 +1,10 @@
+ci lint cache: ok
+ci package split: ok
+refresh-go-weights: ok
+ci gating: ok
+ci gating: no job-level env reads the runner context
+fast-gate jobs: ok
+Windows test runner exit propagation (0, 1, 2, 75): ok
+both Go test gate result rules: ok
+parallel vet failure semantics: ok
+coverage profile join and missing shards: ok

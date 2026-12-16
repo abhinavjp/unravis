@@ -18,13 +18,13 @@ Branches below are planned until their creation/commits are recorded. Primary A/
 
 | ID | Status | Branch | Last item commit | Evidence | Next step / not proven |
 | --- | --- | --- | --- | --- | --- |
-| BL-630 | agent stopped; work in worktree | external/bl-630 | 7909c4385 (plan commit) | reservation; source trace; .forge/bl-630; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
-| BL-710 | queued after BL-630 | external/bl-710 | none | reservation; source trace | durable helper outcome/reconciliation; tests, security review and gate |
-| SWP-1129-1 | queued after BL-710 | external/swp-1129-1 | none | merged bounded scanner; historical footprint | remove remaining tick scan; before/after footprint; race |
-| BL-CF-05 | agent stopped; work in worktree | external/bl-cf-05 | a9cfeac77 (contract + red tests) | host PUT/queue/caller trace; .forge/bl-cf-05; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
-| SWP-1126-5 | implemented and reviewed; not integrated | external/swp-1126-5 | 99c3d0a94 | `.forge/swp-1126-5/{red,green}-windows.log`, `review-adversarial.md`, `review-security.md` | prepush on the task branch, then integrate; not proven: no minion, no junction, no second review pass over the review fixes |
-| FID-17 | implemented; package tests running | external/fid-17 | 881ab9887 (red) + implementation in the worktree | `.forge/fid-17/{red,green}-server.log`, `{red,green}-blackbox.log`, `notes.md` | commit the implementation with its logs, independent + security review, gate, integrate |
-| BL-806 | agent stopped; work in worktree | external/bl-806 | 409cebb58 (factory registration) | existing catalogue; primary-source research; .forge/bl-806; uncommitted doc edits and verifier in the worktree | check the re-score against the pinned sources, keep only the small SQL matrix edit, review |
+| BL-630 | finishing (agent working on the checkpoint) | external/bl-630 | a5ac36995 (checkpoint) | `.forge/bl-630/notes.md` (gap list), `review-tests.log`, `review-race.log` | one CLI test still fails; missing Windows security, panic/restart and footprint tests; runbook paragraph; then reviews and gate |
+| BL-710 | implemented; reviews and gate pending | external/bl-710 | 90b83eace | `.forge/bl-710/{notes,red-tests,green-tests,green-race}.log` | plain package run green; the race run fails in two places that are not this change (to be confirmed on clean develop); adversarial + security review; gate |
+| SWP-1129-1 | implementing (agent) | external/swp-1129-1 | factory registration | reservation; backlog text; merged bounded scanner | walk off the tick goroutine, red test, footprint line, race |
+| BL-CF-05 | finishing (agent working on the checkpoint) | external/bl-cf-05 | d67bfd24b (checkpoint) | `.forge/bl-cf-05/notes.md` (gap list), `go-red.log`, `web-red.log`, `go-green.log` | full package, race and web runs; every other writer of the route; HOSTFLOW-01 spec; Help and What's New; then reviews and gate |
+| SWP-1126-5 | implemented, reviewed twice, delta re-reviewed; gate pending | external/swp-1126-5 | c0ad1fc3b | `.forge/swp-1126-5/{red,green}-windows.log`, `review-adversarial.md`, `review-security.md`, `review-delta.md` | prepush in an LF worktree, then integrate; not proven: no minion, no junction, no live ACL |
+| FID-17 | implemented, reviewed twice; gate pending | external/fid-17 | 59ce791d3 | `.forge/fid-17/{notes,red-*,green-*,packages,race,vet}.log`, `review-adversarial.md`, `review-security.md` | prepush in an LF worktree, then integrate; needs nachi: an explicit "recorder could not be understood" state would be a visible change |
+| BL-806 | documentation done; independent review running | external/bl-806 | c76b75f4c | `.forge/bl-806/{notes,verify.mjs,red.log,green.log,primary-sources.md}`; the six pinned Kit copies stay untracked | review verdict, prepush, integrate; not proven: no server, every row stays NLV |
 | SWP-1125-1 | reserve waiting | external/swp-1125-1 | none | full requirement read | verify merged rate/ledger limits; finish only remaining gaps; security review |
 | SWP-1125-3 | reserve waiting | external/swp-1125-3 | none | full requirement read | verify merged TTL/rate limits; remaining UI needs prototype approval |
 | SWP-1206-2 | reserve waiting | external/swp-1206-2 | none | full requirement read | bounded manifest-only tray glance; before/after measurement |
@@ -49,6 +49,13 @@ The complete integration gate was then run to the end (`external/evidence/integr
 everything else was ok or skipped because this branch changes no Go, module or web file. Both failures were reproduced on a clean
 detached checkout of the gate's base `a0869d662`; see `external/evidence/gate-failures-clean-develop.md`. No baseline entry was added
 and no check was weakened.
+
+**Step 4 is a line-ending artefact of this machine, not a defect** (`external/evidence/gate-step4-is-checkout-eol.md`): the three
+failing CI-tool self-tests fail on a CRLF checkout (`core.autocrlf=true` here) and pass on an LF checkout of the same commit
+`f870063c8`. The gate is therefore run for each packet in a detached LF worktree at the packet's committed HEAD. No git
+configuration was stored or changed; the LF worktrees were created with a one-shot `git -c core.autocrlf=false worktree add`.
+Step 9's four "new failures" are runtime/environment failures, not line endings: `TestKillDuringWriteReopens` fails twice on clean
+develop, and the three packages pass on one clean run and fail on the next only because Windows refused to start the test binaries.
 
 Three CI-tool failures reproduced three times on clean `37c37ff13`:
 
