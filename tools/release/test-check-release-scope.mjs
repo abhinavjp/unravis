@@ -219,7 +219,7 @@ test('Owner-Delegation: blocker fails without Owner-ack cmsg id, passes with Own
   assert.equal(rAck.ok, true);
 });
 
-test('Owner-Delegation: second move warns REPEAT-DEFER, third move fails', () => {
+test('Owner-Delegation: second and third moves warn REPEAT-DEFER and pass', () => {
   const twoMoves = [
     '- [ ] **BL-11** [Must, UI, owner ask 2026-12-11, rc.93] owner thing',
     '  Moved: rc.91 -> rc.92; waiting on vendor build;',
@@ -238,8 +238,37 @@ test('Owner-Delegation: second move warns REPEAT-DEFER, third move fails', () =>
     `  Owner-Delegation: ${OWNER_DELEGATION_ID}`,
   ].join(' ');
   const r3 = checkReleaseScope({ backlogText: threeMoves, baseText: singleBase, target: 91 });
-  assert.equal(r3.ok, false);
-  assert.ok(r3.errors.some((e) => e.includes('BL-11') && /delegation covers two moves; nachi must move it again/.test(e)));
+  assert.equal(r3.ok, true);
+  assert.equal(r3.errors.length, 0);
+  assert.ok(r3.warnings.some((w) => /REPEAT-DEFER/.test(w) && w.includes('BL-11') && /moved 3 times/.test(w)));
+});
+
+test('Owner-Delegation: Must item moved a third time with valid Owner-Delegation passes', () => {
+  const mustBase = '- [ ] **BL-15** [Must, UI, rc.91] must item';
+  const threeMoves = [
+    '- [ ] **BL-15** [Must, UI, rc.94] must item',
+    '  Moved: rc.91 -> rc.92; waiting on vendor build;',
+    '  Moved: rc.92 -> rc.93; still waiting on vendor;',
+    '  Moved: rc.93 -> rc.94; third deferral with delegation;',
+    `  Owner-Delegation: ${OWNER_DELEGATION_ID}`,
+  ].join(' ');
+  const r = checkReleaseScope({ backlogText: threeMoves, baseText: mustBase, target: 91 });
+  assert.equal(r.ok, true);
+  assert.equal(r.errors.length, 0);
+  assert.ok(r.warnings.some((w) => w === `REPEAT-DEFER BL-15: moved 3 times under Owner-Delegation (goes first in the next cycle)`));
+});
+
+test('Owner-Delegation: Blocker: true item moved with Owner-Delegation only still fails', () => {
+  const blockerBase = '- [ ] **BL-16** [Must, UI, rc.91] blocker item; Blocker: true';
+  const movedBlocker = [
+    '- [ ] **BL-16** [Must, UI, rc.92] blocker item',
+    '  Moved: rc.91 -> rc.92; waiting on vendor build;',
+    '  Blocker: true;',
+    `  Owner-Delegation: ${OWNER_DELEGATION_ID}`,
+  ].join(' ');
+  const r = checkReleaseScope({ backlogText: movedBlocker, baseText: blockerBase, target: 91 });
+  assert.equal(r.ok, false);
+  assert.ok(r.errors.some((e) => e.includes('BL-16') && /only nachi can move it/.test(e)));
 });
 
 test('field parsing is case-sensitive for lowercase prose', () => {

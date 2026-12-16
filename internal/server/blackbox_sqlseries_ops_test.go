@@ -14,6 +14,7 @@ import (
 // The one-shot ops reader (`unravis ops blackbox --group sqlDmv`) and the chart series name the SQL figures alike, so one name means
 // one thing on every door. This test feeds the same samples to both and compares the names and the values.
 func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
+	headHash := "0x0011223344556677"
 	s := []blackbox.SQLSample{
 		{T: at(1), Kind: "requests", Requests: []bbsql.Requests{
 			{WaitType: "RUNNING", Tasks: 5}, {WaitType: "LCK_M_X", Tasks: 3, MaxWaitMs: 900, Blocked: 3, HeadBlockers: 1, MaxBlockMs: 800}}},
@@ -29,6 +30,9 @@ func TestOpsReaderSQLFiguresHaveTheNamesAndValuesOfTheChartLines(t *testing.T) {
 			{WaitType: "LCK_M_S", Tasks: 4, MaxMs: 700, Blocked: 3, Blockers: 1, MaxBlockMs: 650}, {WaitType: "CXPACKET", Tasks: 1, MaxMs: 20}}},
 		{T: at(1), Kind: "locks", Locks: []bbsql.LockCount{
 			{DB: 5, Type: "KEY", Mode: "X", Status: "GRANT", Count: 10}, {DB: 5, Type: "KEY", Mode: "X", Status: "WAIT", Count: 2}, {DB: 7, Type: "PAGE", Mode: "S", Status: "GRANT", Count: 4}}},
+		{T: at(1), Kind: "blocking", Blocking: bbsql.ChainDepth([]bbsql.Blocking{
+			{SPID: 61, Blocker: 60, WaitType: "LCK_M_X", WaitMs: 800, Class: "KEY", BlockerQHash: &headHash},
+			{SPID: 62, Blocker: 61, WaitType: "LCK_M_S", WaitMs: 300, Class: "PAGE"}})},
 		{T: at(1), Kind: "qhash", QHashes: []bbsql.QHash{
 			{Hash: "0x0011223344556677", PlanHash: "0xFFEEDDCCBBAA9988", Execs: 4, CPUUs: 900, ElapsedUs: 1500, Reads: 70, ExecsCum: 40, CPUUsCum: 9000, ElapsedUsCum: 15000, ReadsCum: 700,
 				MaxElapsedUs: 41_000_000, MaxCPUUs: 39_000_000, PlanCreated: 1765900800, NewRecord: true}}},

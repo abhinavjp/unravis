@@ -261,6 +261,8 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			}
 		case "waiting":
 			addWaitingSeries(s, waitingKeep, add)
+		case "blocking":
+			addBlockingSeries(s, add)
 		case "locks":
 			addLocksSeries(s, lockTypeKeep, lockDBKeep, add)
 		case "qhash":
@@ -349,6 +351,17 @@ func addWaitingSeries(s blackbox.SQLSample, keep map[string]bool, add func(strin
 	add("waiting.blocked", s, blocked)
 	add("waiting.maxWaitMs", s, maxWait)
 	add("waiting.maxBlockMs", s, maxBlock)
+}
+
+// addBlockingSeries draws one bb:blocking sample (BL-1172) through the shared SQLBlockingFigures function
+// (internal/blackbox/sqlblocking_figures.go): tasks and distinct chains (heads) blocked, the longest wait and the
+// deepest chain, the busiest head blockers and the query fingerprint of the ones whose query is known, and the
+// resource classes blocked tasks were on. That function already carries its own top-5-heads and truncated-sample
+// rules, so this only draws what it gives, never inventing a zero for a key it left out.
+func addBlockingSeries(s blackbox.SQLSample, add func(string, blackbox.SQLSample, float64)) {
+	for k, v := range blackbox.SQLBlockingFigures(&s) {
+		add(k, s, v)
+	}
 }
 
 // addLocksSeries draws one bb:locks sample (BL-792): how many locks exist, how many of them are

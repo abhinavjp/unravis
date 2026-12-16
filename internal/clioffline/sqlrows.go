@@ -483,6 +483,10 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 		sqlFileFigures(s, f)
 	case "waiting":
 		sqlWaitingFigures(s, f)
+	case "blocking":
+		for k, v := range blackbox.SQLBlockingFigures(s) {
+			f[k] = v
+		}
 	case "locks":
 		sqlLockFigures(s, f)
 	case "ag":

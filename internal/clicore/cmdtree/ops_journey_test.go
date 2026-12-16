@@ -106,6 +106,39 @@ func TestJourneyFourSQLServerStatesAnswerDifferently(t *testing.T) {
 	}
 }
 
+// Journey 3 (BL-1172): a head blocking two sessions, one of which blocks a third, read back through `ops blackbox --group
+// sqlDmv`. The answer must name the head, the busiest chain and the head's own query fingerprint, by number and fingerprint
+// only: no statement text and no login field anywhere in the raw answer.
+func TestJourneyBlockingChainNamesTheHeadAndItsQuery(t *testing.T) {
+	fx := opsRecord3h(t)
+	writeSQLHour(t, fx.dir, opsFixT0,
+		sqlLine(opsFixT0.Add(15*time.Second), "blocking", `[`+
+			`{"bkSpid":10,"bkBlocker":500,"bkWaitType":"LCK_M_X","bkWaitMs":900,"bkClass":"KEY","bkBlockerQHash":"0x00AABBCCDDEEFF11"},`+
+			`{"bkSpid":20,"bkBlocker":500,"bkWaitType":"LCK_M_S","bkWaitMs":700,"bkClass":"PAGE","bkBlockerQHash":"0x00AABBCCDDEEFF11"},`+
+			`{"bkSpid":30,"bkBlocker":20,"bkWaitType":"LCK_M_U","bkWaitMs":500,"bkClass":"KEY"}]`),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	r := e.blackbox("--group", "sqlDmv")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	dmv := sqlRowsOf(t, bbData(t, r), "sqlDmv")
+	if len(dmv) == 0 {
+		t.Fatal("sqlDmv returned no rows")
+	}
+	f := figuresOf(dmv[0], "sqlDmv")
+	if f["blocking.heads"] != float64(1) || f["blockingByHead.s500.blocked"] != float64(3) ||
+		f["blockingByHeadQuery.0x00AABBCCDDEEFF11.blocked"] != float64(3) {
+		t.Errorf("the head, its chain and its query fingerprint are missing from the answer: %v", f)
+	}
+	for _, leak := range []string{"queryText", "plan.xml", "select", "login", "password", "hunter2"} {
+		if strings.Contains(r.out, leak) {
+			t.Errorf("the answer holds %q: %.600s", leak, r.out)
+		}
+	}
+}
+
 func writeJourneyPublic(t *testing.T, dir string, p blackbox.SQLPublic) {
 	t.Helper()
 	b, err := json.Marshal(p)
