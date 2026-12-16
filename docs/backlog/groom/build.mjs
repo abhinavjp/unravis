@@ -94,6 +94,8 @@ const workType = (tags, text) => {
 };
 
 const overrides = json(DIR + 'judgement.json', {});
+// Items a reviewer checked against the code: that beats every text heuristic.
+const verified = json(DIR + 'verified.json', {});
 const rows = items.filter((item) => !item.ticked && !/^\s*[-*] \[~\]/.test(item.line)).map((item) => {
   const body = item.body.replace(/^\*\*\s*/, '');
   const tags = (body.match(/^(?:\*\*)?\s*\[([^\]]*)\]/) ?? [])[1] ?? '';
@@ -132,6 +134,13 @@ const rows = items.filter((item) => !item.ticked && !/^\s*[-*] \[~\]/.test(item.
   else if (/\bpartial\b/i.test(tags)) [status, why] = ['Partial', 'tagged partial'];
   else if (commits.length) [status, why] = ['Built, unverified', `a commit on develop names it: ${commits.slice(0, 3).join(' ')} (check before trusting)`];
   else if (links.some((l) => l.done)) [status, why] = ['Partial', `work item ${links.find((l) => l.done).item} closed, line still open`];
+
+  const seen = verified[item.id];
+  if (seen && status !== 'Claimed') {
+    if (seen.state === 'built') [status, why] = ['Built, unverified', `checked in code: ${seen.evidence}`];
+    else if (seen.gate !== 'none') [status, why] = ['Blocked', `${seen.gate}: ${seen.evidence}`];
+    else [status, why] = [seen.state === 'partly' ? 'Partial' : 'Unclaimed', `checked in code: ${seen.evidence}`];
+  }
 
   const depends = [...new Set([...idsIn(body.match(/(?:after|needs|depends on|blocked by|with)\s+((?:BL[-\w]*\d+(?:\s*(?:,|and)\s*)?)+)/i)?.[1]), ...idsIn(prior?.depends)])].filter((d) => d !== item.id);
   const acceptance = item.fields.Path
