@@ -1,4 +1,4 @@
-// schema_sha256: eed4e78051af1a4535287ee76c3f76ec525150071c5b97bf904d47827e096508
+// schema_sha256: abebad02913accc8c1e6f97043c95aa1c50d017345868049e75e28a56a0aed53
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2748,18 +2748,19 @@ declare namespace unravis {
      * site with no readings in the window is refused with the ids of the sites that have readings. With
      * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs
-     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Each pair
-     * also carries its longest single execution since its plan was cached (qMaxElapsedUs, qMaxCpuUs) and
-     * qNewRecord for an interval that set a new one; a recompile resets both, which qPlanCreated shows.
-     * Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers only
-     * (no query text, login, host, program or database name; a reading the service did not take is absent,
-     * never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its
-     * memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker
-     * threads running, runnable or waiting, sessions and open transactions with the oldest age in seconds,
-     * pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used
-     * against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts),
-     * sqlDmv.agDetail (availability group send and redo queues and rates per database), sqlDmv.perfBuffer
-     * (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages),
+     * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. The four
+     * pairs with the longest single execution since their plan was cached (even a quiet one that was only
+     * blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set
+     * a new one; a recompile resets both, which qPlanCreated shows (unix seconds, UTC). Memory and
+     * pressure of the SQL Server service, read from what its recorder wrote, as numbers only (no query
+     * text, login, host, program or database name; a reading the service did not take is absent, never 0):
+     * sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory
+     * clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker threads
+     * running, runnable or waiting, sessions and open transactions with the oldest age in seconds, pending
+     * disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against
+     * target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail
+     * (availability group send and redo queues and rates per database), sqlDmv.perfBuffer (page life
+     * expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages),
      * sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection
      * memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes,
      * scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks,

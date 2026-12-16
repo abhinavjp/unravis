@@ -27,7 +27,6 @@ const (
 	bbSQLMaxWaitingLine = 20 // wait types with their own "tasks waiting now" line (bb:waiting)
 	bbSQLMaxLockType    = 12 // lock resource types with their own count line (bb:locks)
 	bbSQLMaxLockDB      = 10 // databases with their own lock count line (bb:locks)
-	bbSQLMaxQueryPairs  = 3  // 12 cost and longest-execution lines per pair fit the 40-line CLI and MCP cap
 	sqlPageBytes        = 8192
 )
 
@@ -110,9 +109,13 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	lockType := map[string]float64{}
 	lockDB := map[uint64]float64{}
 	queryCPU := map[string]float64{}
+	queryLongest := map[string]float64{}
 	for _, s := range in.Samples {
 		for _, q := range s.QHashes {
 			queryCPU[querySeriesKey(q)] += float64(q.CPUUs)
+			if r := blackbox.SQLQueryLongestRank(q); r > queryLongest[querySeriesKey(q)] {
+				queryLongest[querySeriesKey(q)] = r
+			}
 		}
 		for _, w := range s.Waiting {
 			waitingTasks[w.WaitType] += float64(w.Tasks)
@@ -137,7 +140,13 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitingKeep := topKeys(waitingTasks, bbSQLMaxWaitingLine)
 	lockTypeKeep := topKeys(lockType, bbSQLMaxLockType)
 	lockDBKeep := topKeys(lockDB, bbSQLMaxLockDB)
-	queryKeep := topKeys(queryCPU, bbSQLMaxQueryPairs)
+	queryKeep := topKeys(queryCPU, blackbox.SQLQueryCostPairs)
+	for k, r := range queryLongest {
+		if r == 0 {
+			delete(queryLongest, k)
+		}
+	}
+	longestKeep := topKeys(queryLongest, blackbox.SQLQueryLongestPairs) // chosen apart from the CPU set: see blackbox.SQLQueryCostPairs
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
 	defer addSQLExtraSeries(bk, in) // after every other line, so the extras can never push the plain ones out of the key budget
@@ -268,19 +277,20 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 		case "qhash":
 			for _, q := range s.QHashes {
 				key := querySeriesKey(q)
-				if !queryKeep[key] {
-					continue
+				if queryKeep[key] {
+					add(key+".qExecs", s, float64(q.Execs))
+					add(key+".qCpuUs", s, float64(q.CPUUs))
+					add(key+".qElapsedUs", s, float64(q.ElapsedUs))
+					add(key+".qReads", s, float64(q.Reads))
+					add(key+".qExecsCum", s, float64(q.ExecsCum))
+					add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
+					add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
+					add(key+".qReadsCum", s, float64(q.ReadsCum))
 				}
-				add(key+".qExecs", s, float64(q.Execs))
-				add(key+".qCpuUs", s, float64(q.CPUUs))
-				add(key+".qElapsedUs", s, float64(q.ElapsedUs))
-				add(key+".qReads", s, float64(q.Reads))
-				add(key+".qExecsCum", s, float64(q.ExecsCum))
-				add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
-				add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
-				add(key+".qReadsCum", s, float64(q.ReadsCum))
-				for field, v := range blackbox.SQLQueryLongestFigures(q) {
-					add(key+"."+field, s, v)
+				if longestKeep[key] {
+					for field, v := range blackbox.SQLQueryLongestFigures(q) {
+						add(key+"."+field, s, v)
+					}
 				}
 			}
 		case "ag":

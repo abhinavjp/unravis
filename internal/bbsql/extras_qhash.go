@@ -52,7 +52,7 @@ const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1)
   SUM(total_logical_reads) AS q_reads,
   MAX(max_elapsed_time) AS q_max_elapsed_us,
   MAX(max_worker_time) AS q_max_cpu_us,
-  DATEDIFF_BIG(SECOND, N'19700101', MAX(creation_time)) AS q_plan_created
+  DATEDIFF_BIG(SECOND, N'19700101', DATEADD(MINUTE, DATEDIFF(MINUTE, SYSDATETIME(), SYSUTCDATETIME()), MAX(creation_time))) AS q_plan_created
 FROM sys.dm_exec_query_stats
 WHERE query_hash IS NOT NULL
 ` + qPlanGroup + `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`

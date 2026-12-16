@@ -29,3 +29,26 @@ func SQLQueryLongestFigures(q bbsql.QHash) map[string]float64 {
 	}
 	return f
 }
+
+// How many pairs of the sqlDmv.qhash group carry which lines. A pair has 8 cost lines and up to 4 longest-execution lines, and the CLI
+// and MCP cap is 40 lines, so the group serves the cost of the SQLQueryCostPairs busiest pairs by CPU (24 lines) and, picked on their
+// own, the longest-execution lines of the SQLQueryLongestPairs pairs with the longest single execution (16 lines). The two sets are
+// chosen apart on purpose: a query that ran long because it was blocked or waiting uses little CPU and would never be among the
+// busiest by CPU, yet it is the one the investigator needs.
+const (
+	SQLQueryCostPairs    = 3
+	SQLQueryLongestPairs = 4
+)
+
+// SQLQueryLongestRank orders pairs for the longest-execution lines: a pair that set a new record in the sample comes first, then the
+// longest maximum. A pair with no longest-execution data ranks 0 and is never picked. Both doors rank with this one function.
+func SQLQueryLongestRank(q bbsql.QHash) float64 {
+	if q.MaxElapsedUs == 0 {
+		return 0
+	}
+	r := float64(q.MaxElapsedUs)
+	if q.NewRecord {
+		r += 1e15 // above any real maximum (1e15 microseconds is about 31 years)
+	}
+	return r
+}

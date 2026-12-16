@@ -432,7 +432,7 @@ func TestXQStatementContract(t *testing.T) {
 		t.Fatalf("CapQHash = %d, want 50", CapQHash)
 	}
 	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash",
-		"MAX(max_elapsed_time) AS q_max_elapsed_us", "MAX(max_worker_time) AS q_max_cpu_us", "MAX(creation_time)) AS q_plan_created"} {
+		"MAX(max_elapsed_time) AS q_max_elapsed_us", "MAX(max_worker_time) AS q_max_cpu_us", "MAX(creation_time))) AS q_plan_created", "SYSUTCDATETIME()"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("statement lacks %q", want)
 		}
