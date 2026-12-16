@@ -30,10 +30,12 @@ and when it changes so that another driver path is needed, offer the change to t
    `unravis sources mongo-versions accept --key KEY`, MCP tool audit_get_mongo_versions (read only, contract 25), Code mode binding.
 
 ## Failure states
-- Version memory unreadable, corrupt or not writable: logged, the source opens as usual (never blocks); a corrupt file starts again.
+- Version memory unreadable, corrupt or not writable: logged, the source opens as usual (never blocks). Only bytes the sealer says it cannot
+  open (sealedfile.ErrBadData) or that do not parse start the file again; a sealer that cannot run now leaves the file and answers unavailable.
 - No session folder / no user protector: memory off, list is empty with a note, accept answers 503 / ENDPOINT_UNAVAILABLE.
 - Unknown or malformed key: 400 / INVALID_ARGUMENT before any call; key not remembered or nothing waiting: 404 / NOT_FOUND.
-- Handshake not answered within 10 s: no version (errNoWireVersion); the check keeps its own network answer.
+- Handshake not answered within 10 s: no version (errNoWireVersion); a heartbeat that failed on every host the address names ends the probe
+  at once. The check keeps its own network answer.
 - Login, certificate or network failures keep their own answers; the version is named only when nothing else failed.
 
 ## Reuse map
@@ -57,3 +59,31 @@ and when it changes so that another driver path is needed, offer the change to t
 - A real MongoDB 3.4 cannot be read by this build at all (driver needs 3.6); options for nachi in the report.
 - Offer screen: prototype docs/prototypes/mongo-version-offer/mongo-version-offer-PROTOTYPE.html, waiting for approval.
 - Live check against a real old MongoDB (test row 3c) not run here.
+
+## Review fixes (review of BL-AUD-061 and BL-1057)
+- MUST 1: a change is an offer only between two paths this build read the server with (Readable on both sides); a server recorded by a
+  failed check (MongoDB 3.4 here) that now runs 4.4 is a notice and opens. A source opened on the 3.4 path counts as read.
+  Test: TestBookServerNeverReadOnThe34PathIsNotAHeldOffer.
+- MUST 2: the offer, the CLI help, the route note, the MCP description and the user doc say what this build does with the hold off (the source
+  opens as before, read with the path the new version needs; the change waits to be accepted). Observe takes held so the offer's words follow
+  the store's hold. Goldens regenerated; contract 25 note added. Test: TestBookOfferWordsFollowTheHold.
+- MUST 3: the memory, list, MCP output and offer hold no host: the label is the person's connection label or "connection <public id>";
+  Check connection records no label. Offers name no label. MCP marks change.offer and the change versions untrusted.
+  Tests: TestVersionMemoryNamesAHostOnlyConnectionWithoutItsHost, TestCheckConnectionNamesAnUnreadableOldMongoPlainly (label empty),
+  TestBookChangeWordsNameNoLabelOrHost.
+- MUST 4: docs/user/sources.md no longer says Check connection names 3.4 plainly; it says the screen sentence is unchanged and the list says it.
+- SHOULD 5: maxFileSize 2 MiB; TestBookFileSizeFitsMaxEntriesAtTheirLargest fills 256 worst-case entries (red at 256 KiB).
+- SHOULD 6: only ErrBadData means corrupt; TestBookOnlyBadDataStartsAgain.
+- SHOULD 7: POST /api/mongo-versions/accept refuses the unravis-mcp and unravis-mcp-agent User-Agents (403), in the route test.
+- SHOULD 8: the probe stops at a heartbeat that failed on every seed host; the closed-port test asserts it returns well inside the deadline
+  (red: 10.0 s), and the 3.4 probe test asserts no OP_MSG.
+- SHOULD 9: trim keeps the server just added on a tie of seen time; TestBookTrimKeepsTheNewServerOnATie.
+- SHOULD 10: KeyOf adds the default port 27017; TestBookKeyAddsTheDefaultPort.
+- Left: the screens' unsupported_version sentence ("Unravis reads MongoDB 3.4 and 4.4 or newer") is the develop sentence the screens show;
+  changing screen words waits for an approved prototype (owner decision, see report).
+
+## Recorded prepush=fail states
+- b44e846 and fbc5f48: the factory keeps only the verdict, and the logs of those two runs are no longer on disk. The earlier session's
+  record says step 1 failed because the branch was behind origin/develop then (not a code failure), and step 9 had load-dependent timing
+  tests that failed under parallel load and passed alone. That account cannot be re-proved now; the gate run after these fixes (below,
+  and in state.json) is the one that counts.

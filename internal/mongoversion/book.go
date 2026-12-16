@@ -20,13 +20,16 @@ import (
 // The book remembers, per MongoDB server, the generation and driver path Unravis last read it with. When a connect sees another
 // generation it records a change. A change that needs another driver path is an offer: Unravis does not switch by itself (owner, BL-1028:
 // "a prompt only, never a silent switch"), the source is not opened, and the person accepts the change once (app, CLI, MCP or Code mode).
-// A change on the same path (7.0 to 8.0) is only a notice; the source opens. The file is sealed for the person, like the source links,
-// because a server label can name a customer's host.
+// A change on the same path (7.0 to 8.0) is only a notice; the source opens. Until the offer screen is approved the store does not hold
+// the source (store.WithMongoDriverHold is off): the offer then says that the source opened as before and waits only to be accepted.
+// The file is sealed for the person, like the source links. It holds no host: the key is a hash and the label is the one the person gave.
 
 const (
 	// MaxEntries is the most servers remembered; the one seen longest ago goes first.
-	MaxEntries  = 256
-	maxFileSize = 256 << 10
+	MaxEntries = 256
+	// maxFileSize fits MaxEntries entries at their largest (every text field at its longest, both sides of a change filled; see
+	// TestBookFileSizeFitsMaxEntriesAtTheirLargest), with room to spare.
+	maxFileSize = 2 << 20
 	maxLabel    = 120
 	keyLen      = 16 // hex characters of the address hash
 )
@@ -56,9 +59,10 @@ type Change struct {
 type Entry struct {
 	// Key names the server in commands (unravis sources mongo-versions accept --key KEY): a hash of the address, never the address.
 	Key string `json:"key"`
-	// Label is the connection's label or host, as the sources list shows it.
+	// Label is the connection label the person gave, or "connection" and the public connection id; never a host. Empty when a check
+	// saw the server before any source was opened on it.
 	Label string `json:"label"`
-	// Current is the generation and path Unravis reads the server with now.
+	// Current is the generation and path Unravis first read the server with, or the one last accepted.
 	Current Facts `json:"current"`
 	// SeenAt is the last connect (UTC, whole seconds).
 	SeenAt time.Time `json:"seenAt"`
@@ -97,16 +101,34 @@ func Open(path string, protector sealedfile.Protector) (*Book, error) {
 	return &Book{path: path, protector: protector, now: time.Now}, nil
 }
 
-// KeyOf is the key of a server address: hosts in lower case and sorted, so the same deployment typed in another order is one server.
-// The address must carry no user name or password; callers pass hosts only.
+// KeyOf is the key of a server address: hosts in lower case and sorted, and a host typed without a port given MongoDB's default port
+// 27017, so the same deployment typed in another order or with the port spelled out is one server. The address must carry no user name
+// or password; callers pass hosts only.
 func KeyOf(hosts string) string {
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(hosts)), ",")
 	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
+		parts[i] = withDefaultPort(strings.TrimSpace(parts[i]))
 	}
 	sort.Strings(parts)
 	sum := sha256.Sum256([]byte("unravis-mongo-server\x00" + strings.Join(parts, ",")))
 	return hex.EncodeToString(sum[:])[:keyLen]
+}
+
+// withDefaultPort adds :27017 to a host that names no port ("db" and "db:27017" are one server; "[::1]" and "[::1]:27017" too).
+func withDefaultPort(host string) string {
+	if host == "" {
+		return host
+	}
+	if strings.HasPrefix(host, "[") {
+		if strings.HasSuffix(host, "]") {
+			return host + ":27017"
+		}
+		return host
+	}
+	if strings.Count(host, ":") == 0 {
+		return host + ":27017"
+	}
+	return host
 }
 
 // ValidKey reports whether s has the shape of a key.
@@ -140,8 +162,11 @@ func (b *Book) clock() time.Time { return b.now().UTC().Truncate(time.Second) }
 // Observe records what a connect saw for the server and says whether the source may open. The first connect of a server records its
 // generation and path (chosen by version, BL-1027). A later connect with the same path updates it, recording a notice when the
 // generation changed. A later connect that needs another path records an offer and returns Open false; the remembered path stays until
-// Accept. A book that cannot be read or written never blocks a connect: it answers Open true and the error, so the caller can log it.
-func (b *Book) Observe(key, label string, seen Facts) (Decision, error) {
+// Accept. Only a change between two paths that this build actually read the server with is an offer: a server it never read (Readable
+// false, such as MongoDB 3.4 in this build) has no driver to switch from or to, so its change is a notice. held says whether the caller
+// keeps the source closed until the accept; it only changes the offer's words. A book that cannot be read or written never blocks a
+// connect: it answers Open true and the error, so the caller can log it.
+func (b *Book) Observe(key, label string, seen Facts, held bool) (Decision, error) {
 	if b == nil {
 		return Decision{Open: true, Key: key}, nil
 	}
@@ -155,7 +180,7 @@ func (b *Book) Observe(key, label string, seen Facts) (Decision, error) {
 		i := indexOf(d.Entries, key)
 		if i < 0 {
 			d.Entries = append(d.Entries, Entry{Key: key, Label: label, Current: seen, SeenAt: now})
-			trim(d)
+			trim(d, key)
 			return true
 		}
 		e := &d.Entries[i]
@@ -163,8 +188,8 @@ func (b *Book) Observe(key, label string, seen Facts) (Decision, error) {
 			e.Label = label
 		}
 		e.SeenAt = now
-		if e.Current.DriverPath != seen.DriverPath && e.Current.DriverPath != PathNone && seen.DriverPath != PathNone {
-			c := &Change{From: e.Current, To: seen, SeenAt: now, NeedsAccept: true, Offer: offerText(e.Label, e.Current, seen, key)}
+		if e.Current.DriverPath != seen.DriverPath && e.Current.Readable && seen.Readable && e.Current.DriverPath != PathNone && seen.DriverPath != PathNone {
+			c := &Change{From: e.Current, To: seen, SeenAt: now, NeedsAccept: true, Offer: offerText(e.Current, seen, key, held)}
 			if e.Change != nil && e.Change.NeedsAccept && sameGeneration(e.Change.To, seen) {
 				c.SeenAt = e.Change.SeenAt // the same offer again: keep when it was first seen
 			}
@@ -173,7 +198,7 @@ func (b *Book) Observe(key, label string, seen Facts) (Decision, error) {
 			return true
 		}
 		if !sameGeneration(e.Current, seen) {
-			c := &Change{From: e.Current, To: seen, SeenAt: now, Offer: noticeText(e.Label, e.Current, seen)}
+			c := &Change{From: e.Current, To: seen, SeenAt: now, Offer: noticeText(e.Current, seen)}
 			e.Change = c
 			decision.Change = c
 		} else if e.Change != nil && e.Change.NeedsAccept {
@@ -269,24 +294,28 @@ func pathWords(p string) string {
 	return "its MongoDB 4.4 and later driver"
 }
 
-func offerText(label string, from, to Facts, key string) string {
-	who := "The MongoDB server"
-	if label != "" {
-		who = "The MongoDB server " + label
+// offerText names no host and no label: the key in the command is the only name of the server.
+func offerText(from, to Facts, key string, held bool) string {
+	head := fmt.Sprintf("This MongoDB server changed from MongoDB %s to %s since Unravis last read it. Unravis read it with %s; MongoDB %s needs %s. ",
+		from.Generation, to.Generation, pathWords(from.DriverPath), to.Generation, pathWords(to.DriverPath))
+	if held {
+		return head + fmt.Sprintf("Unravis does not switch drivers without your decision: the source stays closed until you accept the change, "+
+			"and is then read with %s: unravis sources mongo-versions accept --key %s", pathWords(to.DriverPath), key)
 	}
-	return fmt.Sprintf("%s changed from MongoDB %s to %s since Unravis last read it. Unravis read it with %s; MongoDB %s needs %s. "+
-		"Unravis does not switch drivers without your decision. Accept the change to read it with %s from now on: "+
-		"unravis sources mongo-versions accept --key %s", who, from.Generation, to.Generation, pathWords(from.DriverPath), to.Generation,
-		pathWords(to.DriverPath), pathWords(to.DriverPath), key)
+	return head + fmt.Sprintf("This build does not hold the source for your decision yet: it opened the source as before, reading it with %s. "+
+		"Accept the change to record it: unravis sources mongo-versions accept --key %s", pathWords(to.DriverPath), key)
 }
 
-func noticeText(label string, from, to Facts) string {
-	who := "The MongoDB server"
-	if label != "" {
-		who = "The MongoDB server " + label
+func noticeText(from, to Facts) string {
+	return fmt.Sprintf("This MongoDB server changed from MongoDB %s to %s since Unravis last read it. %s; nothing else changed.",
+		from.Generation, to.Generation, readWords(to))
+}
+
+func readWords(f Facts) string {
+	if !f.Readable {
+		return "This Unravis build cannot read it"
 	}
-	return fmt.Sprintf("%s changed from MongoDB %s to %s since Unravis last read it. Unravis still reads it with %s; nothing else changed.",
-		who, from.Generation, to.Generation, pathWords(to.DriverPath))
+	return "Unravis reads it with " + pathWords(f.DriverPath)
 }
 
 func indexOf(entries []Entry, key string) int {
@@ -298,8 +327,9 @@ func indexOf(entries []Entry, key string) int {
 	return -1
 }
 
-// trim drops the servers seen longest ago once the book is over MaxEntries; a server with a waiting offer goes last.
-func trim(d *document) {
+// trim drops the servers seen longest ago once the book is over MaxEntries; a server with a waiting offer goes last, and the server just
+// added (newest) wins a tie on the time it was seen, so a burst of connects in one second never drops the one that was just recorded.
+func trim(d *document, newest string) {
 	if len(d.Entries) <= MaxEntries {
 		return
 	}
@@ -309,7 +339,10 @@ func trim(d *document) {
 		if wi != wj {
 			return wi
 		}
-		return d.Entries[i].SeenAt.After(d.Entries[j].SeenAt)
+		if !d.Entries[i].SeenAt.Equal(d.Entries[j].SeenAt) {
+			return d.Entries[i].SeenAt.After(d.Entries[j].SeenAt)
+		}
+		return d.Entries[i].Key == newest
 	})
 	d.Entries = d.Entries[:MaxEntries]
 }
@@ -366,7 +399,14 @@ func (b *Book) read() (document, error) {
 		return document{}, errCorrupt
 	}
 	plain, err := b.protector.Unprotect(data)
-	if err != nil || len(plain) == 0 || len(plain) > maxFileSize {
+	if err != nil {
+		if errors.Is(err, sealedfile.ErrBadData) {
+			return document{}, errCorrupt
+		}
+		// The sealer could not run now (a service that failed, a profile not loaded yet): the file may be fine, so it is not replaced.
+		return document{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if len(plain) == 0 || len(plain) > maxFileSize {
 		return document{}, errCorrupt
 	}
 	var d document

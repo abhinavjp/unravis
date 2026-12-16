@@ -25,9 +25,10 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 	}
 	seen := mongoversion.FromVersion(version, wire)
 	if usesLegacyMongo(shared.client) {
-		seen.DriverPath = mongoversion.PathMongo34
+		// The source was just opened and probed on the 3.4 path, so this build read the server with it.
+		seen.DriverPath, seen.Readable, seen.Warning = mongoversion.PathMongo34, true, ""
 	}
-	decision, err := s.versions.Observe(mongoversion.KeyOf(hosts), shared.label, seen)
+	decision, err := s.versions.Observe(mongoversion.KeyOf(hosts), shared.versionLabel(), seen, s.holdDriverChange)
 	if err != nil {
 		slog.Warn("the MongoDB version memory could not be updated; the source opens as usual", "error", err)
 	}
@@ -44,7 +45,8 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 }
 
 // rememberUnreadable records a server this build cannot read, with the plain words of why, so `unravis sources mongo-versions list`
-// can say it. A memory that cannot be written is logged and changes nothing else.
+// can say it. label is the one the person gave, or empty; the host is never used as a label (the memory holds no host). A memory that
+// cannot be written is logged and changes nothing else.
 func (s *Store) rememberUnreadable(uri, label string, facts mongoversion.Facts) {
 	if s.versions == nil {
 		return
@@ -53,12 +55,18 @@ func (s *Store) rememberUnreadable(uri, label string, facts mongoversion.Facts) 
 	if hosts == "" {
 		return
 	}
-	if label == "" {
-		label = hosts
-	}
-	if _, err := s.versions.Observe(mongoversion.KeyOf(hosts), label, facts); err != nil {
+	if _, err := s.versions.Observe(mongoversion.KeyOf(hosts), label, facts, s.holdDriverChange); err != nil {
 		slog.Warn("the MongoDB version memory could not be updated", "error", err)
 	}
+}
+
+// versionLabel is how the version memory names a connection: the label the person gave, else "connection" and its public id. Never the
+// host, which the sources list may show but the memory must not keep.
+func (c *sharedClient) versionLabel() string {
+	if c.givenLabel != "" {
+		return c.givenLabel
+	}
+	return "connection " + c.publicID
 }
 
 // hostsOf is the host list of a MongoDB address without the user name, the password, the path or the options.

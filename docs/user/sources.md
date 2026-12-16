@@ -152,10 +152,10 @@ This is Read MongoDB. With no MongoDB server read it says Cannot test yet and sh
 
 ### MongoDB server versions
 
-Unravis reads MongoDB 4.4 or newer with its main driver, and keeps a separate path for MongoDB 3.4. When it connects to a MongoDB source it reads the server's version from the connection handshake (no command is run on the server, and nothing is changed there) and remembers it, per server, in a sealed file in your own user folder. The file holds the server's version and a short key made from its host names, never a password or a link.
+Unravis reads MongoDB 4.4 or newer with its main driver, and keeps a separate path for MongoDB 3.4 (which this build cannot use yet; see the known limit below). When it connects to a MongoDB source it reads the server's version from the connection handshake (no command is run on the server, and nothing is changed there) and remembers it, per server, in a sealed file in your own user folder. The file holds the server's version, a short key made from its host names (never the names themselves) and the connection label you gave, or the word connection and the connection's id when you gave none. It never holds a host, a password or a link.
 
-- **Check connection** on a server this build cannot read now says that its MongoDB version is not supported, instead of saying that the server could not be reached. Which MongoDB it runs and why it is not read (for example "This server runs MongoDB 4.2, older than the MongoDB 4.4 that this Unravis build's driver needs") is in the list below.
-- **When a server's MongoDB changes** (it was upgraded or moved back) so that it needs the other driver path, the change and an offer to accept it wait in the list below, with the old and new versions. Accepting is your decision. In this build the source still opens as before; holding it closed until you accept comes with the screen for the offer, which is not built yet. A change that keeps the same driver path is only noted.
+- **Check connection** on a server this build cannot read now says that its MongoDB version is not supported, instead of saying that the server could not be reached. Its sentence on the screen is unchanged and still names MongoDB 3.4 among the versions Unravis reads; which MongoDB the server runs and why it is not read (for example "This server runs MongoDB 3.4. This Unravis build cannot read it yet") is in the list below, not on the screen.
+- **When a server's MongoDB changes** (it was upgraded or moved back) so that it needs the other driver path, the change and an offer to accept it wait in the list below, with the old and new versions. Accepting is your decision. In this build the source still opens as before, read with the path the new version needs; holding it closed until you accept comes with the screen for the offer, which is not built yet. A change that keeps the same driver path, or a change on a server this build never read, is only noted.
 - **After an install or an update**, the saved sources are opened again on start, and the same check runs for each MongoDB source, so a server that changed while Unravis was not running is caught then.
 
 From a command line or an AI client:
@@ -165,7 +165,7 @@ From a command line or an AI client:
 
 `list` shows each remembered server (key, label, MongoDB version, driver path, when it was seen) and any change that waits. `accept` takes the key that `list` shows. Accepting is your decision: an AI client can list the versions (the MCP tool `audit_get_mongo_versions`, read only) but cannot accept a change.
 
-Known limit in this build: the driver the 3.4 path uses needs MongoDB 3.6 or later, so a real MongoDB 3.4 server cannot be read yet. Check connection says so plainly.
+Known limit in this build: the driver the 3.4 path uses needs MongoDB 3.6 or later, so a real MongoDB 3.4 server cannot be read yet. Check connection says only that the version is not supported; `unravis sources mongo-versions list` (and the MCP tool) say plainly that the server runs MongoDB 3.4 and that this build cannot read it yet.
 
 ### The profiler guide
 

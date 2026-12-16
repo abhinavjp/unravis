@@ -306,7 +306,7 @@ var toolShapes = map[string]shape{
 	},
 	"audit_get_mongo_versions": {
 		rows:      "servers",
-		untrusted: []string{"servers[].label", "servers[].current.version"},
+		untrusted: []string{"servers[].label", "servers[].current.version", "servers[].change.from.version", "servers[].change.to.version", "servers[].change.offer"},
 		stable:    []string{"servers", "waiting", "truncated", "note"},
 	},
 	"update_status": {

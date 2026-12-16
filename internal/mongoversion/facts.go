@@ -108,7 +108,10 @@ func classify(f Facts, wire int) Facts {
 		}
 	default:
 		f.DriverPath, f.Readable = PathNone, false
-		f.Note = "This server runs MongoDB " + g + ". Unravis reads MongoDB 4.4 and later, and 3.4 on its own path."
+		f.Note = "This server runs MongoDB " + g + ". This Unravis build reads MongoDB 4.4 and later."
+		if mongo34Readable {
+			f.Note += " It reads 3.4 on its own path."
+		}
 		f.Warning = "This server runs MongoDB " + g + ", older than the MongoDB 4.4 that this Unravis build's driver needs, so Unravis cannot read it. Nothing was changed on the server."
 	}
 	return f

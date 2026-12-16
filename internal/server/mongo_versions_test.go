@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,10 +31,12 @@ func TestMongoVersionsRoutesListAndAcceptAWaitingDriverChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := mongoversion.KeyOf("old-mongo:27017")
-	if _, err := book.Observe(key, "payroll-old", mongoversion.FromVersion("3.4.24", 5)); err != nil {
+	read34 := mongoversion.FromVersion("3.4.24", 5)
+	read34.Readable, read34.Warning = true, "" // as a build whose 3.4 path reads it would see it
+	if _, err := book.Observe(key, "payroll-old", read34, true); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := book.Observe(key, "payroll-old", mongoversion.FromVersion("4.4.29", 9)); d.Open {
+	if d, _ := book.Observe(key, "payroll-old", mongoversion.FromVersion("4.4.29", 9), true); d.Open {
 		t.Fatal("a driver path change opened")
 	}
 	h := New(audit.NewDemo(time.Now()), nil, testToken, true, WithMongoVersions(book))
@@ -60,6 +63,22 @@ func TestMongoVersionsRoutesListAndAcceptAWaitingDriverChange(t *testing.T) {
 	}
 	if res := request(h, http.MethodPost, "/api/mongo-versions/accept", `{"key":"0123456789abcdef"}`, true); res.Code != http.StatusNotFound {
 		t.Errorf("accept of an unknown key = %d", res.Code)
+	}
+	// Review of BL-AUD-061, SHOULD 7: the MCP bridge and the MCP agent hold the session token, but accepting is the person's decision.
+	for _, ua := range []string{"unravis-mcp", "unravis-mcp-agent", "unravis-mcp/1.2"} {
+		req := httptest.NewRequest(http.MethodPost, "/api/mongo-versions/accept", strings.NewReader(`{"key":"`+key+`"}`))
+		req.Host = "127.0.0.1:8765"
+		req.Header.Set("X-Audit-Token", testToken)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", ua)
+		got := httptest.NewRecorder()
+		h.ServeHTTP(got, req)
+		if got.Code != http.StatusForbidden {
+			t.Fatalf("accept from User-Agent %q = %d %s; want 403", ua, got.Code, got.Body)
+		}
+	}
+	if list, _ := book.List(); list[0].Change == nil {
+		t.Fatal("a refused accept took the change")
 	}
 	res = request(h, http.MethodPost, "/api/mongo-versions/accept", `{"key":"`+key+`"}`, true)
 	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"driverPath":"modern"`) {
