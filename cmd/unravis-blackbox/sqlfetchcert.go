@@ -304,14 +304,14 @@ type idleConn struct {
 }
 
 func (c idleConn) Read(p []byte) (int, error) {
-	if err := c.Conn.SetReadDeadline(time.Now().Add(c.gap)); err != nil {
+	if err := c.SetReadDeadline(time.Now().Add(c.gap)); err != nil {
 		return 0, err
 	}
 	return c.Conn.Read(p)
 }
 
 func (c idleConn) Write(p []byte) (int, error) {
-	if err := c.Conn.SetWriteDeadline(time.Now().Add(c.gap)); err != nil {
+	if err := c.SetWriteDeadline(time.Now().Add(c.gap)); err != nil {
 		return 0, err
 	}
 	return c.Conn.Write(p)
