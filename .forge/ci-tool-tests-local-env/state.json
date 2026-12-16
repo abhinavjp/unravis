@@ -53,9 +53,20 @@
           "at": "2026-12-16T12:48:29.985Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "tools/ci/test-run-tool-tests.mjs: ok with LOCAL_CI_RUNNER=true and unset (c2ba5ef)"
+          ],
+          "rev": "c2ba5efa0",
+          "at": "2026-12-16T12:49:01.523Z",
+          "note": null,
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-16T12:48:29.985Z"
+      "updatedAt": "2026-12-16T12:49:01.523Z"
     },
     "review": {
       "status": "pending",
@@ -122,6 +133,12 @@
     },
     {
       "at": "2026-12-16T12:48:29.985Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T12:49:01.523Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
