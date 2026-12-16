@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { reportError } from './clientLog';
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
+import { HOST_CONFLICT_GUIDANCE } from './copy/zoneChoiceCopy';
 import { WRONG_CASE_KEY_REASON, signalIfAppLocked } from './lockSignal';
 import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage } from './requestTimeout';
 import { pacedSleep } from './visibility';
@@ -478,6 +479,8 @@ export interface HostSnapshot { entries: HostEntry[]; etag: string }
 export interface HostsApi {
   get(): Promise<HostSnapshot>;
   put(entries: HostEntry[], expectedTag: string): Promise<HostSnapshot>;
+  /** The list without a revision, for a screen that only shows it. When it is absent the caller reads the snapshot. */
+  getEntries?(): Promise<HostEntry[]>;
 }
 
 const strongHostTag = (tag: string): boolean => /^"[0-9a-f]{64}"$/.test(tag);
@@ -489,13 +492,20 @@ async function readHostSnapshot(response: Response): Promise<HostSnapshot> {
   return { entries: body.hosts.map(toHostEntry), etag };
 }
 
-/** A full snapshot for writers. A read-only caller can use getHostEntries without retaining a revision. */
+/** A full snapshot for writers: the revision of exactly this response comes with it. */
 export async function getHostSnapshot(signal?: AbortSignal): Promise<HostSnapshot> {
   return readHostSnapshot(await send('/hosts', {}, signal));
 }
 
+/**
+ * The list for a screen that only shows it. The body is enough here, so a response that lost its `ETag` header on the way (a proxy or a
+ * scanner that normalises headers) still reads: only a writer needs the revision, and it asks for the snapshot.
+ */
 export async function getHostEntries(signal?: AbortSignal): Promise<HostEntry[]> {
-  return (await getHostSnapshot(signal)).entries;
+  const response = await send('/hosts', {}, signal);
+  const body = await json<{ hosts?: Partial<Record<keyof HostEntry, unknown>>[] }>(response);
+  if (!Array.isArray(body.hosts)) throw new CaseApiError('The computer list could not be read. Reload the page, then try again.', response.status, 'unreadable');
+  return body.hosts.map(toHostEntry);
 }
 
 /** The JSON the server reads: empty optional fields are left out so they are never saved as blanks. */
@@ -522,7 +532,6 @@ export async function putHostEntries(entries: HostEntry[], expectedTag: string, 
 }
 
 export const HOST_CAS_ATTEMPTS = 3;
-export const HOST_CONFLICT_GUIDANCE = 'The computer list changed. Reload the page, review the computers, then save again. Your changes were not saved.';
 
 export function hostConflict(): CaseApiError { return new CaseApiError(HOST_CONFLICT_GUIDANCE, 412, 'hosts-conflict'); }
 

@@ -114,8 +114,9 @@ test('HOSTFLOW-01: the server takes names with a hyphen, a dot, a digit first an
   expect(blind.status).toBe(428);
   expect(blind.json?.reason).toBe('hosts-precondition-required');
 
-  // Anything but the one exact strong revision is refused, so no wildcard, weak or repeated tag gets through.
-  for (const wrong of ['*', 'W/' + tag, 'tag', tag + ', ' + tag]) {
+  // Anything but the one exact strong revision is refused, so no wildcard, weak or repeated tag gets through. The last one has the
+  // length and the quotes of a real tag and only its bytes differ, so a check that compared lengths alone would pass it.
+  for (const wrong of ['*', 'W/' + tag, 'tag', tag + ', ' + tag, '"' + 'f'.repeat(64) + '"']) {
     const refused = await putHostsRaw(api, [{ label: 'WEB-W' }, { label: 'ADDED-FIRST' }], wrong);
     expect(refused.status, wrong).toBe(412);
     expect(refused.json?.reason, wrong).toBe('hosts-stale');
@@ -151,7 +152,8 @@ test("HOSTFLOW-10: a second tab that saved in between makes the first tab's save
   });
 
   await page.getByRole('button', { name: 'Save this computer' }).click();
-  await expect(page.getByText('The computer list changed. Reload the page, review the computers, then save again.')).toBeVisible();
+  // The whole sentence, exactly: a screen that wrapped it in a "refused this, change it" frame would still contain the words.
+  await expect(page.getByText('The computer list changed. Reload the page, review the computers, then save again. Your changes were not saved.', { exact: true })).toBeVisible();
   // The first tab keeps what was typed; nothing of its own reached the list.
   await expect(page.getByLabel('Name of the computer')).toHaveValue('TAB-ONE');
   expect(saved, 'the second tab saved before each attempt').toEqual([200, 200, 200]);

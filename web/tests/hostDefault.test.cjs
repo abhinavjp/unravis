@@ -391,3 +391,16 @@ test('a source with no environment, portal or API reads as one plain line, not t
   assert.equal(copyCreate.tagLine({ env: '', portal: '', api: '' }), 'Not tied to an environment, portal or API.');
   assert.equal(copyCreate.tagLine({ env: 'Production', portal: '', api: '' }), 'Production > not named > not named');
 });
+
+test('BL-CF-05 a screen that only shows the list reads it without a revision', async () => {
+  hosts.resetHosts();
+  let snapshotReads = 0;
+  const api = {
+    async get() { snapshotReads++; return { entries: [entry('from-snapshot')], etag: '"r1"' }; },
+    async put() { throw new Error('not used'); },
+    async getEntries() { return [entry('from-entries')]; }
+  };
+  await hosts.loadHosts(true, api);
+  assert.deepEqual(hosts.hostsView.entries.map((e) => e.label), ['from-entries']);
+  assert.equal(snapshotReads, 0, 'the revision read is not used by a screen that only shows the list');
+});

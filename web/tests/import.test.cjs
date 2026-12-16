@@ -376,6 +376,12 @@ test('hosts: read the whole entry, save with PUT, and the picker gets the saved 
   assert.equal(kept.etag, TAG);
 });
 
+test('hosts: a read for a screen that only shows the list does not need the revision header', async () => {
+  mockServer(() => ({ status: 200, body: { version: 1, hosts: [{ label: 'web-a', tz: 'UTC' }] } }));
+  assert.deepEqual(await cases.getHostEntries(), [host({ tz: 'UTC' })], 'the body alone is enough to show the list');
+  await assert.rejects(() => cases.getHostSnapshot(), /could not be read/, 'a writer still needs the revision of exactly this response');
+});
+
 test('a refused host list carries its reason', async () => {
   mockServer(() => ({ status: 422, body: { error: 'bad', reason: 'invalid-hosts' } }));
   await assert.rejects(cases.putHostEntries([host({ label: '' })], `"${'a'.repeat(64)}"`), (e) => e.status === 422 && e.reason === 'invalid-hosts' && !!importCopy.errorText(e));

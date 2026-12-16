@@ -1,4 +1,4 @@
-import { CaseApiError, getHostSnapshot, putHostEntries, modifyHosts, hostConflict } from './cases';
+import { CaseApiError, getHostSnapshot, getHostEntries, putHostEntries, modifyHosts, hostConflict } from './cases';
 import type { HostEntry, HostsApi } from './cases';
 export type { HostsApi } from './cases';
 import { findListedHost, labelProblem, listedOwnerLabel, zoneNameProblem } from './zoneChoice';
@@ -10,7 +10,7 @@ import { listedLabel } from './hostDefault';
  * saved a moment ago is never overwritten. In memory only.
  */
 
-export const realHostsApi: HostsApi = { get: () => getHostSnapshot(), put: (entries, tag) => putHostEntries(entries, tag) };
+export const realHostsApi: HostsApi = { get: () => getHostSnapshot(), put: (entries, tag) => putHostEntries(entries, tag), getEntries: () => getHostEntries() };
 
 export interface HostsView {
   /** The computers in the list, or null before the first read (or after one that failed). */
@@ -31,7 +31,7 @@ export function loadHosts(force = false, api: HostsApi = realHostsApi): Promise<
   hostsView.loading = true;
   inflight = (async () => {
     try {
-      hostsView.entries = (await api.get()).entries;
+      hostsView.entries = api.getEntries ? await api.getEntries() : (await api.get()).entries;
       hostsView.failed = false;
     } catch {
       hostsView.failed = true;
@@ -43,8 +43,8 @@ export function loadHosts(force = false, api: HostsApi = realHostsApi): Promise<
   return inflight;
 }
 
-/** Why a save did not happen. The first three are checked here; the rest are what the server (or the network) answered. */
-export type SaveFailReason = 'label' | 'zone' | 'taken' | 'clash' | 'locked' | 'invalid' | 'readonly' | 'not-saved' | 'session' | 'network' | 'failed';
+/** Why a save did not happen. The first three are checked here; the rest are what the server (or the network) answered. `conflict` is the list changing under the person (BL-CF-05): nothing is wrong with what they typed. */
+export type SaveFailReason = 'label' | 'zone' | 'taken' | 'clash' | 'locked' | 'invalid' | 'conflict' | 'readonly' | 'not-saved' | 'session' | 'network' | 'failed';
 
 /** A failed save. `message` is the server's own sentence (for `invalid`, the rule that was broken) and `status` its HTTP status; both are only set when the server answered. */
 export interface SaveFailure { ok: false; reason: SaveFailReason; message?: string; status?: number; owner?: string }
@@ -63,7 +63,9 @@ export function failure(error: unknown): SaveFailure {
   if (status === 0) return { ok: false, reason: 'network', ...detail };
   if (reason === 'hosts-readonly') return { ok: false, reason: 'readonly', ...detail };
   if (reason === 'host-name-taken') return { ok: false, reason: 'clash', ...detail };
-  if (reason === 'invalid-hosts' || reason === 'hosts-stale' || reason === 'hosts-conflict' || reason === 'hosts-precondition-required') return { ok: false, reason: 'invalid', ...detail };
+  if (reason === 'invalid-hosts') return { ok: false, reason: 'invalid', ...detail };
+  // BL-CF-05: the list changed under the person, or the save carried no revision. Neither is a value to change, so it gets its own reason.
+  if (reason === 'hosts-stale' || reason === 'hosts-conflict' || reason === 'hosts-precondition-required') return { ok: false, reason: 'conflict', ...detail };
   if (reason === 'hosts-not-saved') return { ok: false, reason: 'not-saved', ...detail };
   return { ok: false, reason: 'failed', ...detail };
 }

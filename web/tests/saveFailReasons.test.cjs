@@ -57,6 +57,19 @@ test('each answer of the server becomes its own reason, with the server code and
   }
 });
 
+test('BL-CF-05: a list that changed under the person is its own reason, and its sentence is shown whole', async () => {
+  for (const reason of ['hosts-stale', 'hosts-conflict', 'hosts-precondition-required']) {
+    hosts.resetHosts();
+    const result = await hosts.saveHost('BG-SRV-UK-01', 'Europe/London', false, throwing(new CaseApiError(copy.HOST_CONFLICT_GUIDANCE, 412, reason)));
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'conflict', reason);
+  }
+  assert.equal(copy.saveFailText('conflict', { message: copy.HOST_CONFLICT_GUIDANCE }), copy.HOST_CONFLICT_GUIDANCE, 'the sentence is not framed as a refusal');
+  assert.equal(copy.saveFailText('conflict'), copy.HOST_CONFLICT_GUIDANCE, 'and it needs no server message of its own');
+  assert.ok(!/refused this|Change it and try again/.test(copy.saveFailText('conflict')), 'no "refused this" head and no "change it" tail');
+  assert.equal(copy.saveFailCode('conflict', { status: 412 }), '', 'a known reason needs no code line');
+});
+
 test('the invalid reason carries the server rule text into the sentence, and an unknown failure shows its status in small text', () => {
   const invalid = copy.saveFailText('invalid', { message: 'host 2: tz is not a known IANA name or Windows zone ID' });
   assert.match(invalid, /tz is not a known IANA name/);

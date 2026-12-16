@@ -672,6 +672,19 @@ test('the real client lists a proposed host once and does not list it twice', as
   assert.equal(calls.filter((c) => c.method === 'PUT').length, 1, 'a listed label makes no second save');
 });
 
+test('a scan that proposes a name a listed computer already answers to adds nothing', async () => {
+  // One entry per computer: a name that is another name of a listed computer, or its fully qualified form, must not become a second entry.
+  for (const [listedHosts, proposed] of [
+    [[{ label: 'web-b', aliases: ['WEB-B.corp.example.test'] }], 'web-b.corp.example.test'],
+    [[{ label: 'web-b' }], 'web-b.corp.example.test']
+  ]) {
+    const listed = { version: 1, hosts: listedHosts };
+    const calls = mockServer(() => ({ status: 200, body: listed, headers: { ETag: `"${'0'.repeat(64)}"` } }));
+    await discover.discoverClient.confirmHost({ label: proposed, proposed: true, tz: 'Etc/UTC', cores: 4, aliases: [] });
+    assert.equal(calls.filter((c) => c.method === 'PUT').length, 0, proposed + ' is already listed, so nothing is written');
+  }
+});
+
 test('a scan that loses a race re-reads and keeps what the other writer added', async () => {
   const host = { label: 'local', proposed: true, tz: 'Etc/UTC', cores: 4, aliases: ['WEB-A'] };
   let listed = { version: 1, hosts: [{ label: 'web-a' }] };

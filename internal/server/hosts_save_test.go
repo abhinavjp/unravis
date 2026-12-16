@@ -74,6 +74,8 @@ func TestHostsCASPreconditionPrecedenceAndNoBypass(t *testing.T) {
 		{"wildcard", []string{"*"}, 412, "hosts-stale"},
 		{"weak", []string{`W/"tag"`}, 412, "hosts-stale"},
 		{"malformed", []string{"tag"}, 412, "hosts-stale"},
+		// The same length as a real tag and the same quotes, so a check that only compared lengths would pass it.
+		{"right length, wrong bytes", []string{`"` + strings.Repeat("f", 64) + `"`}, 412, "hosts-stale"},
 		{"oversized", []string{strings.Repeat("x", 8192)}, 412, "hosts-stale"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
