@@ -596,12 +596,14 @@ func sqlLockFigures(s *blackbox.SQLSample, f map[string]float64) {
 	}
 }
 
-// sqlQueryFigures is the cost of the busiest query and plan pairs of one sample (by CPU) and the longest-execution lines of the pairs with
-// the longest single execution (picked on their own: a query that ran long while blocked uses little CPU). The name of a pair is the
+// sqlQueryFigures is the cost of the busiest query and plan pairs of one sample (by CPU), the longest-execution lines of the pairs with
+// the longest single execution (picked on their own: a query that ran long while blocked uses little CPU) and the plan lines of the pairs
+// with a plan change or several plans (picked on their own too: a quiet pair that flipped plan is still served). The name of a pair is the
 // fingerprint the service stored; a fingerprint is not query text.
 func sqlQueryFigures(s *blackbox.SQLSample) map[string]float64 {
 	cpu := map[string]float64{}
 	longest := map[string]float64{}
+	plan := map[string]float64{}
 	byKey := map[string]bbsql.QHash{}
 	for _, q := range s.QHashes {
 		k := "qhash." + q.Hash
@@ -611,6 +613,9 @@ func sqlQueryFigures(s *blackbox.SQLSample) map[string]float64 {
 		cpu[k] += float64(q.CPUUs)
 		if r := blackbox.SQLQueryLongestRank(q); r > longest[k] {
 			longest[k] = r
+		}
+		if r := blackbox.SQLQueryPlanRank(q); r > plan[k] {
+			plan[k] = r
 		}
 		byKey[k] = q
 	}
@@ -633,6 +638,16 @@ func sqlQueryFigures(s *blackbox.SQLSample) map[string]float64 {
 	}
 	for k := range topNames(longest, blackbox.SQLQueryLongestPairs) {
 		for field, v := range blackbox.SQLQueryLongestFigures(byKey[k]) {
+			f[k+"."+field] = v
+		}
+	}
+	for k, r := range plan {
+		if r == 0 {
+			delete(plan, k)
+		}
+	}
+	for k := range topNames(plan, blackbox.SQLQueryPlanPairs) {
+		for field, v := range blackbox.SQLQueryPlanFigures(byKey[k]) {
 			f[k+"."+field] = v
 		}
 	}

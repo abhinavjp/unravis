@@ -30,15 +30,52 @@ func SQLQueryLongestFigures(q bbsql.QHash) map[string]float64 {
 	return f
 }
 
-// How many pairs of the sqlDmv.qhash group carry which lines. A pair has 8 cost lines and up to 4 longest-execution lines, and the CLI
-// and MCP cap is 40 lines, so the group serves the cost of the SQLQueryCostPairs busiest pairs by CPU (24 lines) and, picked on their
-// own, the longest-execution lines of the SQLQueryLongestPairs pairs with the longest single execution (16 lines). The two sets are
-// chosen apart on purpose: a query that ran long because it was blocked or waiting uses little CPU and would never be among the
-// busiest by CPU, yet it is the one the investigator needs.
+// How many pairs of the sqlDmv.qhash group carry which lines. A pair has 8 cost lines, up to 4 longest-execution lines and up to 2
+// plan lines, and the CLI and MCP cap is 40 lines, so the group serves the cost of the SQLQueryCostPairs busiest pairs by CPU (3 x 8 =
+// 24 lines), picked on their own the longest-execution lines of the SQLQueryLongestPairs pairs with the longest single execution
+// (3 x up to 4 = 12) and the plan lines of the SQLQueryPlanPairs pairs with a plan change or several plans (2 x up to 2 = 4): 40 in
+// all. The three sets are chosen apart on purpose: a query that ran long because it was blocked or waiting uses little CPU and would
+// never be among the busiest by CPU, yet it is the one the investigator needs; the same holds for a quiet pair that flipped plan.
 const (
 	SQLQueryCostPairs    = 3
-	SQLQueryLongestPairs = 4
+	SQLQueryLongestPairs = 3
+	SQLQueryPlanPairs    = 2
 )
+
+// SQLQueryPlanFigures turns the plan fields of one bb:qhash pair (BL-1172 item 11) into named numbers, for both doors. qPlanChange is
+// 1 when this plan hash appeared since the last sample for a query hash that had a different plan, 0 when the pair is only listed
+// because its query has several plans; qPlans is how many plan hashes the query hash has cached in the sample, only when 2 or more.
+// Numbers only, never plan text. The map is empty when the pair carries neither.
+func SQLQueryPlanFigures(q bbsql.QHash) map[string]float64 {
+	f := map[string]float64{}
+	if q.PlanChange || q.Plans >= 2 {
+		if q.PlanChange {
+			f["qPlanChange"] = 1
+		} else {
+			f["qPlanChange"] = 0
+		}
+	}
+	if q.Plans >= 2 {
+		f["qPlans"] = float64(q.Plans)
+	}
+	return f
+}
+
+// SQLQueryPlanRank orders pairs for the plan lines: a pair with a plan change comes before one that merely has several plans, then
+// the larger number of plans. A pair with neither ranks 0 and is never picked. Both doors rank with this one function.
+func SQLQueryPlanRank(q bbsql.QHash) float64 {
+	if !q.PlanChange && q.Plans < 2 {
+		return 0
+	}
+	r := 0.0
+	if q.Plans >= 2 {
+		r = float64(q.Plans)
+	}
+	if q.PlanChange {
+		r += 1e6
+	}
+	return r
+}
 
 // SQLQueryLongestRank orders pairs for the longest-execution lines: a pair that set a new record in the sample comes first, then the
 // longest maximum. A pair with no longest-execution data ranks 0 and is never picked. Both doors rank with this one function.

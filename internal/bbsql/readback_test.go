@@ -57,6 +57,30 @@ func TestValidQHash(t *testing.T) {
 	}
 }
 
+// ValidQHash (BL-1172 item 11) refuses a plan change with no plan hash and a Plans of 1, a negative or above 200.
+func TestValidQHashPlanFields(t *testing.T) {
+	base := QHash{Hash: xqH(1), PlanHash: xqH(2)}
+	for _, tc := range []struct {
+		name string
+		mod  func(q *QHash)
+		want bool
+	}{
+		{"plan change", func(q *QHash) { q.PlanChange = true }, true},
+		{"plan change with no plan hash", func(q *QHash) { q.PlanChange, q.PlanHash = true, "" }, false},
+		{"plans 2", func(q *QHash) { q.Plans = 2 }, true},
+		{"plans 200", func(q *QHash) { q.Plans = 200 }, true},
+		{"plans 1", func(q *QHash) { q.Plans = 1 }, false},
+		{"plans negative", func(q *QHash) { q.Plans = -2 }, false},
+		{"plans 201", func(q *QHash) { q.Plans = 201 }, false},
+	} {
+		q := base
+		tc.mod(&q)
+		if got := ValidQHash(q); got != tc.want {
+			t.Errorf("%s: ValidQHash(%+v) = %v, want %v", tc.name, q, got, tc.want)
+		}
+	}
+}
+
 // The reader's validators accept exactly what the writer's own Decode accepts.
 func TestReadbackValidatorsAgreeWithTheWriter(t *testing.T) {
 	waits := []string{"LCK_M_X", "PAGEIOLATCH_SH", "RUNNING", "", "lck_m_x", "LCK M X", "A;DROP", "X'--", string(make([]byte, 61))}
