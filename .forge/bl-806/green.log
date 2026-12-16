@@ -25,6 +25,7 @@ PASS rejection: live claim
 PASS rejection: duplicate group
 PASS rejection: out-of-scope matrix edit
 PRIMARY SHA256 primary-README.md d10c8ef3b9a10bc4249efea674f9d7c4aabd5f86e9ef854cb4c4057205055c4f
+PRIMARY SHA256 primary-sources.md 5baddcc912aa04c4c7791da4096216d938bcfef21d3e556d6ee3367a35f22ace
 PRIMARY SHA256 primary-sp_Blitz.sql c2973f45287375fec321a4873d6d29c16e0adb74c31f2c7c499e82ec3ba234de
 PRIMARY SHA256 primary-sp_BlitzFirst.sql 10d7e6f756f18b1538a9f72f27e117c47470cd0322a527487cf8e9fbdef85021
 PRIMARY SHA256 primary-sp_BlitzFirst_Checks_by_Priority.md 4f2278907dd123c699aeabdea41793185d57d8b1b8ae33f8cf98f7eaa2255bf3
