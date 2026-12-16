@@ -153,7 +153,8 @@ export function knownIndex(entries) {
 
 // Usage percentages from GET /api/usage. These are the hub's claude* lanes (shared accounts), never the owner's
 // own Claude account. The hub keeps serving the last reading of a lane whose refresh fails, so a value counts only
-// when the hub does not mark it stale, its fetched_at is recent and its window has not reset since.
+// when the hub does not mark it stale, its fetched_at is recent and its window has not reset since. One exception:
+// usage only rises within a window, so 90% or more in a window still to reset counts whatever its age or flag.
 export const USAGE_MAX_AGE_MS = 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const USAGE_SOURCE = 'runner-hub /api/usage';
@@ -162,8 +163,8 @@ const WINDOWS = [['five', 'five_hour', 'fiveHour'], ['seven', 'seven_day', 'seve
 const noUsage = () => ({ limitFlag: null, fiveHourPct: null, sevenDayPct: null, freshness: 'unknown', observedAt: null,
   source: USAGE_SOURCE, scope: USAGE_SCOPE, fiveHourLane: null, sevenDayLane: null, lanes: null, lastReading: null, unverified: [] });
 
-// Epoch seconds or an ISO string, as milliseconds; NaN when absent or unreadable.
-const hubTime = (value) => isNum(value) ? value * 1000 : typeof value === 'string' ? Date.parse(value) : NaN;
+// Epoch seconds, epoch milliseconds or an ISO string, as milliseconds; NaN when absent or unreadable.
+const hubTime = (value) => isNum(value) ? (value >= 1e11 ? value : value * 1000) : typeof value === 'string' ? Date.parse(value) : NaN;
 // Lane ids are account labels; an address in one is not stored.
 const laneLabel = (id) => String(id).replace(/@(?=.*[.@]).*$/u, '@<account>').slice(0, 80);
 
@@ -186,7 +187,7 @@ export function parseUsage(data, { now = Date.now() } = {}) {
       if (value === null) continue;
       lane.reported[key] = true;
       const resets = hubTime(node[`${snake}_resets_at`] ?? (node[snake] ?? node[camel])?.resets_at);
-      if (fresh && !(resets <= now)) lane.value[key] = value;
+      if ((fresh && !(resets <= now)) || (value >= 90 && resets > now)) lane.value[key] = value;
       // Not marked stale by the hub but possibly older than the limit: shown to people, never acted on.
       if (node.stale !== true && Number.isFinite(fetched) && !(resets <= now)) lane.last[key] = value;
     }
@@ -204,9 +205,9 @@ export function parseUsage(data, { now = Date.now() } = {}) {
     .sort((a, b) => b.value[key] - a.value[key])[0] ?? null;
   const five = best('five');
   const seven = best('seven');
-  const used = [five, seven].filter(Boolean).map((lane) => lane.fetched);
+  const used = [five, seven].filter(Boolean).map((lane) => lane.fetched).filter(Number.isFinite);
   const fresh = lanes.filter((lane) => lane.fresh);
-  // Flag only when every claude lane has a current reading and is full: shared lanes belong to other people, one
+  // Flag only when every claude lane has a usable reading and is full: shared lanes belong to other people, one
   // full lane is not a limit, and a lane without a current reading has unknown headroom.
   const known = lanes.filter((lane) => Object.keys(lane.last).length);
   const highest = (key) => known.some((lane) => lane.last[key] !== undefined)
@@ -214,12 +215,12 @@ export function parseUsage(data, { now = Date.now() } = {}) {
   const lastReading = known.length ? { fiveHourPct: highest('five'), sevenDayPct: highest('seven'),
     observedAt: new Date(Math.min(...known.map((lane) => lane.fetched))).toISOString() } : null;
   const full = (lane) => (lane.value.five ?? 0) >= 90 || (lane.value.seven ?? 0) >= 90;
-  const limitFlag = fresh.some((lane) => !full(lane)) ? false : fresh.length === lanes.length ? true : null;
+  const limitFlag = fresh.some((lane) => !full(lane)) ? false : lanes.every(full) ? true : null;
   return {
     limitFlag,
     fiveHourPct: five?.value.five ?? null,
     sevenDayPct: seven?.value.seven ?? null,
-    freshness: used.length ? 'current' : 'stale',
+    freshness: five || seven ? 'current' : 'stale',
     observedAt: used.length ? new Date(Math.min(...used)).toISOString() : null,
     source: USAGE_SOURCE,
     scope: USAGE_SCOPE,

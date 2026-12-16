@@ -249,6 +249,14 @@ const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
   assert.equal(older.limitFlag, null);
   assert.equal(older.freshness, 'stale');
   assert.deepEqual([older.lastReading.fiveHourPct, older.lastReading.sevenDayPct], [2, 19]);
+  // Usage only rises within a window: 90% or more holds until that window resets, however old or flagged.
+  for (const extra of [{ stale: true }, { fetched_at: nowS - 19 * 86400 }, { fetched_at: null }]) {
+    is({ runners: [lane('claude@old', 76, 96, { ...extra, seven_day_resets_at: nowS + 3600 })] }, null, 96, true);
+    is({ runners: [lane('claude@old', 76, 96, { ...extra, seven_day_resets_at: (nowS + 3600) * 1000 })] }, null, 96, true);
+    is({ runners: [lane('claude@old', 76, 89, { ...extra, seven_day_resets_at: nowS + 3600 })] }, null, null, null, 'stale');
+  }
+  is({ runners: [lane('claude@a', 2, 19, { fetched_at: nowS * 1000, seven_day_resets_at: (nowS + 3600) * 1000 })] }, 2, 19, false);
+  is({ runners: [lane('claude@a', 2, 96, { seven_day_resets_at: (nowS - 60) * 1000 })] }, 2, null, false);
   const named = parseUsage({ runners: [lane('claude@someone@example.com', 1, 2)] });
   assert.equal(named.sevenDayLane, 'claude@<account>');
   assert.equal(named.observedAt, new Date(nowS * 1000).toISOString());

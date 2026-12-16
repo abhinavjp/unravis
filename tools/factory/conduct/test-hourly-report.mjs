@@ -20,7 +20,10 @@ function fixture(t) {
   const write = (name, value) => fs.writeFileSync(path.join(factory, name), JSON.stringify(value));
   return { root, env, write };
 }
+const TIP = 'a'.repeat(40);
 const run = async (command, args) => {
+  if (args[0] === 'rev-parse') return `${TIP}\n`;
+  if (args.includes('refs/heads/develop')) return `${TIP}\trefs/heads/develop\n`;
   if (command === 'git') return 'a\trefs/tags/v0.1.0-rc.9\nb\trefs/tags/v0.1.0-rc.93\n';
   if (args.includes('open')) return JSON.stringify([{ number: 7, title: 'Promote', baseRefName: 'master', headRefName: 'promote/x' },
     { number: 8, title: 'Feature', baseRefName: 'develop', headRefName: 'feature' }]);
@@ -38,7 +41,8 @@ test('latest release candidate is picked numerically', () => {
 });
 
 test('one report per hour, with changes since the previous one', async (t) => {
-  const { root, env } = fixture(t);
+  const { root, env, write } = fixture(t);
+  write('conductor.json', { passTime: new Date(now + HOUR).toISOString(), health: [] });
   init(root, 'alpha', 'Alpha');
   assert.equal((await writeReport({ root, env, now, run })).written, true);
   assert.deepEqual((await writeReport({ root, env, now: now + 10 * 60000, run })).reason, 'exists');
@@ -80,4 +84,37 @@ test('current hub usage is labelled as hub lanes and stale usage carries no numb
     lastReading: { fiveHourPct: 2, sevenDayPct: 19, observedAt: new Date(now - 3 * HOUR).toISOString() } } });
   assert.match((await buildReport({ root, env, now, run })).markdown, /\[stale\] Runner Hub lanes, last reading from .*7 d 19%/u);
   assert.match((await buildReport({ root, env, now, run })).markdown, /\[stale\] Runner Hub lane usage: no current reading/u);
+});
+
+test('verified needs a fresh conductor pass and a refreshed checkout', async (t) => {
+  const { root, env, write } = fixture(t);
+  init(root, 'alpha', 'Alpha');
+  const at = (ms) => new Date(ms).toISOString();
+  const items = async (runner = run) => (await buildReport({ root, env, now, run: runner })).markdown
+    .split('\n').find((line) => line.includes('Work items:'));
+  write('conductor.json', { passTime: at(now - 60000), health: [] });
+  assert.match(await items(), /\[verified\]/u);
+  const behind = async (command, args) => args[0] === 'rev-parse' ? 'b'.repeat(40) : run(command, args);
+  assert.match(await items(behind), /\[stale\]/u);
+  const unreadable = async (command, args) => { if (args[0] === 'rev-parse') throw new Error('no git'); return run(command, args); };
+  assert.match(await items(unreadable), /\[unknown\]/u);
+  write('conductor.json', { passTime: at(now - 3 * HOUR), health: [] });
+  assert.match(await items(), /\[stale\]/u);
+  write('conductor.json', {});
+  assert.match(await items(), /\[unknown\]/u);
+});
+
+test('hub job errors lose their addresses and the summary date is compared in UTC', async (t) => {
+  const { root, env, write } = fixture(t);
+  const late = Date.parse('2026-12-16T22:00:00Z'); // already 17 Dec in the UAE
+  const factory = path.join(env.LOCALAPPDATA, 'Unravis', 'factory');
+  fs.writeFileSync(path.join(factory, 'ledger-auto.jsonl'), `${JSON.stringify({ id: 'hub-remote-1', lane: 'codex',
+    at: new Date(late - 60000).toISOString(), notes: 'hub:remote:1 failed: GET https://user:key@host.example/x?t=1 refused' })}\n`);
+  fs.mkdirSync(path.join(factory, 'board'));
+  write('conductor.json', { passTime: new Date(late - 60000).toISOString(), health: [] });
+  write(path.join('board', 'summary-2026-12-16.json'), { date: '2026-12-16', decisions: [{ item: 'alpha', why: 'pick one' }] });
+  const { markdown } = await buildReport({ root, env, now: late, run });
+  assert.match(markdown, /hub-remote-1 \(codex\): GET <url> refused/u);
+  assert.doesNotMatch(markdown, /host\.example/u);
+  assert.match(markdown, /\[verified\] Your decision is needed: alpha/u);
 });

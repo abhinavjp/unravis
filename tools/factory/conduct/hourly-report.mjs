@@ -62,6 +62,23 @@ export function latestRc(lsRemote) {
 
 const isReleasePr = (pr) => pr.baseRefName === 'master' || /^(promote|release)\//u.test(pr.headRefName ?? '');
 
+const RANK = { verified: 0, stale: 1, unknown: 2 };
+const worst = (...labels) => labels.reduce((a, b) => RANK[b] > RANK[a] ? b : a);
+
+// The work items come from the runtime checkout, which the task refreshes to origin/develop before the conductor.
+// A checkout that is not at that tip was not refreshed (or develop moved since): its figures are not current.
+async function checkoutState({ root, run }) {
+  try {
+    const head = (await run('git', ['rev-parse', 'HEAD'], root)).trim();
+    const tip = (await run('git', ['ls-remote', 'origin', 'refs/heads/develop'], root)).split(/\s/u)[0];
+    if (!/^[a-f\d]{40,64}$/iu.test(head) || !/^[a-f\d]{40,64}$/iu.test(tip)) return 'unknown';
+    return head === tip ? 'verified' : 'stale';
+  } catch { return 'unknown'; }
+}
+
+// Addresses in an error line can carry hosts, paths or keys.
+const redactUrls = (text) => String(text).replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]+/giu, '<url>');
+
 // Everything outside the factory's own files. A failed read is null, never an empty list.
 async function readRemote({ root, run, since }) {
   const read = async (fn) => { try { return await fn(); } catch { return null; } };
@@ -106,7 +123,7 @@ function failedHubJobs(dir, since) {
       let entry;
       try { entry = JSON.parse(line); } catch { continue; }
       const note = /^hub:\S+ failed(?:: (.*))?$/u.exec(entry.notes ?? '');
-      if (note && Date.parse(entry.at) >= since) failed.set(entry.id, `${entry.id} (${clean(entry.lane, 40)}): ${clean(note[1] ?? 'no reason recorded', 120)}`);
+      if (note && Date.parse(entry.at) >= since) failed.set(entry.id, `${entry.id} (${clean(entry.lane, 40)}): ${clean(redactUrls(note[1] ?? 'no reason recorded'), 120)}`);
     }
     return [...failed.values()];
   } catch { return null; }
@@ -149,7 +166,8 @@ function usageLines(status, now) {
     const age = Date.parse(usage.observedAt);
     const label = Number.isFinite(age) && labelOf(status.generatedAt, now) === 'verified' && now - age <= HOUR_MS + FRESH_MS ? 'verified' : 'stale';
     lines.push([label, `Runner Hub lanes (not the owner's account), highest lane: 5 h ${pct(usage.fiveHourPct)} (${usage.fiveHourLane ?? 'no current reading'}), `
-      + `7 d ${pct(usage.sevenDayPct)} (${usage.sevenDayLane ?? 'no current reading'}); read by the hub ${uaeTime(age)} UAE; `
+      + `7 d ${pct(usage.sevenDayPct)} (${usage.sevenDayLane ?? 'no current reading'}); `
+      + `${Number.isFinite(age) ? `read by the hub ${uaeTime(age)} UAE` : 'read time unknown'}${label === 'verified' ? '' : ' (at least this much until the window resets)'}; `
       + `${usage.lanes?.current ?? '?'} of ${usage.lanes?.reported ?? '?'} lanes current.`]);
   } else {
     lines.push([usage.freshness === 'stale' ? 'stale' : 'unknown',
@@ -185,7 +203,11 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const summary = latestSummary(dir);
   const previousAt = Date.parse(previous?.generatedAt);
   const since = Number.isFinite(previousAt) ? previousAt : now - HOUR_MS;
-  const [remote, read] = await Promise.all([readRemote({ root, run, since }), Promise.resolve(readItems(root, env))]);
+  const [remote, checkout] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run })]);
+  const read = readItems(root, env);
+  // Work items and what is done (closed.json) are only as current as the checkout and the conductor pass.
+  const passLabel = labelOf(conductor?.passTime, now);
+  const itemsLabel = worst(checkout, passLabel);
   const paused = isPaused(env);
 
   const sections = [];
@@ -201,9 +223,14 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     const open = Object.values(read.items).filter((item) => !item.done);
     const stages = {};
     for (const item of open) stages[item.stage] = (stages[item.stage] ?? 0) + 1;
-    state('verified', `Work items: ${open.length} open (${Object.entries(stages).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}), ${Object.keys(read.items).length - open.length} done.`);
+    state(itemsLabel, `Work items: ${open.length} open (${Object.entries(stages).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}), ${Object.keys(read.items).length - open.length} done.`);
     if (read.unreadable) state('unknown', `${read.unreadable} work item state file(s) could not be read.`);
   } else state('unknown', 'Work items could not be read.');
+  if (checkout !== 'verified') {
+    state(checkout, checkout === 'stale' ? 'The checkout is not at origin/develop: its refresh failed, or develop has moved since.'
+      : 'Whether the checkout was refreshed to origin/develop could not be checked.');
+  }
+  if (passLabel !== 'verified') state(passLabel, 'The last conductor pass is old or unreadable, so work item figures may be behind.');
   if (liveness?.lastSuccessfulAt) state(labelOf(liveness.lastSuccessfulAt, now), `Conductor last succeeded ${uaeTime(Date.parse(liveness.lastSuccessfulAt))} UAE.`);
   else state('unknown', 'Conductor liveness is not recorded.');
   if (status?.generatedAt) state(labelOf(status.generatedAt, now), `Hub sweep last wrote ${uaeTime(Date.parse(status.generatedAt))} UAE, result ${status.hubSweep?.lastResult ?? 'unknown'}.`);
@@ -213,12 +240,12 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const changed = section(previous ? `Changes since the report of ${previous.hour.replace('T', ' ')}:00 UAE` : 'Changes (first report: no earlier one to compare with)');
   if (read && previous?.items) {
     const diff = itemChanges(previous.items, read.items);
-    addList(changed, 'verified', 'Started', diff.started);
-    addList(changed, 'verified', 'Resolved', diff.resolved);
-    addList(changed, 'verified', 'Moved', diff.moved);
-    addList(changed, 'verified', 'Newly blocked', diff.blocked);
-    addList(changed, 'verified', 'Unblocked', diff.unblocked);
-    if (!Object.values(diff).some((values) => values.length)) changed('verified', 'No work item changed.');
+    addList(changed, itemsLabel, 'Started', diff.started);
+    addList(changed, itemsLabel, 'Resolved', diff.resolved);
+    addList(changed, itemsLabel, 'Moved', diff.moved);
+    addList(changed, itemsLabel, 'Newly blocked', diff.blocked);
+    addList(changed, itemsLabel, 'Unblocked', diff.unblocked);
+    if (!Object.values(diff).some((values) => values.length)) changed(itemsLabel, 'No work item changed.');
   } else changed('unknown', 'Work item changes cannot be compared.');
 
   const progress = section('Verified progress');
@@ -229,11 +256,11 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
 
   const stalled = section('Stalled or failed');
   if (read) {
-    addList(stalled, 'verified', 'Blocked', Object.entries(read.items).filter(([, item]) => !item.done)
+    addList(stalled, itemsLabel, 'Blocked', Object.entries(read.items).filter(([, item]) => !item.done)
       .flatMap(([name, item]) => item.blockers.map((text) => `${name}: ${text}`)));
   } else stalled('unknown', 'Blockers cannot be read.');
   if (status?.items) {
-    addList(stalled, labelOf(status.generatedAt, now), 'No movement', list(status.items.stale)
+    addList(stalled, worst(labelOf(status.generatedAt, now), checkout), 'No movement', list(status.items.stale)
       .filter((entry) => !read?.items[entry.item]?.done).map((entry) => `${entry.item} (${entry.stage}, ${entry.days} days)`));
   }
   const open = Array.isArray(escalation?.open) ? escalation.open : null;
@@ -255,7 +282,8 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else stalled('unknown', 'Scheduled task results cannot be read.');
   if (!sections.at(-1).lines.length) {
     const complete = read && open && conductor && status?.items && sweptLabel === 'verified';
-    stalled(complete ? 'verified' : 'unknown', 'Nothing recorded as stalled or failed.');
+    stalled(complete ? worst(itemsLabel, labelOf(status.generatedAt, now), labelOf(escalation.generatedAt, now)) : 'unknown',
+      'Nothing recorded as stalled or failed.');
   }
 
   const release = section('Release');
@@ -267,16 +295,17 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
 
   const next = section('Next actions');
   if (summary) {
-    const label = summary.date === new Date(now).toISOString().slice(0, 10) ? 'verified' : 'stale';
+    // The summary is dated by the UTC day, so it is compared with the UTC day, not the UAE one of the heading.
+    const label = worst(summary.date === new Date(now).toISOString().slice(0, 10) ? 'verified' : 'stale', passLabel);
     addList(next, label, 'Your decision is needed', summary.decisions.map((entry) => `${entry.item ?? 'factory'}: ${clean(entry.why, 160)}`));
   }
   if (read) {
-    addList(next, 'verified', 'Unblock', Object.entries(read.items).filter(([, item]) => !item.done && item.blockers.length).map(([name]) => name));
+    addList(next, itemsLabel, 'Unblock', Object.entries(read.items).filter(([, item]) => !item.done && item.blockers.length).map(([name]) => name));
   }
   if (remote.releasePrs?.length) next('verified', `Review ${remote.releasePrs.length} open release pull request(s).`);
   addList(next, labelOf(escalation?.generatedAt, now), 'Investigate', list(open).filter((entry) => entry.suggestedAction)
     .map((entry) => `${entry.id}: ${clean(entry.suggestedAction, 160)}`));
-  if (!sections.at(-1).lines.length) next(summary && read && open ? 'verified' : 'unknown', 'No action is recorded.');
+  if (!sections.at(-1).lines.length) next(summary && read && open ? worst(itemsLabel, labelOf(escalation.generatedAt, now)) : 'unknown', 'No action is recorded.');
 
   const hour = uaeHour(now);
   const markdown = [`# Unravis factory report, ${uaeTime(now)} UAE (UTC+4)`,
