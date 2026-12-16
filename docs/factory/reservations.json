@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "reservations": [
+    {
+      "package": "ext-a-recorder-resilience",
+      "executor": "external",
+      "items": [
+        "BL-630",
+        "BL-710",
+        "SWP-1129-1"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-b-small-contracts",
+      "executor": "external",
+      "items": [
+        "BL-CF-05",
+        "SWP-1126-5",
+        "FID-17"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-c-sql-coverage-research",
+      "executor": "external",
+      "items": [
+        "BL-806"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    }
+  ]
+}

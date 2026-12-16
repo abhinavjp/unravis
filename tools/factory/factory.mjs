@@ -5,6 +5,7 @@ import { FactoryError, findRoot, parseArgs, parseJson, requireValid } from './li
 import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
 import { listTasks, logFile, readIndex, resolveLogDir, sanitizeTaskName, tailFile } from './tasklog/lib/tasklog.mjs';
+import { readReservations, refuseReserved, release, reserve } from './lib/reservations.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
 const scripts = {
@@ -33,10 +34,18 @@ function runScript(command, args, script = scripts[command]) {
 
 const commands = {
   init: [[1], { title: 'value' }, ([item], values, root) => state.init(root, item, values.title)],
-  start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value' },
-    ([item], values, root) => state.init(root, item, values.title, { links: state.parseLinks(values), stage: values.stage })],
-  link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value' },
-    ([item], values, root) => state.link(root, item, state.parseLinks(values))],
+  start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value', executor: 'value' },
+    ([item], values, root) => {
+      const links = state.parseLinks(values);
+      refuseReserved(root, links?.backlog ?? [], values.executor);
+      return state.init(root, item, values.title, { links, stage: values.stage });
+    }],
+  link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value', executor: 'value' },
+    ([item], values, root) => {
+      const links = state.parseLinks(values);
+      refuseReserved(root, links?.backlog ?? [], values.executor);
+      return state.link(root, item, links);
+    }],
   gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],
   advance: [[1], {}, ([item], _, root) => state.advance(root, item)],
   skip: [[2], { reason: 'value' }, (args, values, root) => state.skip(root, ...args, values.reason)],
@@ -127,6 +136,21 @@ function printReport(groups) {
     console.log(`  cost per accepted task: ${cost.mean ?? 'unobservable'} (${cost.usable} of ${cost.accepted} rows have cost)`);
     console.log(`  lane ${group.lane ?? 'unknown'} cost estimate per accepted outcome: ${group.costEstimate.mean ?? 'unknown'} (${group.costEstimate.excluded} rows excluded; ${group.costEstimate.usable} included)`);
     console.log(`  rows without action id: ${group.withoutActionId}`);
+  }
+}
+
+// `factory reserve list|add|release`: backlog ids held for an executor outside this factory (lib/reservations.mjs).
+function reserveCommand(command, args) {
+  const { values } = parseArgs(args, { executor: 'value', package: 'value', bl: 'value', days: 'value', reason: 'value' }, [0]);
+  const root = findRoot(values.root);
+  const items = (values.bl ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+  if (command === 'add') {
+    reserve(root, { executor: values.executor, pack: values.package, items, days: values.days ? Number(values.days) : 14 });
+  } else if (command === 'release') release(root, { pack: values.package, items, reason: values.reason });
+  else requireValid(command === 'list', 'Usage: factory reserve list | add --executor E --package P --bl BL-1,BL-2 [--days 14] | release --package P [--bl ids] --reason "why"');
+  const today = new Date().toISOString().slice(0, 10);
+  for (const r of readReservations(root).reservations.filter((entry) => !entry.releasedAt)) {
+    console.log(`${r.package} | ${r.executor} | until ${r.expiresAt}${r.expiresAt < today ? ' (EXPIRED: release it or extend it)' : ''} | ${r.items.join(' ')}`);
   }
 }
 
@@ -237,6 +261,7 @@ function main(args) {
     return runScript(subcommand, [...leading, ...args], `conduct/${subcommand}.mjs`);
   }
   if (Object.hasOwn(scripts, command)) return runScript(command, [...leading, ...args]);
+  if (command === 'reserve') return reserveCommand(args.shift(), [...leading, ...args]);
   if (command === 'ledger') return ledger(args.shift(), [...leading, ...args]);
   if (command === 'logs') return logs([...leading, ...args]);
   args.unshift(...leading);
