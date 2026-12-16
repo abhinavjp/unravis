@@ -62,7 +62,11 @@ const NAMED: Record<string, Entry> = {
   'blockingByHeadQuery.blocked': { name: 'Tasks held up by query fingerprint', meaning: 'How many tasks were held up by sessions running this query shape (a fingerprint, never the text).' },
   'blockingByHead.blocked': { name: 'Tasks held up by session', meaning: 'How many tasks one head blocker held up. The session is shown by its number.' },
   'blockingByHead.maxWaitMs': { name: 'Longest hold-up by session', meaning: 'The longest hold-up caused by this head blocker.' },
-  'blockingByHead.maxDepth': { name: 'Chain depth below session', meaning: 'How many sessions deep the chain below this head blocker went.' }
+  'blockingByHead.maxDepth': { name: 'Chain depth below session', meaning: 'How many sessions deep the chain below this head blocker went.' },
+  'qhash.qMaxElapsedUs': { name: 'Longest single run, by query fingerprint', meaning: 'The longest one run of this query took, since the server cached its plan. If the plan leaves the cache the number starts again.' },
+  'qhash.qMaxCpuUs': { name: 'Most processor time in one run, by query fingerprint', meaning: 'The most processor time one run of this query used, since the server cached its plan.' },
+  'qhash.qPlanCreated': { name: 'Plan cached at, by query fingerprint', meaning: 'When the server built the plan these figures belong to. A new time means the plan was rebuilt and earlier figures were lost.' },
+  'qhash.qNewRecord': { name: 'New longest run in this interval', meaning: '1 when a run in this interval was longer than any before it for this query plan.' }
 };
 
 /** Per-database file lines: "fileStats.db12.readLatencyMs". */

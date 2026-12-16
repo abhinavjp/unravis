@@ -159,3 +159,15 @@ test('blocking chain keys return plain names, meanings, and session where-text',
   assert.equal(n.sqlDmvLine('sqlDmv.blockingByHead.other.blocked').where, 'other');
   assert.equal(n.sqlDmvLine('sqlDmv.blocking.nope'), null);
 });
+
+test('qhash keys return plain names, meanings, and fingerprint where-text', () => {
+  const cases = [
+    ['sqlDmv.qhash.<hash>.qMaxElapsedUs', '<hash>', 'Longest single run, by query fingerprint', 'The longest one run of this query took, since the server cached its plan. If the plan leaves the cache the number starts again.'],
+    ['sqlDmv.qhash.<hash>.qMaxCpuUs', '<hash>', 'Most processor time in one run, by query fingerprint', 'The most processor time one run of this query used, since the server cached its plan.'],
+    ['sqlDmv.qhash.<hash>.qPlanCreated', '<hash>', 'Plan cached at, by query fingerprint', 'When the server built the plan these figures belong to. A new time means the plan was rebuilt and earlier figures were lost.'],
+    ['sqlDmv.qhash.<hash>.qNewRecord', '<hash>', 'New longest run in this interval', '1 when a run in this interval was longer than any before it for this query plan.']
+  ];
+  for (const [key, where, name, meaning] of cases) {
+    assert.deepEqual(n.sqlDmvLine(key), { name, where, meaning }, key);
+  }
+});
