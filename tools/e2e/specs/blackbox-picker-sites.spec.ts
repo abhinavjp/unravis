@@ -6,6 +6,13 @@ const VIEWPORTS = [
   { name: '390', width: 390, height: 800 }
 ] as const;
 
+const THIS_PC_STUB = {
+  available: true,
+  scanned: true,
+  installed: false,
+  running: false
+};
+
 const TARGETS_STUB = {
   detected: true,
   appPoolsState: 'detected',
@@ -48,13 +55,13 @@ async function placeTo(page: Page, name: string, where: 'pack' | 'pc' = 'pack') 
   return dialog;
 }
 
-/** Presses Next until the step marker in the wizard header matches. */
-async function nextUntil(page: Page, stepMarker: string) {
-  const head = pop(page).locator('.shell-head');
-  for (let i = 0; i < 9 && !(await head.innerText()).includes(stepMarker); i++) {
+/** Presses Next until the Watch step is shown. */
+async function nextToWatch(page: Page) {
+  const someRadio = pop(page).locator('input[type="radio"][value="some"]');
+  for (let i = 0; i < 9 && !(await someRadio.isVisible()); i++) {
     await pop(page).getByRole('button', { name: 'Next', exact: true }).click();
   }
-  await expect(head).toContainText(stepMarker);
+  await expect(someRadio).toBeVisible();
 }
 
 for (const vp of VIEWPORTS) {
@@ -62,6 +69,13 @@ for (const vp of VIEWPORTS) {
     test.use({ viewport: { width: vp.width, height: vp.height } });
 
     test(`BL-1088: app pool Used by line shows sites, toggles on click, and fits at ${vp.name}px`, async ({ page }) => {
+      await page.route('**/api/blackbox/this-pc', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(THIS_PC_STUB)
+        })
+      );
       await page.route('**/api/blackbox/this-pc/targets', (route) =>
         route.fulfill({
           status: 200,
@@ -71,10 +85,10 @@ for (const vp of VIEWPORTS) {
       );
 
       await placeTo(page, 'bb-sites-test', 'pc');
-      await nextUntil(page, 'step 6 of 9');
+      await nextToWatch(page);
 
       // Choose watching specific targets so BlackboxTargetPicker mounts and fetches targets.
-      await pop(page).getByRole('radio').nth(1).click();
+      await pop(page).locator('input[type="radio"][value="some"]').click();
 
       const appPoolsGroup = pop(page).getByRole('group', { name: 'App pools' });
       await expect(appPoolsGroup).toBeVisible();
