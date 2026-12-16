@@ -151,9 +151,24 @@ export function knownIndex(entries) {
   };
 }
 
-// Usage percentages from GET /api/usage: max over runners named claude*.
-export function parseUsage(data) {
-  const lanes = []; // one { five, seven } per claude runner
+// Usage percentages from GET /api/usage. These are the hub's claude* lanes (shared accounts), never the owner's
+// own Claude account. The hub keeps serving the last reading of a lane whose refresh fails, so a value counts only
+// when the hub does not mark it stale, its fetched_at is recent and its window has not reset since.
+export const USAGE_MAX_AGE_MS = 60 * 60 * 1000;
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+const USAGE_SOURCE = 'runner-hub /api/usage';
+const USAGE_SCOPE = 'hub claude lanes, not the owner account';
+const WINDOWS = [['five', 'five_hour', 'fiveHour'], ['seven', 'seven_day', 'sevenDay']];
+const noUsage = () => ({ limitFlag: null, fiveHourPct: null, sevenDayPct: null, freshness: 'unknown', observedAt: null,
+  source: USAGE_SOURCE, scope: USAGE_SCOPE, fiveHourLane: null, sevenDayLane: null, lanes: null, unverified: [] });
+
+// Epoch seconds or an ISO string, as milliseconds; NaN when absent or unreadable.
+const hubTime = (value) => isNum(value) ? value * 1000 : typeof value === 'string' ? Date.parse(value) : NaN;
+// Lane ids are account labels; an address in one is not stored.
+const laneLabel = (id) => String(id).replace(/@(?=.*[.@]).*$/u, '@<account>').slice(0, 80);
+
+export function parseUsage(data, { now = Date.now() } = {}) {
+  const lanes = []; // one per claude runner that reported a number
   const pct = (v) => {
     if (isNum(v)) return v;
     if (v && typeof v === 'object') {
@@ -161,34 +176,64 @@ export function parseUsage(data) {
     }
     return null;
   };
-  const take = (node) => {
-    const five = pct(node.five_hour ?? node.fiveHour);
-    const seven = pct(node.seven_day ?? node.sevenDay);
-    if (five !== null || seven !== null) lanes.push({ five, seven });
+  const take = (node, label) => {
+    const fetched = hubTime(node.fetched_at ?? node.fetchedAt);
+    const fresh = node.stale !== true && Number.isFinite(fetched)
+      && fetched <= now + CLOCK_SKEW_MS && now - fetched <= USAGE_MAX_AGE_MS;
+    const lane = { id: laneLabel(label), fetched, fresh, reported: {}, value: {} };
+    for (const [key, snake, camel] of WINDOWS) {
+      const value = pct(node[snake] ?? node[camel]);
+      if (value === null) continue;
+      lane.reported[key] = true;
+      const resets = hubTime(node[`${snake}_resets_at`] ?? (node[snake] ?? node[camel])?.resets_at);
+      if (fresh && !(resets <= now)) lane.value[key] = value;
+    }
+    if (Object.keys(lane.reported).length) lanes.push(lane);
   };
   const walk = (node, name, depth) => {
     if (!node || typeof node !== 'object' || depth > 6) return;
     const label = typeof node.runner === 'string' ? node.runner : typeof node.id === 'string' ? node.id : typeof node.name === 'string' ? node.name : name;
-    if (!Array.isArray(node) && /^claude/iu.test(label ?? '')) take(node.usage && typeof node.usage === 'object' ? node.usage : node);
+    if (!Array.isArray(node) && /^claude/iu.test(label ?? '')) take(node.usage && typeof node.usage === 'object' ? node.usage : node, label);
     for (const [key, value] of Object.entries(node)) walk(value, Array.isArray(node) ? undefined : key, depth + 1);
   };
   walk(data, undefined, 0);
-  const max = (key) => { const v = lanes.map((lane) => lane[key]).filter((x) => x !== null); return v.length ? Math.max(...v) : null; };
-  // Flag only when no claude lane has headroom: shared lanes belong to other people, one full lane is not a limit.
-  const full = (lane) => (lane.five ?? 0) >= 90 || (lane.seven ?? 0) >= 90;
-  return { fiveHourPct: max('five'), sevenDayPct: max('seven'), limitFlag: lanes.length === 0 ? null : lanes.every(full) };
+  if (!lanes.length) return noUsage();
+  const best = (key) => lanes.filter((lane) => lane.value[key] !== undefined)
+    .sort((a, b) => b.value[key] - a.value[key])[0] ?? null;
+  const five = best('five');
+  const seven = best('seven');
+  const used = [five, seven].filter(Boolean).map((lane) => lane.fetched);
+  const fresh = lanes.filter((lane) => lane.fresh);
+  // Flag only when every claude lane has a current reading and is full: shared lanes belong to other people, one
+  // full lane is not a limit, and a lane without a current reading has unknown headroom.
+  const full = (lane) => (lane.value.five ?? 0) >= 90 || (lane.value.seven ?? 0) >= 90;
+  const limitFlag = fresh.some((lane) => !full(lane)) ? false : fresh.length === lanes.length ? true : null;
+  return {
+    limitFlag,
+    fiveHourPct: five?.value.five ?? null,
+    sevenDayPct: seven?.value.seven ?? null,
+    freshness: used.length ? 'current' : 'stale',
+    observedAt: used.length ? new Date(Math.min(...used)).toISOString() : null,
+    source: USAGE_SOURCE,
+    scope: USAGE_SCOPE,
+    fiveHourLane: five?.id ?? null,
+    sevenDayLane: seven?.id ?? null,
+    lanes: { reported: lanes.length, current: fresh.length },
+    // Windows the hub reported only with old or unverifiable readings.
+    unverified: WINDOWS.filter(([key]) => !best(key) && lanes.some((lane) => lane.reported[key]))
+      .map(([key]) => key === 'five' ? 'pct5h' : 'pct7d'),
+  };
 }
 
-// Remote usage snapshot. All null on any failure.
-export async function fetchUsage({ env = process.env, deadline = Infinity, retryMs } = {}) {
-  const none = { limitFlag: null, fiveHourPct: null, sevenDayPct: null };
+// Remote usage snapshot. Unknown on any failure.
+export async function fetchUsage({ env = process.env, deadline = Infinity, retryMs, now } = {}) {
   try {
     const { hub } = loadRemoteHub(env);
-    if (!hub) return none;
+    if (!hub) return noUsage();
     const res = await hubGet(hub, '/api/usage', { deadline, retryMs: retryMs ?? retryDelay(env) });
-    return res.ok ? parseUsage(res.data) : none;
+    return res.ok ? parseUsage(res.data, { now }) : noUsage();
   } catch {
-    return none;
+    return noUsage();
   }
 }
 

@@ -256,3 +256,11 @@ test('wait-has-reason-and-recheck', () => {
   assert.ok(refused.reason.trim());
   assert.equal(refused.recheckAt, null);
 });
+
+test('old-hub-reading-never-throttles', async () => {
+  const observation = await readUsage({ reader: async () => ({ fiveHourPct: null, sevenDayPct: null, unverified: ['pct5h', 'pct7d'] }) });
+  assert.equal(decide({ usage: observation, now: Date.now() }).decision, 'start');
+  // A current window still holds when the other one has only an old reading.
+  const half = await readUsage({ reader: async () => ({ fiveHourPct: 95, sevenDayPct: null, unverified: ['pct7d'] }) });
+  assert.match(decide({ usage: half, now: Date.now() }).reason, /reserve/u);
+});

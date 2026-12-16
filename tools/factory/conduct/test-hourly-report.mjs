@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { block, init } from '../lib/state.mjs';
+import { buildReport, latestRc, reportDir, uaeHour, writeReport } from './hourly-report.mjs';
+
+const HOUR = 3600000;
+const now = Date.parse('2026-12-16T18:05:00Z');
+
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hourly-report-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'repo');
+  const env = { LOCALAPPDATA: path.join(dir, 'local') };
+  const factory = path.join(env.LOCALAPPDATA, 'Unravis', 'factory');
+  fs.mkdirSync(root, { recursive: true });
+  fs.mkdirSync(factory, { recursive: true });
+  const write = (name, value) => fs.writeFileSync(path.join(factory, name), JSON.stringify(value));
+  return { root, env, write };
+}
+const run = async (command, args) => {
+  if (command === 'git') return 'a\trefs/tags/v0.1.0-rc.9\nb\trefs/tags/v0.1.0-rc.93\n';
+  if (args.includes('open')) return JSON.stringify([{ number: 7, title: 'Promote', baseRefName: 'master', headRefName: 'promote/x' },
+    { number: 8, title: 'Feature', baseRefName: 'develop', headRefName: 'feature' }]);
+  return '[]';
+};
+
+test('UAE date rolls over at 20:00 UTC', () => {
+  assert.equal(uaeHour(Date.parse('2026-12-16T19:59:59Z')), '2026-12-16T23');
+  assert.equal(uaeHour(Date.parse('2026-12-16T20:00:00Z')), '2026-12-17T00');
+});
+
+test('latest release candidate is picked numerically', () => {
+  assert.equal(latestRc('x refs/tags/v0.1.0-rc.93\ny refs/tags/v0.1.0-rc.100\nz refs/tags/v0.1.0-rc.9\n'), 'v0.1.0-rc.100');
+  assert.equal(latestRc(''), null);
+});
+
+test('one report per hour, with changes since the previous one', async (t) => {
+  const { root, env } = fixture(t);
+  init(root, 'alpha', 'Alpha');
+  assert.equal((await writeReport({ root, env, now, run })).written, true);
+  assert.deepEqual((await writeReport({ root, env, now: now + 10 * 60000, run })).reason, 'exists');
+  init(root, 'beta', 'Beta');
+  block(root, 'alpha', 'waits for a live test');
+  const second = await writeReport({ root, env, now: now + HOUR, run });
+  const text = fs.readFileSync(second.file, 'utf8');
+  assert.match(text, /23:05 UAE \(UTC\+4\)/u);
+  assert.match(text, /Changes since the report of 2026-12-16 22:00 UAE/u);
+  assert.match(text, /\[verified\] Started: beta/u);
+  assert.match(text, /Newly blocked: alpha: waits for a live test/u);
+  assert.match(text, /Latest release candidate tag: v0\.1\.0-rc\.93/u);
+  assert.match(text, /Open release PR: #7/u);
+  assert.doesNotMatch(text, /#8 /u);
+  assert.equal(fs.readFileSync(path.join(reportDir(env), 'latest.md'), 'utf8'), text);
+});
+
+test('unreadable and old sources are never shown as verified', async (t) => {
+  const { root, env, write } = fixture(t);
+  write('status.json', { generatedAt: new Date(now - 3 * HOUR).toISOString(), usage: { fiveHourPct: 76, sevenDayPct: 96 } });
+  const failing = async () => { throw new Error('offline'); };
+  const { markdown } = await buildReport({ root, env, now, run: failing });
+  assert.match(markdown, /\[stale\] Hub sweep last wrote/u);
+  assert.match(markdown, /\[unknown\] Runner Hub lane usage: status\.json was written by an older sweep/u);
+  assert.doesNotMatch(markdown, /96%/u);
+  assert.match(markdown, /\[unknown\] Work items could not be read/u);
+  assert.match(markdown, /\[unknown\] The latest release candidate tag/u);
+  assert.match(markdown, /\[unknown\] Merged pull requests/u);
+  assert.match(markdown, /\[unknown\] Owner's own Claude account usage/u);
+});
+
+test('current hub usage is labelled as hub lanes and stale usage carries no number', async (t) => {
+  const { root, env, write } = fixture(t);
+  const at = new Date(now).toISOString();
+  write('status.json', { generatedAt: at, usage: { freshness: 'current', observedAt: at, fiveHourPct: 2, sevenDayPct: 19,
+    fiveHourLane: 'claude@a', sevenDayLane: 'claude@a', lanes: { reported: 3, current: 1 } } });
+  assert.match((await buildReport({ root, env, now, run })).markdown, /\[verified\] Runner Hub lanes \(not the owner's account\).*7 d 19%/u);
+  write('status.json', { generatedAt: at, usage: { freshness: 'stale', fiveHourPct: null, sevenDayPct: null } });
+  assert.match((await buildReport({ root, env, now, run })).markdown, /\[stale\] Runner Hub lane usage: no current reading/u);
+});
