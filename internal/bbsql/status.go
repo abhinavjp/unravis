@@ -18,19 +18,38 @@ type CrashReport struct {
 	NewestUTC time.Time `json:"newestUTC"`
 }
 
-// ValidCrashReport accepts only the retained crash count and a nonzero UTC time
-// not in the future (with the same one-minute tolerance as local failures).
-func ValidCrashReport(p *CrashReport, now time.Time) bool {
+// crashReportShape is the part of the rule that does not depend on a reader's
+// clock: a retained count and a real UTC instant. It is what a DURABLE report
+// already on disk must still satisfy to be carried over to the next write.
+func crashReportShape(p *CrashReport) bool {
 	if p == nil {
 		return true
 	}
 	_, offset := p.NewestUTC.Zone()
-	return p.Count > 0 && p.Count <= crashlog.DefaultMaxFiles && !p.NewestUTC.IsZero() && offset == 0 && !p.NewestUTC.After(now.Add(time.Minute))
+	return p.Count > 0 && p.Count <= crashlog.DefaultMaxFiles && !p.NewestUTC.IsZero() && offset == 0
+}
+
+// ValidCrashReport accepts only the retained crash count and a nonzero UTC time
+// not in the future (with the same one-minute tolerance as local failures). It
+// is the gate every READER uses, so a report a clock step back left dated in the
+// reader's future is never answered - see ReadCrashReport for the writer side.
+func ValidCrashReport(p *CrashReport, now time.Time) bool {
+	if !crashReportShape(p) {
+		return false
+	}
+	return p == nil || !p.NewestUTC.After(now.Add(time.Minute))
 }
 
 // ReadCrashReport preserves the last durable report across restarts/clean stops.
 // Strict, bounded and best effort; malformed optional data never becomes text.
-func ReadCrashReport(dir string, now time.Time) *CrashReport {
+//
+// The reader's clock is deliberately NOT part of this rule. A clock that stepped
+// back after a crash leaves the durable time ahead of "now"; dropping the report
+// here would make the next writeStatus write a status with no report at all and
+// lose the count for good. So a report already on disk is kept whenever its count
+// is in range and its time is a real UTC instant. Readers still apply
+// ValidCrashReport, so nothing ahead of the clock is ever answered.
+func ReadCrashReport(dir string) *CrashReport {
 	path := StatusPath(dir)
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 4096 {
@@ -48,14 +67,27 @@ func ReadCrashReport(dir string, now time.Time) *CrashReport {
 	var doc StatusDoc
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&doc) != nil || dec.Decode(new(json.RawMessage)) != io.EOF || !ValidCrashReport(doc.CrashReport, now) {
+	if dec.Decode(&doc) != nil || dec.Decode(new(json.RawMessage)) != io.EOF || !crashReportShape(doc.CrashReport) {
 		return nil
 	}
 	return doc.CrashReport
 }
 
-// ReportCrashes publishes ONE summary of the verified files from this start.
-// A failed durable write leaves the files unmarked; subsequent status writes retry.
+// ReportCrashes publishes ONE summary of the verified files from this start and
+// acknowledges them. A failed durable write leaves the files unmarked;
+// subsequent status writes retry.
+//
+// The summary can only ever move forward. The durable report is read first and
+// is never replaced by a smaller count or an older time: a process that died
+// after the durable write but after only some MarkReported calls leaves leftover
+// files behind, and rebuilding the summary from those alone would step the count
+// and the newest time BACK and lose crashes that were already reported. The
+// leftovers are still marked (they were counted in the durable report), they are
+// simply not counted a second time.
+//
+// A dump whose modification time is ahead of the clock (the clock stepped back
+// after the crash) is clamped to now before it is validated, so the report is
+// written instead of failing on every start forever.
 func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	if len(files) == 0 {
 		return nil
@@ -63,17 +95,30 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	if len(files) > crashlog.DefaultMaxFiles {
 		return errWriteFailed
 	}
+	now := r.now()
 	newest := files[0].Time.UTC()
 	for _, f := range files {
 		if f.Time.After(newest) {
 			newest = f.Time.UTC()
 		}
 	}
+	if newest.After(now) {
+		newest = now.UTC()
+	}
 	p := &CrashReport{Count: len(files), NewestUTC: newest}
-	if !ValidCrashReport(p, r.now()) {
+	if durable := ReadCrashReport(r.Dir); durable != nil {
+		if durable.Count > p.Count {
+			p.Count = durable.Count
+		}
+		if durable.NewestUTC.After(p.NewestUTC) {
+			p.NewestUTC = durable.NewestUTC
+		}
+	}
+	if !crashReportShape(p) {
 		return errWriteFailed
 	}
 	r.crashReport = p
+	r.crashLoaded = true
 	r.pendingCrashes = append([]crashlog.Finished(nil), files...)
 	return r.writeStatus()
 }

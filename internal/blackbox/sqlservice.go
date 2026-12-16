@@ -1335,7 +1335,7 @@ func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string, warnings ...
 // The runner-side worker calls the same contract on a clean Run exit.
 func PublishSQLStopped(folder string) error {
 	dir := SQLDataDir(folder)
-	return bbsql.WriteStatus(dir, bbsql.StatusDoc{State: "off", CrashReport: bbsql.ReadCrashReport(dir, time.Now().UTC())})
+	return bbsql.WriteStatus(dir, bbsql.StatusDoc{State: "off", CrashReport: bbsql.ReadCrashReport(dir)})
 }
 
 // RemoveSQL stops and deletes the SQL service and prints the owner-run revoke

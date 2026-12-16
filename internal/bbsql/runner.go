@@ -980,7 +980,7 @@ func (r *Runner) writeStatus() error {
 	if !r.crashLoaded {
 		r.crashLoaded = true
 		if r.crashReport == nil {
-			r.crashReport = ReadCrashReport(r.Dir, r.now())
+			r.crashReport = ReadCrashReport(r.Dir)
 		}
 	}
 	if err := writeStatusWithSync(r.Dir, StatusDoc{
