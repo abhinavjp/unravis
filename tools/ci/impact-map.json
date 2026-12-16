@@ -1087,6 +1087,9 @@
     "blackbox",
     "case-wizard"
    ],
+   "bl-aud-081-scheduled-cadence.spec.ts": [
+    "blackbox"
+   ],
    "bb-check-fidelity.spec.ts": [
     "blackbox"
    ],
