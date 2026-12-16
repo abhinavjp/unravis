@@ -449,6 +449,13 @@
       mongoOpener = opener; mongoFix = false; mongoOpen = true;
     }
   }
+  /** "Open What to record" in the charts (the IIS request logs group): the charts close and the status pop-up opens on the recorder's own screen, where What to record is. */
+  async function openRecordFromCharts(item: BlackboxItem) {
+    chartsFor = null;
+    await tick();
+    await show({ kind: 'status', id: item.id });
+    statusArea = 'recorder';
+  }
   const check = (item: BlackboxItem) => {
     feedbackFor = item.id;
     return act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
@@ -835,7 +842,7 @@
     {/if}
   </div>
 </Drawer>
-{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} />{/key}{/if}
+{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 
 <style>
