@@ -308,7 +308,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	longTimes, tailTimes := bbTypeTimes(long), bbTypeTimes(tail)
 	sqlRows, sqlHasSvc, sqlHasHostOnly := bbSQLSeriesInfo(long, tail)
 	// Always list sql alongside host_metrics, processes, events, redis, mongo and iis_log so the shared SQL state fields are always present.
-	kinds := []string{bbTypeHost, bbTypeProcesses, bbTypeEvents, bbTypeSQL, bbTypeIISLog, bbTypeQueue, bbTypeServices, bbTypeRedis, bbTypeMongo}
+	kinds := append(slices.Clone(coverage.Order), bbTypeRedis, bbTypeMongo)
 	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
 	gapStart := ws
 	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {

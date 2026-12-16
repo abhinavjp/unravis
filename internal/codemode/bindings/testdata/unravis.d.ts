@@ -1,4 +1,4 @@
-// schema_sha256: 389e811a78d1210e10a35bb89a4bd7d34e863766286ce4b0ad7b28f383697b48
+// schema_sha256: 4609bba5d57265b64fe19b94c89352a6c513ca2219950e08218ec28743fdeb59
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6383,7 +6383,7 @@ declare namespace unravis {
     type: string;
   };
   type WindowResult = {
-    clampedToEarliest?: boolean;
+    beforeRecording?: boolean;
     clampedToNow?: boolean;
     /**
      * [format date-time]
