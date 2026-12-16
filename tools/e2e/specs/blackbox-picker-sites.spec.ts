@@ -95,7 +95,7 @@ for (const vp of VIEWPORTS) {
       // Choose watching specific targets so BlackboxTargetPicker mounts and fetches targets.
       await pop(page).locator('input[type="radio"][value="some"]').click();
 
-      const appPoolsGroup = pop(page).getByRole('group', { name: 'App pools' });
+      const appPoolsGroup = pop(page).locator('div.bb-scroll[aria-label="App pools"]');
       await expect(appPoolsGroup).toBeVisible();
 
       const shopRow = appPoolsGroup.locator('label.bb-check', { hasText: 'ShopPool' });
@@ -108,7 +108,7 @@ for (const vp of VIEWPORTS) {
       await expect(oldRow).toBeVisible();
       await expect(oldRow.locator('.bb-sites')).toHaveCount(0);
 
-      const servicesGroup = pop(page).getByRole('group', { name: 'Services' });
+      const servicesGroup = pop(page).locator('div.bb-scroll[aria-label="Services"]');
       const w3svcRow = servicesGroup.locator('label.bb-check', { hasText: 'W3SVC' });
       await expect(w3svcRow).toBeVisible();
       await expect(w3svcRow.locator('.bb-sites')).toHaveCount(0);
