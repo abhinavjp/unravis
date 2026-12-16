@@ -2,7 +2,9 @@
 // real servers use (a hyphen, a dot, a leading digit, capitals) and with a name that is already taken, and says what each place does.
 // The map of places and every difference is in docs/ui/computer-flows-audit.md. All of this runs against the demo app only (the demo has the
 // real routes and importers; what the live data path adds is listed in the audit). Each test starts from the same one-computer list.
-//   HOSTFLOW-01  The server's rules for a computer list (what it accepts, what it refuses, the reason it gives, and what a stale list does).
+//   HOSTFLOW-01  The server's rules for a computer list (what it accepts, what it refuses, the reason it gives, and what a save from an older list does).
+//   HOSTFLOW-10  Two tabs: the second saved in between, so the first is refused with the reload/review/save words and keeps what was typed.
+//   HOSTFLOW-11  A wizard save and a page save that interleave both land: the refused one re-reads the list and adds its own computer.
 //   HOSTFLOW-02  New-case wizard, last step: "Add a computer..." saves names with a hyphen, a dot, a leading digit and capitals.
 //   HOSTFLOW-03  The same place: a taken name (any letter case) is refused in words, and a second computer added later keeps the first.
 //   HOSTFLOW-04  New-case wizard, result table: "Add {name} and try again" adds the computer the file names, the file is then read.
@@ -13,7 +15,7 @@
 //   HOSTFLOW-09  A failed save explains why in the popup and in the wizard.
 import { test, expect, type Locator, type Page } from '../support/fixtures';
 import { goHome, openCase, filesTile } from '../support/ui';
-import { createCase, ensureHost, importFile, HOST, type ApiFn } from '../support/api';
+import { createCase, ensureHost, importFile, putHostList, HOST, type ApiFn } from '../support/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -32,7 +34,30 @@ const NAMES = {
 type Host = { label: string; tz?: string; role?: string };
 const hostsOf = async (api: ApiFn) => (await api('GET', '/api/hosts')).json.hosts as Host[];
 const labelsOf = async (api: ApiFn) => (await hostsOf(api)).map((h) => h.label);
-const putHosts = (api: ApiFn, hosts: Host[]) => api('PUT', '/api/hosts', { version: 1, hosts });
+// A save carries the revision of the list it read, as the route now requires.
+const putHosts = (api: ApiFn, hosts: Host[]) => putHostList(api, hosts as unknown as Array<Record<string, unknown>>);
+/** A save with no precondition, or with one that is not the exact strong tag of the list that was read. */
+const putHostsRaw = (api: ApiFn, hosts: Host[], ifMatch?: string) => api('PUT', '/api/hosts', { version: 1, hosts }, undefined, ifMatch === undefined ? {} : { headers: { 'If-Match': ifMatch } });
+
+/** A second tab, signed in like any other, that saves the computer list through the app's own route. */
+async function openTab(page: Page, demo: { base: string; token: string }): Promise<Page> {
+  const tab = await page.context().newPage();
+  await tab.goto(demo.base + '/#t=' + demo.token);
+  // The tab is up and the start screen is reachable by clicking, as in the first tab.
+  await goHome(tab);
+  return tab;
+}
+
+/** What one tab adds: it reads the list, then sends that revision back with its own computer on the end. Answers the status. */
+async function addFromTab(tab: Page, label: string): Promise<number> {
+  return tab.evaluate(async (name) => {
+    const headers: Record<string, string> = { 'X-Audit-Token': sessionStorage.getItem('unravis.session') ?? '', 'Content-Type': 'application/json' };
+    const read = await fetch('/api/hosts', { headers });
+    const list = (await read.json()).hosts as Array<Record<string, unknown>>;
+    const saved = await fetch('/api/hosts', { method: 'PUT', headers: { ...headers, 'If-Match': read.headers.get('ETag') ?? '' }, body: JSON.stringify({ version: 1, hosts: [...list, { label: name, role: 'iis', tz: 'UTC' }] }) });
+    return saved.status;
+  }, label);
+}
 
 /** A W3C log written by `server`. Different `tag` gives different bytes, so two files are never the same file. */
 const w3c = (server: string, tag = '') => W3C_TEXT.replace(/\bWEB-A\b/g, server).replace(/\/api\//g, '/api/' + tag);
@@ -45,7 +70,7 @@ test.beforeEach(async ({ api }) => {
 
 // ---------------------------------------------------------------- the server's rules
 
-test('HOSTFLOW-01: the server takes names with a hyphen, a dot, a digit first and capitals, says why it refuses the rest, and a stale list wipes a newer one', async ({ api, allow }) => {
+test('HOSTFLOW-01: the server takes names with a hyphen, a dot, a digit first and capitals, says why it refuses the rest, and refuses a save made from an older list', async ({ api, allow }) => {
   allow(/400/, 'a list the server refuses on purpose');
   // Accepted: each shape of name, with and without a zone and a role.
   const good: Host[] = [
@@ -78,10 +103,86 @@ test('HOSTFLOW-01: the server takes names with a hyphen, a dot, a digit first an
   // A refused list changes nothing.
   expect(await labelsOf(api)).toEqual(['WEB-W']);
 
-  // The list is replaced as a whole: a save made from an older copy wipes what a newer one added (two tabs, or two places in one tab).
-  expect((await putHosts(api, [{ label: 'WEB-W' }, { label: 'ADDED-FIRST' }])).status).toBe(200);
-  expect((await putHosts(api, [{ label: 'WEB-W' }, { label: 'ADDED-SECOND' }])).status).toBe(200);
+  // The list is saved whole, and a save has to say which list it came from. An unchanged list keeps its revision.
+  const read = await api('GET', '/api/hosts');
+  const tag = read.headers.get('ETag') ?? '';
+  expect(tag, 'the list is answered with a strong revision').toMatch(/^"[0-9a-f]{64}"$/);
+  expect((await api('GET', '/api/hosts')).headers.get('ETag')).toBe(tag);
+
+  // No revision at all: the server will not guess which list the save came from.
+  const blind = await putHostsRaw(api, [{ label: 'WEB-W' }, { label: 'ADDED-FIRST' }]);
+  expect(blind.status).toBe(428);
+  expect(blind.json?.reason).toBe('hosts-precondition-required');
+
+  // Anything but the one exact strong revision is refused, so no wildcard, weak or repeated tag gets through.
+  for (const wrong of ['*', 'W/' + tag, 'tag', tag + ', ' + tag]) {
+    const refused = await putHostsRaw(api, [{ label: 'WEB-W' }, { label: 'ADDED-FIRST' }], wrong);
+    expect(refused.status, wrong).toBe(412);
+    expect(refused.json?.reason, wrong).toBe('hosts-stale');
+  }
+  expect(await labelsOf(api)).toEqual(['WEB-W']);
+
+  // Two tabs: the second saved in between, so the first is refused and the newer list is kept.
+  const second = await putHostsRaw(api, [{ label: 'WEB-W' }, { label: 'ADDED-SECOND' }], tag);
+  expect(second.status, second.text).toBe(200);
+  expect(second.headers.get('ETag')).toMatch(/^"[0-9a-f]{64}"$/);
+  const stale = await putHostsRaw(api, [{ label: 'WEB-W' }, { label: 'ADDED-FIRST' }], tag);
+  expect(stale.status).toBe(412);
+  expect(stale.json?.reason).toBe('hosts-stale');
   expect(await labelsOf(api)).toEqual(['WEB-W', 'ADDED-SECOND']);
+});
+
+// ---------------------------------------------------------------- two tabs, and two writers at once
+
+test("HOSTFLOW-10: a second tab that saved in between makes the first tab's save refused with the reload/review/save words, and the first tab keeps what was typed", async ({ page, api, demo, allow }) => {
+  allow(/412/, 'a save the server refuses because another tab saved first');
+  await openWizardFiles(page, 'QA Flow Two Tabs', [HTTPERR]);
+  const pick = await toComputerPick(page);
+  await pick.selectOption({ label: 'Add a computer…' });
+  await page.getByLabel('Name of the computer').fill('TAB-ONE');
+
+  // The second tab saves before each of the first tab's attempts, so every attempt is refused and the first tab stops.
+  const second = await openTab(page, demo);
+  const saved: number[] = [];
+  await page.route('**/api/hosts', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    saved.push(await addFromTab(second, 'TAB-TWO-' + (saved.length + 1)));
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Save this computer' }).click();
+  await expect(page.getByText('The computer list changed. Reload the page, review the computers, then save again.')).toBeVisible();
+  // The first tab keeps what was typed; nothing of its own reached the list.
+  await expect(page.getByLabel('Name of the computer')).toHaveValue('TAB-ONE');
+  expect(saved, 'the second tab saved before each attempt').toEqual([200, 200, 200]);
+  expect(await labelsOf(api)).toEqual(['WEB-A', 'TAB-TWO-1', 'TAB-TWO-2', 'TAB-TWO-3']);
+  // The second tab still starts a new case from the start screen by clicking.
+  await second.getByRole('button', { name: 'Create a new case' }).click();
+  await expect(second.getByText('Nothing is saved until the last step.')).toBeVisible();
+});
+
+test('HOSTFLOW-11: a wizard save and a page save that interleave both land, and the refused one re-reads the list instead of replaying an old one', async ({ page, api, demo, allow }) => {
+  allow(/412/, 'a save the server refuses because another writer saved first');
+  await openWizardFiles(page, 'QA Flow Interleave', [HTTPERR]);
+  const pick = await toComputerPick(page);
+  await pick.selectOption({ label: 'Add a computer…' });
+  await page.getByLabel('Name of the computer').fill('WIZARD-ONE');
+
+  // The page writer saves once, between the wizard's read and its save; only the first attempt is held.
+  const second = await openTab(page, demo);
+  let pageSave = 0;
+  await page.route('**/api/hosts', async (route) => {
+    if (route.request().method() !== 'PUT' || pageSave > 0) return route.continue();
+    pageSave = await addFromTab(second, 'PAGE-ONE');
+    await route.continue();
+  });
+
+  await page.getByRole('button', { name: 'Save this computer' }).click();
+  await expect(pick).toHaveValue('WIZARD-ONE');
+  expect(pageSave).toBe(200);
+  // Both computers are in the list: the wizard added its own to what the page writer saved, it did not replace it.
+  expect(await labelsOf(api)).toEqual(['WEB-A', 'PAGE-ONE', 'WIZARD-ONE']);
+  await goHome(second);
 });
 
 // ---------------------------------------------------------------- the new-case wizard
