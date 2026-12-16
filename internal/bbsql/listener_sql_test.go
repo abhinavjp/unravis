@@ -2,6 +2,7 @@ package bbsql
 
 import (
 	"context"
+	"database/sql/driver"
 	"errors"
 	"io"
 	"net"
@@ -9,13 +10,16 @@ import (
 	"reflect"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/bbredis"
+
+	mssql "github.com/microsoft/go-mssqldb"
 )
 
-// SWP-1129-3: the SQL service sends nothing to a program on the local SQL port that is not the SQL Server service.
+// SWP-1129-3: the SQL service sends nothing to a program on the local SQL port that is not a Windows service or a program running under a service account.
 
 // defaultListenerCheck is the production check, kept before TestMain replaces it.
 var defaultListenerCheck = listenerCheck
@@ -238,5 +242,178 @@ func TestListenerCheckIsTheSharedRedisCheck(t *testing.T) {
 	}
 	if CodeListenerNotTrusted != "listener-not-trusted" || !ValidCode(CodeListenerNotTrusted) {
 		t.Fatal("the fixed code changed or is not registered")
+	}
+}
+
+// fakeSQLBrowser answers SQL Browser (UDP 1434 on loopback) with one instance INST on tcpPort, and counts the requests it got.
+// It skips the test when 1434 cannot be bound (a real SQL Browser runs on this PC, or no rights).
+func fakeSQLBrowser(t *testing.T, tcpPort int) *atomic.Int32 {
+	t.Helper()
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:1434")
+	if err != nil {
+		t.Skipf("cannot listen on UDP 127.0.0.1:1434 (a SQL Browser may be running here): %v", err)
+	}
+	got := &atomic.Int32{}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		buf := make([]byte, 1024)
+		for {
+			n, from, err := pc.ReadFrom(buf)
+			if err != nil {
+				return
+			}
+			if n == 0 {
+				continue
+			}
+			got.Add(1)
+			body := "ServerName;THISPC;InstanceName;INST;IsClustered;No;Version;16.0.1000.6;tcp;" + strconv.Itoa(tcpPort) + ";;"
+			resp := append([]byte{0x05, byte(len(body)), byte(len(body) >> 8)}, body...)
+			_, _ = pc.WriteTo(resp, from)
+		}
+	}()
+	t.Cleanup(func() { _ = pc.Close(); <-done })
+	return got
+}
+
+// SWP-1129-3 review MUST 1: a named instance asks SQL Browser over UDP before it dials TCP. The listener check (which reads the TCP
+// table and refuses anything else) must not be run on that datagram, or no named instance could ever connect; the TCP connection
+// to the port the browser named is still checked before any byte.
+func TestNamedInstanceBrowserQueryIsNotRefusedAndItsTCPDialIsChecked(t *testing.T) {
+	s := startSink(t, true)
+	asked := fakeSQLBrowser(t, s.port())
+	var mu sync.Mutex
+	var checks []string
+	fakeListenerCheck(t, func(c net.Conn, port int) error {
+		mu.Lock()
+		defer mu.Unlock()
+		checks = append(checks, c.LocalAddr().Network()+":"+strconv.Itoa(port))
+		if _, ok := c.LocalAddr().(*net.TCPAddr); !ok { // what bbredis.ConnTrusted does with a non-TCP connection
+			return bbredis.ErrUntrustedListener
+		}
+		return nil
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	db, err := OpenContext(ctx, ConnConfig{Server: `.\INST`})
+	if err == nil {
+		_ = db.Close()
+		t.Fatal("the fake does not speak TDS; want a failed connect")
+	}
+	_, n, got := s.stop(1)
+	mu.Lock()
+	defer mu.Unlock()
+	if asked.Load() == 0 {
+		t.Fatalf("SQL Browser was never asked (checks %v, error %v): the UDP lookup was refused", checks, err)
+	}
+	want := "tcp:" + strconv.Itoa(s.port())
+	if len(checks) == 0 || checks[0] != want {
+		t.Fatalf("checks = %v; want only the TCP dial to the browser's port (%s)", checks, want)
+	}
+	for _, c := range checks {
+		if c != want {
+			t.Fatalf("the check ran on %s; want TCP connections only", c)
+		}
+	}
+	if n == 0 || got[0] != 0x12 {
+		t.Fatalf("the trusted TCP listener the browser named must get PRELOGIN (%d bytes)", n)
+	}
+}
+
+// SWP-1129-3 review MUST 2: go-mssqldb answers a failed Connect with a typed-nil *mssql.Conn inside driver.Conn. When the connect
+// budget ran out first, the abandoned attempt's cleanup called Close on that typed nil and the nil dereference killed the whole
+// recorder process. This runs the REAL driver connector against a server that accepts and never answers.
+func TestStalledConnectPastItsBudgetDoesNotCrashTheRecorder(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no loopback listener: %v", err)
+	}
+	var held []net.Conn
+	var hmu sync.Mutex
+	acceptDone := make(chan struct{})
+	go func() {
+		defer close(acceptDone)
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			hmu.Lock()
+			held = append(held, c) // accepted, never answered
+			hmu.Unlock()
+		}
+	}()
+	t.Cleanup(func() {
+		_ = ln.Close()
+		<-acceptDone
+		hmu.Lock()
+		for _, c := range held {
+			_ = c.Close()
+		}
+		hmu.Unlock()
+	})
+	finished := make(chan struct{}, 64)
+	old := orphanDone
+	orphanDone = func() { finished <- struct{}{} }
+	t.Cleanup(func() { orphanDone = old })
+
+	// The driver also watches the context, so an attempt can end at the deadline on either side of the watchdog's select.
+	// Only the abandoned side reaches the orphan closer, so try until one attempt has gone that way.
+	port := ln.Addr().(*net.TCPAddr).Port
+	for attempt := 0; attempt < 20; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		db, err := OpenContext(ctx, ConnConfig{Server: "127.0.0.1", Port: port})
+		cancel()
+		if err == nil {
+			_ = db.Close()
+			t.Fatal("a server that never answers cannot be connected to")
+		}
+		select {
+		case <-finished: // an abandoned attempt ended and was cleaned up without a panic
+			return
+		case <-time.After(2 * time.Second): // this attempt ended on the caller's side; try again
+		}
+	}
+	t.Fatal("no connect attempt was ever abandoned to the orphan closer")
+}
+
+// The same crash without depending on which side of the select wins: the connector answers only after the budget is gone,
+// with the driver's typed nil and an error.
+func TestAbandonedConnectAnsweringWithTheDriversTypedNilIsNotClosed(t *testing.T) {
+	finished := make(chan struct{}, 1)
+	old := orphanDone
+	orphanDone = func() { finished <- struct{}{} }
+	t.Cleanup(func() { orphanDone = old })
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	inner := lateTypedNilConnector{}
+	if conn, err := connectGuarded(ctx, inner); err == nil || conn != nil {
+		t.Fatalf("connectGuarded = %v, %v; want no connection and the budget's error", conn, err)
+	}
+	select {
+	case <-finished:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the abandoned connect attempt never finished")
+	}
+}
+
+type lateTypedNilConnector struct{}
+
+func (lateTypedNilConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	<-ctx.Done()
+	time.Sleep(20 * time.Millisecond) // answer after the watchdog has given up
+	var typed *mssql.Conn
+	return typed, errors.New("login failed")
+}
+
+func (lateTypedNilConnector) Driver() driver.Driver { return nil }
+
+func TestIsNilConnSeesTheDriversTypedNil(t *testing.T) {
+	var typed *guardedConn
+	if !isNilConn(nil) || !isNilConn(typed) {
+		t.Fatal("isNilConn must see nil and a typed nil pointer")
+	}
+	if isNilConn(&guardedConn{}) {
+		t.Fatal("isNilConn called a real connection nil")
 	}
 }

@@ -78,3 +78,20 @@ The item line says "in app and prototype", so the approved charts prototype is c
   the R4 Test: field (fixed after, `node tools/completeness/check.mjs --mode pr` rc=0). Verdict `prepush: NOT ready to push`.
 - The fidelity attestation needs `tools/prototypes/fidelity-gate.mjs --gate blackbox-status` (Chromium) and
   `node tools/prototypes/attest.mjs --slug blackbox-status --report-dir <dir>`; Chromium cannot be installed here. Blocked.
+
+## Review fixes (2026-12-16, after merging external2/swp-1129-3)
+- MUST 1: sqlGrantForLogin used replaceAll, which reads $&, $$, $` and $' in the login as patterns (a$&b became a{{login}}b).
+  Now split and join. Test: four $ rows in the shared table (red: not ok 36-40, green).
+- MUST 2: the shared table now carries the filled grant line, written out; the .cjs test checks it and no longer builds the
+  expectation with the same replaceAll. Go checks the same line.
+- SHOULD 1: Go refuses bytes that are not UTF-8 and U+FFFD; TS refuses U+FFFD (lone surrogates were already \p{C}).
+  Tests: table row, TestSQLGrantRefusesANameThatIsNotUTF8.
+- SHOULD 2: a leading space is refused, not trimmed (SQL Server keeps it); trailing spaces still dropped (SQL Server ignores
+  them). Done in SQLGrantScriptFor only: dbhealth.QuoteIdent is shared by the recorder's other scripts, left as it was.
+- SHOULD 3: length is UTF-16 units (sysname nvarchar(128)); 64 emoji pass, 65 are refused. Table rows.
+- SHOULD 4: a character whose NFKC form is [ ] ' ; - / * (fullwidth bracket, small hyphen ...) is refused. Table rows.
+- SHOULD 5: the guide swaps VIEW SERVER PERFORMANCE STATE on the template before the login goes in. Test: "the 2019 swap is
+  made on the template" (red, green).
+- Prototype sqlIdent follows the same rule (the existing test runs it on the whole table).
+- SHOULD 6 left: a refused name still shows in "<name> cannot read the health numbers". Svelte prints it as text; a neutral
+  word there is new visible copy (prototype first, owner's call). Not decided here.

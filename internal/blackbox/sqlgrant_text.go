@@ -3,6 +3,10 @@ package blackbox
 import (
 	"strings"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 
 	"api-audit-explorer/internal/dbhealth"
 )
@@ -32,21 +36,51 @@ GRANT VIEW SERVER PERFORMANCE STATE TO ` + SQLLoginPlaceholder + `;
 GRANT VIEW ANY DATABASE TO ` + SQLLoginPlaceholder + `;`
 
 // SQLGrantScriptFor is the grant for the SQL login the recorder signs in with. The name goes into the text only as a bracketed identifier
-// (dbhealth.QuoteIdent: ] doubled; empty, longer than 128 characters, control characters, a semicolon or a comment marker refused; and
-// here also any character that does not print). ok is
-// false for a name that rule refuses, and the script is then empty: the caller shows the Windows-login script and says to give the same
-// rights to the SQL login, rather than print a name it cannot write safely.
+// (dbhealth.QuoteIdent: ] doubled; empty, control characters, a semicolon or a comment marker refused). This rule is stricter than an
+// identifier needs, so the script an admin reads is the script SSMS runs, for exactly that login:
+//   - not valid UTF-8, or U+FFFD: the admin would read a replacement mark SQL Server never sees;
+//   - a leading space: SQL Server keeps it, so trimming it would name another login (trailing spaces are dropped, SQL Server ignores them);
+//   - over 128 UTF-16 units (sysname is nvarchar(128); a character outside the BMP counts twice);
+//   - a character that does not print (a right-to-left mark, a zero-width space, a line separator);
+//   - a look-alike of SQL syntax: a character whose NFKC form holds [ ] ' ; - / * (a fullwidth bracket, a small hyphen).
+//
+// The window applies the same rule (web/src/lib/blackboxSql.ts sqlLoginIdent; table testdata/sql-login-ident.json). ok is false for a
+// name the rule refuses, and the script is then empty: the caller shows the Windows-login script and says to give the same rights to the
+// SQL login, rather than print a name it cannot write safely.
 func SQLGrantScriptFor(login string) (script string, ok bool) {
-	q, ok := dbhealth.QuoteIdent(login)
+	if !utf8.ValidString(login) {
+		return "", false
+	}
+	if r, _ := utf8.DecodeRuneInString(login); unicode.IsSpace(r) {
+		return "", false
+	}
+	name := strings.TrimRightFunc(login, unicode.IsSpace)
+	if len(utf16.Encode([]rune(name))) > sqlNameUnits {
+		return "", false
+	}
+	q, ok := dbhealth.QuoteIdent(name)
 	if !ok {
 		return "", false
 	}
-	// Stricter than an identifier needs: a character that does not print (a right-to-left mark, a zero-width space, a line separator)
-	// could make the script the admin reads differ from the script SSMS runs, so such a name is refused too.
-	for _, r := range strings.TrimSpace(login) {
-		if !unicode.IsPrint(r) {
+	for _, r := range name {
+		if r == utf8.RuneError || !unicode.IsPrint(r) || sqlSyntaxLookalike(r) {
 			return "", false
 		}
 	}
-	return strings.ReplaceAll(SQLLoginGrantTemplate, SQLLoginPlaceholder, q), true
+	// Split and join, not a replace with patterns: the name goes in exactly as quoted.
+	return strings.Join(strings.Split(SQLLoginGrantTemplate, SQLLoginPlaceholder), q), true
+}
+
+// sqlNameUnits is SQL Server's sysname length, in UTF-16 code units.
+const sqlNameUnits = 128
+
+// sqlSyntax is what a look-alike may not turn into under NFKC.
+const sqlSyntax = "[]';-/*"
+
+// sqlSyntaxLookalike says whether r is not itself SQL syntax but its compatibility form is (U+FF3D FULLWIDTH RIGHT SQUARE BRACKET is "]").
+func sqlSyntaxLookalike(r rune) bool {
+	if strings.ContainsRune(sqlSyntax, r) {
+		return false
+	}
+	return strings.ContainsAny(norm.NFKC.String(string(r)), sqlSyntax)
 }

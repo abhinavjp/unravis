@@ -25,6 +25,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -409,7 +410,10 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 	}
 	// SWP-1129-3: a connection to this PC is checked BEFORE the driver writes its first byte (PRELOGIN, then TLS, then the login).
 	// Any local user may open a port above 1023 while SQL Server is stopped, so a loopback address alone does not say who answers.
-	if !d.remote || thisPCAddress(ips[0]) {
+	// Only a TCP connection carries PRELOGIN, TLS and the login. The driver's SQL Browser lookup for a named instance is a UDP
+	// datagram on 1434 that only names a port; the TCP dial to that port is checked here like any other, so the browser query is
+	// left alone (checking it would refuse every named instance: the listener table holds TCP rows only).
+	if isTCP(network) && (!d.remote || thisPCAddress(ips[0])) {
 		if err := checkListener(c, port); err != nil {
 			_ = c.Close()
 			return nil, err
@@ -426,7 +430,10 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 const CodeListenerNotTrusted = "listener-not-trusted"
 
 // ListenerNotTrustedText is the plain sentence for CodeListenerNotTrusted.
-const ListenerNotTrustedText = "The program on the local SQL Server port is not the SQL Server service, so the recorder sent it nothing."
+const ListenerNotTrustedText = "The program on the local SQL Server port is not a Windows service or a program running under a service account, so the recorder sent it nothing."
+
+// isTCP says whether network is a TCP network name as net.Dial takes it.
+func isTCP(network string) bool { return network == "tcp" || network == "tcp4" || network == "tcp6" }
 
 var errListenerNotTrusted = &Error{CodeListenerNotTrusted, ListenerNotTrustedText}
 
@@ -451,6 +458,10 @@ var ownAddrs = func() ([]net.Addr, error) { return net.InterfaceAddrs() }
 // thisPCAddress says whether ip is this PC: loopback or one of its own interface addresses, IPv4 or IPv6. A remote target (a stored
 // login with a server name) that resolves to this PC is checked like a local one. If the addresses cannot be listed the answer is
 // "this PC", so the check runs (and refuses what it cannot prove) rather than being skipped.
+//
+// It is deliberately not thisMachineHost: that rule decides whether a typed target is ALLOWED, so it fails closed (an unlistable or
+// IPv6 address is "not this PC" and the target is refused). Here the answer decides whether the listener check is SKIPPED, so the
+// safe side is the opposite: an own IPv6 address or a failed listing must count as this PC, or the check would be skipped.
 func thisPCAddress(ip net.IP) bool {
 	if ip.IsLoopback() {
 		return true
@@ -569,6 +580,17 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 	ch := make(chan result, 1)
 	go func() {
 		conn, err := inner.Connect(ctx)
+		// go-mssqldb returns a typed-nil *mssql.Conn inside the driver.Conn interface together with an error, and a non-nil
+		// connection together with an error on its ResetSession path. Neither may reach a caller or the orphan closer below:
+		// Close on the typed nil dereferences nil and kills the recorder process; the other would leak a socket.
+		if err != nil {
+			if !isNilConn(conn) {
+				_ = conn.Close()
+			}
+			conn = nil
+		} else if isNilConn(conn) {
+			conn, err = nil, errors.New("sql driver returned no connection")
+		}
 		ch <- result{conn, err}
 	}()
 	if ctx.Done() == nil {
@@ -580,6 +602,7 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 		return r.conn, r.err
 	case <-ctx.Done():
 		go func() {
+			defer orphanDone()
 			r := <-ch
 			if r.conn != nil {
 				_ = r.conn.Close()
@@ -587,6 +610,18 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+// orphanDone runs when an abandoned connect attempt has finished and been cleaned up. A test seam; production does nothing.
+var orphanDone = func() {}
+
+// isNilConn says whether c is nil or an interface holding a nil pointer (the driver's typed nil).
+func isNilConn(c driver.Conn) bool {
+	if c == nil {
+		return true
+	}
+	v := reflect.ValueOf(c)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // guardedConn forwards the driver connection but watches every statement's

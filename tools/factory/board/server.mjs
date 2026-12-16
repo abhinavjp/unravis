@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findRoot, parseArgs, requireValid } from '../lib/cli-util.mjs';
 import { registerActions } from './actions.mjs';
+import { reportDir } from '../conduct/hourly-report.mjs';
 
 const uiDir = fileURLToPath(new URL('./ui/', import.meta.url));
 const types = {
@@ -82,6 +83,12 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
       cache = undefined;
       return snapshot();
     } });
+
+  // The latest hourly report written by conduct/hourly-report.mjs.
+  routes.set('GET /report', async (req, res) => {
+    try { reply(res, 200, await fs.readFile(path.join(reportDir(), 'latest.md'))); }
+    catch { reply(res, 404, 'No report written yet'); }
+  });
 
   const server = http.createServer(async (req, res) => {
     try {
