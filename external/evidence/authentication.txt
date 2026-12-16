@@ -32,7 +32,10 @@ Publication verification:
 git ls-remote --heads origin external/integration
 No matching ref returned.
 gh pr list --repo abhinavjp/unravis --head external/integration --json number,url,state
-[]
+[] (open PRs only)
+Follow-up after independent review:
+gh pr list --repo abhinavjp/unravis --head external/integration --state all --json number,url,state
+[] (no matching PR in any state)
 
 The gh pr create commands were conditional on successful pushes and were never reached. No remote branch, PR, merge, tag, release or GitHub settings change was made. No token, secret or customer data is included here.
 
