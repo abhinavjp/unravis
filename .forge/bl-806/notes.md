@@ -64,3 +64,22 @@ prints nothing) and no tooling file:
   (`1/1` and `3/3`, `external/evidence/clean-f870063c8-two-tests-*.log`).
 
 The gate is re-run on a quiet machine; no gate pass is claimed until then.
+
+## Second gate run (2026-12-17, quiet machine)
+
+`bash tools/ci/prepush.sh` again in the same LF worktree, at `e017858c1`, with no other gate on the machine
+(`gate-prepush-lf-run2.log` is kept outside the repository at `../gate-bl-806-run2.log`).
+
+- **Step 4 now passes**: `tool tests: 80 ok (57 skipped: identical inputs to a recorded pass), 0 failed, wall 220.92 s`. The
+  first run's step 4 failure was the second gate sharing the machine.
+- Steps 1, 2, 3, 7, 8, 11, 13, 14, 15 and 16 ok; 5, 6, 10 and 12 skipped (no Go, module or web file changed).
+- **Step 9 still FAILS**, and the set of "new failures" is different from the first run: this time
+  `internal/blackbox.TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest` ("only 1 ticks finished collecting,
+  want 3"), `internal/secretscrub.TestMaskHostileInputIsFast`, `tools/ops-spike/jobspike.TestWindowsReader/scheduled-interactive`
+  and the packages `internal/blackbox`, `internal/localci`, `internal/pipesec`, `internal/remote/sshdirect`, `internal/server`
+  and `internal/setup`. The first run named `TestClumsyStopInTheMiddle…` and `internal/localci.TestAgentRunsRequestsAndRespectsSlots`
+  and the packages `internal/blackbox`, `internal/localci`, `internal/server` and `internal/setup`.
+
+The set moves from run to run on branches that change no Go file at all, which is what a timing-sensitive suite on a busy
+Windows host looks like; the whole-repository run on a clean checkout of `origin/develop` `f870063c8` is the comparison that
+settles it (`external/evidence/clean-f870063c8-all.log`). No gate pass is claimed.
