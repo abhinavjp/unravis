@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "fix-test-memo-pr-run",
+  "title": "Fix test-memo.mjs failure on PR runs",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2315613"
+          ],
+          "rev": "2315613dd62429d30c584bea007d70afc241c3cc",
+          "at": "2026-12-16T14:23:33.051Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2315613"
+          ],
+          "rev": "2315613dd62429d30c584bea007d70afc241c3cc",
+          "at": "2026-12-16T14:23:33.273Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T14:23:33.273Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T14:14:21.505Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Fix test-memo.mjs failure on PR runs"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T14:14:21.505Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/fix-test-memo-pr-run\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T14:23:33.051Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T14:23:33.273Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/fix-test-memo-pr-run",
+    "thread": null,
+    "backlog": []
+  }
+}

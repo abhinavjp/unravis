@@ -65,13 +65,18 @@ try {
   await ok('a pass is evidence across worktrees of the same kind, not across a very long or oddly named folder', async () => {
     const rec = { reads: ['a.txt'], dirs: [], trees: [], opaque: [], env: [], ext: [] };
     const copy = (to) => { fs.mkdirSync(to, { recursive: true }); fs.writeFileSync(path.join(to, 'a.txt'), fs.readFileSync(path.join(root, 'a.txt'))); return to; };
-    const sibling = copy(path.join(dir, 'worktree-2'));
+    const sibling = copy(path.join(dir, 'twin'));
     const deep = copy(path.join(dir, 'x'.repeat(90)));
     const odd = copy(path.join(dir, 'a folder'));
     const key = (r) => keyOf(r, 'node t.mjs', rec);
     assert.equal(key(sibling), key(root), 'identical inputs in another worktree of the same kind');
-    assert.notEqual(key(deep), key(root), 'a very long path is a different kind');
-    assert.notEqual(key(odd), key(root), 'a path with a space is a different kind');
+    // The temp folder may itself be long (PR runs) or oddly named, so the kinds are asserted on the
+    // class function, which is the only place the folder name enters the key, not against `root`.
+    assert.match(rootClass(deep), /^long-/, 'a very long path is a different kind');
+    assert.match(rootClass(odd), /-odd$/, 'a path with a space is a different kind');
+    assert.equal(rootClass('/a/b'), 'short-plain');
+    assert.notEqual(rootClass('/a/b'), rootClass(deep));
+    assert.notEqual(rootClass('/a/b'), rootClass('/a b'));
     fs.writeFileSync(path.join(sibling, 'a.txt'), 'changed');
     assert.notEqual(key(sibling), key(root), 'a changed input is never shared');
     assert.equal(rootClass('C:\\a\\b'), rootClass('D:\\Scratch\\other'));
