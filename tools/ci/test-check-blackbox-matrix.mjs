@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   collectNames, collectWriters, countLiteralLists, countWordLiterals, stringLiterals, isTrigger, reuseMapProblems, matrixMoveProblems,
-  sentinelProblems, evaluate, normalizeConfig, ENFORCE_FROM,
+  sentinelProblems, evaluate, normalizeConfig, ENFORCE_FROM, parseInventory, crosswalkProblems, seedCrosswalk, inventoryTokens,
 } from './check-blackbox-matrix.mjs';
 
 const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'check-blackbox-matrix.mjs');
@@ -238,7 +238,97 @@ test('evaluate is pure over an in-memory reader and reads each file once', () =>
   const reads = [];
   const reader = { list: () => Object.keys(files), readMany: (ps) => new Map(ps.map((p) => { reads.push(p); return [p, files[p] ?? null]; })) };
   const res = evaluate({ cfg: normalizeConfig(config({ state: { words: ['alpha'], allowPaths: [] } })), reader, changed: null, body: null, today: AFTER, baseline: { R1: { 'internal/x/a.go': 1 }, R2: { 'internal/x/a.go': 1, 'internal/x/b.go': 1 } }, lintAll: true });
-  assert.deepEqual(res.map((r) => r.status), ['ok', 'ok', 'skipped', 'pending', 'skipped']);
+  assert.deepEqual(res.map((r) => r.status), ['ok', 'ok', 'skipped', 'pending', 'skipped', 'pending']);
   for (const f of ['internal/x/a.go', 'internal/x/b.go']) assert.equal(reads.filter((p) => p === f).length, 1, `${f} read once`);
   assert.equal(countWordLiterals('"a" "b" x', new Set(['a', 'b'])), 2);
+});
+
+// ---- R6 ----------------------------------------------------------------------------------------------------------------------------------
+const INV = 'docs/blackbox/COLLECTIONS-STATUS.md';
+const CW = 'docs/blackbox/inventory-crosswalk.json';
+const inventoryText = (n = 3) => `# x\n| # | Collection | Source | What | Status | Why | Release | Evidence |\n|---|---|---|---|---|---|---|---|\n${
+  Array.from({ length: n }, (_, i) => `| ${i + 1} | Row ${i + 1} \`${i === 1 ? 'b' : `id${i + 1}`}\` | S | w | DONE |  | rc | e |`).join('\n')}\n`;
+const m6 = { rows: [{ id: 'catalogue:a', collection: 'catalogue:a', kind: 'catalogue', enabledBy: 'id1', legacyIds: ['old1'] }, { id: 'group:b', group: 'b', kind: 'group' },
+  { id: 'sqlselector:s', kind: 'sqlselector' }] };
+const goodCw = () => ({ version: 1, inventory: INV, unresolvedAllowed: 1, entries: {
+  1: { name: 'Row 1', matrix: ['catalogue:a'] }, 2: { name: 'Row 2', matrix: ['group:b'] }, 3: { name: 'Row 3', unresolved: true } },
+matrixOnly: { 'sqlselector:s': 'selector view: a named selection' } });
+const judge = (cw, { inv = inventoryText(), matrix = m6 } = {}) => crosswalkProblems({ crosswalk: cw, inventory: parseInventory(inv), matrix });
+const mutate = (f) => { const cw = goodCw(); f(cw); return cw; };
+
+test('R6 parses the inventory table and reads tokens from the Collection cell', () => {
+  const rows = parseInventory('| 7 | SQL waits (bb:waits) | SQL Server | x | DONE |  | rc | e |\n| 8 | Redis `redis.info` | Redis | x | PENDING | why | rc | e |\ntext | 9 | no\n');
+  assert.deepEqual(rows.map((r) => [r.n, r.name, r.status]), [['7', 'SQL waits (bb:waits)', 'DONE'], ['8', 'Redis `redis.info`', 'PENDING']]);
+  assert.deepEqual(inventoryTokens('SQL waits (bb:waits)'), ['bb:waits', 'waits']);
+  assert.deepEqual(inventoryTokens('Redis `redis.info`'), ['redis.info']);
+});
+
+test('R6 a fully mapped world passes and prints the summary; unresolved at allowed passes, at allowed+1 fails', () => {
+  const r = judge(goodCw());
+  assert.deepEqual(r.problems, []);
+  assert.equal(r.summary, 'inventory 3 = mapped 2 + grouped 0 + excluded 0 + unresolved 1; matrix 3 = referenced 2 + matrix-only 1');
+  assert.deepEqual(r.unresolved, [{ n: '3', name: 'Row 3 `id3`', status: 'DONE' }]);
+  assert.match(judge(mutate((c) => { c.entries[2] = { name: 'Row 2', unresolved: true }; })).problems.join('\n'), /2 unresolved entries, allowed 1/);
+  const none = mutate((c) => { c.entries[3] = { name: 'Row 3', excluded: 'not a collection of its own' }; c.unresolvedAllowed = 0; });
+  assert.deepEqual(judge(none).problems, []);
+  assert.match(judge(mutate((c) => { c.entries[2] = { name: 'x', matrix: ['group:b', 'catalogue:a'] }; })).summary, /mapped 1 \+ grouped 1/);
+});
+
+test('R6 each FAIL condition fails in a mutant world', () => {
+  const cases = [
+    ['inventory row without an entry', (c) => { delete c.entries[2]; }, /row 2 .* has no entry/],
+    ['entry with nothing', (c) => { c.entries[2] = { name: 'Row 2' }; }, /none of matrix, excluded or unresolved/],
+    ['unknown matrix id', (c) => { c.entries[2] = { name: 'Row 2', matrix: ['group:nope'] }; }, /"group:nope" does not exist/],
+    ['short excluded reason', (c) => { c.entries[3] = { name: 'Row 3', excluded: 'too short' }; }, /excluded reason needs 12/],
+    ['stale entry', (c) => { c.entries[99] = { name: 'Gone', unresolved: true }; }, /entry "99" is not an inventory row/],
+    ['unplaced matrix row', (c) => { delete c.matrixOnly['sqlselector:s']; }, /sqlselector:s is not referenced/],
+    ['matrixOnly id unknown', (c) => { c.matrixOnly['nope:x'] = 'a long enough reason'; }, /matrixOnly id "nope:x" does not exist/],
+    ['matrixOnly reason short', (c) => { c.matrixOnly['sqlselector:s'] = 'short'; }, /matrixOnly "sqlselector:s": the reason needs 12/],
+  ];
+  for (const [what, f, re] of cases) { const p = judge(mutate(f)).problems; assert.ok(p.some((x) => re.test(x)), `${what}: ${p.join(' | ')}`); }
+  assert.ok(judge(mutate((c) => { c.entries[3] = { name: 'Row 3', excluded: 'abcdefghijkl' }; })).problems.every((x) => !/excluded/.test(x)), '12 chars is enough');
+});
+
+test('R6 seeding maps by id, collection, group, enabledBy, legacyIds and bb: tokens; selectors become matrix-only; nothing is overwritten', () => {
+  const inv = parseInventory('| 1 | A `id1` | S | w | DONE |  | rc | e |\n| 2 | B (bb:b) | S | w | DONE |  | rc | e |\n| 3 | C `zzz` | S | w | PENDING | why | rc | e |\n| 4 | D `old1` | S | w | DONE |  | rc | e |\n');
+  const cw = seedCrosswalk({ existing: null, inventoryPath: INV, inventory: inv, matrix: m6 });
+  assert.deepEqual(cw.entries[1].matrix, ['catalogue:a']); assert.deepEqual(cw.entries[2].matrix, ['group:b']);
+  assert.equal(cw.entries[3].unresolved, true); assert.deepEqual(cw.entries[4].matrix, ['catalogue:a']);
+  assert.equal(cw.unresolvedAllowed, 1);
+  assert.match(cw.matrixOnly['sqlselector:s'], /^selector view: a named selection of SQL kinds/);
+  assert.deepEqual(Object.keys(cw.matrixOnly), ['sqlselector:s'], 'no reason is invented for other kinds');
+  const mine = { version: 1, inventory: INV, unresolvedAllowed: 0, entries: { 3: { name: 'C', excluded: 'handled elsewhere entirely' }, 1: { name: 'A', matrix: ['group:b'] } }, matrixOnly: { 'sqlselector:s': 'my own reason here' } };
+  const again = seedCrosswalk({ existing: mine, inventoryPath: INV, inventory: inv, matrix: m6 });
+  assert.deepEqual(again.entries[3], mine.entries[3]); assert.deepEqual(again.entries[1], mine.entries[1]);
+  assert.equal(again.matrixOnly['sqlselector:s'], 'my own reason here'); assert.equal(again.unresolvedAllowed, 0);
+  assert.deepEqual(Object.keys(again.entries), ['1', '2', '3', '4']);
+});
+
+test('R6 in a repo: pending without the crosswalk, ok when mapped, FAIL on a new matrix row, --seed-crosswalk never overwrites, diff mode skips unrelated changes', () => {
+  const base = { [MATRIX]: m6, [CFG]: config(), [INV]: inventoryText() };
+  const r = repo(base);
+  try {
+    let res = r.run(['--full']); assert.equal(res.code, 0, res.out); assert.match(line(res.out, 'R6'), /pending \(.*inventory-crosswalk\.json does not exist yet\)/);
+    assert.match(res.out, /coverage: .*R6 inventory crosswalk=pending/);
+    res = r.run(['--seed-crosswalk']); assert.equal(res.code, 0, res.err);
+    const cwPath = path.join(r.dir, CW), seeded = JSON.parse(readFileSync(cwPath, 'utf8'));
+    assert.equal(seeded.unresolvedAllowed, 1); // row 3 has no matching token
+    res = r.run(['--full']); assert.equal(res.code, 0, res.out); assert.equal(line(res.out, 'R6'), 'R6: ok');
+    assert.match(res.out, /inventory 3 = mapped 2 \+ grouped 0 \+ excluded 0 \+ unresolved 1; matrix 3 = referenced 2 \+ matrix-only 1/);
+    assert.match(res.out, /unresolved \(1\):\n {2}#3 Row 3 `id3` \[DONE\]/);
+    r.commit('seeded');
+    // a hand edit survives a second seed; a new matrix row and inventory row are then added/placed
+    seeded.entries[3] = { name: 'Row 3', excluded: 'not a collection of its own' }; seeded.unresolvedAllowed = 0;
+    writeFileSync(cwPath, JSON.stringify(seeded));
+    r.write({ [INV]: inventoryText(4), [MATRIX]: { rows: [...m6.rows, { id: 'group:new', group: 'new', kind: 'group' }] } });
+    res = r.run(['--seed-crosswalk']); assert.equal(res.code, 0, res.err);
+    const after = JSON.parse(readFileSync(cwPath, 'utf8'));
+    assert.deepEqual(after.entries[3], seeded.entries[3]); assert.equal(after.unresolvedAllowed, 0); assert.equal(after.entries[4].unresolved, true);
+    res = r.run(['--full']); assert.equal(res.code, 1, res.out); assert.match(res.out, /matrix row group:new is not referenced/); assert.match(res.out, /1 unresolved entries, allowed 0/);
+    r.commit('mutant');
+    r.write({ 'docs/other.md': 'x' }); r.commit('unrelated');
+    res = r.run([...DIFF]); assert.equal(line(res.out, 'R6'), 'R6: skipped (no relevant change)');
+    r.write({ [INV]: inventoryText(4) + '\n' }); r.commit('inventory touched');
+    res = r.run([...DIFF]); assert.equal(res.code, 1, res.out); assert.match(line(res.out, 'R6'), /FAIL/);
+  } finally { r.cleanup(); }
 });

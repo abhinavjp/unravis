@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "project-thread-9kdckf-doctor",
+  "title": "BL-1173: the doctor speaks the shared state word, and ops coverage gives a state per SQL kind (disabled by profile names the setting)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:63c30c3"
+          ],
+          "rev": "63c30c34f4bf72d858f3c113de08b24161e26fe4",
+          "at": "2026-12-16T06:50:06.391Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:63c30c3"
+          ],
+          "rev": "63c30c34f4bf72d858f3c113de08b24161e26fe4",
+          "at": "2026-12-16T06:50:26.782Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f81c715"
+          ],
+          "rev": "f81c715a55afa03123df78e331bfdb90a6109821",
+          "at": "2026-12-16T07:10:36.666Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f81c715"
+          ],
+          "rev": "f81c715a55afa03123df78e331bfdb90a6109821",
+          "at": "2026-12-16T07:10:56.875Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T07:10:56.875Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T06:35:24.216Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1173: the doctor speaks the shared state word, and ops coverage gives a state per SQL kind (disabled by profile names the setting)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T06:35:24.216Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf-doctor\",\"thread\":null,\"backlog\":[\"BL-1173\"]}"
+    },
+    {
+      "at": "2026-12-16T06:50:06.391Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T06:50:26.782Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T07:10:36.666Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T07:10:56.875Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf-doctor",
+    "thread": null,
+    "backlog": [
+      "BL-1173"
+    ]
+  }
+}
