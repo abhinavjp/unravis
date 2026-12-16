@@ -423,12 +423,14 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		u.set("idle", "", "Could not confirm that version "+v+" is still safe to install ("+strings.TrimSuffix(resultSentence(again), ".")+"). It will try again.")
 		return again
 	}
+	// BL-710: an earlier attempt's result must not judge this one, and it goes before the new marker exists: a crash between the
+	// two must not leave a result that names the version this attempt is about to try.
+	_ = os.Remove(updateResultPath(u.Dir))
 	pend, _ := json.Marshal(pending{From: u.Version, To: v, At: u.now().UTC()})
 	if err := os.WriteFile(filepath.Join(u.Dir, pendingName), pend, 0o600); err != nil {
 		u.set("failed", v, "Could not write the update marker; nothing was changed.")
 		return res
 	}
-	_ = os.Remove(updateResultPath(u.Dir)) // an earlier attempt's result must not judge this one
 	u.set("installing", v, "Installing version "+v+". The recorder restarts for a few seconds.")
 	if err := u.Apply(path, sha); err != nil {
 		_ = os.Remove(filepath.Join(u.Dir, pendingName))

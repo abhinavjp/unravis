@@ -17,8 +17,9 @@ import (
 // write. It carries the marker's own from and to, one word from a closed list and the time the word was written: no path, no error
 // text, no hash.
 
-// What the helper records. "rolled-back" means the update did not take: the previous program was put back, was still in place, or
-// could not be put back. In every one of those cases the version must not be offered again.
+// What the helper records. "rolled-back" means the new program was put in place and did not stay: the previous program was put back
+// or could not be put back. In every one of those cases the version must not be offered again. A swap that never happened leaves
+// "never-started" behind: the new program never ran on this server, so the version keeps the one extra try the guard allows.
 const (
 	// UpdateNeverStarted says the helper was started for this marker and had not reached the swap when it last wrote.
 	UpdateNeverStarted = "never-started"
@@ -118,16 +119,23 @@ func readPendingMarker(dir string) (pending, bool) {
 }
 
 // noteOutcome records what became of this update attempt. It is best effort: a helper that cannot write leaves no result, and the
-// service then judges the marker by its age exactly as before. An update started from the app's own button has no marker, and must
-// not leave a result that a later marker could read.
+// service then judges the marker by its age exactly as before.
+//
+// A result is written only for the attempt this helper was started for: the updater passes the word of the marker it wrote, and
+// nothing is written unless the marker on disk still has that word. An update started from the app's own button carries no word
+// and writes nothing, and a marker that was replaced while this helper ran (another attempt of the same version) is not judged by
+// this helper's outcome.
 func (m *Manager) noteOutcome(outcome string) {
+	if m.ForMarker == "" {
+		return
+	}
 	progDir, err := m.Env.ProgramDir()
 	if err != nil {
 		return
 	}
 	dir := filepath.Join(progDir, "updates")
 	p, ok := readPendingMarker(dir)
-	if !ok {
+	if !ok || markerToken(p) != m.ForMarker {
 		return
 	}
 	_ = writeUpdateResult(dir, p, outcome, time.Now())
