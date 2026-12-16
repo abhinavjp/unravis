@@ -194,29 +194,53 @@ func (a *adaptiveMongoHandle) Close(ctx context.Context) error {
 // probeMongoWireVersion uses only the legacy driver's read-only handshake
 // command. Userinfo is stripped; URI query transport options and typed TLS
 // configuration are preserved exactly.
+// wireProbeTimeout bounds one wire version probe: one unauthenticated handshake, never a command.
+const wireProbeTimeout = 10 * time.Second
+
+var errNoWireVersion = errors.New("the MongoDB server did not answer the handshake")
+
+// probeMongoWireVersion reads the server's maxWireVersion from the driver's own handshake (the heartbeat isMaster that every MongoDB
+// answers, logged in or not), with the credentials taken out of the address. It runs no command: a command waits for server selection,
+// and both bundled drivers refuse to select a server older than they support, so a command never answers for exactly the old servers
+// this probe exists to name (BL-1027). Read-only towards the server.
 func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Config) (int32, error) {
 	probeURI, err := withoutMongoCredentials(uri)
 	if err != nil {
 		return 0, err
 	}
-	clientOptions := legacyClientOptions(probeURI, tlsConfig).SetMaxPoolSize(1).SetMaxConnIdleTime(0)
+	ctx, cancel := context.WithTimeout(ctx, wireProbeTimeout)
+	defer cancel()
+	seen := make(chan int32, 1)
+	monitor := &event.ServerMonitor{
+		ServerHeartbeatSucceeded: func(e *event.ServerHeartbeatSucceededEvent) {
+			if e == nil || e.Reply.WireVersion == nil {
+				return
+			}
+			select {
+			case seen <- e.Reply.WireVersion.Max:
+			default: // the first answer is enough
+			}
+		},
+	}
+	clientOptions := legacyClientOptions(probeURI, tlsConfig).SetMaxPoolSize(1).SetMaxConnIdleTime(0).SetServerMonitor(monitor)
 	client, err := mongov1.Connect(ctx, clientOptions)
 	if err != nil {
 		return 0, err
 	}
 	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer closeCancel()
 		_ = client.Disconnect(closeCtx)
 	}()
-	var response struct {
-		MaxWireVersion int32 `bson:"maxWireVersion"`
+	select {
+	case wire := <-seen:
+		return wire, nil
+	case <-ctx.Done():
+		if err := context.Cause(ctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			return 0, err
+		}
+		return 0, errNoWireVersion
 	}
-	err = client.Database("admin").RunCommand(ctx, bson.D{{Key: "isMaster", Value: 1}}).Decode(&response)
-	if err != nil {
-		return 0, err
-	}
-	return response.MaxWireVersion, nil
 }
 
 func withoutMongoCredentials(uri string) (string, error) {
