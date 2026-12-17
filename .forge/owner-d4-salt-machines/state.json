@@ -125,10 +125,16 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T09:17:57.925Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1177,\"branch\":\"claude/owner-d4-salt-machines\",\"thread\":null,\"backlog\":[\"BL-AUD-048\"]}"
     }
   ],
   "links": {
-    "pr": null,
+    "pr": 1177,
     "branch": "claude/owner-d4-salt-machines",
     "thread": null,
     "backlog": [
