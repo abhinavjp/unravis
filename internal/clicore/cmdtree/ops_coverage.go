@@ -45,6 +45,10 @@ type opsCoverageType struct {
 	// profile does not tick it, with the setting named) or the sql entry's own state when the service is down.
 	// Nil (omitted) when the settings file could not be read, so no kind can be told disabled from enabled.
 	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
+	// Status, StatusSay and BehindHostSeconds are the words of mcp.BlackboxCoverageType, judged at the end of the window.
+	Status            coverage.Status `json:"status"`
+	StatusSay         string          `json:"statusSay"`
+	BehindHostSeconds *int            `json:"behindHostSeconds,omitempty"`
 }
 
 // opsCoverageData is the answer. recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, stale and dataTypes are the fields
@@ -70,7 +74,7 @@ type opsCoverageData struct {
 }
 
 // opsCoverageTypes is the order of the data types in the answer.
-var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL, mcp.BlackboxTypeRedis, mcp.BlackboxTypeMongo, mcp.BlackboxTypeIISLog}
+var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL, mcp.BlackboxTypeIISLog, coverage.TypeQueue, coverage.TypeServices, mcp.BlackboxTypeRedis, mcp.BlackboxTypeMongo}
 
 // opsTypeAcc is what one data type has shown so far in the window.
 type opsTypeAcc struct {
@@ -142,7 +146,12 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	touch := func(kind string, t time.Time) {
 		a := accs[kind]
 		if a == nil {
-			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, interval, start, false)}
+			every := interval
+			if kind == coverage.TypeQueue {
+				// The queue counters are written about once a minute, not every round: a gap is a hole of over 5 minutes.
+				every = max(interval, 150)
+			}
+			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, every, start, false)}
 			accs[kind] = a
 		}
 		a.touch(t)
@@ -295,6 +304,9 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		if !ct.Recorded {
 			ct.Reason = mcp.BlackboxTypeReason(kind, nil, truncated)
 		}
+		verdict := coverage.RowVerdict(coverage.Input{Type: kind, Last: ct.Last, Heartbeat: hostLast, Now: end, Truncated: truncated,
+			SQLVerdict: sqlVerdictOf(kind, sqlServiceState)})
+		ct.Status, ct.StatusSay, ct.BehindHostSeconds = verdict.Status, verdict.Say, verdict.BehindHostSeconds
 		data.DataTypes = append(data.DataTypes, ct)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)
@@ -308,6 +320,14 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		data.Warnings = []string{}
 	}
 	return opsResult{Data: data, BytesRead: b.Read()}, nil
+}
+
+// sqlVerdictOf is the SQL rights word the status of the sql row needs, from the SQL service state the reader found.
+func sqlVerdictOf(kind, service string) string {
+	if kind == mcp.BlackboxTypeSQL && service == coverage.ServiceNeedsGrant {
+		return "needs-grant"
+	}
+	return ""
 }
 
 func minTime(a, b time.Time) time.Time {

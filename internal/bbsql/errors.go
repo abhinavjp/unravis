@@ -174,6 +174,9 @@ var reasonByCode = map[string]string{
 	CodeWriteFailed:     ReasonOther,
 	CodeNotSupported:    ReasonOther,
 	CodeTrustNotThisPC:  ReasonOther, // a refused request (the skip is for this PC only), not a failed connection
+	// SWP-1129-3: an impostor on the port is "SQL Server could not be reached" to the person (it will be retried), not a login
+	// problem: nothing was sent to it.
+	CodeListenerNotTrusted: ReasonConnect,
 }
 
 // ReasonOf turns any failure into one reason word. connectPhase is true only
