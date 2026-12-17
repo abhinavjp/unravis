@@ -275,6 +275,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/series", bbEntryPath("/series"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSeries(w, r, id) })),
 		bbRoute("/api/blackbox/{id}", bbEntryPath(""), bbM(http.MethodDelete, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRemoveEntry(w, r, id) })),
@@ -363,6 +364,9 @@ type bbItem struct {
 	// "key", "wait", "busy", "newer-format", "share-dropped" or "timeout".
 	StateReason string   `json:"stateReason,omitempty"`
 	Facts       *bbFacts `json:"facts,omitempty"`
+	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
+	// tools follow the same rule as the window (BL-1083).
+	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
 }
 
 // localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
@@ -661,7 +665,11 @@ func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
 }
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
-	return bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	if l.Reading != nil && l.Reading.Status != nil {
+		it.Disks = l.Reading.Status.Disks
+	}
+	return it
 }
 
 /* --------------------------------------------------------- unavailable */

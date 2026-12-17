@@ -26,6 +26,7 @@ var blackboxRouteMap = map[string]string{
 	"GET /api/blackbox/{id}/diagnostics":        "gap 1: recorder diagnostics; no status verb or tool yet",
 	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage", // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
 	"POST /api/blackbox/{id}/series":            "blackbox.series",   // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects", // 'unravis blackbox suspects' (blackbox_get_suspects)
 	"POST /api/blackbox/{id}/facts":             "blackbox.facts",    // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
 	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",
 	"GET /api/blackbox/this-pc":                 "gap 1: find the recorder on this PC and its state; no status verb yet",

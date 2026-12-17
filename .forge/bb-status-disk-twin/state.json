@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bb-status-disk-twin",
+  "title": "BL-1083: command line, MCP and Code mode status name a low or unreadable watched drive",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4d69942"
+          ],
+          "rev": "4d69942ab6d3d6fcddd7416303b7b6c22358b78f",
+          "at": "2026-12-17T00:19:48.140Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4d69942"
+          ],
+          "rev": "4d69942ab6d3d6fcddd7416303b7b6c22358b78f",
+          "at": "2026-12-17T00:19:58.744Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:882ae2a"
+          ],
+          "rev": "882ae2aed44b7f7f7aca4bce87b30d19064ae9b1",
+          "at": "2026-12-17T00:39:54.100Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:882ae2a"
+          ],
+          "rev": "882ae2aed44b7f7f7aca4bce87b30d19064ae9b1",
+          "at": "2026-12-17T00:40:03.275Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:fd3071d"
+          ],
+          "rev": "fd3071d19747576467d3a04fb9665f95ed30822a",
+          "at": "2026-12-17T01:47:43.930Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fd3071d"
+          ],
+          "rev": "fd3071d19747576467d3a04fb9665f95ed30822a",
+          "at": "2026-12-17T01:47:59.542Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T01:47:59.542Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T00:10:47.883Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1083: command line, MCP and Code mode status name a low or unreadable watched drive"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T00:10:47.883Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bb-status-disk-twin\",\"thread\":null,\"backlog\":[\"BL-1083\"]}"
+    },
+    {
+      "at": "2026-12-17T00:19:48.140Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:19:58.744Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:39:54.100Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T00:40:03.275Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T01:47:43.930Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T01:47:59.542Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bb-status-disk-twin",
+    "thread": null,
+    "backlog": [
+      "BL-1083"
+    ]
+  }
+}

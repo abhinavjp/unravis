@@ -42,6 +42,11 @@ type bbDoctorIn struct {
 	Verdict string            `json:"verdict"`
 	Partial bool              `json:"partial,omitempty"`
 	Checks  []bbDoctorCheckIn `json:"checks"`
+	// Collections is read as (group, reason) only; the rest is rebuilt from the closed sets.
+	Collections []struct {
+		Group  string `json:"group"`
+		Reason string `json:"reason"`
+	} `json:"collections"`
 }
 
 type bbDoctorCheckIn struct {
@@ -70,6 +75,8 @@ type bbDoctorAnswer struct {
 	Truncated bool            `json:"truncated,omitempty"`
 	Checks    []bbDoctorCheck `json:"checks,omitempty"`
 	Say       string          `json:"say,omitempty"`
+	// Collections is the per-collection recovery list of a full run (BL-1174).
+	Collections []blackbox.DoctorCollection `json:"collections,omitempty"`
 }
 
 // bbDoctor handles GET /api/blackbox/this-pc/doctor.
@@ -223,6 +230,7 @@ func filterBBDoctorAnswer(ans bbDoctorAnswer, only []string) bbDoctorAnswer {
 		}
 	}
 	ans.Checks = filtered
+	ans.Collections = nil // a re-check of named checks has no collections, as the recorder itself answers
 	ans.Partial = true
 	ans.Only = append([]string(nil), only...)
 	ans.Truncated = false
@@ -346,6 +354,11 @@ func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 		Partial:   in.Partial,
 		Truncated: truncated,
 		Checks:    checks,
+	}
+	for _, c := range in.Collections[:min(len(in.Collections), blackbox.MaxDoctorCollections)] {
+		if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {
+			ans.Collections = append(ans.Collections, col)
+		}
 	}
 	if !in.At.IsZero() {
 		at := in.At.UTC()

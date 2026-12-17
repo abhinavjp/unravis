@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "recorder-proc-cpu",
+  "title": "Recorder own CPU: proc10 and procIO read targets from the process table",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:aa6aa3c"
+          ],
+          "rev": "aa6aa3cb395ead7db6f5f66e5d7f931f478b2c43",
+          "at": "2026-12-17T06:38:07.215Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:aa6aa3c"
+          ],
+          "rev": "aa6aa3cb395ead7db6f5f66e5d7f931f478b2c43",
+          "at": "2026-12-17T06:38:19.595Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:48b4750"
+          ],
+          "rev": "48b4750e745a7eeea5bc4e95eda66416b195d647",
+          "at": "2026-12-17T07:03:25.839Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:48b4750"
+          ],
+          "rev": "48b4750e745a7eeea5bc4e95eda66416b195d647",
+          "at": "2026-12-17T07:03:34.530Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T07:03:34.530Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T06:28:27.988Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Recorder own CPU: proc10 and procIO read targets from the process table"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T06:28:27.988Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/recorder-own-cpu\",\"thread\":null,\"backlog\":[\"BL-1184\"]}"
+    },
+    {
+      "at": "2026-12-17T06:38:07.215Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T06:38:19.595Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T07:03:25.839Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T07:03:34.530Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/recorder-own-cpu",
+    "thread": null,
+    "backlog": [
+      "BL-1184"
+    ]
+  }
+}
