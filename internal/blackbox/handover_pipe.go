@@ -51,6 +51,9 @@ type HandoverLogin struct {
 	Kind     string
 	User     string
 	Password string
+	// Address is the other server a Redis password was typed for, empty for this machine. Mongo gives its address on the
+	// command line.
+	Address string
 }
 
 // HandoverPipe is one one-shot private pipe. Serve is called once.
@@ -97,7 +100,8 @@ func handoverDocument(nonce string, l HandoverLogin) ([]byte, error) {
 		Kind     string `json:"kind"`
 		User     string `json:"user"`
 		Password string `json:"password"`
-	}{nonce, 1, l.Kind, l.User, l.Password})
+		Address  string `json:"address,omitempty"`
+	}{nonce, 1, l.Kind, l.User, l.Password, l.Address})
 	if err != nil {
 		return nil, err
 	}
