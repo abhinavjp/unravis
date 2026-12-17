@@ -237,10 +237,11 @@ func TestProgramGroupsStayBounded(t *testing.T) {
 // Every object and counter name the per-program groups write is listed in the case export's enums (evidence cannot import
 // this package, so the lists are copies; a name missing there would be dropped from every export).
 func TestProgramNamesAreKnownToTheCaseExport(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "evidence", "caseexport_enums.go"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "evidence", "caseexport_enums.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n") // a Windows checkout has CRLF line ends
 	t0 := time.Date(2001, 9, 9, 1, 47, 0, 0, time.UTC)
 	evs, _, err := parse(t, programLines(t, programSample(1, t0)), importer.Options{Pseudonymize: keyed})
 	if err != nil {
@@ -253,12 +254,12 @@ func TestProgramNamesAreKnownToTheCaseExport(t *testing.T) {
 	// Each name must be in its own list: an object in counterObjects, a counter in counterNames (a name anywhere else in the
 	// file, or in the other list, is still dropped from the export).
 	list := func(start, end string) string {
-		i := strings.Index(string(src), start)
-		j := strings.Index(string(src)[i+1:], end)
+		i := strings.Index(src, start)
+		j := strings.Index(src[i+1:], end)
 		if i < 0 || j < 0 {
 			t.Fatalf("no %s list in caseexport_enums.go", start)
 		}
-		return string(src)[i : i+1+j]
+		return src[i : i+1+j]
 	}
 	objects := list("counterObjects = fold(", "counterNames = fold(")
 	names := list("counterNames = fold(", "\n)\n")
