@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-17T06:28:27.988Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:aa6aa3c"
+          ],
+          "rev": "aa6aa3cb395ead7db6f5f66e5d7f931f478b2c43",
+          "at": "2026-12-17T06:38:07.215Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:aa6aa3c"
+          ],
+          "rev": "aa6aa3cb395ead7db6f5f66e5d7f931f478b2c43",
+          "at": "2026-12-17T06:38:19.595Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T06:38:19.595Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/recorder-own-cpu\",\"thread\":null,\"backlog\":[\"BL-1184\"]}"
+    },
+    {
+      "at": "2026-12-17T06:38:07.215Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T06:38:19.595Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
