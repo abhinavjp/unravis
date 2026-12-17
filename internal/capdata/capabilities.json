@@ -867,7 +867,7 @@
         ],
         "refuses": [
           "a host with a limited source grant",
-          "certificate subjects, account names, paths and addresses"
+          "certificate subjects, account names, addresses, file contents and paths added in the recorder settings (given as added path N)"
         ],
         "codeMode": "unravis.blackbox_get_facts"
       },
@@ -4135,7 +4135,7 @@
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [
-          "certificate subjects, account names, paths and addresses"
+          "certificate subjects, account names, addresses, file contents and paths added in the recorder settings (given as added path N)"
         ]
       },
       {

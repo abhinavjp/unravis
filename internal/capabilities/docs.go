@@ -163,7 +163,7 @@ var toolDocs = map[string]toolDoc{
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}`,
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, paths and addresses"},
+		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, addresses, file contents and paths added in the recorder settings (given as added path N)"},
 	},
 	"blackbox_get_suspects": {
 		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
@@ -657,7 +657,7 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"app", "blackbox"},
 		Example: "unravis blackbox facts --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"certificate subjects, account names, paths and addresses"},
+		Refuses: []string{"certificate subjects, account names, addresses, file contents and paths added in the recorder settings (given as added path N)"},
 	},
 	"blackbox coverage": {
 		Needs:   []string{"blackbox"},
