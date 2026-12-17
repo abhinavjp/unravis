@@ -544,6 +544,9 @@ func TestBookUpgradesAVersion1BookWithoutLosingAWaitingOffer(t *testing.T) {
 	if d := plainBook(t, path); len(d.Legacy) != 0 {
 		t.Fatalf("plain hashes left in the file: %v", d.Legacy)
 	}
+	if b.legacyWaiting {
+		t.Fatal("every carried-over server was named again, but the book still looks for them on every key")
+	}
 }
 
 func mustList(t *testing.T, b *Book) []Entry {
