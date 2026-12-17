@@ -243,6 +243,9 @@ func TestAnswerFailSQLReason(t *testing.T) {
 // TestMain removes the real waiting of the post-start health check from every test in this package.
 func TestMain(m *testing.M) {
 	sqlHealthSleep = func(time.Duration) {}
+	sqlSampleWaitSleep = func(time.Duration) {}
+	// keep every test off the real machine settings copy (%ProgramData%\Unravis Blackbox\this-pc.json)
+	blackbox.PublicConfigDir = func() string { return "" }
 	os.Exit(m.Run())
 }
 
@@ -348,5 +351,108 @@ func skipWithoutWindowsRig(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "windows" {
 		t.Skip("the SQL rig needs Windows default folders (known Linux baseline)")
+	}
+}
+
+func withFastSampleWaitTiming(t *testing.T, window, poll time.Duration) *int {
+	t.Helper()
+	origWindow := sqlSampleWaitWindow
+	origPoll := sqlSampleWaitPoll
+	origSleep := sqlSampleWaitSleep
+	sleeps := 0
+	sqlSampleWaitWindow = window
+	sqlSampleWaitPoll = poll
+	sqlSampleWaitSleep = func(time.Duration) {
+		sleeps++
+	}
+	t.Cleanup(func() {
+		sqlSampleWaitWindow = origWindow
+		sqlSampleWaitPoll = origPoll
+		sqlSampleWaitSleep = origSleep
+	})
+	return &sleeps
+}
+
+func TestSQLWaitsForSample_SucceedsAfterPolls(t *testing.T) {
+	sleeps := withFastSampleWaitTiming(t, 5*time.Second, time.Second)
+	svc := &fakeSQLHealthService{states: []blackbox.SvcState{blackbox.SvcRunning}}
+	checks := 0
+	reason, ok := sqlWaitsForSample(svc, t.TempDir(), time.Now, func(string, time.Time) bool {
+		checks++
+		return checks >= 3
+	})
+	if !ok || reason != "" {
+		t.Fatalf("sqlWaitsForSample() = (%q, %v), want (\"\", true)", reason, ok)
+	}
+	if *sleeps != 2 {
+		t.Fatalf("sleeps = %d, want 2", *sleeps)
+	}
+}
+
+func TestSQLWaitsForSample_TimeoutReturnsSampleWait(t *testing.T) {
+	sleeps := withFastSampleWaitTiming(t, 3*time.Second, time.Second)
+	svc := &fakeSQLHealthService{states: []blackbox.SvcState{blackbox.SvcRunning}}
+	reason, ok := sqlWaitsForSample(svc, t.TempDir(), time.Now, func(string, time.Time) bool {
+		return false
+	})
+	if ok || reason != sqlReasonSampleWait {
+		t.Fatalf("sqlWaitsForSample() = (%q, %v), want (%q, false)", reason, ok, sqlReasonSampleWait)
+	}
+	if *sleeps != 3 {
+		t.Fatalf("sleeps = %d, want 3", *sleeps)
+	}
+	msg, found := sqlHealthFailure(reason)
+	want, _ := blackbox.SQLStageWords(sqlReasonSampleWait)
+	if !found || msg != want {
+		t.Fatalf("sqlHealthFailure(%q) = (%q, %v), want (%q, true)", reason, msg, found, want)
+	}
+	for _, substr := range []string{"running", "not written a reading", "grant", "sql-status"} {
+		if !strings.Contains(msg, substr) {
+			t.Errorf("sample-wait sentence %q missing %q", msg, substr)
+		}
+	}
+}
+
+func TestSQLWaitsForSample_ServiceExitsDuringWait(t *testing.T) {
+	withFastSampleWaitTiming(t, 5*time.Second, time.Second)
+	svc := &fakeSQLHealthService{states: []blackbox.SvcState{blackbox.SvcStopped}}
+	reason, ok := sqlWaitsForSample(svc, t.TempDir(), time.Now, func(string, time.Time) bool {
+		return false
+	})
+	if ok || reason != sqlReasonServiceExited {
+		t.Fatalf("sqlWaitsForSample() = (%q, %v), want (%q, false)", reason, ok, sqlReasonServiceExited)
+	}
+}
+
+func TestEnableSQLSampleWait_SuccessAndTimeout(t *testing.T) {
+	skipWithoutWindowsRig(t)
+	g := newSQLRig(t)
+	if c, out, errs := g.do("install-sql"); c != 0 {
+		t.Fatalf("install-sql: %d %s %s", c, out, errs)
+	}
+	withFastSampleWaitTiming(t, 3*time.Second, time.Second)
+
+	polls := 0
+	g.d.sqlSampleCheck = func(string, time.Time) bool {
+		polls++
+		return polls >= 2
+	}
+	c, out, errs := g.do("enable-sql", "--json")
+	if c != 0 {
+		t.Fatalf("enable-sql: %d %s %s", c, out, errs)
+	}
+	if got := jsonAnswer(t, out); got["ok"] != true {
+		t.Fatalf("not ok: %v", got)
+	}
+
+	g.d.sqlSampleCheck = func(string, time.Time) bool { return false }
+	c, out, _ = g.do("enable-sql", "--json")
+	if c != exitFail {
+		t.Fatalf("enable-sql timeout code = %d, want %d: %s", c, exitFail, out)
+	}
+	got := jsonAnswer(t, out)
+	want, _ := blackbox.SQLStageWords(sqlReasonSampleWait)
+	if got["ok"] != false || got["reason"] != sqlReasonSampleWait || got["message"] != want {
+		t.Fatalf("wrong timeout answer: %v", got)
 	}
 }

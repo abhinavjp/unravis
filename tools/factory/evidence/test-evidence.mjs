@@ -191,5 +191,13 @@ assert.ok(missing.stderr.includes('nope.json'));
 assert.equal(node('--out', join(tmp, 'outE'), '--e2e', put('wrong/results.json', { hello: 1 })).status, 2, 'not a playwright report');
 assert.equal(node('--out', join(tmp, 'outE'), '--matrix', corrupt).status, 2);
 
+// ---- one shard without stats.duration: wall and summed times are partial, and the report says so ----
+const noStats = put('partial/results-nostats.json', { ...shard2, stats: undefined });
+const outP = join(tmp, 'outP');
+assert.equal(node('--out', outP, '--e2e', put('partial/results-shard1.json', shard1), '--e2e', noStats, '--root', root).status, 0);
+const partial = load(outP).ev;
+assert.deepEqual([partial.totals.wallMs, partial.totals.summedMs], [5000, 5000]);
+assert.ok(partial.notVerified.some((line) => line.includes('no stats.duration')), 'a partial shard duration is reported');
+
 rmSync(tmp, { recursive: true, force: true });
 console.log('test-evidence ok');

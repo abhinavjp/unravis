@@ -64,19 +64,24 @@ async function world(page: Page, trouble: boolean): Promise<void> {
     await route.fulfill({ response: res, json: j }).catch(() => {});
   });
 }
-async function open(page: Page, trouble: boolean): Promise<Locator> {
-  await world(page, trouble);
+/**
+ * Opens the pop-up and the check. The healthy overview has no footer button any more (commit e823d276c; blackbox-status-charts-PROTOTYPE.html has none),
+ * so a healthy-doctor test opens it the way a person does, from "Find out why": the status world has something that needs the person (`trouble`),
+ * and `trouble` is what the doctor's routes answer (stubbed by `fake`), `statusTrouble` (default `trouble`) is the status world. The doctor screen under test is unchanged.
+ */
+async function open(page: Page, trouble: boolean, statusTrouble = trouble): Promise<Locator> {
+  await world(page, statusTrouble);
   const pop = await openStatus(page, 'web-a');
-  await pop.locator(trouble ? '[data-act="doctor"][data-key="doctor-why"]' : '[data-act="goto"][data-key="doctor-foot"]').click();
+  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
   await expect(pop.locator('#dt')).toBeVisible();
   return pop;
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const run = (pop: Locator) => pop.locator('[data-doctor-run] [data-act="doctor-run"]').first();
 
-test('BBDOC-1 healthy: the footer button opens the check, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
+test('BBDOC-1 healthy: the check, opened from Find out why, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
   await fake(page, { report: () => json(report()) });
-  const pop = await open(page, false);
+  const pop = await open(page, false, true);
   await expect(pop.locator('.dc-head.good')).toBeVisible();
   await expect(pop.locator('#dt')).toBeFocused();
   await shot(page, 'bbdoc-healthy');
@@ -213,7 +218,7 @@ test('BBDOC-10 skipped checks: the full check is asked with Windows approval; a 
 
 test('BBDOC-11 skipped checks: an answered full check replaces the skipped rows', async ({ page }) => {
   await fake(page, { report: () => json(report(SKIPPED)), full: () => json({ outcome: 'done', elevated: true, report: report() }) });
-  const pop = await open(page, false);
+  const pop = await open(page, false, true);
   await pop.locator('[data-doctor-full] [data-act="doctor-run"]').click();
   await expect(pop.locator('[data-doctor-full]')).toBeHidden();
 });
@@ -259,24 +264,27 @@ test('BBDOC-14 the cover help opens and closes; Back returns to the cards and th
   await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
 });
 
-test('BBDOC-15 from the recorder card: the link opens the check, Back lands on the card', async ({ page }) => {
+test('BBDOC-15 the recorder card has no Check this PC link (prototype has none on any recorder card); the check opens from the overview and Back lands on its entry', async ({ page }) => {
   await fake(page, { report: () => json(report(STOPPED)) });
   await world(page, true);
   const pop = await openStatus(page, 'web-a');
+  // blackbox-status-charts-PROTOTYPE.html: the recorder card's button row (Take a snapshot etc.) has no "Not sure why it stopped?" button.
   await pop.locator('[data-card="recorder"]').getByRole('button').click();
-  await pop.locator('[data-act="doctor"][data-key="doctor-recorder"]').click();
+  await expect(pop.locator('[data-key="doctor-recorder"]')).toHaveCount(0);
+  await pop.getByRole('button', { name: 'Back', exact: true }).click();
+  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
   await expect(pop.locator('.dc-head.bad')).toBeVisible();
   await pop.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(pop.locator('[data-key="doctor-recorder"]')).toBeFocused();
+  await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
 });
 
-test('BBDOC-16 from SQL Server: Done continues with Collect SQL data', async ({ page }) => {
+test('BBDOC-16 from the overview with SQL Server in trouble: Done continues with Collect SQL data', async ({ page }) => {
   let fixed = false;
   await fake(page, { report: () => json(report(fixed ? {} : { ...STOPPED })), fix: () => { fixed = true; return fixAnswer('done'); } });
   await stubCardStates(page, 'web-a', 'failed');
   const pop = await openStatus(page, 'web-a');
-  await pop.locator('[data-card="sql"]').getByRole('button').click();
-  await pop.locator('[data-act="doctor"][data-key="doctor-sql"]').click();
+  // The prototype's SQL "No access" card has no Check this PC button (blackbox-status-charts-PROTOTYPE.html, the sql grant button row), so this opens from the overview.
+  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
   await run(pop).click();
   await pop.locator('[data-act="doctor-continue"]').click();
   await expect(pop.locator('#dt')).toBeVisible();
@@ -284,7 +292,9 @@ test('BBDOC-16 from SQL Server: Done continues with Collect SQL data', async ({ 
 
 test('BBDOC-17 another server has no Check this PC entry', async ({ page }) => {
   await world(page, true);
-  await openStatus(page, 'web-old');
+  const pop = await openStatus(page, 'web-old');
+  // Not trivially true: the same world with trouble shows Find out why on this PC (BBDOC-14/15); on another server it must not.
+  await expect(pop.locator('[data-area-headline]')).toBeVisible();
   await expect(page.locator('dialog.bb-status-pop[open] [data-act="doctor"], dialog.bb-status-pop[open] [data-key="doctor-foot"]')).toHaveCount(0);
 });
 

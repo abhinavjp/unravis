@@ -31,6 +31,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
+
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 )
@@ -43,6 +45,14 @@ const (
 	CodeTimeout      = "query-timeout"
 	CodeQuery        = "query-failed"
 )
+
+// CodeTrustNotThisPC: skipping the certificate check was asked for a server that is not this PC.
+const CodeTrustNotThisPC = "trust-not-this-pc"
+
+// TrustNotThisPCText is the plain sentence for CodeTrustNotThisPC.
+const TrustNotThisPCText = "Skipping the certificate check is only allowed for SQL Server on this PC."
+
+var errTrustNotThisPC = &Error{CodeTrustNotThisPC, TrustNotThisPCText}
 
 const (
 	appName        = "Unravis Blackbox SQL"
@@ -88,7 +98,42 @@ func CheckLocalTarget(server string) error {
 	case ".", "(local)", "localhost", "127.0.0.1", "::1":
 		return nil
 	}
+	if ownName(host) {
+		return nil
+	}
 	return &Error{CodeRemoteTarget, "Only the local SQL Server can be monitored."}
+}
+
+// thisMachineHost is the one shared "this PC" rule (bbmongo.ThisMachineHost: host name, FQDN, own addresses, localhost; a name is
+// resolved at call time and every IPv4 answer must be loopback or an own interface; IPv6 never). A variable so tests can fake it.
+var thisMachineHost = bbmongo.ThisMachineHost
+
+// ownName says whether host (a plain name or an IPv4 literal, no port) is this PC's own host name, FQDN or own address. A loopback
+// literal other than 127.0.0.1 stays refused here (the fixed list above is the whole loopback rule), and anything that is not a
+// plain host name never reaches the resolver.
+func ownName(host string) bool {
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.To4() == nil {
+			return false
+		}
+	} else if !anchorHostRe.MatchString(host) {
+		return false
+	}
+	return thisMachineHost(host)
+}
+
+// ThisPCServer says whether server (as typed: optional lpc:, host\instance, or host,port / host:port) names SQL Server on this PC.
+func ThisPCServer(server string) bool {
+	if CheckLocalTarget(server) == nil {
+		return true
+	}
+	s := strings.TrimSpace(server)
+	if i := strings.LastIndexAny(s, ",:"); i > 0 && !strings.Contains(s[:i], ":") && !strings.ContainsRune(s, '\\') {
+		if p, err := strconv.Atoi(s[i+1:]); err == nil && p >= 1 && p <= 65535 {
+			return CheckLocalTarget(s[:i]) == nil
+		}
+	}
+	return false
 }
 
 // ConnConfig: the local target plus the owner's trust anchors, which let
@@ -351,7 +396,8 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 			if ip.IsUnspecified() || ip.IsMulticast() {
 				return nil, errNotLoopback
 			}
-		} else if !ip.IsLoopback() {
+		} else if !ip.IsLoopback() && !thisMachineHost(ip.String()) {
+			// Loopback, or an address of one of this PC's own interfaces (its own name or FQDN resolves to one). Anything else is refused.
 			return nil, errNotLoopback
 		}
 	}
@@ -430,14 +476,17 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		}
 	}
 	conn, err := connectGuarded(ctx, inner(d))
-	d.released.Store(true) // the connect lifecycle is over; query I/O is unclamped
 	if err != nil {
+		// The clamp stays on: when the watchdog gave up, the driver's attempt is
+		// still running on the dialed socket, and only the clamp makes it die at
+		// the absolute deadline instead of resetting its deadline on every I/O.
 		return nil, err
 	}
+	d.released.Store(true) // the connect lifecycle is over; query I/O is unclamped
 	// C8 admission on THIS physical connection, before it is exposed. The
 	// guarded wrapper closes the connection if the budget expires mid-proof,
 	// so the driver's cancel-drain cannot stretch the connect either.
-	g := guardedConn{Conn: conn}
+	g := guardedConn{Conn: conn, dead: &atomic.Bool{}}
 	if err := CheckCeiling(ctx, pinnedQueryer{conn: g}); err != nil && RightsWarning(err) == "" {
 		_ = conn.Close()
 		return nil, err
@@ -486,14 +535,37 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 // ceilingConnector.Connect again — a new generation, a new proof. It does NOT
 // forward driver.Pinger: a Ping would send the driver's untagged `select 1;`
 // outside the allowlist (W8-06).
-type guardedConn struct{ driver.Conn }
+//
+// The closed mark is kept here, not left to the driver: go-mssqldb's Close
+// does not clear its own IsValid, so a statement that finished just as its
+// budget ran out would otherwise put a closed connection back in the pool.
+type guardedConn struct {
+	driver.Conn
+	dead *atomic.Bool // set when a budget closed the physical connection
+}
+
+// budgetCloser is what a statement watch closes: the physical connection,
+// marked dead on its guardedConn first so database/sql discards it.
+type budgetCloser struct {
+	driver.Conn
+	dead *atomic.Bool
+}
+
+func (b budgetCloser) Close() error {
+	if b.dead != nil {
+		b.dead.Store(true)
+	}
+	return b.Conn.Close()
+}
+
+func (g guardedConn) isDead() bool { return g.dead != nil && g.dead.Load() }
 
 func (g guardedConn) Prepare(query string) (driver.Stmt, error) {
 	s, err := g.Conn.Prepare(query)
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: g.Conn}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser(g)}, nil
 }
 
 func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -507,10 +579,13 @@ func (g guardedConn) PrepareContext(ctx context.Context, query string) (driver.S
 	if err != nil {
 		return nil, err
 	}
-	return guardedStmt{Stmt: s, conn: g.Conn}, nil
+	return guardedStmt{Stmt: s, conn: budgetCloser(g)}, nil
 }
 
 func (g guardedConn) ResetSession(ctx context.Context) error {
+	if g.isDead() {
+		return driver.ErrBadConn
+	}
 	if sr, ok := g.Conn.(driver.SessionResetter); ok {
 		return sr.ResetSession(ctx)
 	}
@@ -518,6 +593,9 @@ func (g guardedConn) ResetSession(ctx context.Context) error {
 }
 
 func (g guardedConn) IsValid() bool {
+	if g.isDead() {
+		return false
+	}
 	if v, ok := g.Conn.(driver.Validator); ok {
 		return v.IsValid()
 	}

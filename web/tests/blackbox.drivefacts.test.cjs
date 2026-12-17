@@ -51,14 +51,29 @@ test('FID-5 the recorder\'s own reading wins, another drive and a Blackbox that 
 });
 
 const { detailSay } = loadTypeScript('src/lib/blackboxDetail.ts');
-const cardOf = (state, id) => areaCards(item({ freePercent: 57 }), { ...pc, redisState: state, mongoState: state }, when, 'UTC').find((c) => c.id === id);
+const cardOf = (state, id, ...rest) => areaCards(item({ freePercent: 57 }), { ...pc, settings: rest.length ? rest[0] : pc.settings, redisState: state, mongoState: state }, when, 'UTC').find((c) => c.id === id);
 
-test('FID-5 the Redis detail does not say "Not found" while its card says nothing was read', () => {
-  const unknown = cardOf('unknown', 'redis');
-  assert.equal(unknown.word, 'Not read');
-  const say = detailSay(unknown, item({ freePercent: 57 }), pc, 'setup', 'on');
-  assert.match(say, /has not reported on Redis yet/);
-  assert.doesNotMatch(say, /Not found/);
+test('FID-5 the Redis detail does not say "Not found" while its card says the recorder has not reported', () => {
+  // Settings read, nothing set up: "Not set up" with the Set up button, never "Not read".
+  const unset = cardOf('unknown', 'redis');
+  assert.equal(unset.word, 'Not set up');
+  assert.equal(unset.action.label, 'Set up');
+  // Set up but silent: "No report", amber, Check again.
+  const silent = cardOf('unknown', 'redis', { ...pc.settings, redis: { port: 6379 } });
+  assert.equal(silent.word, 'No report');
+  assert.equal(silent.tone, 'warn');
+  assert.equal(silent.action.label, 'Check again');
+  // Settings unreadable: "No report", idle.
+  const unread = cardOf('unknown', 'redis', undefined);
+  assert.equal(unread.word, 'No report');
+  assert.equal(unread.tone, 'idle');
+  assert.equal(unread.action.label, 'Check again');
+  for (const card of [silent, unread]) {
+    assert.notEqual(card.word, 'Not read');
+    const say = detailSay(card, item({ freePercent: 57 }), pc, 'setup', 'on');
+    assert.equal(say, card.note);
+    assert.doesNotMatch(say, /Not found/);
+  }
 });
 
 test('FID-5 a service the recorder found absent still says "Not found on this PC"', () => {

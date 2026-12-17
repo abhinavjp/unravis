@@ -83,7 +83,7 @@ func TestBlackboxDoctorFormatMatchesDoctorCmd(t *testing.T) {
 		"[?] leftovers: mystery - Unknown state.\n" +
 		"Verdict: failing"
 
-	got := formatBlackboxDoctorText(checks, nil, "failing")
+	got := formatBlackboxDoctorText(checks, nil, nil, "failing")
 	if got != want {
 		t.Errorf("drift from formatDoctorText:\ngot:\n%s\nwant:\n%s", got, want)
 	}

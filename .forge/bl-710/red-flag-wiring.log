@@ -1,0 +1,245 @@
+BL-710 flag wiring: red runs (2026-12-17T13:25:09Z), each break applied alone and reverted
+
+break 1: UpdateHelperArgs no longer appends ForMarkerFlag
+ internal/blackbox/update_result.go | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+=== break 1
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+--- FAIL: TestApplyPassesForMarkerWithTheMarkerWord (0.00s)
+    update_helper_args_test.go:61: Apply did not pass --for-marker: ["update" "--expect-sha256" "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"]
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.060s
+--- FAIL: TestUpdateHelperArgsReachForMarker (0.00s)
+    update_formarker_test.go:38: the updater passes no marker word: ["update" "--expect-sha256" "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"]
+FAIL
+FAIL	api-audit-explorer/cmd/unravis-blackbox	0.035s
+FAIL
+
+break 2: UpdateHelperArgs passes p.To instead of the marker word
+=== break 2
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+--- FAIL: TestApplyPassesForMarkerWithTheMarkerWord (0.00s)
+    update_helper_args_test.go:64: Apply passed --for-marker "1.5.0", want the marker's word "3ce63f9ada4d81c8f9ccf6fda636c2f5ad05f848e16165f2c7b8a2d941c48290"
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.055s
+ok  	api-audit-explorer/cmd/unravis-blackbox	0.046s
+FAIL
+
+break 3: applyUpdateHelper starts the helper without UpdateHelperArgs
+=== break 3
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+--- FAIL: TestApplyPassesForMarkerWithTheMarkerWord (0.00s)
+    update_helper_args_test.go:61: Apply did not pass --for-marker: ["update" "--expect-sha256" "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd"]
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.042s
+ok  	api-audit-explorer/cmd/unravis-blackbox	0.026s
+FAIL
+
+break 4: main parses --for-marker-id instead of ForMarkerFlag
+=== break 4
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+ok  	api-audit-explorer/internal/blackbox	0.054s
+--- FAIL: TestUpdateParsesForMarkerIntoTheManager (0.00s)
+    update_formarker_test.go:21: update rejected --for-marker: flag provided but not defined: -for-marker
+        Usage of update:
+          -a	unsupported by this command
+          -accept-wide
+            	compatibility flag for set-mongo-credentials (no longer needed)
+          -answer-file string
+            	write the answer to this file instead of the console (set by Unravis)
+          -app-pipe string
+            	internal, set by Unravis: the app's one-time pipe the login is taken from (set-redis-password, set-mongo-credentials)
+          -auth-db string
+            	the Mongo authentication database, admin when empty (set-mongo-credentials)
+          -bind string
+            	address the status page listens on (install)
+          -c	unsupported by this command
+          -clear
+            	remove the saved Redis encryption setting (set-redis-tls)
+          -config string
+            	blackbox.json
+          -config-sha256 string
+            	SHA-256 of the settings file Unravis checked (install, apply)
+          -confirm-name string
+            	the Blackbox name, to confirm deleting the recordings (remove)
+          -credential-stdin
+            	read the Redis user and password as JSON from standard input (set-redis-password)
+          -delete-recordings
+            	also delete the recordings (remove)
+          -enable
+            	start the SQL service when it is set up (setup-sql)
+          -every string
+            	how often a collector runs: seconds or 60s, 5m (config set)
+          -expect-sha256 string
+            	SHA-256 the new program must have (update)
+          -folder string
+            	recordings folder (install)
+          -for-marker-id string
+            	internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)
+          -handover-nonce string
+            	internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)
+          -json
+            	answer as JSON
+          -keep-settings
+            	refuse apply unless the installed settings match the checked file (apply)
+          -keeper-pipe string
+            	the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)
+          -key-file string
+            	read key hash file
+          -login-file string
+            	file holding the SQL login, made by Unravis (set-sql-login)
+          -login-handover string
+            	one-time id of a saved SQL login the key keeper holds (setup-sql)
+          -login-sha256 string
+            	SHA-256 of that file (set-sql-login)
+          -login-stdin
+            	read the SQL login from standard input (set-sql-login)
+          -mongo-address string
+            	the Mongo address, host:port, without user or password (set-mongo-credentials)
+          -mongo-ca-file string
+            	full path of the CA certificate file (PEM) for --mongo-tls custom; read by this command and kept in the sealed login (set-mongo-credentials)
+          -mongo-tls string
+            	Mongo encryption (set-mongo-credentials): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --mongo-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust) (default "off")
+          -n	unsupported by this command
+          -name string
+            	Blackbox name (install)
+          -no-password
+            	the Redis on the other server asks for no password: save only its address and encryption (set-redis-password with --redis-address)
+          -only string
+            	check ids to run, comma separated (doctor)
+          -out string
+            	bundle file name, without folder and .zip (bundle)
+          -port int
+            	status port (install)
+          -redis-address string
+            	the Redis server, host:port, without user or password; leave out for the Redis on this machine (set-redis-password)
+          -redis-ca-file string
+            	full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)
+          -redis-server-name string
+            	the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)
+          -redis-tls string
+            	Redis encryption (set-redis-password, set-redis-tls): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --redis-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust) (default "off")
+          -secret-handover string
+            	one-time id of a typed Redis secret the key keeper holds (set-redis-password)
+          -since string
+            	how far back the bundle goes: 90m, 2h, 1d (bundle)
+          -skip-test
+            	save the Redis encryption setting without the PING test (set-redis-tls)
+          -t	unsupported by this command
+          -windows-signin
+            	use Windows sign-in, not a saved SQL login (setup-sql)
+--- FAIL: TestUpdateHelperArgsReachForMarker (0.00s)
+    update_formarker_test.go:44: this program rejects the arguments the updater starts it with ["update" "--expect-sha256" "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd" "--for-marker" "3ce63f9ada4d81c8f9ccf6fda636c2f5ad05f848e16165f2c7b8a2d941c48290"]: flag provided but not defined: -for-marker
+        Usage of update:
+          -a	unsupported by this command
+          -accept-wide
+            	compatibility flag for set-mongo-credentials (no longer needed)
+          -answer-file string
+            	write the answer to this file instead of the console (set by Unravis)
+          -app-pipe string
+            	internal, set by Unravis: the app's one-time pipe the login is taken from (set-redis-password, set-mongo-credentials)
+          -auth-db string
+            	the Mongo authentication database, admin when empty (set-mongo-credentials)
+          -bind string
+            	address the status page listens on (install)
+          -c	unsupported by this command
+          -clear
+            	remove the saved Redis encryption setting (set-redis-tls)
+          -config string
+            	blackbox.json
+          -config-sha256 string
+            	SHA-256 of the settings file Unravis checked (install, apply)
+          -confirm-name string
+            	the Blackbox name, to confirm deleting the recordings (remove)
+          -credential-stdin
+            	read the Redis user and password as JSON from standard input (set-redis-password)
+          -delete-recordings
+            	also delete the recordings (remove)
+          -enable
+            	start the SQL service when it is set up (setup-sql)
+          -every string
+            	how often a collector runs: seconds or 60s, 5m (config set)
+          -expect-sha256 string
+            	SHA-256 the new program must have (update)
+          -folder string
+            	recordings folder (install)
+          -for-marker-id string
+            	internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)
+          -handover-nonce string
+            	internal, set by Unravis: the one-time word said first on that pipe (with --app-pipe)
+          -json
+            	answer as JSON
+          -keep-settings
+            	refuse apply unless the installed settings match the checked file (apply)
+          -keeper-pipe string
+            	the key keeper's pipe the login is fetched from (setup-sql, with --login-handover)
+          -key-file string
+            	read key hash file
+          -login-file string
+            	file holding the SQL login, made by Unravis (set-sql-login)
+          -login-handover string
+            	one-time id of a saved SQL login the key keeper holds (setup-sql)
+          -login-sha256 string
+            	SHA-256 of that file (set-sql-login)
+          -login-stdin
+            	read the SQL login from standard input (set-sql-login)
+          -mongo-address string
+            	the Mongo address, host:port, without user or password (set-mongo-credentials)
+          -mongo-ca-file string
+            	full path of the CA certificate file (PEM) for --mongo-tls custom; read by this command and kept in the sealed login (set-mongo-credentials)
+          -mongo-tls string
+            	Mongo encryption (set-mongo-credentials): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --mongo-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust) (default "off")
+          -n	unsupported by this command
+          -name string
+            	Blackbox name (install)
+          -no-password
+            	the Redis on the other server asks for no password: save only its address and encryption (set-redis-password with --redis-address)
+          -only string
+            	check ids to run, comma separated (doctor)
+          -out string
+            	bundle file name, without folder and .zip (bundle)
+          -port int
+            	status port (install)
+          -redis-address string
+            	the Redis server, host:port, without user or password; leave out for the Redis on this machine (set-redis-password)
+          -redis-ca-file string
+            	full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)
+          -redis-server-name string
+            	the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)
+          -redis-tls string
+            	Redis encryption (set-redis-password, set-redis-tls): off = no TLS (the default); system = TLS, trust the certificates this machine trusts; custom = TLS, trust only the CA file given with --redis-ca-file; insecure = TLS but do NOT check the certificate (use only on a network you trust) (default "off")
+          -secret-handover string
+            	one-time id of a typed Redis secret the key keeper holds (set-redis-password)
+          -since string
+            	how far back the bundle goes: 90m, 2h, 1d (bundle)
+          -skip-test
+            	save the Redis encryption setting without the PING test (set-redis-tls)
+          -t	unsupported by this command
+          -windows-signin
+            	use Windows sign-in, not a saved SQL login (setup-sql)
+FAIL
+FAIL	api-audit-explorer/cmd/unravis-blackbox	0.027s
+FAIL
+
+break 5: main parses the flag but does not set d.mgr.ForMarker
+=== break 5
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+ok  	api-audit-explorer/internal/blackbox	0.103s
+--- FAIL: TestUpdateParsesForMarkerIntoTheManager (0.00s)
+    update_formarker_test.go:24: ForMarker = "", want "3f1c0d9a"
+--- FAIL: TestUpdateHelperArgsReachForMarker (0.00s)
+    update_formarker_test.go:47: started with ["update" "--expect-sha256" "ab0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd" "--for-marker" "3ce63f9ada4d81c8f9ccf6fda636c2f5ad05f848e16165f2c7b8a2d941c48290"], ForMarker = "", want "3ce63f9ada4d81c8f9ccf6fda636c2f5ad05f848e16165f2c7b8a2d941c48290"
+FAIL
+FAIL	api-audit-explorer/cmd/unravis-blackbox	0.024s
+FAIL
+
+break 6: ForMarkerFlag renamed to --marker (both sides still agree)
+=== break 6
+$ go test -count=1 -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+--- FAIL: TestApplyPassesForMarkerWithTheMarkerWord (0.00s)
+    update_helper_args_test.go:57: ForMarkerFlag = "--marker"; the helper flag name is a contract between versions
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.040s
+ok  	api-audit-explorer/cmd/unravis-blackbox	0.023s
+FAIL
+

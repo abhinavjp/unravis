@@ -250,9 +250,7 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 	if optional > interval || widened != "" {
 		reason := widened
 		if reason == "" {
-			for r := range overReason {
-				reason = r
-			}
+			reason = commonestReason(overReason)
 		}
 		add("self-throttle", true, "The Blackbox slowed itself down on purpose.",
 			fmt.Sprintf("The log shows an optional sampling interval of up to %d s (configured %d s)%s. Optional sampling returns toward the configured cadence after calm budget windows.", optional, interval, throttleWhy(reason)))
@@ -282,6 +280,18 @@ func DiagnoseLate(text string, now time.Time, base int) DiagReport {
 			Detail: fmt.Sprintf("In the last %d minutes: %d round(s), average %.0f ms, interval %d s. If the page still says Running late, the delay is in reading it: a slow network share, or the clocks of the two PCs differ.", int(diagLookback.Minutes()), rounds, avg, eff)})
 	}
 	return rep
+}
+
+// commonestReason is the over-budget reason seen most often, ties going to the first by name, so the report names the
+// same reason every time it is read (a map's order changes from run to run).
+func commonestReason(counts map[string]int) string {
+	best, bestN := "", 0
+	for r, n := range counts {
+		if n > bestN || (n == bestN && r < best) {
+			best, bestN = r, n
+		}
+	}
+	return best
 }
 
 func timeoutText(n int) string {

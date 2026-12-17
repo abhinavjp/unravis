@@ -1,6 +1,9 @@
 package bbsql
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // readback.go is the small public face the READER of the sample files needs. The
 // samplers write; Unravis (a different process, usually a different account)
@@ -23,18 +26,59 @@ var SampleKinds = map[string]int{
 	"health":      CapHealth, // Legacy BL-790 ring-buffer recordings
 	deadlocksKind: CapDeadlocks,
 	"qhash":       CapQHash,
-	"waiting":     CapWaiting, // BL-792, Everything tier
-	"locks":       CapLocks,   // BL-792, Everything tier
+	"waiting":     CapWaiting,  // BL-792, Everything tier
+	"blocking":    CapBlocking, // BL-1172, Everything tier: the full blocking chain
+	"locks":       CapLocks,    // BL-792, Everything tier
 	// The rest of the Everything tier (BL-792, GAP-10): the single-row kinds take no row count, so their cap is the one row.
 	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
 	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
 	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
 }
 
+// NotServedKinds are the kinds the writer can record that the reader must never serve, each with the reason. A line of such a kind is
+// skipped and counted as not served, never decoded and never counted as damaged. qtext is the scrubbed statement text of the busiest query
+// hashes: it is written to its own file (TextSamplePath), the pull plan refuses that file, and no chart, AI tool or command reads it. Should a
+// qtext line ever turn up in a numbers file, it is still not decoded, so statement text can never reach a chart line or a row.
+var NotServedKinds = map[string]string{
+	qtextKind: "scrubbed statement text: kept on the server, never served",
+}
+
+// WrittenKinds lists every kind the writer can put on a sample line, sorted: the Standard samplers and every registered extra, the text
+// sampler included. The reader's guard test walks it, so a new kind is either read back (SampleKinds) or named in NotServedKinds.
+func WrittenKinds() []string {
+	seen := map[string]bool{}
+	registryMu.Lock()
+	for _, e := range registry {
+		seen[e.kind] = true
+	}
+	registryMu.Unlock()
+	extraMu.Lock()
+	for _, e := range extraRegistry {
+		seen[e.kind] = true
+	}
+	extraMu.Unlock()
+	out := make([]string, 0, len(seen))
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // ValidQHash checks the fixed fingerprints, including recordings that predate
-// the optional plan fingerprint.
+// the optional plan fingerprint. BL-1172: a row claiming a new record with no
+// longest-execution figure to back it, or a plan creation time before the
+// unix epoch, is refused; recordings that predate the longest-execution
+// fields (NewRecord false, MaxElapsedUs and PlanCreated zero) still pass.
+// BL-1172 item 11: PlanChange with no plan hash is refused, and so is Plans
+// of 1 or less (when set) or above CapQHash (the writer keeps at most that many pairs). A PlanChange row is exactly what Decode emits
+// for a flip: no interval figures, not a new record, a known plan creation time.
 func ValidQHash(q QHash) bool {
-	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash))
+	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash)) &&
+		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0 &&
+		(!q.PlanChange || (q.PlanHash != "" && q.PlanCreated > 0 && !q.NewRecord &&
+			q.Execs == 0 && q.CPUUs == 0 && q.ElapsedUs == 0 && q.Reads == 0)) &&
+		(q.Plans == 0 || (q.Plans >= 2 && q.Plans <= CapQHash))
 }
 
 // ValidHealthEvent says whether e is a bb:health entry the writer could have stored:
@@ -129,6 +173,25 @@ func normalizeHeadBlocker(r *Requests) error {
 // ValidWaiting says whether w is a bb:waiting row the writer could have stored. The
 // writer's own Decode calls this same function, so reader and writer cannot drift.
 func ValidWaiting(w Waiting) bool { return waitTypeRe.MatchString(w.WaitType) }
+
+// ValidBlocking says whether b is a bb:blocking row the writer could have stored (BL-1172): both session numbers in 1..32767 and
+// distinct, the wait type and resource class in their fixed shapes, and each query hash either absent or the strict 0x plus 16 hex
+// digits, never the all-zero hash (Decode turns that into nil, the same convention as the head-blocker hash of ValidRequests). The
+// writer's own Decode calls this same function, so reader and writer cannot drift.
+func ValidBlocking(b Blocking) bool {
+	if b.SPID < 1 || b.SPID > maxSessionID || b.Blocker < 1 || b.Blocker > maxSessionID || b.SPID == b.Blocker {
+		return false
+	}
+	if !waitTypeRe.MatchString(b.WaitType) || !blockClassRe.MatchString(b.Class) {
+		return false
+	}
+	for _, h := range []*string{b.QHash, b.BlockerQHash} {
+		if h != nil && (!qHashRe.MatchString(*h) || strings.EqualFold(*h, zeroQueryHash)) {
+			return false
+		}
+	}
+	return true
+}
 
 // ValidLockCount says whether l is a bb:locks row the writer could have stored: the
 // type, mode and status are engine enums, kept only in their strict shapes. The writer's

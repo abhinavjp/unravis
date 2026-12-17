@@ -112,10 +112,12 @@ var pgBudgets = map[string]groupBudget{
 	"paths": {maxBytesPerRound: 10000, maxAllocsPerRound: 260, cadence: time.Hour, cadenceKind: cadenceCatalogue, marker: markerNone, fake: "fake file stat and fake Lstat (link walk), 20 extra paths"},
 	// measured 5400 B, 21 allocs
 	"extraCounters": {maxBytesPerRound: 11000, maxAllocsPerRound: 45, fake: "fake counter source, 20 extra counters"},
-	// measured 3482 B, 19 allocs
-	"diskCpu": {maxBytesPerRound: 7000, maxAllocsPerRound: 40, core: true, fake: "fake counter source"},
-	// measured 2688 B, 10 allocs
-	"memPressure": {maxBytesPerRound: 5500, maxAllocsPerRound: 20, core: true, fake: "fake counter source"},
+	// measured 6464 B, 29 allocs with the PK-COUNTERS per-processor counters (4 cores x 3, BL-1150) in the fixture; was 3980 B, 24
+	// allocs before them (about 1.4 kB of the rise is the larger shared fixture, which every counter group pays)
+	"diskCpu": {maxBytesPerRound: 13000, maxAllocsPerRound: 58, core: true, fake: "fake counter source"},
+	// measured 4552 B, 15 allocs with the page file peak and the three Windows Time Service counters (BL-1151, BL-1152); was
+	// 3088 B, 10 allocs (about 1.4 kB of the rise is the larger shared fixture)
+	"memPressure": {maxBytesPerRound: 9100, maxAllocsPerRound: 30, core: true, fake: "fake counter source"},
 	// measured 2935 B, 11 allocs
 	"tcp": {maxBytesPerRound: 6000, maxAllocsPerRound: 25, fake: "fake counter source, fake TCP table"},
 	// measured 2592 B, 5 allocs
@@ -130,15 +132,17 @@ var pgBudgets = map[string]groupBudget{
 	"procIO": {maxBytesPerRound: 13000, maxAllocsPerRound: 55, fake: "fake counter source, fake process list"},
 	// measured 3352 B, 21 allocs with the four fixed queue counters (the three plus the versioned ASP.NET Apps one, read
 	// but folded into one field; was 2840 B, 15 allocs before them)
-	"http": {maxBytesPerRound: 5700, maxAllocsPerRound: 30, fake: "fake counter source"},
+	// PK-COUNTERS (BL-1153): 7008 B, 33 allocs with the six APP_POOL_WAS counters of both pools (one allocation per pool row);
+	// was 3928 B, 23 allocs (about 1.4 kB of the rise is the larger shared fixture)
+	"http": {maxBytesPerRound: 14000, maxAllocsPerRound: 66, fake: "fake counter source"},
 	// measured 5728 B, 23 allocs
 	"iis": {maxBytesPerRound: 11500, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake process list"},
 	// measured 2656 B, 9 allocs
 	"aspnet": {maxBytesPerRound: 5400, maxAllocsPerRound: 18, fake: "fake counter source"},
 	// measured 6768 B, 28 allocs
 	"clr": {maxBytesPerRound: 14000, maxAllocsPerRound: 56, fake: "fake counter source, fake process list"},
-	// measured 1936 B, 23 allocs
-	"sqlHost": {maxBytesPerRound: 3900, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake instance discovery"},
+	// measured 4112 B, 42 allocs with the eleven PK-COUNTERS extras (BL-1154, 24 counters on one instance); was 2096 B, 23 allocs
+	"sqlHost": {maxBytesPerRound: 8300, maxAllocsPerRound: 84, core: true, fake: "fake counter source, fake instance discovery"},
 	// measured 21958 B, 140 allocs (8 site folders, 200 new requests in each every round, byte cap and fair share on; no wall time is compared)
 	"iisLog": {maxBytesPerRound: 44000, maxAllocsPerRound: 290, fake: "temp W3SVC folders (8 sites), 200 new requests a site a round, fake folder list"},
 	// measured 3.1 to 4.3 kB (varies run to run), 17 allocs, averaged over every sample (it polls once a minute, so about 12 KB and 70 allocs a poll)
@@ -168,10 +172,13 @@ func TestSQLExtraPerGroupFootprint(t *testing.T) {
 		{"deadlocks", bbsql.CapDeadlocks, 18000, 22, 2176, func(_ int, i int, now time.Time) bbsql.Row {
 			return bbsql.Row{"timestamp_utc": now.Add(-time.Duration(i) * time.Second), "deadlock_count": int64(1)}
 		}},
-		{"qhash", bbsql.CapQHash, 384000, 3500, 16 << 10, func(round, i int, _ time.Time) bbsql.Row {
+		// BL-1172: q_max_elapsed_us and q_max_cpu_us track the same growing cumulative value (so qNewRecord is set on every row
+		// past the first) and q_plan_created is a fixed constant (so no round looks like a recompile): the widest-case shape.
+		{"qhash", bbsql.CapQHash, 410000, 3500, 20 << 10, func(round, i int, _ time.Time) bbsql.Row {
 			cum := int64(1000000000000000) + int64(round)*100000
 			return bbsql.Row{"qhash": "0xFFFFFFFFFFFFFFFF", "qplanhash": fmt.Sprintf("0x%016X", i),
-				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum}
+				"q_execs": cum, "q_cpu_us": cum, "q_elapsed_us": cum, "q_reads": cum,
+				"q_max_elapsed_us": cum, "q_max_cpu_us": cum, "q_plan_created": int64(1765900800)}
 		}},
 	} {
 		t.Run(b.kind, func(t *testing.T) {

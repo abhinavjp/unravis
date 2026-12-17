@@ -3,7 +3,9 @@
 // On a PC moved from the per-person layout to the shared one, the person's old cases stay in their own Windows folder, sealed for their
 // account. The shared store cannot open that folder, but Unravis runs as the person, so it can: a second store opens the old folder with
 // their own protector, and this overlay answers every call by whichever store holds the case. Nothing is copied or moved. New cases are made
-// in the shared store; the old folder is never written to except by what the person does to those cases (an import, a close, an erase).
+// in the shared store; the old folder is never written to except by what the person does to those cases (an import, a close, an erase, or
+// setting, changing or removing a case's own password). Removing an earlier case's password seals it for the person's Windows account again,
+// because the earlier store has no master key of its own.
 package overlay
 
 import (
@@ -177,6 +179,32 @@ func (s *Store) UnlockCase(ctx context.Context, id casestore.CaseID, pass []byte
 }
 
 func (s *Store) LockCaseKey(id casestore.CaseID) error { return s.holder(id).LockCaseKey(id) }
+
+// The rest of casestore.CaseKeyer names a case too, so it goes to the store that holds it. Without these the embedded shared store
+// answered for an earlier case: it has no folder for it (ErrNotFound on set, change and remove) and none of its unlocked key.
+func (s *Store) SetCaseKey(ctx context.Context, id casestore.CaseID, pass []byte) error {
+	return s.holder(id).SetCaseKey(ctx, id, pass)
+}
+func (s *Store) ChangeCaseKey(ctx context.Context, id casestore.CaseID, cur, next []byte) error {
+	return s.holder(id).ChangeCaseKey(ctx, id, cur, next)
+}
+func (s *Store) RemoveCaseKey(ctx context.Context, id casestore.CaseID, cur []byte) error {
+	return s.holder(id).RemoveCaseKey(ctx, id, cur)
+}
+func (s *Store) CaseKeyCheck(id casestore.CaseID) (string, error) {
+	return s.holder(id).CaseKeyCheck(id)
+}
+
+// CaseArchiveKey is the key an archive file is sealed with. An earlier case is never archived (BeginArchive refuses it), so it has none here.
+func (s *Store) CaseArchiveKey(id casestore.CaseID) (casestore.FileKey, string, error) {
+	if s.IsOld(id) {
+		return casestore.FileKey{}, "", ErrEarlierCase
+	}
+	return s.holder(id).CaseArchiveKey(id)
+}
+func (s *Store) CaseProtectors(id casestore.CaseID) casestore.ProtectorLookup {
+	return s.holder(id).CaseProtectors(id)
+}
 
 func (s *Store) LockAllCaseKeys() {
 	s.Store.LockAllCaseKeys()

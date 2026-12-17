@@ -42,6 +42,8 @@ type Item struct {
 	Facts       *Facts      `json:"facts"`
 	Restarting  *Restarting `json:"restarting,omitempty"`
 	RestartNote string      `json:"restartNote,omitempty"`
+	// Disks is the watched drives and paths, present only when more than the recording drive can be named (FID-22).
+	Disks *Disks `json:"disks,omitempty"`
 }
 
 // MongoAcceptedRemote says this PC's recorder reads another server's MongoDB over the network (BL-1040). Address is host:port. It never
@@ -90,6 +92,7 @@ type Facts struct {
 	Unread                   int       `json:"unread"`
 	FreePercent              *float64  `json:"freePercent"`
 	KeepDays                 int       `json:"keepDays"`
+	MinFreePercent           int       `json:"minFreePercent"`
 	SQL                      *SQLFacts `json:"sql"`
 }
 
@@ -109,26 +112,33 @@ type ThisPC struct {
 	// MongoAcceptedRemote is set only when the saved Mongo connection is a pinned other server (BL-1040).
 	MongoAcceptedRemote *MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
 	Installed           bool                 `json:"installed"`
-	SQLInstalled        bool                 `json:"sqlInstalled"`
-	SQLRunning          bool                 `json:"sqlRunning"`
-	SQLShowGrant        bool                 `json:"sqlShowGrant"`
-	RedisState          string               `json:"redisState"`
-	RedisSay            string               `json:"redisSay"`
-	RedisShowScript     bool                 `json:"redisShowScript"`
-	RedisLastOK         *time.Time           `json:"redisLastOK"`
-	MongoState          string               `json:"mongoState"`
-	MongoSay            string               `json:"mongoSay"`
-	MongoShowScript     bool                 `json:"mongoShowScript"`
-	MongoLastOK         *time.Time           `json:"mongoLastOK"`
-	Settings            *Settings            `json:"settings"`
+	Running             bool                 `json:"running"`
+	// Folder, Port and Bind are what the installed recorder runs with (GAP-31): the status answer shows them as the recorder service's
+	// facts, with the folder cut to its last name and drive letter (never the full path).
+	Folder          string     `json:"folder"`
+	Port            int        `json:"port"`
+	Bind            string     `json:"bind"`
+	SQLInstalled    bool       `json:"sqlInstalled"`
+	SQLRunning      bool       `json:"sqlRunning"`
+	SQLShowGrant    bool       `json:"sqlShowGrant"`
+	RedisState      string     `json:"redisState"`
+	RedisSay        string     `json:"redisSay"`
+	RedisShowScript bool       `json:"redisShowScript"`
+	RedisLastOK     *time.Time `json:"redisLastOK"`
+	MongoState      string     `json:"mongoState"`
+	MongoSay        string     `json:"mongoSay"`
+	MongoShowScript bool       `json:"mongoShowScript"`
+	MongoLastOK     *time.Time `json:"mongoLastOK"`
+	Settings        *Settings  `json:"settings"`
 }
 
 // Settings is what the installed recorder runs with, cut to what the cards show.
 type Settings struct {
-	Redis      *RedisSettings              `json:"redis"`
-	Mongo      *MongoSettings              `json:"mongo"`
-	Collectors map[string]CollectorSetting `json:"collectors"`
-	Targets    []Target                    `json:"targets"`
+	MinFreePercent int                         `json:"minFreePercent"`
+	Redis          *RedisSettings              `json:"redis"`
+	Mongo          *MongoSettings              `json:"mongo"`
+	Collectors     map[string]CollectorSetting `json:"collectors"`
+	Targets        []Target                    `json:"targets"`
 }
 
 // RedisSettings is the Redis choice of the recorder.
@@ -185,7 +195,7 @@ func Build(it Item, pc ThisPC) []Card {
 	if it.ThisPC {
 		s = pc.Settings
 	}
-	cards := []*Card{recorderCard(it), sqlCard(it, pc), redisCard(it, s, pc), mongoCard(it, s, pc), diskCard(it), gapsCard(it), timeCard(), filesCard(it), sitesCard(s)}
+	cards := []*Card{recorderCard(it), sqlCard(it, pc), redisCard(it, s, pc), mongoCard(it, s, pc), diskCard(it, s), gapsCard(it), timeCard(), filesCard(it), sitesCard(s)}
 	if it.ThisPC && it.State.State == StateRestarting {
 		return restartCards(it, cards)
 	}
@@ -362,7 +372,16 @@ func recorderCard(it Item) *Card {
 	return c
 }
 
-func diskCard(it Item) *Card {
+func diskCard(it Item, s *Settings) *Card {
+	if it.Facts != nil {
+		floor := it.Facts.MinFreePercent
+		if s != nil && s.MinFreePercent > 0 {
+			floor = s.MinFreePercent
+		}
+		if c := manyDisksCard(it, floor); c != nil {
+			return c
+		}
+	}
 	if it.Facts == nil || it.Facts.FreePercent == nil {
 		return nil
 	}

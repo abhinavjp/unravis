@@ -32,7 +32,7 @@ func sigFilterReject(in Input, f Facts, th Thresholds, fl map[string]Signal) Sig
 	var ts []time.Time
 	for _, r := range in.IIS {
 		if isFilterReject(r) {
-			ts = append(ts, r.End)
+			ts = append(ts, iisEnd(r))
 		}
 	}
 	b := CountBurst(ts, in.Incident, in.Reference)

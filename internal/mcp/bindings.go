@@ -141,6 +141,16 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "audit_get_activity":
 		return map[string]any{"sourceIds": array(stringSchema()), "sources": sources,
 			"rows": array(b.projected([]string{"sourceId", "controller", "action", "kind", "outcome", "initiatedAt", "completedAt", "durationMs", "apiTimeMs", "auditCreateTimeMs", "payloadRecordTimeMs"}))}
+	case "audit_get_daily":
+		return map[string]any{"days": array(of(audit.RollupDay{})), "sources": sources}
+	case "audit_get_hourgrid":
+		return map[string]any{"days": array(of(audit.HourGridDay{})), "cells": array(of(HourCellRow{})), "sources": sources}
+	case "audit_get_endpoint_daily":
+		return map[string]any{"days": array(of(audit.EndpointDailyDay{})), "warnings": array(stringSchema())}
+	case "audit_get_operations":
+		return map[string]any{"operations": array(of(audit.Rollup{}))}
+	case "audit_get_stall_minutes":
+		return map[string]any{"buckets": array(of(StallMinuteBucket{})), "peak": nullable(of(StallMinutePeak{})), "sources": sources, "sourceIds": array(stringSchema())}
 	case "audit_get_patterns":
 		return map[string]any{"params": of(audit.PatternParams{}), "findings": array(of(audit.Finding{})), "episodes": array(of(audit.Episode{})),
 			"stalls": array(of(PatternStall{})), "volleys": array(of(PatternVolley{})), "repeats": array(of(PatternRepeat{})),
@@ -155,10 +165,10 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
 	case "blackbox_doctor":
-		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
+		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
-			"state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+			"processStarts": array(of(BlackboxProcessStart{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_coverage":
 		return map[string]any{"items": array(of(BlackboxCoverageItem{}))}
 	case "blackbox_list_items":
@@ -176,6 +186,10 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"items": array(of(ServerItem{}))}
 	case "servers_browse":
 		return map[string]any{"files": array(of(ServerFile{}))}
+	case "update_status":
+		return map[string]any{"install": nullable(of(UpdateInstall{})), "result": nullable(of(UpdateResult{}))}
+	case "servers_check":
+		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":
 		return map[string]any{"files": array(of(ServerFile{})), "skipped": array(of(ServerSkipped{})), "limits": of(ServerLimits{})}
 	case "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live", "logs_list", "logs_tail", "logs_search", "diag_status", "diag_bundle":
@@ -184,7 +198,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "cases_list":
 		return map[string]any{"cases": array(of(CaseItem{})), "erased": array(of(CaseErased{}))}
 	case "cases_show":
-		return map[string]any{"history": array(of(CaseHistory{}))}
+		return map[string]any{"history": array(of(CaseHistory{})), "sourceTags": array(of(CaseSourceTag{})), "importList": array(of(CaseImportFile{})), "environmentNames": array(stringSchema()),
+			"sampler": of(CaseSampler{}), "sections": array(stringSchema()), "sectionErrors": array(of(SourceSectionError{}))}
 	case "cases_lanes":
 		return map[string]any{"lanes": array(of(LaneRow{})), "sources": array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")), "sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
 	case "audit_get_call_trace":
@@ -194,11 +209,23 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"counts": nullable(of(SuspectCounts{})), "timeline": nullable(of(TimelineInfo{})), "rows": array(of(TimelineRow{})),
 			"sources":     array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")),
 			"sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
+	case "cases_resource":
+		return map[string]any{"hosts": array(of(ResourceHost{})), "rules": array(of(ResourceRule{})), "markers": array(of(ResourceMarker{})), "episodes": array(of(ResourceEpisode{})), "gaps": array(stringSchema())}
+	case "discover_scan":
+		return map[string]any{"findings": array(of(DiscoverFinding{})), "gaps": array(of(DiscoverGap{})), "progress": array(map[string]any{"type": "object", "properties": map[string]any{"detector": stringSchema(), "state": stringSchema()}})}
+	case "hosts_list":
+		return map[string]any{"hosts": array(of(HostMapEntry{}))}
+	case "cases_health":
+		return map[string]any{"runs": array(of(CaseHealthRun{})), "verify": nullable(of(CaseVerify{}))}
 	case "audit_get_source_coverage":
 		return map[string]any{"coverageRows": array(of(SourceCoverageRow{})), "fieldPaths": array(of(SourceFieldPath{})), "schemaFields": array(of(SourceSchemaField{})),
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
+	case "blackbox_get_diagnostics":
+		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
 	case "blackbox_get_facts":
-		return map[string]any{"latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_suspects":
+		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}),

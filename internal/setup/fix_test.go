@@ -96,6 +96,7 @@ func backupDirs(e *testEnv) []string {
 func TestCommitRetiresJournalBeforeRemovingBackups(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	priorInstall(full)(e)
 	var sawBackups, called bool
 	e.r.BeforeCommit = func(j *Journal) {
@@ -130,6 +131,7 @@ func lockJournal(j *Journal) {
 func TestJournalThatCannotBeDeletedIsNotReplayedAfterSuccess(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	e.r.BeforeCommit = lockJournal
 	e.mustRun(OpInstall, full(e), UninstallOptions{})
 	e.r.BeforeCommit = nil
@@ -188,6 +190,7 @@ func TestStaleFinishedJournalDoesNotBlockTheNextRun(t *testing.T) {
 func TestCommitThatCannotRetireTheJournalIsRolledBack(t *testing.T) {
 	full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 	e := newEnv(t, "1.2.0")
+	e.skipBlackboxOffWindows()
 	before := e.snapshot()
 	var tmp string
 	e.r.BeforeCommit = func(j *Journal) {
@@ -225,6 +228,7 @@ func TestBlackboxFilesThatWereThereAreKeptOnRollback(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			full := func(e *testEnv) Options { return e.withBlackbox(e.machineOpts(), true) }
 			e := newEnv(t, "1.2.0")
+			e.skipBlackboxOffWindows()
 			l := NewLayout(full(e), e.dirs)
 			for _, f := range files {
 				writeFile(t, filepath.Join(l.BlackboxDir, f), "old "+f)
@@ -263,6 +267,7 @@ func TestFaultOnEveryCallIsUndone(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			setup := func() (*testEnv, *Plan) {
 				e := newEnv(t, "1.2.0")
+				skipBlackboxOffWindows(t, c.opts(e))
 				if c.prior != nil {
 					c.prior(e)
 				}

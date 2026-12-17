@@ -76,7 +76,7 @@ func (l Layout) releasesShortcut() Shortcut {
 // profileLinkDataFor is profileLinkData, or the releases window's link when releases is true.
 func profileLinkDataFor(l Layout, quit, startup, releases bool) ([]byte, error) {
 	if releases {
-		return l.releasesShortcut().Bytes()
+		return shortcutBytes(l.releasesShortcut())
 	}
 	s := Shortcut{Target: l.AppExe, WorkDir: l.InstallDir, Icon: l.AppExe, Description: "Unravis"}
 	switch {
@@ -85,7 +85,7 @@ func profileLinkDataFor(l Layout, quit, startup, releases bool) ([]byte, error) 
 	case startup:
 		s.Args = startupLinkArg
 	}
-	return s.Bytes()
+	return shortcutBytes(s)
 }
 
 // writeLinkFile replaces the link with data: a temporary file next to it, then a rename. Any failure removes the temporary file.

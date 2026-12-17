@@ -46,6 +46,14 @@ for (const size of SIZES) {
     test(`BL-1040 Mongo: Encryption starts Off, another server asks first, the answer sends the same request with the token (${size.name})`, async ({ page, allow }) => {
       allow(/(400|422).*\/api\/blackbox\/this-pc\//, 'the refusals are stubbed on purpose');
       await stubWorld(page, 'mongo', { ok: true, reasonCode: 'ok', plain: 'It works.' });
+      // BL-1089 BBC-03 (approved: "Save this connection for next time is ticked at the start"): a pass now posts the connection to the saved list.
+      // The demo server has no saved-connection store (503), so the answer is stubbed with the shape of the real one.
+      const remembered: any[] = [];
+      await page.route('**/api/connections/remember', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        remembered.push(route.request().postDataJSON());
+        await route.fulfill({ status: 201, json: { id: 'e2e-mongo-new', label: 'localhost:27017', uri: 'mongodb://' + REMOTE, username: 'reader', authSource: '', tlsMode: 'off', collection: 'ApiAuditLog', hasCredentials: true, lastUsedAt: '2026-12-13T09:00:00Z' } });
+      });
       const sent = await stubRemote(page);
       const dlg = await openForm(page);
       const group = dlg.getByRole('group', { name: 'Encryption' });
@@ -58,9 +66,9 @@ for (const size of SIZES) {
       await expect(box).toContainText(WHAT);
       await expect(box).toContainText(SECOND);
       await expect(box.getByRole('button')).toHaveText(['Save without encryption', 'Choose Encryption', 'Cancel']);
-      // The box is inside the scrolled form, under Encryption, and the footer holds no result.
+      // The box is inside the scrolled form, under Encryption. Prototype ~line 2022 (rf): a form's result sits in the footer under its buttons, so the footer's #res is there but empty.
       await expect(dlg.locator('.pop-body #warn')).toBeVisible();
-      await expect(dlg.locator('.pop-foot #res')).toHaveCount(0);
+      await expect(dlg.locator('.pop-foot #res')).toBeEmpty();
       expect(sent.credential).toHaveLength(1);
       expect(sent.credential[0]).toMatchObject({ address: expect.stringContaining(REMOTE), tlsMode: 'off' });
       expect(sent.credential[0].acceptRemote).toBeUndefined();
@@ -70,6 +78,8 @@ for (const size of SIZES) {
       await expect(dlg.locator('#next-step')).toContainText('This PC now reads ' + REMOTE + ' with Encryption off.');
       expect(sent.credential).toHaveLength(2);
       expect(sent.credential[1]).toMatchObject({ tlsMode: 'off', acceptRemote: true, acceptToken: 'tok-1', password: TYPED });
+      await expect.poll(() => remembered.length).toBe(1);
+      expect(remembered[0]).toMatchObject({ connection: { uri: expect.stringContaining(REMOTE), username: 'reader' }, rememberPassword: true });
     });
 
     test(`BL-1040 Mongo: Choose Encryption and Cancel only close the box; a checked On choice offers Save anyway (${size.name})`, async ({ page, allow }) => {
@@ -113,7 +123,7 @@ for (const size of SIZES) {
       expect(sent.credential).toHaveLength(0);
       await box.getByRole('button', { name: 'Test without encryption' }).click();
       await expect(dlg.locator('#res')).toContainText('Connected to ' + REMOTE + ' with Encryption off. Nothing was saved.');
-      await expect(dlg.locator('.pop-body #res')).toBeVisible();
+      await expect(dlg.locator('.pop-foot #res')).toBeVisible();
       expect(sent.test[1]).toMatchObject({ acceptRemote: true, acceptToken: 'tok-1' });
     });
 
@@ -160,7 +170,7 @@ for (const size of SIZES) {
       await dlg.getByLabel('User name (optional)').fill('reader');
       await dlg.getByLabel(/^Password/).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();
-      const res = dlg.locator('.pop-body #res .result.bad');
+      const res = dlg.locator('.pop-foot #res .result.bad');
       await expect(res).toContainText('Not saved.');
       await expect(res).toContainText(sentence);
       await expect(res).not.toContainText('Nothing was saved. Nothing was saved.');

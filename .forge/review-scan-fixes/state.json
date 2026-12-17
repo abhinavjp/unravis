@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "review-scan-fixes",
+  "title": "Review fixes for discover_scan and blackbox diagnostics: cancel a scan that does not finish, start-rate limit, retry the forget, wording, drop update lines",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:069fbd9"
+          ],
+          "rev": "069fbd9ddfcaf73398ce4541ba777c7eb9bdc64f",
+          "at": "2026-12-14T02:49:41.588Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:069fbd9"
+          ],
+          "rev": "069fbd9ddfcaf73398ce4541ba777c7eb9bdc64f",
+          "at": "2026-12-14T02:49:51.571Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-14T02:49:51.571Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-14T02:40:00.512Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Review fixes for discover_scan and blackbox diagnostics: cancel a scan that does not finish, start-rate limit, retry the forget, wording, drop update lines"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-14T02:40:00.512Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/review-scan-fixes\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-14T02:49:41.588Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-14T02:49:51.571Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/review-scan-fixes",
+    "thread": null,
+    "backlog": []
+  }
+}

@@ -45,7 +45,7 @@ func TestCheckConfigHash(t *testing.T) {
 
 func TestInstallAndApplyRefuseASettingsFileThatChanged(t *testing.T) {
 	r := newRig(t)
-	cfg := blackbox.Default()
+	cfg := localDefault(t)
 	cfg.Name = "box-1"
 	cfg.Folder = filepath.Join(r.dir, "rec")
 	file := submitFile(t, cfg)
@@ -79,7 +79,7 @@ func TestInstallAndApplyRefuseASettingsFileThatChanged(t *testing.T) {
 // answer to the file it is given, and nothing goes to the console.
 func TestAnswerFileCarriesTheAnswer(t *testing.T) {
 	r := newRig(t)
-	cfg := blackbox.Default()
+	cfg := localDefault(t)
 	cfg.Name = "box-1"
 	cfg.Folder = filepath.Join(r.dir, "rec")
 	file := submitFile(t, cfg)
@@ -157,38 +157,70 @@ func TestElevatedInstallAndApplyNeedTheCheckedHash(t *testing.T) {
 }
 
 // SEC-15: an elevated apply or remove never takes settings from beside the
-// program, where an ordinary user may be able to write.
+// program, where an ordinary user may be able to write. The service is
+// installed and only its installed settings are gone, so the one file there is
+// to read is the planted one beside the program.
 func TestApplyAndRemoveNeverReadSettingsFromBesideTheProgram(t *testing.T) {
-	r := newRig(t)
-	planted := blackbox.Default()
-	planted.Name = "planted"
-	planted.Folder = filepath.Join(r.dir, "attacker")
-	b, _ := planted.Marshal()
-	if err := os.WriteFile(filepath.Join(r.dir, defaultConfigName), b, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, cmd := range []string{"apply", "remove"} {
-		c, out, _ := r.do(cmd, "--json")
-		if c == 0 {
-			t.Fatalf("%s took the planted settings: %s", cmd, out)
+	setup := func(t *testing.T) *rig {
+		t.Helper()
+		r := newRig(t)
+		writeLocalDraft(t, r.dir)
+		if c, out, errs := r.do(append([]string{"install", "--json", "--name", "box-1"}, r.args...)...); c != 0 {
+			t.Fatalf("install: %d %s %s", c, out, errs)
 		}
-		if strings.Contains(out, "planted") || strings.Contains(out, "attacker") {
-			t.Fatalf("%s used the planted settings: %s", cmd, out)
+		if err := os.Remove(filepath.Join(r.env.prog, defaultConfigName)); err != nil {
+			t.Fatal(err)
 		}
+		planted := localDefault(t)
+		planted.Name = "planted"
+		planted.Folder = filepath.Join(r.dir, "attacker")
+		b, err := planted.Marshal()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(r.dir, defaultConfigName), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r.svc.calls = nil
+		return r
 	}
-	if len(r.svc.calls) != 0 {
-		t.Fatalf("the service was touched: %v", r.svc.calls)
-	}
+	t.Run("apply", func(t *testing.T) {
+		r := setup(t)
+		c, out, errs := r.do("apply", "--json")
+		if c == 0 || strings.Contains(out, `"restarted":true`) {
+			t.Fatalf("apply ran without its installed settings: %d %s %s", c, out, errs)
+		}
+		if strings.Contains(out+errs, "planted") || strings.Contains(out+errs, "attacker") {
+			t.Fatalf("apply used the planted settings: %s %s", out, errs)
+		}
+	})
+	// Remove still removes the service without its settings; its text answer names the recordings folder of
+	// the settings it read, so the planted folder would show there.
+	t.Run("remove", func(t *testing.T) {
+		r := setup(t)
+		c, out, errs := r.do("remove")
+		if c != 0 {
+			t.Fatalf("remove: %d %s %s", c, out, errs)
+		}
+		if strings.Contains(out+errs, "planted") || strings.Contains(out+errs, "attacker") {
+			t.Fatalf("remove used the planted settings: %s %s", out, errs)
+		}
+		if got := strings.Join(r.svc.calls, ","); got != "stop,delete" {
+			t.Fatalf("remove did more than remove the service: %v", r.svc.calls)
+		}
+	})
 }
 
 // SEC-10: an install that listens beyond this PC says so in its answer.
 func TestInstallAnswerCarriesTheBindWarning(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	_, loop, _ := r.do(append([]string{"install", "--json"}, r.args...)...)
 	if strings.Contains(loop, "bindWarning") {
 		t.Fatalf("a loopback install warned: %s", loop)
 	}
 	r2 := newRig(t)
+	writeLocalDraft(t, r2.dir)
 	c, out, errs := r2.do(append([]string{"install", "--json", "--bind", "0.0.0.0"}, r2.args...)...)
 	if c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)

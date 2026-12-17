@@ -17,7 +17,7 @@ test('BBCK-1 a starting point ticks its set and says how many extra checks came 
   const r = p.pickReduce(catalog, 'sql', standard('sql'), { type: 'start', id: 'everything' });
   assert.equal(r.selection.basedOn, 'everything');
   assert.equal(r.tie.key, p.PRESET_TIE);
-  assert.equal(r.tie.text, 'Everything: 14 extra checks now ticked below.');
+  assert.equal(r.tie.text, 'Everything: 15 extra checks now ticked below.');
   assert.equal(r.lost, false);
   assert.equal(r.message, '');
 });
@@ -153,4 +153,33 @@ test('BBCK-1 settings written from a selection replace the area picks and leave 
 test('BBCK-1 no password or token travels in a record request or a saved block', () => {
   const body = JSON.stringify(p.recordRequestOf(catalog, 'redis', model.selectionFor(catalog, 'redis', 'everything')));
   assert.doesNotMatch(body, /pass|secret|token|key/i);
+});
+
+// BL-1089 (BBC-12, BBC-03): the saved-connection picker of the status forms (not the What to record picker above).
+test('BBC-12 the saved-connection picker greys out a Redis entry only when its host is not this PC (own names included)', () => {
+  const fs2 = require('node:fs');
+  const src = fs2.readFileSync(path.resolve(__dirname, '..', 'src', 'lib', 'blackboxStatusConnection.ts'), 'utf8');
+  assert.match(src, /disabled: !localRedis\(r\.host, ownNames\)/);
+  const { localRedis } = loadTypeScript('src/lib/blackboxStatusConnection.ts');
+  const names = ['web-a', 'web-a.corp.example.test'];
+  const rows = ['127.0.0.1', 'localhost', 'web-a', 'WEB-A.corp.example.test', 'redis.example.test', '10.0.0.5'];
+  assert.deepEqual(rows.map((h) => !localRedis(h, names)), [false, false, false, false, true, true]);
+});
+
+test('BBC-03 the picker reads its list again when a connection was added, and shows the entry as saved', () => {
+  const fs2 = require('node:fs');
+  const picker = fs2.readFileSync(path.resolve(__dirname, '..', 'src', 'components', 'BlackboxStatusSavedConnection.svelte'), 'utf8');
+  assert.match(picker, /refresh = 0/);
+  assert.match(picker, /\$effect\(\(\) => \{[\s\S]*now === shown[\s\S]*read\(false\)/);
+  const run = fs2.readFileSync(path.resolve(__dirname, '..', 'src', 'lib', 'blackboxStatusRun.svelte.ts'), 'utf8');
+  assert.match(run, /state\.listVersion\[kind\]\+\+/);
+  for (const form of ['BlackboxStatusSqlSetup', 'BlackboxStatusDbChange']) assert.match(fs2.readFileSync(path.resolve(__dirname, '..', 'src', 'components', form + '.svelte'), 'utf8'), /refresh=\{listVersion\}/);
+});
+
+test('BBC-03 picking a saved connection keeps the form’s tick, and the row of a saved connection in use is locked on', () => {
+  const { chooseConnection, connectionDraft } = loadTypeScript('src/lib/blackboxStatusConnection.ts');
+  const d = { ...connectionDraft({ available: true, scanned: true, installed: true, running: true }, 'redis'), keep: false };
+  const picked = chooseConnection('redis', d, { id: 'r1', name: 'Redis on 127.0.0.1:6379', values: { port: '6379', user: '', savedPassword: false } }, []);
+  assert.equal(picked.pick, 'r1');
+  assert.equal(picked.keep, false, 'the choice is the person’s; the row shows it ticked and locked while a connection is picked');
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { Payload } from '../lib/types';
   // `embedded` is for use inside another panel that already has a heading and a
   // Close button: it shows only the truncation note and the two payloads.
@@ -7,6 +8,7 @@
   // Each payload is a monospace block with its own Copy button. The label reads "Copied" for a moment, and the status line tells a screen reader.
   let copied = $state<'' | 'request' | 'response' | 'failed'>('');
   let timer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(timer));
   async function copy(which: 'request' | 'response', text: string) {
     let ok = false;
     try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = false; }

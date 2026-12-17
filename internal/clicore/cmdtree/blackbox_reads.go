@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/clicore"
 )
@@ -47,22 +48,22 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"SAMPLES is how many measurements it holds; LAST SAMPLE is the time of the newest one (UTC); GAPS is how many breaks the recording has; FREE % is the free space left for the recording. " +
 		"A column with nothing to show is left out. With no Blackbox saved it says so and exits 0. " +
 		"Under the rows, for each Blackbox: its headline (the one line over the cards), then one row per card: CARD is its name, STATE the word the window shows on it, NEEDS YOU says yes when it waits for you, and WHAT IT MEANS says what is wrong and what to do. " +
-		"Then, for a card that a script fixes, its steps and the command to run. A card the recorder cannot tell says so. " +
+		"Then, for a card that a script fixes, its steps and the command to run. When more than one drive or path is watched, Disk space says Low on space or Could not read and names it, a share or folder by its last name only ('unravis blackbox disks get' lists every row). A card the recorder cannot tell says so. For the Blackbox on this PC, while a recorder is installed, a line above its cards says what the recorder service is and runs with: the service name, whether it runs, the port and listen address, and the folder it records into by its last name and drive letter (never the full path); with -o json it is the recorder object (serviceName, running, port, bind, folderName, folderDrive). " +
 		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
 		"When the recorder on this PC reads another server's MongoDB (you accepted the other-server warning), a line above the table says: This PC reads HOST:PORT over the network (encryption: MODE). Accepted on YYYY-MM-DD. With -o json the answer carries a mongoAcceptedRemote object (address, tlsMode, acceptedAt); the date and mode are left out when this app cannot tell them, and the whole object is left out for a local MongoDB. It never holds a login. " +
-		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, headline and cards, and restarting and mongoAcceptedRemote when set)." +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, recorder (this PC only), headline and cards, and restarting and mongoAcceptedRemote when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
-		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the five busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. " + blackbox.SQLExtraHelp + " " +
+		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
 		"Counts are per reading, covering the seconds the iisLog.coverSec line gives, and nothing about a single request is ever recorded. " +
 		"Use --group iisLog.W3SVC1 (the folder number of the site) to read one site: its lines and the group's own lines come back. A site name is not accepted, and a site with no readings in the window is refused with the ids of the sites that have readings. With plain --group iisLog every site shares the 40 lines, so ask for one site to see all of its lines. " +
-		"redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only; names, addresses and messages are never returned, and row-level slow-log and operation lists are not part of them (blackbox events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group not read in the window has no lines. " +
+		"redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only; names, addresses and messages are never returned (sqlLog has one count line per error or message number, sqlLog.<instance>.error.<number>.count and sqlLog.<instance>.message.<number>.count, summed per bucket), and row-level slow-log and operation lists are not part of them (blackbox events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group not read in the window has no lines. " +
 		"Use --group http for HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded: one set of lines per app pool, named by the pool. " +
 		"Use --group volumes for the free space of each fixed local drive over the window, one pair of lines per drive letter: volumes.C.p is the free percent and volumes.C.f the free bytes (the letter only, never a path or a label), where the recorder has them. " +
 		"A bucket with no reading is left out, never counted as 0: each missing stretch is listed as a gap (at most 20 per line). At most 40 lines are returned; ask for fewer groups to see the rest. Names and labels come from the monitored host. " +
@@ -75,7 +76,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		bbExits + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
-		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
+		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
 var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T --end T [--id ID | --host NAME]", short: "Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read)",
@@ -83,7 +84,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
-		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id and level; it holds no path or address). Event ids: CHANNEL, EVENT ID, LEVEL and COUNT (how often it was logged). " +
+		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
@@ -93,7 +94,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
 
-var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--id ID | --host NAME]", short: "What each Blackbox has recorded, by data type, and whether it is stale (a live read)",
+var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--id ID | --host NAME] [--from T --to T [--compare-from T --compare-to T]]", short: "What each Blackbox has recorded, by data type, and whether it is stale (a live read)",
 	long: "Tells nothing happened apart from nothing was recorded. With no flag it lists every saved Blackbox from the recorders' own status (one cached call); with --id or --host it reads the last 24 hours of that one Blackbox and " +
 		"reports each data type it holds: host metrics, processes, events and SQL (SQL only when it is recorded). " + bbTarget + " " +
 		"host_metrics and processes are STALE when their newest record is more than 5 minutes old, or when nothing was recorded; events and sql are sparse, so they are STALE only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. Read only, nothing is collected for it: it reads data already on disk or the dashboard's existing answers. " +
@@ -104,10 +105,16 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 		"In the overview a Blackbox has one row for its host metrics and one for SQL when it is recorded; its GAPS count the whole retained recording. FIRST and LAST of host metrics are exact; for the other types they are accurate to one bucket. " +
 		"A line under the table says what GAPS covers (the whole retained recording in the overview, the last 24 hours from the start of the recording in the detail), and another says when the read was cut short (truncated), because a type shown as not recorded may then be hidden by the cut. With -o json it prints the same data as the MCP tool blackbox_get_coverage " +
 		"(items[] with recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale, dataTypes[], sql and retention; the coverage recordId names that one read). " +
+		"STATUS is one word: recording, behind, quiet, stopped, not-recorded, not-allowed or cannot-tell. The queue row is the waiting web requests of each IIS pool; services is not recorded by any recorder yet. " +
+		"With --from and --to (and --id or --host) a second table says, for each kind of data and each window, whether it is recorded, partly (how many of the minutes), not-recorded or cannot-tell, and lists the missing stretches; --compare-from and --compare-to add the comparison period. A window may be no longer than the days the recorder keeps (7 when it does not say). " +
 		"Under each Blackbox the table prints two lines. SQL: the SQL rights verdict (sql in json: verdict ready, too-many-rights, needs-grant, denied, not-installed, not-recording or not-reported, with state, code, failedAt, say and source) and a plain sentence; not-reported means a remote recorder's status page cannot tell, and the sentence names the read-only check to run on that host (unravis-blackbox sql-status --json). " +
 		"Keeps: how long the Blackbox keeps its recording (retention in json: keepDays, maxGB, bytes, earliest, targetFrom and limitedBy): the days and GB limits, the earliest record (UTC), and what limits it: age, size (the size cap cuts history short), recording-started or unknown; a limit the recorder did not report is left out." +
 		bbExits + "\n\nExamples:\n  unravis blackbox coverage\n  unravis blackbox coverage --host UK-WEB-01\n  unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox coverage --host UK-WEB-01 -o json   (items[].sql is the SQL rights verdict, items[].retention the keep window)",
-	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}},
+	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false},
+		{"from", "from", "start of the window to check, RFC 3339 with a zone (with --id or --host)", kString, false},
+		{"to", "to", "end of the window (not included), RFC 3339 with a zone", kString, false},
+		{"compare-from", "compareFrom", "start of the comparison period to check too", kString, false},
+		{"compare-to", "compareTo", "end of the comparison period", kString, false}},
 	table: blackboxCoverageTable}
 
 // The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
@@ -118,7 +125,7 @@ var (
 	bbStretchHeader  = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
 	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
 	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader  = []string{"CHANNEL", "EVENT ID", "LEVEL", "COUNT", "RECORD ID"}
+	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
@@ -126,11 +133,11 @@ var (
 	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
 	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
 	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
-	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE"}
+	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
 )
 
 func blackboxReadSpecs() []readSpec {
-	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxCoverageSpec}
+	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxSuspectsSpec, blackboxDiagnosticsSpec, blackboxCoverageSpec}
 }
 
 // The tables read the data of the tool, which is the JSON of the MCP answer. Times print as UTC to the second.
@@ -185,6 +192,15 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 			} `json:"facts"`
 			Headline *bbHeadline `json:"headline"`
 			Cards    []bbCard    `json:"cards"`
+			// Recorder is the recorder service on this PC (GAP-31).
+			Recorder *struct {
+				ServiceName string `json:"serviceName"`
+				Running     bool   `json:"running"`
+				Port        int    `json:"port"`
+				Bind        string `json:"bind"`
+				FolderName  string `json:"folderName"`
+				FolderDrive string `json:"folderDrive"`
+			} `json:"recorder"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Items == nil {
@@ -236,6 +252,14 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	for _, it := range d.Items {
+		if r := it.Recorder; r != nil {
+			if err := writeLine(w, ""); err != nil {
+				return err
+			}
+			if err := writeLine(w, bbRecorderLine(it.Name, r.ServiceName, r.Running, r.Port, r.Bind, r.FolderName, r.FolderDrive)); err != nil {
+				return err
+			}
+		}
 		if it.Headline == nil && len(it.Cards) == 0 {
 			continue
 		}
@@ -244,6 +268,29 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// bbRecorderLine is the one line that says what the recorder service on this PC is and runs with (GAP-31), in words: the service name, whether it
+// runs, the port and listen address, and the folder it records into by its last name and drive letter (never the full path).
+func bbRecorderLine(name, service string, running bool, port int, bind, folder, drive string) string {
+	state := "not running"
+	if running {
+		state = "running"
+	}
+	line := name + ": recorder service " + service + " is " + state
+	if port > 0 {
+		line += ", listens on port " + itoa(port)
+		if bind != "" {
+			line += " at " + bind
+		}
+	}
+	switch {
+	case folder != "" && drive != "":
+		line += ", records into the folder " + folder + " on drive " + drive
+	case folder != "":
+		line += ", records into the folder " + folder
+	}
+	return line + "."
 }
 
 // bbHeadline and bbCard are the Open status of one Blackbox as the tool answers it (BBCK-8).
@@ -473,11 +520,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		Start    bbStamp `json:"start"`
 		End      bbStamp `json:"end"`
 		EventIDs []struct {
-			RecordID string `json:"recordId"`
-			Channel  int    `json:"channel"`
-			EventID  int    `json:"eventId"`
-			Level    int    `json:"level"`
-			Count    int    `json:"count"`
+			RecordID     string `json:"recordId"`
+			Channel      int    `json:"channel"`
+			Provider     int    `json:"provider"`
+			ProviderName string `json:"providerName"`
+			Meaning      string `json:"meaning"`
+			EventID      int    `json:"eventId"`
+			Level        int    `json:"level"`
+			Count        int    `json:"count"`
 		} `json:"eventIds"`
 		Dumps []struct {
 			RecordID string  `json:"recordId"`
@@ -548,7 +598,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations) == 0 {
-		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.")
+		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
 		if len(rows) == 0 {
@@ -561,7 +611,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	}
 	var ev, du, ga, ma, hb [][]string
 	for _, e := range d.EventIDs {
-		ev = append(ev, []string{itoa(e.Channel), itoa(e.EventID), itoa(e.Level), itoa(e.Count), e.RecordID})
+		// The source and meaning come from the recorder's fixed table (looked up by code here, not taken from the answer's text).
+		src, mean := "-", ""
+		if e.Provider > 0 && e.Provider < 256 && e.EventID >= 0 && e.EventID <= math.MaxUint16 {
+			if n := blackbox.EventProviderLabel(uint8(e.Provider)); n != "" { // a name, or the fixed word of an unlisted or unread source
+				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID)) // #nosec G115 -- bounded to 0..65535 just above
+			}
+		}
+		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), mean, e.RecordID})
 	}
 	for _, x := range d.Dumps {
 		du = append(du, []string{x.Name, strconv.FormatInt(x.Size, 10), x.MTime.String(), x.Target, x.RecordID})
@@ -610,6 +667,9 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			}
 		}
 	}
+	if err := writeLine(w, "\n"+blackbox.EventsStorageResetNote()); err != nil {
+		return err
+	}
 	if d.RowsTruncated {
 		return writeLine(w, fmt.Sprintf("\nThe row lists were cut at 50 each, longest first (found %d slow commands, %d latency spikes, %d MongoDB operations). Ask for a shorter window to see the rest.",
 			d.RowCounts.SlowCommands, d.RowCounts.LatencySpikes, d.RowCounts.MongoOperations))
@@ -652,7 +712,9 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 				LagSeconds *int    `json:"lagSeconds"`
 				Gaps       int     `json:"gaps"`
 				Stale      bool    `json:"stale"`
+				Status     string  `json:"status"`
 			} `json:"dataTypes"`
+			Windows *bbCovWindows `json:"windows"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Items == nil {
@@ -685,7 +747,7 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 			if t.LagSeconds != nil {
 				lag = itoa(*t.LagSeconds) + " s"
 			}
-			rows = append(rows, []string{who, t.Type, yesNo(t.Recorded), t.First.String(), t.Last.String(), lag, itoa(t.Gaps), yesNo(t.Stale)})
+			rows = append(rows, []string{who, t.Type, yesNo(t.Recorded), t.First.String(), t.Last.String(), lag, itoa(t.Gaps), yesNo(t.Stale), t.Status})
 		}
 	}
 	if len(rows) == 0 {
@@ -714,7 +776,58 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	if cut {
-		return writeLine(w, "The read was cut short (truncated): a data type shown as not recorded or stale may be hidden by the cut.")
+		if err := writeLine(w, "The read was cut short (truncated): a data type shown as not recorded or stale may be hidden by the cut."); err != nil {
+			return err
+		}
+	}
+	for _, it := range d.Items {
+		if err := bbCoverageWindowTables(w, it.Windows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bbCovWindows is the windows object of the coverage answer.
+type bbCovWindows struct {
+	Investigation     *coverage.WindowResult `json:"investigation"`
+	Comparison        *coverage.WindowResult `json:"comparison"`
+	ComparisonMissing string                 `json:"comparisonMissing"`
+}
+
+func bbCoverageWindowTables(w io.Writer, win *bbCovWindows) error {
+	if win == nil {
+		return nil
+	}
+	const stamp = "2006-01-02T15:04Z"
+	for _, p := range []struct {
+		name string
+		res  *coverage.WindowResult
+	}{{"Investigation window", win.Investigation}, {"Comparison period", win.Comparison}} {
+		if p.res == nil {
+			continue
+		}
+		if err := writeLine(w, "\n"+p.name+" "+p.res.From.UTC().Format(stamp)+" to "+p.res.To.UTC().Format(stamp)+" (UTC):"); err != nil {
+			return err
+		}
+		rows := make([][]string, 0, len(p.res.Kinds))
+		for _, k := range p.res.Kinds {
+			missing := make([]string, 0, 3)
+			for i, m := range k.Missing {
+				if i == 3 {
+					missing = append(missing, "and "+itoa(len(k.Missing)-i+k.MissingMore)+" more")
+					break
+				}
+				missing = append(missing, m.From.UTC().Format(stamp)+" to "+m.To.UTC().Format(stamp))
+			}
+			rows = append(rows, []string{k.Type, string(k.State), itoa(k.RecordedMinutes) + " of " + itoa(k.TotalMinutes), strings.Join(missing, ", ")})
+		}
+		if err := clicore.WriteTable(w, []string{"TYPE", "STATE", "MINUTES", "MISSING"}, rows); err != nil {
+			return err
+		}
+	}
+	if win.ComparisonMissing != "" {
+		return writeLine(w, win.ComparisonMissing)
 	}
 	return nil
 }

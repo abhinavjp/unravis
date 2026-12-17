@@ -67,6 +67,10 @@ type Bridge struct {
 	sc *csLimit
 	// ct is the call trace tool's limit state (call_trace.go), shared per process for NewLocal bridges like sc.
 	ct *csLimit
+	// up is the update tool's limit state (update_status.go), shared per process for NewLocal bridges like ct.
+	up *csLimit
+	// ds is the file scan tool's limit state (discover_scan.go), shared per process for NewLocal bridges like cs.
+	ds *csLimit
 	// op is the ops reader tools' limit state (ops.go), shared per process for NewLocal bridges like cs.
 	op *opLimit
 	// proven is set by New: the client's transport runs the session proof on
@@ -266,7 +270,7 @@ func checkSessionProcess(path string, record sessionRecord) error {
 }
 
 func newBridge(locate locator, client *http.Client, opts ...Option) *Bridge {
-	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, sc: &csLimit{}, ct: &csLimit{}, op: &opLimit{}}
+	b := &Bridge{locate: locate, client: client, now: time.Now, bb: &bbState{}, srv: &srvLimit{}, cs: &csLimit{}, sc: &csLimit{}, ct: &csLimit{}, up: &csLimit{}, ds: &csLimit{}, op: &opLimit{}}
 	for _, opt := range opts {
 		opt(b)
 	}
@@ -427,6 +431,12 @@ func (b *Bridge) send(ctx context.Context, method, path string, payload []byte, 
 // sendWith is send with one hook: a route that answers a failure in a shape of its own (the Servers routes answer a reason) gets to turn
 // that answer into a fixed error. fail returns nil to leave the answer to the status switch below. It is never given a 200.
 func (b *Bridge) sendWith(ctx context.Context, method, path string, payload []byte, output any, fail func(status int, body []byte) error) error {
+	return b.sendStatus(ctx, method, path, payload, output, fail, http.StatusOK)
+}
+
+// sendStatus is sendWith for a route whose success is another status than 200 (a scan is started with 202, forgotten with 204). The answer of
+// a success is decoded into output only when there is one and the answer has a body.
+func (b *Bridge) sendStatus(ctx context.Context, method, path string, payload []byte, output any, fail func(status int, body []byte) error, okStatus int) error {
 	for attempt := 0; attempt < 2; attempt++ {
 		base, token, err := b.session()
 		if err != nil {
@@ -470,7 +480,7 @@ func (b *Bridge) sendWith(ctx context.Context, method, path string, payload []by
 			b.mu.Unlock()
 			continue
 		}
-		if res.StatusCode != http.StatusOK {
+		if res.StatusCode != okStatus {
 			if fail != nil {
 				if ferr := fail(res.StatusCode, data); ferr != nil {
 					return ferr
@@ -495,6 +505,9 @@ func (b *Bridge) sendWith(ctx context.Context, method, path string, payload []by
 			default:
 				return coded(CodeInternal, fmt.Sprintf("local audit operation failed (HTTP %d); check the dashboard", res.StatusCode))
 			}
+		}
+		if output == nil || len(data) == 0 {
+			return nil
 		}
 		if err = json.Unmarshal(data, output); err != nil {
 			return coded(CodeInternal, "local audit response was not valid data")

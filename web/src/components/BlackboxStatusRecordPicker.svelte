@@ -5,12 +5,15 @@
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
   import Rows from './BlackboxStatusRecordRows.svelte';
+  import { capList, listFold } from '../lib/blackboxListFolds.svelte';
 
-  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
+  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '', tail }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[];
     onChange: (value: Selection) => void; extra?: Snippet<[CatalogItem]>; extras: number;
     counters?: readonly string[]; counterLines: boolean; onReset: () => void; onUndo: () => void;
     savedScope?: string; scopeOld?: boolean; onUpdateRecorder?: () => void; updateNote?: string;
+    /** Drawn at the end of the list, inside the disclosure (the Recorder's How often). */
+    tail?: Snippet;
   } = $props();
   let tie = $state<Tie | null>(null);
   let message = $state('');
@@ -28,6 +31,9 @@
   const caption = $derived(area !== 'recorder' ? view.line : view.pick === 'custom'
     ? CAPTURE.customLine(catalog.areas[area].startingPoints.find((p) => p.id === selection.basedOn)?.label ?? '', view.changes + extras, stats)
     : CAPTURE.namedLine(view.label, stats));
+
+  // BL-1089: the list is behind "Pick items one by one"; open for Custom or when the person opened it (prototype capOpenL).
+  const custom = $derived(view.pick === 'custom');
 
   function act(action: PickAction) {
     const before = selection;
@@ -69,13 +75,31 @@
   </p>
   {#if tie?.key === PRESET_TIE}<p class="tie-note" data-picker-tie aria-hidden="true">{tie.text}</p>{/if}
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
-  {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGloss}</p>{/if}
-  <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
+  <p class="cap-one" id="cap-one">{custom ? T.ownList : T.goodStart(view.label)}</p>
+  {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGlossShort}</p>{/if}
+  <details id="cap-list" class="cap-list" data-cl={area} use:listFold={{ key: area, initial: !!capList[area] || custom }}>
+    <summary>{T.pickOneByOne}</summary>
+    <div class="cap-in">
+      <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
+      {@render tail?.()}
+    </div>
+  </details>
   <p class="sr" role="status" aria-live="polite" aria-atomic="true" id="cap-live" data-picker-announce>{message}</p>
 </div>
 
 <style>
   .record-options { display: contents; }
+  :global(.bb-status-pop .cap-one) { margin: 0; font-size: 14px; color: var(--text); }
+  :global(.bb-status-pop .cap-list), :global(.bb-status-pop .cap-grp) { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+  :global(.bb-status-pop .cap-list > summary), :global(.bb-status-pop .cap-grp > summary) { list-style: none; cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-height: 40px; padding: 6px var(--space-3); font-weight: 600; }
+  :global(.bb-status-pop .cap-list > summary::-webkit-details-marker), :global(.bb-status-pop .cap-grp > summary::-webkit-details-marker) { display: none; }
+  :global(.bb-status-pop .cap-list > summary::before), :global(.bb-status-pop .cap-grp > summary::before) { content: ""; width: 7px; height: 7px; border-right: 2px solid var(--text-2); border-bottom: 2px solid var(--text-2); transform: rotate(-45deg); flex: none; margin-right: 4px; }
+  :global(.bb-status-pop .cap-list[open] > summary::before), :global(.bb-status-pop .cap-grp[open] > summary::before) { transform: rotate(45deg); }
+  :global(.bb-status-pop .cap-list > summary:focus-visible), :global(.bb-status-pop .cap-grp > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  :global(.bb-status-pop .cap-in) { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); min-width: 0; }
+  :global(.bb-status-pop .cap-grp > .cap-in) { padding: var(--space-2) var(--space-3) var(--space-3); }
+  :global(.bb-status-pop .cap-grp > .wz-list) { border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  :global(.bb-status-pop .cap-grp .chip) { padding: 1px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--text-2); background: var(--surface-2); }
   :global(.bb-status-pop .based) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: 32px; font-size: 13px; color: var(--text-2); }
   :global(.bb-status-pop .tie-note) { margin: var(--space-1) 0 0; padding: 6px 10px; border-left: 3px solid var(--accent); font-size: 13px; color: var(--text); }
   @media (max-width: 859px) { :global(.bb-status-pop .record-options .wz-pre) { grid-template-columns: 1fr; } :global(.bb-status-pop .record-options .wz-pre.p4) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

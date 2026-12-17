@@ -132,15 +132,18 @@ rootLoop:
 		}
 		return a.After(*b)
 	})
-	if len(out) > bbFoldersMax {
-		out = out[:bbFoldersMax]
-	}
-	// The service's folder is what the recorder writes now, so it leads; else the newest.
+	// The service's folder is what the recorder writes now, so it leads; else the newest. It is moved before the list is cut, so
+	// a service folder with older recordings than twelve others is still offered (the rest keep their order).
 	for i := range out {
 		if out[i].FromService {
-			out[0], out[i] = out[i], out[0]
+			svc := out[i]
+			copy(out[1:i+1], out[:i])
+			out[0] = svc
 			break
 		}
+	}
+	if len(out) > bbFoldersMax {
+		out = out[:bbFoldersMax]
 	}
 	if len(out) > 0 {
 		out[0].Recommended = true

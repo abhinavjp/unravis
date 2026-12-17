@@ -41,6 +41,9 @@ func TestLegacyDashboardPayloadInstallsUnderTheNewName(t *testing.T) {
 func TestInstallAndUninstallHomestretchPrograms(t *testing.T) {
 	for _, scope := range []Scope{ScopeMachine, ScopeUser} {
 		t.Run(string(scope), func(t *testing.T) {
+			if scope == ScopeUser {
+				requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
+			}
 			e := newEnv(t, "1.2.0")
 			e.r.Payload = testPayload(t, "1.2.0", true, CLIExeName, HomestretchExeName, HSExeName, ReleasesExeName)
 			o := e.userOpts()
@@ -103,6 +106,9 @@ func TestUpgradeMigratesLegacyDashboard(t *testing.T) {
 		{name: "foreign shortcut after elevated worker", worker: true, foreignLink: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.worker {
+				requireWindows(t, "a link inside the person's profile is found by a Windows folder compare (backslashes, any case)")
+			}
 			e := newEnv(t, "1.2.0")
 			o := e.userOpts()
 			l := NewLayout(o, e.dirs)

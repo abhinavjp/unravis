@@ -2,6 +2,7 @@ package importer
 
 import (
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 )
@@ -12,6 +13,12 @@ var (
 	ErrQuarantine         = errors.New("file quarantined")
 	ErrTimezoneUnlabelled = errors.New("time zone not stated")
 	ErrUnknownHost        = errors.New("unknown host")
+	// ErrUnlistedHosts refuses a file that holds samples of several servers
+	// where two or more of them, or one of them next to the picked host's own
+	// listed name, are not in the host list. errors.Is(err, ErrUnknownHost) is
+	// true for it, so every caller that refuses an unknown host still does; the
+	// server words it as UnlistedHostsText.
+	ErrUnlistedHosts = fmt.Errorf("%w: several servers not in the host list", ErrUnknownHost)
 	// ErrYearNotStated is joined to the refusal of a log whose lines carry no
 	// year (the redis log writes day and month only) when the owner gave none.
 	// The server turns it into a "needs-year" answer, so the page asks for it.
@@ -21,6 +28,9 @@ var (
 	// still read the same bytes.
 	ErrOutOfWindow = errors.New("no events inside the time window")
 )
+
+// UnlistedHostsText is the owner-facing refusal of ErrUnlistedHosts.
+const UnlistedHostsText = "The file holds samples of several servers that are not all in the host list, so they cannot be filed under the one picked host. Add each server the file names to the host list, then import the file again."
 
 // LimitError says which limit was passed. Limit is a fixed word ("bytes",
 // "rows", "events", "line-bytes", "fields", "hosts"); At is the first value over Max

@@ -43,6 +43,12 @@ const (
 	// extra output (the text is one varchar(18)). The recorder's own CPU stays under
 	// 1% of a core (TestSQLBudgetAtCapPayload).
 	loadRequestsBlocker = "one row-capped DMV self-join (TOP 257, 256 kept); the head-blocker identity is two more aggregates over the same rows: no extra statement, no sql text, no second DMV"
+	// loadBlockingChain is bb:blocking (BL-1172): one row-capped read of
+	// sys.dm_os_waiting_tasks (TOP 65, 64 kept) with two LEFT JOINs back onto
+	// sys.dm_exec_requests for the blocked and blocker query hashes. The
+	// resource class is a CASE match over those same rows, in SQL: no extra
+	// statement, no sql text, no second DMV beyond the one self-join-shaped read.
+	loadBlockingChain = "one row-capped DMV read (TOP 65, 64 kept) with two LEFT JOINs onto sys.dm_exec_requests for the blocked and blocker query hashes; the resource class is a CASE match over those same rows: no extra statement, no sql text, no second DMV"
 )
 
 // statementCostBudget has one row for every allowlisted statement (the private
@@ -53,6 +59,7 @@ const (
 var statementCostBudget = map[string]costBudget{
 	"bb:ag":            {Load: loadDMV},
 	"bb:agdetail":      {Load: loadDMV},
+	"bb:blocking":      {Load: loadBlockingChain, RowCap: CapBlocking},
 	"bb:ceiling_perms": {Load: loadControl},
 	"bb:ceiling_role":  {Load: loadControl},
 	"bb:conns":         {Load: loadDMV},
@@ -69,7 +76,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:memclerks":     {Load: loadDMV},
 	"bb:pendingio":     {Load: loadDMV},
 	"bb:perfctr":       {Load: loadDMV},
-	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; TOP 51 bounds only the reply", RowCap: 50},
+	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; TOP 51 bounds only the reply", RowCap: 50},
 	"bb:qtext":         {Load: loadPlanCache},
 	"bb:requests":      {Load: loadRequestsBlocker},
 	"bb:rg":            {Load: loadDMV},

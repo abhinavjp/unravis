@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bl-1196-redis-remote",
+  "title": "BL-1196 Redis on another server: warn, never lock to this PC",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cb1acf8"
+          ],
+          "rev": "cb1acf83a57b026874f3ec669b70970360b7dfb3",
+          "at": "2026-12-17T09:00:49.696Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cb1acf8"
+          ],
+          "rev": "cb1acf83a57b026874f3ec669b70970360b7dfb3",
+          "at": "2026-12-17T09:01:01.296Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:05be24d"
+          ],
+          "rev": "05be24df45935fda650f18620bf3f68a98e01df5",
+          "at": "2026-12-17T09:32:05.863Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:05be24d"
+          ],
+          "rev": "05be24df45935fda650f18620bf3f68a98e01df5",
+          "at": "2026-12-17T09:33:02.964Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:db37551"
+          ],
+          "rev": "db37551f289d93c3260f032011b10c39aa04a853",
+          "at": "2026-12-17T09:50:48.420Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:db37551"
+          ],
+          "rev": "db37551f289d93c3260f032011b10c39aa04a853",
+          "at": "2026-12-17T09:51:02.035Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T09:51:02.035Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:59:55.788Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1196 Redis on another server: warn, never lock to this PC"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:59:55.788Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/redis-remote-host\",\"thread\":null,\"backlog\":[\"BL-1196\"]}"
+    },
+    {
+      "at": "2026-12-17T09:00:49.696Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T09:01:01.296Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T09:32:05.863Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T09:33:02.964Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T09:50:48.420Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T09:51:02.035Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/redis-remote-host",
+    "thread": null,
+    "backlog": [
+      "BL-1196"
+    ]
+  }
+}

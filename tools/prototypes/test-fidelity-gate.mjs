@@ -19,6 +19,7 @@ import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 import { coverDeviations } from './gate/deviations.mjs';
@@ -515,8 +516,8 @@ test('a carry baseline needs only a complete, clean comparison of this gate and 
   assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
   assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
   assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
-  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
-  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b' }).ok, true, 'a baseline made with another prototype is accepted for the carry question');
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).ok, true);
   assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
   assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
   assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
@@ -602,6 +603,52 @@ test('across a gate-code change a verdict is carried only onto the same picture 
     for (const verdict of Object.values(same.carried)) assert.equal('carriedAcrossGateCode' in verdict, false);
     // A carried verdict is ready like any other.
     assert.equal(readiness(passReport, { ...fullVerdicts, [key]: { ...matches, carried: 'noise', carriedAcrossGateCode: true, noiseFraction: 0 } }, gate).length, 0);
+  });
+});
+
+test('evaluateCarryBaseline accepts another prototype and says so; evaluateBaseline still refuses it', () => {
+  const other = carryAccepts({ protoSha256: 'proto-b' });
+  assert.deepEqual(other, { ok: true, reason: '', protoChanged: true });
+  assert.equal(carryAccepts({}).protoChanged, false);
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).protoChanged, true);
+  assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(accepts({ protoSha256: 'proto-b' }).ok, false);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b', mode: 'enumerate' }).ok, false, 'the other checks still apply');
+});
+
+test('across a prototype change only byte-identical pairs of an unchanged prototype are carried', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const cases = [['same', flat, flat], ['noise', flat, noisy], ['otherproto', flat, flat, { protoHash: 'p-changed' }], ['noproto', flat, flat, { protoHash: undefined }]];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const same = after === flat;
+      const state = { ...old, pairHash: sha256(encodeRaw(after)), builtHash: same ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'noproto') old.protoHash = undefined;
+      baseline.push(old);
+      verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(path.join(from, old.shots.pair), encodeRaw(before));
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (protoChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode: decodeRaw, protoChanged });
+    const across = await run(true);
+    assert.deepEqual(Object.keys(across.carried).map((key) => key.split('|')[0]), ['same'], 'noise, a changed protoHash and a missing protoHash are not carried');
+    assert.deepEqual(across.stats, { exact: 1, noise: 0 });
+    assert.equal(across.carried[verdictKey(states[0])].carriedAcrossPrototype, true);
+    assert.equal(across.carried[verdictKey(states[0])].carried, undefined);
+    // Without a prototype change the same input carries as before: the noise state and the protoHash-differing exact state too, unmarked.
+    const plain = await run(false);
+    assert.deepEqual(Object.keys(plain.carried).map((key) => key.split('|')[0]).sort(), ['noise', 'noproto', 'otherproto', 'same']);
+    assert.deepEqual(plain.stats, { exact: 3, noise: 1 });
+    for (const verdict of Object.values(plain.carried)) assert.equal('carriedAcrossPrototype' in verdict, false);
   });
 });
 
@@ -716,13 +763,15 @@ test('a full run with only a carry baseline recaptures every state and carries r
       assert.equal(entry.verdict, 'matches');
       assert.equal(entry.carriedAcrossGateCode, true);
     }
-    // A changed prototype is never carried.
+    // A baseline made with another prototype is accepted for the carry, but only byte-identical pairs of an unchanged per-state prototype carry,
+    // and each carried verdict says it crossed a prototype change. (Here the pictures really are identical, so every pair carries.)
     await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
-    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 0);
     const third = await readJson(path.join(out, 'third', 'report.json'));
-    assert.match(third.incremental.carry.reason, /prototype changed/);
-    assert.equal(third.incremental.carry.exact, undefined);
-    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+    assert.equal(third.incremental.carry.protoChanged, true);
+    assert.equal(third.incremental.carry.noise, 0, 'no noise carry across a prototype change');
+    assert.equal(third.incremental.carry.exact, third.states.length);
+    for (const entry of Object.values(await readJson(path.join(out, 'third', 'verdicts.json')))) assert.equal(entry.carriedAcrossPrototype, true);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
@@ -1123,36 +1172,91 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
   assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
 });
 
+// DEV-21 at 390 px: the Open status button is 148 px wide beside the doctor button.
+test('DEV-21 covers the 148 px Open status button only with a doctor button, and not 149', () => {
+  const state = { ...doctorState(), viewport: '390' };
+  const diffs = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 148x44'])];
+  coverDeviations(doctorGate, state, diffs);
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const other = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 149x44'])];
+  coverDeviations(doctorGate, state, other);
+  assert.equal(other[1].severity, 'FAIL');
+});
+
+// DEV-24 and DEV-24b: "(example)" sample connection names on the SQL saved-connection form.
+const exampleState = (screenId = 'sql-server-form-use-a-saved-connection-x', viewport = '1440', picked = 'Billing server (example) (password saved)') => ({ ...doctorState(), screenId, viewport, path: [{ name: 'Open status: web' }, { name: picked }] });
+const exampleDiffs = () => [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Billing server (example).']), fail('picture', null, null)];
+test('DEV-24 covers the example label and picture on the saved-connection form only, and only that text', () => {
+  const diffs = exampleDiffs();
+  const used = coverDeviations(doctorGate, exampleState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-24', 'DEV-24']);
+  assert.deepEqual(used, ['DEV-24']);
+  const elsewhere = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('overview'), elsewhere);
+  assert.equal(elsewhere[0].severity, 'FAIL');
+  const different = [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Other (example).'])];
+  coverDeviations(doctorGate, exampleState(), different);
+  assert.equal(different[0].severity, 'FAIL');
+  // Without the label in the picked saved connection the picture stays a FAIL: DEV-24 never hides another picture difference on this screen.
+  const unlabeled = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '1440', 'Orders reporting (password saved)'), unlabeled);
+  assert.ok(unlabeled.every((d) => d.severity === 'FAIL'));
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-24').approved, true);
+});
+
+test('DEV-24b covers the four sizes only at 390 px, after DEV-24, and no other element', () => {
+  const sizes = () => ['div.detail-wrap', 'div.fields', 'div.fld', 'span.hint'].map((e) => fail('element styles', [`${e}[0] size: 1x1`], [`${e}[0] size: 1x2`]));
+  const at390 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), at390);
+  assert.deepEqual(at390.slice(2).map((d) => d.deviation), ['DEV-24b', 'DEV-24b', 'DEV-24b', 'DEV-24b']);
+  const at1440 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState(), at1440);
+  assert.ok(at1440.slice(2).every((d) => d.severity === 'FAIL'));
+  const noBase = sizes();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), noBase);
+  assert.ok(noBase.every((d) => d.severity === 'FAIL'));
+  const pop = [...exampleDiffs(), fail('element styles', ['div.pop-body[0] size: 1x1'], ['div.pop-body[0] size: 1x2'])];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), pop);
+  assert.equal(pop[2].severity, 'FAIL');
+});
+
 // retryMissing: independent of Playwright; uses only ./gate/retry.mjs
 {
   const { retryMissing } = await import('./gate/retry.mjs');
   const job = (n) => ({ n });
-  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return [script[calls.length - 1]]; }; fn.calls = calls; return fn; };
+  // script[callNumber][jobN] is the result for that job in that call; a batch maps each job to its scripted result.
+  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return batch.map((j) => script[calls.length - 1][j.n]); }; fn.calls = calls; return fn; };
+  const missing = (id) => ({ id, status: 'MISSING' });
 
-  test('retryMissing replaces a MISSING result that recovers on the second recapture', async () => {
-    const results = [{ id: 'a', status: 'PASS' }, { id: 'b', status: 'MISSING', note: 'x' }, { id: 'c', status: 'FAIL' }];
+  test('retryMissing by default recaptures a MISSING state once and records retries 1, never twice', async () => {
+    const results = [{ id: 'a', status: 'PASS' }, missing('b'), { id: 'c', status: 'FAIL' }];
     const jobs = [job(0), job(1), job(2)];
-    const recapture = stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'PASS' }]);
+    const recapture = stub([{ 1: missing('b') }, { 1: { id: 'b', status: 'PASS' } }]);
     const out = await retryMissing({ jobs, results, recapture });
-    assert.equal(out[1].status, 'PASS');
-    assert.equal(out[1].retries, 2);
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], [jobs[1]]);
+    assert.equal(out[1].status, 'MISSING');
+    assert.equal(out[1].retries, 1);
     assert.equal(out[0], results[0]);
     assert.equal(out[2], results[2]);
-    assert.deepEqual(recapture.calls, [[jobs[1]], [jobs[1]]]);
   });
 
-  test('retryMissing counts one retry when the first recapture succeeds', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'PASS' }]) });
-    assert.equal(out[0].retries, 1);
+  test('retryMissing with attempts: 2 gives retries 2 to a state that recovers on round 2', async () => {
+    const jobs = [job(0)];
+    const recapture = stub([{ 0: missing('b') }, { 0: { id: 'b', status: 'PASS' } }]);
+    const out = await retryMissing({ jobs, results: [missing('b')], recapture, attempts: 2 });
+    assert.equal(recapture.calls.length, 2);
     assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 2);
   });
 
-  test('retryMissing keeps a state MISSING after all attempts and records retries', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
-    const out = await retryMissing({ jobs: [job(0)], results, recapture: stub([{ id: 'b', status: 'MISSING' }, { id: 'b', status: 'MISSING' }]) });
-    assert.equal(out[0].retries, 2);
-    assert.equal(out[0].status, 'MISSING');
+  test('retryMissing recaptures three MISSING states in ONE recapture call, in order', async () => {
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ 0: { id: 'x', status: 'PASS' }, 1: { id: 'y', status: 'PASS' }, 2: missing('z') }]);
+    const out = await retryMissing({ jobs, results: [missing('x'), missing('y'), missing('z')], recapture });
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], jobs);
+    assert.deepEqual(out.map((r) => [r.status, r.retries]), [['PASS', 1], ['PASS', 1], ['MISSING', 1]]);
   });
 
   test('retryMissing never recaptures FAIL, PASS, UNREPRODUCIBLE or TOOLING-ERROR', async () => {
@@ -1165,15 +1269,84 @@ test('DEV-23 covers the picture only after Test only on the saved-connection for
 
   test('retryMissing propagates a recapture error unchanged', async () => {
     const error = new Error('browser died');
-    await assert.rejects(retryMissing({ jobs: [job(0)], results: [{ id: 'b', status: 'MISSING' }], recapture: async () => { throw error; } }), (thrown) => thrown === error);
+    await assert.rejects(retryMissing({ jobs: [job(0)], results: [missing('b')], recapture: async () => { throw error; } }), (thrown) => thrown === error);
   });
 
   test('retryMissing with attempts: 0 changes nothing', async () => {
-    const results = [{ id: 'b', status: 'MISSING' }];
+    const results = [missing('b')];
     let called = 0;
     const out = await retryMissing({ jobs: [job(0)], results, attempts: 0, recapture: async () => { called++; return []; } });
     assert.equal(called, 0);
     assert.equal(out[0], results[0]);
     assert.equal(out[0].retries, undefined);
   });
+
+  test('retryMissing leaves the rest unchanged when recapture returns fewer results than jobs', async () => {
+    const results = [missing('a'), missing('b')];
+    const out = await retryMissing({ jobs: [job(0), job(1)], results, recapture: async () => [{ id: 'a', status: 'PASS' }] });
+    assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 1);
+    assert.equal(out[1], results[1]);
+  });
 }
+
+// A built-fixture SQL set-up is refused (409) only when the same denied login is tried again; it must never throw a ReferenceError.
+test('built fixtures: sql/setup refuses only the same denied login again', async () => {
+  const setup = async (fixture, body) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    const handler = routes.find(([matcher]) => matcher instanceof RegExp && matcher.test('/api/blackbox/this-pc/sql/setup'))[1];
+    let fulfilled = null;
+    let fell = false;
+    await handler({ request: () => ({ method: () => 'POST', postDataJSON: () => body }), fulfill: async (value) => { fulfilled = value; }, fallback: async () => { fell = true; } });
+    return { fulfilled, fell };
+  };
+  const body = { mode: 'login', server: 'sql01', username: 'blackbox_reader' };
+  const same = await setup({ who: 'pc', data: 'sample', prob: 'sqlperm', outcome: 'same' }, body);
+  assert.equal(same.fulfilled?.status, 409);
+  assert.equal(same.fulfilled.json.reason, 'access');
+  for (const fixture of [{ prob: 'sqlperm', outcome: 'pass' }, { prob: 'sqlperm', outcome: 'other' }, { prob: 'redis', outcome: 'same' }]) {
+    const result = await setup({ who: 'pc', data: 'sample', ...fixture }, body);
+    assert.equal(result.fulfilled, null, JSON.stringify(fixture));
+    assert.equal(result.fell, true, JSON.stringify(fixture));
+  }
+});
+
+// The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
+// "SQL permission missing", the same Windows account for the "many problems" data; a login typed in this visit then replaces it.
+test('built fixtures: denied SQL answers the login the prototype card names', async () => {
+  // Playwright offers a request to the most recently registered matching route first, so the route that answers is the LAST regex
+  // matching the URL (configureBuilt's own, registered after the shared stubWorld routes), not the first.
+  const lastRoute = (routes, url) => routes.findLast(([m]) => m instanceof RegExp && m.test(url))[1];
+  const answer = async (fixture, setupBody) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    if (setupBody) {
+      const setup = lastRoute(routes, '/api/blackbox/this-pc/sql/setup');
+      await setup({ request: () => ({ method: () => 'POST', postDataJSON: () => setupBody }), fulfill: async () => {}, fallback: async () => {} });
+    }
+    const status = lastRoute(routes, '/api/blackbox/this-pc');
+    let json = null;
+    const base = { thisPc: { name: 'web-a', settings: {} }, items: [] };
+    await status({ request: () => ({ method: () => 'GET' }), fetch: async () => ({ ok: () => true, json: async () => base }), fulfill: async (v) => { json = v.json; }, fallback: async () => {} });
+    return json.thisPc;
+  };
+  for (const outcome of ['pass', 'other', 'same']) {
+    const pc = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome });
+    assert.equal(pc.sqlSignIn, 'windows', outcome);
+    assert.equal(pc.sqlSignInFrom, 'recorder', outcome);
+    assert.equal(pc.sqlLogin, 'NT SERVICE\\UnravisBlackboxSql', outcome);
+    assert.equal(pc.sqlState, 'needs-grant', outcome);
+  }
+  const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', 'sql01']);
+  const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
+  assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
+});
+
+test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', async () => {
+  const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
+  assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
+});

@@ -28,10 +28,15 @@ export interface PullState {
   continuing?: boolean; autoResumes?: number; sampledAt?: number; leftOut?: FileResult[]; request?: PullBody; retained?: FileResult[];
 }
 
-interface Env { activeCaseId?: () => string; windows: () => WindowFields | null; now: () => number }
+interface Env { activeCaseId?: () => string; windows: () => WindowFields | null; now: () => number; sleep?: (ms: number) => Promise<void> }
 
 const POLL_MS = 1000;
 const MAX_AUTO_RESUMES = 6;
+/** testAll checks this many machines, then finds their folders, before the next group (owner decision D4, 17 Dec 2026). Calls go one by one. */
+const MACHINE_BATCH = 20;
+/** The app's own limit on connections is per minute, so a refused call waits this long and asks again, for a little over a minute. */
+const RATE_WAIT_MS = 5000;
+const RATE_TRIES = 14;
 
 const failureOf = (e: unknown): Failure => e instanceof ServersError ? e.failure : { status: 0, error: FAILURE_TEXT.offline, reason: 'offline' };
 
@@ -46,8 +51,24 @@ export class ServersFlow {
   private planBatch: symbol | null = null;
   private checkingTests: Record<string, TestState> | null = null;
   private sudoRetries = new Map<string, Promise<unknown>>();
+  /** The newest plan read for each row: an older answer that comes back later is dropped, so the plan always matches the range on screen. */
+  private planSeq = new Map<string, number>();
 
   constructor(env: Env) { this.env = env; }
+
+  /** Runs one call, waiting while the app says there were too many tries in a minute. The limit itself stays as it is. */
+  private async paced<T>(call: () => Promise<T>, wanted: () => boolean): Promise<T> {
+    const sleep = this.env.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    for (let tries = 1; ; tries++) {
+      try {
+        return await call();
+      } catch (e) {
+        if (failureOf(e).reason !== 'rate' || tries >= RATE_TRIES) throw e;
+        await sleep(RATE_WAIT_MS);
+        if (this.disposed || !wanted()) throw e;
+      }
+    }
+  }
 
   private remember(change: (m: Memory) => Memory): void { this.memory = change(this.memory); saveMemory(browserStorage(), this.memory); }
 
@@ -448,7 +469,7 @@ export class ServersFlow {
     if (this.disposed || discoveries[machine]?.state === 'running') return;
     this.discoveries[machine] = { state: 'running' };
     try {
-      const discovery = await serversApi.sources(server.id, machine);
+      const discovery = await this.paced(() => serversApi.sources(server.id, machine), () => this.discoveries === discoveries);
       if (this.disposed || this.discoveries !== discoveries) return;
       this.discoveries[machine] = { state: 'done', discovery };
       if (discovery.found) this.remember((m) => recordPatterns(m, server.id, machine, patternsFrom(discovery)));
@@ -468,7 +489,7 @@ export class ServersFlow {
     if (this.disposed || tests[machine]?.state === 'running') return;
     this.tests[machine] = { state: 'running' };
     try {
-      const raw = await serversApi.test(server.id, machine);
+      const raw = await this.paced(() => serversApi.test(server.id, machine), () => this.tests === tests);
       const result = raw.folders ? raw : { ...raw, folders: [] };
       if (this.disposed || this.tests !== tests) return;
       this.tests[machine] = { state: 'done', result };
@@ -487,9 +508,18 @@ export class ServersFlow {
     if (this.checkingTests === tests) return;
     this.checkingTests = tests;
     try {
-      for (const machine of this.server?.minionIds ?? []) {
-        if (this.disposed || this.step !== 'reach' || this.tests !== tests) return;
-        if (!tests[machine]) await this.testMachine(machine);
+      const machines = this.server?.minionIds ?? [];
+      for (let from = 0; from < machines.length; from += MACHINE_BATCH) {
+        const stopped = () => this.disposed || this.step !== 'reach' || this.tests !== tests;
+        const batch = machines.slice(from, from + MACHINE_BATCH).filter((m) => !tests[m]);
+        for (const machine of batch) {
+          if (stopped()) return;
+          await this.testMachine(machine, false);
+        }
+        for (const machine of batch) {
+          if (stopped()) return;
+          if (this.tests[machine]?.state === 'done' && !this.discoveries[machine]) await this.discover(machine);
+        }
       }
     } finally {
       if (this.checkingTests === tests) this.checkingTests = null;
@@ -522,20 +552,31 @@ export class ServersFlow {
   async planRow(key: string): Promise<void> {
     const server = this.server, row = this.rows[key], target = this.targets.find((t) => t.key === key);
     if (!server || !row || !target) return;
+    const seq = (this.planSeq.get(key) ?? 0) + 1;
+    this.planSeq.set(key, seq);
     const now = this.env.now();
     const hours = rangeHours(row.range, this.caseRange(now), now);
     if (hours === null) { row.state = 'failed'; row.plan = null; row.failure = { status: 0, error: caseRangeProblem(this.caseRange()) || 'Choose a time range.', reason: 'invalid' }; return; }
     row.state = 'loading'; row.failure = undefined;
     try {
-      const plan = await serversApi.plan(server.id, buildPullBody(target, hours, undefined, patternFor(this.memory, server.id, target.machine, target.dir)));
+      const plan = await this.paced(
+        () => serversApi.plan(server.id, buildPullBody(target, hours, undefined, patternFor(this.memory, server.id, target.machine, target.dir))),
+        () => this.planSeq.get(key) === seq);
+      if (this.planSeq.get(key) !== seq) return;
       row.plan = plan; row.state = 'ok';
       if (plan.files.length === 0 || plan.problem) row.on = false;
     } catch (e) {
+      if (this.planSeq.get(key) !== seq) return;
       if (e instanceof DOMException && e.name === 'AbortError') return;
       const f = failureOf(e);
       if (f.reason === 'host-key-changed') { row.state = 'idle'; this.fail(e); return; }
       row.state = 'failed'; row.plan = null; row.failure = f;
     }
+  }
+
+  /** Drops any plan read still running for a row, so its answer is not written over a newer choice. */
+  private dropPlanRead(key: string): void {
+    this.planSeq.set(key, (this.planSeq.get(key) ?? 0) + 1);
   }
 
   async setRange(key: string, range: RangeChoice): Promise<void> {
@@ -548,6 +589,7 @@ export class ServersFlow {
   async setAllRanges(range: RangeChoice): Promise<void> {
     for (const { key } of this.targets) {
       const row = this.rows[key];
+      this.dropPlanRead(key);
       row.range = range;
       row.state = 'idle';
       row.plan = null;
@@ -658,7 +700,8 @@ export class ServersFlow {
       let job = first;
       while (!this.disposed) {
         p.state = 'running'; p.stopping = false;
-        job ??= await serversApi.startPull(server.id, body);
+        // A refusal for too many tries started nothing, so asking again is safe.
+        job ??= await this.paced(() => serversApi.startPull(server.id, body), () => !this.stopAsked);
         p.continuing = false;
         this.observe(key, job);
         if (this.stopAsked && job.state === 'running') await this.stop();

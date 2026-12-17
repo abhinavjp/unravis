@@ -31,7 +31,9 @@ import (
 // and the reader re-checks that on the way in: a line is accepted only when it has
 // a known kind, carries no field the writer's structs do not have, holds no more
 // rows than its cap, and every wait type has the stored shape. A line that fails is
-// counted corrupt and never charted.
+// counted corrupt and never charted. A line of a kind the writer records but the reader
+// never serves (bbsql.NotServedKinds: qtext, the scrubbed query text) is skipped and
+// counted NotServed: never decoded, never charted and never called damaged.
 
 // SQLFileNameFor is the hourly SQL sample file that holds a sample taken at t.
 func SQLFileNameFor(t time.Time) string {
@@ -101,8 +103,11 @@ type SQLSample struct {
 	// per wait type. Locks is the bb:locks payload: lock counts by database, resource
 	// type, mode and status. Numbers and engine enums only.
 	Waiting []bbsql.Waiting
-	Locks   []bbsql.LockCount
-	QHashes []bbsql.QHash
+	// Blocking is the bb:blocking payload (BL-1172): one row per blocked task, with its position in the blocking chain (depth, head
+	// and cycle) added at READ time by bbsql.ChainDepth — the recorder stores only the flat numbers, never a chain.
+	Blocking []bbsql.ChainRow
+	Locks    []bbsql.LockCount
+	QHashes  []bbsql.QHash
 	// The rest of the Everything tier (BL-792, GAP-10), numbers and engine names only. The single-row kinds are one object, the others a list.
 	PendingIO *bbsql.PendingIO
 	Grants    *bbsql.Grants
@@ -116,7 +121,7 @@ type SQLSample struct {
 	AGDetail  []bbsql.AGDetail
 	Perf      []bbsql.PerfCounter
 	// Facts, FactsDB and FactsCfg are the daily facts of the instance. They are read so a recording that holds them is not called damaged;
-	// no chart line is drawn from them.
+	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg have none.
 	Facts    *bbsql.Facts
 	FactsDB  []bbsql.FactsDB
 	FactsCfg []bbsql.FactsCfg
@@ -130,8 +135,12 @@ type SQLReadReport struct {
 	Missing int // hours with no file (the service was off, or the hour had no sample)
 	Dropped int // files that could not be read for another reason
 	Corrupt int // lines that did not pass the checks
-	Torn    int // files whose last line was cut
-	Newer   bool
+	// NotServed counts lines of a kind the writer records but the reader never serves (bbsql.NotServedKinds: the scrubbed
+	// query text). They are skipped on purpose and are not damage. Like the damage counts, it covers every line of the hour files
+	// read for the window, not only the lines inside it.
+	NotServed int
+	Torn      int // files whose last line was cut
+	Newer     bool
 	// Locked: the folder exists but this account may not read it (a folder or share read).
 	Locked bool
 	// Unsupported: the source cannot give SQL files at all (a source type that has none).
@@ -207,6 +216,7 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 		out = append(out, part...)
 		rep.Lines += st.lines
 		rep.Corrupt += st.corrupt
+		rep.NotServed += st.notServed
 		if st.torn {
 			rep.Torn++
 		}
@@ -226,6 +236,7 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 
 type sqlFileStatus struct {
 	lines, corrupt       int
+	notServed            int
 	torn, newer, limited bool
 	err                  bool
 }
@@ -273,6 +284,8 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 					}
 				case sqlLineNewer:
 					st.newer = true
+				case sqlLineNotServed:
+					st.notServed++
 				default:
 					if !terminated {
 						st.torn = true // no newline ended it: the writer was in the middle of this line
@@ -338,6 +351,8 @@ const (
 	sqlLineBad sqlLineResult = iota
 	sqlLineOK
 	sqlLineNewer
+	// sqlLineNotServed: a well-formed line of a kind the reader skips on purpose (bbsql.NotServedKinds).
+	sqlLineNotServed
 )
 
 func strictJSON(b []byte, v any) bool {
@@ -362,6 +377,9 @@ func decodeSQLLine(b []byte) (SQLSample, sqlLineResult) {
 	var l sqlLine
 	if !strictJSON(b, &l) {
 		return SQLSample{}, sqlLineBad
+	}
+	if _, skip := bbsql.NotServedKinds[l.Kind]; skip && l.V == 1 && !l.T.IsZero() {
+		return SQLSample{}, sqlLineNotServed // never decoded: its rows are statement text
 	}
 	limit, known := bbsql.SampleKinds[l.Kind]
 	if l.V != 1 || !known || l.T.IsZero() {
@@ -449,6 +467,14 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 		return everyRowHasExactly(rows, "waitType", "wtTasks", "wtMaxMs", "wtBlocked", "wtBlockers", "wtMaxBlockMs") &&
 			decodeArrayRows(rows, limit, &s.Waiting, bbsql.ValidWaiting)
 	},
+	"blocking": func(rows []byte, limit int, s *SQLSample) bool {
+		var raw []bbsql.Blocking
+		if !decodeArrayRows(rows, limit, &raw, bbsql.ValidBlocking) {
+			return false
+		}
+		s.Blocking = bbsql.ChainDepth(raw) // computed at read time; never stored by the writer
+		return true
+	},
 	"locks": func(rows []byte, limit int, s *SQLSample) bool {
 		return everyRowHasExactly(rows, "lockDb", "lockType", "lockMode", "lockStatus", "lockCount") &&
 			decodeArrayRows(rows, limit, &s.Locks, bbsql.ValidLockCount)
@@ -500,40 +526,41 @@ func decodeArrayKind[T any](rows []byte, limit int, dst *[]T, valid func(T) bool
 	return hasExactKeys[T](rows, true) && decodeArrayRows(rows, limit, dst, valid)
 }
 
-var jsonKeyCache sync.Map // reflect.Type -> [2][]string (required, optional)
+// jsonKeyCache holds, per payload struct, the keys the writer must write and every key it may write. Both are worked out once per type (R-20:
+// the reflection over the struct tags and the set of allowed keys are not rebuilt for every line read).
+var jsonKeyCache sync.Map // reflect.Type -> *writerKeys
 
-// structJSONKeys lists the JSON keys of a struct from its tags: those without omitempty are required, those with it may be absent.
-func structJSONKeys(t reflect.Type) (required, optional []string) {
+// writerKeys is the key set of one payload struct: required lists the keys without omitempty, allowed holds every key of the struct.
+type writerKeys struct {
+	required []string
+	allowed  map[string]bool
+}
+
+// structJSONKeys gives the JSON keys of a struct from its tags: those without omitempty are required, those with it may be absent.
+func structJSONKeys(t reflect.Type) *writerKeys {
 	if v, ok := jsonKeyCache.Load(t); ok {
-		k := v.([2][]string)
-		return k[0], k[1]
+		return v.(*writerKeys)
 	}
+	k := &writerKeys{allowed: map[string]bool{}}
 	for i := 0; i < t.NumField(); i++ {
 		tag := t.Field(i).Tag.Get("json")
 		name, opts, _ := strings.Cut(tag, ",")
 		if name == "" || name == "-" {
 			continue
 		}
-		if strings.Contains(opts, "omitempty") {
-			optional = append(optional, name)
-		} else {
-			required = append(required, name)
+		k.allowed[name] = true
+		if !strings.Contains(opts, "omitempty") {
+			k.required = append(k.required, name)
 		}
 	}
-	jsonKeyCache.Store(t, [2][]string{required, optional})
-	return required, optional
+	v, _ := jsonKeyCache.LoadOrStore(t, k)
+	return v.(*writerKeys)
 }
 
 // hasExactKeys says whether rows (a JSON array of objects, or one object) carries for T every required key, only keys of T, and no null.
 func hasExactKeys[T any](rows []byte, array bool) bool {
-	required, optional := structJSONKeys(reflect.TypeOf((*T)(nil)).Elem())
-	allowed := make(map[string]bool, len(required)+len(optional))
-	for _, k := range required {
-		allowed[k] = true
-	}
-	for _, k := range optional {
-		allowed[k] = true
-	}
+	keys := structJSONKeys(reflect.TypeOf((*T)(nil)).Elem())
+	required, allowed := keys.required, keys.allowed
 	check := func(m map[string]json.RawMessage) bool {
 		for _, k := range required {
 			if _, ok := m[k]; !ok {

@@ -17,8 +17,11 @@
 //
 // Names. The name attribute is kept only as "METHOD /route" (identifiers in the
 // route become {id}) or a single route word; SQL, server and free-text names
-// are dropped. See sanitizeName. Without a host map, a file with more than one
-// cloud_RoleInstance is refused (ErrUnknownHost) rather than merged.
+// are dropped. See sanitizeName. Hosts: each cloud_RoleInstance is mapped
+// through the host list (importer.HostFiler). An unlisted instance is filed
+// under the picked host only on the explicit import (or with no host map), and
+// a second unlisted instance refuses the file (ErrUnknownHost) rather than
+// being merged.
 //
 // Labels. Rows are Symptom evidence only. Counts are sum(itemCount) and are
 // estimates because of sampling. A missing record is never counter-evidence.
@@ -243,10 +246,11 @@ func (im *Importer) Parse(ctx context.Context, r io.Reader, opts importer.Option
 		pickedHost = opts.Host.Label
 	}
 	hostCache := map[string]string{}
-	// firstInstance is the one instance name seen when there is no host map.
-	// Without a map the picked host labels the file, so a second distinct
-	// machine would be merged into it: that is refused instead.
-	firstInstance := ""
+	// filer maps each instance name through the host list. An unlisted name is
+	// filed under the picked host only where the fallback is allowed (the
+	// explicit import, or no host map wired), and for one machine only, so a
+	// second distinct machine is refused rather than merged into it.
+	filer := importer.NewHostFiler(opts)
 	var timeRejects int64
 
 	reject := func(line int64, reason importer.Reason) {
@@ -313,21 +317,11 @@ func (im *Importer) Parse(ctx context.Context, r io.Reader, opts importer.Option
 					if oerr := rep.Observe(raw); oerr != nil {
 						return rep, oerr
 					}
-					label = pickedHost
-					if opts.Hosts != nil {
-						h, found := opts.Hosts(raw)
-						if !found {
-							return rep, importer.ErrUnknownHost
-						}
-						label = h.Label
-					} else {
-						key := strings.ToLower(raw)
-						if firstInstance == "" {
-							firstInstance = key
-						} else if key != firstInstance {
-							return rep, importer.ErrUnknownHost
-						}
+					h, ferr := filer.File(raw)
+					if ferr != nil {
+						return rep, ferr
 					}
+					label = h.Label
 					hostCache[raw] = label
 				}
 				host = label

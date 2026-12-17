@@ -145,7 +145,7 @@ func RunHost(ctx context.Context, o HostOptions) error {
 	defer diag.Close()
 	diag.SetOnStuck(func() { store.Event(EventDiagStopped, "diag-log-stuck") })
 	diag.SetOnResumed(func() { store.Event(EventDiagResumed, "diag-log-ok") })
-	deps := GroupDeps{Config: cfg, Diag: diag, Cores: CoreCount(),
+	deps := GroupDeps{Config: cfg, Diag: diag, Cores: CoreCount(), Event: store.Event,
 		Generation:    func() uint64 { return gate.currentView().gen },
 		SQLProcessSig: func() uint64 { return gate.currentView().sqlSig }}
 	if len(cfg.Targets) > 0 {

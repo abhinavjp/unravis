@@ -105,6 +105,11 @@ func (d *Downloader) Download(ctx context.Context, m *Manifest, kind string, pro
 	if !ok || a.Size <= 0 || a.Size > MaxAssetSize || !sha256RE.MatchString(a.SHA256) {
 		return Downloaded{}, errors.New("the release has no such file")
 	}
+	// The name becomes a path under Dir (and under Folder for a copy), so it must be a plain file name here too, not only in FileURL:
+	// a folder copy never builds an address, and this type must not trust its caller to have run Manifest.Validate.
+	if !safeFileName(a.Name) {
+		return Downloaded{}, errors.New("the file name in the release is not safe")
+	}
 	if kind == AssetSetup && !setupNameOK(a.Name) {
 		return Downloaded{}, errors.New("the setup file name in the release is not the expected form")
 	}

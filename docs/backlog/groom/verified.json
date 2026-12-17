@@ -1,0 +1,518 @@
+{
+ "SWP-1125-8": {
+  "state": "built",
+  "evidence": "cmd/unravis-releases/ui/app.js:836 hl() now matches on the raw line and escapes each piece separately.",
+  "files": [
+   "cmd/unravis-releases/ui/app.js"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1125-9": {
+  "state": "built",
+  "evidence": "cmd/unravis-releases/window_windows.go:18 rundll32Path() gives the full system-folder path and main.go uses it, with a test; only a live look remains.",
+  "files": [
+   "cmd/unravis-releases/main.go",
+   "cmd/unravis-releases/window_windows.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1126-5": {
+  "state": "not-built",
+  "evidence": "Log paths are checked by Test-PathAllowed through Test-PathCharsetWild (tools/remote/RemoteSalt.Lib.ps1:190), which like Test-PathCharset (:157) accepts a second colon; REMOTE-SALT.md has no not-user-writable note.",
+  "files": [
+   "tools/remote/RemoteSalt.Lib.ps1",
+   "docs/ops/REMOTE-SALT.md"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1123-1": {
+  "state": "not-built",
+  "evidence": "internal/blackbox/sqllogin_file.go:61 still uses os.MkdirTemp and os.WriteFile (no Windows ACL), called from blackbox_sqlsetup.go:143. Do together with BL-750 (same file, RemoveSQLLoginFile wipe by path).",
+  "files": [
+   "internal/blackbox/sqllogin_file.go",
+   "internal/server/blackbox_sqlsetup.go",
+   "internal/blackbox/elevate_windows.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "SWP-1122-11": {
+  "state": "built",
+  "evidence": "internal/secretscrub exists",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1122-12": {
+  "state": "built",
+  "evidence": "internal/secretscrub/carry.go:31 Carry handles quoted, array and split-tag values and tools/release/ReleaseLib.ps1:1949 Protect-LogCarry is the PowerShell twin (commit fe9383b79).",
+  "files": [
+   "internal/secretscrub/carry.go",
+   "tools/release/ReleaseLib.ps1"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1122-13": {
+  "state": "built",
+  "evidence": "internal/secretscrub/record.go:1 implements the name/value record reader; not tried on real customer files.",
+  "files": [
+   "internal/secretscrub/record.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1206-1": {
+  "state": "not-built",
+  "evidence": "internal/localci/docker.go:95 mounts the shared localci-gocache/gomod volumes for every run with no trust flag or resource limits; dockerArgs is unit-testable, but it is the local CI gate (allocation risk) and volume sharing is unconfirmed on Docker.",
+  "files": [
+   "internal/localci/docker.go",
+   "local-ci.yml"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "SWP-1206-2": {
+  "state": "not-built",
+  "evidence": "internal/server/blackbox.go:588 lookAt, used by the tray Glance, still calls ReadSamples over the whole current hour file.",
+  "files": [
+   "internal/server/blackbox.go",
+   "internal/server/blackbox_glance.go",
+   "cmd/audit-explorer/trayblackbox.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "SWP-1206-5": {
+  "state": "not-built",
+  "evidence": "internal/bbmongo/credential.go:282 still tests only os.ModeSymlink, then writes by path.",
+  "files": [
+   "internal/bbmongo/credential.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1129-1": {
+  "state": "partly",
+  "evidence": "The bounded batched scan is on develop (logs.go, commit d51eada1f) but internal/blackbox/recorder.go:452 still runs it on the tick goroutine.",
+  "files": [
+   "internal/blackbox/recorder.go",
+   "internal/blackbox/logs.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "SWP-1129-3": {
+  "state": "not-built",
+  "evidence": "No listener check exists on the SQL path: internal/bbsql/conn.go:372 loopbackDialer and sqlfetchcert.go:240 dial and trust whatever answers.",
+  "files": [
+   "internal/bbsql/conn.go",
+   "cmd/unravis-blackbox/sqlfetchcert.go",
+   "internal/bbredis/listener_windows.go",
+   "internal/bbmongo/listener.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "SWP-1126-1": {
+  "state": "built",
+  "evidence": "internal/bbredis/listener_windows.go:155 pidTrusted accepts only service accounts or active Windows service processes; the Program Files rule is gone.",
+  "files": [
+   "internal/bbredis/listener_windows.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1126-2": {
+  "state": "built",
+  "evidence": "internal/bbredis/listener_windows.go:190 ConnTrusted matches the owner PID of this exact connection row before auth.",
+  "files": [
+   "internal/bbredis/listener_windows.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1126-3": {
+  "state": "built",
+  "evidence": "internal/blackbox/paths.go:179 records err \"link\" after an Lstat walk and does not follow it.",
+  "files": [
+   "internal/blackbox/paths.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "BL-661": {
+  "state": "partly",
+  "evidence": "The fix is in internal/localci/runtrim.go:239 (Freed and total change only when every removal succeeded) but no test in runtrim_test.go asserts Freed after a failed (locked) removal, which the item asks for.",
+  "files": [
+   "internal/localci/runtrim.go",
+   "internal/localci/runtrim_test.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-750": {
+  "state": "not-built",
+  "evidence": "internal/blackbox/sqllogin_file.go:109 still zero-writes login.json by path before removing the folder; same function SWP-1123-1 changes, so do them together.",
+  "files": [
+   "internal/blackbox/sqllogin_file.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-959": {
+  "state": "built",
+  "evidence": "internal/clicore/cmdtree/testdata/help-debt.txt:1 is only the header, so no entries are left (commit 2a9ed81dc).",
+  "files": [
+   "internal/clicore/cmdtree/testdata/help-debt.txt"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-960": {
+  "state": "built",
+  "evidence": "internal/mcp/testdata/describe-debt.txt:1 is only the header, and the guide appends capability docs with examples (internal/mcp/guide_capabilities.go:10, internal/capabilities/docs.go:50).",
+  "files": [
+   "internal/mcp/testdata/describe-debt.txt"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-025": {
+  "state": "built",
+  "evidence": "tools/e2e/specs/computer-flows.spec.ts:109 addComputer flows cover the add-computer e2e (demo build).",
+  "files": [
+   "tools/e2e/specs/computer-flows.spec.ts"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-045": {
+  "state": "not-built",
+  "evidence": "internal/casestore/sqlite/schema.go:92 has only the 5xx partial index ev_err_ts, none for 4xx.",
+  "files": [
+   "internal/casestore/sqlite/schema.go",
+   "internal/casestore/sqlite/timeline_index_test.go"
+  ],
+  "gate": "owner-decision",
+  "size": "S"
+ },
+ "BL-CF-02": {
+  "state": "partly",
+  "evidence": "The Add files popup asks for computer and zone (HOSTFLOW-07b passes) but the New case wizard does not: computer-flows.spec.ts:264 HOSTFLOW-07c is still fixme.",
+  "files": [
+   "web/src/lib/fileKinds.ts",
+   "tools/e2e/specs/computer-flows.spec.ts"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-CF-04": {
+  "state": "not-built",
+  "evidence": "No Computers screen component exists in web/src/components, and BACKLOG.md:1140 itself requires a prototype first.",
+  "files": [
+   "web/src/components",
+   "internal/server/cases.go"
+  ],
+  "gate": "new-screen-needs-approved-prototype",
+  "size": "L"
+ },
+ "BL-CF-05": {
+  "state": "not-built",
+  "evidence": "internal/server/cases.go:2028 putHosts replaces the whole map with no version or ETag check. HOSTFLOW-01 in computer-flows.spec.ts currently asserts the stale-list wipe.",
+  "files": [
+   "internal/server/cases.go",
+   "web/src/lib/cases.ts",
+   "web/src/lib/wizardHosts.svelte.ts",
+   "tools/e2e/specs/computer-flows.spec.ts"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-806": {
+  "state": "partly",
+  "evidence": "The catalogue file exists, but docs/blackbox/COVERAGE-MATRIX.md:18 still says it does not and the SQL table was not re-scored.",
+  "files": [
+   "docs/blackbox/COVERAGE-MATRIX.md",
+   "docs/research/blackbox-sql-vs-brent-ozar.md"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-807": {
+  "state": "built",
+  "evidence": "docs/blackbox/WHOLE-STACK.md:1 was brought up to date (commit e45dd1e1e); only the owner reading it remains.",
+  "files": [
+   "docs/blackbox/WHOLE-STACK.md"
+  ],
+  "gate": "owner-decision",
+  "size": "S"
+ },
+ "BL-630": {
+  "state": "not-built",
+  "evidence": "Only the recorder host starts crash capture (internal/blackbox/host.go:95); the SQL service has none.",
+  "files": [
+   "cmd/unravis-blackbox/sqlservice_windows.go",
+   "internal/blackbox/crash.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-632": {
+  "state": "not-built",
+  "evidence": "internal/blackbox/crash.go:73 reportPreviousCrashes writes one event per start with no collapsing across restarts.",
+  "files": [
+   "internal/blackbox/crash.go"
+  ],
+  "gate": "owner-decision",
+  "size": "S"
+ },
+ "BL-710": {
+  "state": "not-built",
+  "evidence": "internal/blackbox/selfupdate.go:295 still uses the 30-minute staleAfter stand-in; the helper writes no result file.",
+  "files": [
+   "internal/blackbox/service_update.go",
+   "internal/blackbox/selfupdate.go"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-712": {
+  "state": "not-built",
+  "evidence": "internal/server/case_key.go:382 still answers an empty DTO to a second unlock, and the erase/stop-runs order and CaseKeyCard heading are unchanged.",
+  "files": [
+   "internal/server/case_key.go",
+   "internal/server/case_key_expired.go",
+   "web/src/components/CaseKeyCard.svelte",
+   "web/src/lib/copy/caseKeyCopy.ts"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "BL-714": {
+  "state": "not-built",
+  "evidence": "internal/mcp/sessionnote.go:92 no-op if remains, zipEntries (check-no-e2e-switch.mjs:32) reads no encryption flag, and the test still uses an exited PID.",
+  "files": [
+   "tools/ci/check-no-e2e-switch.mjs",
+   "internal/mcp/sessionnote.go",
+   "internal/mcp/sessionnote_test.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-715": {
+  "state": "not-built",
+  "evidence": ".github/workflows/supply-chain.yml:177 still runs the trufflehog action with no step that prints file and detector.",
+  "files": [
+   ".github/workflows/supply-chain.yml"
+  ],
+  "gate": "release-or-ci-or-factory",
+  "size": "S"
+ },
+ "BL-724": {
+  "state": "not-built",
+  "evidence": "cmd/unravis-ci/main.go:15 shim still exists; removal waits on the owner moving his service and task registrations.",
+  "files": [
+   "cmd/unravis-ci/main.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "BBFLOW-4": {
+  "state": "built",
+  "evidence": "web/src/lib/copy/sourceWizardCopy.ts:130 and the tile lines carry the copy, with the named spec and web tests present.",
+  "files": [
+   "web/src/lib/copy/sourceWizardCopy.ts",
+   "tools/e2e/specs/bb-flow-consistency.spec.ts"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "BBRS-2": {
+  "state": "built",
+  "evidence": "internal/redisconn/redisconn.go:131 accepts an empty password (the web check is a separate item).",
+  "files": [
+   "internal/redisconn/redisconn.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "FID-16": {
+  "state": "not-built",
+  "evidence": "internal/server/blackbox.go:1816 bbApply only logs a query-text change and requires no confirmation.",
+  "files": [
+   "internal/server/blackbox.go",
+   "tools/e2e/specs/blackbox-status-text-consent.spec.ts"
+  ],
+  "gate": "none",
+  "size": "M"
+ },
+ "FID-17": {
+  "state": "not-built",
+  "evidence": "internal/server/blackbox_sqlstatus.go:151 returns the recorder capability list after a length cap only, not filtered to known words.",
+  "files": [
+   "internal/server/blackbox_sqlstatus.go",
+   "internal/blackbox/sqlchecks.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "FID-18": {
+  "state": "built",
+  "evidence": "internal/blackbox/sqlpublic.go:22 sidecar is built; the item left is the live proof on UK-01.",
+  "files": [
+   "internal/blackbox/sqlpublic.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "FID-21": {
+  "state": "built",
+  "evidence": "internal/dbcheck/map.go:36 maps needs-grant to permission-missing only for rights/query; a refused login falls through to the sign-in reason (tested in map_test.go).",
+  "files": [
+   "internal/dbcheck/map.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "FID-24": {
+  "state": "partly",
+  "evidence": "The card text names the real login, but internal/blackbox/sqlgrant_text.go:10 and the guide script still hard-code NT SERVICE\\UnravisBlackboxSql. internal/dbhealth/grants.go:134 already takes a login; a SQL login cannot reuse the CREATE LOGIN FROM WINDOWS lines.",
+  "files": [
+   "internal/blackbox/sqlgrant_text.go",
+   "web/src/lib/blackboxStatusGuide.ts",
+   "internal/dbhealth/grants.go"
+  ],
+  "gate": "none",
+  "size": "S"
+ },
+ "POPZONE-1": {
+  "state": "built",
+  "evidence": "web/src/components/BlackboxRedisConnect.svelte:47 (and the Mongo twin) use shownTime with the page zone.",
+  "files": [
+   "web/src/components/BlackboxRedisConnect.svelte",
+   "web/src/components/BlackboxMongoConnect.svelte"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "RV-UI-4": {
+  "state": "built",
+  "evidence": "web/src/components/wizard/SqlServerForm.svelte:129 uses the shared RemoveConfirm with a failure line.",
+  "files": [
+   "web/src/components/RemoveConfirm.svelte",
+   "web/src/components/wizard/SqlServerForm.svelte"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "IMPZ-1": {
+  "state": "built",
+  "evidence": "web/src/lib/copy/importCopy.ts:261 gives plain reasons and internal/server/cases.go logs hosts_save_failed.",
+  "files": [
+   "web/src/lib/copy/importCopy.ts",
+   "internal/server/cases.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "BL-1028": {
+  "state": "not-built",
+  "evidence": "No code detects a changed MongoDB version and offers a driver change (BACKLOG.md:1400); it needs a wizard if it gets UI.",
+  "files": [
+   "internal/audit",
+   "internal/server",
+   "internal/mcp"
+  ],
+  "gate": "owner-decision",
+  "size": "M"
+ },
+ "BL-611": {
+  "state": "not-built",
+  "evidence": "BACKLOG.md:912 cause of the UK-01 Redis log read failure is unconfirmed and needs that server.",
+  "files": [
+   "internal/importer",
+   "tools/remote"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "M"
+ },
+ "BL-1020": {
+  "state": "not-built",
+  "evidence": "web/src/lib/copy/blackboxAreasCopy.ts:57 More about this recorder fold is unchanged; the line asks for its own prototype.",
+  "files": [
+   "web/src/lib/copy/blackboxAreasCopy.ts",
+   "web/src/components/BlackboxHostCard.svelte"
+  ],
+  "gate": "new-screen-needs-approved-prototype",
+  "size": "M"
+ },
+ "BL-552": {
+  "state": "built",
+  "evidence": "The listed samplers exist and register (internal/bbsql/extras_perfctr.go:348); what remains unproven is behaviour on real SQL Server versions.",
+  "files": [
+   "internal/bbsql/extras_perfctr.go"
+  ],
+  "gate": "live-server-or-owner-pc",
+  "size": "S"
+ },
+ "SWP-1021-1": {
+  "state": "built",
+  "evidence": "commit d70016ac3 (#102)",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-839": {
+  "state": "built",
+  "evidence": "Test-CleanMasterMerge, PR 525; waits only on a release run",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-202": {
+  "state": "built",
+  "evidence": "PR 95; waits on a release from a PC with an empty cache",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "SWP-1122-10": {
+  "state": "built",
+  "evidence": "line and internal/secretscrub show the forms handled",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BBCHK-1": {
+  "state": "built",
+  "evidence": "internal/server/blackbox_check.go (PR 615); backend only",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-CMPL-1": {
+  "state": "built",
+  "evidence": "tools/completeness/check.mjs exists",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-1080": {
+  "state": "built",
+  "evidence": "tools/e2e/specs/factory-board.spec.ts, fixture data only",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ },
+ "BL-1016": {
+  "state": "partly",
+  "evidence": "line lists site names still missing",
+  "files": [],
+  "gate": "none",
+  "size": "S"
+ }
+}

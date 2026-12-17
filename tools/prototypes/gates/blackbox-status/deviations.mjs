@@ -49,7 +49,7 @@ export const deviations = [
   },
   {
     id: 'DEV-21', approved: true,
-    note: 'What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the "quiet" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px "Show more" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a "quiet" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026.',
+    note: 'What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the "quiet" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px "Show more" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a "quiet" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button \'Find out why\' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.',
     after: ['DEV-20'],
     scope: (state) => state.screenId !== 'case' && (state.fixture?.screen ?? 'status') === 'status',
     kinds: ['element styles', 'picture', 'nested scroll areas'],
@@ -58,7 +58,7 @@ export const deviations = [
       'div\\.hl-act\\[0\\] size: \\d+x\\d+',
       'button\\.btn\\.quiet\\[[0-3]\\] (display|justifyContent): [\\w-]+',
       'button\\.btn\\.quiet\\[[0-3]\\] size: \\d+x\\d+',
-      'button\\.btn\\[0\\] size: (303|311)x44',
+      'button\\.btn\\[0\\] size: (303|311|148)x44',
       'button\\.btn\\.quiet\\[[0-3]\\] (fontSize: 1[34]px|lineHeight: (19\\.5|21)px)',
       '(div\\.hl-txt|h3#hl|p#hsub|p\\.ok-line|div\\.good\\.headline|div\\.bad\\.headline)\\[0\\] size: \\d+x\\d+',
       '(div\\.pop-foot|div\\.foot-row)\\[0\\] size: \\d+x\\d+',
@@ -101,6 +101,22 @@ export const deviations = [
     scope: (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection') && (lastStep(state) ?? state.path?.at?.(-1)) === 'Test only',
     kinds: ['picture'],
     pattern: /^\[null,null\]$/
+  },
+  {
+    id: 'DEV-24', approved: true,
+    note: 'The built demo data names the sample saved connections "Billing server (example)" and "This PC (SQL Express) (example)", where the prototype\'s sample has no "(example)" suffix. It shows in the notice "Replaced what you typed with <name>." on the SQL Server saved-connection form, in the saved-connection select (picture) and, at 390 px, one extra wrapped notice line (see DEV-24b). Only that label and its picture/size consequences on that screen are covered. Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv, "Approved man. Go ahead", option B in the rc.91 release decision, as relayed by the coordinator). Re-baseline under BL-1110 due 19 Dec 2026.',
+    // Only where the person picked a saved connection whose name carries the label: the path names it, so any other picture difference on this screen stays a FAIL.
+    scope: (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection') && (state.path ?? []).some((step) => /\(example\)/.test(step?.name ?? '')),
+    kinds: ['visible text lines', 'picture'],
+    pattern: /^("Replaced what you typed with (Billing server|This PC \(SQL Express\)) \(example\)\."|"Replaced what you typed with (Billing server|This PC \(SQL Express\))\."|\[null,null\])$/
+  },
+  {
+    id: 'DEV-24b', approved: true,
+    note: 'The 390 px size consequence of the "(example)" label in DEV-24: the longer notice wraps one more line, so the detail box, field list, field and hint grow. Only those four sizes, only at 390 px, only on the SQL Server saved-connection form and only after DEV-24 was used in that state. At 1440 these sizes stay a FAIL. Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv, "Approved man. Go ahead", option B in the rc.91 release decision, as relayed by the coordinator). Re-baseline under BL-1110 due 19 Dec 2026.',
+    after: ['DEV-24'],
+    scope: (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection') && String(state.viewport) === '390',
+    kinds: ['element styles'],
+    pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[0\] size: \d+x\d+"$/
   },
   {
     id: 'LIM-2', approved: true, limit: true,

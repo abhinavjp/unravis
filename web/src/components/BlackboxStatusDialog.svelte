@@ -3,7 +3,7 @@
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
-  import { editConnection, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
+  import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
   import { statusRun } from '../lib/blackboxStatusRun.svelte';
   import { timeZone } from '../lib/timeZone.svelte';
@@ -11,8 +11,8 @@
   import { BB_TEXT } from '../lib/copy/blackboxCopy';
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
   import { FORM } from '../lib/copy/blackboxConnectionCopy';
+  import { sqlSignInView, sqlWho } from '../lib/blackboxSql';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
-  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
@@ -22,6 +22,7 @@
   import Guide from './BlackboxStatusGuide.svelte';
   import SqlSetup from './BlackboxStatusSqlSetup.svelte';
   import DbChange from './BlackboxStatusDbChange.svelte';
+  import SaveRow from './BlackboxStatusSaveRow.svelte';
   import TimeZone from './BlackboxStatusTimeZone.svelte';
   import StatusResult from './BlackboxStatusResult.svelte';
   import RestartStrip from './BlackboxRestartStrip.svelte';
@@ -46,6 +47,7 @@
   let body: HTMLElement;
   let pressedBackdrop = false;
   let dirty = $state(false);
+  let moreOpen = $state(false);
   let picker = $state<LeavePicker>();
   let next = $state<Next>();
   let confirmation = $state('');
@@ -74,6 +76,18 @@
   const card = $derived(cards.find((c) => c.id === screen?.id));
   const mode = $derived(card ? dbMode(card, session) : 'unknown');
   const rec = $derived(recorderMode(item, pc, session));
+  /** The disk pause says why the recorder stopped (the prototype has no Find out why then), so the doctor is for the stops that do not say. */
+  const reasonKnown = $derived(rec === 'disk');
+  /** The check was opened from the overview (Find out why) while SQL Server is what needs the person: Done continues with SQL Server, not back to the overview. */
+  let sqlAtEntry = $state(false); // read when the check opens: a fix can clear the SQL trouble while the check is still on screen
+  const fromOverviewSql = $derived(screen?.key === 'doctor-why' && sqlAtEntry);
+  function toSql() {
+    runner.clear({ password: true });
+    if (doctor.state.count > 1) void onRefresh();
+    nav = [...nav.slice(0, -1), screenFor('sql')];
+    resetScroll();
+    focus('#dt');
+  }
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
   const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
@@ -81,9 +95,21 @@
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
   const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
   const guide = $derived(showGuide ? runner.guide(showGuide) : undefined);
-  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '') : undefined);
+  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
+  // The SQL form starts on the server the card uses (prototype `sqlOpen`: `r ? r.srv || '' : g ? 'sql01' : ''`): the No access card (".": This PC fallback) and a recording card's "Change connection" (known server only).
+  let filledFor: Screen | undefined;
+  $effect(() => {
+    const s = screen;
+    if (s?.view !== 'sql-setup' || filledFor === s) return;
+    filledFor = s;
+    untrack(() => {
+      if (mode === 'setup' || runner.mutation) return;
+      const next = sqlOpenDraft(runner.drafts.sql, pc, item.thisPc, mode === 'grant');
+      if (next !== runner.drafts.sql) runner.drafts.sql = next;
+    });
+  });
   const refused = $derived(mode === 'signin' && card?.access !== 'denied');
   const waiting = $derived(status.waiting);
   // BL-1049: the restart of the recorder on this PC. Neutral while it lasts, red only after the grace the server reports.
@@ -99,10 +125,12 @@
   // The buttons that restart or stop the recorder, or save a change that restarts it.
   const restarts = new Set(['start-rec', 'stop', 'stop-yes', 'save', 'ask-save']);
   const recorded = $derived(db && status.done?.kind === db ? status.done : undefined);
+  /** Prototype `rf`: the Test only / Start recording result of a form sits under its buttons in the pop-up foot (not while the "recording started" screen shows it in the body). */
+  const inFoot = $derived(screen?.view === 'db-change' && !recorded);
   const stopping = $derived(!!restart && item.restarting?.reason === 'stop');
   $effect(() => {
-    if (screen?.view === 'sql-setup' && status.message) {
-      body?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
+    if ((screen?.view === 'sql-setup' || inFoot) && status.message) {
+      dialog?.querySelector('#res')?.scrollIntoView({ block: 'nearest' });
     }
   });
   /** The chip of the connection screen: Needs you while Windows is asked, Recording once it started. */
@@ -218,7 +246,13 @@
     if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
-    if (db && draft) pick(editConnection(db, draft, key, value));
+    if (db && draft) pick(editConnection(db, draft, key, value, pc.ownNames));
+  }
+  /** BBC-03: "Save this connection" sits above the foot buttons of the SQL form and of the whole Redis and MongoDB forms, not in the narrow sign-in or address forms. */
+  const keepRow = $derived(resultInForm && !recorded && !!db && !!draft && (screen?.view === 'sql-setup' || partial === 'full'));
+  /** "Test again" under the SQL script: the same as Test only. */
+  function testAgain() {
+    if (db === 'sql' && card) void runner.submit('sql', mode, partial, false, card.title, refused);
   }
   /** "Change the sign-in" from the check: the approved check prototype (D5) opens the form on Windows Authentication, the recorder's own login. A form the person already filled in is left alone. */
   function changeSignIn() {
@@ -267,7 +301,7 @@
   }
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(doctorOpen ? []
-    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : canDoctor && !trouble ? [button('doctor-foot', DOC.checkPc, 'quiet', doctorScreen('doctor-foot'))] : []
+    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
     : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
     : resultInForm ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
@@ -291,6 +325,14 @@
   <div id="warn" aria-live="polite">{#if status.warning}<Warning warning={status.warning} busy={!!status.busy} onAnswer={(k) => void answerWarning(k)} />{/if}</div>
   <div id="res" role="status" aria-live="polite" tabindex="-1">
     {#if status.message}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
+  </div>
+{/snippet}
+{#snippet formWarn()}
+  <div id="warn" aria-live="polite">{#if status.warning}<Warning warning={status.warning} busy={!!status.busy} onAnswer={(k) => void answerWarning(k)} />{/if}</div>
+{/snippet}
+{#snippet footResult()}
+  <div id="res" role="status" aria-live="polite" tabindex="-1">
+    {#if status.message && !(stopping && status.message.lead === T.stopped)}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
   </div>
 {/snippet}
 {#snippet restartStrip()}
@@ -321,8 +363,8 @@
   </div>
   <div class="pop-body" bind:this={body}>
     {#if screen && doctorOpen}
-      <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' ? 'sql' : 'status'}
-        onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(back)} onRecorder={() => navigate(screenFor('recorder'))}
+      <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' || fromOverviewSql ? 'sql' : 'status'}
+        onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(fromOverviewSql ? toSql : back)} onRecorder={() => navigate(screenFor('recorder'))}
         onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
@@ -334,7 +376,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
@@ -342,7 +384,7 @@
               {#if !recorded}
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} results={formResults} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formWarn} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
               {:else}
                 <p>{APPROVAL.doneCharts}</p>
                 {@render formResults()}
@@ -354,12 +396,13 @@
         {/if}
       {/key}
     {:else}
-      <Overview {cards} onDoctor={canDoctor && trouble ? () => navigate(doctorScreen('doctor-why')) : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
+      <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
     {/if}
   </div>
   <div class="pop-foot">
+    {#if keepRow && db && draft}<SaveRow kind={db} {draft} locked={!!waiting} onEdit={edit} />{/if}
     <div class="foot-row">
       <div class="foot-l">{#if !recorded}<button type="button" class="btn" data-act={screen ? 'back' : 'close'} data-key={screen ? 'back' : 'close'} onclick={() => maybeLeave(screen ? back : onClose)}>{screen ? BBW_TEXT.back : BB_TEXT.popClose}</button>{/if}</div>
       <div class="foot-r">
@@ -381,11 +424,7 @@
         {/if}
       </div>
     </div>
-    {#if !resultInForm}
-      <div id="res" role="status" aria-live="polite" tabindex="-1">
-        {#if status.message && !(stopping && status.message.lead === T.stopped)}<StatusResult result={status.message} {control} counter={waiting ? APPROVAL.counter(countdown(waiting.left)) : ''} />{/if}
-      </div>
-    {/if}
+    {#if !resultInForm}{@render footResult()}{:else if screen?.view === 'sql-setup' || inFoot}{@render footResult()}{/if}
     {#if status.note}
       <section class="sec">
         <h4 class="sec-title">{A.adminTitle}</h4>

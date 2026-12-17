@@ -23,6 +23,20 @@ var memPressurePaths = []string{
 	`\Memory\Standby Cache Core Bytes`,
 	`\Memory\Modified Page List Bytes`,
 	`\Memory\Free & Zero Page List Bytes`,
+	// PK-COUNTERS C28: the highest page-file use since boot, same Paging File(_Total) instance as % Usage (one more handle).
+	// https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2003/cc783501(v=ws.10)
+	`\Paging File(_Total)\% Usage Peak`,
+	// PK-COUNTERS C05: Windows Time service (Server 2016 and later). Counter names and units from Microsoft Learn
+	// https://learn.microsoft.com/windows-server/networking/windows-time-service/windows-server-2016-improvements
+	// (Computed Time Offset and NTP Roundtrip Delay in microseconds, Clock Frequency Adjustment (PPB) in parts per billion,
+	// all absolute values). The plain "Clock Frequency Adjustment" counter is in nominal clock units, not parts per billion
+	// (its own PDH help text, read on Windows 11, 2026-12-17), so the (PPB) one is read; a Windows without it leaves only
+	// this value absent. The object and the three names were listed on Windows 11; the values are UNVERIFIED against w32tm. The tolerant open leaves the three out where the
+	// object does not exist (older Windows, W32Time not registered): they are then absent, never 0. They ride in this
+	// group's existing query so no new PDH query is opened.
+	`\Windows Time Service\Computed Time Offset`,
+	`\Windows Time Service\Clock Frequency Adjustment (PPB)`,
+	`\Windows Time Service\NTP Roundtrip Delay`,
 }
 
 // memPressureSpecs binds each path to its output field and kind. Pages Input/sec
@@ -42,6 +56,10 @@ func memPressureSpecs() []CounterSpec {
 		{Path: `\Memory\Standby Cache Core Bytes`, Field: "standbyCoreBytes", Kind: KindGauge},
 		{Path: `\Memory\Modified Page List Bytes`, Field: "modifiedBytes", Kind: KindGauge},
 		{Path: `\Memory\Free & Zero Page List Bytes`, Field: "freeBytes", Kind: KindGauge},
+		{Path: `\Paging File(_Total)\% Usage Peak`, Field: "pageFileUsagePeakPct", Kind: KindGauge},
+		{Path: `\Windows Time Service\Computed Time Offset`, Field: "timeOffsetUs", Kind: KindGauge},
+		{Path: `\Windows Time Service\Clock Frequency Adjustment (PPB)`, Field: "timeFreqAdjustPpb", Kind: KindGauge},
+		{Path: `\Windows Time Service\NTP Roundtrip Delay`, Field: "timeRoundtripUs", Kind: KindGauge},
 	}
 }
 
@@ -106,7 +124,22 @@ func (g *memPressureGroup) Collect(now time.Time, _ float64) (any, error) {
 	grp.StandbyBytes = memBytesSum(out, "standbyBytes", "standbyReserveBytes", "standbyCoreBytes")
 	grp.ModifiedBytes = memBytes(out, "modifiedBytes")
 	grp.FreeBytes = memBytes(out, "freeBytes")
+	grp.PageFileUsagePeakPct = memF64(out, "pageFileUsagePeakPct")
+	if off, adj, rt := memF64(out, "timeOffsetUs"), memF64(out, "timeFreqAdjustPpb"), memF64(out, "timeRoundtripUs"); off != nil || adj != nil || rt != nil {
+		grp.TimeSync = &TimeSync{OffsetUs: off, FreqAdjustPpb: adj, RoundtripUs: rt}
+	}
 	return &grp, nil
+}
+
+// memF64 reads a gauge; nil when it was not read.
+func memF64(out map[string]float64, field string) *float64 {
+	v, ok := out[field]
+	if !ok {
+		return nil
+	}
+	p := new(float64)
+	*p = v
+	return p
 }
 
 // memBytes reads a byte gauge; nil when it was not read or is negative.

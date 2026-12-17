@@ -298,13 +298,13 @@
   /* BLACKBOX-03: the one chevron for every disclosure row is the global one in app.css (summary::before). The drawer's own
      chevron (summary::after) is switched off in this pop-up, so a row never shows two. The row text is the same size and
      colour as the rest of the pop-up, so it does not look like a grey caption. */
-  :global(dialog.pop.pop details > summary) { gap: 0; min-height: 24px; color: var(--text); font-size: var(--fs-3); font-weight: 500; }
-  :global(dialog.pop.pop details > summary::after) { content: none; display: none; }
+  :global(dialog.pop.pop:where(:not(.bb-status-pop)) details > summary) { gap: 0; min-height: 24px; color: var(--text); font-size: var(--fs-3); font-weight: 500; }
+  :global(dialog.pop.pop:where(:not(.bb-status-pop)) details > summary::after) { content: none; display: none; }
   /* The shared target picker is made for the small settings panel. In the pop-up its rows are bigger, so a finger or a pointer can hit them. */
-  :global(dialog.pop .bb-check) { align-items: center; min-height: 36px; font-size: var(--fs-4); }
-  :global(dialog.pop .bb-check input) { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-  :global(dialog.pop .bb-scroll) { gap: 0; max-height: 280px; }
-  :global(dialog.pop .bb-note) { font-size: var(--fs-3); }
+  :global(dialog.pop:where(:not(.bb-status-pop)) .bb-check) { align-items: center; min-height: 36px; font-size: var(--fs-4); }
+  :global(dialog.pop:where(:not(.bb-status-pop)) .bb-check input) { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+  :global(dialog.pop:where(:not(.bb-status-pop)) .bb-scroll) { gap: 0; max-height: 280px; }
+  :global(dialog.pop:where(:not(.bb-status-pop)) .bb-note) { font-size: var(--fs-3); }
   dialog.pop[open] { animation: pop-in var(--dur) var(--ease); }
   @keyframes pop-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 

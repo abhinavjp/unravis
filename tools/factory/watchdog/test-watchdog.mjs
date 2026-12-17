@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -10,10 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { command, executeAction, executeAllowed, powershell } from './lib/actions.mjs';
 import { atomicWrite, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
-import { dockerStatus, lookupWindows, MINUTE, readDesktop, readRegistry, sessionActivity } from './lib/signals.mjs';
-import { readTranscript, TAIL_BYTES } from './lib/transcript-tail.mjs';
+import { checkHub, lookupWindows, MINUTE, readDesktop, readRegistry, sessionActivity } from './lib/signals.mjs';
+import { readTail, readTranscript, TAIL_BYTES } from './lib/transcript-tail.mjs';
 import { classifySession } from './lib/classify.mjs';
 import { main, runWatchdog } from './watchdog.mjs';
+import { hubGet } from '../sweep/hub-jobs.mjs';
 
 const root = fs.mkdtempSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '.watchdog-fixture-'));
 const base = Date.parse('2026-11-01T00:00:00Z');
@@ -25,17 +25,19 @@ const project = 'C--fixture';
 const starts = new Map();
 const taken = [];
 let now = base;
-let docker = 'fj-hub|Up 5 minutes';
-let dockerCalls = 0;
 let response = 'ok';
 let requests = 0;
-const server = http.createServer((request, reply) => {
-  assert.equal(request.method, 'GET');
-  assert.equal(request.url, '/api/jobs?limit=100');
-  assert(request.headers.authorization === `Bearer ${token}`);
+let credentials = true;
+const spy = [];
+// Fake remote hub: no network. Mirrors hubGet's { ok, data } / { ok:false, reason } contract.
+const remote = { url: 'https://hub.invalid', token };
+const fakeGet = async (hub, route, opts) => {
+  assert.deepEqual(hub, remote);
+  assert.equal(route, '/api/jobs?limit=100');
+  assert.deepEqual([opts.timeoutMs, opts.maxBytes, opts.follow], [3000, 1024 * 1024, false]);
   requests++;
-  if (response === 'html') return reply.writeHead(502).end(`<html>${token}</html>`);
-  if (response === 'redirect') return reply.writeHead(302, { Location: '/never-follow' }).end();
+  if (response === 'html') return { ok: false, reason: 'http 502' };
+  if (response === 'redirect') return { ok: false, reason: 'http 302' };
   const jobs = response === 'empty' ? [] : [
     { id: 'delegated', status: 'running', started: base / 1000 - 60, timeout: 10_000 },
     { id: 'overdue', status: 'running', created: base / 1000 - 599.5, timeout: 20 },
@@ -44,8 +46,9 @@ const server = http.createServer((request, reply) => {
       id: status, status, created: base / 1000 - 999, timeout: 20,
     })),
   ];
-  reply.end(JSON.stringify({ items: jobs, total: jobs.length }));
-});
+  return { ok: true, data: { items: jobs, total: jobs.length } };
+};
+const loadHub = () => credentials ? { hub: remote } : { reason: 'no credentials file' };
 
 function put(file, contents, age = 0) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -65,6 +68,7 @@ const options = {
     running--;
     assert(script.includes('Get-Process -Id') || !pids.length);
     assert(script.includes('Get-ScheduledTaskInfo'));
+    spy.push(script);
     if (fail.all) throw new Error('timed out');
     return JSON.stringify({
       starts: fail.starts ? null : [...starts].filter(([pid]) => pids.includes(pid)).map(([pid, time]) => ({ pid, start: time })),
@@ -76,11 +80,7 @@ const options = {
       ],
     });
   }),
-  dockerStatus: () => dockerStatus((cmd, args) => {
-    assert.deepEqual([cmd, args], ['docker', ['ps', '-a', '--filter', 'name=^fj-hub$', '--format', '{{.Names}}|{{.Status}}']]);
-    dockerCalls++;
-    return docker;
-  }),
+  checkHub: (paths, at) => checkHub(paths, at, { load: loadHub, get: fakeGet }),
   execute: (cmd, args) => taken.push([cmd, args]),
 };
 
@@ -111,17 +111,15 @@ function session(paths, id, status, age, record = null, overrides = {}) {
 }
 
 try {
-  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   const flags = [
     '--json', '--once', '--state-dir', path.join(root, 'state'), '--claude-home', path.join(root, 'claude'),
-    '--desktop-root', path.join(root, 'desktop'), '--temp-root', root, '--hub-token-file', path.join(root, 'token'),
-    '--hub-url', `http://127.0.0.1:${server.address().port}`,
+    '--desktop-root', path.join(root, 'desktop'), '--temp-root', root,
   ];
   const env = { WATCHDOG_HOST_DOMAIN: domain };
   const paths = buildPaths(flags, env, () => now);
   assert.equal(buildPaths([...flags, '--now', markerTime], env).now(), Date.parse(markerTime));
-  assert.throws(() => buildPaths([...flags.slice(0, -1), 'http://example.invalid'], env), /127\.0\.0\.1/u);
-  put(paths.hubTokenFile, token);
+  assert.throws(() => buildPaths([...flags, '--hub-url', 'http://127.0.0.1:1'], env), /Unknown option/u);
+  assert.throws(() => buildPaths([...flags, '--hub-token-file', 'x'], env), /Unknown option/u);
   const cases = [
     ['healthy', 'healthy-long-run', 'busy', 2], ['idle', 'intentional-idle', 'idle', 2000, limit(-10)],
     ['pending', 'pending-decision', 'busy', 110, lost], ['delegated', 'delegated-job', 'busy', 30],
@@ -199,7 +197,9 @@ try {
   assert.equal(first.invalidRegistry, 1);
   assert.equal(first.deadRecords, 3);
   assert.deepEqual(first.open, []);
-  assert.equal(dockerCalls, 0);
+  assert.equal(first.hub.status, 'ok');
+  assert(!first.classifications.some((row) => row.kind === 'hub'), 'remote hub ok: no hub row');
+  assert(spy.length > 0 && spy.every((script) => !/docker/iu.test(script)), 'no docker command');
   const escalation = path.join(paths.stateDir, 'escalation.dryrun.json');
   assert.deepEqual(JSON.parse(fs.readFileSync(escalation, 'utf8')).open, []);
   const originalFile = fs.statSync(escalation).ino;
@@ -329,18 +329,50 @@ try {
   assert.equal(delegateRow(70, [{ owner: 'someone' }]).class, 'stalled');
   assert.equal(delegateRow(70, [{}]).class, 'stalled');
 
-  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-  const hubOptions = { ...noTasks, dockerStatus: options.dockerStatus };
+  const hubOptions = { ...noTasks, checkHub: (p, at) => checkHub(p, at, { load: loadHub, get: async () => ({ ok: false, reason: 'network ECONNREFUSED' }) }) };
   for (const count of [1, 2, 3]) {
     const run = await runWatchdog(isolated, hubOptions);
     assert.equal(run.hub.unknownRuns, count);
     assert.equal(run.open.length, count === 3 ? 1 : 0);
-    assert.equal(run.open[0]?.class, count === 3 ? 'hub-unreachable' : undefined);
+    assert.equal(run.classifications.filter((row) => row.class === 'hub-unreachable').length, count === 3 ? 1 : 0);
     assert.deepEqual(run.actions, []);
   }
-  docker = 'fj-hub|Exited (0) 5 minutes ago';
-  assert.equal((await runWatchdog(isolated, hubOptions)).actions[0].result, 'ran');
-  assert.deepEqual(taken.at(-1), ['docker', ['start', 'fj-hub']]);
+  {
+    const row = (await runWatchdog(isolated, hubOptions)).open.find((r) => r.class === 'hub-unreachable');
+    assert.equal(row.subject.name, 'remote-hub');
+    assert.match(row.suggestedAction, /remote Runner Hub/u);
+    assert(!JSON.stringify(row).match(/hub\.invalid|fixture-token|docker|fj-hub/iu), 'row names no host, token or docker');
+    assert.deepEqual(taken.filter(([cmd]) => cmd === 'docker'), [], 'no docker recovery');
+  }
+  // Missing credentials: unknown with a reason, no crash.
+  credentials = false;
+  const noCreds = await checkHub(paths, base, { load: loadHub, get: fakeGet });
+  assert.deepEqual(noCreds, { status: 'unknown', reason: 'no remote hub credentials', jobs: [] });
+  const realLoad = await checkHub(paths, base, { env: { HUB_ENV: path.join(root, 'missing.env') }, get: () => assert.fail('no request') });
+  assert.equal(realLoad.reason, 'no remote hub credentials');
+  const noCredPaths = { ...isolated, stateDir: path.join(root, 'nocreds') };
+  const noCredOptions = { ...noTasks, checkHub: (p, at) => checkHub(p, at, { load: loadHub, get: fakeGet }) };
+  let credRun;
+  for (let i = 0; i < 3; i++) credRun = await runWatchdog(noCredPaths, noCredOptions);
+  assert.equal(credRun.hub.status, 'unknown');
+  assert.equal(credRun.open.find((r) => r.kind === 'hub').class, 'hub-unreachable');
+  credentials = true;
+  // hubGet: 1 MiB cap, no redirect following, timeout, one attempt.
+  const stub = (body, status = 200) => async (url, init) => {
+    assert.equal(url, 'https://hub.invalid/x');
+    assert.equal(init.redirect, 'manual');
+    assert(init.signal instanceof AbortSignal);
+    return new Response(body, { status });
+  };
+  const opts = { timeoutMs: 3000, maxBytes: 1024 * 1024, retry: false, follow: false };
+  assert.deepEqual(await hubGet(remote, '/x', { ...opts, fetchFn: stub('{"items":[]}') }), { ok: true, data: { items: [] } });
+  assert.deepEqual(await hubGet(remote, '/x', { ...opts, fetchFn: stub(' '.repeat(1024 * 1024 + 1)) }), { ok: false, reason: 'response too large' });
+  assert.deepEqual(await hubGet(remote, '/x', { ...opts, fetchFn: stub('', 302) }), { ok: false, reason: 'http 302' });
+  let attempts = 0;
+  await hubGet(remote, '/x', { ...opts, fetchFn: async () => { attempts++; return new Response('', { status: 503 }); } });
+  assert.equal(attempts, 1);
+  const hubTimeout = await hubGet(remote, '/x', { ...opts, fetchFn: async () => { throw Object.assign(new Error('t'), { name: 'TimeoutError' }); } });
+  assert.deepEqual(hubTimeout, { ok: false, reason: 'timeout' });
   for (const dir of [paths.stateDir, isolated.stateDir]) {
     assert.deepEqual(fs.readdirSync(dir).sort(), dir === paths.stateDir
       ? ['escalation.dryrun.json', 'watchdog.dryrun.json', 'watchdog.log'] : ['escalation.json', 'watchdog.json', 'watchdog.log']);
@@ -375,9 +407,9 @@ try {
     return command(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], 150);
   };
   const killed = (error) => error.killed === true;
-  await assert.rejects(executeAllowed('docker', ['start', 'fj-hub'], slow), killed);
+  await assert.rejects(async () => executeAllowed('docker', ['start', 'fj-hub'], slow), /outside/u);
   await assert.rejects(executeAllowed('Start-ScheduledTask', ['-TaskName', task], slow), killed);
-  assert.deepEqual(seen, [['docker', 30_000], ['powershell.exe', 30_000]]);
+  assert.deepEqual(seen, [['powershell.exe', 30_000]]);
   await assert.rejects(async () => executeAllowed('Start-ScheduledTask', ['-TaskName', 'Unravis-FactoryWatchdog-Test'], slow), /outside/u);
   await assert.rejects(async () => executeAllowed('docker', ['start', 'other'], slow), /outside/u);
   seen.length = 0;
@@ -429,7 +461,6 @@ try {
   console.log(`150-session fixture run: ${timing.elapsedMs} ms (injected process and task probes)`);
   console.log('test-watchdog ok');
 } finally {
-  server.close();
   fs.rmSync(root, { recursive: true, force: true });
 }
 
@@ -451,7 +482,7 @@ function hashFixture(t) {
   }] }));
   const paths = buildPaths(['--act', '--state-dir', path.join(dir, 'state'),
     '--claude-home', path.join(dir, 'claude'), '--desktop-root', path.join(dir, 'desktop'),
-    '--temp-root', dir, '--hub-token-file', path.join(dir, 'none')], {}, () => base);
+    '--temp-root', dir], {}, () => base);
   const options = {
     manifestFile, runtimeDir, lookupWindows: () => ({ starts: new Map(), tasks: [] }),
     checkHub: () => ({ status: 'ok', total: 0, jobs: [] }),
@@ -460,6 +491,23 @@ function hashFixture(t) {
   };
   return { dir, source, installed, manifestFile, runtimeDir, runtimeSource, paths, options };
 }
+
+test('read-tail-keeps-first-line-when-file-fits', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-tail-'));
+  try {
+    const file = path.join(dir, 't.jsonl');
+    fs.writeFileSync(file, 'ab\ncd');
+    // 5 bytes with a limit of 4: the read starts at byte 0, so nothing was cut and the first line stays.
+    assert.equal(readTail(file, 4).text, 'ab\ncd');
+    assert.equal(readTail(file, 5).text, 'ab\ncd');
+    // A limit of 3 starts the read inside the first line, which is dropped as partial.
+    assert.equal(readTail(file, 3).text, 'cd');
+    // A limit of 2 starts on the newline itself: the line after it is whole.
+    assert.equal(readTail(file, 2).text, 'cd');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('sweep-import-closure-and-installed-layout', async (t) => {
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -473,7 +521,7 @@ test('sweep-import-closure-and-installed-layout', async (t) => {
   const factory = path.join(dir, 'repo', 'tools', 'factory');
   fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
   fs.cpSync(path.join(here, '..', 'sweep'), path.join(factory, 'sweep'), { recursive: true });
-  for (const file of ['cli-util.mjs', 'ledger.mjs', 'state.mjs']) {
+  for (const file of ['cli-util.mjs', 'derived-done.mjs', 'ledger.mjs', 'state.mjs']) {
     fs.copyFileSync(path.join(here, '..', 'lib', file), path.join(factory, 'lib', file));
   }
   for (const file of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) {
@@ -494,7 +542,7 @@ test('sweep-import-closure-and-installed-layout', async (t) => {
   const result = run();
   assert.equal(result.status, 0, result.stderr);
   const files = JSON.parse(result.stdout).map((file) => file.replaceAll('\\', '/'));
-  for (const file of ['sweep/sweep.mjs', 'sweep/match-outcome.mjs', '../ci/check-hub-trailer.mjs',
+  for (const file of ['sweep/sweep.mjs', 'sweep/hub-jobs.mjs', 'sweep/match-outcome.mjs', '../ci/check-hub-trailer.mjs',
     'sweep/extra.mjs', '../../root-extra.mjs', 'lib/state.mjs', 'stages.json', 'evidence-cutover.json']) assert(files.includes(file), file);
   assert.equal(new Set(files).size, files.length);
   assert(!files.some((file) => file.includes('test-')));
@@ -531,7 +579,7 @@ test('installer-copies-and-hashes-sweep-closure', async (t) => {
   fs.cpSync(path.join(here, '..', 'tasklog'), path.join(factory, 'tasklog'), { recursive: true });
   fs.cpSync(path.join(here, '..', 'sweep'), path.join(factory, 'sweep'), { recursive: true });
   fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
-  for (const name of ['cli-util.mjs', 'ledger.mjs', 'state.mjs']) fs.copyFileSync(path.join(here, '..', 'lib', name), path.join(factory, 'lib', name));
+  for (const name of ['cli-util.mjs', 'derived-done.mjs', 'ledger.mjs', 'state.mjs']) fs.copyFileSync(path.join(here, '..', 'lib', name), path.join(factory, 'lib', name));
   for (const name of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) fs.copyFileSync(path.join(here, '..', name), path.join(factory, name));
   fs.mkdirSync(path.join(repo, 'tools', 'ci'), { recursive: true });
   fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'), path.join(repo, 'tools', 'ci', 'check-hub-trailer.mjs'));
@@ -714,6 +762,11 @@ test('hash-match-ok', async (t) => {
   fs.cpSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'lib'), path.join(dog, 'lib'), { recursive: true });
   fs.copyFileSync(fileURLToPath(new URL('./watchdog.mjs', import.meta.url)), path.join(dog, 'watchdog.mjs'));
   fs.copyFileSync(fileURLToPath(new URL('../lib/cli-util.mjs', import.meta.url)), path.join(factory, 'watchdog', 'lib', 'cli-util.mjs'));
+  // The installed watchdog imports the sweep hub reader (the installer copies the sweep closure beside it).
+  const installedRoot = path.join(factory, 'watchdog');
+  fs.cpSync(fileURLToPath(new URL('../sweep', import.meta.url)), path.join(installedRoot, 'sweep'), { recursive: true });
+  fs.cpSync(fileURLToPath(new URL('../lib', import.meta.url)), path.join(installedRoot, 'lib'), { recursive: true });
+  fs.copyFileSync(fileURLToPath(new URL('../ledger-hub.mjs', import.meta.url)), path.join(installedRoot, 'ledger-hub.mjs'));
   fs.writeFileSync(path.join(factory, 'watchdog', 'install-hashes.json'), JSON.stringify({ schema: 1, files: [{
     source: f.source, installed: f.installed, sha256: createHash('sha256').update('original').digest('hex'),
   }] }));

@@ -19,6 +19,14 @@ type HostSample struct {
 	Times          HostTimes
 	AvailableBytes uint64
 	CommittedBytes uint64
+	// CommitLimitBytes, Handles, Processes and Threads come from the same
+	// GetPerformanceInfo call as CommittedBytes (no extra system call). 0 means
+	// the source did not read them (a fake, another OS): readers treat 0 as
+	// missing, since a live Windows host never reports 0 for any of them.
+	CommitLimitBytes uint64
+	Handles          uint32
+	Processes        uint32
+	Threads          uint32
 }
 
 // Which fields of a ProcSample the source could read.
@@ -26,6 +34,7 @@ const (
 	HaveTimes   uint8 = 1 << iota // Start and CPUSeconds
 	HaveMemory                    // WorkingSet and PrivateBytes
 	HaveHandles                   // Handles
+	HaveIO                        // ReadBytes, WriteBytes, PageFileBytes and VirtualBytes
 )
 
 // ProcSample is one process at one tick. PID, Image and Threads come from the
@@ -43,6 +52,12 @@ type ProcSample struct {
 	WorkingSet   uint64
 	PrivateBytes uint64
 	Handles      uint32
+	// The next four come from the system-wide process read only (HaveIO); the
+	// per-process fallback read does not fill them.
+	ReadBytes     uint64 // cumulative bytes read by the process
+	WriteBytes    uint64 // cumulative bytes written
+	PageFileBytes uint64
+	VirtualBytes  uint64
 }
 
 // Source is where the sampler reads the operating system. The Windows source is

@@ -207,10 +207,23 @@ func sqlShowText(cfg blackbox.Config) string {
 			list = strings.Join(fields, ", ")
 		}
 		counters = "  sql.hostCounters " + list + "\n"
+		var off []string // R-22: the added counters a saved list leaves out, named so the owner can add them
+		for _, name := range blackbox.SQLHostExtraCounterNames() {
+			if !slices.Contains(fields, name) {
+				off = append(off, name)
+			}
+		}
+		if len(off) > 0 {
+			counters += "  sql.hostCounters not read (add a name to the list to read it): " + strings.Join(off, ", ") + "\n"
+		}
 	}
 	text := "off"
 	if on, _ := cfg.SQLQueryText(); on {
 		text = "on"
+	}
+	warning := ""
+	if cfg.SQLHeavyOutsideDeep() {
+		warning = "  " + blackbox.SQLHeavyWarning + "\n"
 	}
 	port, instance := "default", "default"
 	if cfg.Probe.Port > 0 {
@@ -219,7 +232,7 @@ func sqlShowText(cfg blackbox.Config) string {
 	if cfg.Probe.Instance != "" {
 		instance = cfg.Probe.Instance
 	}
-	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters +
+	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters + warning +
 		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
 			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
 }

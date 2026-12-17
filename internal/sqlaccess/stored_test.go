@@ -9,8 +9,8 @@ import (
 )
 
 func TestStoredLoginFor(t *testing.T) {
-	ok, err := StoredLoginFor(dbhealth.SQLTarget{Server: " tcp:db01\\PROD ", Auth: "sql", Username: "u", Password: "p", Encrypt: "mandatory", TrustServerCertificate: true})
-	if err != nil || ok.Server != "db01\\PROD" || ok.Login.User != "u" || !ok.TrustServerCertificate {
+	ok, err := StoredLoginFor(dbhealth.SQLTarget{Server: " tcp:localhost\\PROD ", Auth: "sql", Username: "u", Password: "p", Encrypt: "mandatory", TrustServerCertificate: true})
+	if err != nil || ok.Server != "localhost\\PROD" || ok.Login.User != "u" || !ok.TrustServerCertificate {
 		t.Fatalf("%v", err)
 	}
 	cases := []struct {
@@ -18,6 +18,7 @@ func TestStoredLoginFor(t *testing.T) {
 		t    dbhealth.SQLTarget
 		want error
 	}{
+		{"remote server with trust", dbhealth.SQLTarget{Server: "db01\\PROD", Auth: "sql", Username: "u", Password: "p", Encrypt: "mandatory", TrustServerCertificate: true}, ErrLoginShape},
 		{"windows", dbhealth.SQLTarget{Server: "db01", Auth: "windows"}, ErrNotSQLLogin},
 		{"optional encrypt", dbhealth.SQLTarget{Server: "db01", Auth: "sql", Username: "u", Password: "p", Encrypt: "optional"}, ErrEncryptOptional},
 		{"bad server", dbhealth.SQLTarget{Server: "db01;x=1", Auth: "sql", Username: "u", Password: "p", Encrypt: "mandatory"}, ErrLoginShape},

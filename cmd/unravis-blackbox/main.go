@@ -59,6 +59,10 @@ type deps struct {
 	stdin  io.Reader
 	// handover fetches a saved login from the key keeper (setup-sql --login-handover); nil means the real fetch over the keeper's pipe.
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
+	// redisEndpoint says whether a --redis-address host is this machine, redisCheckRemote tests a password against one
+	// that is not. Nil means the real ones.
+	redisEndpoint    func(host string) (local bool, ip string, err error)
+	redisCheckRemote func(e bbredis.Endpoint, user, password string) error
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
 	redisCheck func(port int, user, password string) error
 	// redisCheckTLS is the same test when the encryption setting is on (set-redis-password with --redis-tls, or a saved tls.sealed). Nil means the
@@ -100,8 +104,9 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe     func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
-	restartStatus func(context.Context) []byte
+	diagProbe      func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus  func(context.Context) []byte
+	sqlSampleCheck func(folder string, now time.Time) bool
 }
 
 func realDeps() deps {
@@ -374,6 +379,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				break
 			}
 			name, _, _ := strings.Cut(arg, "=")
+			if cmd == "set-redis-password" && (name == "--accept-remote" || name == "-accept-remote") {
+				continue
+			}
 			if slices.Contains([]string{"--accept-remote", "-accept-remote", "--test-only", "-test-only"}, name) {
 				_, _ = fmt.Fprintf(stderr, "%s does not take %s\n", cmd, name)
 				return exitUsage
@@ -445,6 +453,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	redisCAFile := fs.String("redis-ca-file", "", "full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)")
 	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
 	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
+	redisAddress := fs.String("redis-address", "", "the Redis server, host:port, without user or password; leave out for the Redis on this machine (set-redis-password)")
+	redisNoPassword := fs.Bool("no-password", false, "the Redis on the other server asks for no password: save only its address and encryption (set-redis-password with --redis-address)")
 	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
 	acceptWide := fs.Bool("accept-wide", false, "compatibility flag for set-mongo-credentials (no longer needed)")
 	var acceptRemote, mongoTestOnly bool
@@ -454,6 +464,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	confirm := fs.String("confirm-name", "", "the Blackbox name, to confirm deleting the recordings (remove)")
 	answerFile := fs.String(strings.TrimPrefix(blackbox.AnswerFileFlag, "--"), "", "write the answer to this file instead of the console (set by Unravis)")
 	expectSHA := fs.String("expect-sha256", "", "SHA-256 the new program must have (update)")
+	forMarker := fs.String(strings.TrimPrefix(blackbox.ForMarkerFlag, "--"), "", "internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)")
 	since := fs.String("since", "", "how far back the bundle goes: 90m, 2h, 1d (bundle)")
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
@@ -475,10 +486,16 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			"t": {"mongo-tls", mongoTLS},
 		}
 	case "set-redis-password", "set-redis-tls":
+		if cmd == "set-redis-password" {
+			fs.BoolVar(&acceptRemote, "accept-remote", false, "accept the other-server warning for this Redis address")
+		}
 		aliases = map[string]aliasTarget{
 			"c": {"redis-ca-file", redisCAFile},
 			"n": {"redis-server-name", redisServerName},
 			"t": {"redis-tls", redisTLS},
+		}
+		if cmd == "set-redis-password" {
+			aliases["a"] = aliasTarget{"redis-address", redisAddress}
 		}
 	}
 	shortNames := []string{"a", "c", "n", "t"}
@@ -704,6 +721,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok("Settings applied. The Blackbox restarted."+sqlNote+bindWarningText(bind), withBindWarning(bind, map[string]any{"restarted": true, "sqlSettingsUnlocked": res.SQLSettingsUnlocked}))
 	case "update":
 		d.mgr.ExpectSHA256 = *expectSHA
+		d.mgr.ForMarker = *forMarker
 		res, err := d.mgr.Update()
 		if err != nil {
 			return ans.fail(err)
@@ -762,6 +780,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
+		if changesSQLService(op) && res.Config.SQLHeavyOutsideDeep() {
+			text += " " + blackbox.SQLHeavyWarning
+		}
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
@@ -813,9 +834,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok("The settings are valid. Nothing was changed.", map[string]any{"valid": true, "collectors": cfg.CollectorStates()})
 	case "sql-status":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 		run, facts := blackbox.ReadSQLStatusFacts(cfg.Folder, d.now()) // the public file first, then the runner's own file
@@ -829,6 +850,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		if w.Note != "" {
 			text += "\nNote: " + w.Note
+		}
+		if p := run.CrashReport; p != nil {
+			text += fmt.Sprintf("\nPrevious SQL crashes: %d; newest UTC: %s.", p.Count, p.NewestUTC.UTC().Format(time.RFC3339))
 		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
@@ -845,8 +869,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if *onlyChecks != "" {
 			only, perr := parseDoctorOnly(*onlyChecks)
 			if perr != nil {
-				_, _ = fmt.Fprintf(os.Stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
-				return 2
+				_, _ = fmt.Fprintf(stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
+				return exitUsage
 			}
 			return runDoctorOnly(paths.ConfigPath, d, ans, only)
 		}
@@ -860,9 +884,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "mongo-status":
 		return runMongoStatus(paths.ConfigPath, d, ans)
 	case "config-show":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
@@ -872,7 +896,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource, ExplicitOff: explicitOff})
 	case "set-redis-password", "clear-redis-password", "set-redis-tls":
 		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
-		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
+		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName, Address: *redisAddress, AcceptRemote: acceptRemote, NoPassword: *redisNoPassword}
 		if typed["redis-tls"] != nil || typed["t"] != nil {
 			tf.Mode = *redisTLS
 		}
@@ -915,6 +939,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// before the grant would latch a denial that survives restarts. The
 		// service is bound to the exact absolute config validated here, so it
 		// locks and uses the same folder (BBX-5-02, W8-09).
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -929,6 +956,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// Administrator-only owner activation (W8-03): confirms the installed
 		// settings/folder, durably clears only the persisted off latch, and
 		// starts/checks the service. Never runs SQL or the grant itself.
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -939,6 +969,11 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		// FM-013: Running is not proof. If the service exits a moment later, say so instead of reporting success.
 		if reason, ok := sqlStaysUp(d.sqlMgr.Svc); !ok {
+			sentence, _ := sqlHealthFailure(reason)
+			return ans.failSQLReason(reason, sentence)
+		}
+		// BL-1103: Running is still not proof of sampling. Wait until the SQL service has written a reading.
+		if reason, ok := sqlWaitsForSample(d.sqlMgr.Svc, cfg.Folder, d.now, d.sqlSampleCheck); !ok {
 			sentence, _ := sqlHealthFailure(reason)
 			return ans.failSQLReason(reason, sentence)
 		}
@@ -965,6 +1000,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok(text, map[string]any{"service": blackbox.SQLServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
 	case "remove-sql":
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -1101,6 +1139,9 @@ func loadInstalledConfig(path string) (blackbox.Config, error) {
 		err = blackbox.ErrNotInstalled
 	} else if err != nil {
 		err = blackbox.SQLConfigError(err)
+		if !errors.Is(err, blackbox.ErrInvalidConfig) {
+			err = blackbox.SQLStageError("config-missing", err)
+		}
 	}
 	return cfg, err
 }
@@ -1221,7 +1262,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 // wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
 // are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
 func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
-	if f.SignIn == "" {
+	if f.SignIn == "" && w.Runner.CrashReport == nil {
 		return w
 	}
 	b, err := json.Marshal(w)
@@ -1232,7 +1273,12 @@ func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
 	if json.Unmarshal(b, &obj) != nil || obj == nil {
 		return w
 	}
-	obj["signIn"] = f.SignIn
+	if f.SignIn != "" {
+		obj["signIn"] = f.SignIn
+	}
+	if w.Runner.CrashReport != nil {
+		obj["crashReport"] = w.Runner.CrashReport
+	}
 	if f.LoginSavedAt != nil {
 		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
 	}

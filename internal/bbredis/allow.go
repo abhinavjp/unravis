@@ -1,4 +1,5 @@
-// Package bbredis is the Blackbox's read-only Redis reader: a tiny RESP client that talks only to this PC, may send
+// Package bbredis is the Blackbox's read-only Redis reader: a tiny RESP client that talks to this machine's
+// Redis, or to the one other server an administrator sealed with its password (remote.go), may send
 // only the few commands the recorder needs, and turns the answers into numbers and fixed names. No library, no
 // command from settings, no key and no value ever comes back out of it (plan: docs/blackbox/WHOLE-STACK.md 4.3).
 package bbredis

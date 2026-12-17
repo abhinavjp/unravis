@@ -25,8 +25,8 @@
         "targetFrom": {"type": "string", "format": "date-time", "description": "Now minus keepDays, UTC"},
         "limitedBy": {"enum": ["age", "size", "recording-started", "unknown"], "description": "age: the keep window is the limit; size: the size cap cuts history short; recording-started: the recording began later than targetFrom"}}},
       "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "gaps", "stale"], "properties": {
-        "type": {"enum": ["host_metrics", "processes", "events", "sql"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
-        "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}}}}}}},
+        "type": {"enum": ["host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
+        "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for a type with no record in the window: in fixed words, why it may be off. Untrusted text."}}}}}}},
     "note": {"type": "string"}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
   "examples": [{"command": "unravis blackbox coverage -o json"}, {"command": "unravis blackbox coverage --host UK-WEB-01 -o json"}, {"command": "unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json"}]

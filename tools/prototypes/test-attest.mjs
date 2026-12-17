@@ -27,6 +27,8 @@ test('a real gate report needs one matching verdict per state, and approved devi
   assert.equal(buildAttestation(screen, real, verdicts, 'r').gate.verdictsMatches, 2);
   assert.throws(() => buildAttestation(screen, { ...real, deviations: [{ id: 'DEV-1', approved: false }] }, verdicts, 'r'), /awaiting approval/);
   assert.throws(() => buildAttestation(screen, real, { ...verdicts, 'b|dark|1440': { verdict: 'matches', pairHash: 'old', builtHash: 'b2' } }, 'r'));
+  // A stale verdict for b that carries a's hashes (a has the same pictures b used to have) is not a verdict on b's current pictures.
+  assert.throws(() => buildAttestation(screen, real, { ...verdicts, 'b|dark|1440': { verdict: 'matches', pairHash: 'p1', builtHash: 'b1' } }, 'r'), /state b\|dark\|1440 was given for other pictures/);
   assert.throws(() => buildAttestation(screen, { ...real, incomplete: true }, verdicts, 'r'));
   assert.throws(() => buildAttestation(screen, { ...real, protoSha256: 'another prototype' }, verdicts, 'r'), /different prototype/);
   assert.throws(() => buildAttestation(screen, { ...real, protoSha256: undefined }, verdicts, 'r'), /different prototype/);

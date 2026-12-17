@@ -30,6 +30,16 @@
  "reads": [
   {
    "paths": [
+    "MCP.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/guide_routing_test.go reads MCP.md (the tool count it states must equal the catalog)"
+  },
+  {
+   "paths": [
     "docs/mcp/CHANGELOG.md"
    ],
    "dirs": [
@@ -203,6 +213,16 @@
    ],
    "web": false,
    "why": "internal/blackbox/budget_pergroup_test.go:248 reads internal/bbmongo/testdata; budget_pergroup_test.go:891 and mongo_test.go:451 read docs/blackbox/bl813/SPEC.md (docs/ is NOTES today, so a gap)"
+  },
+  {
+   "paths": [
+    "docs/blackbox/collection-expectations.json"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "web": false,
+   "why": "internal/blackbox/doctor_collections_test.go holds each catalogue group's class to the classes of docs/blackbox/collection-expectations.json (BL-1174)"
   },
   {
    "paths": [
@@ -974,6 +994,9 @@
    "blackbox-status-picker-sql.spec.ts": [
     "blackbox"
    ],
+   "blackbox-picker-sites.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
@@ -984,6 +1007,9 @@
     "blackbox"
    ],
    "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
    "servers-skip-copied.spec.ts": [

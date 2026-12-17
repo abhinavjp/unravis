@@ -1,9 +1,17 @@
 import fs from 'node:fs/promises';
-import { createRunner, observed, unknown } from './lib.mjs';
+import { randomUUID } from 'node:crypto';
+import os from 'node:os';
+import path from 'node:path';
+import { Budget, createRunner, guard, observed, unknown } from './lib.mjs';
+import { exactMatch } from '../lib/derived-done.mjs';
 
 const PAGE_SIZE = 20;
 // 100 rows of pull-request JSON exceed the runner output cap (measured: output-cap on this repo), so pages stay at 60.
 const PULL_PAGE_SIZE = 60;
+const PULL_PATH = 'repos/{owner}/{repo}/pulls';
+const BRANCH_PAGE_SIZE = 10;
+const LOOKUP_CAP = 200;
+const READ_CONCURRENCY = 4;
 const ROUTING_URL = new URL('../routing.json', import.meta.url);
 // routing.json lists required job/check names. Workflow display names are mapped here.
 const REQUIRED_WORKFLOW_FOR_CHECK = { 'fast-build': 'Fast gate' };
@@ -53,9 +61,11 @@ function commandFailure(failure) {
 
 // The pull list is projected server-side with gh --jq: full PR JSON is about 20 KB a row and overflows the runner output cap.
 // Only fields the factory reads are kept (body for item matching; head/base repo names for the fork checks).
-const PULL_PROJECTION = 'map(del(._links,.head.user,.base.user,.requested_reviewers,.requested_teams,.assignees,.assignee,.milestone) | .head.repo |= (if . then {full_name,fork} else . end) | .base.repo |= (if . then {full_name} else . end))';
+const PULL_FIELDS = 'del(._links,.head.user,.base.user,.requested_reviewers,.requested_teams,.assignees,.assignee,.milestone) | .head.repo |= (if . then {full_name,fork} else . end) | .base.repo |= (if . then {full_name} else . end)';
+const PULL_PROJECTION = `map(${PULL_FIELDS})`;
+const emptyLookups = () => ({ branches: {}, numbers: {}, unknown: [] });
 
-async function readRows(runner, path, key, jq) {
+async function readRows(runner, path, key, jq, single = false) {
   let result;
   try {
     result = await runner.gh(jq ? ['api', path, '--jq', jq] : ['api', path]);
@@ -70,16 +80,117 @@ async function readRows(runner, path, key, jq) {
   } catch {
     return unknown('invalid json');
   }
-  const rows = key ? data?.[key] : data;
+  const rows = single ? [data] : key ? data?.[key] : data;
   if (!Array.isArray(rows) || !rows.every((row) => row && typeof row === 'object' && !Array.isArray(row))) {
     return unknown('invalid response');
   }
   return rows;
 }
 
+const pullNumber = (number) => Number.isSafeInteger(number) && number > 0;
+const merged = (pr) => pullNumber(pr?.number) && pr.state === 'closed' && Number.isFinite(Date.parse(pr.merged_at));
+
+function defaultLookupCache() {
+  const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  return path.isAbsolute(local) ? path.join(local, 'Unravis', 'factory', 'merged-pulls.json') : null;
+}
+
+async function loadLookupCache(file) {
+  try {
+    const rows = JSON.parse(await fs.readFile(file, 'utf8'));
+    if (Array.isArray(rows) && rows.every(merged)) return { rows, rewrite: false };
+  } catch (error) {
+    if (error.code === 'ENOENT') return { rows: [], rewrite: false };
+  }
+  return { rows: [], rewrite: true };
+}
+
+async function saveLookupCache(file, rows) {
+  const temp = `${file}.${randomUUID()}.tmp`;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  try {
+    await fs.writeFile(temp, JSON.stringify([...rows]));
+    await fs.rename(temp, file);
+  } finally {
+    await fs.rm(temp, { force: true });
+  }
+}
+
+export async function readPullLookups({ runner, budget = new Budget(), pulls = [], links = [],
+  lookups: priorLookups, cachePath = defaultLookupCache() }) {
+  const lookups = { numbers: { ...priorLookups?.numbers }, branches: { ...priorLookups?.branches },
+    unknown: [...(priorLookups?.unknown ?? [])] };
+  const prior = { lookups: priorLookups };
+  const requests = new Map();
+  for (const link of links) {
+    const { pr, branch } = link;
+    if (pulls.some((row) => exactMatch(link, row, prior))) continue;
+    if (pr != null) {
+      delete lookups.numbers[pr];
+      requests.set(`number:${pr}`, { number: pr });
+    } else if (typeof branch === 'string' && branch) {
+      delete lookups.branches[branch];
+      requests.set(`branch:${branch}`, { branch });
+    }
+  }
+  if (!requests.size) return { pulls, lookups };
+
+  const cached = cachePath ? await guard(() => loadLookupCache(cachePath), { budget }) : null;
+  const cache = new Map(cached?.rows?.map((pr) => [pr.number, pr]));
+  const listedRepo = pulls.find((pr) => pr.base?.repo?.full_name)?.base.repo.full_name;
+  const pool = createPool(READ_CONCURRENCY);
+  const pending = [...requests.values()];
+  let reads = 0;
+  const results = await Promise.all(pending.map(async (request) => {
+    const { number, branch } = request;
+    const byNumber = number != null;
+    if (byNumber && !pullNumber(number)) return unknown('invalid pull number');
+    // The merged PR row is immutable, but the set of PRs for its branch can change.
+    const hit = byNumber && cache.get(number);
+    if (hit && (!listedRepo || hit.base?.repo?.full_name === listedRepo)) return [hit];
+    if (reads >= LOOKUP_CAP) return unknown('lookup cap');
+    reads++;
+    return pool(() => guard(async () => {
+      const endpoint = byNumber ? `${PULL_PATH}/${number}`
+        : `${PULL_PATH}?state=all&head={owner}:${encodeURIComponent(branch)}&per_page=${BRANCH_PAGE_SIZE}`;
+      const rows = await readRows(runner, endpoint, undefined, byNumber ? PULL_FIELDS : PULL_PROJECTION, byNumber);
+      if (rows.unknown) return rows;
+      if (!rows.every((pr) => pullNumber(pr.number) && (byNumber ? pr.number === number : pr.head?.ref === branch))) {
+        return unknown('invalid response');
+      }
+      return rows;
+    }, { budget, timeoutMs: budget.remaining() }));
+  }));
+
+  let rewrite = cached?.rewrite;
+  const pullsByNumber = new Map(pulls.map((pr) => [pr.number, pr]));
+  const branches = new Map(Object.entries(lookups.branches));
+  for (const [index, request] of pending.entries()) {
+    const rows = results[index];
+    if (rows.unknown) {
+      lookups.unknown.push({ ...request, reason: rows.reason });
+      continue;
+    }
+    if (request.number != null) lookups.numbers[request.number] = true;
+    else branches.set(request.branch, {
+      complete: rows.length < BRANCH_PAGE_SIZE, numbers: [...new Set(rows.map((pr) => pr.number))],
+    });
+    for (const pr of rows) {
+      if (request.number != null || lookups.numbers[pr.number] !== true) pullsByNumber.set(pr.number, pr);
+      if (merged(pr) && (!cache.has(pr.number) || cache.get(pr.number).base?.repo?.full_name !== pr.base?.repo?.full_name)) {
+        cache.set(pr.number, pr);
+        rewrite = true;
+      }
+    }
+  }
+  lookups.branches = Object.fromEntries(branches);
+  if (cachePath && rewrite) await guard(() => saveLookupCache(cachePath, cache.values()), { budget });
+  return { pulls: [...pullsByNumber.values()], lookups };
+}
+
 // pullCap bounds each PR list (newest first); only open PRs need head reads.
 export async function readGithub({ runner = createRunner(), cap = 100, pullCap = 1000, perPage = PAGE_SIZE,
-  closedHorizonDays = 30, now = Date.now, requiredChecks, concurrency = 4 } = {}) {
+  closedHorizonDays = 30, now = Date.now, requiredChecks, concurrency = READ_CONCURRENCY } = {}) {
   try {
     if (!Number.isInteger(cap) || cap < 1 || !Number.isInteger(pullCap) || pullCap < 1
       || !Number.isInteger(perPage) || perPage < 1
@@ -137,7 +248,7 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
       return { items, truncated: items.length >= limit };
     }
 
-    const pullPath = 'repos/{owner}/{repo}/pulls?state=';
+    const pullPath = `${PULL_PATH}?state=`;
     const pullSuffix = '&sort=updated&direction=desc';
     const openRead = list(`${pullPath}open${pullSuffix}`, undefined, pullCap, PULL_PAGE_SIZE, true);
     let cancelClosed = false;
@@ -197,7 +308,7 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
     const workflows = await list('repos/{owner}/{repo}/actions/workflows', 'workflows');
     truncated.advisoryWorkflows = workflows.truncated;
     if (workflows.items.unknown) {
-      return observed({ pulls, heads, advisoryWorkflows: workflows.items, findings: workflows.items, truncated }, 'github');
+      return observed({ pulls, heads, advisoryWorkflows: workflows.items, findings: workflows.items, truncated, lookups: emptyLookups() }, 'github');
     }
 
     const advisoryWorkflows = [];
@@ -219,7 +330,7 @@ export async function readGithub({ runner = createRunner(), cap = 100, pullCap =
       }
     }
     return observed({
-      pulls, heads, advisoryWorkflows, findings: runFailure ? { ...runFailure, partial: findings } : findings, truncated,
+      pulls, heads, advisoryWorkflows, findings: runFailure ? { ...runFailure, partial: findings } : findings, truncated, lookups: emptyLookups(),
     }, 'github');
   } catch (error) {
     return error?.unknown ? error : unknown(error?.reason ?? 'error');

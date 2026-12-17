@@ -27,7 +27,7 @@ export function reportWarningCodes(outOfDate: boolean, read: InvestigationRead |
 
 /** A file name with no folders and no control characters, or the fallback for its format. */
 export function reportFileName(answer: Pick<ReportAnswer, 'filename' | 'format'>): string {
-  const last = (answer.filename ?? '').split(/[\/]/).pop() ?? '';
+  const last = (answer.filename ?? '').split(/[\\/]/).pop() ?? '';
   // eslint-disable-next-line no-control-regex
   const clean = last.replace(/[\u0000-\u001f<>:"|?*]/g, '').trim();
   if (clean && clean !== '.' && clean !== '..') return clean;

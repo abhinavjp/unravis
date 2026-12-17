@@ -7,6 +7,8 @@ package sqlite
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -320,6 +322,80 @@ func TestStopBuildCancelsTheSeriesKeyBuildAndWaits(t *testing.T) {
 		t.Fatal("still preparing after the build was cancelled")
 	}
 	// BL-667: the build was cancelled while it waited in the hook, so it must not run at all: no index is built and the case is not marked as done
+	if got := st.attrIdx.Load(); got != 0 {
+		t.Fatalf("the cancelled build went on and ran: attrIdx = %d, want 0", got)
+	}
+}
+
+// The last request handle of a case can close while its series-key build still
+// holds the case (see TestCloseDuringTheBuildDoesNotCutItOff), so Store.Close is
+// what lets go of the files at shutdown: it must cancel that build and close the
+// database before it returns, leaving no case.db-wal or case.db-shm behind (on
+// Windows an open database would also keep the case folder locked).
+func TestStoreCloseLetsGoOfTheFilesUnderARunningBuild(t *testing.T) {
+	s, _ := newTestStore(t)
+	info := mustCreate(t, s, "shutdown")
+	c := mustOpen(t, s, info.ID)
+	if _, err := c.Import(context.Background(), tMeta("a.csv"), tBody("a"), tRun(tEvents(c, "a", 40))); err != nil {
+		t.Fatal(err)
+	}
+	dropAttrIndexes(t, c)
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	entered, release := make(chan struct{}), make(chan struct{})
+	attrBuildHook = func() {
+		close(entered)
+		<-release
+	}
+	t.Cleanup(func() { attrBuildHook = nil })
+	released := false
+	releaseOnce := func() {
+		if !released {
+			released = true
+			close(release)
+		}
+	}
+	t.Cleanup(releaseOnce)
+
+	c = mustOpen(t, s, info.ID)
+	st := c.caseState
+	select {
+	case <-entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the background build never started")
+	}
+	if err := c.Close(); err != nil { // the build's own reference is the only one left
+		t.Fatal(err)
+	}
+	closed := make(chan error, 1)
+	go func() { closed <- s.Close() }()
+	select { // shutdown has asked the build to stop
+	case <-st.quit:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Store.Close did not cancel the series-key build")
+	}
+	releaseOnce() // the build finds itself cancelled and lets go
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Store.Close did not return after the build was cancelled")
+	}
+	st.mu.Lock()
+	open := st.db != nil
+	st.mu.Unlock()
+	if open {
+		t.Fatal("Store.Close returned with the case database still open")
+	}
+	for _, name := range []string{dbName + "-wal", dbName + "-shm"} {
+		if _, err := os.Stat(filepath.Join(st.dir, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s is still there after Store.Close (stat: %v)", name, err)
+		}
+	}
 	if got := st.attrIdx.Load(); got != 0 {
 		t.Fatalf("the cancelled build went on and ran: attrIdx = %d, want 0", got)
 	}

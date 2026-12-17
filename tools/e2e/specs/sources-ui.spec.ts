@@ -85,7 +85,7 @@ test('SRC-06: a saved SQL connection shows password saved, Edit keeps the passwo
   expect(await page.content()).not.toContain(SECRET);
   const list = await api('GET', '/api/sql-connections');
   expect(JSON.stringify(list.json)).not.toContain(SECRET);
-  expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' })).toHaveCount(1);
+  await expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' }), 'the double-click saved the connection once').toHaveCount(1);
 
   // Edit: the box is empty and the note says the password is kept.
   await row.getByRole('button', { name: /^Edit/ }).click();
@@ -206,4 +206,79 @@ test('SRC-11a: changing the preview in the address while the page is open update
   await withPreview(page, 'nonsense');
   await expect(page.locator('[data-keeper=stopped]')).toBeVisible();
   await expect(block).toBeVisible();
+});
+
+// The New connection tab can only be filled when the app says it is not the demo, and the demo cannot reach a real MongoDB. So the page is told
+// it is not the demo, and the connection test and the connect (POST /api/sources) are answered here; every other call is the real demo.
+async function openNewConnectionForm(page: Page, allow: (match: RegExp, why: string) => void) {
+  allow(/50\d.*\/api\//, 'the page is told it is not the demo while the backend is, so some saves are refused');
+  const posts: Array<Record<string, unknown>> = [];
+  await page.route('**/api/info', async (route) => {
+    const res = await route.fetch();
+    const body = await res.json();
+    body.demo = false;
+    await route.fulfill({ response: res, json: body });
+  });
+  await page.route('**/api/connections/test', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ json: { databases: ['payroll_audit', 'admin'] } });
+  });
+  await page.route(/\/api\/sources(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    const body = JSON.parse(route.request().postData() ?? '{}');
+    posts.push(body);
+    await route.fulfill({ status: 201, json: { id: 'added-1', label: String(body.label ?? ''), database: String(body.database ?? ''), collection: String(body.collection ?? ''), connectionLabel: String(body.connectionLabel ?? '') } });
+  });
+  await page.reload(); // the app read its info before these routes existed
+  // Live mode shows the Start an investigation screen, whose header has no Audit sources button (and no demo case list).
+  // "Go to the analysis" enters the analysis, where the header shows "Audit sources: N sources"; its "Add a connection" opens the Connections drawer on the New connection tab.
+  await page.getByRole('button', { name: 'Go to the analysis', exact: true }).click();
+  await page.getByRole('button', { name: /^Audit sources:/ }).click();
+  await page.getByRole('dialog', { name: 'Audit sources' }).getByRole('button', { name: 'Add a connection', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: /Connections/ });
+  await expect(drawer).toBeVisible();
+  const form = drawer.getByRole('group', { name: 'New connection' });
+  await form.locator('#source-label').fill('QA add button');
+  await form.locator('#source-uri').fill('qa-mongo.example.invalid');
+  await form.locator('#source-collection').fill('QaAuditLog');
+  await form.getByRole('button', { name: 'Test connection' }).click();
+  await form.getByRole('checkbox', { name: 'payroll_audit' }).check();
+  return { form, posts, add: form.locator('[data-add-source]') };
+}
+
+test('SRC-12: Add selected databases sends the typed name, address, collection and the picked database to POST /api/sources', async ({ page, allow }) => {
+  // covers: data-add-source
+  const { posts, add } = await openNewConnectionForm(page, allow);
+  await expect(add).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sources(\?.*)?$/.test(r.url()));
+  await page.locator('[data-add-source]').click();
+  await sent;
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ database: 'payroll_audit', collection: 'QaAuditLog' });
+  expect(JSON.stringify(posts[0])).toContain('QA add button');
+  expect(JSON.stringify(posts[0])).toContain('qa-mongo.example.invalid');
+});
+
+test('SRC-12a: pressing Enter in the Password box adds the databases when the Add button is enabled, and does nothing when it is not', async ({ page, allow }) => {
+  const { form, posts, add } = await openNewConnectionForm(page, allow);
+  await form.locator('#source-account').fill('qa_user');
+  const password = form.getByLabel('Password', { exact: true }); // by label (the input is now #source-cred), so the id may change
+  await password.fill('not-a-real-password');
+  // The tested connection is keyed on address, account, password and the other connection fields (connectionSignature in appState.svelte.ts), so typing the
+  // account and password above made the earlier test stale and Add stays disabled. Run the same steps as SRC-12 again for these credentials: test, pick the database.
+  await form.getByRole('button', { name: 'Test connection' }).click();
+  await form.getByRole('checkbox', { name: 'payroll_audit' }).check();
+  // Add is disabled while the collection is empty, and then Enter must not add anything (a disabled button took no Enter before either).
+  await form.locator('#source-collection').fill('');
+  await expect(add).toBeDisabled();
+  await password.press('Enter');
+  await expect(add).toBeDisabled();
+  expect(posts, 'Enter with a disabled Add button sends nothing').toHaveLength(0);
+  await form.locator('#source-collection').fill('QaAuditLog');
+  await expect(add).toBeEnabled();
+  const sent = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sources(\?.*)?$/.test(r.url()));
+  await password.press('Enter');
+  await sent;
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({ database: 'payroll_audit', collection: 'QaAuditLog' });
 });

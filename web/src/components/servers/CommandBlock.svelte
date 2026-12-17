@@ -5,10 +5,14 @@
   let { label, text, open = false }: { label: string; text: string; open?: boolean } = $props();
 
   let state = $state<'idle' | 'copied' | 'failed'>('idle');
+  // One reset timer at a time: a second press starts the 2.5 s again (an earlier timer would cut its "Copied" short), and leaving the page stops it.
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(reset));
 
   async function copy() {
     try { await navigator.clipboard.writeText(text); state = 'copied'; } catch { state = 'failed'; }
-    setTimeout(() => { state = 'idle'; }, 2500);
+    clearTimeout(reset);
+    reset = setTimeout(() => { state = 'idle'; }, 2500);
   }
 </script>
 

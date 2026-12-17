@@ -22,9 +22,10 @@ const (
 
 // cultureState carries the date order across the rows of one CSV file.
 type cultureState struct {
-	order     dateOrder // confirmed by a row with a day above 12; unknown until then
-	ambiguous bool      // an earlier row had both leading fields at 12 or less
-	mixed     bool      // a day-first row came after rows read month-first
+	order  dateOrder // confirmed by a row with a day above 12; unknown until then
+	readMF bool      // an ambiguous row was read month first (a slash date)
+	readDF bool      // an ambiguous row was read day first (a dot or hyphen date)
+	mixed  bool      // the confirmed order differs from the one an earlier ambiguous row was read in
 }
 
 // cultureTime is the CSV timestamp as DateTime.ToString() writes it in the
@@ -65,7 +66,7 @@ func parseCSVTime(s string, loc *time.Location, st *cultureState) (time.Time, im
 			if st.order == orderMonthFirst {
 				return time.Time{}, importer.ReasonBadTime, false
 			}
-			if st.order == orderUnknown && st.ambiguous {
+			if st.order == orderUnknown && st.readMF {
 				st.mixed = true
 			}
 			st.order = orderDayFirst
@@ -74,18 +75,24 @@ func parseCSVTime(s string, loc *time.Location, st *cultureState) (time.Time, im
 			if st.order == orderDayFirst {
 				return time.Time{}, importer.ReasonBadTime, false
 			}
+			if st.order == orderUnknown && st.readDF {
+				st.mixed = true
+			}
 			st.order = orderMonthFirst
 			month, day = x, y
 		default:
 			dayFirst := st.order == orderDayFirst
 			if st.order == orderUnknown {
-				st.ambiguous = true
 				dayFirst = sep1 != "/" // slash dates are read month first, dot and hyphen dates day first
 			}
 			if dayFirst {
 				day, month = x, y
 			} else {
 				month, day = x, y
+			}
+			if st.order == orderUnknown && x != y {
+				st.readDF = st.readDF || dayFirst
+				st.readMF = st.readMF || !dayFirst
 			}
 		}
 	default:

@@ -3,8 +3,7 @@ import { promisify } from 'node:util';
 
 export const HOUSEKEEPING = 'Unravis-Housekeeping';
 export const startTask = (name) => ['Start-ScheduledTask', ['-TaskName', name]];
-const startHub = Object.freeze(['docker', Object.freeze(['start', 'fj-hub'])]);
-const allowed = [startTask(HOUSEKEEPING), startHub];
+const allowed = [startTask(HOUSEKEEPING)];
 const LOOKUP_TIMEOUT = 15_000;
 const RECOVERY_TIMEOUT = 30_000;
 export const psLiteral = (value) => "'" + value.replaceAll("'", "''") + "'";
@@ -25,9 +24,6 @@ export function executeAllowed(cmd, args, run = command) {
       args[1] === HOUSEKEEPING) {
     return powershell(`Start-ScheduledTask -TaskName ${psLiteral(args[1])} -ErrorAction Stop`, RECOVERY_TIMEOUT, run);
   }
-  if (cmd === startHub[0] && args.length === 2 && args.every((arg, index) => arg === startHub[1][index])) {
-    return run(cmd, args, RECOVERY_TIMEOUT);
-  }
   throw new BlockedAction('Recovery command is outside the built-in executor');
 }
 
@@ -41,8 +37,7 @@ export async function executeAction(action, execute = executeAllowed, allow = al
   await execute(...action);
 }
 
-export function recoveryFor(row, docker) {
+export function recoveryFor(row) {
   if (row.class === 'task-overdue' && row.subject.state === 'Ready') return startTask(row.subject.name);
-  if (row.class === 'hub-unreachable' && docker === 'stopped') return startHub;
   return null;
 }

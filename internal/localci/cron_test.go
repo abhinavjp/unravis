@@ -90,3 +90,32 @@ func TestCronLastBetween(t *testing.T) {
 		t.Fatalf("nothing falls in (10:17, 10:30], got %s", got)
 	}
 }
+
+// WO14-F02: after a long gap the latest slot is returned, not one from the start of the gap (the forward walk stopped
+// after 20000 fire times, about two weeks of an every-minute schedule).
+func TestCronLastBetweenAfterALongGap(t *testing.T) {
+	every, err := ParseCron("* * * * *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	upTo := utc("2026-12-10 12:00").Add(30 * time.Second)
+	if got, want := every.LastBetween(upTo.Add(-30*24*time.Hour), upTo), utc("2026-12-10 12:00"); !got.Equal(want) {
+		t.Fatalf("every minute, 30 days: got %v, want %v", got, want)
+	}
+	yearly, err := ParseCron("0 3 1 1 *")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := yearly.LastBetween(utc("2020-06-01 00:00"), upTo), utc("2026-01-01 03:00"); !got.Equal(want) {
+		t.Fatalf("yearly: got %v, want %v", got, want)
+	}
+	if got := yearly.LastBetween(utc("2026-01-01 03:00"), upTo); !got.IsZero() {
+		t.Fatalf("no fire in (Jan 1 03:00, Dec 10]: got %v", got)
+	}
+	if got := every.LastBetween(upTo, upTo.Add(-time.Hour)); !got.IsZero() {
+		t.Fatalf("a window that runs backwards: got %v", got)
+	}
+	if got := yearly.LastBetween(time.Time{}, upTo); !got.Equal(utc("2026-01-01 03:00")) {
+		t.Fatalf("from the zero time: got %v", got)
+	}
+}

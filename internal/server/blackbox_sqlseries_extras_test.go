@@ -325,3 +325,51 @@ func TestBlackboxSeriesRouteRefusesAnUnknownSQLGroup(t *testing.T) {
 		}
 	}
 }
+
+// BL-815, BL-819 and the Query Store state: sqlDmv.blocking draws the head blockers and the maintenance requests of bb:requests, and
+// sqlDmv.dbOptions the daily database options, only when asked for; a reading without them draws no line, never a 0.
+func TestSQLBlockingAndDBOptionSeries(t *testing.T) {
+	hash := "0x00AB00CD00EF0011"
+	pct := 42.0
+	samples := []blackbox.SQLSample{
+		{T: at(1), Kind: "requests", Requests: []bbsql.Requests{
+			{WaitType: "LCK_M_X", Tasks: 3, Blocked: 3, HeadBlockers: 1, MaxBlockMs: 9000, HeadSessionID: u32p(52), HeadQueryHash: &hash},
+			{WaitType: "BACKUPIO", Tasks: 1, MaintOps: 1, MaintMaxPct: &pct},
+		}},
+		{T: at(2), Kind: "requests", Requests: []bbsql.Requests{{WaitType: "RUNNING", Tasks: 5}}}, // nothing blocking, nothing maintaining
+		{T: at(1), Kind: "factsdb", FactsDB: []bbsql.FactsDB{
+			{DatabaseID: 5, Recovery: 1, PageVerify: 2, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1},
+			{DatabaseID: 6, Recovery: 3, PageVerify: 2, AutoShrink: 1, AutoCreate: 1, AutoUpdate: 1},
+		}},
+	}
+	plain := extraSeries(samples, nil)
+	for _, l := range plain.Lines {
+		if blackbox.SQLExtraSelectorOf(l.Key) != "" {
+			t.Errorf("the plain answer drew the extra line %s", l.Key)
+		}
+	}
+	asked := extraSeries(samples, map[string]bool{"headBlocker": true, "maint": true, "factsDb": true})
+	for key, want := range map[string]float64{
+		"sqlDmv.headBlocker.s52_" + hash + ".maxBlockMs":   9000,
+		"sqlDmv.headBlocker.s52_" + hash + ".blockedTasks": 3,
+		"sqlDmv.maint.ops":              1,
+		"sqlDmv.maint.maxPct":           42,
+		"sqlDmv.factsDb.queryStoreOn":   1,
+		"sqlDmv.factsDb.autoShrinkOn":   1,
+		"sqlDmv.factsDb.db5.queryStore": 1,
+		"sqlDmv.factsDb.db6.queryStore": 0,
+	} {
+		l := lineOf(asked, key)
+		if l == nil {
+			t.Errorf("no line %s", key)
+			continue
+		}
+		var got []float64
+		for _, p := range l.Points {
+			got = append(got, p[1], p[2], p[3]) // average, lowest, highest: a 0 from the empty reading would pull them down
+		}
+		if len(l.Points) != 1 || got[0] != want || got[1] != want || got[2] != want {
+			t.Errorf("%s = %v, want one point of %v throughout (the reading with nothing blocking gives none, not a 0)", key, got, want)
+		}
+	}
+}

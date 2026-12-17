@@ -75,7 +75,7 @@ assert.equal(step?.trim(), 'run: |\n          set -euo pipefail\n          node 
 
 // Execute every manifest entry through a shell stub: none may be dropped or doubled.
 const blocks = []
-assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block)), 0)
+assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block), false, false), 0)
 for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').includes(`manifest-${entry.index}`)).length, 1)
 
 // prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
@@ -96,10 +96,11 @@ fs.appendFileSync(trace, JSON.stringify(['end', id]) + '\\n');
 process.exitCode = Number(code);
 `)
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
-  const command = (id, code = 0) => `node ${quote(fixture.replaceAll('\\', '/'))} ${quote(trace.replaceAll('\\', '/'))} ${id} ${code}`
+  const command = (id, code = 0, traceFile = trace) => `node ${quote(fixture.replaceAll('\\', '/'))} ${quote(traceFile.replaceAll('\\', '/'))} ${id} ${code}`
   const list = path.join(dir, 'list.txt')
   fs.writeFileSync(list, `# comments and CRLF\r\n\r\n${command('a')}\r\n@20 ${command('b', 7)}\r\n@30 ${command('c')}\r\nserial ${command('solo')}\r\n${command('last')}\r\n`)
-  const run = (args = [], env = process.env) => spawnSync(process.execPath, [path.join(root, 'tools/ci/run-tool-tests.mjs'), '--list', list, ...args], { cwd: dir, encoding: 'utf8', env })
+  const { LOCAL_CI_RUNNER: ignoredLocalCiRunner, ...defaultEnv } = process.env
+  const run = (args = [], env = defaultEnv) => spawnSync(process.execPath, [path.join(root, 'tools/ci/run-tool-tests.mjs'), '--list', list, ...args], { cwd: dir, encoding: 'utf8', env })
   const result = run(['--jobs', '2'])
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stdout, /tool tests: 4 ok, 1 failed/)
@@ -118,6 +119,15 @@ process.exitCode = Number(code);
     assert.equal(events.filter(e => e[0] === 'end' && e[1] === id).length, 1)
     assert.match(result.stdout, new RegExp(`begin-${id}\\r?\\nend-${id}\\r?\\n`))
   }
+  const retryTrace = path.join(dir, 'retry-trace.jsonl')
+  fs.writeFileSync(list, `${command('a', 0, retryTrace)}\n@20 ${command('b', 7, retryTrace)}\n@30 ${command('c', 0, retryTrace)}\nserial ${command('solo', 0, retryTrace)}\n${command('last', 0, retryTrace)}\n`)
+  const retryFailure = run(['--jobs', '2'], { ...defaultEnv, LOCAL_CI_RUNNER: 'true' })
+  const retryEvents = fs.readFileSync(retryTrace, 'utf8').trim().split('\n').map(JSON.parse)
+  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 2)
+  for (const id of ['a', 'c', 'solo', 'last']) assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === id).length, 1)
+  assert.equal(retryFailure.status, 1)
+  assert.match(retryFailure.stdout, /tool tests: 4 ok, 1 failed/)
+  assert.doesNotMatch(retryFailure.stdout, /\[flaky\]/)
   fs.writeFileSync(list, `node ${quote(path.join(dir, 'missing.mjs').replaceAll('\\', '/'))}\n${command('survivor')}\n`)
   const missing = run(['--jobs', '2'])
   assert.equal(missing.status, 1)

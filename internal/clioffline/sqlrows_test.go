@@ -52,6 +52,28 @@ func TestSQLFiguresNeverInventAReading(t *testing.T) {
 	}
 }
 
+// SQLFigures of a bb:blocking sample (BL-1172) gives the shared blackbox.SQLBlockingFigures keys under the sqlDmv group,
+// the same way it already does for bb:waiting and bb:locks.
+func TestSQLFiguresBlockingChain(t *testing.T) {
+	f := SQLFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "blocking", Blocking: []bbsql.ChainRow{
+		{Blocking: bbsql.Blocking{SPID: 10, Blocker: 100, WaitType: "LCK_M_X", WaitMs: 900, Class: "KEY"}, Depth: 1, Head: 100},
+		{Blocking: bbsql.Blocking{SPID: 20, Blocker: 100, WaitType: "LCK_M_S", WaitMs: 300, Class: "PAGE"}, Depth: 1, Head: 100},
+	}})
+	want := map[string]float64{
+		"blocking.tasks": 2, "blocking.heads": 1, "blocking.maxWaitMs": 900, "blocking.maxDepth": 1, "blocking.cycles": 0,
+		"blockingByClass.KEY.tasks": 1, "blockingByClass.PAGE.tasks": 1,
+		"blockingByHead.s100.blocked": 2, "blockingByHead.s100.maxWaitMs": 900, "blockingByHead.s100.maxDepth": 1,
+	}
+	if len(f) != len(want) {
+		t.Fatalf("figures = %v, want %v", f, want)
+	}
+	for k, v := range want {
+		if f[k] != v {
+			t.Errorf("%s = %v, want %v", k, f[k], v)
+		}
+	}
+}
+
 func TestSQLRowBuilderCollapsesRepeatedEventsAndTheLargerDurationWins(t *testing.T) {
 	ev := func(ms uint64) blackbox.SQLSample {
 		return blackbox.SQLSample{T: sqlRowsT0.Add(time.Minute), Kind: "health", Health: []bbsql.HealthEvent{{Kind: bbsql.HealthLongWait, T: sqlRowsT0.Add(30 * time.Second), Ms: ms}}}
@@ -83,5 +105,72 @@ func TestSQLGroupNamesAreTheThreeOfTheChart(t *testing.T) {
 	}
 	if all := strings.Join(OpsGroupNames(), ","); !strings.Contains(all, "sqlDmv.health") || !strings.Contains(all, "cpu") {
 		t.Errorf("%s", all)
+	}
+}
+
+// The ops reader gives the head blockers and maintenance requests of bb:requests as the sqlDmv.blocking row and the database options of
+// bb:factsdb as the sqlDmv.dbOptions row, only when those groups are asked for; the plain sqlDmv row keeps its own figures only.
+func TestSQLRowsBlockingAndDBOptions(t *testing.T) {
+	sid, hash, pct := uint32(52), "0x00AB00CD00EF0011", 10.0
+	samples := []blackbox.SQLSample{
+		{T: sqlRowsT0, Kind: "requests", Requests: []bbsql.Requests{
+			{WaitType: "LCK_M_X", Tasks: 2, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 700, HeadSessionID: &sid, HeadQueryHash: &hash},
+			{WaitType: "BACKUPIO", Tasks: 1, MaintOps: 1, MaintMaxPct: &pct},
+		}},
+		{T: sqlRowsT0, Kind: "factsdb", FactsDB: []bbsql.FactsDB{{DatabaseID: 5, Recovery: 1, PageVerify: 2, QueryStore: 1, AutoCreate: 1, AutoUpdate: 1}}},
+	}
+	rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup, "sqlDmv.blocking", "sqlDmv.dbOptions"}).Add(samples)
+	by := map[string]map[string]float64{}
+	for _, r := range rows {
+		by[r.Group] = r.Figures
+	}
+	if by["sqlDmv.blocking"]["headBlocker.s52_"+hash+".maxBlockMs"] != 700 || by["sqlDmv.blocking"]["maint.ops"] != 1 || by["sqlDmv.blocking"]["maint.maxPct"] != 10 {
+		t.Errorf("blocking row = %v", by["sqlDmv.blocking"])
+	}
+	if by["sqlDmv.dbOptions"]["factsDb.queryStoreOn"] != 1 || by["sqlDmv.dbOptions"]["factsDb.db5.queryStore"] != 1 {
+		t.Errorf("dbOptions row = %v", by["sqlDmv.dbOptions"])
+	}
+	for k := range by[SQLGroup] {
+		if blackbox.SQLExtraSelectorOf(k) != "" {
+			t.Errorf("the plain row holds the extra figure %s", k)
+		}
+	}
+	if by[SQLGroup]["requests.tasks"] != 3 {
+		t.Errorf("plain row = %v", by[SQLGroup])
+	}
+	plain := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{SQLGroup}).Add(samples)
+	for _, r := range plain {
+		if r.Group != SQLGroup {
+			t.Errorf("a plain read gave the row %s", r.Group)
+		}
+	}
+}
+
+// BL-1172 item 11: a quiet pair that flipped plan is served by its plan lines though it is only seventh by CPU, and the three
+// selections (cost, longest, plan) are chosen apart and fit the 40-line cap.
+func TestSQLQueryFiguresServeAQuietPlanFlipApart(t *testing.T) {
+	var qs []bbsql.QHash
+	for i := 1; i <= 5; i++ {
+		qs = append(qs, bbsql.QHash{Hash: "0x" + strings.Repeat(strconv.Itoa(i), 16), Execs: 1, CPUUs: uint64(100000 - i*1000), ElapsedUs: 5, Reads: 1,
+			ExecsCum: 5, CPUUsCum: 5, ElapsedUsCum: 5, ReadsCum: 5, MaxElapsedUs: uint64(1000 * i), MaxCPUUs: 7, PlanCreated: 1765900800})
+	}
+	const h, planA, planB = "0x7777777777777777", "0x1111111111111111", "0x2222222222222222"
+	qs = append(qs,
+		bbsql.QHash{Hash: h, PlanHash: planA, Execs: 1, CPUUs: 10, ExecsCum: 5, Plans: 2},
+		bbsql.QHash{Hash: h, PlanHash: planB, ExecsCum: 1, PlanChange: true, Plans: 2})
+	f := sqlQueryFigures(&blackbox.SQLSample{T: sqlRowsT0, Kind: "qhash", QHashes: qs})
+	for name, want := range map[string]float64{
+		"qhash." + h + "." + planB + ".qPlanChange": 1, "qhash." + h + "." + planB + ".qPlans": 2,
+		"qhash." + h + "." + planA + ".qPlanChange": 0, "qhash." + h + "." + planA + ".qPlans": 2,
+	} {
+		if got, ok := f[name]; !ok || got != want {
+			t.Errorf("%s = %v (present %v), want %v", name, got, ok, want)
+		}
+	}
+	if _, ok := f["qhash."+h+"."+planB+".qCpuUs"]; ok {
+		t.Error("the quiet flipping pair got cost lines")
+	}
+	if len(f) != 40 {
+		t.Errorf("%d lines, want exactly the 40 of 3 cost x 8, 3 longest x 4 and 2 plan x 2", len(f))
 	}
 }

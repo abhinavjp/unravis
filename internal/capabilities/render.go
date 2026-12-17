@@ -7,11 +7,12 @@ import (
 
 // MaxLLMSLines is the longest llms.txt may be: it is read by an AI client, so it must stay short. 150 held for 24 tools; the two Cases
 // tools (BL-951) took it to 157, so it was 160. The two Disk space tools (FID-22) took it to 164. The four ops reader tools (OPS-R5, two lines each, the need line) took it to 171, so it was 175. The five logs and diag tools and commands (BL-1022, one line each for the tools) took it to 185, so it is 190 now. The audit_get_ reads are one line each since the Patterns tool (GAP-03, BL-1075), which kept the limit where it was. The two Cases lane tools (GAP-07, GAP-11) are one line each. The next tool group should compact further instead of raising this.
-const MaxLLMSLines = 190
+// The hosts, case resource and Blackbox diagnostics reads (GAP-13, GAP-23, GAP-24) took it to 200, so it is 210 now.
+const MaxLLMSLines = 210
 
 // isCaseTimelineVerb says whether a command usage is one of the four reads of a case's Tracing paper and timeline.
 func isCaseTimelineVerb(usage string) bool {
-	for _, v := range []string{"lanes", "tracing", "suspects", "timeline"} {
+	for _, v := range []string{"lanes", "tracing", "suspects", "timeline", "health", "verify"} {
 		if strings.HasPrefix(usage, "unravis cases "+v+" ") {
 			return true
 		}
@@ -53,9 +54,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11) and the blackbox_get_ reads (GAP-17 added the facts read) within
+		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show and health tools (GAP-33) and the blackbox_get_ reads (GAP-17 added the facts read) within
 		// MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || strings.HasPrefix(t.Name, "blackbox_get_") {
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || t.Name == "update_status" || t.Name == "cases_list" || t.Name == "cases_show" || strings.HasPrefix(t.Name, "blackbox_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -99,7 +100,7 @@ func LLMS(m Manifest) string {
 		if isCaseTimelineVerb(c.Usage) {
 			if !caseTimelineDone {
 				caseTimelineDone = true
-				line("- unravis cases lanes|tracing|suspects|timeline ID - read one case's Tracing paper and Investigation timeline, a live read each: lanes (the state of each lane, with the reason one is empty), tracing (the bars of each lane), suspects (the Suspects rail verdicts, each with why), timeline (the cross-source timeline rows) [needs: app, cases]")
+				line("- unravis cases lanes|tracing|suspects|timeline|health|verify ID - read one case's Tracing paper, Investigation timeline, saved health runs and file check state, a live read each: lanes (the state of each lane, with the reason one is empty), tracing (the bars of each lane), suspects (the Suspects rail verdicts, each with why), timeline (the cross-source timeline rows), health (the saved database health runs), verify (the state of the file check) [needs: app, cases]")
 			}
 			continue
 		}
@@ -166,7 +167,8 @@ func countCommands(cs []Command) int {
 	return n
 }
 
-// argList writes the top-level arguments, required ones with a star; an object argument also lists its required members in braces.
+// argList writes the top-level arguments, required ones with a star; an object argument also lists its members in braces (GAP-35: the optional ones
+// too, without a star, so that the filters of a query are visible).
 func argList(args []Arg) string {
 	var out []string
 	for _, a := range args {
@@ -180,8 +182,12 @@ func argList(args []Arg) string {
 		if a.Type == "object" {
 			var inner []string
 			for _, b := range args {
-				if rest, ok := strings.CutPrefix(b.Name, a.Name+"."); ok && b.Required {
-					inner = append(inner, rest+"*")
+				if rest, ok := strings.CutPrefix(b.Name, a.Name+"."); ok && !strings.Contains(rest, ".") {
+					// GAP-35: the optional members are shown too (without a star), so an AI sees the filters it may add
+					if b.Required {
+						rest += "*"
+					}
+					inner = append(inner, rest)
 				}
 			}
 			if len(inner) > 0 {

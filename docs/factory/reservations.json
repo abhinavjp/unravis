@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "reservations": [
+    {
+      "package": "ext-a-recorder-resilience",
+      "executor": "external",
+      "items": [
+        "BL-630",
+        "BL-710",
+        "SWP-1129-1"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-b-small-contracts",
+      "executor": "external",
+      "items": [
+        "BL-CF-05",
+        "SWP-1126-5",
+        "FID-17"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "ext-c-sql-coverage-research",
+      "executor": "external",
+      "items": [
+        "BL-806"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-1-mcp-limits",
+      "executor": "external",
+      "items": [
+        "SWP-1125-1",
+        "SWP-1125-3"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-2-tray-glance",
+      "executor": "external",
+      "items": [
+        "SWP-1206-2"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-3-case-unlock",
+      "executor": "external",
+      "items": [
+        "BL-712"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "res-4-small-hardening",
+      "executor": "external",
+      "items": [
+        "BL-750",
+        "SWP-1206-5",
+        "BL-714"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-1-iis-charts",
+      "executor": "external-2",
+      "items": [
+        "BL-AUD-076",
+        "BL-AUD-077"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-2-recorder-setup",
+      "executor": "external-2",
+      "items": [
+        "BL-AUD-078",
+        "BL-AUD-080",
+        "BL-AUD-081"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-3-servers",
+      "executor": "external-2",
+      "items": [
+        "BL-AUD-083",
+        "BL-AUD-084",
+        "BL-830"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-4-data-safety",
+      "executor": "external-2",
+      "items": [
+        "SWP-1129-3",
+        "FID-24",
+        "BL-700"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-5-compat-parity",
+      "executor": "external-2",
+      "items": [
+        "BL-AUD-061",
+        "BL-1057"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-res-1-journeys",
+      "executor": "external-2",
+      "items": [
+        "REACH-8"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-res-2-doctor",
+      "executor": "external-2",
+      "items": [
+        "BL-AUD-086"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h2-res-3-button-coverage",
+      "executor": "external-2",
+      "items": [
+        "BBMX-2"
+      ],
+      "reservedAt": "2026-12-16",
+      "expiresAt": "2026-12-30"
+    }
+  ]
+}

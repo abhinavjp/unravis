@@ -29,7 +29,8 @@ const (
 // that hold them.
 var csPlanted = []string{
 	"PLANTED-KEYEND", "keyEnding", "PLANTED-ARCHIVE-FILE", "archive", "PLANTED-REQID", "requestId", "PLANTED-RETRY-FILE", "retries", "PLANTED-DETAIL", "detail",
-	"PLANTED-FOLDER", "filesMade", "percent", "preparing", "state", "PLANTED-STATE", "PLANTED-QUERY-TEXT", "PLANTED-LEDGER",
+	"PLANTED-FOLDER", "filesMade", "percent", "preparing", "PLANTED-STATE", "PLANTED-QUERY-TEXT", "PLANTED-LEDGER",
+	"PLANTED-SUPPLIED", "supplied", "PLANTED-SHA", "sha256",
 }
 
 type csFake struct {
@@ -42,6 +43,8 @@ type csFake struct {
 	errMsg string // and this error text, which must never come back
 	text   string // when set, the person-typed strings carry it
 	nCases int
+	nTags  int    // source tags (and imported files) the section routes answer; 0 means 2
+	secBad string // when set, the section route with this suffix answers 500
 	erased []map[string]any
 	block  chan struct{}
 	enter  chan struct{}
@@ -130,6 +133,37 @@ func (f *csFake) serve(w http.ResponseWriter, r *http.Request) {
 		m["retries"] = []any{map[string]any{"id": 1, "fileName": "PLANTED-RETRY-FILE"}}
 		m["preparing"] = false
 		out = m
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/cases/"+csTestID+"/") && f.secBad != "" && strings.HasSuffix(r.URL.Path, f.secBad):
+		w.WriteHeader(500)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": "PLANTED-ERR", "reason": "PLANTED-REASON"})
+		return
+	case r.Method == http.MethodGet && r.URL.Path == "/api/cases/"+csTestID+"/sources":
+		n := f.nTags
+		if n == 0 {
+			n = 2
+		}
+		tags := make([]any, 0, n)
+		for i := 0; i < n; i++ {
+			tags = append(tags, map[string]any{"id": i + 1, "importId": 7, "kind": "mongodb-database", "label": f.text + "Payroll audit", "env": "UK-PROD", "portal": "employee", "api": "Payslips",
+				"classification": "audit", "created": "2026-12-01T10:30:00+04:00"})
+		}
+		out = map[string]any{"sources": tags}
+	case r.Method == http.MethodGet && r.URL.Path == "/api/cases/"+csTestID+"/imports":
+		n := f.nTags
+		if n == 0 {
+			n = 2
+		}
+		files := make([]any, 0, n)
+		for i := 0; i < n; i++ {
+			files = append(files, map[string]any{"id": i + 1, "importer": "iis-w3c", "fileName": `C:\PLANTED-FOLDER\u_ex261201.log`, "sha256": "PLANTED-SHA", "bytes": 2048, "rows": 900, "rejected": 3,
+				"hostLabel": f.text + "UK-WEB-01", "tzRule": "UTC", "quality": map[string]any{"sourceVersion": "10.0", "coverageFirst": "2026-12-01T08:00:00+02:00", "coverageLast": "2026-12-01T09:00:00Z", "timezoneRule": "UTC"},
+				"knownGaps": []string{"no time-taken column"}, "imported": "2026-12-02T09:00:00+02:00", "status": "ok", "supplied": map[string]any{"note": "PLANTED-SUPPLIED"}})
+		}
+		out = map[string]any{"imports": files}
+	case r.Method == http.MethodGet && r.URL.Path == "/api/cases/"+csTestID+"/environments":
+		out = map[string]any{"environments": []string{f.text + "UK-PROD", "UK-TEST"}}
+	case r.Method == http.MethodGet && r.URL.Path == "/api/cases/"+csTestID+"/sampler":
+		out = map[string]any{"state": "stopped", "since": "2026-12-01T10:00:00+04:00", "samples": 12, "stopReason": "stopped by the person"}
 	default:
 		w.WriteHeader(404)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "The case was not found. PLANTED-ERR", "reason": "case-not-found"})
@@ -337,7 +371,8 @@ func TestCasesShowShowsCountsAndHistoryInUTC(t *testing.T) {
 	if second["at"] != "2026-12-02T07:00:00Z" {
 		t.Errorf("a history time is UTC: %v", second)
 	}
-	if f.hitList() != "GET /api/cases/"+csTestID {
+	base := "GET /api/cases/" + csTestID
+	if want := base + "," + base + "/sources," + base + "/imports," + base + "/environments," + base + "/sampler"; f.hitList() != want {
 		t.Errorf("requests: %s", f.hitList())
 	}
 }
@@ -605,7 +640,7 @@ func TestCasesAnswersHoldNoSecretPathOrQueryText(t *testing.T) {
 		for _, bad := range csPlanted {
 			// "state" and "archive" appear legitimately as words of the note; check the planted values and the quoted field names.
 			needle := bad
-			if bad == "state" || bad == "archive" || bad == "detail" || bad == "retries" || bad == "percent" || bad == "preparing" || bad == "filesMade" || bad == "keyEnding" || bad == "requestId" {
+			if bad == "supplied" || bad == "sha256" || bad == "state" || bad == "archive" || bad == "detail" || bad == "retries" || bad == "percent" || bad == "preparing" || bad == "filesMade" || bad == "keyEnding" || bad == "requestId" {
 				needle = `"` + bad + `"`
 			}
 			if strings.Contains(text, needle) {

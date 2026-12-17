@@ -89,6 +89,9 @@ func okSecretArgs(a SecretHandoverArgs) bool {
 		len(a.Password) > maxMongoPassword || !bbmongo.ValidPinnedAddress(a.Address)) {
 		return false
 	}
+	if a.Kind == "redis" && a.Address != "" && !bbmongo.ValidPinnedAddress(a.Address) {
+		return false
+	}
 	return secretKinds[a.Kind] && a.Password != "" && len(a.Password) <= maxSecretPassword && okSecretUser(a.Kind, a.User)
 }
 

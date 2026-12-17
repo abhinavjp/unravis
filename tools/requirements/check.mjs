@@ -17,6 +17,8 @@ import { pathToFileURL } from 'node:url';
 import { blCommits, parseBacklog, git } from './lib/sources.mjs';
 import { coverage, loadHaystack } from './proto-coverage.mjs';
 
+export const normalizeMarker = m => String(m).toLowerCase().replace(/\s+/g, ' ');
+
 export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
   const problems = [];
   const on = r => !only || only.includes(r);
@@ -41,23 +43,27 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
   for (const i of scope.items) if (on('S4') && !cmsg(i.approvedRef)) problems.push({ rule: 'S4', id: i.id, msg: `scope item ${i.id} cites no owner message id as its approval (approvedRef)` });
   // S2 / S3
   const hay = exe && existsSync(exe) ? loadHaystack(exe) : null;
+  // With --require-artifact a missing or unreadable exe is a problem in itself: otherwise S5, S7 (absent strings) and S8 would pass
+  // without looking at anything, and S3 too whenever the scope has no markers.
+  // Only when a check that reads the artifact is selected: `--only S1` asks nothing of it.
+  if (requireArtifact && !hay && ['S3', 'S5', 'S7', 'S8'].some(on)) problems.push({ rule: 'S3', id: `rc.${rc}`, msg: `the built artifact ${exe ? `"${exe}" does not exist or has no readable text` : 'was not given (--exe)'}, so nothing could be checked against it` });
   for (const i of scope.items) {
     if (on('S2') && i.kind !== 'doc' && /^BL-/.test(i.id)) {
       const c = (bc.get(i.id) ?? []).filter(x => x.code > 0 && x.inSubject);
       if (!c.length) problems.push({ rule: 'S2', id: i.id, msg: `${i.id} (${i.title ?? ''}) has no implementing commit: nothing in code changed under a commit that names it` });
     }
-    if (hay && on('S7')) for (const m of i.absent ?? []) if (hay.includes(m.toLowerCase().replace(/\s+/g, ' '))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
+    if (hay && on('S7')) for (const m of i.absent ?? []) if (hay.includes(normalizeMarker(m))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
     if (!on('S3')) continue;
     for (const m of i.markers ?? []) {
       if (!hay) { if (requireArtifact) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: marker "${m}" cannot be checked, no --exe given` }); continue; }
-      const n = m.toLowerCase().replace(/\s+/g, ' ');
+      const n = normalizeMarker(m);
       if (!hay.includes(n)) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: "${m}" is not in the built artifact` });
     }
     if (!(i.markers ?? []).length && i.kind !== 'doc') problems.push({ rule: 'S3', id: i.id, msg: `${i.id} has no markers: say which UI string, CLI verb or route proves it shipped` });
   }
   // S8
   if (on('S8') && hay && existsSync(shippedPath)) for (const i of JSON.parse(readFileSync(shippedPath, 'utf8')).items ?? []) for (const m of i.markers ?? [])
-    if (!hay.includes(m.toLowerCase().replace(/\s+/g, ' '))) problems.push({ rule: 'S8', id: i.id, msg: `${i.id}: "${m}" shipped before and is no longer in the built artifact (a regression of delivered work)` });
+    if (!hay.includes(normalizeMarker(m))) problems.push({ rule: 'S8', id: i.id, msg: `${i.id}: "${m}" shipped before and is no longer in the built artifact (a regression of delivered work)` });
   // S5
   if (on('S5') && hay && existsSync(screensPath)) for (const s of JSON.parse(readFileSync(screensPath, 'utf8')).screens ?? []) {
     if (!existsSync(s.prototype)) { problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: prototype file ${s.prototype} is missing` }); continue; }

@@ -129,7 +129,7 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 // statusConfig is the settings the status reads. --folder wins; without it the settings file must give the folder.
 // A settings file that cannot be read is fine when --folder is given: the defaults stand in.
 func statusConfig(folder, configPath string) (blackbox.Config, bool) {
-	cfg, err := blackbox.LoadConfig(configPath)
+	cfg, err := blackbox.LoadConfigForRead(configPath)
 	if err != nil {
 		if folder == "" {
 			return cfg, false
@@ -286,4 +286,13 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 		lines = append(lines, "Next: "+next)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// readConfigError words a settings-read failure of a read-only verb. When the file is admin-only and the public copy could not
+// stand in either, the real reason stays and the way out is added. The original error is wrapped, so reasonOf still sees it.
+func readConfigError(err error) error {
+	if err != nil && errors.Is(err, os.ErrPermission) {
+		return fmt.Errorf("cannot read the Blackbox settings: access denied. Ask an administrator, or run this as an administrator: %w", err)
+	}
+	return err
 }

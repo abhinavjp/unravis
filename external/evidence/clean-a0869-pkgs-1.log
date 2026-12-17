@@ -1,0 +1,3 @@
+ok  	api-audit-explorer/internal/pipesec	3.110s
+ok  	api-audit-explorer/internal/remote/sshdirect	21.102s
+ok  	api-audit-explorer/internal/setup	426.507s

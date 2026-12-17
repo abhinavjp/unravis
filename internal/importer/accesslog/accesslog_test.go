@@ -411,3 +411,16 @@ func TestDetectMargins(t *testing.T) {
 		}
 	}
 }
+
+// A %D (microseconds) of eleven or twelve digits is a request of hours, within
+// the duration limit; it is read, not rejected as a bad number.
+func TestApacheLongMicroseconds(t *testing.T) {
+	line := "192.0.2.10 - - [03/Feb/2001:04:05:06 +0000] \"GET /a HTTP/1.1\" 200 100 \"-\" \"synthetic-agent/1.0\" 12345678901"
+	evs, rep, err := parse(t, NewApache(), apacheFile(3, line), baseOpts(apacheUnit))
+	if err != nil || rep.Rejected != 0 || len(evs) != 4 {
+		t.Fatalf("err %v rejected %d events %d", err, rep.Rejected, len(evs))
+	}
+	if d := evs[3].DurationMs; d == nil || *d != 12345678.901 {
+		t.Errorf("duration %v", d)
+	}
+}

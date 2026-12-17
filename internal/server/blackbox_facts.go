@@ -19,6 +19,9 @@ type bbFactsAnswer struct {
 	Facts   blackbox.FactsView `json:"facts"`
 	Missing bool               `json:"missing"` // the recorder wrote no facts reading in the window
 	Notice  string             `json:"notice,omitempty"`
+	// Paths is the newest watched-paths reading of the window (hourly, like the facts) and PathsAt its time.
+	Paths   []blackbox.PathView `json:"paths,omitempty"`
+	PathsAt *time.Time          `json:"pathsAt,omitempty"`
 }
 
 func (h *handler) bbFacts(w http.ResponseWriter, r *http.Request, id string) {
@@ -50,6 +53,7 @@ func (h *handler) bbFacts(w http.ResponseWriter, r *http.Request, id string) {
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
 	view := blackbox.BuildFactsView(samples)
 	ans := bbFactsAnswer{Start: win.Start, End: win.End, State: state, Read: summarize(rep), Facts: view, Missing: view.Latest == nil}
+	ans.Paths, ans.PathsAt = blackbox.BuildPathsView(samples)
 	if ans.Missing {
 		ans.Notice = "No server facts were recorded in this window. The recorder reads them once an hour, so ask for at least two hours, or this recorder may not record them."
 	}

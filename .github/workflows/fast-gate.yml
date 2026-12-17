@@ -262,12 +262,12 @@ jobs:
         run: |
           set +e
           # Same rules as the linux-gates job of ci.yml: the baseline holds the known Windows-only failures, so go test
-          # exits 1 on a normal run; the compare below is the pass/fail. The two skipped tests hang on Linux.
+          # exits 1 on a normal run; the compare below is the pass/fail.
           # The baseline compare is per shard: a baseline entry that belongs to the other shard just does not appear here (a notice, not a failure).
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
           # shellcheck disable=SC2086
           printf '%s\n' "$packages" > "$RUNNER_TEMP/test-packages.txt"
-          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 8m -coverprofile=go.cover -skip '^TestRunHost(KeepsRecordingWhenThePortIsBusyAndTakesItLater|StopWhileWaitingForAPortReturns)$' -json > go-test.json
+          node tools/ci/go-test-run.mjs --packages-file "$RUNNER_TEMP/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 8m -coverprofile=go.cover -json > go-test.json
           code=$?
           echo "go test exit code: $code"
           if [ ! -s go-test.json ]; then echo "go test produced no JSON"; exit 1; fi
@@ -293,7 +293,7 @@ jobs:
     # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-2022
-    timeout-minutes: 8
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
@@ -465,6 +465,8 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-pr-backlog-id.mjs --base HEAD^1 --head HEAD --title "$PR_TITLE" --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-blackbox-matrix.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
+            node tools/ci/check-blackbox-expectations.mjs --base HEAD^1 --head HEAD
             node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
             node tools/requirements/check-approved-edits.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"

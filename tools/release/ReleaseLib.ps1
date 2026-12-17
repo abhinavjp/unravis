@@ -168,9 +168,18 @@ function Get-NextVersion([string[]]$Tags, [string]$Channel) {
     return "$($s.Major).$($s.Minor).$($s.Patch)"
 }
 
+# The exact text a release version may have: X.Y.Z or X.Y.Z-rc.N, lower case, no leading v, no leading zeros. ConvertTo-SemVer is
+# lenient (it drops a leading v and ignores case), but the tag is "v" + this text and the signing tool refuses anything else, so a
+# looser text would only fail after the tag was pushed ("vv0.1.0-rc.5", "0.1.0-RC.5", "0.1.0-rc.05"). The pattern ends in \z, not $:
+# in .NET $ also matches before a final newline, so "0.1.0-rc.5`n" would pass.
+function Test-ReleaseVersionText([string]$Version) {
+    return ($Version -cmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?\z')
+}
+
 # A new version must sort after every version already tagged, and must fit its channel.
 function Assert-NextVersion([string]$Version, [string[]]$Tags) {
     if (-not (ConvertTo-SemVer $Version)) { throw "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v)." }
+    if (-not (Test-ReleaseVersionText $Version)) { throw "Version '$Version' is not written as X.Y.Z or X.Y.Z-rc.N (lower case, no leading v, no leading zeros)." }
     $s = ConvertTo-SemVer $Version
     if ($s.Pre -and $s.Pre -notmatch '^rc\.[0-9]+$') { throw "Prerelease '$($s.Pre)' is not rc.N. Only rc and stable channels exist." }
     $n = Get-NewestVersion $Tags
@@ -2189,26 +2198,268 @@ function Save-ReleaseRunLogs([string]$Repo, [string]$Dir, [string]$AuditPath, [s
     } catch {}
 }
 
-# The Playwright specs the completeness check runs start a demo app (tools/e2e/support/launcher.ts reads UNRAVIS_EXE, else a fixed path
-# on one PC that a release work tree never has), so every spec failed with "The demo exe is missing" and the rc.80 release stopped at Preflight.
-# Build the demo from the tree being released (go build ./cmd/audit-explorer, the same build the CI e2e job makes). A person's own
-# UNRAVIS_EXE that exists wins. $null when it cannot be built; the checker then reports what it finds, so this never makes a release pass.
-function Get-CompletenessDemoExe([string]$Root) {
+# ---- release prerequisites and bounded steps -------------------------------------------------------------------------------------
+# rc.94: the release checks ran for 26 minutes and then failed only because web/dist was stale and UNRAVIS_EXE was unset. Every
+# prerequisite is checked, and what the checks need is built here, BEFORE anything expensive starts.
+
+# The Node version CI builds with. Preflight-Release.ps1, Promote-Develop.ps1 and promote-dist.mjs must agree (Test-Release.ps1 checks).
+$script:ReleaseNodeVersion = '22.23.5'
+# Minutes a long step may take before it is stopped. Set above a normal pass (completeness is about 30 minutes).
+# UNRAVIS_RELEASE_TIMEOUT_FACTOR (for example 2) stretches all of them on a slow or busy PC.
+$script:ReleaseStepMinutes = @{
+    'git worktree' = 5; 'web install' = 10; 'web build' = 10; 'demo build' = 10; 'e2e install' = 10; 'go version' = 5
+    'completeness check' = 60; 'click matrix' = 45; 'web files rebuild' = 30
+}
+$script:DemoExeProblem = ''
+
+function Get-ReleaseStepSeconds([string]$Step) {
+    $minutes = if ($script:ReleaseStepMinutes.ContainsKey($Step)) { [double]$script:ReleaseStepMinutes[$Step] } else { 30.0 }
+    $factor = 1.0
+    if ($env:UNRAVIS_RELEASE_TIMEOUT_FACTOR) {
+        $f = 0.0
+        if ([double]::TryParse($env:UNRAVIS_RELEASE_TIMEOUT_FACTOR, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$f) -and $f -gt 0) { $factor = $f }
+    }
+    return $minutes * 60 * $factor
+}
+
+# Runs one program with a time limit. On timeout (or Ctrl-C) it stops that process and its children, nothing else. A child that outlives
+# the program and keeps its output open cannot hang the caller: the output is read for a few more seconds, then given up.
+# -Echo shows complete lines while the step runs. -NoSecrets drops token/passphrase variables (for dependency code).
+function Invoke-BoundedProcess {
+    param([string]$Step, [string]$FilePath, [string[]]$Arguments = @(), [string]$WorkingDirectory = '', [double]$TimeoutSeconds = 0, [switch]$Echo, [switch]$NoSecrets)
+    if ($TimeoutSeconds -le 0) { $TimeoutSeconds = Get-ReleaseStepSeconds $Step }
+    $psi = [System.Diagnostics.ProcessStartInfo]::new()
+    $psi.FileName = $FilePath
+    foreach ($a in $Arguments) { $psi.ArgumentList.Add([string]$a) }
+    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    if ($NoSecrets) { foreach ($k in @($psi.Environment.Keys)) { if ($k -match 'TOKEN|SECRET|PASSWORD|PASSPHRASE') { $null = $psi.Environment.Remove($k) } } }
+    $proc = [System.Diagnostics.Process]::new()
+    $proc.StartInfo = $psi
+    $out = [System.IO.MemoryStream]::new()
+    $err = [System.IO.MemoryStream]::new()
+    $shown = 0
+    $timedOut = $false
+    try {
+        $null = $proc.Start()
+        $copies = [System.Threading.Tasks.Task[]]@($proc.StandardOutput.BaseStream.CopyToAsync($out), $proc.StandardError.BaseStream.CopyToAsync($err))
+        $clock = [System.Diagnostics.Stopwatch]::StartNew()
+        while (-not $proc.WaitForExit(200)) {
+            if ($Echo) {
+                $bytes = $out.ToArray()
+                $end = [Array]::LastIndexOf($bytes, [byte]10)
+                if ($end -ge $shown) { Write-Host ([System.Text.Encoding]::UTF8.GetString($bytes, $shown, $end - $shown).TrimEnd("`r")); $shown = $end + 1 }
+            }
+            if ($clock.Elapsed.TotalSeconds -ge $TimeoutSeconds) { $timedOut = $true; break }
+        }
+        if ($timedOut) { try { $proc.Kill($true) } catch {}; $null = $proc.WaitForExit(10000) }
+        try { $null = [System.Threading.Tasks.Task]::WaitAll($copies, 10000) } catch {}
+        $bytes = $out.ToArray()
+        if ($Echo -and $bytes.Length -gt $shown) { Write-Host ([System.Text.Encoding]::UTF8.GetString($bytes, $shown, $bytes.Length - $shown).TrimEnd()) }
+        $stdout = [System.Text.Encoding]::UTF8.GetString($bytes)
+        $stderr = [System.Text.Encoding]::UTF8.GetString($err.ToArray())
+        $code = if ($timedOut) { 124 } else { $proc.ExitCode }
+        $message = if ($timedOut) { "'$Step' did not finish in $([Math]::Round($TimeoutSeconds / 60, 1)) min and was stopped, together with the processes it started. Look for what hung, then run again (UNRAVIS_RELEASE_TIMEOUT_FACTOR=2 doubles the limits on a slow PC)." } else { '' }
+        return [pscustomobject]@{ ExitCode = $code; StdOut = $stdout; StdErr = $stderr; TimedOut = $timedOut; Message = $message }
+    } finally {
+        try { if (-not $proc.HasExited) { $proc.Kill($true) } } catch {}
+        $proc.Dispose()
+    }
+}
+
+# The folder that holds exactly the pinned node, or $null. Looks at UNRAVIS_NODE_DIR, every node on PATH, nvm, fnm and the folder the
+# rc slot uses. A different version is never accepted. -CandidateDirs replaces the list (tests).
+function Find-PinnedNode([string]$Version = $script:ReleaseNodeVersion, [string[]]$CandidateDirs = $null) {
+    if ($null -eq $CandidateDirs) {
+        $CandidateDirs = @($env:UNRAVIS_NODE_DIR)
+        $CandidateDirs += @(Get-Command node -CommandType Application -All -ErrorAction SilentlyContinue | ForEach-Object { Split-Path -Parent $_.Source })
+        if ($env:NVM_HOME) { $CandidateDirs += (Join-Path $env:NVM_HOME "v$Version") }
+        if ($env:APPDATA) { $CandidateDirs += (Join-Path $env:APPDATA "nvm\v$Version"); $CandidateDirs += (Join-Path $env:APPDATA "fnm\node-versions\v$Version\installation") }
+        if ($env:FNM_DIR) { $CandidateDirs += (Join-Path $env:FNM_DIR "node-versions/v$Version/installation") }
+        if ($HOME) { $CandidateDirs += (Join-Path $HOME ".nvm/versions/node/v$Version/bin") }
+        if ($IsWindows) { $CandidateDirs += "D:\Scratch\node-dl\x\node-v$Version-win-x64" }
+    }
+    $name = if ($IsWindows) { 'node.exe' } else { 'node' }
+    foreach ($dir in $CandidateDirs) {
+        if (-not $dir) { continue }
+        $exe = Join-Path $dir $name
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf -ErrorAction SilentlyContinue)) { continue }
+        try { if ("$(& $exe --version 2>$null)".Trim() -eq "v$Version") { return $dir } } catch {}
+    }
+    return $null
+}
+
+# Puts the pinned node first on PATH of this process (child scripts inherit it).
+function Use-PinnedNode([string]$Version = $script:ReleaseNodeVersion, [string[]]$CandidateDirs = $null) {
+    $dir = Find-PinnedNode $Version $CandidateDirs
+    if (-not $dir) {
+        $found = ''
+        try { $found = "$(& node --version 2>$null)".Trim() } catch {}
+        return [pscustomobject]@{ Ok = $false; Dir = ''; Message = "Node $Version is required and was not found (node on PATH: '$found'). Install it, or set UNRAVIS_NODE_DIR to its folder. No other version is used." }
+    }
+    $sep = [System.IO.Path]::PathSeparator
+    if (($env:PATH -split [regex]::Escape($sep))[0] -ne $dir) { $env:PATH = $dir + $sep + $env:PATH }
+    return [pscustomobject]@{ Ok = $true; Dir = $dir; Message = "Node $Version from $dir" }
+}
+
+# Is the go that would build this tree at least the version its go.mod asks for? $null when it is, else what is wrong.
+function Get-GoForModuleProblem([string]$Root, [string]$GoCommand = 'go') {
+    $mod = Join-Path $Root 'go.mod'
+    if (-not (Test-Path -LiteralPath $mod -PathType Leaf)) { return $null }
+    if ((Get-Content -Raw -LiteralPath $mod) -notmatch '(?m)^go\s+(\d+\.\d+(?:\.\d+)?)') { return $null }
+    $want = $Matches[1]
+    $go = Get-Command $GoCommand -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $go) { return "go.mod needs Go $want and go is not on PATH." }
+    $r = Invoke-BoundedProcess -Step 'go version' -FilePath $go.Source -Arguments @('version') -WorkingDirectory $Root
+    if ($r.TimedOut) { return $r.Message }
+    if ($r.ExitCode -ne 0 -or $r.StdOut -notmatch 'go(\d+\.\d+(?:\.\d+)?)') { return "go.mod needs Go $want and 'go version' failed: $(($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')" }
+    $have = $Matches[1]
+    if ([version]$have -lt [version]$want) { return "go.mod needs Go $want but '$($go.Source)' gives $have. Put Go $want first on PATH." }
+    return $null
+}
+
+# Builds web and the demo exe from a clean checkout of HEAD in a temporary work tree, so the tracked web/dist of $Root is never touched.
+function Invoke-DemoBuild([string]$Root, [string]$Exe) {
+    $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+    $go = (Get-Command go -CommandType Application | Select-Object -First 1).Source
+    $work = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-demo-build-' + [guid]::NewGuid().ToString('N'))
+    $step = { param($name, $file, $argList, $dir)
+        $r = Invoke-BoundedProcess -Step $name -FilePath $file -Arguments $argList -WorkingDirectory $dir -NoSecrets
+        if ($r.TimedOut) { throw $r.Message }
+        if ($r.ExitCode -ne 0) { $t = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' '); if ($t.Length -gt 400) { $t = $t.Substring($t.Length - 400) }; throw "'$name' failed (exit $($r.ExitCode)): $t" }
+    }
+    try {
+        & $step 'git worktree' $git @('-C', $Root, '-c', "core.hooksPath=$(if ($IsWindows) { 'NUL' } else { '/dev/null' })", 'worktree', 'add', '--quiet', '--detach', $work, 'HEAD') $Root
+        $web = Join-Path $work 'web'
+        if (Test-Path -LiteralPath (Join-Path $web 'package.json')) {
+            $npm = (Get-Command $(if ($IsWindows) { 'npm.cmd' } else { 'npm' }) -CommandType Application | Select-Object -First 1).Source
+            Write-Host 'Release checks: building the web app from HEAD...'
+            & $step 'web install' $npm @('ci', '--no-audit', '--no-fund') $web
+            & $step 'web build' $npm @('run', 'build') $web
+        }
+        Write-Host 'Release checks: building the demo exe...'
+        & $step 'demo build' $go @('build', '-mod=readonly', '-buildvcs=false', '-trimpath', '-o', $Exe, './cmd/audit-explorer') $work
+    } finally {
+        if (Test-Path -LiteralPath $work) {
+            & $git -C $Root worktree remove --force $work 2>&1 | Out-Null
+            if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue; & $git -C $Root worktree prune 2>&1 | Out-Null }
+        }
+    }
+}
+
+# The demo app the release checks drive (tools/e2e/support/launcher.ts reads UNRAVIS_EXE). A person's own UNRAVIS_EXE that exists wins.
+# Otherwise it is built from the tree being judged, and reused only for the same tree, node and go (and unchanged bytes). $null when the
+# tree has no app; $null with $script:DemoExeProblem set when it cannot be built (the caller then refuses before the slow check).
+function Get-CompletenessDemoExe([string]$Root, [scriptblock]$Builder = $null) {
+    $script:DemoExeProblem = ''
     if ($env:UNRAVIS_EXE -and (Test-Path -LiteralPath $env:UNRAVIS_EXE -PathType Leaf)) { return [string]$env:UNRAVIS_EXE }
     if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
-    $go = Get-Command go -CommandType Application -ErrorAction SilentlyContinue
-    if (-not $go) { return $null }
-    $dir = Join-Path $Root '.dev/completeness'
-    $exe = Join-Path $dir 'unravis-demo.exe'
-    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $code = 1
     try {
+        $git = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+        $tree = "$(& $git -C $Root rev-parse 'HEAD^{tree}' 2>$null)".Trim()
+        $gitDir = "$(& $git -C $Root rev-parse --path-format=absolute --git-common-dir 2>$null)".Trim()
+        if ($tree -notmatch '^[0-9a-f]{40,64}$' -or -not $gitDir) { throw "$Root is not a git work tree." }
+        # The generated folders are rebuilt here, so changes to them do not matter; any other uncommitted build input would not be in the build.
+        $dirty = @(& $git -C $Root status --porcelain --untracked-files=all -- web cmd internal go.mod go.sum '*.go' ':(exclude)web/dist' ':(exclude)cmd/unravis-setup/ui' ':(exclude)cmd/unravis-lite/ui' 2>$null)
+        if ($dirty.Count -gt 0) { throw "uncommitted changes in build inputs ($($dirty[0].Trim())). Commit or remove them, so the demo is built from the tree being released." }
+        if (-not $Builder) {
+            $goProblem = Get-GoForModuleProblem $Root
+            if ($goProblem) { throw $goProblem }
+        }
+        $node = "$(& node --version 2>$null)".Trim()
+        $goVersion = "$(& go version 2>$null)".Trim()
+        $key = [System.Convert]::ToHexString([System.Security.Cryptography.SHA256]::HashData([System.Text.Encoding]::UTF8.GetBytes("demo-v1|$tree|$node|$goVersion"))).ToLowerInvariant().Substring(0, 24)
+        $store = Join-Path $gitDir 'unravis-demo'
+        $dir = Join-Path $store $key
+        $exe = Join-Path $dir 'unravis-demo.exe'
+        $record = "$exe.sha256"
+        if ((Test-Path -LiteralPath $exe -PathType Leaf) -and (Test-Path -LiteralPath $record -PathType Leaf) -and
+            (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -eq (Get-Content -Raw -LiteralPath $record).Trim()) { return $exe }
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        Push-Location -LiteralPath $Root
-        try { $null = & $go.Source build -o $exe ./cmd/audit-explorer 2>&1; $code = $LASTEXITCODE } finally { Pop-Location }
-    } catch { $code = 1 } finally { $ErrorActionPreference = $prevPref }
-    if ($code -eq 0 -and (Test-Path -LiteralPath $exe -PathType Leaf)) { return $exe }
+        $partial = Join-Path $dir "partial-$PID.exe"
+        if ($Builder) { & $Builder $Root $partial } else { Invoke-DemoBuild $Root $partial }
+        if (-not (Test-Path -LiteralPath $partial -PathType Leaf)) { throw 'the build finished without making the demo exe.' }
+        Move-Item -LiteralPath $partial -Destination $exe -Force
+        Set-Content -LiteralPath $record -Value (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+        # Keep the three newest; one that is in use simply stays.
+        Get-ChildItem -LiteralPath $store -Directory | Sort-Object LastWriteTimeUtc -Descending | Select-Object -Skip 3 | Where-Object FullName -ne $dir | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+        return $exe
+    } catch {
+        $script:DemoExeProblem = "the demo app for the release checks could not be built: $($_.Exception.Message)"
+        return $null
+    }
+}
+
+# The specs run from tools/e2e, which has no dependencies of its own: it runs on the Playwright that tools/uiaudit installs (one lock
+# file), linked in as CI does (nightly-e2e.yml). $null when the runner and its browser are there, else what is wrong.
+function Get-E2eRunnerProblem([string]$Root) {
+    $e2e = Join-Path $Root 'tools/e2e'
+    $audit = Join-Path $Root 'tools/uiaudit'
+    if (-not (Test-Path -LiteralPath (Join-Path $audit 'package-lock.json') -PathType Leaf) -or -not (Test-Path -LiteralPath $e2e -PathType Container)) { return $null }
+    $package = 'node_modules/@playwright/test/package.json'
+    if (Test-Path -LiteralPath (Join-Path $e2e $package) -PathType Leaf) { return (Get-E2eBrowserProblem $e2e) }
+    $modules = Join-Path $e2e 'node_modules'
+    if (Get-Item -LiteralPath $modules -Force -ErrorAction SilentlyContinue) { return "$modules exists without @playwright/test. Remove that folder (or link) and run again." }
+    if (-not (Test-Path -LiteralPath (Join-Path $audit $package) -PathType Leaf)) {
+        $npm = Get-Command $(if ($IsWindows) { 'npm.cmd' } else { 'npm' }) -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $npm) { return 'npm is not on PATH, so Playwright cannot be installed in tools/uiaudit.' }
+        Write-Host 'Release checks: installing Playwright in tools/uiaudit...'
+        $r = Invoke-BoundedProcess -Step 'e2e install' -FilePath $npm.Source -Arguments @('ci', '--no-audit', '--no-fund') -WorkingDirectory $audit -NoSecrets
+        if ($r.TimedOut) { return $r.Message }
+        if ($r.ExitCode -ne 0) { return "npm ci in tools/uiaudit failed (exit $($r.ExitCode))." }
+        if (-not (Test-Path -LiteralPath (Join-Path $audit $package) -PathType Leaf)) { return 'npm ci in tools/uiaudit finished but @playwright/test is still not there.' }
+    }
+    $null = New-Item -ItemType $(if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }) -Path $modules -Target (Join-Path $audit 'node_modules')
+    return (Get-E2eBrowserProblem $e2e)
+}
+
+# npm ci installs Playwright, not its browser. Asking it to install one that is there does nothing.
+function Get-E2eBrowserProblem([string]$Dir) {
+    $cli = Join-Path $Dir 'node_modules/@playwright/test/cli.js'
+    if (-not (Test-Path -LiteralPath $cli -PathType Leaf)) { return $null }
+    $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
+    $r = Invoke-BoundedProcess -Step 'e2e install' -FilePath $node -Arguments @($cli, 'install', 'chromium') -WorkingDirectory $Dir -NoSecrets
+    if ($r.TimedOut) { return $r.Message }
+    if ($r.ExitCode -ne 0) { return "Playwright's chromium could not be installed (exit $($r.ExitCode)): $(($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')" }
     return $null
+}
+
+# Everything a release check needs, in order, cheapest first. Ok with the exe to set as UNRAVIS_EXE ($null: the tree has no app), or why not.
+function Initialize-ReleaseCheck([string]$Root) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return [pscustomobject]@{ Ok = $true; Exe = (Get-CompletenessDemoExe $Root); Message = '' } }
+    $problem = Get-GoForModuleProblem $Root
+    if (-not $problem) { $problem = Get-E2eRunnerProblem $Root }
+    $exe = $null
+    if (-not $problem) { $exe = Get-CompletenessDemoExe $Root; $problem = $script:DemoExeProblem }
+    return [pscustomobject]@{ Ok = (-not $problem); Exe = $exe; Message = "$problem" }
+}
+
+# Runs a check script of the tree with the pinned prerequisites in place and UNRAVIS_EXE set, within the step's time limit.
+function Invoke-ReleaseCheckScript([string]$Step, [string]$Node, [string[]]$Arguments, [string]$Root) {
+    $ready = Initialize-ReleaseCheck $Root
+    if (-not $ready.Ok) { return [pscustomobject]@{ ExitCode = 2; StdOut = ''; StdErr = $ready.Message; TimedOut = $false; Message = '' } }
+    $savedExe = $env:UNRAVIS_EXE
+    try {
+        if ($ready.Exe) { $env:UNRAVIS_EXE = $ready.Exe }
+        $r = Invoke-BoundedProcess -Step $Step -FilePath $Node -Arguments $Arguments -WorkingDirectory (Get-Location).ProviderPath
+        if ($r.TimedOut) { $r.StdErr = $r.Message }
+        return $r
+    } catch {
+        return [pscustomobject]@{ ExitCode = 2; StdOut = ''; StdErr = "$_"; TimedOut = $false; Message = '' }
+    } finally {
+        if ($null -eq $savedExe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedExe }
+    }
+}
+
+# Before the cache is asked (its key holds the node version), put the pinned node first. $null when fine, else why not.
+function Get-PinnedNodeRefusal([string]$Root, [string]$NodeCommand) {
+    if ($NodeCommand -ne 'node' -or -not (Test-Path -LiteralPath (Join-Path $Root 'cmd/audit-explorer') -PathType Container)) { return $null }
+    $pin = Use-PinnedNode
+    if ($pin.Ok) { return $null }
+    return $pin.Message
 }
 
 # Completeness gate for the release stage (docs/ci/COMPLETENESS-GATES.md): tools/completeness/check.mjs in release mode, tests run.
@@ -2302,6 +2553,8 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
 }
 
 function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
+    if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Completeness check could not run: $refusal A release is refused when the check cannot run (fail closed)."; Questions = @() } }
     return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
 }
 
@@ -2311,13 +2564,10 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
     $script = Join-Path $Root 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
-    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    $savedExe = $env:UNRAVIS_EXE
-    $demoExe = Get-CompletenessDemoExe $Root
-    if ($demoExe) { $env:UNRAVIS_EXE = $demoExe }
-    try { $raw = @(& $node.Source $script --mode release --json --run-tests --root $Root 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref; if ($null -eq $savedExe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedExe } }
-    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "`n"
-    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source @($script, '--mode', 'release', '--json', '--run-tests', '--root', $Root) $Root
+    $code = $r.ExitCode
+    $stdout = $r.StdOut.Trim()
+    $stderr = $r.StdErr
     if ($code -eq 0) { return (& $result $true 'Completeness check: every feature a person can reach (release mode, tests run).' @()) }
     if ($code -ne 1) {
         $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
@@ -2338,6 +2588,8 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
 function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+    $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
+    if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Click matrix could not run: $refusal A release is refused when the click matrix cannot run (fail closed)." } }
     return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
 }
 function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
@@ -2346,10 +2598,10 @@ function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
     $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
-    $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
-    try { $raw = @(& $node.Source $script --root $Root --json 2>&1); $code = $LASTEXITCODE } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
-    $stdout = ($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join "$([char]10)"
-    $stderr = ($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] } | ForEach-Object { "$_" }) -join ' '
+    $r = Invoke-ReleaseCheckScript 'click matrix' $node.Source @($script, '--root', $Root, '--json') $Root
+    $code = $r.ExitCode
+    $stdout = $r.StdOut.Trim()
+    $stderr = $r.StdErr
     if ($code -eq 0) { return (& $result $true 'Click matrix: every Blackbox control the matrix sees is clicked (all three specs passed).') }
     $why = ''
     if ($code -eq 1) { try { $why = [string]($stdout | ConvertFrom-Json -ErrorAction Stop).message } catch { $why = '' } }
@@ -2395,4 +2647,80 @@ function Get-BlackboxReliabilityVerdict(
     if ($code -eq 0) { $code = 2; if (-not $reason) { $reason = 'checker exited 0 without verified=true' } }
     if ($code -eq 1) { return (& $result $false 1 "Blackbox reliability refused (exit 1): $reason" $runId $runUrl $tree) }
     return (& $result $false $code "Blackbox reliability check could not run (exit $code): $reason A release is refused when it cannot run (fail closed)." $runId $runUrl $tree)
+}
+
+# Scope marker pre-flight (Q17): for an rc version, builds ./cmd/audit-explorer from the tree being released (with
+# committed web/dist embedded) and runs tools/requirements/check.mjs with the same arguments as VerifyRelease B3a
+# against docs/requirements/rc-scope.json of the tree, then deletes the temp exe.
+# Fail closed: node missing, go missing, build failure, or check.mjs failure are all NOT ok. Nothing skips it.
+function Get-ScopeMarkerVerdict(
+    [string]$Root,
+    [string]$Version,
+    [string]$NodeCommand = 'node',
+    [string]$GoCommand = 'go',
+    [string]$ExePath = ''
+) {
+    $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
+    if ($Version -notmatch 'rc\.(\d+)$') {
+        return (& $result $true "Scope markers: not an rc ($Version); no rc scope to check.")
+    }
+    $rcN = $Matches[1]
+    $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
+    if (-not $node) { return (& $result $false 'Scope marker check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).') }
+    $script = Join-Path $Root 'tools/requirements/check.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Scope marker check could not run: $script is missing. A release is refused when the check cannot run (fail closed).") }
+
+    $scopeFile = Join-Path $Root 'docs/requirements/rc-scope.json'
+    $screensFile = Join-Path $Root 'docs/requirements/screens.json'
+    $backlogFile = Join-Path $Root 'docs/BACKLOG.md'
+
+    $tempDir = $null
+    $exeToScan = $ExePath
+    try {
+        if (-not $exeToScan) {
+            $go = Get-Command $GoCommand -ErrorAction SilentlyContinue
+            if (-not $go) { return (& $result $false 'Scope marker check could not run: go is not installed or not on PATH. A release is refused when the check cannot run (fail closed).') }
+            $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scope-scan-' + [guid]::NewGuid().ToString('N'))
+            New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+            $tempExe = Join-Path $tempDir 'unravis-scan.exe'
+            $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            $buildCode = 1
+            $buildRaw = @()
+            try {
+                Push-Location -LiteralPath $Root
+                try {
+                    if ($go.Source) { $buildRaw = @(& $go.Source build -mod=readonly -o $tempExe ./cmd/audit-explorer 2>&1) }
+                    else { $buildRaw = @(& $go build -mod=readonly -o $tempExe ./cmd/audit-explorer 2>&1) }
+                    $buildCode = $LASTEXITCODE
+                } finally { Pop-Location }
+            } catch { $buildRaw = @("$_"); $buildCode = 1 } finally { $ErrorActionPreference = $prevPref }
+            if ($buildCode -ne 0 -or -not (Test-Path -LiteralPath $tempExe -PathType Leaf)) {
+                $why = (($buildRaw | ForEach-Object { "$_" }) -join ' ').Trim() -replace '\s+', ' '
+                if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
+                return (& $result $false "Scope marker check could not build ./cmd/audit-explorer (exit $buildCode): $why A release is refused when the build fails (fail closed).")
+            }
+            $exeToScan = $tempExe
+        }
+
+        $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        $code = 2
+        $raw = @()
+        try {
+            Push-Location -LiteralPath $Root
+            try {
+                $raw = @(& $node.Source $script --rc $rcN --exe $exeToScan --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens $screensFile --backlog $backlogFile 2>&1)
+                $code = $LASTEXITCODE
+            } finally { Pop-Location }
+        } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }
+
+        $out = (($raw | ForEach-Object { "$_" }) -join "`n").Trim()
+        if ($code -eq 0) {
+            return (& $result $true "Scope markers: all rc.$rcN markers and approved prototype text are in the built app.")
+        }
+        return (& $result $false "Scope marker check failed for rc.$rcN (exit $code):`n$out`nFix rc-scope.json markers to text the app really shows, or build the item; never remove a marker to hide a missing feature.")
+    } finally {
+        if ($tempDir -and (Test-Path -LiteralPath $tempDir)) {
+            Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }

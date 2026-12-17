@@ -3,8 +3,9 @@ package main
 // redistls.go: BL-1040 part 3, TLS for the Redis path. set-redis-tls (and --clear) and the three flags --redis-tls, --redis-ca-file and
 // --redis-server-name that set-redis-password accepts too.
 //
-// The setting is kept sealed in the locked redis folder (internal/bbredis/tls.go, tls.sealed), next to the password. The dial is always
-// 127.0.0.1 (bbredis.Dial and DialTLS take no host): the server name is only the name the certificate is checked against. Nothing
+// The setting is kept sealed in the locked redis folder (internal/bbredis/tls.go, tls.sealed), next to the password. For this machine the dial is
+// 127.0.0.1 (bbredis.Dial and DialTLS take no host): the server name is only the name the certificate is checked against. A Redis on
+// another server keeps its encryption inside its sealed password (redispassword.go). Nothing
 // about the CA file or the certificate is printed: every failure is a fixed reason and a fixed sentence.
 
 import (
@@ -25,6 +26,10 @@ type redisTLSFlags struct {
 	Mode       string // --redis-tls; "" when it was not given (the flag's default, off, is only what the help says)
 	CAFile     string // --redis-ca-file
 	ServerName string // --redis-server-name
+	// --redis-address, --accept-remote and --no-password (set-redis-password, BL-1196).
+	Address      string
+	AcceptRemote bool
+	NoPassword   bool
 }
 
 var (
@@ -175,6 +180,19 @@ func (d deps) savedRedisTLS(dir string) (bbredis.TLSSettings, bool) {
 	return t, err == nil
 }
 
+// savedRedisRemote says whether the saved password is for a Redis on another server, whose encryption is part of it.
+func (d deps) savedRedisRemote(dir string) bool {
+	if !bbredis.HasPassword(dir) {
+		return false
+	}
+	prot, err := d.loginSealer()
+	if err != nil {
+		return false
+	}
+	s, _, err := bbredis.LoadSaved(dir, prot)
+	return err == nil && s.Remote != nil
+}
+
 // runRedisTLS handles set-redis-tls (with --clear or --redis-tls off removing the setting).
 func runRedisTLS(configPath string, d deps, ans answer, f redisTLSFlags, remove, skipTest bool) int {
 	cfg, err := loadInstalledConfig(configPath)
@@ -196,6 +214,9 @@ func runRedisTLS(configPath string, d deps, ans answer, f redisTLSFlags, remove,
 			return ans.failRedis(reasonRedisTLSSave)
 		}
 		return ans.ok("The saved Redis encryption setting was removed. The Blackbox connects to Redis without TLS.", map[string]any{"removed": true})
+	}
+	if d.savedRedisRemote(dir) {
+		return ans.failRedis(reasonRedisTLSRemote)
 	}
 	if f.Mode == "" {
 		return ans.failRedis(reasonRedisTLSMode) // set-redis-tls needs --redis-tls (or --clear): it never guesses

@@ -79,9 +79,12 @@ type tcpGroup struct {
 type notes struct {
 	cut, damaged, partial bool
 	redisSeen             bool      // a sample had a Redis group
+	garnetSeen            bool      // a Redis group said the server is Garnet
 	mongoSeen             bool      // a sample had a Mongo group
 	sqlLog, dumpsSeen     bool      // a sample had SQL log entries, a dump list
 	eventsSeen            bool      // a sample had an event log group
+	noProvider            bool      // an event entry had no provider code this build can name
+	unnamedProvider       bool      // an event entry came from a source the recorder could not name (unlisted or unread code)
 	procsSeen             bool      // a sample listed processes
 	recorderLoss          bool      // the recorder marked a group cut, unreadable or lost
 	firstT                time.Time // the time of the first sample of the file

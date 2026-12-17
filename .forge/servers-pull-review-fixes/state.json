@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "servers-pull-review-fixes",
+  "title": "Servers pull review fixes: honest wording, http actor, not-running stop, fixed notes, downgrade caveat",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f3dee5f"
+          ],
+          "rev": "f3dee5f50268cca4b85fa293b248df08017f2448",
+          "at": "2026-12-13T20:26:39.038Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f3dee5f"
+          ],
+          "rev": "f3dee5f50268cca4b85fa293b248df08017f2448",
+          "at": "2026-12-13T20:28:02.608Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:65bc968"
+          ],
+          "rev": "65bc9687492c4a1f7a6eda2bf35c89e338121cf6",
+          "at": "2026-12-13T20:56:43.354Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:65bc968"
+          ],
+          "rev": "65bc9687492c4a1f7a6eda2bf35c89e338121cf6",
+          "at": "2026-12-13T20:57:06.224Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T20:57:06.224Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T20:26:20.103Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Servers pull review fixes: honest wording, http actor, not-running stop, fixed notes, downgrade caveat"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T20:26:20.103Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/servers-pull-review-fixes\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-13T20:26:39.038Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:28:02.608Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T20:56:43.354Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-13T20:57:06.224Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/servers-pull-review-fixes",
+    "thread": null,
+    "backlog": []
+  }
+}

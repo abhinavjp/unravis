@@ -173,6 +173,7 @@ var reasonByCode = map[string]string{
 	CodeDiskUnreadable:  ReasonOther,
 	CodeWriteFailed:     ReasonOther,
 	CodeNotSupported:    ReasonOther,
+	CodeTrustNotThisPC:  ReasonOther, // a refused request (the skip is for this PC only), not a failed connection
 }
 
 // ReasonOf turns any failure into one reason word. connectPhase is true only

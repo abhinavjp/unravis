@@ -98,11 +98,19 @@ test('needingHost lists only usable staged files that still lack a computer', ()
 
 function hostsApi(start = []) {
   let stored = start;
+  let revision = 0;
   const calls = [];
+  const snapshot = () => ({ entries: stored.map((e) => ({ ...e })), etag: `"${String(revision).padStart(64, '0')}"` });
   return {
     calls,
-    async get() { calls.push('get'); return stored.map((e) => ({ ...e })); },
-    async put(list) { calls.push('put:' + list.map((e) => e.label + '=' + e.tz).join(',')); stored = list; return list; }
+    async get() { calls.push('get'); return snapshot(); },
+    async put(list, expected) {
+      calls.push('put:' + list.map((e) => e.label + '=' + e.tz).join(','));
+      assert.equal(expected, snapshot().etag, 'the save carries the revision of the snapshot it read');
+      stored = list;
+      revision++;
+      return snapshot();
+    }
   };
 }
 
@@ -150,10 +158,11 @@ test('saveHost checks the name and the zone before any call, and a zone may be l
 test('saveHost reports a locked key and a failed save in their own words', async () => {
   const { CaseApiError } = loadTypeScript('src/lib/cases.ts');
   hosts.resetHosts();
-  const locked = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => [], put: async () => { throw new CaseApiError('locked', 423, 'locked'); } });
+  const empty = { entries: [], etag: `"${'0'.repeat(64)}"` };
+  const locked = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => empty, put: async () => { throw new CaseApiError('locked', 423, 'locked'); } });
   assert.deepEqual(locked, { ok: false, reason: 'locked', message: 'locked', status: 423 });
   assert.match(zoneCopy.saveFailText('locked'), /master key/i);
-  const failed = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => [], put: async () => { throw new Error('x'); } });
+  const failed = await hosts.saveHost('WEB01', 'UTC', false, { get: async () => empty, put: async () => { throw new Error('x'); } });
   assert.deepEqual(failed, { ok: false, reason: 'failed' });
 });
 
