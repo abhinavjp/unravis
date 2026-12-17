@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-17T15:50:06.050Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e727e3f"
+          ],
+          "rev": "e727e3fae414fecaf1705e9b0819248272d63d36",
+          "at": "2026-12-17T16:07:17.183Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e727e3f"
+          ],
+          "rev": "e727e3fae414fecaf1705e9b0819248272d63d36",
+          "at": "2026-12-17T16:07:32.327Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T16:07:32.327Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"bb-status-15-approved\",\"thread\":null,\"backlog\":[\"BL-1005\",\"BL-1082\",\"BL-1083\",\"BL-1084\",\"BL-1186\",\"BL-1195\",\"BL-1204\",\"BL-1197\",\"BL-1198\",\"BL-1199\",\"BL-1200\",\"BL-1201\",\"BL-1202\"]}"
+    },
+    {
+      "at": "2026-12-17T16:07:17.183Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T16:07:32.327Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
