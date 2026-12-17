@@ -1,0 +1,2 @@
+### go build ./... (sanity, whole repository)
+exit=0

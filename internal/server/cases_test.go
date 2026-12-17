@@ -201,6 +201,11 @@ func (e *caseEnv) serve(req *http.Request) *httptest.ResponseRecorder {
 
 func (e *caseEnv) json(method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	// Sequential fixture writes read their own snapshot. CAS regressions use
+	// hostCASRequest so missing and stale preconditions remain explicit.
+	if method == http.MethodPut && path == "/api/hosts" {
+		req.Header.Set("If-Match", e.get(path).Header().Get("ETag"))
+	}
 	req.Header.Set("X-Audit-Token", testToken)
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")

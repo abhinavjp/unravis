@@ -191,6 +191,8 @@ func PublishSQLSignIn(folder, signIn string, now time.Time) (*time.Time, error) 
 // an unknown field, a second JSON value, a missing required field, an unknown state or sign-in word, a number out of range, a
 // time in the future or a writtenAt over 30 minutes old gives false: a word the file holds is never passed through unless it is
 // one of the fixed ones. A reason or code outside its closed set is dropped and the rest is kept, as readSQLStatus does.
+// The key set is closed for v:1: every older build reads it this strictly, so a new key needs a new version, never an
+// addition here (BL-630 review round 3 keeps the SQL crash report out of this file for that reason).
 func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 	path := filepath.Join(folder, SQLPublicFile)
 	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
@@ -278,6 +280,10 @@ func ReadSQLStatusFacts(folder string, now time.Time) (SQLStatus, SQLFacts) {
 		return ReadSQLStatus(folder, now), SQLFacts{}
 	}
 	st := SQLStatus{Enabled: p.State == "on" || p.State == "backing-off", State: p.State, LastOK: p.LastOK, Failures: p.Failures, Reason: p.Reason, Code: p.Code, FailedAt: p.FailedAt, Note: p.Note}
+	// BL-630: the crash report is never part of the v:1 sidecar (review round 3: every older reader refuses a key it does
+	// not know, so adding one would cost them the whole SQL status). It is read from the runner's own locked status.json,
+	// which only an elevated local reader can open; an unelevated reader sees no report.
+	st.CrashReport = ReadSQLStatus(folder, now).CrashReport
 	return st, SQLFacts{SignIn: p.SignIn, LoginSavedAt: p.LoginSavedAt}
 }
 

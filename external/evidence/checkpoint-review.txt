@@ -1,0 +1,17 @@
+Independent documentation/evidence review, 2026-12-16
+
+Reviewer: fresh-context general-purpose agent, not the author. Scope: external progress board, authentication evidence and documentation-only diff, using THREAD-GATE section 4 where applicable. Read-only; no long gate or product tests rerun. This is NOT independent review of any implemented backlog item.
+
+MUST: No newly introduced documentation/Windows defect found. Publication and gate blockers remain; not completed delivery or green CI.
+
+SHOULD 1: retain checksum-verification provenance and explicitly prevent publication after a red/incomplete gate merely because failures were disclosed.
+Addressed: toolchain-verification.txt records source URLs, commands, observed Go/gcc hashes, and the lack of Node checksum verification. PROGRESS.md resume step 3 requires a completed gate and ready verdict, or the user's explicit clean-develop exception with every residual failure reproduced and all other checks completed. Interrupted runs never justify publication or count as passes.
+
+SHOULD 2: the original gh pr list query defaults to open PRs; scope its absence claim.
+Addressed: recorded that scope in authentication.txt, then ran gh pr list --repo abhinavjp/unravis --head external/integration --state all --json number,url,state. Actual response: []. No matching PR in any state was found.
+
+Reviewer verified: all 14 status rows distinguish shared setup blocking from item-level completion; none implemented, tested, independently product-reviewed, integrated or live-proven. The timeout/stale 'running' JSON is not a pass; the race command is compilation-only. All nine clean-develop logs support the stated failures and the clean worktree is at 37c37ff13. No credential/customer-data, generated-file or unrelated modification found. Windows scan found no fragile added lines; no product/UI/concurrency changes.
+
+Review timing qualification: the review initially described board/evidence as uncommitted. Actual subsequent git status/log confirmed they had been committed as c3e0753e4 and the tree was clean; the reviewer started before that commit. This timing description does not change the reviewed content or substantiate a product gate.
+
+No new product assertions or owner decisions were introduced. Working push authentication and a completed gate remain required. No PR URL exists.

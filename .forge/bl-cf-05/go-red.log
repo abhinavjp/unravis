@@ -1,0 +1,45 @@
+--- FAIL: TestHostsCASRefusesTwoTabLostUpdate (0.00s)
+    hosts_save_test.go:46: ETag = "", want fixed-size hash of exact response "\"d86bdf551c9c164cdf2876d9a1ed3ed40c7c4bc2c6b26c68eec58699694fc7b3\""
+    hosts_save_test.go:54: ETag = "", want fixed-size hash of exact response "\"662e9aeecdd5281ff92ca02b950117bd82ffce098abf27e13bd60e3a6d02cb1d\""
+    hosts_save_test.go:57: stale tab = 200 {"version":1,"hosts":[{"label":"web-a"},{"label":"second"}]}
+        ; must not wipe first
+--- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass (0.00s)
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/missing (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/empty (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/wildcard (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/weak (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/malformed (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    --- FAIL: TestHostsCASPreconditionPrecedenceAndNoBypass/oversized (0.00s)
+        hosts_save_test.go:83: precondition = 200 {"version":1,"hosts":[{"label":"web-a","aliases":["web-a.example.test"],"role":"iis","tz":"UTC"}]}
+    hosts_save_test.go:91: non-exact tag accepted: 200
+    hosts_save_test.go:91: non-exact tag accepted: 200
+    hosts_save_test.go:91: non-exact tag accepted: 200
+    hosts_save_test.go:91: non-exact tag accepted: 200
+--- FAIL: TestHostsCASConcurrentSingleWinner (0.00s)
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"1c8fb6d39ceecb95c87739c9c84fbe61a8259e0add73297502b94ad6408d9f28\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"6ac6a81331554eeef59f28c912c5c075934c9bf66202ffd99dcb152d49f2443f\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"5247811ae604f5657d8798b75630fdff53745d6893187db6335db3841dfc29d4\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"ccc31ef05ca25eff4aa1c687089a1a74ca20668048d29406b43f158ebde2ca96\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"f036fd0949042c0c70cc7f4d432183f220df3d3d6e7e8617bfab92e0aec8d56d\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"e38be9dd563e549f4809061b4c89797c53117fd34fce175c76bfb6043c768837\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"8992310055e1217c50558ee7ce4d269e70f106149657ed45bae12ecbfed499c5\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"c3601480ce2e6d4e27c8c14042ab6bde0874a4257e4c1fec803a217319d2f8a0\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"f7bf4a92eeb1901b9a116dcfdebfbfdde5eb51100762d751a346f40a7bc284c6\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"b4dfd89ddd2a1cbf40c8ea2220ad92c1e23ac2f431233f3f47cbbe37d08963ae\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"c7f5ffc9d04b1bd77d969b0fe7a5a2d13ce4f188c73d98ad0fcdf567004430ae\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"fba04f0f3a874ff56d998b95d3bf0e66405d824d10514c9797267aa7ab034ad8\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"a043eb9decb580a73a6da8595ebe36e1d1b3baa67190709fcb007a3d57019813\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"63006d7c22abc9301ffc252616424f0b28421a0258e7bbea47149d99eae00e19\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"36f35cc6d8c5d6c1469ad10c2bae3ff928644e5461774bca60311d9bf312618e\""
+    hosts_save_test.go:127: ETag = "", want fixed-size hash of exact response "\"8a05b3a4c60b946e89d16ae0db69023b8b597847d11e40b39d3ef8549300204a\""
+    hosts_save_test.go:134: winners = 16, persistence calls = 16
+--- FAIL: TestHostsCASBoundsAndSaveFailure (0.00s)
+    hosts_save_test.go:150: ETag = "", want fixed-size hash of exact response "\"99068912b28f98a5634235af8d0df11fd7abc9c245edd444b1626d9831279d88\""
+FAIL
+FAIL	api-audit-explorer/internal/server	0.274s
+FAIL

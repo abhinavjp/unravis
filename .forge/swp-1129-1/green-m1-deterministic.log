@@ -1,0 +1,16 @@
+# GREEN: recorder.go as committed (snapshot read BEFORE start).
+# go test -count=1 -run '^TestTickReadsTheWalkSnapshotBeforeStartingTheWalk$' -v ./internal/blackbox/
+=== RUN   TestTickReadsTheWalkSnapshotBeforeStartingTheWalk
+--- PASS: TestTickReadsTheWalkSnapshotBeforeStartingTheWalk (0.01s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	0.028s
+# exit: 0
+
+# go test -count=50 -run '^TestTickReadsTheWalkSnapshotBeforeStartingTheWalk$' -v ./internal/blackbox/ (summary)
+runs passed: 50 of 50; runs failed: 0
+ok  	api-audit-explorer/internal/blackbox	0.187s
+# exit: 0
+
+# go test -race -count=50 -run '^TestTickReadsTheWalkSnapshotBeforeStartingTheWalk$' ./internal/blackbox/
+ok  	api-audit-explorer/internal/blackbox	1.379s
+# exit: 0

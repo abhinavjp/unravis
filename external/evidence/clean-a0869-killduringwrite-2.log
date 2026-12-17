@@ -1,0 +1,6 @@
+--- FAIL: TestKillDuringWriteReopens (10.47s)
+    shutdown_windows_test.go:452: killed after 20 reported saves; left behind: [C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens433191744\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens433191744\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-wal C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens433191744\001\data\mcp\mcp.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens433191744\001\data\mcp\mcp.db-wal]
+    shutdown_windows_test.go:462: open C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens433191744\001\unravis-desktop.exe: The requested operation cannot be performed on a file with a user-mapped section open.
+FAIL
+FAIL	api-audit-explorer/cmd/audit-explorer	10.726s
+FAIL
