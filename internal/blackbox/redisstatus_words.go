@@ -33,6 +33,10 @@ type RedisWords struct {
 	AclPossible   bool       `json:"aclPossible"`
 	HasCredential bool       `json:"hasCredential"`
 	LastOK        *time.Time `json:"lastOK,omitempty"`
+	// RemoteAddress, Encryption and Warning are set only for a Redis on another server (BL-1195).
+	RemoteAddress string `json:"remoteAddress,omitempty"`
+	Encryption    string `json:"encryption,omitempty"`
+	Warning       string `json:"warning,omitempty"`
 }
 
 var redisSay = map[string]string{ //nolint:gosec // sentences for the owner, not credentials
@@ -87,6 +91,14 @@ func DescribeRedis(st RedisStatus, now time.Time) RedisWords {
 		w.Say = say
 	}
 	w.ShowScript = wantUser && w.AclPossible
+	if st.RemoteAddress != "" {
+		w.RemoteAddress, w.Encryption = st.RemoteAddress, st.Encryption
+		w.Warning = RedisRemoteWarning(st.Encryption)
+		if state == RedisDown {
+			w.Say = redisRemoteDownSay
+		}
+		w.Say += " Server: " + st.RemoteAddress + ". " + w.Warning
+	}
 	return w
 }
 
@@ -116,4 +128,24 @@ func RedisAclScript() string {
 		"ACL SETUSER " + RedisAclUser + " reset on >PASTE_A_PASSWORD -@all " + strings.Join(redisAclRules(), " ") + "\n\n" +
 		"To take the user away again:\n" +
 		"ACL DELUSER " + RedisAclUser
+}
+
+const redisRemoteDownSay = "The Redis on the other server is not answering right now. Check that it is running and that its port is open to this machine. The recorder will look again shortly."
+
+// The security warnings of a Redis on another server. The owner's decision (2026-12-17): warn, never refuse.
+const (
+	RedisRemoteNotice   = "This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption)."
+	RedisRemotePlain    = "The connection is NOT encrypted: the password and the figures cross the network as plain text."
+	RedisRemoteInsecure = "The certificate is NOT checked, so Unravis cannot tell whether it reached the right server."
+)
+
+// RedisRemoteWarning is the warning for a remote connection with the given encryption mode.
+func RedisRemoteWarning(mode string) string {
+	switch redisEncryption(mode) {
+	case bbredis.TLSModeOff:
+		return RedisRemoteNotice + " " + RedisRemotePlain
+	case bbredis.TLSModeInsecure:
+		return RedisRemoteNotice + " " + RedisRemoteInsecure
+	}
+	return RedisRemoteNotice
 }

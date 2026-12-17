@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/netip"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +24,7 @@ import (
 // the real one; tests give a fake that records what it was handed.
 type secretHandover interface {
 	HandoverSecret(ctx context.Context, kind, user, password string) (keeper.SecretHandover, error)
+	HandoverRedisSecret(ctx context.Context, address, user, password string) (keeper.SecretHandover, error)
 	HandoverMongoSecret(ctx context.Context, address, user, password string, settings keeper.MongoHandoverSettings) (keeper.SecretHandover, error)
 	RevokeSecretHandover(ctx context.Context, id string) error
 }
@@ -41,17 +44,21 @@ type bbRedisCredentialReq struct {
 	Password string `json:"password"`
 	// TLSMode is off, system, custom or insecure (empty: send no setting, so one saved before stays). CACertificatePath is the absolute path
 	// of a CA file on this PC and comes only with custom; the helper reads the file itself, so the certificate text never passes through
-	// this route. ServerName is the name on Redis's certificate (required with system and custom); the connection is always to 127.0.0.1.
+	// this route. ServerName is the name on Redis's certificate (required with system and custom; for another server it defaults to its host).
 	TLSMode           string `json:"tlsMode"`
 	CACertificatePath string `json:"caCertificatePath"`
 	ServerName        string `json:"serverName"`
-	savedPort         int
+	// Address is host:port of a Redis on another server, empty for this PC's. With a saved id the address is the saved
+	// record's and may not be sent. AcceptRemote is the person's yes to the security warning for that server.
+	Address      string `json:"address"`
+	AcceptRemote bool   `json:"acceptRemote"`
+	savedPort    int
 }
 
 // tls is the setting handed to the helper. A saved Redis connection carries no encryption setting (its record has host, port, user and
 // password only), so a saved id gives the empty setting: the helper sends no flag and the setting already saved stays.
 func (r *bbRedisCredentialReq) tls() blackbox.RedisTLS {
-	return blackbox.RedisTLS{Mode: r.TLSMode, CAFile: r.CACertificatePath, ServerName: r.ServerName}
+	return blackbox.RedisTLS{Mode: r.TLSMode, CAFile: r.CACertificatePath, ServerName: r.ServerName, Address: r.Address, AcceptRemote: r.AcceptRemote}
 }
 
 // redisTLSReason is the fixed reason a typed encryption setting is refused, or "" when the helper would take it.
@@ -116,8 +123,13 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 		return false
 	}
 	if req.SavedID != "" {
-		if req.TLSMode != "" || req.CACertificatePath != "" || req.ServerName != "" {
-			writeRedisFailure(w, http.StatusBadRequest, "redis-tls-mode") // a saved id comes alone
+		if req.Address != "" {
+			writeRedisFailure(w, http.StatusBadRequest, "redis-address-invalid") // a saved password goes to its own saved address only
+			return false
+		}
+		// Only another server takes an encryption choice with a saved id, and that comes with the accepted warning.
+		if !req.AcceptRemote && (req.TLSMode != "" || req.CACertificatePath != "" || req.ServerName != "") {
+			writeRedisFailure(w, http.StatusBadRequest, "redis-tls-mode")
 			return false
 		}
 		if req.User != "" || req.Password != "" {
@@ -137,11 +149,24 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 			}
 			return false
 		}
-		if !redisHostIsThisPC(saved.Host) {
-			writeError(w, http.StatusBadRequest, "Redis is read on this PC only.")
+		if redisHostIsThisPC(saved.Host) {
+			if req.TLSMode != "" || req.CACertificatePath != "" || req.ServerName != "" || req.AcceptRemote {
+				writeRedisFailure(w, http.StatusBadRequest, "redis-tls-mode") // a saved id of this PC comes alone
+				return false
+			}
+			req.savedPort = saved.Port
+		} else {
+			req.Address = net.JoinHostPort(strings.Trim(saved.Host, "[]"), strconv.Itoa(saved.Port))
+		}
+		req.User, req.Password = saved.Username, saved.Password
+	}
+	if req.Address != "" {
+		if !req.remoteTarget(w) {
 			return false
 		}
-		req.User, req.Password, req.savedPort = saved.Username, saved.Password, saved.Port
+	} else if req.AcceptRemote {
+		writeRedisFailure(w, http.StatusBadRequest, "redis-address-invalid")
+		return false
 	}
 	if reason := redisTLSReason(req.tls()); reason != "" {
 		writeRedisFailure(w, http.StatusBadRequest, reason) // before the password goes to the keeper or a prompt
@@ -154,6 +179,29 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 	if !bbredis.ValidPassword(req.Password) {
 		writeRedisFailure(w, http.StatusBadRequest, "redis-password-invalid")
 		return false
+	}
+	return true
+}
+
+// remoteTarget checks and completes a request for a Redis on another server: the canonical address, the person's yes to
+// the warning, an encryption choice (off only when chosen), and the server name, which defaults to the host.
+func (r *bbRedisCredentialReq) remoteTarget(w http.ResponseWriter) bool {
+	host, port, err := bbmongo.ParseAddress(r.Address)
+	if err != nil || !bbredis.ValidRemoteHost(host) || strings.Contains(r.Address, "://") {
+		writeRedisFailure(w, http.StatusBadRequest, "redis-address-invalid")
+		return false
+	}
+	r.Address = bbmongo.Address(host, port)
+	if !r.AcceptRemote {
+		writeRedisFailure(w, http.StatusConflict, "redis-remote-warning")
+		return false
+	}
+	if r.TLSMode == "" {
+		writeRedisFailure(w, http.StatusBadRequest, "redis-remote-encryption-needed")
+		return false
+	}
+	if (r.TLSMode == bbredis.TLSModeSystem || r.TLSMode == bbredis.TLSModeCustom) && r.ServerName == "" {
+		r.ServerName = strings.ToLower(host)
 	}
 	return true
 }
@@ -209,7 +257,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.bb.pcMu.Unlock()
-	if req.SavedID != "" && !h.demo {
+	if req.SavedID != "" && req.Address == "" && !h.demo {
 		found, err := h.bb.scan()
 		if err != nil || found == nil || found.Settings == nil || found.Settings.RedisPort() != req.savedPort {
 			writeError(w, http.StatusConflict, "The recorder uses a different Redis port. Save the port first and try again.")
@@ -228,7 +276,11 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		var err error
 		// A request that is cancelled after the keeper stored the secret must still learn its id, or it cannot revoke it.
 		hctx, hcancel := context.WithTimeout(context.WithoutCancel(ctx), bbActionTimeout)
-		ho, err = k.HandoverSecret(hctx, "redis", req.User, req.Password)
+		if req.Address != "" {
+			ho, err = k.HandoverRedisSecret(hctx, req.Address, req.User, req.Password)
+		} else {
+			ho, err = k.HandoverSecret(hctx, "redis", req.User, req.Password)
+		}
 		hcancel()
 		req = bbRedisCredentialReq{} // the helper runs long; it does not need these strings
 		if err != nil {
@@ -260,8 +312,12 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 	}
 	h.event(r, "blackbox_redis_credential_saved", "hasUser", hasUser, "tlsMode", tl.Mode)
 	response := map[string]any{"ok": true}
-	if tl.Mode == bbredis.TLSModeInsecure && !h.demo {
-		// The skip is used, and Redis is always read on this PC (the dial is fixed to 127.0.0.1).
+	if tl.Address != "" {
+		// The helper wrote the administrator history line; the answer carries the warning for the screen to show.
+		response["remoteAddress"] = tl.Address
+		response["warning"] = blackbox.RedisRemoteWarning(tl.Mode)
+	} else if tl.Mode == bbredis.TLSModeInsecure && !h.demo {
+		// The skip is used for this PC's Redis (the dial is 127.0.0.1).
 		recorded := h.auditLocalCertSkip(r, pc, "redis", "127.0.0.1", "insecure")
 		response["auditRecorded"] = recorded
 		if !recorded {
