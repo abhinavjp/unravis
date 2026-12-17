@@ -161,13 +161,14 @@ const SQL_SYNTAX = /[[\]';\-/*]/;
 
 /**
  * FID-24: a SQL login written into a script as a bracketed identifier, with `]` doubled, or undefined for a name that cannot be written safely.
- * The rule is the recorder's (blackbox.SQLGrantScriptFor): no leading space (SQL Server keeps it), trailing spaces dropped, 1 to 128 UTF-16 units
+ * The rule is the recorder's (blackbox.SQLGrantScriptFor): no leading space (SQL Server keeps it), trailing U+0020 spaces dropped (SQL Server ignores
+ * only those; a trailing tab, no-break space, newline or U+3000 stays and is refused as not printed), 1 to 128 UTF-16 units
  * (sysname), no semicolon, no `--`, `/*` or `*` + `/`, no U+FFFD, every character printable, and no character whose NFKC form is SQL syntax,
  * so the script an admin reads is the script SSMS runs. Both sides are checked against internal/blackbox/testdata/sql-login-ident.json.
  */
 export function sqlLoginIdent(login: string): string | undefined {
   if (/^\p{White_Space}/u.test(login)) return undefined;
-  const name = login.replace(/\p{White_Space}+$/u, '');
+  const name = login.replace(/ +$/, '');
   if (name.length === 0 || name.length > 128) return undefined;
   if (name.includes(';') || name.includes('--') || name.includes('/*') || name.includes('*/')) return undefined;
   const bad = (c: string) => c === '\uFFFD' || (c !== ' ' && NOT_PRINTED.test(c)) || (!SQL_SYNTAX.test(c) && SQL_SYNTAX.test(c.normalize('NFKC')));

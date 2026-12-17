@@ -13,10 +13,30 @@
    "ident": null
   },
   {
-   "name": "trailing spaces trimmed (SQL Server ignores them)",
-   "login": "blackbox_reader \t",
+   "name": "trailing plain spaces trimmed (SQL Server ignores only U+0020)",
+   "login": "blackbox_reader   ",
    "ident": "[blackbox_reader]",
    "grant": "GRANT VIEW ANY DATABASE TO [blackbox_reader];"
+  },
+  {
+   "name": "trailing space then tab refused (SQL Server keeps the tab: it does not print)",
+   "login": "blackbox_reader \t",
+   "ident": null
+  },
+  {
+   "name": "trailing no-break space refused",
+   "login": "blackbox_reader\u00a0",
+   "ident": null
+  },
+  {
+   "name": "trailing newline refused",
+   "login": "blackbox_reader\n",
+   "ident": null
+  },
+  {
+   "name": "trailing ideographic space refused",
+   "login": "blackbox_reader\u3000",
+   "ident": null
   },
   {
    "name": "leading tab refused",
