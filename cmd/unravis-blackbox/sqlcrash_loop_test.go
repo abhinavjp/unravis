@@ -420,6 +420,16 @@ func TestSQLCrashRefusedCaptureStillReportsEarlierDumps(t *testing.T) {
 	hooks.crashOptions.SecureDir = func(string) error { return errors.New("private refusal of the test") }
 
 	logs := bl630StartHooks(t, bl630Config(), dir, hooks)
+
+	// The dump an earlier start left is reported and acknowledged in spite of the refusal.
+	got := bbsql.ReadCrashReport(dir)
+	if got == nil || got.Count != 1 {
+		t.Fatalf("a refused capture silenced the dumps an earlier start left: %+v", got)
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("the earlier dump was not acknowledged: %v %v", left, err)
+	}
+
 	joined := strings.Join(logs, "\n")
 	if !strings.Contains(joined, "Crash capture could not be made private.") {
 		t.Fatalf("the privacy refusal was not logged as its own fixed sentence: %v", logs)
@@ -429,13 +439,5 @@ func TestSQLCrashRefusedCaptureStillReportsEarlierDumps(t *testing.T) {
 	}
 	if strings.Contains(joined, "private refusal") || strings.Contains(joined, dir) {
 		t.Fatalf("a path or an OS error reached a log line: %v", logs)
-	}
-
-	got := bbsql.ReadCrashReport(dir)
-	if got == nil || got.Count != 1 {
-		t.Fatalf("a refused capture silenced the dumps an earlier start left: %+v", got)
-	}
-	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
-		t.Fatalf("the earlier dump was not acknowledged: %v %v", left, err)
 	}
 }

@@ -195,3 +195,41 @@ negative count, a future or zero time, a non-number and any other unknown key st
   end on this non-elevated account.
 - No independent adversarial review and no separate security review; no full prepush; no live SQL Server.
 
+
+## Third pass: the two reviews, fixed (2026-12-17)
+
+Both reviews are in (`review-adversarial.md`, `review-security.md`). Every finding they raised was fixed in this worktree;
+nothing was pushed, merged or tagged. The corrections that change what an operator may believe are these three:
+
+### The report's audience is wider than "local only" (security review)
+
+The summary is one field of the sidecar `<recordings folder>\sql-status.json` as well as of the locked
+`sql\status.json`. The recordings folder is locked with `secureSDDL(true)` =
+`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)`, so `BUILTIN\Users` can read that file directly: **any local
+account that can read the recordings folder can read "the SQL recorder crashed N times, newest at <UTC>"**. The field
+carries a count and a UTC time only - no path, no panic text, no SQL text, no driver text - and the file is never served,
+listed, copied or bundled. The earlier "Decision 2" above said the local reader was the only door; that was true of the
+*reader* but not of the *file*, and the runbook now says so plainly.
+
+**Alternative the owner can take instead:** drop `CrashReport` from `SQLPublic`, so only the locked `sql\status.json`
+(and the elevated local `sql-status` answer) carries it. That makes the audience match the folder lock, at the price of
+hiding the report from an unelevated local reader. Not done here: the item's contract asks for the local SQL status to
+carry it, and the reviewer asked for the documents to be made true rather than for the feature to be weakened.
+
+### The footprint sentence was stronger than the code (adversarial review)
+
+The runbook said the reserve keeps "the samples and the crash files together inside the owner's one `maxGB` budget". That
+is false while a raw dump is being written: `debug.SetCrashOutput` cannot byte-cap the live `.pending` file, and
+`crashlog.MaxReadBytes` (4 MiB) caps only what the next start reads in `finish`; `crashlog.Prune` also always keeps the
+newest finished file even when it alone is over `MaxBytes`. The runbook now says the reserve bounds FINISHED files at
+rest, that a dump in flight is not byte-capped, and that `sqlDiskBounds` reserves exactly `min(50 MiB, share/4)` out of
+the sample share.
+
+### A refused capture no longer silences what was already captured (adversarial review)
+
+The unreported scan and the report ran only when `crashlog.Start` returned a capture, and `Start` returns a nil capture
+whenever `SecureDir` fails - the exact moment `SecureSQLCrashDir` refuses a reparse point, a hard link, an untrusted
+owner or an unexpected child. One stray file in `sql\crash` therefore disabled capture AND silenced for ever dumps that
+were already captured and sanitized. Both now run regardless (they read names and modification times only), and the
+privacy refusal has its own fixed sentence, `sql: Crash capture could not be made private.`, distinct from
+`sql: Could not complete crash capture preparation.`

@@ -103,16 +103,37 @@ Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
 
 - **What the number means.** It is how many finished crash files the last start found not yet reported; the time is the
   newest of them, in UTC. One line is written per start that finds any: the service does not keep an event list, and an
-  immediate restart that finds nothing new reports nothing and keeps the old line.
+  immediate restart that finds nothing new reports nothing and keeps the old line. The summary can only move forward: a
+  start that died after the durable write but before it had marked every file leaves leftovers behind, and the next start
+  keeps the larger count and the newer time rather than rebuilding a smaller report from them.
 - **Where it is stored.** `<recordings folder>\sql\crash`, next to the samples and the status file. Raw dumps are written
-  there by the crashed process and are turned into a scrubbed copy at the next start.
-- **Who can read it.** The folder and every file in it are locked to `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators` and
-  `NT SERVICE\UnravisBlackboxSql` and nobody else. The raw dumps stay there and are never printed, copied into a bundle or
-  sent anywhere: the report carries a count and a UTC time only - never a path, a panic message, SQL text or driver text.
-  Reading the folder needs an elevated prompt; the summary line itself is in the local `sql-status` answer.
-- **What is kept.** The newest 10 finished crash files, and at most `min(50 MiB, one quarter of the SQL share)` of them
-  together; older ones are deleted at the next start. That reserve is taken out of the SQL sample share, so the samples and
-  the crash files together stay inside the owner's one `maxGB` budget.
+  there by the crashed process and are turned into a scrubbed copy at the next start. The summary itself is one field of
+  `<recordings folder>\sql\status.json` (the locked local status) and, when the recorder writes it, of the sidecar
+  `<recordings folder>\sql-status.json`.
+- **Who can read it.** The crash folder and every file in it are locked to `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`
+  and `NT SERVICE\UnravisBlackboxSql` and nobody else; reading that folder needs an elevated prompt. The raw dumps stay
+  there and are never printed, copied into a bundle or sent anywhere. The report carries a count and a UTC time only -
+  never a path, a panic message, SQL text or driver text.
+  **The summary is not private to administrators.** The sidecar `sql-status.json` sits in the recordings folder, whose list
+  is `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)`, so `BUILTIN\Users` can read it directly: any local
+  account that can read the recordings folder can read "the SQL recorder crashed N times, newest at <UTC>". That is a
+  count and a time, and nothing else.
+  **Decision the owner can take instead:** drop `CrashReport` from `SQLPublic`, so the sidecar never carries it and only
+  the locked `sql\status.json` (and the elevated local `sql-status` answer) does. That makes the audience match the
+  folder lock; it also means an unelevated local reader no longer sees the report. Not done here, because the item's
+  contract asks for the local SQL status to carry it.
+- **What is kept, and what the reserve does NOT bound.** At most the newest 10 finished crash files are kept. The reserve
+  `min(50 MiB, one quarter of the SQL share)` bounds the FINISHED files at rest, and `sqlDiskBounds` takes exactly that
+  reserve out of the SQL sample share (`sample cap = share - reserve`). It does not bound a raw dump in flight:
+  `debug.SetCrashOutput` cannot byte-cap the live `.pending` file the crashing process is writing, and
+  `crashlog.MaxReadBytes` (4 MiB) caps only what the next start READS when it turns that dump into a scrubbed copy.
+  Pruning also always keeps the newest finished file, even when that one file alone is over the byte cap. So a crash
+  with a very large dump can briefly exceed the reserve; the bound holds again after the next start.
+- **When it cannot be made private.** If the crash folder cannot be proved private (a reparse point, a hard link, an
+  untrusted owner, an unexpected child, or a missing right on a folder above it) capture is switched off and the service
+  logs the fixed sentence `sql: Crash capture could not be made private.` - a different sentence from any other capture
+  trouble (`sql: Could not complete crash capture preparation.`). Dumps an earlier start already captured and scrubbed
+  are still reported; only new dumps stop being written. SQL sampling is never affected.
 - **What it is not.** It is not on the recorder's web status (`/status`), not in the recording manifest, and not in the
   app: it is a local diagnostic for whoever runs the host. A failure to capture or to report never stops SQL sampling;
   the service only logs a fixed sentence and starts again.
