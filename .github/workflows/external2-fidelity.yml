@@ -137,7 +137,7 @@ jobs:
           bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/review-${{ matrix.gate }}" "review-${{ matrix.gate }}-of-${{ steps.want.outputs.source }}"
 
   specs:
-    # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot and a trace for every test.
+    # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot for every test (no trace: traces are not kept, and under tracing the UI tour's wait for transitions timed out).
     name: specs with evidence
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -190,7 +190,7 @@ jobs:
         run: |
           mkdir -p report
           set +e
-          E2E_REPORT="$PWD/report/specs.json" npx playwright test --trace retain-on-failure --output test-results/specs \
+          E2E_REPORT="$PWD/report/specs.json" npx playwright test --output test-results/specs \
             specs/bb-add.spec.ts specs/bb-change.spec.ts specs/bb-charts-httpqueue.spec.ts specs/bb-charts-iislog.spec.ts \
             specs/bb-charts-site-names.spec.ts specs/bb-charts.spec.ts specs/bb-doctor.spec.ts specs/bbmx2-blackbox-panel.spec.ts \
             specs/bbmx2-saved-connections.spec.ts specs/bl-aud-078-blackbox-check.spec.ts specs/bl-aud-080-recorder-connect.spec.ts \
@@ -198,7 +198,7 @@ jobs:
             specs/keeper.spec.ts specs/servers-copy-progress.spec.ts specs/servers-leave-out.spec.ts specs/source-gaps.spec.ts \
             specs/sources-list.spec.ts specs/sources-steps.spec.ts specs/sources-ui.spec.ts specs/sources.spec.ts specs/ui-tour.spec.ts
           echo "specs exit $?"
-          E2E_REPORT="$PWD/report/journeys.json" npx playwright test --config playwright.journeys.config.ts --trace retain-on-failure --output test-results/journeys
+          E2E_REPORT="$PWD/report/journeys.json" npx playwright test --config playwright.journeys.config.ts --output test-results/journeys
           echo "journeys exit $?"
           exit 0
       - name: Print the page snapshot of every failed test
