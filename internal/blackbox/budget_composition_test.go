@@ -489,6 +489,7 @@ func newCompRig(t *testing.T, opts compOpts) *compRig {
 	r.gate.view.Store(r.resolver.resolveTick(cfg.Targets, clk.now()))
 	deps := GroupDeps{
 		Source:     r.src,
+		Processes:  r.hostSrc.Processes,
 		Config:     cfg,
 		Cores:      4,
 		Generation: func() uint64 { return r.gate.currentView().gen },
@@ -804,8 +805,8 @@ func TestCompositionFootprintGate(t *testing.T) {
 	if len(last.CLR.Targets) == 0 || last.CLR.Targets[0].Target != "pool:PayrollPool" {
 		t.Errorf("CLR target rows = %+v, want pool:PayrollPool", last.CLR.Targets)
 	}
-	if len(last.Proc10.Targets) == 0 || last.Proc10.Targets[0].Target != "svc:EmailSvc" {
-		t.Errorf("proc10 target rows = %+v, want svc:EmailSvc", last.Proc10.Targets)
+	if len(last.Proc10.Targets) != 2 || last.Proc10.Targets[1].Target != "svc:EmailSvc" {
+		t.Errorf("proc10 target rows = %+v, want pool:PayrollPool and svc:EmailSvc", last.Proc10.Targets)
 	}
 
 	// The log catalogue path ran (first tick catalogues; fake log files exist).

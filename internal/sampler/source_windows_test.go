@@ -44,10 +44,10 @@ func TestWindowsSourceReadsThisMachine(t *testing.T) {
 	if self == nil {
 		t.Fatal("this process is not in the list")
 	}
-	if self.Have != HaveTimes|HaveMemory|HaveHandles {
+	if self.Have != HaveTimes|HaveMemory|HaveHandles|HaveIO {
 		t.Errorf("this process: Have = %b", self.Have)
 	}
-	if self.Image == "" || self.Threads == 0 || self.PrivateBytes == 0 || self.WorkingSet == 0 || self.Handles == 0 || self.CPUSeconds < 0 {
+	if self.Image == "" || self.Threads == 0 || self.PrivateBytes == 0 || self.WorkingSet == 0 || self.Handles == 0 || self.CPUSeconds < 0 || self.VirtualBytes == 0 || self.PageFileBytes == 0 {
 		t.Errorf("this process: %+v", *self)
 	}
 	if d := time.Since(self.Start); d < 0 || d > 24*time.Hour {
