@@ -1,5 +1,6 @@
 import type { MongoTlsMode, RedisCredentialRequest, ThisPc } from './blackbox';
 import { REDISC_TEXT } from './copy/blackboxRedisCopy';
+import { isThisPcHost } from './blackboxWhole';
 
 export type RedisKind = 'recording' | 'none' | 'refused' | 'down' | 'old' | 'denied' | 'not-trusted' | 'not-installed' | 'unknown';
 
@@ -77,17 +78,61 @@ export interface RedisEncryption { tlsMode: MongoTlsMode; caCertificatePath?: st
 /** True when the person chose one of the On choices (the pre-check of the app cannot carry it, so the save route does the test). */
 export const redisEncrypted = (enc?: RedisEncryption): boolean => !!enc && enc.tlsMode !== 'off';
 
+/** A typed Redis host as the rules read it: trimmed, lower-cased, an IPv6 host without its brackets. */
+export const redisHostKey = (host: string): string => host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+
+/** True when a Redis host is this PC: localhost, any 127.0.0.0/8 literal, ::1, or a name in `ownNames` (BBC-12). Empty is not a host. */
+export function isThisPcRedis(host: string, ownNames: readonly string[] = []): boolean {
+  const v = redisHostKey(host);
+  return v !== '' && (isThisPcHost(v, ownNames) || /^127(\.\d{1,3}){3}$/.test(v));
+}
+
+/** True when a typed Redis host is not this PC (the other-server warning shows). An empty host is not far: it is asked for first. */
+export const isFarRedis = (host: string, ownNames: readonly string[] = []): boolean => redisHostKey(host) !== '' && !isThisPcRedis(host, ownNames);
+
+/** "host:port" as the route and the screen write it: an IPv6 host is put in brackets. */
+export function redisAddress(host: string, port: string | number): string {
+  const h = host.trim().replace(/^\[|\]$/g, '');
+  return (h.includes(':') ? '[' + h + ']' : h) + ':' + String(port).trim();
+}
+
+/** Splits a "host:port" the server sends (`redisRemoteAddress`): a bracketed IPv6 host, or one colon. Anything else is a host with no port. */
+export function splitRedisAddress(address: string): { host: string; port: string } {
+  const a = address.trim();
+  const bracket = /^\[([^\]]+)\](?::(\d+))?$/.exec(a);
+  if (bracket) return { host: bracket[1], port: bracket[2] ?? '' };
+  const plain = /^([^:]+):(\d+)$/.exec(a);
+  return plain ? { host: plain[1], port: plain[2] } : { host: a, port: '' };
+}
+
 /**
  * The request for "Save for the recorder". An empty user is left out. The password is never trimmed. The Encryption choice is always
  * sent (Off as "off"); the path only with "custom", the server name only with "system" or "custom", and only when typed.
+ * `address` is the host:port of a Redis on another server: it comes with `acceptRemote: true` (the warning was shown on the form, and
+ * saving is the person's yes). The Redis on this PC sends neither. With an address the Encryption choice must be given, or the server refuses.
  */
-export function redisCredentialBody(user: string, password: string, enc?: RedisEncryption): RedisCredentialRequest {
+export function redisCredentialBody(user: string, password: string, enc?: RedisEncryption, address?: string): RedisCredentialRequest {
   const u = user.trim();
   const body: Extract<RedisCredentialRequest, { password: string }> = u ? { user: u, password } : { password };
+  if (address) { body.address = address; body.acceptRemote = true; }
   if (!enc) return body;
-  body.tlsMode = enc.tlsMode;
-  if (enc.tlsMode === 'custom') body.caCertificatePath = (enc.caCertificatePath ?? '').trim();
-  const name = (enc.serverName ?? '').trim();
-  if ((enc.tlsMode === 'system' || enc.tlsMode === 'custom') && name) body.serverName = name;
+  Object.assign(body, encryptionPart(enc));
   return body;
+}
+
+/**
+ * The request for a saved Redis connection: its id alone for one on this PC (the server refuses any address or Encryption setting there);
+ * for one on another server the accepted warning and the Encryption choice. Never an address: the saved record has it.
+ */
+export function redisSavedBody(savedId: string, far: boolean, enc?: RedisEncryption): RedisCredentialRequest {
+  if (!far) return { savedId };
+  return { savedId, acceptRemote: true, ...(enc ? encryptionPart(enc) : {}) };
+}
+
+function encryptionPart(enc: RedisEncryption): Pick<Extract<RedisCredentialRequest, { password: string }>, 'tlsMode' | 'caCertificatePath' | 'serverName'> {
+  const part: ReturnType<typeof encryptionPart> = { tlsMode: enc.tlsMode };
+  if (enc.tlsMode === 'custom') part.caCertificatePath = (enc.caCertificatePath ?? '').trim();
+  const name = (enc.serverName ?? '').trim();
+  if ((enc.tlsMode === 'system' || enc.tlsMode === 'custom') && name) part.serverName = name;
+  return part;
 }

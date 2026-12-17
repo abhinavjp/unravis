@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Clearer words on the Blackbox status screen",
+  "highlights": [
+    {
+      "label": "Blackbox status",
+      "text": "You now see why charts are empty: recording is stopped, paused or not set up."
+    },
+    {
+      "label": "Disk space",
+      "text": "You are now told when another watched drive is low on space or cannot be read."
+    }
+  ]
+}

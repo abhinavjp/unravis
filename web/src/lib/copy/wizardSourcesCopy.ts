@@ -152,7 +152,6 @@ export const SOURCES_TEXT = {
   redisPortBad: 'Type a port from 1 to 65535.',
   redisNeedPassword: 'A user name needs a password. Type the password, or clear the user name.',
   redisSaveFailed: 'The address was added, but the connection could not be saved. Try again from the Blackbox.',
-  redisUseThisPcOnly: 'The Blackbox reads Redis on this PC only.',
 
   sqlIntro: 'Fill this in the way you do in SQL Server Management Studio. Press Test and list databases to check it connects and to pick the database. The details are kept only on this computer.',
   sqlServer: 'Server name',

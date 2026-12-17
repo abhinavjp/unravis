@@ -10,8 +10,8 @@ import { GUIDE } from './copy/blackboxGuideCopy';
 import { BB_TEXT } from './copy/blackboxCopy';
 import { capList } from './blackboxListFolds.svelte';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
-import { copyStatusText, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
-import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
+import { copyStatusText, redisSecurityNote, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
+import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, redisAt, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
 import { sqlCheckPassedLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
 import type { RemoteAsk, WholeKind, WholeProblem } from './blackboxWhole';
@@ -45,7 +45,7 @@ const zoneWords = (choice: TimeZoneChoice): string => {
 
 export function statusRun(host: StatusHost, session: SessionState) {
   const state = $state({
-    message: undefined as Result | undefined, note: '', copied: '', busy: '',
+    message: undefined as Result | undefined, note: '', /** The data-key of the button that copied the note, so Close note can give the focus back to it. */ noteFrom: '', copied: '', busy: '',
     checked: {} as Partial<Record<AreaCard['id'], Checked>>, redisRefusals: 0, notice: '', fixed: '', stop: false,
     problem: undefined as WholeProblem | undefined, anyway: false, zone: timeZone.choice as TimeZoneChoice,
     /** Windows is being asked: when the waiting panel appeared, and the seconds left of the 2 minutes. */
@@ -60,7 +60,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     listVersion: { sql: 0, redis: 0, mongo: 0 } as Record<WholeKind, number>
   });
   // BBC-01: this PC starts SQL on the recorder's own Windows account, another server on the SQL login.
-  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql', host.item().thisPc), redis: connectionDraft(host.pc()), mongo: connectionDraft(host.pc()) });
+  const initial = () => ({ sql: connectionDraft(host.pc(), 'sql', host.item().thisPc), redis: connectionDraft(host.pc(), 'redis'), mongo: connectionDraft(host.pc()) });
   const drafts = $state(initial());
   const points = $state<{ [key in GuideId]?: GuideState }>({});
   const ids: Partial<Record<WholeKind, string>> = {};
@@ -82,7 +82,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     stopTicker();
     epoch++;
     if (!mutation) state.busy = '';
-    Object.assign(state, { message: undefined, note: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '', failure: undefined, done: undefined, warning: undefined });
+    Object.assign(state, { message: undefined, note: '', noteFrom: '', copied: '', problem: undefined, anyway: false, stop: false, fixed: '', failure: undefined, done: undefined, warning: undefined });
     if (password) for (const draft of Object.values(drafts)) draft.password = '';
   }
   function edited() {
@@ -92,6 +92,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
     Object.assign(state, { message: state.failure?.blocked ? state.message : undefined, problem: undefined, anyway: false, busy: '' });
     // A changed address, Encryption choice, CA file or login database is a different question, so the warning is asked again.
     if (state.warning && state.warning.key !== warnKey(drafts.mongo)) state.warning = undefined;
+  }
+  /** Close note: the note and the copied line go. Returns the data-key of the button that copied it, so the dialog can give the focus back. */
+  function closeNote(): string {
+    const from = state.noteFrom;
+    Object.assign(state, { note: '', noteFrom: '', copied: '', message: undefined });
+    return from;
   }
   /** The answer to the other-server warning: Cancel and Choose Encryption only close it, Go sends the same request again with its token. */
   function closeWarning() { state.warning = undefined; }
@@ -139,7 +145,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
   function failureText(kind: WholeKind, why: string, mode: Mode, kept: boolean): string {
     if (kind === 'sql' || kept) return why;
     const pc = host.pc();
-    const old = kind === 'redis' ? '127.0.0.1:' + (pc.settings?.redis?.port ?? 6379) : 'localhost:' + (pc.settings?.mongo?.port ?? 27017);
+    const old = kind === 'redis' ? pc.redisRemoteAddress?.trim() || '127.0.0.1:' + (pc.settings?.redis?.port ?? 6379) : 'localhost:' + (pc.settings?.mongo?.port ?? 27017);
     const said = why.trim().endsWith(FORM.nothingSaved) ? why.trim() : why.trim() + ' ' + FORM.nothingSaved;
     return mode === 'setup' ? said : said + ' ' + FORM.keepsRecording(old);
   }
@@ -156,7 +162,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       host.focus('#m-uri');
       return;
     }
-    const problem = validateConnection(kind, draft, partial, refused);
+    const problem = validateConnection(kind, draft, partial, refused, host.pc().ownNames ?? []);
     if (problem) {
       setProblem(problem);
       // As in the prototype, a refusal of what was typed is also said in the result line (SQL Server keeps its per-field messages).
@@ -240,7 +246,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       const next = nextOf(kind, name, mode, o.r === 'noaccess' ? 'noaccess' : o.r === 'unreachable' ? 'untested' : 'ok');
       // The line of a saved MongoDB connection says where it reads and with which Encryption choice, as the prototype does.
       if (kind !== 'sql' && partial !== 'signin' && next.state === 'ok' && !next.fixed) {
-        next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft));
+        next.confirmation = kind === 'mongo' ? FORM.savedMongo(shownAddress(draft.address), encryptionWords(draft)) : FORM.savedRedis(redisAt(draft), encryptionWords(draft));
         next.text = next.confirmation.replace(/^(MongoDB|Redis) saved\. /, '');
       }
       const audit = 'audit' in answer && answer.audit ? answer.audit : undefined;
@@ -252,7 +258,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       // Start recording that worked: the form goes, the dialog says so, and Open status leads to the recording.
       // The prototype's banner has no saved-list suffix (the picker shows "Already saved."); only a real failure to add it is said.
       if (mode === 'setup' && kind !== 'sql' && next.state === 'ok') {
-        const address = kind === 'redis' ? '127.0.0.1:' + draft.port : draft.address.trim();
+        const address = kind === 'redis' ? redisAt(draft) : draft.address.trim();
         state.done = { kind, address };
         result({ tone: 'good', lead: APPROVAL.doneLead(!!host.server?.()), text: [APPROVAL.doneText(address), listed === 'failed' ? keepLine : ''].filter(Boolean).join(' '), audit });
         return;
@@ -343,7 +349,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     const item = host.item(), pc = host.pc();
     const current = host.cards().find((c) => c.id === screen?.id);
     const path = b.path ?? folderOf(item, pc);
-    const readOnly = ['copy-path', 'r-copy', 'admin', 'g-note', 'g-copy', 'copy-grant', 'g-next'].includes(b.key);
+    const readOnly = ['copy-path', 'r-copy', 'admin', 'g-note', 'redis-far', 'g-copy', 'copy-grant', 'g-next'].includes(b.key);
     if (!item.thisPc && !readOnly) return;
     const mine = ++epoch;
     state.busy = b.key;
@@ -419,8 +425,21 @@ export function statusRun(host: StatusHost, session: SessionState) {
           const ok = await copyStatusText(note);
           if (mine !== epoch) break;
           state.note = note;
+          state.noteFrom = b.key;
           state.copied = ok ? b.key : '';
           answer = { tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? (b.key === 'g-note' ? A.sendGuideNote : A.sendNote) : A.selectNote };
+          break;
+        }
+        case 'redis-far': {
+          // "Copy a Redis security note" under the Redis server field: it names the server and port typed in the form.
+          const typed = drafts.redis;
+          const note = redisSecurityNote(item.name, typed.host, typed.port, host.scripts()?.redis || pc.redisAclScript || '');
+          const ok = await copyStatusText(note);
+          if (mine !== epoch) break;
+          state.note = note;
+          state.noteFrom = b.key;
+          state.copied = ok ? b.key : '';
+          answer = { tone: ok ? 'good' : 'bad', lead: ok ? A.copied : A.copyFailed, text: ok ? A.sendRedisNote : A.selectNote };
           break;
         }
         case 'g-next':
@@ -456,7 +475,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
     if (b.key === 'stop-yes' && mine === epoch) host.focus('[data-key="start-rec"]');
   }
 
-  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, copyResult, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
+  return { state, drafts, guide, editGuide, clear, edited, closeWarning, setProblem, copyResult, closeNote, submit, check, perform, cancelWaiting, get mutation() { return mutation; } };
 }
 
 const weight = (c: AreaCard) => c.tone === 'idle' ? -1 : c.id === 'recorder' ? 3 : c.id === 'disk' && c.tone === 'bad' ? 2 : c.tone === 'bad' ? 1 : 0;

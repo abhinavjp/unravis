@@ -86,7 +86,7 @@ export const DETAIL = {
   wholeHint: {
     sql: 'This could also be the wrong address or port. Change the whole connection to fix it.',
     mongo: 'This could also be the wrong address or port. Change the whole connection to fix it.',
-    redis: 'This could also be the wrong port. Redis is read on this PC, so only the port can change.'
+    redis: 'This could also be the wrong server name or port.'
   },
   check: 'Check connection',
   change: 'Change connection',

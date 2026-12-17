@@ -51,6 +51,6 @@ test('FID-13 the password never appears in a result message or label', () => {
 });
 
 test('FID-13 the case card words pass the plain-words lint', () => {
-  const ids = ['redisCardHeading', 'redisHost', 'redisHostHint', 'redisPort', 'redisPortHint', 'redisUser', 'redisUserHint', 'redisPassword', 'redisPasswordHint', 'redisName', 'redisNameHint', 'redisShowPassword', 'redisSave', 'redisSaving', 'redisHostBad', 'redisPortBad', 'redisNeedPassword', 'redisSaveFailed', 'redisUseThisPcOnly'];
+  const ids = ['redisCardHeading', 'redisHost', 'redisHostHint', 'redisPort', 'redisPortHint', 'redisUser', 'redisUserHint', 'redisPassword', 'redisPasswordHint', 'redisName', 'redisNameHint', 'redisShowPassword', 'redisSave', 'redisSaving', 'redisHostBad', 'redisPortBad', 'redisNeedPassword', 'redisSaveFailed'];
   assert.deepEqual(lintScreenStrings(ids.map((id) => ({ id: 'sources.' + id, text: S[id] })), deck.terms), []);
 });

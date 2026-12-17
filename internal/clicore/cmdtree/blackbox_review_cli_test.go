@@ -38,6 +38,7 @@ func TestBlackboxCoverageTablePrintsTheScopeTruncationAndAnUnknownName(t *testin
 	d.serie = bbLiveSerie(now.Add(-30 * time.Second))
 	d.serie["truncated"] = true
 	o := newBBOwner(t, d)
+	d.items = []map[string]any{} // the saved list does not hold the id, so there is no name
 	r := o.run("blackbox", "coverage", "--id", bbCLIID)
 	if r.code != 0 {
 		t.Fatalf("%+v", r)

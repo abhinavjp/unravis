@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -22,5 +23,36 @@ func TestBL1005CoverageWindowArguments(t *testing.T) {
 		if _, err := bbParseCoverageWindow(bad[0], bad[1], bad[2], bad[3]); err == nil {
 			t.Errorf("%v was accepted", bad)
 		}
+	}
+}
+
+// Asked by id, the detail still has the saved entry (name, SQL state, how far back), read once without spending a call of the minute.
+func TestBL1005CoverageByIDReadsTheSavedEntry(t *testing.T) {
+	f := newBBFake(t)
+	f.facts = map[string]any{"firstSample": "2026-11-28T00:00:00Z"}
+	b := bbCoverageBridge(f)
+	out := bbCallMap(t, b, "blackbox_get_coverage", json.RawMessage(`{"id":"`+bbTestID+`"}`))
+	item := out["items"].([]any)[0].(map[string]any)
+	if item["name"] != "Recorder A" || item["retention"] == nil || item["retainedFrom"] == nil || item["sql"].(map[string]any)["state"] != "ok" {
+		t.Fatalf("%v", item)
+	}
+	if len(b.bb.calls) != 2 {
+		t.Errorf("counted calls %d, want the two recording reads only", len(b.bb.calls))
+	}
+}
+
+// The screen's own budget carries a person through many window changes; an AI tool keeps six.
+func TestBL1005ScreenHasItsOwnBudget(t *testing.T) {
+	b := newBBFake(t).bridge()
+	b.OwnBlackboxLimit()
+	for i := range bbScreenCallsPerMin {
+		release, err := b.bbAcquire(true)
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		release()
+	}
+	if _, err := b.bbAcquire(true); Code(err) != CodeBusy {
+		t.Errorf("call over the budget: %v", err)
 	}
 }
