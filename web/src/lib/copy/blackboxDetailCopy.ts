@@ -43,8 +43,10 @@ export const DETAIL = {
   queryRead: 'Reads everything, with query details.',
   customRead: 'Reads the figures you picked.',
   denied: 'Signed in, but may not read the figures.',
-  // The name sits between U+2068 and U+2069 (first-strong isolate): a right-to-left override in a login cannot reorder the sentence (FID-24).
-  sqlDenied: (user: string) => `The login \u2068${user}\u2069 can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
+  // A name with anything but printable ASCII sits between U+2068 and U+2069 (first-strong isolate): a right-to-left letter or override in a
+  // login cannot reorder the sentence (FID-24). Printable ASCII has no right-to-left letter and no bidi control, so it is left as typed,
+  // which keeps the words the same as the approved prototype's.
+  sqlDenied: (user: string) => `The login ${/^[\x20-\x7e]*$/.test(user) ? user : '\u2068' + user + '\u2069'} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
   noLogin: 'No login',
   noLoginLine: 'SQL Server does not know this login.',
   facts: {

@@ -114,7 +114,7 @@ test('W3 "No access" for reason login is the generic sentence, even with a known
 test('W3 "No access" for reason rights or query names the login, from the app\'s record', () => {
   for (const reason of ['rights', 'query']) {
     const card = sqlCard(item(), refused(reason, savedApp));
-    assert.equal(card.note, 'The login \u2068blackbox_reader\u2069 can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', reason);
+    assert.equal(card.note, 'The login blackbox_reader can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', reason);
   }
 });
 
@@ -124,6 +124,9 @@ test('FID-24 the refused name sits in a bidi isolate, so a right-to-left overrid
   assert.ok(line.includes('\u2068' + hostile + '\u2069'), JSON.stringify(line));
   assert.equal(line.replace(/[\u2068\u2069]/g, ''), `The login ${hostile} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
   assert.equal(sqlCard(item(), refused('rights', { ...savedApp, sqlLogin: hostile })).note, line);
+  // A right-to-left letter is isolated too; a plain ASCII name (the usual case, and the prototype's) is left as typed.
+  assert.ok(DETAIL.sqlDenied('\u05d0bc').includes('\u2068\u05d0bc\u2069'));
+  assert.ok(!/[\u2068\u2069]/.test(DETAIL.sqlDenied('NT SERVICE\\UnravisBlackboxSql')));
 });
 
 test('W3 the sentence is never gated on needs-grant: other reasons, no reason, a stopped try and a Windows login are all generic', () => {
@@ -142,7 +145,7 @@ test('BL-1089 recorder Windows account is named for rights or query, and the sho
   for (const reason of ['rights', 'query']) {
     const p = refused(reason, win);
     assert.equal(sqlCard(item(), p).note, DETAIL.sqlDenied(account), reason);
-    assert.equal(sqlCard(item(), p).note, `The login \u2068${account}\u2069 can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
+    assert.equal(sqlCard(item(), p).note, `The login ${account} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
     // The Windows account is not a saved SQL login: `login` and the form prefill stay empty.
     assert.equal(sqlSignInView(p, true).login, undefined);
     assert.equal(sqlSignInView(p, true).account, account);
