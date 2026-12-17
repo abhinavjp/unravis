@@ -1,6 +1,6 @@
 import { test, expect, type Locator } from '../support/fixtures';
 import { SIZES, STATUS_CARDS, STATUS_DATA, card, openArea, openStatus, toOverview, statusDialog, statusClose, stubCardStates, stubWorld, thisPcOf, wholeDialog } from '../support/bbStatus';
-import { extraIds, stubRecord, stubKeepSettings } from '../support/bbPicker';
+import { extraIds, stubRecord, stubKeepSettings, openList } from '../support/bbPicker';
 import { goHome } from '../support/ui';
 
 const OK = { ok: true, reasonCode: 'ok', plain: 'It works.' };
@@ -108,7 +108,7 @@ for (const size of SIZES) {
       await expect(files.locator(':scope > summary')).toContainText('Now: 21 days');
       await files.locator(':scope > summary').click();
       await files.getByRole('radio', { name: /^Short/ }).check();
-      await files.getByRole('button', { name: 'Save', exact: true }).click();
+      await files.getByRole('button', { name: 'Save and restart', exact: true }).click();
       await expect(files.locator('#cap-status')).toContainText('Saved. Now: 3 days.');
       expect(saves.at(-1)).toEqual({ keepDays: 3, maxGB: 10, minFreePercent: 10 });
     });
@@ -157,10 +157,16 @@ for (const size of SIZES) {
       const editor = wholeDialog(page, 'sql');
       await editor.getByLabel('Authentication').selectOption('windows');
       await expect(editor.getByLabel('Password', { exact: true })).toHaveCount(0);
+      // The server name is always asked for (prototype "Type the server name first."); "." is this PC.
+      await editor.getByLabel('Server name').fill('.');
       await editor.locator('[data-key="save"]').click();
       const choice = editor.locator('[data-record-pick="sql"]');
+      await openList(choice);
       await expect(choice.locator(`[data-tick="${extra}"]`)).toBeChecked();
-      expect(world.sent).toEqual(['check:sql']);
+      // BL-1089, approved by nachi 13 Dec 2026 18:39 UTC (BL1089-PROTO A, build the prototype as shown; SQL-OTHER A: "Save this connection
+      // for next time is ticked at the start"). The prototype's saveRow('sql') shows that tick for Windows sign-in too, so a passing
+      // Windows check on This PC also saves the connection record (saveSql, no password).
+      expect(world.sent).toEqual(['check:sql', 'saveSql']);
       expect(modes).toEqual(['windows']);
       await editor.locator('[data-key="whole"]').click();
       const step = page.locator('[data-whole-form="sql"]');

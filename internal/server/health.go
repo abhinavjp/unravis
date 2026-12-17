@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/dbhealth"
 	"api-audit-explorer/internal/sqlconn"
@@ -57,6 +58,10 @@ const (
 	sqlNeedServerText = "Enter the server name."
 )
 
+// sqlThisPC is the shared "this PC" rule for a SQL Server name (bbsql.ThisPCServer: this PC's own name, FQDN, own addresses, localhost).
+// A variable so tests can fake it.
+var sqlThisPC = bbsql.ThisPCServer
+
 // resolveSQL turns the request into a login. A saved login supplies everything the browser never holds (the stored password).
 func (h *handler) resolveSQL(w http.ResponseWriter, req sqlRequest) (dbhealth.SQLTarget, string, bool) {
 	in := req.Input
@@ -87,6 +92,14 @@ func (h *handler) resolveSQL(w http.ResponseWriter, req sqlRequest) (dbhealth.SQ
 	}
 	if strings.TrimSpace(in.Server) == "" {
 		writeError(w, http.StatusBadRequest, sqlNeedServerText)
+		return dbhealth.SQLTarget{}, "", false
+	}
+	if in.TrustServerCertificate && !sqlThisPC(in.Server) {
+		// BBC-06: skipping the certificate check is for SQL Server on this PC only.
+		writeJSON(w, http.StatusBadRequest, struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}{Error: bbsql.TrustNotThisPCText, Code: bbsql.CodeTrustNotThisPC}, 4096)
 		return dbhealth.SQLTarget{}, "", false
 	}
 	if in.Auth != "sql" {

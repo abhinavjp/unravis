@@ -85,7 +85,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"disk":          func(s *blackbox.Sample) bool { return s.DiskQueue != nil || s.DiskMs != nil || s.DiskFreePct != nil },
 	"network":       func(s *blackbox.Sample) bool { return s.NetIn != nil || s.NetOut != nil },
 	"volumes":       func(s *blackbox.Sample) bool { return len(s.Volumes) > 0 },
-	"procs":         func(s *blackbox.Sample) bool { return len(s.Procs) > 0 },
+	"procs":         func(s *blackbox.Sample) bool { return len(s.Procs) > 0 || s.ProcStarts != nil || s.ProcBaseline },
 	"logs":          func(s *blackbox.Sample) bool { return len(s.Logs) > 0 },
 	"http":          func(s *blackbox.Sample) bool { return s.HTTP != nil },
 	"iis":           func(s *blackbox.Sample) bool { return s.IIS != nil },

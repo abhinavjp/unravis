@@ -66,6 +66,8 @@ export interface SqlSignInView {
   windows?: boolean;
   /** The saved SQL login name, only when it is known for certain. Never set for a Windows login. */
   login?: string;
+  /** The recorder's own Windows account name (BL-1089), only for a Windows sign-in the recorder reports, and only when it gives the name. Kept apart from `login`, which is always a SQL login. */
+  account?: string;
   /** The server the saved login is for, with the same rule as the login. */
   server?: string;
   /** True for a recorder that does not report how it signs in: the page shows the older words and offers the update. */
@@ -83,7 +85,10 @@ export function sqlSignInView(pc: Pick<ThisPc, 'installed' | 'sqlSignIn' | 'sqlL
   const oldRecorder = here && pc.installed && pc.sqlSignInFacts === false && (pc.recorderCapabilities?.length ?? 0) > 0;
   const fromPc = facts && (pc.sqlSignIn === 'windows' || pc.sqlSignIn === 'sql') ? pc.sqlSignIn === 'windows' : undefined;
   const windows = session?.windows ?? fromPc;
-  if (windows !== false) return { windows, oldRecorder };
+  if (windows !== false) {
+    const account = windows && facts && pc.sqlSignIn === 'windows' ? pc.sqlLogin?.trim() || undefined : undefined;
+    return { windows, account, oldRecorder };
+  }
   const typed = session?.windows === false ? session.sqlUser?.trim() : '';
   const known = facts && pc.sqlSignInFrom === 'app' ? pc.sqlLogin?.trim() : '';
   const login = typed || known || undefined;
@@ -91,11 +96,14 @@ export function sqlSignInView(pc: Pick<ThisPc, 'installed' | 'sqlSignIn' | 'sqlL
   return { windows, login, server, oldRecorder };
 }
 
+/** The name the "No access" sentence uses: the SQL login, or the recorder's Windows account (the prototype's sqlWho, BL-1089). */
+export const sqlWho = (view: Pick<SqlSignInView, 'login' | 'account'>): string | undefined => view.login ?? view.account;
+
 /** The reasons for which the sign-in worked and the read was refused. For `login` nothing got in, and for the rest nothing was tried. */
 const SIGNED_IN_REASONS = ['rights', 'query'];
 
 /**
- * The "No access" sentence. It names the login only when the sign-in worked and the read was refused (reason rights or query) and the name is known.
+ * The "No access" sentence. It names the login (a SQL login, or the recorder's Windows account) only when the sign-in worked and the read was refused (reason rights or query) and the name is known.
  * It never depends on the state word: `needs-grant` also covers a refused sign-in and a service that was never tried.
  */
 export const sqlNoAccessLine = (reason: string | undefined, login: string | undefined): string =>
@@ -131,4 +139,13 @@ export function sqlCheckPassedLine(view: SqlSignInView): string {
   if (view.windows === undefined) return DETAIL.checkSqlUnknown;
   if (view.windows) return DETAIL.checkSqlWindows;
   return view.login ? DETAIL.checkSqlLogin(view.login) : DETAIL.checkSqlSaved;
+}
+
+/**
+ * The grant script as the person's SQL Server version needs it (prototype sqlScript): the "2019 and older: use VIEW SERVER STATE instead" comment line is
+ * dropped because the version choice replaces it, and 2019 or older swaps the one permission name. 2022 or newer keeps VIEW SERVER PERFORMANCE STATE.
+ */
+export function sqlScriptFor(source: string, version: '2022' | '2019'): string {
+  const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
+  return version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
 }

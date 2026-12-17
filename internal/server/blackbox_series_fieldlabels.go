@@ -1,0 +1,60 @@
+package server
+
+import "strings"
+
+// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>,
+// sqlHost.<instance>.<field>), so they are not charted under the raw key (review R-06). The line's label is the short text,
+// the pool or instance in brackets, then the detail: a chart that cuts a long title keeps the name. An http label holds
+// "(pool ", which is what the charts screen already takes as the server's own title for an http line.
+var bbSeriesFieldLabels = map[string]struct {
+	who    string // "pool" or "instance"
+	fields map[string][2]string
+}{
+	// APP_POOL_WAS (PK-COUNTERS C18, BL-1153). The four totals count since the pool manager (WAS) started, so a flat 37 is
+	// 37 since then, not 37 now; a step up is a new event. The state is a code, not a count. The code table is commonly
+	// published but not documented by Microsoft: UNVERIFIED on a live server.
+	"http": {who: "pool", fields: map[string][2]string{
+		"poolState":             {"App pool state code", "a code, not a count: 1 uninitialized, 2 initialized, 3 running, 4 disabling, 5 disabled (stopped), 6 shutdown pending, 7 delete pending; the table is unverified (Current Application Pool State)"},
+		"workerProcesses":       {"Worker processes running", "how many worker processes the pool has now (Current Worker Processes)"},
+		"workerFailures":        {"Worker process failures", "total since the pool manager started, so a step up is a new failure (Total Worker Process Failures)"},
+		"workerStartupFailures": {"Worker process start failures", "total since the pool manager started, so a step up is a new failure (Total Worker Process Startup Failures)"},
+		"poolRecycles":          {"Pool recycles", "total since the pool manager started, so a step up is a recycle (Total Application Pool Recycles)"},
+		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
+	}},
+	// SQL Server counters read with no SQL login (PK-COUNTERS C22, BL-1154).
+	"sqlHost": {who: "instance", fields: map[string][2]string{
+		"attentionsPerSec":        {"SQL attentions per second", "requests the client cancelled or that timed out (SQL Statistics: SQL Attention rate)"},
+		"loginsPerSec":            {"SQL logins per second", "new connections logging in (General Statistics: Logins/sec)"},
+		"logoutsPerSec":           {"SQL logouts per second", "(General Statistics: Logouts/sec)"},
+		"planCachePages":          {"Plan cache pages", "8 KB pages holding saved query plans (Plan Cache: Cache Pages, _Total)"},
+		"logUsedBytes":            {"Transaction log used", "all databases together (Databases: Log File(s) Used Size, _Total)"},
+		"logSizeBytes":            {"Transaction log size", "all databases together (Databases: Log File(s) Size, _Total)"},
+		"versionStoreBytes":       {"Version store size in tempdb", "row versions kept for snapshot reads (Transactions: Version Store Size)"},
+		"tempdbFreeBytes":         {"Free space in tempdb", "(Transactions: Free Space in tempdb)"},
+		"targetServerMemoryBytes": {"SQL Server memory it wants", "(Memory Manager: Target Server Memory)"},
+		"totalServerMemoryBytes":  {"SQL Server memory it holds", "(Memory Manager: Total Server Memory)"},
+		"lazyWritesPerSec":        {"Lazy writes per second", "pages written out to free memory; often high under memory pressure (Buffer Manager: Lazy writes/sec)"},
+	}},
+}
+
+// bbSeriesFieldLabel is the label of a <group>.<name>.<field> line from bbSeriesFieldLabels; ok is false for any other key.
+func bbSeriesFieldLabel(key string) (string, bool) {
+	group, rest, ok := strings.Cut(key, ".")
+	if !ok {
+		return "", false
+	}
+	i := strings.LastIndex(rest, ".")
+	if i <= 0 {
+		return "", false
+	}
+	name, field := rest[:i], rest[i+1:]
+	g, ok := bbSeriesFieldLabels[group]
+	if !ok {
+		return "", false
+	}
+	l, ok := g.fields[field]
+	if !ok {
+		return "", false
+	}
+	return l[0] + " (" + g.who + " " + name + "): " + l[1], true
+}

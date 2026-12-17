@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox/coverage"
 )
 
 // RC requirement R5: the coverage answer shows the SQL rights verdict. For the recorder on this PC the verdict comes from the recorder's own
@@ -202,5 +204,106 @@ func bbCovNoLeak(t *testing.T, name, raw string) {
 		if strings.Contains(raw, bad) {
 			t.Errorf("%s: the answer holds %q", name, bad)
 		}
+	}
+}
+
+func TestBBCoverageDetailSQLStateAndCodeModeFields(t *testing.T) {
+	// Code Mode reaches coverage via mcp.BindingTools() + mcp.Bridge.blackboxCoverage:
+	// verify the output schema for blackbox_get_coverage exposes the new fields on dataTypes[].
+	found := false
+	for _, tool := range BindingTools() {
+		if tool.Name != "blackbox_get_coverage" {
+			continue
+		}
+		found = true
+		raw, err := json.Marshal(tool.Output)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemaText := string(raw)
+		for _, field := range []string{"readable", "state", "stateReason", "say", "serviceState", "profile"} {
+			if !strings.Contains(schemaText, `"`+field+`"`) {
+				t.Errorf("Code Mode schema for blackbox_get_coverage missing %q", field)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("blackbox_get_coverage is not a Code Mode binding")
+	}
+
+	// Verify detail mode populates the shared state fields on the sql dataTypes entry.
+	f := newBBFake(t)
+	f.facts = map[string]any{
+		"samples":     10,
+		"firstSample": "2026-12-01T10:00:00Z",
+		"lastSample":  "2026-12-01T11:59:30Z",
+		"sql":         map[string]any{"enabled": true, "state": "on", "lastOK": "2026-12-01T11:59:30Z"},
+	}
+	base := bbSeriesAt(f, []time.Duration{time.Hour}, []time.Duration{30 * time.Second})
+	f.seriesFn = func(req map[string]any) map[string]any {
+		s := base(req)
+		s["lines"] = append(s["lines"].([]any), map[string]any{
+			"key": "sqlDmv.health.deadlocks", "group": "sqlDmv", "label": "Deadlocks", "unit": "n",
+			"points": [][]float64{{bbMs(bbClock.Add(-30 * time.Second)), 1, 0, 1}},
+		})
+		return s
+	}
+	out := bbCallMap(t, bbCoverageBridge(f), "blackbox_get_coverage", bbArgsOf(map[string]any{"id": bbTestID}))
+	sqlRow := bbCoverageTypeByName(t, out, BlackboxTypeSQL)
+	if sqlRow["recorded"] != true || sqlRow["readable"] != true || sqlRow["state"] != "observed" || sqlRow["profile"] != "unknown" {
+		t.Errorf("unexpected sql row with sqlDmv: %v", sqlRow)
+	}
+}
+
+// The service word of the shared state follows the verdict of the same Blackbox: every verdict gets one serviceState, and fresh rows are
+// observed whatever the verdict says.
+func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
+	last := bbClock.Add(-30 * time.Second)
+	for verdict, want := range map[string]string{
+		bbSQLReady: "working", bbSQLNotInstalled: "not_installed", bbSQLNeedsGrant: "needs_grant", bbSQLTooManyRights: "needs_grant",
+		bbSQLNotRecording: "unknown", bbSQLNotReported: "unknown",
+	} {
+		ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
+		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false, "")
+		if got.ServiceState != want || got.State == "observed" || got.Readable {
+			t.Errorf("verdict %s: serviceState %q state %q readable %v, want %s and no observed without rows", verdict, got.ServiceState, got.State, got.Readable, want)
+		}
+		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false, "")
+		// Fresh rows in a live window are observed when the service is working or cannot say; a refused login or a missing service is the
+		// answer otherwise, not rows that may be old.
+		wantState := "observed"
+		switch want {
+		case "not_installed":
+			wantState = "service_unavailable"
+		case "needs_grant":
+			wantState = "insufficient_permissions"
+		}
+		if rows.ServiceState != want || rows.State != wantState || !rows.Readable {
+			t.Errorf("verdict %s with fresh rows: serviceState %q state %q readable %v, want state %s", verdict, rows.ServiceState, rows.State, rows.Readable, wantState)
+		}
+	}
+}
+
+// BL-1173: the MCP door has no profile and no per-kind row counts, so its per-kind list says something only about the kinds that are always
+// recorded (and only when the service is not working). It must never call an extra kind such as blocking "disabled": it cannot know that.
+func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
+	last := bbClock.Add(-30 * time.Second)
+	ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
+	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, false, false, 0, false, false, "")
+	if len(got.Kinds) == 0 {
+		t.Fatal("a SQL service that is not installed must give the per-kind states of the always-recorded kinds")
+	}
+	std := coverage.StandardSQLKinds()
+	for _, k := range got.Kinds {
+		if !slices.Contains(std, k.Kind) {
+			t.Errorf("kind %q is not always recorded: this door cannot see the profile and must not list it", k.Kind)
+		}
+		if k.State != got.State {
+			t.Errorf("kind %q state %q, want the sql entry's own state %q while the service is down", k.Kind, k.State, got.State)
+		}
+	}
+	ready := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, true, false, 5, false, false, "")
+	if len(ready.Kinds) != 0 {
+		t.Errorf("a working service gives no per-kind list here (no row counts at this door), got %d", len(ready.Kinds))
 	}
 }

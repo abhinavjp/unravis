@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { listNames, partRegex } from './go-test-parts.mjs'
+import { listNames, partRegexes } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
 // Mirror localTimeoutFactor and localTimeoutFloor in internal/localci/run.go.
@@ -23,11 +23,26 @@ export function scaleLocalTestTimeout(args, env) {
     // Leave invalid durations for Go to reject instead of masking a bad flag.
     if (value !== '0' && (!parts.length || parts.map(p => p[0]).join('') !== value)) continue
     const seconds = parts.reduce((sum, p) => sum + Number(p[1]) * units[p[2]], 0)
-    if (!Number.isFinite(seconds)) continue
+    // A zero timeout switches go's limit off: scaling it would put a limit where the caller asked for none.
+    if (!Number.isFinite(seconds) || seconds === 0) continue
     const duration = `${Math.max(Math.ceil(seconds * localTimeoutFactor / 60), localTimeoutFloor)}m`
     scaled[i] = inline ? `-timeout=${duration}` : duration
   }
   return scaled
+}
+
+// A Windows command line holds about 32,000 characters: a change to a package that many others import lists hundreds of packages, and one
+// go test call with all of them failed to start (spawnSync ENAMETOOLONG). The ordinary packages go in calls of at most this many characters.
+const maxPackageChars = 12000
+export function chunkPackages(pkgs, max = maxPackageChars) {
+  const chunks = []
+  let cur = [], size = 0
+  for (const p of pkgs) {
+    if (cur.length && size + p.length + 1 > max) { chunks.push(cur); cur = []; size = 0 }
+    cur.push(p); size += p.length + 1
+  }
+  if (cur.length) chunks.push(cur)
+  return chunks
 }
 
 export function run(packages, flags, desktop = readDesktopPackages()) {
@@ -46,14 +61,15 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'go-test-parts-'))
   let code = 0, infrastructureFailure = false
   const ordinary = whole.filter(p => !desktop.has(p)), locked = whole.filter(p => desktop.has(p))
-  const calls = ordinary.length ? [{ pkgs: ordinary }] : []
+  const calls = chunkPackages(ordinary).map(pkgs => ({ pkgs }))
   calls.push(...parts.map(p => ({ ...p, pkgs: [p.pkg] })))
   if (locked.length) calls.push({ pkgs: locked, desktop: true })
   const names = new Map()
   let header = null
   try {
     if (cover) fs.writeFileSync(cover, '')
-    for (const [i, call] of calls.entries()) {
+    for (let i = 0; i < calls.length; i++) {
+      const call = calls[i]
       try {
         const args = [...flags]
         if (cover) {
@@ -62,7 +78,10 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
         }
         if (call.pkg) {
           if (!names.has(call.pkg)) names.set(call.pkg, listNames(call.pkg, flags))
-          args.push('-run', partRegex(names.get(call.pkg), call.part, call.of))
+          const regexes = call.regex ? [call.regex] : partRegexes(names.get(call.pkg), call.part, call.of)
+          // A part whose -run would not fit on a command line runs as several calls, each with its own slice of the names.
+          if (regexes.length > 1) calls.splice(i + 1, 0, ...regexes.slice(1).map(regex => ({ ...call, regex })))
+          args.push('-run', regexes[0])
         }
         const prefix = call.desktop && process.env.UNRAVIS_CI_EXCLUSIVE_CMD ? commandWords(process.env.UNRAVIS_CI_EXCLUSIVE_CMD) : []
         const argv = [...prefix, 'go', 'test', ...scaleLocalTestTimeout(args, process.env), ...call.pkgs]

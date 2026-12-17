@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 14 extra checks, all read only.",
+          "plain": "Adds 15 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -42,6 +42,7 @@
             "forwardedRecordsPerSec",
             "locks",
             "waiting",
+            "blocking",
             "latches",
             "trans",
             "grants",
@@ -76,6 +77,7 @@
             "forwardedRecordsPerSec",
             "locks",
             "waiting",
+            "blocking",
             "latches",
             "trans",
             "grants",
@@ -479,6 +481,24 @@
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "blocking",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Full blocking chain",
+          "plain": "Who blocks whom and how deep the chain runs, one row per blocked task. No session detail beyond numbers and query fingerprints. Every 15 s.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Blocked session and its blocker",
+            "Resource class and wait type",
+            "Query fingerprints of both sessions"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
           "tag": ""
         },
         {
@@ -986,7 +1006,7 @@
           "kind": "flag",
           "group": "included",
           "label": "Process list",
-          "plain": "The top 10 by processor and top 5 by memory, plus any you watch.",
+          "plain": "The busiest programs, plus any you watch.",
           "cost": "Light",
           "cadence": "",
           "figures": [

@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "r13-owner-warns",
+  "title": "Setup: an untrusted owner above the SQL data folder warns, never blocks (R13 cause)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a8bc3bd"
+          ],
+          "rev": "a8bc3bdf44d9ae4d86b8c6a7531b056eb6e55567",
+          "at": "2026-12-12T02:00:37.428Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a8bc3bd"
+          ],
+          "rev": "a8bc3bdf44d9ae4d86b8c6a7531b056eb6e55567",
+          "at": "2026-12-12T02:00:47.934Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:bb27a71"
+          ],
+          "rev": "bb27a7183db2bae7b739507118e32647d37f7b5b",
+          "at": "2026-12-12T02:15:20.305Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bb27a71"
+          ],
+          "rev": "bb27a7183db2bae7b739507118e32647d37f7b5b",
+          "at": "2026-12-12T02:15:34.128Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-12T02:15:34.128Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-12T02:00:33.256Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Setup: an untrusted owner above the SQL data folder warns, never blocks (R13 cause)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-12T02:00:33.256Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/r13-owner-warns\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-12T02:00:37.428Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-12T02:00:47.934Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-12T02:15:20.305Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-12T02:15:34.128Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/r13-owner-warns",
+    "thread": null,
+    "backlog": []
+  }
+}

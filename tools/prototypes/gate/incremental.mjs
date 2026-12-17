@@ -3,9 +3,10 @@
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { digest, forEachConcurrent, parallelism, root, sha256, verdictKey } from './runtime.mjs';
+import { digest, forEachConcurrent, parallelism, root, safeShot, sha256, verdictKey } from './runtime.mjs';
 
 const here = new URL('../', import.meta.url);
+
 
 // Everything that can change a built-side result: all shared gate code, the entry, and this gate's own folder (including deps.mjs,
 // because a changed classification changes what is reused).
@@ -24,17 +25,59 @@ export async function gateCodeHash(slug, gate, base = here) {
   return sha256(parts.join('\n'));
 }
 
+// What can change a CAPTURED state (its pictures, its structural diffs, which deviations cover it): the capture path. Report-side code only
+// decides how results are shown, checked and reused, so editing it must not throw away eleven thousand captures. A new file in gate/ is in the
+// capture path until it is named here: the safe side. deps.mjs stays in the hash because a wrong classification would reuse a stale state.
+const REPORT_SIDE = new Set(['report.mjs', 'verdicts.mjs', 'incremental.mjs']);
+
+// A deviation as the capture sees it: scope, kinds, pattern, alias, after, limit, everything and any other field decide whether a picture check
+// runs, so they are in, and so is `note` (a documented limit copies its note into the diff). Only `approved` is read by the report side alone
+// (deviations.mjs summary, verdicts.mjs readiness): flipping it is a decision, not a different capture.
+export function captureView(deviations) {
+  const view = (value) => {
+    if (typeof value === 'function') return 'fn:' + String(value);
+    if (value instanceof RegExp) return 're:' + String(value);
+    if (Array.isArray(value)) return value.map(view);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, view(value[key])]));
+    return value;
+  };
+  return (deviations ?? []).map((entry) => { const { approved, ...rest } = entry ?? {}; return view(rest); });
+}
+
+export const withoutApprovals = (source) => source.replace(/\bapproved:\s*(?:true|false)\b(?:\s*\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)?/g, 'approved:_');
+
+export async function captureCodeHash(slug, gate, base = here) {
+  const parts = [];
+  for (const folder of ['gate', 'gates/' + slug]) {
+    let names = [];
+    try { names = (await readdir(new URL(folder + '/', base))).filter((name) => name.endsWith('.mjs')).sort(); } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    for (const name of names) {
+      if (folder === 'gate' && REPORT_SIDE.has(name)) continue;
+      const bytes = await readFile(new URL(folder + '/' + name, base));
+      // A gate's deviations module holds helper functions as well as entries, so the whole source counts, except the one thing that is a
+      // decision rather than a capture: the `approved` flag and the comment that records who approved it.
+      parts.push(folder + '/' + name + ':' + (name === 'deviations.mjs' ? sha256(withoutApprovals(bytes.toString('utf8'))) : sha256(bytes)));
+    }
+  }
+  parts.push('fidelity-gate.mjs:' + sha256(await readFile(new URL('fidelity-gate.mjs', base))));
+  parts.push('hooks:' + sha256(JSON.stringify(gate?.hooks ?? null, (_, value) => typeof value === 'function' ? String(value) : value)));
+  parts.push('deviations:' + sha256(JSON.stringify(captureView(gate?.deviations))));
+  return sha256(parts.join('\n'));
+}
+
 const no = (reason) => ({ ok: false, reason });
 
 // The checks both questions share: a complete, clean comparison of this gate, made with this prototype. null means all of them hold.
-function baselineProblem({ report, verdicts, slug, protoSha256 }) {
+function baselineProblem({ report, verdicts, slug, protoSha256 }, { allowProtoChange = false } = {}) {
   if (!report || typeof report !== 'object') return 'baseline report.json is missing';
   if (!verdicts || typeof verdicts !== 'object' || Array.isArray(verdicts)) return 'baseline verdicts.json is missing';
   if (report.gate !== slug || report.mode !== 'compare') return 'baseline is not a comparison of this gate';
   if (report.incomplete || !report.states?.length || report.expectedCaptures !== report.states.length || report.summary?.states !== report.states.length) {
     return 'baseline is incomplete';
   }
-  if (report.protoSha256 !== protoSha256) return 'prototype changed since the baseline';
+  if (!allowProtoChange && report.protoSha256 !== protoSha256) return 'prototype changed since the baseline';
   return null;
 }
 
@@ -49,24 +92,37 @@ function cleanProblem(report) {
   return null;
 }
 
-// May a recapture be SKIPPED? Only when every fact that could change a built-side result is proven the same.
-export function evaluateBaseline({ report, verdicts, slug, protoSha256, gateCodeHash: codeHash }) {
+// May a recapture be SKIPPED, and for which states? The baseline as a whole must be a complete comparison of this gate for THIS prototype, made by
+// the same capture code from a clean build. It does NOT have to be clean: a state is reused one by one (stateReusable below), so FAIL, MISSING and
+// the like are simply recaptured and never supplied. (A changed prototype still means a full run: proving each state's own prototype side is
+// unchanged needs the per-state prototype proof, which is not built yet.)
+export function evaluateBaseline({ report, verdicts, slug, protoSha256, captureCodeHash: codeHash }) {
   const problem = baselineProblem({ report, verdicts, slug, protoSha256 });
   if (problem) return no(problem);
-  if (report.gateCodeHash !== codeHash) return no('gate code changed since the baseline');
-  const unclean = cleanProblem(report);
-  if (unclean) return no(unclean);
+  if (!report.captureCodeHash || report.captureCodeHash !== codeHash) return no('capture code changed since the baseline');
   // A build from uncommitted files cannot be named by a commit, so no later git diff can say what changed since it.
   if (report.builtDirty !== false) return no('baseline was built from a dirty working tree (or does not say)');
+  if (report.stateSeal !== stateSeal(report.states)) return no('baseline states do not match their seal');
   return { ok: true, reason: '' };
+}
+
+// A digest of the states exactly as recorded, written with the report and checked before any reuse. It catches a report edited or truncated after the
+// run; it cannot stop someone who rewrites report and seal together, which is why takeReused also checks every picture file against its recorded hash.
+export const stateSeal = (states) => digest((states ?? []).map(({ id, theme, viewport, status, diffs, protoHash, builtHash, pairHash }) =>
+  [id, theme, viewport, status, diffs, protoHash, builtHash, pairHash]));
+
+// One baseline state may be handed to a new run only if it was a complete, clean result by itself.
+export function stateReusable(old) {
+  return !!old && old.status === 'PASS' && Array.isArray(old.diffs) && !old.diffs.some(({ severity }) => severity === 'FAIL') &&
+    !!old.pairHash && !!old.builtHash && !!old.protoHash && !!old.shots && typeof old.shots === 'object';
 }
 
 // May a reviewed verdict be CARRIED onto a freshly captured pair? A carry never skips a recapture, so the gate code and the build
 // state do not matter here: the new run's own structural result and the pair comparison in carryVerdicts guard each state. A changed
-// prototype changes one side of every pair, so it is never carried.
+// prototype is accepted, but protoChanged tells carryVerdicts to carry only byte-identical pairs of an unchanged per-state prototype.
 export function evaluateCarryBaseline(input) {
-  const problem = baselineProblem(input) ?? cleanProblem(input.report);
-  return problem ? no(problem) : { ok: true, reason: '' };
+  const problem = baselineProblem(input, { allowProtoChange: true }) ?? cleanProblem(input.report);
+  return problem ? no(problem) : { ok: true, reason: '', protoChanged: input.report.protoSha256 !== input.protoSha256 };
 }
 
 const git = (...args) => execFileSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -77,7 +133,7 @@ export function gitState(ignored = []) {
     const commit = git('rev-parse', 'HEAD').trim();
     // The gate's own output folders may sit inside the repo; they are not part of the build.
     const outside = ignored.map((directory) => path.relative(root, path.resolve(directory)).replaceAll('\\', '/')).filter((rel) => rel && !rel.startsWith('..'));
-    const dirty = [...lines(git('diff', '--name-only', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard'))]
+    const dirty = [...lines(git('diff', '--name-only', '--no-renames', 'HEAD')), ...lines(git('ls-files', '--others', '--exclude-standard'))]
       .filter((file) => !outside.some((rel) => file === rel || file.startsWith(rel + '/')));
     return { commit, dirty: [...new Set(dirty)] };
   } catch {
@@ -90,7 +146,7 @@ export function gitState(ignored = []) {
 export async function changedSince({ baselineCommit, changedFilesFile, current }) {
   if (changedFilesFile) return lines(await readFile(changedFilesFile, 'utf8'));
   if (!baselineCommit || !current.commit || !current.dirty) return null;
-  try { return [...new Set([...lines(git('diff', '--name-only', baselineCommit + '..HEAD')), ...current.dirty])]; } catch { return null; }
+  try { return [...new Set([...lines(git('diff', '--name-only', '--no-renames', baselineCommit + '..HEAD')), ...current.dirty])]; } catch { return null; }
 }
 
 const screenList = (value) => Array.isArray(value) && value.length > 0 && value.every((prefix) => typeof prefix === 'string' && prefix);
@@ -124,8 +180,9 @@ export function reusePlan({ baselineReport, plan, jobs }) {
   const prior = new Map(baselineReport.states.map((state) => [verdictKey(state), state]));
   return jobs.map(({ state, theme, viewport }) => {
     const old = prior.get(verdictKey({ id: state.id, theme, viewport }));
-    const wanted = { screenId: state.signature.screenId, kind: state.kind, fixture: { ...state.fixture, theme }, path: state.path };
-    return old && !screenAffected(plan, wanted.screenId) && stateDigest(old) === stateDigest(wanted) ? old : null;
+    // The recorded fixture is the enumerated one without the theme (the theme is part of the key above), so compare it as it is.
+    const wanted = { screenId: state.signature.screenId, kind: state.kind, fixture: state.fixture, path: state.path };
+    return stateReusable(old) && !screenAffected(plan, wanted.screenId) && stateDigest(old) === stateDigest(wanted) ? old : null;
   });
 }
 
@@ -135,7 +192,7 @@ export async function takeReused(old, baselineDirectory, directory) {
     const copies = [];
     for (const side of ['proto', 'built', 'pair']) {
       const shot = old.shots?.[side];
-      if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').includes('..') || !old[side + 'Hash']) return null;
+      if (typeof shot !== 'string' || !safeShot(shot) || !old[side + 'Hash']) return null;
       const bytes = await readFile(path.join(baselineDirectory, shot));
       if (sha256(bytes) !== old[side + 'Hash']) return null;
       copies.push([shot, bytes]);
@@ -179,8 +236,8 @@ export function pairsEquivalent(imageA, imageB, limits = noiseLimits) {
 
 // Same structural result as the baseline, a PASS on both sides, and either the same pictures or a pair image that differs only by noise.
 // gateCodeChanged marks each carried verdict as having crossed a gate-code change, so the report can say so.
-export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode, gateCodeChanged = false }) {
-  const acrossCode = gateCodeChanged ? { carriedAcrossGateCode: true } : {};
+export async function carryVerdicts({ states, baselineStates, baselineVerdicts, baselineDirectory, directory, decode, gateCodeChanged = false, protoChanged = false }) {
+  const acrossCode = { ...(gateCodeChanged ? { carriedAcrossGateCode: true } : {}), ...(protoChanged ? { carriedAcrossPrototype: true } : {}) };
   const prior = new Map(baselineStates.map((state) => [verdictKey(state), state]));
   const carried = {};
   const stats = { exact: 0, noise: 0 };
@@ -192,7 +249,7 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
         !old.shots?.pair || !sameShape(state, old)) return;
     // The verdict must name the very pictures the baseline state has: a verdict that was written for another pair is not carried.
     if (verdict.pairHash !== old.pairHash || verdict.builtHash !== old.builtHash) return;
-    if (state.pairHash === old.pairHash && state.builtHash === old.builtHash) {
+    if (state.pairHash === old.pairHash && state.builtHash === old.builtHash && (!protoChanged || (!!state.protoHash && state.protoHash === old.protoHash))) {
       carried[key] = { ...verdict, pairHash: state.pairHash, builtHash: state.builtHash, ...acrossCode };
       stats.exact++;
       return;
@@ -200,9 +257,11 @@ export async function carryVerdicts({ states, baselineStates, baselineVerdicts, 
     // A noise carry is one step from a picture a person read: a verdict that was itself carried by noise is never carried by noise
     // again, or the drift from the pair that was read would have no limit.
     if (verdict.carried === 'noise') return;
+    // A changed prototype changes what the pair means: only an exact carry is allowed then.
+    if (protoChanged) return;
     // The baseline picture must be inside the baseline folder and must be the file the verdict was written for.
     const shot = old.shots.pair;
-    if (typeof shot !== 'string' || !shot.startsWith('shots/') || shot.split('/').includes('..') || !old.pairHash) return;
+    if (!safeShot(shot) || !old.pairHash) return;
     let before;
     let after;
     try {

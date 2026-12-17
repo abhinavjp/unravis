@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -81,11 +82,8 @@ type sqlRig struct {
 // installed settings), then swaps in the SQL fakes.
 func newSQLRig(t *testing.T) *sqlRig {
 	t.Helper()
-	r := newRig(t)
-	if c, out, errs := r.do(append([]string{"install", "--name", "box-1"}, r.args...)...); c != 0 {
-		t.Fatalf("host install: %d %s %s", c, out, errs)
-	}
-	return wireSQLRig(r)
+	// The host install comes from a settings file with a log folder of this PC (the default C:\inetpub path is not a full path on Linux).
+	return wireSQLRig(installedRig(t))
 }
 
 // wireSQLRig puts the SQL fakes on a rig that already has the host installed.
@@ -97,6 +95,7 @@ func wireSQLRig(r *rig) *sqlRig {
 	// The SQL service refuses to start without a reader (BL-140 PR 7); the settings are an ordinary file here.
 	r.d.readSettings = os.ReadFile
 	r.d.hostRun = func(context.Context, blackbox.HostOptions) error { g.hostRuns++; return nil }
+	r.d.sqlSampleCheck = func(string, time.Time) bool { return true }
 	return g
 }
 
@@ -352,7 +351,7 @@ func TestInstallSQLConfigPathBoundToService(t *testing.T) {
 	g := newSQLRig(t)
 	// A second, non-default config with its own recordings folder.
 	otherFolder := filepath.Join(g.dir, "other-rec")
-	other := blackbox.Default()
+	other := localDefault(t)
 	other.Name = "box-1"
 	other.Folder = otherFolder
 	otherPath := filepath.Join(g.dir, "other-blackbox.json")
@@ -500,7 +499,7 @@ func TestInstallSQLStoppedThenEnable(t *testing.T) {
 func TestInstallSQLRelativeConfigBecomesAbsolute(t *testing.T) {
 	g := newSQLRig(t)
 	otherFolder := filepath.Join(g.dir, "other-rec")
-	other := blackbox.Default()
+	other := localDefault(t)
 	other.Name = "box-1"
 	other.Folder = otherFolder
 	if err := blackbox.SaveConfig(filepath.Join(g.dir, "rel-blackbox.json"), other, false); err != nil {

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/crashlog"
 )
 
 // Fixed budgets (C4): tickBudget caps a whole tick, the item limits are 3 s for
@@ -72,10 +75,19 @@ const maxByteRemovalsPerPass = 64
 // matches the host recorder's clockJumpSeconds.
 const clockJumpThreshold = 2 * time.Second
 
-// repairWindow bounds the torn-tail repair read: only the last repairWindow
-// bytes of a sample file are inspected, so repair never reads a whole hour
-// (W10-10). Sample lines are far smaller than this window.
+// repairWindow is the chunk the torn-tail repair reads backwards from the end
+// of a sample file (W10-10).
 const repairWindow = 64 << 10
+
+// repairScanMax bounds how far back the torn-tail repair looks for the start of
+// the last line. A single sample line can be far larger than repairWindow (512
+// databases of bb:factsdb, or 40 query texts of up to 4000 characters each, are
+// well over 64 KiB), so the line is found by reading backwards in repairWindow
+// chunks, but never more than this many bytes: repair stays bounded and never
+// scans a whole hour. A last line longer than this (just under it when a newline
+// precedes it, since the scan must also see that newline) is left as it is rather than
+// cut at a guessed boundary.
+const repairScanMax = 8 << 20
 
 // Sampler is one allowlisted SQL sample. Samplers register from their own
 // package init, so the runner never needs to know which samples exist.
@@ -216,8 +228,10 @@ type SampleDoc struct {
 
 // StatusDoc is the only SQL thing the host publishes (C11): fixed fields
 // plus one optional closed-set word (BL-811), no instance name, version or
-// error text. The host reads it strictly, so an unknown key would make it
-// report "off". Reason is one of FailReasons, present only after a failed
+// error text. Builds before BL-630 review round 3 read it with
+// DisallowUnknownFields, so an added key makes THEM report "off" (the CLI's
+// "unknown"); later readers ignore a key they do not know and copy out only
+// the fields they name. Reason is one of FailReasons, present only after a failed
 // connect; an older file without it reads as before. SlowReads and LastSlowAt
 // track statement timeouts (BL-812): a slow answer is not a failure, but the
 // marker shows the server was under load.
@@ -237,6 +251,11 @@ type StatusDoc struct {
 	// zero / never (BL-812: a slow answer is not a failure).
 	SlowReads  int        `json:"slowReads,omitempty"`
 	LastSlowAt *time.Time `json:"lastSlowAt,omitempty"`
+	// Note is the fixed RightsWarning sentence while the last connect found the login wider than needed (or could not check it).
+	// It is a warning, never a failure: recording goes on. It is omitted once a later connect proves the login is not wide.
+	Note string `json:"note,omitempty"`
+	// CrashReport is LOCAL only; the HTTP reader deliberately omits it.
+	CrashReport *CrashReport `json:"crashReport,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -334,6 +353,17 @@ type Runner struct {
 	// at zero when the service restarts (BL-812: a slow answer is not a failure).
 	slowReads  int
 	lastSlowAt time.Time
+
+	// rightsNote is the fixed RightsWarning sentence of the last connect, "" when that connect proved the login is not wide.
+	rightsNote string
+
+	crashReport    *CrashReport
+	crashLoaded    bool
+	pendingCrashes []crashlog.Finished
+	// crashMarkLogged holds the pending crash files whose failed acknowledgement has been logged, so the sentence is
+	// written once per file and not on every status write while the retry goes on.
+	crashMarkLogged map[string]bool
+	statusSync      func(*os.File) error // test seam; nil uses File.Sync
 
 	// extras are the opt-in extra samplers built from EnabledExtras on the first
 	// tick; extraRuns is the per-extra health (extras.go).
@@ -643,6 +673,12 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		if warning := RightsWarning(err); warning != "" {
+			// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
+			r.logf("connect: wide-rights: %s", warning)
+			r.rightsNote = warning
+			return nil
+		}
 		// BL-812: a ceiling timeout (CodeTimeout) is "unproven this tick",
 		// not a ceiling failure. Do not latch, do not increment failures.
 		// Drop the connection (so the next tick re-proves), break continuity,
@@ -659,6 +695,7 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		r.logf("connect: rights check: %s", Classify(err).Code)
 		return r.fail(err)
 	}
+	r.rightsNote = "" // this connect proved the login is not wide
 	return nil
 }
 
@@ -693,6 +730,7 @@ func (r *Runner) fail(err error) error { return r.failPhase(err, false) }
 // to open the connection, the one place "connect" and "timeout" are reported.
 func (r *Runner) failPhase(err error, connect bool) error {
 	e := Classify(err)
+	r.rightsNote = "" // a failed connect or proof says nothing about the rights: no warning rides on a failure
 	r.lastReason = ReasonOf(err, connect)
 	r.lastCode = e.Code
 	failedAt := r.now().UTC()
@@ -945,42 +983,40 @@ func (r *Runner) writeStatus() error {
 		t := r.lastSlowAt.UTC()
 		slowAt = &t
 	}
-	data, err := json.Marshal(StatusDoc{
+	if !r.crashLoaded {
+		r.crashLoaded = true
+		if r.crashReport == nil {
+			r.crashReport = ReadCrashReport(r.Dir)
+		}
+	}
+	if err := writeStatusWithSync(r.Dir, StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
 		Reason: r.lastReason, Code: r.lastCode, FailedAt: r.lastFailedAt,
-		SlowReads: r.slowReads, LastSlowAt: slowAt,
-	})
-	if err != nil {
-		return errWriteFailed
+		SlowReads: r.slowReads, LastSlowAt: slowAt, Note: r.rightsNote, CrashReport: r.crashReport,
+	}, r.statusSync); err != nil {
+		return err
 	}
-	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
-		return errWriteFailed
-	}
-	tmp, err := os.CreateTemp(r.Dir, "status-*.tmp")
-	if err != nil {
-		return errWriteFailed
-	}
-	name := tmp.Name()
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(name)
+	// Acknowledgement follows synced durable replacement, never precedes it.
+	// A file that is no longer there (deleted by hand or pruned after the
+	// durable write) has nothing left to acknowledge: it leaves the list.
+	// Any other failure is retried on every write but logged once per file.
+	var retry []crashlog.Finished
+	for _, f := range r.pendingCrashes {
+		_, err := crashlog.MarkReported(f.Path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			if !r.crashMarkLogged[f.Path] {
+				if r.crashMarkLogged == nil {
+					r.crashMarkLogged = make(map[string]bool)
+				}
+				r.crashMarkLogged[f.Path] = true
+				r.logf("sql: Could not mark the previous crash report.")
+			}
+			retry = append(retry, f)
+			continue
 		}
-	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		return errWriteFailed
+		delete(r.crashMarkLogged, f.Path)
 	}
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		return errWriteFailed
-	}
-	if err := tmp.Close(); err != nil {
-		return errWriteFailed
-	}
-	if err := os.Rename(name, StatusPath(r.Dir)); err != nil {
-		return errWriteFailed
-	}
-	done = true
+	r.pendingCrashes = retry
 	return nil
 }
 
@@ -1045,8 +1081,11 @@ func truncateTo(path string, off int64) {
 
 // repairTornTail cuts a partial last line off a sample file: a tail with no
 // final newline is cut after the last newline, and a final line that is not
-// valid JSON is cut whole. Only the last repairWindow bytes are read, so repair
-// is bounded and never scans a whole hour (W10-10). A missing file is fine.
+// valid JSON is cut whole. The start of the last line is found by reading
+// backwards in repairWindow chunks, at most repairScanMax bytes, so repair is
+// bounded and never scans a whole hour (W10-10). When the boundary is not found
+// within that bound the file is left alone: cutting at the edge of the window
+// would split a valid record in half. A missing file is fine.
 func repairTornTail(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -1064,33 +1103,59 @@ func repairTornTail(path string) error {
 	if size == 0 {
 		return nil
 	}
-	window := int64(repairWindow)
-	if window > size {
-		window = size
-	}
-	buf := make([]byte, window)
-	if _, err := f.ReadAt(buf, size-window); err != nil && err != io.EOF {
+	last := make([]byte, 1)
+	if _, err := f.ReadAt(last, size-1); err != nil && err != io.EOF {
 		return err
 	}
-	base := size - window
-	// No final newline: cut after the last newline within the window. If the
-	// window holds no newline the last line is longer than the window (not a
-	// shape these samples produce); leave it rather than guess a boundary.
-	if buf[len(buf)-1] != '\n' {
-		cut := bytes.LastIndexByte(buf, '\n') + 1
-		if cut == 0 && window < size {
-			return nil
+	if last[0] != '\n' {
+		// No final newline: everything after the last newline is a torn record.
+		nl, found, err := lastNewlineBefore(f, size)
+		if err != nil || !found {
+			return err
 		}
-		return os.Truncate(path, base+int64(cut))
+		return os.Truncate(path, nl+1)
 	}
 	// Ends in a newline: the last line must still be valid JSON, or it is a
 	// torn record that happens to end in a newline byte.
-	end := len(buf) - 1
-	start := bytes.LastIndexByte(buf[:end], '\n') + 1
-	if !json.Valid(buf[start:end]) {
-		return os.Truncate(path, base+int64(start))
+	end := size - 1
+	nl, found, err := lastNewlineBefore(f, end)
+	if err != nil || !found {
+		return err
+	}
+	start := nl + 1
+	line := make([]byte, end-start)
+	if _, err := f.ReadAt(line, start); err != nil && err != io.EOF {
+		return err
+	}
+	if !json.Valid(line) {
+		return os.Truncate(path, start)
 	}
 	return nil
+}
+
+// lastNewlineBefore finds the last '\n' before offset end, reading backwards in
+// repairWindow chunks and at most repairScanMax bytes. found is true with the
+// newline's offset, or with -1 when the scan reached the start of the file (the
+// line starts at offset 0). found is false when no boundary lies within the
+// bound, so the caller must not guess one.
+func lastNewlineBefore(f *os.File, end int64) (off int64, found bool, err error) {
+	buf := make([]byte, repairWindow)
+	pos := end
+	for pos > 0 && end-pos < repairScanMax {
+		n := min(int64(repairWindow), pos, repairScanMax-(end-pos))
+		chunk := buf[:n]
+		if _, err := f.ReadAt(chunk, pos-n); err != nil && err != io.EOF {
+			return 0, false, err
+		}
+		pos -= n
+		if i := bytes.LastIndexByte(chunk, '\n'); i >= 0 {
+			return pos + int64(i), true, nil
+		}
+	}
+	if pos == 0 {
+		return -1, true, nil
+	}
+	return 0, false, nil
 }
 
 // Run drives ticks until ctx is done, on monotonic scheduled deadlines (C4 /

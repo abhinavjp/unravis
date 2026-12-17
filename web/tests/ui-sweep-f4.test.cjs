@@ -73,9 +73,9 @@ test('SWEEP-F4-02: a button turned off for a moment keeps focus inside the pop-u
 
 test('SWEEP-F4-03: the pop-up keeps one chevron for a disclosure row and the row is not grey caption text', () => {
   const d = read('src/components/blackboxWizard/WizardDialog.svelte');
-  assert.match(d, /:global\(dialog\.pop\.pop details > summary\) \{[^}]*color: var\(--text\)/);
+  assert.match(d, /:global\(dialog\.pop\.pop:where\(:not\(\.bb-status-pop\)\) details > summary\) \{[^}]*color: var\(--text\)/);
   // The drawer's own chevron stays off in here, so the one in app.css is the only one.
-  assert.match(d, /:global\(dialog\.pop\.pop details > summary::after\) \{ content: none; display: none; \}/);
+  assert.match(d, /:global\(dialog\.pop\.pop:where\(:not\(\.bb-status-pop\)\) details > summary::after\) \{ content: none; display: none; \}/);
   assert.match(read('src/components/blackboxWizard/StepFolder.svelte'), /\.advanced summary \{[^}]*color: var\(--text\)/);
   assert.match(read('src/components/BlackboxHostCard.svelte'), /\.bb-windows summary \{[^}]*font-weight: 500/);
 });
@@ -181,7 +181,7 @@ test('SWEEP-F4-13: a scan that finds only what is listed says so', () => {
 
 test('SWEEP-F4-14: Apply settings and the wizard use the same words for the same options', () => {
   assert.doesNotMatch(T.recordProcesses, /top 20/);
-  assert.match(T.recordProcesses, /top 10 by processor and top 5 by memory/);
+  assert.match(T.recordProcesses, /busiest programs/);
   assert.match(T.recordLogs, /^IIS log catalogue/);
   assert.match(T.recordCopyLogs, /^Log copies in a snapshot/);
   assert.equal(T.applyChangedLabels.logs, 'IIS log catalogue');

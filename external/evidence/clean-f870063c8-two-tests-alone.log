@@ -1,0 +1,11 @@
+== clean develop f870063c8 (LF worktree), the two tests the SWP-1126-5 gate called new, run alone ==
+concurrent go test processes at start: 1, test binaries: 0
+Thu Dec 17 01:33:11 AST 2026
+=== RUN   TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+--- PASS: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (6.22s)
+=== RUN   TestDiagLogCallbacksRunOutsideTheLock
+--- PASS: TestDiagLogCallbacksRunOutsideTheLock (0.39s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	7.275s
+exit=0
+Thu Dec 17 01:33:35 AST 2026

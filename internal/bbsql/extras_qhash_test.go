@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // extras_qhash_test.go covers bb:qhash. Rows are keyed by the SQL column names
@@ -22,18 +23,39 @@ type xqEntry struct {
 	execs, cpu, elapsed, read uint64
 }
 
+// xqRows leaves the BL-1172 longest-execution columns at a fixed 0: every delta scenario below is about the four original
+// counters, and a 0 maximum/plan-creation time on every row of every cycle keeps qMaxElapsedUs, qMaxCpuUs, qPlanCreated and
+// qNewRecord at their zero value throughout (0 is never higher than 0, and 0 always equals 0), so none of the existing
+// assertions below need to change. TestXQNewRecordScenarios exercises the three columns directly with xqMaxRow.
 func xqRows(entries ...xqEntry) []Row {
 	rows := make([]Row, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, Row{
-			"qhash":        e.hash,
-			"q_execs":      int64(e.execs),   //nolint:gosec // test values are small
-			"q_cpu_us":     int64(e.cpu),     //nolint:gosec // test values are small
-			"q_elapsed_us": int64(e.elapsed), //nolint:gosec // test values are small
-			"q_reads":      int64(e.read),    //nolint:gosec // test values are small
+			"qhash":            e.hash,
+			"q_execs":          int64(e.execs),   //nolint:gosec // test values are small
+			"q_cpu_us":         int64(e.cpu),     //nolint:gosec // test values are small
+			"q_elapsed_us":     int64(e.elapsed), //nolint:gosec // test values are small
+			"q_reads":          int64(e.read),    //nolint:gosec // test values are small
+			"q_max_elapsed_us": int64(0),
+			"q_max_cpu_us":     int64(0),
+			"q_plan_created":   int64(0),
 		})
 	}
 	return rows
+}
+
+// xqMaxRow is xqRows for one row, with the BL-1172 longest-execution columns given explicitly.
+func xqMaxRow(hash string, execs, cpu, elapsed, read, maxElapsed, maxCPU uint64, planCreated int64) Row {
+	return Row{
+		"qhash":            hash,
+		"q_execs":          int64(execs),      //nolint:gosec // test values are small
+		"q_cpu_us":         int64(cpu),        //nolint:gosec // test values are small
+		"q_elapsed_us":     int64(elapsed),    //nolint:gosec // test values are small
+		"q_reads":          int64(read),       //nolint:gosec // test values are small
+		"q_max_elapsed_us": int64(maxElapsed), //nolint:gosec // test values are small
+		"q_max_cpu_us":     int64(maxCPU),     //nolint:gosec // test values are small
+		"q_plan_created":   planCreated,
+	}
 }
 
 // xqD is the delta part of a QHash; the tables compare deltas only.
@@ -369,8 +391,9 @@ func TestXQJSONKeysAndInputContract(t *testing.T) {
 
 	good := func() Row { return xqRows(xqEntry{h, 424242, 424242, 424242, 424242})[0] }
 	forbidden := []string{"424242", "qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads",
-		"qHash", "qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum"}
-	for _, col := range []string{"qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads"} {
+		"qHash", "qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum",
+		"q_max_elapsed_us", "q_max_cpu_us", "q_plan_created", "qMaxElapsedUs", "qMaxCpuUs", "qPlanCreated"}
+	for _, col := range []string{"qhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads", "q_max_elapsed_us", "q_max_cpu_us", "q_plan_created"} {
 		missing, null := good(), good()
 		delete(missing, col)
 		null[col] = nil
@@ -409,7 +432,8 @@ func TestXQStatementContract(t *testing.T) {
 	if CapQHash != 50 {
 		t.Fatalf("CapQHash = %d, want 50", CapQHash)
 	}
-	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash"} {
+	for _, want := range []string{"TOP 51", "GROUP BY query_hash, query_plan_hash", "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash",
+		"MAX(max_elapsed_time) AS q_max_elapsed_us", "MAX(max_worker_time) AS q_max_cpu_us", "MAX(creation_time))) AS q_plan_created", "SYSUTCDATETIME()"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("statement lacks %q", want)
 		}
@@ -540,5 +564,378 @@ func TestQueryHashPlanHashNullAbsentAndDuplicate(t *testing.T) {
 	s := &qhashSampler{}
 	if payload, _, err := xsStep(s, 1, []Row{mk(10, plan, true), mk(11, plan, true)}); !errors.Is(err, errQHashPair) || payload != nil || len(s.prev) != 0 {
 		t.Fatalf("duplicate pair = %v, %v, prev %d", payload, err, len(s.prev))
+	}
+}
+
+// ---------------------------------------------------------------- 8. longest single execution (BL-1172)
+
+// TestXQNewRecordScenarios proves qNewRecord: true only when this interval's longest single execution beat every one since the
+// plan was cached (qMaxElapsedUs rose AND qPlanCreated stayed the same against the previous baseline); a recompile (qPlanCreated
+// changed) re-baselines the maxima with no record flag, even though the reported maximum can be higher than before; and a pair
+// whose cumulative counters went backwards is re-baselined at its new maxima with no record flag, because the whole row is
+// skipped before qNewRecord is even considered.
+func TestXQNewRecordScenarios(t *testing.T) {
+	h := xqH(1)
+	t.Run("higher max elapsed, same plan: new record", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || !got[0].NewRecord || got[0].MaxElapsedUs != 41_000_000 || got[0].MaxCPUUs != 4_000_000 || got[0].PlanCreated != 1700000000 {
+			t.Fatalf("got %#v", got)
+		}
+	})
+	t.Run("equal max elapsed: no record", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 5_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want qNewRecord false", got)
+		}
+	})
+	t.Run("lower max elapsed: no record, reported as-is", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 9_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 5_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord || got[0].MaxElapsedUs != 5_000_000 {
+			t.Fatalf("got %#v, want qNewRecord false and the lower maximum reported as-is", got)
+		}
+	})
+	t.Run("plan recompiled: higher max but no record, re-baselined", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 1, 10, 10, 10, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 2, 20, 20, 20, 41_000_000, 39_000_000, 1700003600)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord || got[0].MaxElapsedUs != 41_000_000 || got[0].PlanCreated != 1700003600 {
+			t.Fatalf("got %#v, want the new maxima reported with no record flag", got)
+		}
+		// Re-baselined at the new maximum: an unchanged maximum next cycle is not a record against it.
+		payload, _, err = xsStep(s, 1, []Row{xqMaxRow(h, 3, 30, 30, 30, 41_000_000, 39_000_000, 1700003600)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ = payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want no record against the re-baselined maximum", got)
+		}
+	})
+	t.Run("counters going backwards: re-baselined with no record flag even though the max rose", func(t *testing.T) {
+		s := &qhashSampler{}
+		if _, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 100, 100, 100, 100, 5_000_000, 4_000_000, 1700000000)}); err != nil {
+			t.Fatal(err)
+		}
+		payload, _, err := xsStep(s, 1, []Row{xqMaxRow(h, 5, 20, 20, 20, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payload != nil {
+			t.Fatalf("payload = %#v, want nil: the counters went backwards", payload)
+		}
+		// Re-baselined at the new (higher) maximum from the skipped cycle: the next cycle's record is judged against it.
+		payload, _, err = xsStep(s, 1, []Row{xqMaxRow(h, 6, 30, 30, 30, 41_000_000, 4_000_000, 1700000000)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := payload.([]QHash)
+		if len(got) != 1 || got[0].NewRecord {
+			t.Fatalf("got %#v, want no record against the re-baselined maximum", got)
+		}
+	})
+}
+
+// TestXQOldRecordingDecodesWithZeroMaxima proves a recording from before BL-1172 (no qMaxElapsedUs, qMaxCpuUs, qPlanCreated or
+// qNewRecord key at all) still decodes: the four fields read as their zero value and ValidQHash still accepts it.
+func TestXQOldRecordingDecodesWithZeroMaxima(t *testing.T) {
+	const old = `{"qHash":"0x0011223344556677","qPlanHash":"0xFFEEDDCCBBAA9988","qExecs":4,"qCpuUs":900,"qElapsedUs":1500,"qReads":70,` +
+		`"qExecsCum":40,"qCpuUsCum":9000,"qElapsedUsCum":15000,"qReadsCum":700}`
+	var q QHash
+	if err := json.Unmarshal([]byte(old), &q); err != nil {
+		t.Fatal(err)
+	}
+	if q.MaxElapsedUs != 0 || q.MaxCPUUs != 0 || q.PlanCreated != 0 || q.NewRecord {
+		t.Errorf("old recording decoded with a non-zero longest-execution field: %#v", q)
+	}
+	if !ValidQHash(q) {
+		t.Errorf("old recording refused by ValidQHash: %#v", q)
+	}
+}
+
+// TestXQLongestFieldsAreInTheStoredRow proves the three longest-execution fields (BL-1172) are written to the stored row when they
+// are set, under the exact names the readers use, and that a rising maximum is kept even when every cumulative delta is zero (an
+// eviction of one cached entry can offset the executions of another while the other raises the pair maximum).
+func TestXQLongestFieldsAreInTheStoredRow(t *testing.T) {
+	const h = "0x0011223344556677"
+	s := &qhashSampler{}
+	mk := func(maxElapsed uint64) []Row {
+		r := xqRows(xqEntry{h, 5, 5, 5, 5})
+		r[0]["q_max_elapsed_us"], r[0]["q_max_cpu_us"], r[0]["q_plan_created"] = maxElapsed, uint64(300), int64(1765900800)
+		return r
+	}
+	if _, _, err := xsStep(s, 1, mk(1000)); err != nil {
+		t.Fatal(err)
+	}
+	payload, _, err := xsStep(s, 1, mk(9000))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := payload.([]QHash)
+	if len(rows) != 1 || !rows[0].NewRecord || rows[0].MaxElapsedUs != 9000 {
+		t.Fatalf("a rising maximum with zero deltas must still be emitted as a new record, got %#v", rows)
+	}
+	xsKeysEqual(t, xsJSONKeys(t, rows[0]), []string{"qHash", "qExecs", "qCpuUs", "qElapsedUs", "qReads",
+		"qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum", "qMaxElapsedUs", "qMaxCpuUs", "qPlanCreated", "qNewRecord"})
+}
+
+// ---------------------------------------------------------------- 9. plan changes (BL-1172 item 11)
+
+// xqPlanRow is one xqRows row of a query hash with a plan hash.
+func xqPlanRow(hash, plan string, n uint64) Row {
+	r := xqRows(xqEntry{hash, n, n, n, n})[0]
+	r["qplanhash"] = plan
+	r["q_plan_created"] = xsT0.Unix() + 1_000_000 // created after every cycle of these tests: a genuinely new plan
+	return r
+}
+
+// xqCreatedRow is xqPlanRow for a plan created at xsT0 plus the given seconds (the cycle epochs are seconds after xsT0).
+func xqCreatedRow(hash, plan string, n uint64, createdAfterT0 int64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() + createdAfterT0
+	return r
+}
+
+// xqOldPlanRow is xqPlanRow for a plan that was cached long before: a day before the first cycle.
+func xqOldPlanRow(hash, plan string, n uint64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() - 86400
+	return r
+}
+
+// TestXQPlanChangeScenarios proves the flip (a plan hash with no baseline for a query hash that had another plan last sample) is
+// emitted once with zero deltas, never on a first cycle or after an epoch change, never for a pair that has a baseline, and that
+// Plans counts the plan hashes of a query hash on every emitted row of it, only from 2 up.
+func TestXQPlanChangeScenarios(t *testing.T) {
+	const planA, planB = "0x1111111111111111", "0x2222222222222222"
+	h := xqH(7)
+	tests := []struct {
+		name   string
+		cycles []xqCycle
+		check  func(t *testing.T, got [][]QHash)
+	}{
+		{"flip emitted once with zero deltas", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 16), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 19), xqPlanRow(h, planB, 9)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[0]) != 0 {
+				t.Fatalf("baseline cycle emitted %#v", got[0])
+			}
+			flip := QHash{}
+			for _, q := range got[1] {
+				switch q.PlanHash {
+				case planB:
+					flip = q
+				case planA:
+					if q.PlanChange || q.Plans != 2 || q.CPUUs != 3 {
+						t.Errorf("the old plan row = %#v, want deltas 3, Plans 2, no PlanChange", q)
+					}
+				}
+			}
+			if len(got[1]) != 2 || !flip.PlanChange || flip.Plans != 2 || flip.NewRecord {
+				t.Fatalf("flip cycle = %#v", got[1])
+			}
+			if flip.Hash != h || flip.Execs != 0 || flip.CPUUs != 0 || flip.ElapsedUs != 0 || flip.Reads != 0 ||
+				flip.ExecsCum != 5 || flip.CPUUsCum != 5 || flip.ElapsedUsCum != 5 || flip.ReadsCum != 5 {
+				t.Errorf("flip row = %#v, want zero deltas and the cumulative totals as read", flip)
+			}
+			for i, c := range got[2:] {
+				for _, q := range c {
+					if q.PlanChange {
+						t.Errorf("cycle %d: %#v flagged again though it has a baseline", i+3, q)
+					}
+					if q.PlanHash == planB && q.Execs != uint64(4*i) {
+						t.Errorf("cycle %d: %#v, want the interval delta of a baselined pair", i+3, q)
+					}
+				}
+			}
+		}},
+		{"an old plan entering the top 50 is not a plan change", []xqCycle{
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 13), xqOldPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged as a plan change though the plan was cached a day earlier", q)
+				}
+			}
+		}},
+		{"a plan with no creation time is not claimed as a change", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), func() Row { r := xqPlanRow(h, planB, 5); r["q_plan_created"] = int64(0); return r }()}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged without a creation time", q)
+				}
+			}
+		}},
+		{"first cycle never flips", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[0]) != 0 {
+				t.Errorf("first cycle emitted %#v", got[0])
+			}
+		}},
+		{"epoch change never flips", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 2, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("epoch change emitted %#v", got[1])
+			}
+		}},
+		{"pairs with a baseline never flip", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 8)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 2 {
+				t.Fatalf("got %#v", got[1])
+			}
+			for _, q := range got[1] {
+				if q.PlanChange || q.Plans != 2 || q.Execs != 3 {
+					t.Errorf("row = %#v, want deltas 3, Plans 2, no PlanChange", q)
+				}
+			}
+		}},
+		{"a first plan hash for a hash seen without one is not a flip", []xqCycle{
+			{epoch: 1, rows: xqRows(xqEntry{h, 10, 10, 10, 10})},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+		{"a plan of another query hash is not a flip", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(xqH(8), planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+		{"one plan: Plans absent", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 1 || got[1][0].Plans != 0 || got[1][0].PlanChange {
+				t.Errorf("got %#v", got[1])
+			}
+		}},
+		{"counters going backwards stay skipped", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 100)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &qhashSampler{}
+			var got [][]QHash
+			for i, c := range tc.cycles {
+				payload, _, err := xsStep(s, c.epoch, c.rows)
+				if err != nil {
+					t.Fatalf("cycle %d: %v", i+1, err)
+				}
+				q, _ := payload.([]QHash)
+				got = append(got, q)
+			}
+			tc.check(t, got)
+		})
+	}
+}
+
+// TestXQPlanChangeFreshnessWindow proves the edges of the "plan created recently" rule: the second cycle runs at a fixed time and the
+// new plan's creation time is placed around planFreshWindow before the first cycle, and after it.
+func TestXQPlanChangeFreshnessWindow(t *testing.T) {
+	const planA, planB = "0x1111111111111111", "0x2222222222222222"
+	h := xqH(7)
+	first := xsT0.Add(time.Hour) // the previous cycle's time
+	for _, tc := range []struct {
+		name    string
+		created int64
+		want    bool
+	}{
+		{"after the previous cycle", first.Unix() + 1, true},
+		{"at the previous cycle", first.Unix(), true},
+		{"exactly the window before", first.Add(-planFreshWindow).Unix(), true},
+		{"one second outside the window", first.Add(-planFreshWindow).Unix() - 1, false},
+		{"a day before", first.Add(-24 * time.Hour).Unix(), false},
+		{"no creation time", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &qhashSampler{}
+			s.Observe(Observation{Time: first, Epoch: 1})
+			if _, _, err := s.Decode([]Row{xqPlanRow(h, planA, 10)}); err != nil {
+				t.Fatal(err)
+			}
+			s.Observe(Observation{Time: first.Add(5 * time.Minute), Epoch: 1})
+			b := xqPlanRow(h, planB, 5)
+			b["q_plan_created"] = tc.created
+			payload, _, err := s.Decode([]Row{xqPlanRow(h, planA, 13), b})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, q := range payload.([]QHash) {
+				got = got || (q.PlanHash == planB && q.PlanChange)
+			}
+			if got != tc.want {
+				t.Errorf("plan change = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestXQPlanFieldsJSONKeys proves qPlanChange and qPlans are written only when set.
+func TestXQPlanFieldsJSONKeys(t *testing.T) {
+	keys := xsJSONKeys(t, QHash{Hash: xqH(1), PlanHash: xqH(2), PlanChange: true, Plans: 2})
+	for _, want := range []string{"qPlanChange", "qPlans"} {
+		found := false
+		for _, k := range keys {
+			found = found || k == want
+		}
+		if !found {
+			t.Errorf("key %s missing from %v", want, keys)
+		}
+	}
+	for _, k := range xsJSONKeys(t, QHash{Hash: xqH(1)}) {
+		if k == "qPlanChange" || k == "qPlans" {
+			t.Errorf("key %s written for a row without plan figures", k)
+		}
 	}
 }

@@ -151,18 +151,19 @@ func TestBBCK4AbsentKeysGiveTodaysSetForEachProfile(t *testing.T) {
 	if got := (Config{}).SQLEffectiveExtras(); len(got) != 0 {
 		t.Fatalf("no sql block is Standard and adds nothing, got %v", got)
 	}
-	// The sizes the owner will see: Standard adds 0, Everything 16, Deep 18 (Everything plus qhash and deadlocks).
-	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 16, SQLProfileDeep: 18} {
+	// The sizes the owner will see: Standard adds 0, Everything 17, Deep 19 (Everything plus qhash and deadlocks); blocking (BL-1172) is the 17th.
+	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 17, SQLProfileDeep: 19} {
 		if got := len((Config{SQL: &SQLSettings{Profile: profile}}).SQLEffectiveExtras()); got != n {
 			t.Errorf("%s: %d extra checks, want %d", profile, got, n)
 		}
 	}
-	// And the Windows counters: absent means all thirteen, as today.
-	if got := selectSQLHostCounters(Config{}); len(got) != 13 || !slices.Equal(counterFields(got), counterFields(sqlHostCounters)) {
-		t.Fatalf("absent hostCounters must read all 13, got %d", len(got))
+	// And the Windows counters: absent means all thirteen plus the PK-COUNTERS extras (BL-1150; was 13 before).
+	all := append(counterFields(sqlHostCounters), counterFields(sqlHostExtraCounters)...)
+	if got := selectSQLHostCounters(Config{}); len(got) != 13+len(sqlHostExtraCounters) || !slices.Equal(counterFields(got), all) {
+		t.Fatalf("absent hostCounters must read all 13 and the extras, got %d", len(got))
 	}
-	if got := selectSQLHostCounters(Config{SQL: &SQLSettings{Profile: SQLProfileDeep}}); len(got) != 13 {
-		t.Fatalf("a profile without hostCounters must read all 13, got %d", len(got))
+	if got := selectSQLHostCounters(Config{SQL: &SQLSettings{Profile: SQLProfileDeep}}); len(got) != 13+len(sqlHostExtraCounters) {
+		t.Fatalf("a profile without hostCounters must read all 13 and the extras, got %d", len(got))
 	}
 	// The two file samplers follow the profile exactly as before.
 	for profile, want := range map[string]bool{SQLProfileStandard: false, SQLProfileEverything: true, SQLProfileDeep: true} {
@@ -247,7 +248,7 @@ func TestBBCK3HostCounterFieldsAreTheJSONKeys(t *testing.T) {
 		}
 	}
 	var fields []string
-	for _, c := range sqlHostCounters {
+	for _, c := range append(slices.Clip(sqlHostCounters), sqlHostExtraCounters...) {
 		fields = append(fields, c.field)
 		if !sqlExtraRe.MatchString(c.field) {
 			t.Errorf("%q would fail validation", c.field)
@@ -281,12 +282,12 @@ func TestBBCK4HostAllowListBuildsExactlyTheChosenPaths(t *testing.T) {
 		return all
 	}
 
-	// Absent: all 13 on both instances = 26 paths.
+	// Absent: all 13 and the 11 PK-COUNTERS extras on both instances = 48 paths.
 	if _, err := build(Config{}); err != nil {
 		t.Fatal(err)
 	}
-	if got := paths(); len(got) != 26 {
-		t.Fatalf("absent hostCounters built %d paths, want 26 (13 x 2 instances)", len(got))
+	if got := paths(); len(got) != 48 {
+		t.Fatalf("absent hostCounters built %d paths, want 48 (24 x 2 instances)", len(got))
 	}
 
 	// Two chosen: 2 paths per instance = 4, and they are the right ones.
@@ -366,5 +367,34 @@ func TestBBCK3ChangeOpsKeepThePerItemLists(t *testing.T) {
 	back, err = tunables(cur, old)
 	if err != nil || back.SQL != nil {
 		t.Fatalf("an old snapshot must clear the lists: %v %+v", err, back.SQL)
+	}
+}
+
+// FID-17: only the words this build knows are kept, in the order they were reported. A word from a newer recorder, a typo or a
+// different spelling of a known word is not evidence of anything this build can do.
+func TestKnownCapabilityWordsKeepsOnlyThisBuildsWords(t *testing.T) {
+	reported := []string{"sql.madeUpWord", CapSQLSignInFacts, "", "another.unknown", CapSQLPerItemChecks, "SQL.SIGNINFACTS", " sql.signInFacts ", "sql.signInFacts "}
+	want := []string{CapSQLSignInFacts, CapSQLPerItemChecks}
+	if got := KnownCapabilityWords(reported); !slices.Equal(got, want) {
+		t.Fatalf("KnownCapabilityWords = %q, want %q", got, want)
+	}
+	if got := KnownCapabilityWords(RecorderCapabilities()); !slices.Equal(got, RecorderCapabilities()) {
+		t.Fatalf("every known word must pass: %q", got)
+	}
+	for name, in := range map[string][]string{
+		"nil":            nil,
+		"empty":          {},
+		"only unknown":   {"sql.madeUpWord", "future.thing"},
+		"only lookalike": {"SQL.SIGNINFACTS", " sql.signInFacts"},
+	} {
+		if got := KnownCapabilityWords(in); len(got) != 0 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// The reported list is not changed by the filter.
+	before := slices.Clone(reported)
+	KnownCapabilityWords(reported)
+	if !slices.Equal(reported, before) {
+		t.Fatalf("the reported list was changed: %q", reported)
 	}
 }

@@ -31,6 +31,20 @@ func RecorderCapabilities() []string {
 	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives, CapProcessScope}
 }
 
+// KnownCapabilityWords returns the reported capability words that this build knows, in the order they were reported. A word this build
+// does not know (a newer recorder, a hand-edited answer, another spelling of a known word) says nothing it can act on, so it is dropped
+// rather than shown as if it did. The reported list is not changed.
+func KnownCapabilityWords(reported []string) []string {
+	known := RecorderCapabilities()
+	out := make([]string, 0, len(reported))
+	for _, word := range reported {
+		if slices.Contains(known, word) {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
 // SupportsSignInFacts says whether a recorder that reported these capabilities writes the public SQL sign-in facts.
 func SupportsSignInFacts(capabilities []string) bool {
 	return slices.Contains(capabilities, CapSQLSignInFacts)

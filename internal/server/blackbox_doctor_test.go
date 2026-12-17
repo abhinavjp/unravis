@@ -409,3 +409,156 @@ func TestBBDoctorRoute(t *testing.T) {
 		t.Fatalf("unexpected route answer: %+v", ans)
 	}
 }
+
+func runDoctorQuery(h *handler, query string) *httptest.ResponseRecorder {
+	target := "/api/blackbox/this-pc/doctor"
+	if query != "" {
+		target += "?" + query
+	}
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	rec := httptest.NewRecorder()
+	h.bbDoctor(rec, req)
+	return rec
+}
+
+func TestBBDoctorQuietUsesSeparateLimiterAndDoesNotDrainProbes(t *testing.T) {
+	fullCalls := 0
+	onlyCalls := 0
+	h := &handler{bb: newBlackboxHub(BlackboxDeps{
+		Doctor: func(context.Context) ([]byte, error) {
+			fullCalls++
+			return []byte(`{"version":"1","verdict":"healthy","checks":[{"id":"host-service","state":"ok","say":"ok"}]}`), nil
+		},
+		DoctorOnly: func(context.Context, []string) ([]byte, error) {
+			onlyCalls++
+			return []byte(`{"version":"1","verdict":"healthy","partial":true,"checks":[{"id":"host-service","state":"ok","say":"ok"}]}`), nil
+		},
+	})}
+
+	for i := 0; i < 30; i++ {
+		if rec := runDoctorQuery(h, ""); rec.Code != http.StatusOK {
+			t.Fatalf("non-quiet call %d: status=%d, want 200", i, rec.Code)
+		}
+	}
+	if rec := runDoctorQuery(h, ""); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("31st non-quiet call: status=%d, want 429", rec.Code)
+	}
+	if fullCalls != 30 {
+		t.Fatalf("fullCalls=%d, want 30", fullCalls)
+	}
+
+	for i := 0; i < 12; i++ {
+		if rec := runDoctorQuery(h, "quiet=1&only=host-service"); rec.Code != http.StatusOK {
+			t.Fatalf("quiet call %d: status=%d, want 200", i, rec.Code)
+		}
+	}
+	if rec := runDoctorQuery(h, "quiet=1&only=host-service"); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("13th quiet call: status=%d, want 429", rec.Code)
+	}
+	if onlyCalls != 12 {
+		t.Fatalf("onlyCalls=%d, want 12", onlyCalls)
+	}
+}
+
+func TestBBDoctorOnlyValidationAndDedup(t *testing.T) {
+	var gotIDs []string
+	h := &handler{bb: newBlackboxHub(BlackboxDeps{
+		Doctor: func(context.Context) ([]byte, error) {
+			return []byte(`{"version":"1","verdict":"healthy","checks":[]}`), nil
+		},
+		DoctorOnly: func(_ context.Context, ids []string) ([]byte, error) {
+			gotIDs = append([]string(nil), ids...)
+			return []byte(`{"version":"1","verdict":"healthy","partial":true,"checks":[{"id":"host-service","state":"ok","say":"ok"},{"id":"recording","state":"ok","say":"ok"}]}`), nil
+		},
+	})}
+
+	badQueries := []string{
+		"only=not-a-check",
+		"only=host-service,,recording",
+		"only=host-service,",
+		"only=" + strings.Repeat("host-service,", 12) + "recording",
+	}
+	for _, q := range badQueries {
+		rec := runDoctorQuery(h, q)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%q: status=%d, want 400", q, rec.Code)
+		}
+		var fail bbFailure
+		if err := json.Unmarshal(rec.Body.Bytes(), &fail); err != nil {
+			t.Fatalf("%q: %v", q, err)
+		}
+		if fail.Reason != "bad-only" {
+			t.Fatalf("%q: reason=%q, want bad-only", q, fail.Reason)
+		}
+	}
+
+	rec := runDoctorQuery(h, "only=host-service,%20recording%20,host-service")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("valid only: status=%d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if len(gotIDs) != 2 || gotIDs[0] != "host-service" || gotIDs[1] != "recording" {
+		t.Fatalf("gotIDs=%v, want [host-service recording]", gotIDs)
+	}
+	var ans bbDoctorAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	if !ans.Partial || len(ans.Only) != 2 || ans.Only[0] != "host-service" || ans.Only[1] != "recording" {
+		t.Fatalf("unexpected answer: %+v", ans)
+	}
+}
+
+func TestBBDoctorNilDoctorOnlyFallsBackAndFiltersServerSide(t *testing.T) {
+	full := `{"version":"1","verdict":"failing","checks":[` +
+		`{"id":"elevation","state":"warn","reason":"not-elevated","say":"Not admin"},` +
+		`{"id":"host-service","state":"ok","say":"Running"},` +
+		`{"id":"recording","state":"ok","say":"Recording"},` +
+		`{"id":"sql-port","state":"fail","reason":"nothing-listening","say":"Port closed"}` +
+		`]}`
+	h := newDoctorTestHandler(func(context.Context) ([]byte, error) {
+		return []byte(full), nil
+	})
+	rec := runDoctorQuery(h, "quiet=1&only=host-service,recording")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var ans bbDoctorAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	if !ans.Partial || ans.Verdict != blackbox.VerdictHealthy {
+		t.Fatalf("partial=%v verdict=%q, want true/%q", ans.Partial, ans.Verdict, blackbox.VerdictHealthy)
+	}
+	if len(ans.Only) != 2 || ans.Only[0] != "host-service" || ans.Only[1] != "recording" {
+		t.Fatalf("only=%v, want [host-service recording]", ans.Only)
+	}
+	if len(ans.Checks) != 2 || ans.Checks[0].ID != "host-service" || ans.Checks[1].ID != "recording" {
+		t.Fatalf("checks=%+v, want [host-service recording]", ans.Checks)
+	}
+}
+
+func TestBBDoctorOnlyUnsupportedFallsBackToDoctor(t *testing.T) {
+	full := `{"version":"1","verdict":"degraded","checks":[` +
+		`{"id":"elevation","state":"warn","reason":"not-elevated","say":"Not admin"},` +
+		`{"id":"host-service","state":"ok","say":"Running"}` +
+		`]}`
+	h := &handler{bb: newBlackboxHub(BlackboxDeps{
+		Doctor: func(context.Context) ([]byte, error) {
+			return []byte(full), nil
+		},
+		DoctorOnly: func(context.Context, []string) ([]byte, error) {
+			return nil, blackbox.ErrDoctorOnlyUnsupported
+		},
+	})}
+	rec := runDoctorQuery(h, "only=host-service")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d, want 200", rec.Code)
+	}
+	var ans bbDoctorAnswer
+	if err := json.Unmarshal(rec.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	if !ans.Partial || ans.Verdict != blackbox.VerdictHealthy || len(ans.Checks) != 1 || ans.Checks[0].ID != "host-service" {
+		t.Fatalf("unexpected fallback answer: %+v", ans)
+	}
+}

@@ -1,5 +1,7 @@
 # Contract: Homestretch Machines v11 (real build)
 
+Prototype file: `docs/prototypes/homestretch-machines-v9/homestretch-machines-v11-prototype.html`
+
 Source of truth for the look and wording: `docs/prototypes/homestretch-machines-v9/homestretch-machines-v11-prototype.html` and its `src/`. This file fixes what the real engine, API, CLI and UI must do. Approved by nachi 2026-11-29. No new prototype.
 
 ## Rule that came out of review

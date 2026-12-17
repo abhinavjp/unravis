@@ -2,11 +2,11 @@
 # images, so the toolchain is exactly the one the workflows pin; the rest is Ubuntu 24.04 like the GitHub runner, with a non-root user
 # (uid 1001, like the runner) because root hides permission errors.
 # When go.mod's Go version changes, change GO_VERSION here and the tag in .github/local-ci.yml (a test checks they agree).
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 FROM golang:${GO_VERSION}-bookworm AS go
 FROM node:22-bookworm-slim AS node
 FROM ubuntu:24.04
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 LABEL localci.go-version=${GO_VERSION}
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates git build-essential curl jq unzip \

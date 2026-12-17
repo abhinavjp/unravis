@@ -1,0 +1,40 @@
+== step 14/16 post/10-impact.sh
+step 14/16 post/10-impact.sh ... ok
+
+== step 15/16 post/20-blackbox-matrix.sh
+R1: skipped (no relevant change)
+R2: skipped (no relevant change)
+R3: skipped (no relevant change)
+R4: pending (sentinel.test is null (no sentinel test yet))
+R5: skipped (no relevant change)
+R6: skipped (no relevant change)
+coverage: R1 no literal name lists=skipped | R2 state words only in the state package=skipped | R3 matrix moves with the code=skipped | R4 sentinel covers every writer=pending | R5 reuse map in the pull request=skipped | R6 inventory crosswalk=skipped
+step 15/16 post/20-blackbox-matrix.sh ... ok
+
+== step 16/16 post/21-blackbox-expectations.sh
+X: skipped (no relevant change)
+step 16/16 post/21-blackbox-expectations.sh ... ok
+  sync: no work item linked to this branch
+
+========================================
+
+Steps:
+  step  1/16 branch is current with develop ... ok
+  step  2/16 generated web files are not part of the change ... ok
+  step  3/16 scope ... ok
+  step  4/16 tests of the CI tools ... ok
+  step  5/16 gofmt of the changed Go files ... SKIPPED (no Go file changed)
+  step  6/16 Windows-risk scan of the added Go lines ... SKIPPED (no Go file changed)
+  step  7/16 go vet, and cross-vet for Windows and Linux ... ok
+  step  8/16 tauri_sidecar build and test (takes the desktop-first-instance lock) ... ok
+  step  9/16 tests of the affected packages, compared with the baseline ... ok
+  step 10/16 go.mod and go.sum are tidy ... SKIPPED (go.mod and go.sum did not change)
+  step 11/16 lint of the new code ... ok
+  step 12/16 web: type check and tests ... SKIPPED (web is not affected by this change)
+  step 13/16 completeness: does a person reach this? ... ok
+  step 14/16 post/10-impact.sh ... ok
+  step 15/16 post/20-blackbox-matrix.sh ... ok
+  step 16/16 post/21-blackbox-expectations.sh ... ok
+
+prepush: ready to push.
+prepush: gate result: D:/Projects/api-audit-explorer/.git/worktrees/agent-a8eac3224d26103a7/factory/gate-result.json

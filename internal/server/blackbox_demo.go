@@ -138,9 +138,15 @@ type simRec struct {
 	// SQL adds the SQL service's sample files (requests, waits, schedulers, memory grants, tempdb, file stalls,
 	// availability-group state). SQLLocked answers them as a folder this account may not read.
 	SQL, SQLLocked bool
+	// SQLExtras adds the SQL extras to those files (memory, memory grants, workers, sessions, transactions, pending I/O, latches, pools,
+	// availability queues, performance counters), the Everything profile's lines. None of them is a real reading.
+	SQLExtras bool
 	// IIS adds the IIS request-log rows (three sites) and the http queue rows (three pools) to every sample, with one
 	// stretch of each state the charts can show (see simIISRows).
 	IIS bool
+	// Facts, when set, gives the server facts block of a sample (called for every sample; return nil for none). The real
+	// recorder reads them once an hour, so a demo returns them only on the hour.
+	Facts func(time.Time) *blackbox.FactsGroup
 }
 
 func f64(v float64) *float64 { return &v }
@@ -190,6 +196,9 @@ func (r simRec) build() *simBB {
 		if r.IIS {
 			s.IISLog = simIISRows(r, t, step, seq == 1)
 			s.HTTP = simHTTPRows(r.Start.UTC().Truncate(time.Second), t, step)
+		}
+		if r.Facts != nil {
+			s.Facts = r.Facts(t)
 		}
 		top, share := "System", 1.0
 		if c > 80 && r.Busy != "" {
@@ -273,7 +282,7 @@ func (r simRec) build() *simBB {
 	}
 	bb.man = m
 	if r.SQL && len(times) > 0 {
-		bb.sqlFiles = simSQLFiles(times[0], times[len(times)-1], r.CPU)
+		bb.sqlFiles = simSQLFiles(times[0], times[len(times)-1], r.CPU, r.SQLExtras)
 		bb.sqlLocked = r.SQLLocked
 	}
 	now := r.Now
@@ -740,6 +749,11 @@ func (p *simPC) Stop(ctx context.Context) error {
 	return nil
 }
 
+// ApplyKeep pretends to save the same settings again; the pretend PC has nothing that can change under it.
+func (p *simPC) ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
+	return p.Apply(ctx, cfg)
+}
+
 func (p *simPC) Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error) {
 	if err := p.enter(ctx, "apply"); err != nil {
 		return blackbox.ApplyOutcome{}, err
@@ -796,6 +810,30 @@ func (p *simPC) Update(ctx context.Context) (blackbox.UpdateOutcome, error) {
 	}
 	// The pretend recorder is always the shipped one.
 	return blackbox.UpdateOutcome{}, nil
+}
+
+// EnableSQL pretends to start the installed SQL reader service. Nothing is read or changed.
+func (p *simPC) EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error) {
+	if err := p.enter(ctx, "enable-sql"); err != nil {
+		return blackbox.SQLSetupOutcome{}, err
+	}
+	return blackbox.SQLSetupOutcome{Started: true}, nil
+}
+
+// RepairService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
+}
+
+// RepairSQLService pretends to set the service to start by itself. Nothing is changed.
+func (p *simPC) RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error) {
+	if err := p.enter(ctx, "repair-sql-service"); err != nil {
+		return blackbox.RepairOutcome{}, err
+	}
+	return blackbox.RepairOutcome{}, nil
 }
 
 // SetupSQL pretends to turn SQL collection on. Nothing is installed and no file is read.
@@ -955,10 +993,13 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 				{Name: "<img src=x onerror=alert(1)>.dmp", Size: 9 << 20, MTime: now.Add(-40 * time.Minute).Truncate(time.Second)},
 			},
 			WinEvents: []blackbox.EventEntry{
-				{Channel: 1, EventID: 41, Level: 1, Count: 1, T: now.Add(-3*time.Hour + 2*time.Minute).Truncate(time.Second)},
-				{Channel: 1, EventID: 7034, Level: 2, Count: 3, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
-				{Channel: 2, EventID: 1000, Level: 2, Count: 2, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
-				{Channel: 2, EventID: 1002, Level: 3, Count: 1, T: now.Add(-70 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("Microsoft-Windows-Kernel-Power"), EventID: 41, Level: 1, Count: 1, T: now.Add(-3*time.Hour + 2*time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("Service Control Manager"), EventID: 7034, Level: 2, Count: 3, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
+				{Channel: 2, Provider: blackbox.EventProviderCode("Application Error"), EventID: 1000, Level: 2, Count: 2, T: now.Add(-100 * time.Minute).Truncate(time.Second)},
+				{Channel: 2, Provider: blackbox.EventProviderCode("Application Hang"), EventID: 1002, Level: 3, Count: 1, T: now.Add(-70 * time.Minute).Truncate(time.Second)},
+				// A storage stall: the Hyper-V disk driver reset the disk (event 129 under the miniport's name), then the disk retried.
+				{Channel: 1, Provider: blackbox.EventProviderCode("storvsc"), EventID: 129, Level: 3, Count: 4, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("disk"), EventID: 153, Level: 3, Count: 2, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
 			},
 			Markers: []blackbox.Event{
 				{T: now.Add(-3*time.Hour + 90*time.Second), Kind: blackbox.EventRestart, Detail: "after-crash"},

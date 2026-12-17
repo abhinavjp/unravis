@@ -1,6 +1,6 @@
 # Contract: homestretch-branch-runs
 
-Prototype file: D:/Scratch/hs-branchruns/docs/prototypes/homestretch-branch-runs/homestretch-branch-runs-prototype.html (also on the branch claude/hs-branch-runs, commit 82a9fc6b; Desktop copy homestretch-branch-runs-prototype.html)
+Prototype file: `docs/prototypes/homestretch-branch-runs/homestretch-branch-runs-prototype.html` (also on the branch claude/hs-branch-runs, commit 82a9fc6b; Desktop copy homestretch-branch-runs-prototype.html)
 Approved by nachi: 2026-12-02 ("Approved", cited by the coordinator at 06:28 UTC; asked for at 2026-12-02 05:12 UTC as "open the Runs screen with the branch filter")
 Review trail: docs/prototypes/reviews/homestretch-branch-runs-v2-r1.md, -v2-r2.md, -v2-triage.md
 

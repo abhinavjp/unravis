@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+﻿#Requires -Version 7.2
 <#
 .SYNOPSIS
   The Unravis release manager: one command for a whole release, with nothing to type. Checks everything first, picks the version,
@@ -18,7 +18,7 @@
     3 Wait       waits for release.yml: build, attestation, smoke test, DRAFT release.
     4 Sign       Sign-Release.ps1: gates again on the tag's clean worktree, attestation, hashes, sign, check, upload.
     5 Publish    the draft becomes public (refused without the signature).
-    6 Feed       Sign-Release.ps1 -Feed moves the channel's feed to this version; then the feed is read back and compared.
+    6 Feed       Verify the published assets offline, then move the feed and compare the feed read-back.
     7 Verify     verify-release.yml on a clean runner. If it fails, the version is withdrawn (signed control file) at once.
 
   Without -Yes the old typed confirmations stay. With -Yes nothing waits for input anywhere; a rule decides or the run stops.
@@ -508,7 +508,7 @@ try {
         }
         Write-Host "Next $askedChannel version: $Version"
     }
-    if (-not (ConvertTo-SemVer $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v)." }
+    if (-not (Test-ReleaseVersionText $Version)) { Fail "Version '$Version' is not X.Y.Z or X.Y.Z-rc.N (lower case, no leading v, no leading zeros)." }
     $tag = "v$Version"
     $channel = if ($Version.Contains('-')) { 'rc' } else { 'stable' }
     if ($askedChannel -and $askedChannel -ne $channel) { Fail "Version $Version is a $channel version, not $askedChannel." }
@@ -581,6 +581,14 @@ try {
     # 1 Preflight -------------------------------------------------------------------------------------------------------------
     if (Reach 'Preflight') {
         Stage 'Preflight' 'Preflight (changes nothing)'
+        $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+        if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
+            $pfArgs = @{ Version = $Version; Ref = $Pinned; Repo = $Repo }
+            if ($LockId) { $pfArgs.LockId = $LockId }
+            if ($PSBoundParameters.ContainsKey('NoUserVisibleChange') -and $NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
+            & $preflightScript @pfArgs
+            if ($LASTEXITCODE -ne 0) { Fail "Preflight-Release.ps1 failed (exit $LASTEXITCODE). See table above." }
+        }
         # The bootstrap pinned a commit and made this worktree from it: nothing here depends on the shared working folder or on master
         # staying where it was. The commit must still be part of master (a force-push could have removed it).
         $dirty = git status --porcelain
@@ -636,12 +644,24 @@ try {
         if ($cm.Ok) { Write-Host $cm.Message }
         elseif ($CheckOnly) { Write-Host "$($cm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
         else { Fail $cm.Message }
+        # Scope marker pre-flight (Q17): every rc-scope.json marker and approved prototype text must be in the built app. Nothing skips it. -CheckOnly reports it and goes on.
+        $sm = Get-ScopeMarkerVerdict $repoRoot $Version
+        if ($sm.Ok) { Write-Host $sm.Message }
+        elseif ($CheckOnly) { Write-Host "$($sm.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $sm.Message }
+        # Blackbox clean-VM reliability harness (BL-1102): reuses a verified run for an identical tree, or dispatches one.
+        # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). -CheckOnly never dispatches.
+        $bb = Get-BlackboxReliabilityVerdict $repoRoot $head $Branch $Repo -NoDispatch:$CheckOnly
+        if ($bb.Ok) { Write-Host $bb.Message }
+        elseif ($CheckOnly) { Write-Host "$($bb.Message)`n(-CheckOnly: a real release would stop here.)" -ForegroundColor Yellow }
+        else { Fail $bb.Message }
         $ci = Wait-CiGreen $head $CiWaitMinutes $repoRoot
         Write-Host "CI green on $($head.Substring(0,7)) (run $($ci.ciRun))."
         if ($ci.ciReusedFrom) { Write-Host "ciReusedFrom=$($ci.ciReusedFrom)" }
         if (-not $CheckOnly) {
             $ciRecord = @{ event = 'ci-green'; version = $Version; commit = $head; ciRun = $ci.ciRun }
             if ($ci.ciReusedFrom) { $ciRecord.ciReusedFrom = $ci.ciReusedFrom }
+            if ($bb.RunId) { $ciRecord.reliabilityRun = $bb.RunId }
             Write-AuditEntry $audit $ciRecord
         }
         $risks = Get-PassphraseLoggingRisks
@@ -808,9 +828,45 @@ try {
         Write-Host "$tag is published." -ForegroundColor Green
         Done 'Publish'
     }
+    function Invoke-PreFeedVerify {
+        $work = Join-Path ([IO.Path]::GetTempPath()) ('unravis-pre-feed-' + [guid]::NewGuid().ToString('N'))
+        try {
+            New-Item -ItemType Directory -Path $work | Out-Null
+            $release = gh release view $tag --repo $Repo --json isDraft | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0 -or -not $release -or $release.isDraft) { throw "Could not confirm $tag is a published release." }
+            gh release download $tag --repo $Repo --dir $work --pattern 'unravis-setup-*.exe' --pattern 'unravis-blackbox-*.zip' --pattern 'update-manifest.json' --pattern 'update-manifest.json.sig' | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "Could not download the assets of $tag." }
+            $setup = @(Get-ChildItem -LiteralPath $work -Filter 'unravis-setup-*.exe')
+            $blackbox = @(Get-ChildItem -LiteralPath $work -Filter 'unravis-blackbox-*.zip')
+            if ($setup.Count -ne 1) { throw 'Expected one downloaded setup program.' }
+            if ($blackbox.Count -eq 0) { throw 'The downloaded release has no blackbox zip.' }
+            $manifest = Join-Path $work 'update-manifest.json'
+            $signature = Join-Path $work 'update-manifest.json.sig'
+            if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { throw 'The downloaded manifest is missing.' }
+            if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw 'The downloaded manifest signature is missing.' }
+            $signed = @(Get-Content -LiteralPath $audit | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.event -eq 'signed' -and $_.tag -eq $tag } | Select-Object -Last 1)
+            if (-not $signed.Count -or -not $signed[0].manifest_sha256 -or -not $signed[0].sig_sha256) { throw "No signed manifest and signature hashes were recorded for $tag." }
+            $manifestSha = Get-FileSha256 $manifest
+            if ($manifestSha -ne $signed[0].manifest_sha256) { throw 'The downloaded manifest SHA-256 does not match the signed audit entry.' }
+            if ((Get-FileSha256 $signature) -ne $signed[0].sig_sha256) { throw 'The downloaded signature SHA-256 does not match the signed audit entry.' }
+            & $setup[0].FullName --verify $work | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "The downloaded setup offline verification failed (exit $LASTEXITCODE)." }
+            return $manifestSha
+        } finally {
+            Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     # 6 Feed ------------------------------------------------------------------------------------------------------------------
     if (Reach 'Feed') {
         Stage 'Feed' 'Update the signed feed'
+        try {
+            $preFeedManifest = Invoke-PreFeedVerify
+            Write-AuditEntry $audit @{ event = 'pre-feed-verified'; version = $Version; manifest_sha256 = $preFeedManifest }
+        } catch {
+            $why = $_.Exception.Message
+            try { Write-AuditEntry $audit @{ event = 'pre-feed-verify-failed'; version = $Version; reason = (Protect-ReasonText $why) } } catch {}
+            Fail "Pre-feed verification failed: $why The feed was NOT moved."
+        }
         Confirm-Typed 'feed' "This moves the $channel feed to $tag. From now on every installed copy on this channel is offered the update."
         $a = @{ Tag = $tag; Feed = $true; Repo = $Repo }
         if ($FirstRelease) { $a.FirstRelease = $true }

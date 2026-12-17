@@ -15,6 +15,10 @@ func (OSEnv) GrantSQLLaunchAccess(string, string, string) error { return errNoSe
 // grantSQLLaunchAccess is not available off Windows.
 func grantSQLLaunchAccess(string, string, string) error { return errNoService }
 
+// RevokeSQLLaunchAccess is not available off Windows: there are no Windows ACLs
+// to take back, so the revoke fails closed (BL-1105, SEC-6).
+func (OSEnv) RevokeSQLLaunchAccess(string, string, string) error { return errNoService }
+
 // RevokeSQLLaunchGrants is not available off Windows: there are no Windows ACLs
 // to take back, so the revoke fails closed (SEC-6) rather than reporting a
 // removal that never happened. The plan and the equality rule that decide what
@@ -54,3 +58,18 @@ func lockSQLSettingsFile(string) error { return errNoService }
 
 // ReadVerifiedSettings is not available off Windows (fails closed).
 func (OSEnv) ReadVerifiedSettings(string) ([]byte, error) { return nil, errNoService }
+
+func (OSEnv) VerifySQLSettings(string) ([]SetupWarning, error) { return nil, errNoService }
+func (OSEnv) ReadVerifiedSettingsWithWarnings(string, func(SetupWarning)) ([]byte, error) {
+	return nil, errNoService
+}
+
+// VerifyAdminOnlyFileWithWarnings is not available off Windows (fails closed).
+func (OSEnv) VerifyAdminOnlyFileWithWarnings(string) ([]SetupWarning, error) {
+	return nil, errNoService
+}
+
+// SecureSQLDirWithWarnings is not available off Windows: the SQL service only exists there.
+func (OSEnv) SecureSQLDirWithWarnings(string, string, bool) ([]SetupWarning, error) {
+	return nil, errNoService
+}

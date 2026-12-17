@@ -92,6 +92,7 @@ test('desktop fixture comparisons', { skip: browserMissing }, async () => {
       { id: 'DEV-1', approved: true, mask: ['#brand .tag', '#banner', '.foot-bar'] },
       { id: 'DEV-2', approved: true, mask: ['.pane .foot', '.pscroll .foot'] },
       { id: 'DEV-3', approved: true, routes: ['overview'], mask: ['[data-testid^="col-n-"]', '[data-testid="delivered-line"]', '[data-testid="three-verified"] .big', '[data-testid="three-hands"] .big', '[data-testid="state-sentence"]', '.drows [data-showall]'] },
+      { id: 'DEV-4', approved: true, routes: ['decisions'], mask: ['.qa .ans'] },
     ]);
     for (const state of compared) {
       if (state.picture?.checked && state.picture.changed > 2) {

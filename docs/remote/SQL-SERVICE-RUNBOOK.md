@@ -92,6 +92,71 @@ saved setting. A config rollback also restores the SQL profile snapshot.
 - UNVERIFIED: whether a `bundle` zip contains the SQL samples. Nothing in the code read for this runbook shows it, so do not
   rely on `LogPull` for them.
 
+## SQL crash reports (BL-630)
+
+If the SQL service process itself dies (a Go panic or a fatal runtime error), the next start of the service writes one short
+summary of what it found, and nothing more. The summary is a single line of the **local** `sql-status` answer:
+
+```
+Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
+```
+
+- **What the number means.** It is how many crashes of the SQL service have been reported so far, counted once each, and
+  the time is the newest of them, in UTC. Each start that finds crash files not yet reported adds the genuinely new ones
+  (a crash later than the newest time already reported) to the count; the service does not keep an event list, and an
+  immediate restart that finds nothing new reports nothing and keeps the old line. The count is capped at 10 (the number
+  of crash files kept), so `10` means "10 or more". If a start finds more than 10 crash files not yet reported (a prune
+  failed, or a crash loop outran it), it counts the newest 10 and marks every one of them reported. The summary can only move forward: a start that died after the
+  durable write but before it had marked every file leaves leftovers behind, and the next start marks them without
+  counting them a second time. Only after the clock steps back can a leftover be counted once more, or a new crash dated
+  before the newest reported time be marked without being counted.
+- **Where it is stored.** `<recordings folder>\sql\crash`, next to the samples and the status file. Raw dumps are written
+  there by the crashed process and are turned into a scrubbed copy at the next start. The summary itself is one field
+  (`crashReport`) of `<recordings folder>\sql\status.json`, the locked local status, and of nothing else. It is NOT in the
+  sidecar `<recordings folder>\sql-status.json` (review round 3, see "Compatibility" below).
+- **Who can read it.** The crash folder and every file in it are locked to `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`
+  and `NT SERVICE\UnravisBlackboxSql` and nobody else; reading that folder needs an elevated prompt. The raw dumps stay
+  there and are never printed, copied into a bundle or sent anywhere. The report carries a count and a UTC time only -
+  never a path, a panic message, SQL text or driver text. Because the summary lives only in the locked `sql\status.json`,
+  its audience matches the folder lock: `sql-status` shows the line from an elevated prompt; an unelevated reader sees no
+  crash line at all (it still sees the sign-in facts and state from the sidecar).
+- **Compatibility.** Older builds read both status files with a strict JSON reader that refuses the whole file when it
+  meets a key it does not know.
+  - The sidecar `sql-status.json` (version 1) therefore never carries `crashReport`: its key set is exactly the one older
+    readers know, so an older `sql-status`, `status` or ops coverage read keeps working after a crash.
+  - `sql\status.json` does carry it, because the local status is where the report is contracted to live. A CLI or recorder
+    built before this change (the same holds for `slowReads`/`lastSlowAt`, which develop's runner already writes) reads the
+    whole local SQL status as off once the key is there, so whenever it reads that file (no fresh sidecar; nothing
+    refreshes the sidecar while the recorder runs today, so after 30 minutes that is the usual case) it reports the SQL
+    service as **unknown** after a crash (or a slow read) until it is updated. Nothing is lost: the SQL samples keep being written, and an updated CLI shows the right
+    state and the crash line.
+  - From this change on, the readers of `sql\status.json` ignore a key they do not know (it is never copied out, and the
+    record keeps its own fields), so a key a later runner adds no longer turns this build's answer to unknown.
+- **What is kept, and what the reserve does NOT bound.** At most the newest 10 finished crash files are kept. The reserve
+  `min(50 MiB, one quarter of the SQL share)` bounds the FINISHED files at rest, and `sqlDiskBounds` takes exactly that
+  reserve out of the SQL sample share (`sample cap = share - reserve`). It does not bound a raw dump in flight:
+  `debug.SetCrashOutput` cannot byte-cap the live `.pending` file the crashing process is writing, and
+  `crashlog.MaxReadBytes` (4 MiB) caps only what the next start READS when it turns that dump into a scrubbed copy.
+  Pruning also always keeps the newest finished file, even when that one file alone is over the byte cap. So a crash
+  with a very large dump can briefly exceed the reserve; the bound holds again after the next start.
+- **When it cannot be made private.** If the crash folder cannot be proved private (a reparse point, a hard link, an
+  untrusted owner, an unexpected child, or a missing right on a folder above it) capture is switched off and the service
+  logs the fixed sentence `sql: Crash capture could not be made private.` - a different sentence from any other capture
+  trouble (`sql: Could not complete crash capture preparation.`). Nothing in a refused folder is then read, counted or
+  renamed (a junction in its place could lead elsewhere, and its files are not vouched for), so the previous summary is
+  kept exactly as it was until the folder is fixed. A capture that fails after the folder WAS proved private still
+  reports the dumps an earlier start captured and scrubbed; only new dumps stop being written. SQL sampling is never
+  affected.
+  Setup follows the same rule: when `install-sql` or `enable-sql` finds an existing `sql\crash` folder it cannot prove
+  private (an unexpected child such as `desktop.ini`, an owner it does not trust, a folder it cannot open), it no longer
+  fails the whole SQL setup with "unsafe SQL crash storage". It finishes the SQL setup, leaves that folder as it is (not
+  adopted, not locked), and returns the setup warning `sql-crash-folder-left`; crash capture stays off until the folder
+  is fixed (remove the stray file, or the folder, from an elevated prompt) and the service restarts. A reparse point
+  (junction) in the crash folder's place still refuses the setup.
+- **What it is not.** It is not on the recorder's web status (`/status`), not in the recording manifest, and not in the
+  app: it is a local diagnostic for whoever runs the host. A failure to capture or to report never stops SQL sampling;
+  the service only logs a fixed sentence and starts again.
+
 ## Revoke and rollback
 
 1. Stop the SQL service: `WriteRequest -Fn service.stop -Name UnravisBlackboxSql`, then approve. The revoke refuses to run

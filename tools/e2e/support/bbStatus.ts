@@ -179,3 +179,17 @@ export async function openRecorderTool(page: Page, name: string, tool: string): 
   await expect(pop).toBeVisible();
   return pop;
 }
+
+/**
+ * "Check this PC" answered as a healthy PC, for a spec that only needs the screen to open (a click matrix). The check ids are the recorder's own
+ * (internal/server/blackbox_doctor*.go); the doctor's own flows are in bb-doctor.spec.ts, which answers them one by one.
+ */
+export async function stubDoctorHealthy(page: Page): Promise<void> {
+  const ids = ['elevation', 'host-service', 'recording', 'settings', 'sql-service', 'sql-reader', 'sql-port', 'sql-install-record', 'mongo', 'redis', 'program-folder-rights', 'leftovers'];
+  await page.route('**/api/blackbox/this-pc/doctor**', async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^.*\/doctor/, '') || '/';
+    const body = path === '/fixes' ? { fixes: [] }
+      : { supported: true, version: '0.9.1', at: new Date().toISOString(), verdict: 'ok', checks: ids.map((id) => ({ id, state: 'ok', reason: '', say: 'Fine.', fix: [] })) };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}

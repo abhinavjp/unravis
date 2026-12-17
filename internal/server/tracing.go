@@ -59,6 +59,9 @@ const (
 	// say what is missing and where to add it.
 	tracingSQLNotImportedMsg = "No database data is saved in this case for this window. The Timeline shows saved data only and never connects by itself. In the case's Sources, import the listed SQL file or use \"Read this day\" on the SQL connection."
 	tracingSkippedMsg        = "The files imported for this lane were set aside, so the case holds none of their events."
+	// tracingReasonCapped: the files of an empty lane were listed but one request reads at most 8 sources, so they were left out (BL-612).
+	tracingReasonCapped = "capped"
+	tracingCappedMsg    = "The files for this lane were listed but not read: one request reads at most 8 sources, and other sources took the places. Switch some sources off to read this lane."
 )
 
 // tracingCountBuckets is the bucket aggregate behind the SQL and IIS lanes. It is
@@ -217,6 +220,9 @@ type tracingSelection struct {
 	// per-source state, because a capped source is not read.
 	CappedImport map[string]int64
 	CappedGroup  map[string][]int64
+	// SetAside counts, per lane key, the imports of the case that were set aside (a status other than ok) and that the default call
+	// therefore did not list at all. It only feeds the reason of an empty lane (BL-612).
+	SetAside map[string]int
 	// SavedAudit are the names of the audit-class Mongo databases the case saved
 	// (tags with no file behind them), in saved order. Only read when the request
 	// reads tags or names an audit source; they are never refs.
@@ -267,6 +273,7 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 		Importers:    map[string][]string{},
 		CappedImport: map[string]int64{},
 		CappedGroup:  map[string][]int64{},
+		SetAside:     map[string]int{},
 		AuditIDs:     []string{},
 		Explicit:     len(ids) > 0,
 		Warnings:     []string{},
@@ -400,7 +407,13 @@ func resolveTracingSources(ctx context.Context, c casestore.Case, ids []string) 
 	copy(byID, imports)
 	sort.Slice(byID, func(i, j int) bool { return byID[i].ID < byID[j].ID })
 	for _, im := range byID {
-		if (im.Status != casestore.StatusOK && im.Status != "") || linked[im.ID] {
+		if im.Status != casestore.StatusOK && im.Status != "" {
+			if !linked[im.ID] && calltrace.LaneOf(im.Importer) == calltrace.LaneIIS {
+				sel.SetAside[calltrace.LaneIIS]++
+			}
+			continue
+		}
+		if linked[im.ID] {
 			continue
 		}
 		sid := tracingImportID(im.ID)
@@ -785,7 +798,7 @@ func tracingSQLIISLanes(ctx context.Context, c casestore.Case, axis tracingAxis,
 		// range shown is then not the whole of what the owner listed).
 		lane.ImportedPartial = (sp != nil && sp.partial) || src.notImported[key] > 0
 		if lane.State == calltrace.StateNoData {
-			lane.ReasonCode, lane.Reason = emptyLaneReason(key, src)
+			lane.ReasonCode, lane.Reason = emptyLaneReason(key, src, sel)
 		}
 		if names := src.laneNames[key]; len(names) > 0 {
 			if err := bucketLane(ctx, c, axis, &lane, names, src.selectedIDs, cappedBy[key], timedOutBy[key]); err != nil {
@@ -800,7 +813,7 @@ func tracingSQLIISLanes(ctx context.Context, c casestore.Case, axis tracingAxis,
 // emptyLaneReason says why a lane with the state no-data is empty, when the
 // selection knows: listed files that were never imported, or imports that were
 // set aside. Both are empty when the selection holds nothing for the lane.
-func emptyLaneReason(key string, src laneSources) (code, text string) {
+func emptyLaneReason(key string, src laneSources, sel tracingSelection) (code, text string) {
 	switch {
 	case src.notImported[key] > 0 && key == "sql":
 		return tracingReasonNotImported, tracingSQLNotImportedMsg
@@ -808,8 +821,32 @@ func emptyLaneReason(key string, src laneSources) (code, text string) {
 		return tracingReasonNotImported, tracingNotImportedMsg
 	case src.skipped[key] > 0:
 		return tracingReasonSkipped, tracingSkippedMsg
+	case sel.SetAside[key] > 0:
+		// The default call lists no set-aside import, so without this the lane would read as "no file" (BL-612).
+		return tracingReasonSkipped, tracingSkippedMsg
+	case sel.cappedFor(key) > 0:
+		return tracingReasonCapped, tracingCappedMsg
 	}
 	return "", ""
+}
+
+// cappedFor counts the sources the default call listed but did not read (the 8-source cap) whose file or kind belongs to the lane.
+func (s tracingSelection) cappedFor(key string) int {
+	n := 0
+	for _, r := range s.Capped {
+		names := s.Importers[r.SourceID]
+		hit := false
+		for _, name := range names {
+			hit = hit || calltrace.LaneOf(name) == key
+		}
+		if len(names) == 0 {
+			hit = calltrace.LaneOf(s.KindOf[r.SourceID]) == key
+		}
+		if hit {
+			n++
+		}
+	}
+	return n
 }
 
 // laneSources is what the selection says about the two lanes: the source

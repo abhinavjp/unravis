@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +40,12 @@ const (
 	OpUpdate Op = "update"
 	// OpSQLSetup installs the SQL service when needed, saves the SQL login (or goes back to Windows sign-in) and can start the service.
 	OpSQLSetup Op = "setup-sql"
+	// OpEnableSQL clears the persisted off latch and starts and health-checks the installed SQL reader service.
+	OpEnableSQL Op = "enable-sql"
+	// OpRepairService sets the host recorder service to start automatically and restart after a failure.
+	OpRepairService Op = "repair-service"
+	// OpRepairSQLService sets the SQL reader service to start automatically and restart after a failure.
+	OpRepairSQLService Op = "repair-sql-service"
 	// OpClearSQLLogin deletes the saved SQL login.
 	OpClearSQLLogin Op = "clear-sql-login"
 	// OpSetRedisPassword tests a Redis password the key keeper holds and saves it sealed; OpClearRedisPassword deletes the saved one.
@@ -53,15 +61,16 @@ const (
 func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 
 // NeedsGuard says whether the program is checked against the pinned build before
-// the permission prompt. Only install and apply fail closed: they put new
-// settings and a new service in place. Start, stop and remove never need the
-// check to pass, so a Blackbox that was installed by another version can always
+// the permission prompt. Install, apply and start fail closed: install and apply
+// put new settings and a new service in place, and without the guard start would
+// run whatever program sits at the given path elevated. Stop, remove and snapshot
+// stay unguarded, so a Blackbox that was installed by another version can always
 // be stopped and removed (SEC-FIX-15).
 //
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpUpdate || o == OpSQLSetup || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -101,6 +110,7 @@ func WithWindowsPermissionObserver(ctx context.Context, observe func(bool)) cont
 type HelperRequest struct {
 	Op               Op
 	Config           Config // install, apply and snapshot (snapshot reads the installed copy)
+	KeepSettings     bool   // apply: refuse unless the installed settings still match Config
 	DeleteRecordings bool   // remove
 	ConfirmName      string // remove with DeleteRecordings: the name, typed
 
@@ -143,9 +153,12 @@ type HelperRequest struct {
 
 // HelperAnswer is what the helper printed.
 type HelperAnswer struct {
-	OK      bool   `json:"ok"`
-	Reason  string `json:"reason"`
-	Message string `json:"message"`
+	Stage      string         `json:"stage"`
+	Warnings   []SetupWarning `json:"warnings"`
+	WideWarned bool           `json:"wideWarned"`
+	OK         bool           `json:"ok"`
+	Reason     string         `json:"reason"`
+	Message    string         `json:"message"`
 	// Detail is the cause behind Message (a failed update only), as plain text.
 	Detail string `json:"detail"`
 
@@ -169,6 +182,8 @@ type HelperAnswer struct {
 	LoginSavedAt string `json:"loginSavedAt"`
 	// SQLSettingsUnlocked is apply's BL-139 warning (ApplyResult).
 	SQLSettingsUnlocked bool   `json:"sqlSettingsUnlocked"`
+	StartChanged        bool   `json:"startChanged"`
+	RecoveryChanged     bool   `json:"recoveryChanged"`
 	Updated             bool   `json:"updated"`
 	WasRunning          bool   `json:"wasRunning"`
 	OldHash             string `json:"oldHash"`
@@ -194,6 +209,7 @@ type HelperAnswer struct {
 // shown to the person; Reason is one of the install or snapshot reasons or one of
 // the Reason* constants above.
 type ThisPCError struct {
+	Stage   string
 	Reason  string
 	Message string
 	Cause   error
@@ -216,6 +232,18 @@ type ThisPC struct {
 	// NewHandoverPipe makes the one-shot private pipe for a typed login ("" nonce is never passed). Nil means the real one (Windows only).
 	// A test seam.
 	NewHandoverPipe func(nonce string, l HandoverLogin) (HandoverPipe, error)
+	// Audit is the Manager that writes the administrator history line for a skipped certificate check (AuditLocalCertSkip). Nil means
+	// the line cannot be written here: AuditLocalCertSkip then fails and the server falls back to the app-side log event.
+	Audit *Manager
+}
+
+// AuditLocalCertSkip records, in the recorder's administrator history, that the certificate check was skipped for a database on this PC.
+// It delegates to Manager.AuditLocalCertSkip; the detail is the kind, the address and the mode alone.
+func (p *ThisPC) AuditLocalCertSkip(kind, address, mode string) error {
+	if p == nil || p.Audit == nil {
+		return errLocalCertSkip
+	}
+	return p.Audit.AuditLocalCertSkip(kind, address, mode)
 }
 
 // HelperArgs are the command line of one call. The settings travel in a file
@@ -228,6 +256,9 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 	switch req.Op {
 	case OpInstall, OpApply:
 		args = append(args, "--config", cfgPath)
+		if req.Op == OpApply && req.KeepSettings {
+			args = append(args, "--keep-settings")
+		}
 	case OpSQLSetup:
 		switch {
 		case req.SQLWindows:
@@ -255,6 +286,12 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		if req.RedisTLS.ServerName != "" {
 			args = append(args, "--redis-server-name", req.RedisTLS.ServerName)
 		}
+		if req.RedisTLS.Address != "" {
+			args = append(args, "--redis-address", req.RedisTLS.Address)
+		}
+		if req.RedisTLS.AcceptRemote {
+			args = append(args, "--accept-remote")
+		}
 	case OpSetMongoCredentials:
 		if req.AppPipe != "" {
 			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
@@ -280,6 +317,8 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		if req.DeleteRecordings {
 			args = append(args, "--delete-recordings", "--confirm-name", req.ConfirmName)
 		}
+	case OpEnableSQL, OpRepairService, OpRepairSQLService:
+		// No extra flags: nothing from the caller reaches the command line.
 	}
 	return args
 }
@@ -322,7 +361,7 @@ func failure(a HelperAnswer) error {
 	if msg == "" {
 		msg = GenericFailure
 	}
-	te := &ThisPCError{Reason: reason, Message: msg}
+	te := &ThisPCError{Reason: reason, Stage: a.Stage, Message: msg}
 	if d := strings.TrimSpace(a.Detail); d != "" {
 		te.Cause = errors.New(d)
 	}
@@ -392,6 +431,15 @@ func (t *ThisPC) check() error {
 func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error) {
 	if err := t.check(); err != nil {
 		return HelperAnswer{}, err
+	}
+	if req.Op == OpEnableSQL && !reflect.DeepEqual(req, HelperRequest{Op: OpEnableSQL}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "enable-sql takes no extra settings."}
+	}
+	if req.Op == OpRepairService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairService}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-service takes no extra settings."}
+	}
+	if req.Op == OpRepairSQLService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairSQLService}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-sql-service takes no extra settings."}
 	}
 	if req.DeleteRecordings && (req.ConfirmName == "" || req.ConfirmName != req.Config.Name) {
 		// Caught here so a typo never costs a permission prompt.
@@ -526,6 +574,7 @@ func startFailureWords(err error) string {
 // InstallOutcome is a finished install. ReadKey is the one time the key is known:
 // the caller seals it at once and drops it, and it is never shown or logged.
 type InstallOutcome struct {
+	Warnings   []SetupWarning
 	ReadKey    string
 	Name       string
 	Folder     string
@@ -543,11 +592,12 @@ func (t *ThisPC) Install(ctx context.Context, cfg Config) (InstallOutcome, error
 	if a.ReadKey == "" {
 		return InstallOutcome{}, &ThisPCError{Reason: string(ReasonOther), Message: "The Blackbox installed but gave no read key, so Unravis cannot read it. Remove it and install again."}
 	}
-	return InstallOutcome{ReadKey: a.ReadKey, Name: a.Name, Folder: a.Folder, Port: a.Port, ExePath: a.ExePath, ConfigPath: a.ConfigPath}, nil
+	return InstallOutcome{Warnings: a.Warnings, ReadKey: a.ReadKey, Name: a.Name, Folder: a.Folder, Port: a.Port, ExePath: a.ExePath, ConfigPath: a.ConfigPath}, nil
 }
 
 // SQLSetupOutcome is a finished setup-sql as the helper answered it.
 type SQLSetupOutcome struct {
+	Warnings    []SetupWarning
 	Installed   bool   // the SQL service was installed by this call
 	LoginSaved  bool   // a SQL login is now saved (false: Windows sign-in)
 	Started     bool   // the SQL service was started
@@ -576,7 +626,7 @@ func (t *ThisPC) SetupSQLHandover(ctx context.Context, handoverID, keeperPipe st
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
+	return SQLSetupOutcome{Warnings: a.Warnings, Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
 }
 
 // SetupSQL turns SQL collection on: one administrator prompt. Give loginFile and its SHA-256 for a SQL login, or windows for Windows
@@ -586,7 +636,45 @@ func (t *ThisPC) SetupSQL(ctx context.Context, loginFile, loginSHA string, windo
 	if err != nil {
 		return SQLSetupOutcome{}, err
 	}
-	return SQLSetupOutcome{Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
+	return SQLSetupOutcome{Warnings: a.Warnings, Installed: a.SQLInstalled, LoginSaved: a.LoginSaved, Started: a.Started, GrantScript: a.GrantScript, LoginSavedAt: parseLoginSavedAt(a.LoginSavedAt)}, nil
+}
+
+// EnableSQL clears the persisted off latch and starts and health-checks the
+// already installed SQL reader service. It never installs the service, never
+// touches a saved SQL login, and never runs SQL or the grant.
+func (t *ThisPC) EnableSQL(ctx context.Context) (SQLSetupOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpEnableSQL})
+	if err != nil {
+		return SQLSetupOutcome{}, err
+	}
+	return SQLSetupOutcome{Started: a.Started, Warnings: a.Warnings}, nil
+}
+
+// RepairOutcome says what a service repair changed.
+type RepairOutcome struct {
+	StartChanged    bool
+	RecoveryChanged bool
+}
+
+// RepairService sets the host recorder service to start automatically and restart
+// after a failure. It does not change any other field and does not start or stop it.
+func (t *ThisPC) RepairService(ctx context.Context) (RepairOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpRepairService})
+	if err != nil {
+		return RepairOutcome{}, err
+	}
+	return RepairOutcome{StartChanged: a.StartChanged, RecoveryChanged: a.RecoveryChanged}, nil
+}
+
+// RepairSQLService sets the SQL reader service to start automatically and restart
+// after a failure. It does not change any other field, does not start or stop it,
+// and leaves SQL settings, locks and install record untouched.
+func (t *ThisPC) RepairSQLService(ctx context.Context) (RepairOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpRepairSQLService})
+	if err != nil {
+		return RepairOutcome{}, err
+	}
+	return RepairOutcome{StartChanged: a.StartChanged, RecoveryChanged: a.RecoveryChanged}, nil
 }
 
 // ClearSQLLogin deletes the saved SQL login. The SQL service goes back to Windows sign-in at its next start.
@@ -610,11 +698,14 @@ func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe st
 
 // RedisTLS is the Redis encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path
 // of a CA certificate file, only with custom; ServerName is the name on Redis's certificate (required with system and custom). The helper
-// reads the file itself (an administrator action); the text never travels here. The connection itself is always to 127.0.0.1.
+// reads the file itself (an administrator action); the text never travels here. Address is empty for the Redis on this machine (dialled on
+// 127.0.0.1), or the canonical host:port of another server, with AcceptRemote when the person accepted its warning (BL-1196).
 type RedisTLS struct {
-	Mode       string
-	CAFile     string
-	ServerName string
+	Mode         string
+	CAFile       string
+	ServerName   string
+	Address      string
+	AcceptRemote bool
 }
 
 // RedisTLSValid says whether tl is a setting the helper would take (the same rule as the helper's flags). The empty setting is valid: no flag.
@@ -637,6 +728,9 @@ func RedisTLSValid(tl RedisTLS) bool {
 
 // redisHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.
 func redisHelperTLS(tl RedisTLS) error {
+	if tl.Address != "" && !bbmongo.ValidPinnedAddress(tl.Address) {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis address is not valid."}
+	}
 	if !RedisTLSValid(tl) {
 		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis encryption setting is not valid."}
 	}
@@ -735,7 +829,7 @@ func (t *ThisPC) SetRedisPasswordPipe(ctx context.Context, user, password string
 	if err := redisHelperTLS(tl); err != nil {
 		return false, err
 	}
-	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password}, RedisTLS: tl})
+	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password, Address: tl.Address}, RedisTLS: tl})
 	return a.Delivered, err
 }
 
@@ -765,6 +859,13 @@ func (t *ThisPC) Stop(ctx context.Context) error {
 // be put back after the save (BL-139).
 func (t *ThisPC) Apply(ctx context.Context, cfg Config) (ApplyOutcome, error) {
 	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg})
+	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
+}
+
+// ApplyKeep is Apply with --keep-settings, so the helper refuses unless the
+// installed settings still match cfg.
+func (t *ThisPC) ApplyKeep(ctx context.Context, cfg Config) (ApplyOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpApply, Config: cfg, KeepSettings: true})
 	return ApplyOutcome{Restarted: a.Restarted, SQLSettingsUnlocked: a.SQLSettingsUnlocked}, err
 }
 
@@ -896,10 +997,11 @@ func ScanThisPC(svc ServiceControl, env Env, load func(path string) (Config, err
 	return f, nil
 }
 
-// LocalURL is where the status page of a Blackbox on this PC answers.
+// LocalURL is where the status page of a Blackbox on this PC answers. A recorder bound to one address answers only there,
+// so the host comes from the bind address (ProbeHost); an empty or any-address bind answers on 127.0.0.1.
 func (f LocalFound) LocalURL() string {
 	if !f.Installed || f.Port == 0 {
 		return ""
 	}
-	return fmt.Sprintf("http://127.0.0.1:%d", f.Port)
+	return "http://" + net.JoinHostPort(ProbeHost(f.Bind), strconv.Itoa(f.Port))
 }

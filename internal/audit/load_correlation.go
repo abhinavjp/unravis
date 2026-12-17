@@ -329,3 +329,29 @@ func bucketLoadScale(at time.Time, bucketSeconds int, start, end time.Time) floa
 func windowMinutes(start, end time.Time) float64 {
 	return end.Sub(start).Minutes()
 }
+
+// LoadReadingMinAbsRho is the strength at which the screen's badge ("slows under load") appears: the same 0.6 as LOAD_BADGE_MIN_ABS_RHO in
+// web/src/lib/traffic.ts. The doors (audit_get_timeline, `audit timeline`) use it so a word they say is the word the screen says.
+const LoadReadingMinAbsRho = 0.6
+
+// The four plain readings of a load correlation.
+const (
+	LoadSlowsUnderLoad  = "slows_under_load"
+	LoadFasterUnderLoad = "faster_under_load"
+	LoadNoClearLink     = "no_clear_link"
+	LoadNotEnoughData   = "not_enough_data"
+)
+
+// LoadReading turns the Spearman rho of a series into the word of the screen's badge. nil (below eight paired buckets, or a side with no
+// variation) is not_enough_data; a weaker rho than LoadReadingMinAbsRho is no_clear_link. A correlation, never a cause.
+func LoadReading(rho *float64) string {
+	switch {
+	case rho == nil || math.IsNaN(*rho) || math.IsInf(*rho, 0):
+		return LoadNotEnoughData
+	case math.Abs(*rho) < LoadReadingMinAbsRho:
+		return LoadNoClearLink
+	case *rho > 0:
+		return LoadSlowsUnderLoad
+	}
+	return LoadFasterUnderLoad
+}

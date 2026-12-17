@@ -1,6 +1,6 @@
 module api-audit-explorer
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/evanw/esbuild v0.28.2
@@ -16,8 +16,8 @@ require (
 	go.mongodb.org/mongo-driver v1.17.10
 	go.mongodb.org/mongo-driver/v2 v2.10.1
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.59.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.44.0
 )
 

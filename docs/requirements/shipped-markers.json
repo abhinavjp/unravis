@@ -1,0 +1,84 @@
+{
+ "_note": "Features the owner asked for that were delivered (audit trace shipped-unverified) and whose proof is a text the built app contains. Each marker was found in the source AND in an installed unravis.exe (rc.89) on 2026-12-13, so it is a regression ratchet: checked by tools/requirements/check.mjs rule S8 in Invoke-VerifyRelease.ps1 step B3a. A marker may be removed only with Owner-Cite (the feature was dropped or renamed on purpose). Items with no text of their own (process, backend, prototype approvals) are not listed: they need a packaged-app journey, see docs/requirements/README.md.",
+ "items": [
+  {
+   "id": "BL-CF-02",
+   "markers": [
+    "Add it, and this file is read again straight away. Nothing else changes.",
+    "is not on your computer list."
+   ],
+   "source": "web/src/lib/copy/zoneChoiceCopy.ts:41"
+  },
+  {
+   "id": "BL-130",
+   "markers": [
+    "Find folders"
+   ],
+   "source": "web/src/lib/copy/serversCopy.ts:200"
+  },
+  {
+   "id": "BL-151",
+   "markers": [
+    "Check for updates by itself",
+    "update-status"
+   ],
+   "source": "web/src/lib/copy/updatesCopy.ts:41"
+  },
+  {
+   "id": "BL-616",
+   "markers": [
+    "Unravis Lite",
+    "update-status"
+   ],
+   "source": "cmd/unravis-lite/ui/index.html:7"
+  },
+  {
+   "id": "BL-403",
+   "markers": [
+    "Checking its signature",
+    "Install updates by itself"
+   ],
+   "source": "web/src/lib/copy/updatesCopy.ts:5"
+  },
+  {
+   "id": "BL-153",
+   "markers": [
+    "Install updates by itself",
+    "update-status"
+   ],
+   "source": "web/src/lib/copy/updatesCopy.ts:46"
+  },
+  {
+   "id": "BL-586",
+   "markers": [
+    "Local checks"
+   ],
+   "source": "cmd/unravis-releases/ui/app.js:357"
+  },
+  {
+   "id": "BL-603",
+   "markers": [
+    "Danger: a window with no time limit",
+    "Code mode on",
+    "no time limit"
+   ],
+   "source": "web/src/lib/copy/codeModeCopy.ts:119"
+  },
+  {
+   "id": "BL-599",
+   "markers": [
+    "Check for updates",
+    "Update now",
+    "Update history"
+   ],
+   "source": "web/src/lib/copy/updatesCopy.ts:19"
+  },
+  {
+   "id": "BL-600",
+   "markers": [
+    "See what's new"
+   ],
+   "source": "web/src/lib/copy/updatesCopy.ts:34"
+  }
+ ]
+}

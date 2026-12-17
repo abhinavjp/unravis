@@ -42,6 +42,20 @@ const sortImpact = "impact"
 // DefaultSort ranks comparison groups by the screen's Extra waiting (audit.Comparison.ImpactMs).
 const DefaultSort = sortImpact
 
+// groupStateMatches is the screen's scope of the group table: a comparison state, or slower (the p95 is above the reference's) or
+// unavailable (the group cannot be compared).
+func groupStateMatches(row audit.Comparison, state string) bool {
+	switch state {
+	case "":
+		return true
+	case "slower":
+		return row.P95Ratio != nil && *row.P95Ratio > 1
+	case "unavailable":
+		return row.State != "compared"
+	}
+	return row.State == state
+}
+
 var groupSorts = []string{sortImpact, "p95_delta_ms", "p95_ratio", "current_count"}
 
 func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) {
@@ -49,7 +63,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 		return nil, errors.New("offset must be non-negative, limit 1–100, search at most 200 bytes")
 	}
 	switch args.State {
-	case "", "compared", "missing_current", "missing_reference", "insufficient_data", "undefined_baseline":
+	case "", "compared", "missing_current", "missing_reference", "insufficient_data", "undefined_baseline", "slower", "unavailable":
 	default:
 		return nil, errors.New("unknown comparison state")
 	}
@@ -61,7 +75,7 @@ func groupPage(rows []audit.Comparison, args groupArgs) (map[string]any, error) 
 	}
 	filtered := make([]audit.Comparison, 0, len(rows))
 	for _, row := range rows {
-		if args.State != "" && row.State != args.State {
+		if !groupStateMatches(row, args.State) {
 			continue
 		}
 		if !strings.Contains(strings.ToLower(row.Controller+"."+row.Action+" "+row.SourceID+" "+row.Kind+" "+row.Outcome), strings.ToLower(args.Search)) {
@@ -130,6 +144,16 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.activity(ctx, raw)
 	case "audit_get_patterns":
 		return b.patterns(ctx, raw)
+	case "audit_get_daily":
+		return b.daily(ctx, raw)
+	case "audit_get_hourgrid":
+		return b.hourgrid(ctx, raw)
+	case "audit_get_endpoint_daily":
+		return b.endpointDaily(ctx, raw)
+	case "audit_get_operations":
+		return b.operations(ctx, raw)
+	case "audit_get_stall_minutes":
+		return b.stallMinutes(ctx, raw)
 	case "audit_get_guide":
 		if err := strictArgs(raw, &struct{}{}); err != nil {
 			return nil, err
@@ -273,9 +297,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			return nil, b.groupHidden()
 		}
 		points := []audit.Point{}
+		var load *float64
 		for _, series := range result.Timeline {
 			if series.Key == args.APIKey {
-				points = series.Points
+				points, load = series.Points, series.LoadCorrelation
 				break
 			}
 		}
@@ -283,7 +308,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		if !ok {
 			return nil, b.groupHidden()
 		}
-		return map[string]any{"resultId": args.ResultID, "query": result.Query, "group": row, "points": shownPoints, "note": "Each point summarizes a time slot, not an individual request. Absent slots are missing observations, not zero duration. Reference statistics cover the whole fixed earlier period. Slot P95 values with few samples are unstable; inspect counts and narrow the interval before claiming precise incident boundaries."}, nil
+		if kept, isList := shownPoints.([]audit.Point); isList && len(kept) < len(points) {
+			load = nil // slots were left out to protect small groups: a correlation over all of them would say more than the slots shown
+		}
+		return map[string]any{"resultId": args.ResultID, "query": result.Query, "group": row, "points": shownPoints, "loadCorrelation": load, "loadReading": audit.LoadReading(load), "note": "Each point summarizes a time slot, not an individual request. Absent slots are missing observations, not zero duration. Reference statistics cover the whole fixed earlier period. Slot P95 values with few samples are unstable; inspect counts and narrow the interval before claiming precise incident boundaries. loadCorrelation is the Spearman rank correlation (rho, -1 to 1) between the load other API groups put on the system in each slot (their summed request time, as concurrent requests) and this group's P95 in that slot; it is null below eight paired slots or when either side never varies (or, for a host that suppresses small counts, when slots were left out). loadReading says it in words, as the screen's load badge does: slows_under_load (rho at or above 0.6), faster_under_load (at or below -0.6), no_clear_link (weaker) or not_enough_data (null). A correlation, not proof of cause."}, nil
 	case "audit_compare_timelines":
 		var args struct {
 			ResultID string   `json:"resultId"`
@@ -298,49 +326,7 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		}
 		return b.compareTimelines(result, args.ResultID, args.APIKeys)
 	case "audit_get_requests":
-		var args struct {
-			ResultID string `json:"resultId"`
-			APIKey   string `json:"apiKey"`
-			Cursor   string `json:"cursor"`
-			Limit    int    `json:"limit"`
-		}
-		if err := strictArgs(raw, &args); err != nil {
-			return nil, err
-		}
-		args.Limit = defaultLimit(raw, args.Limit, 20)
-		if args.Limit < 1 || args.Limit > 100 || len(args.Cursor) > 4096 {
-			return nil, errors.New("limit must be 1–100 and cursor at most 4096 bytes")
-		}
-		result, err := b.cached(args.ResultID)
-		if err != nil {
-			return nil, err
-		}
-		row, err := findGroup(result, args.APIKey)
-		if err != nil {
-			return nil, err
-		}
-		fp := fingerprint("audit_get_requests", result.Query, args.APIKey)
-		pos, err := b.openCursor("audit_get_requests", fp, args.Cursor)
-		if err != nil {
-			return nil, err
-		}
-		var page audit.Page
-		if err = b.request(ctx, "/api/requests", audit.PageInput{Query: result.Query, APIKey: args.APIKey, Cursor: pos, Limit: args.Limit}, &page); err != nil {
-			return nil, err
-		}
-		rows := make([]map[string]any, 0, len(page.Rows))
-		for _, record := range page.Rows {
-			rows = append(rows, b.projectRecord(record))
-		}
-		if err = b.evidenceRefs(ctx, page.Rows, rows, row.SourceID); err != nil {
-			return nil, err
-		}
-		if page.NextCursor, err = b.sealCursor("audit_get_requests", fp, page.NextCursor); err != nil {
-			return nil, err
-		}
-		out := map[string]any{"resultId": args.ResultID, "sourceId": row.SourceID, "controller": row.Controller, "action": row.Action, "kind": row.Kind, "outcome": row.Outcome, "query": echoQuery(result.Query), "rows": rows, "nextCursor": page.NextCursor, "sources": page.Sources, "truncated": page.Truncated, "note": "Newest-first metadata page; not a random sample or a complete ranking of slow requests. AuditCreateTime plus ApiTime make up total latency; PayloadRecordTime happens after the response and is not latency. Do not infer database, network or queue wait from them without checking their instrumentation in code."}
-		b.withProvenance(out, page.Provenance)
-		return out, nil
+		return b.requests(ctx, raw)
 	case "audit_get_slowest":
 		return b.slowest(ctx, raw)
 	case "audit_get_breakdown":
@@ -351,6 +337,12 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxSeries(ctx, raw)
 	case "blackbox_get_events":
 		return b.blackboxEvents(ctx, raw)
+	case "blackbox_get_facts":
+		return b.blackboxFacts(ctx, raw)
+	case "blackbox_get_suspects":
+		return b.blackboxSuspects(ctx, raw)
+	case "blackbox_get_diagnostics":
+		return b.blackboxDiagnostics(ctx, raw)
 	case "blackbox_get_coverage":
 		return b.blackboxCoverage(ctx, raw)
 	case "blackbox_list_items":
@@ -379,12 +371,30 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.serversBrowse(ctx, raw)
 	case "servers_plan":
 		return b.serversPlan(ctx, raw)
+	case "servers_check":
+		return b.serversCheck(ctx, raw)
 	case "audit_get_source_coverage":
 		return b.sourceCoverage(ctx, raw)
 	case "cases_list":
 		return b.casesList(ctx, raw)
 	case "cases_show":
 		return b.casesShow(ctx, raw)
+	case "cases_lanes":
+		return b.casesLanes(ctx, raw)
+	case "update_status":
+		return b.updateStatus(ctx, raw)
+	case "audit_get_call_trace":
+		return b.auditGetCallTrace(ctx, raw)
+	case "cases_timeline":
+		return b.casesTimeline(ctx, raw)
+	case "cases_resource":
+		return b.casesResource(ctx, raw)
+	case "hosts_list":
+		return b.hostsList(ctx, raw)
+	case "discover_scan":
+		return b.discoverScan(ctx, raw)
+	case "cases_health":
+		return b.casesHealth(ctx, raw)
 	case "ops_blackbox":
 		return b.opsBlackbox(ctx, raw)
 	case "ops_coverage":

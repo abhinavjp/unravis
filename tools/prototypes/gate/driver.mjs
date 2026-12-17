@@ -5,6 +5,9 @@ import { aliasStep } from './deviations.mjs';
 const inputRoles = new Set(['textbox', 'searchbox', 'spinbutton']);
 // A built control may need a moment on a busy test PC (the capture lanes run side by side), so it is waited for longer than a person would notice.
 const timeout = 4000;
+// First line of an error message, never empty: callers test failure text by truthiness.
+export const entryFailureText = (error, fallback = 'the built page did not reach its entry step') => String(error?.message ?? '').split('\n')[0] || fallback;
+
 const pageLost = (error) => /target crashed|(?:page|context|browser|target|session)(?: has been| is)? closed/i.test(error.message);
 
 // Windows can run out of socket buffers while many pages load at once: that is the test PC, so such a load is tried again after a pause.
@@ -40,7 +43,8 @@ function byName(scope, step) {
   if (step.role === 'summary') {
     // Playwright has no "summary" role selector. Chromium exposes the
     // native disclosure as DisclosureTriangle.
-    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    // A count or an icon beside the words (a fold named "Fine 4") may or may not have a space in the markup, so a space in the name may be no space in the text.
+    const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
     return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
   }
   return scope.getByRole(step.role, exact);
@@ -81,7 +85,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
     if (response && !response.ok()) throw new Error('Built app navigation returned HTTP ' + response.status());
     try { await hooks.openBuilt?.(page, fixture); } catch (error) {
       if (pageLost(error)) throw error;
-      return { entryFailure: error.message.split('\n')[0], unreproducible: await hooks.unreproducible?.(fixture, steps) };
+      return { entryFailure: entryFailureText(error), unreproducible: await hooks.unreproducible?.(fixture, steps) };
     }
   }
   const unreproducible = side === 'built' ? await hooks.unreproducible?.(fixture, steps) : undefined;
@@ -107,9 +111,11 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
           return true;
         })) throw new Error('Control is actionable');
       } else if (step.action === 'fill') {
-        await item.fill(step.value, { timeout });
+        // The same box is used for both steps: a box whose own label follows what is typed (the SQL port box says "Found 1655" only while it holds 1655) is not found by its old name after typing.
+        const box = await item.elementHandle({ timeout });
+        await box.fill(step.value, { timeout });
         // A person leaves the box after typing, so the change is committed (fill alone only fires input).
-        await item.dispatchEvent('change', undefined, { timeout });
+        await box.dispatchEvent('change', undefined, { timeout });
       } else if (step.action === 'select') {
         await item.waitFor({ state: 'attached', timeout });
         const optionIndex = await item.evaluate((option) => option.index, undefined, { timeout });
@@ -131,7 +137,7 @@ export async function runPath(page, side, fixture, steps, { gate, builtUrl, cont
         unreproducible, aliases,
         missing: index + 1,
         message: 'MISSING at step ' + (index + 1) + ': ' + step.role + ' "' + step.name + '"',
-        reason: error.message.split('\n')[0]
+        reason: entryFailureText(error, 'the step failed without a message')
       };
     }
   }

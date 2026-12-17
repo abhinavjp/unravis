@@ -1,0 +1,2 @@
+### CGO_ENABLED=1 go vet ./internal/crashlog ./internal/bbsql ./internal/blackbox ./cmd/unravis-blackbox
+exit=0

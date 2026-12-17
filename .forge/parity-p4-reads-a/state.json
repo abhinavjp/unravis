@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "item": "parity-p4-reads-a",
+  "title": "GAP-14, GAP-15, GAP-16 (BL-1052, BL-1053, BL-1054): timeline load correlation, request pages by state and oldest first, breakdown by hour of day and request size",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c1b2243"
+          ],
+          "rev": "c1b2243df3010139243d111d3ba293a41d95becd",
+          "at": "2026-12-13T21:35:48.315Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c1b2243"
+          ],
+          "rev": "c1b2243df3010139243d111d3ba293a41d95becd",
+          "at": "2026-12-13T21:36:06.094Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a77e513"
+          ],
+          "rev": "a77e51310deabc8a4fc5adf45e44db032bb7ebce",
+          "at": "2026-12-13T21:51:33.911Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a77e513"
+          ],
+          "rev": "a77e51310deabc8a4fc5adf45e44db032bb7ebce",
+          "at": "2026-12-13T21:51:46.149Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-13T21:51:46.149Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-13T21:24:51.257Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "GAP-14, GAP-15, GAP-16 (BL-1052, BL-1053, BL-1054): timeline load correlation, request pages by state and oldest first, breakdown by hour of day and request size"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-13T21:24:51.257Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-p4-reads-a\",\"thread\":null,\"backlog\":[\"BL-1052\",\"BL-1053\",\"BL-1054\"]}"
+    },
+    {
+      "at": "2026-12-13T21:35:48.315Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T21:36:06.094Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-13T21:51:33.911Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-13T21:51:46.149Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-p4-reads-a",
+    "thread": null,
+    "backlog": [
+      "BL-1052",
+      "BL-1053",
+      "BL-1054"
+    ]
+  }
+}

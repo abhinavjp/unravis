@@ -1,0 +1,103 @@
+Unravis
+Patterns
+Ledger
+Export
+Add files
+Data reference time 11 Dec 14:32 GMT+0
+2 sources
+Explain simply
+Blackbox
+Glossary
+◐
+Range
+Last 15 min
+Last hour
+Last 4 hours
+Run analysis
+Requests
+508
+in the selected period
+Completion
+98.4%
+500 completed
+Observed P95
+256 ms
+5.0x the earlier period
+4xx
+0
+0.0% of requests
+5xx
+0
+0.0% of requests
+Operation	Calls	P95
+Payroll.Run	112	612 ms
+Employee.List	201	140 ms
+Leave.Balance	95	98 ms
+Auth.Token	100	41 ms
+Blackbox
+
+A recorder you place on a server. It is not part of any case.
+
+×
+In a nutshell Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.
+Place a Blackbox
+Scan this PC
+Add one by folder, share or address
+
+Unravis reads your servers. It never changes them. On this PC it can start, stop, change or remove its own Blackbox, and Windows asks you first.
+
+web-a
+this PC
+Nothing needs you
+Recording
+
+Last reading 14:30. 1.3 MB of 5 GB used.
+
+Open status
+ Open charts
+More about this recorder
+web-b
+another server
+View only
+Nothing needs you
+
+Last reading 14:29.
+
+Open status
+More about this recorder
+web-e
+another server
+View only
+Recorder stopped
+
+Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.
+
+Open status
+Find out why
+More about this recorder
+web-a
+This PC
+×
+No problems found in what could be checked
+
+6 checks fine. 2 could not run without administrator rights.
+
+Check now
+Checked just now 14:32 on WEB-A (this PC)
+Re-checks by itself every 10 s while this is open.
+2 checks were skipped: SQL install record and Program folder rights. A skipped check is not a pass.
+
+Unravis will ask Windows for your approval, then do this for you and check the result by itself. It runs the same read-only check again with administrator rights, so the skipped checks can run. It changes nothing.
+
+Run the full check with approval
+Can't run it here? Copy the command
+Could not check
+2
+Not in use, optional
+1
+Fine
+6
+?
+This check reads WEB-A only. It cannot see other servers.
+Back
+Prototype guide

@@ -419,7 +419,7 @@ func TestThrottleTableEvictsOneOffAddressesNotLockedOutOnes(t *testing.T) {
 func writeSQLStatusFile(t *testing.T, g *srvRig, text string) {
 	t.Helper()
 	dir := SQLDataDir(g.s.Dir())
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "status.json")
@@ -495,12 +495,15 @@ func TestStatusSQLNoInstanceOrError(t *testing.T) {
 			t.Fatalf("/status leaked %q: %s", secret, body)
 		}
 	}
+	// BL-630 review round 3 (finding 1b): an unknown key is ignored rather than blanking the record, so a newer runner's
+	// additive key cannot turn this build's SQL status off. What is published is still only the fixed fields above, and
+	// none of the extra keys' text (checked above) ever reaches /status.
 	var d StatusDoc
 	if err := json.Unmarshal([]byte(body), &d); err != nil {
 		t.Fatal(err)
 	}
-	if d.SQL.Enabled || d.SQL.State != "off" {
-		t.Fatalf("a file with extra fields must read as off: %+v", d.SQL)
+	if !d.SQL.Enabled || d.SQL.State != "on" || d.SQL.Failures != 0 {
+		t.Fatalf("a file with extra fields must keep its own fields and nothing else: %+v", d.SQL)
 	}
 }
 

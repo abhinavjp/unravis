@@ -30,7 +30,7 @@ const (
 var (
 	ErrTooLarge = errors.New("bbredis: the reply is too large")
 	ErrProtocol = errors.New("bbredis: the reply is not valid")
-	ErrNotLocal = errors.New("bbredis: only this PC can be read")
+	ErrNotLocal = errors.New("bbredis: that address cannot be read")
 )
 
 // RedisError is an error reply from the server ("NOAUTH", "WRONGPASS", "ERR", "NOPERM"). Only the first word is kept:
@@ -60,7 +60,7 @@ type Reply struct {
 	Arr  []Reply
 }
 
-// Client is one connection to a Redis on this PC. It is not safe for concurrent use.
+// Client is one connection to a Redis. It is not safe for concurrent use.
 type Client struct {
 	conn    net.Conn
 	r       *bufio.Reader
@@ -85,8 +85,8 @@ func (c *Client) Remaining() time.Duration {
 // DefaultPort is the standard Redis port.
 const DefaultPort = 6379
 
-// Dial connects to 127.0.0.1:port. The address is fixed in code: there is no host argument, so settings cannot point
-// the recorder (which runs as SYSTEM) at another machine.
+// Dial connects to 127.0.0.1:port, the Redis on this machine. There is no host argument: another server is reached only
+// through DialRemote, with the endpoint the administrator sealed with its password (remote.go).
 func Dial(port int, timeout time.Duration) (*Client, error) {
 	if port < 1 || port > 65535 {
 		return nil, ErrNotLocal
@@ -208,6 +208,7 @@ func (c *Client) line() (string, error) {
 		}
 		out = append(out, part...)
 		if len(out) > maxLineLen+2 {
+			_ = c.conn.Close() // the rest of the line is not read: the stream is out of step, so the connection is done
 			return "", ErrTooLarge
 		}
 		if err == nil {

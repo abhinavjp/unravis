@@ -3,6 +3,7 @@
 //   TWOIIS-01  Two files, two environments: the Sources tab shows two rows, each with its own environment, and the filter finds the right file.
 import { test, expect, type Page } from '../support/fixtures';
 import { goHome, filesTile } from '../support/ui';
+import { putHostList } from '../support/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -21,7 +22,7 @@ async function openFilesPanel(page: Page, title: string) {
 }
 
 test('TWOIIS-01: two IIS logs tagged Production and UAT keep their own environment on the Sources tab', async ({ page, api }) => {
-  const hosts = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }] });
+  const hosts = await putHostList(api, [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }]);
   expect(hosts.status).toBe(200);
   const title = 'QA Two IIS Environments';
   await openFilesPanel(page, title);

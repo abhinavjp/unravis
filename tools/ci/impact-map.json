@@ -1,6 +1,16 @@
 {
  "_note": "Impact map (tools/ci/impact.mjs). Data only. A path that no entry knows widens to everything. Globs: ** crosses folders, * does not. Self-test: tools/ci/test-impact.mjs.",
  "version": 1,
+ "wideExcept": [
+  "tools/ci/tool-tests.txt",
+  "tools/ci/run-tool-tests.mjs",
+  "tools/ci/test-run-tool-tests.mjs",
+  "tools/ci/prepush.sh",
+  "tools/ci/prepush-lib.sh",
+  "tools/ci/prepush-tool-list.mjs",
+  "tools/ci/test-prepush-scoped.mjs",
+  "tools/ci/gate-times.mjs"
+ ],
  "wide": [
   "go.mod",
   "go.sum",
@@ -18,6 +28,16 @@
   "tools/ci/go-*shard-weights.json"
  ],
  "reads": [
+  {
+   "paths": [
+    "MCP.md"
+   ],
+   "dirs": [
+    "internal/mcp"
+   ],
+   "web": false,
+   "why": "internal/mcp/guide_routing_test.go reads MCP.md (the tool count it states must equal the catalog)"
+  },
   {
    "paths": [
     "docs/mcp/CHANGELOG.md"
@@ -193,6 +213,16 @@
    ],
    "web": false,
    "why": "internal/blackbox/budget_pergroup_test.go:248 reads internal/bbmongo/testdata; budget_pergroup_test.go:891 and mongo_test.go:451 read docs/blackbox/bl813/SPEC.md (docs/ is NOTES today, so a gap)"
+  },
+  {
+   "paths": [
+    "docs/blackbox/collection-expectations.json"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "web": false,
+   "why": "internal/blackbox/doctor_collections_test.go holds each catalogue group's class to the classes of docs/blackbox/collection-expectations.json (BL-1174)"
   },
   {
    "paths": [
@@ -860,7 +890,15 @@
    },
    "no-e2e": {
     "paths": [
-     "web/lite/**",
+     "tools/factory/**",
+    "tools/blackbox/**",
+    "tools/blackbox-reliability/**",
+    "tools/decisions/**",
+    "tools/whatsnew/**",
+    "tools/salt/**",
+    "tools/completeness/**",
+    "tools/maint/**",
+    "web/lite/**",
      "web/prototype/**",
      "web/prototype.html",
      "web/tests/**",
@@ -926,6 +964,18 @@
    "case-wizard-redis-save.spec.ts": [
     "case-wizard"
    ],
+   "bb-restart-state.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-levels.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-mongo-encryption.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-redis-encryption.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-mongo.spec.ts": [
     "blackbox"
    ],
@@ -944,6 +994,9 @@
    "blackbox-status-picker-sql.spec.ts": [
     "blackbox"
    ],
+   "blackbox-picker-sites.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
@@ -954,6 +1007,9 @@
     "blackbox"
    ],
    "blackbox-status-sql.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
    "servers-skip-copied.spec.ts": [
@@ -1002,6 +1058,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+   "bb-charts-site-names.spec.ts": ["blackbox"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
@@ -1019,6 +1076,9 @@
     "blackbox"
    ],
    "bb-click-matrix-flows.spec.ts": [
+    "blackbox"
+   ],
+   "bb-doctor.spec.ts": [
     "blackbox"
    ],
    "bb-fix-editors.spec.ts": [
@@ -1795,6 +1855,14 @@
    "web/vite.setup.config.ts"
   ],
   "ignore": [
+   "tools/ci/tool-tests.txt",
+   "tools/ci/run-tool-tests.mjs",
+   "tools/ci/test-run-tool-tests.mjs",
+   "tools/ci/prepush.sh",
+   "tools/ci/prepush-lib.sh",
+   "tools/ci/prepush-tool-list.mjs",
+   "tools/ci/test-prepush-scoped.mjs",
+   "tools/ci/gate-times.mjs",
    "docs/**",
    ".forge/**",
    "*.md",

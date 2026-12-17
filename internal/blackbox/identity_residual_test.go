@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/sampler"
 )
 
 // This file holds the wave-5/wave-12 residual tests:
@@ -104,66 +106,9 @@ func TestTargetCreationConfirmedLossless(t *testing.T) {
 	}
 }
 
-// --- procIO: same-second PID reuse at the join ---
+// --- proc10 and procIO: same-second PID reuse at the join ---
 
-// procIOIdentTicks appends identity readings with an explicit creation FILETIME
-// (the existing procIOIdent only speaks unix seconds).
-func procIOIdentTicks(src *procIOFakeSource, inst string, pid float64, creationTicks int64) {
-	src.readings = append(src.readings,
-		procIOReading(inst, "ID Process", pid),
-		procIOReading(inst, "Elapsed Time", elapsedForTicks(creationTicks)),
-	)
-}
-
-func TestProcIOSameSecondPIDReuseNotConflated(t *testing.T) {
-	for _, tc := range []struct {
-		name       string
-		creation   int64
-		wantRow    bool
-		targetTick int64
-	}{
-		{"exact lifetime", ticksAt(900, sameSecondLifeA), true, ticksAt(900, sameSecondLifeA)},
-		{"other same-second lifetime", ticksAt(900, sameSecondLifeB), false, ticksAt(900, sameSecondLifeA)},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			src := &procIOFakeSource{}
-			procIOInstance(src, "w3wp")
-			procIOIdentTicks(src, "w3wp", 100, tc.creation)
-			src.readings = append(src.readings, procIOReading("w3wp", "Page File Bytes", 1000))
-			g := newProcIOTestGroup(t, src, func() []ResolvedTarget {
-				return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900, StartTicks: tc.targetTick}}
-			}, nil)
-			grp := collectProcIO(t, g, src, 1)
-			if tc.wantRow {
-				if grp == nil || len(grp.Targets) != 1 || grp.Targets[0].PageFileBytes == nil || *grp.Targets[0].PageFileBytes != 1000 {
-					t.Fatalf("group = %+v, want the exact lifetime's row", grp)
-				}
-				return
-			}
-			if grp != nil {
-				t.Fatalf("group = %+v, want nil (same-second reuse must not join)", grp)
-			}
-		})
-	}
-}
-
-// --- proc10: same-second PID reuse at the join ---
-
-// proc10InstanceTicks is proc10Instance with an explicit creation FILETIME.
-func proc10InstanceTicks(src *proc10FakeSource, inst string, pid float64, creationTicks int64, cpu, ws, pb float64) {
-	for _, c := range []string{"ID Process", "Elapsed Time", "% Processor Time", "Working Set", "Private Bytes"} {
-		src.paths = append(src.paths, proc10Path(inst, c))
-	}
-	src.readings = append(src.readings,
-		proc10Reading(inst, "ID Process", pid),
-		proc10Reading(inst, "Elapsed Time", elapsedForTicks(creationTicks)),
-		proc10Reading(inst, "% Processor Time", cpu),
-		proc10Reading(inst, "Working Set", ws),
-		proc10Reading(inst, "Private Bytes", pb),
-	)
-}
-
-func TestProc10SameSecondPIDReuseNotConflated(t *testing.T) {
+func TestProcTargetsSameSecondPIDReuseNotConflated(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
 		creation int64
@@ -173,20 +118,15 @@ func TestProc10SameSecondPIDReuseNotConflated(t *testing.T) {
 		{"other same-second lifetime", ticksAt(900, sameSecondLifeB), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			src := &proc10FakeSource{}
-			proc10InstanceTicks(src, "dotnet", 7777, tc.creation, 20, 3000, 4000)
-			g := newProc10TestGroup(t, src, []ResolvedTarget{
-				{Key: "pool:a", PID: 7777, Start: 900, StartTicks: ticksAt(900, sameSecondLifeA), Runtime: 2},
-			}, nil)
-			grp := proc10Collect(t, g, src, 3)
-			if tc.wantRow {
-				if grp == nil || len(grp.Targets) != 1 || grp.Targets[0].WorkingSet == nil || *grp.Targets[0].WorkingSet != 3000 {
-					t.Fatalf("group = %+v, want the exact lifetime's row", grp)
+			p := fakeProc(100, 900, 1, 1000, 0)
+			p.Start = time.Unix(0, (tc.creation-filetimeUnixEpochDiff)*100)
+			f := &fakeProcs{rows: []sampler.ProcSample{p}}
+			target := ResolvedTarget{Key: "pool:a", PID: 100, Start: 900, StartTicks: ticksAt(900, sameSecondLifeA)}
+			for _, name := range []string{"proc10", "procIO"} {
+				v := collectProcAt(t, newProcGroup(t, name, f, target), 1000)
+				if isNilPayload(v) == tc.wantRow {
+					t.Fatalf("%s: payload = %+v, want a row: %v", name, v, tc.wantRow)
 				}
-				return
-			}
-			if grp != nil {
-				t.Fatalf("group = %+v, want nil (same-second reuse must not join)", grp)
 			}
 		})
 	}
@@ -397,7 +337,7 @@ func TestIISWorkerWireBackwardCompatible(t *testing.T) {
 func TestSQLStatusHugeFileOff(t *testing.T) {
 	g := newSrvRig(t)
 	dir := SQLDataDir(g.s.Dir())
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "status.json")
@@ -441,7 +381,7 @@ func TestSQLStatusSizeBoundary(t *testing.T) {
 func TestSQLStatusNonRegularOff(t *testing.T) {
 	g := newSrvRig(t)
 	dir := SQLDataDir(g.s.Dir())
-	if err := os.MkdirAll(filepath.Join(dir, "status.json"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "status.json"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	if d := statusSQL(t, g); d.Enabled || d.State != "off" || d.Failures != 0 || d.LastOK != nil {
@@ -538,7 +478,7 @@ func TestHandleFileRefusesJunctionEntry(t *testing.T) {
 func TestHandleFileRefusesNonRegularEntry(t *testing.T) {
 	g := newSrvRig(t)
 	name := "bb-20261027-13.ndjson"
-	if err := os.Mkdir(filepath.Join(g.s.Dir(), name), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(g.s.Dir(), name), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	resp, body := g.get(t, "/files/"+name, g.key)
@@ -571,7 +511,7 @@ func TestOpenRecordingFileRefusesAncestorSubstitution(t *testing.T) {
 	}
 	// A real subdirectory with a link LEAF is refused too.
 	sub := filepath.Join(root, "sub")
-	if err := os.Mkdir(sub, 0o755); err != nil {
+	if err := os.Mkdir(sub, 0o750); err != nil {
 		t.Fatal(err)
 	}
 	makeFileLink(t, filepath.Join(sub, name), filepath.Join(priv, name))

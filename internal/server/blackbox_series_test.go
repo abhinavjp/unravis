@@ -138,6 +138,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		ASPNET:      &blackbox.ASPNETGroup{RequestsQueued: f64(0), RequestWaitTimeMs: f64(8)},
 		MemPressure: &blackbox.MemPressureGroup{HardFaultsPerSec: f64(2), PoolPagedBytes: u64(4096)},
 		VM:          &blackbox.VMGroup{StealPct: f64(0.1)},
+		Volumes:     []blackbox.VolumeFree{{D: "C", P: 40, F: 50 << 30}},
 		Dumps:       &blackbox.DumpsGroup{Dumps: []blackbox.DumpEntry{{Name: "w3wp.dmp", Size: 10, MTime: t}}},
 		IISLog: &blackbox.IISLogGroup{CoverSec: 30, Sites: []blackbox.IISLogSite{{
 			Name: "W3SVC1", SiteName: "Default Web Site",
@@ -167,7 +168,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 		"cpu", "memAvail", "memCommit", "diskQueue", "diskMs", "diskFreePct", "netInBps", "netOutBps",
 		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct", "diskCpu.total.readMs", "diskCpu.total.writeMs",
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
-		"tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
+		"volumes.C.p", "volumes.C.f", "tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
 		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1",
 		"iisLog.W3SVC1.requests", "iisLog.W3SVC1.status5xx", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.maxMs", "iisLog.coverSec",
 	} {
@@ -512,4 +513,89 @@ func TestBlackboxSeriesReturnsStoredThrottleMarkersAndBusyCoverage(t *testing.T)
 		}
 	}
 	t.Fatalf("events busy sample absent from group coverage: %+v", ans.Groups)
+}
+
+// A recorded line with provider codes reaches the series answer's eventProviders with the provider's name and meaning, and the same event
+// id from two providers stays two rows there. An older line without a provider reads as not recorded.
+func TestSeriesEventIDsCarryProviderAndMeaning(t *testing.T) {
+	ans := seriesWithProviders(t)
+	if len(ans.EventProviders) != 4 {
+		t.Fatalf("eventProviders = %+v", ans.EventProviders)
+	}
+	storvsc := uint8(64)
+	reset := ans.EventProviders[0]
+	if reset.Provider != storvsc || reset.ProviderName != "storvsc" || reset.Count != 5 || !strings.Contains(reset.Meaning, "reset") {
+		t.Fatalf("storvsc row = %+v", reset)
+	}
+	var timeSvc, old *bbSeriesEventID
+	for i := range ans.EventProviders {
+		switch e := &ans.EventProviders[i]; {
+		case e.Provider == 17:
+			timeSvc = e
+		case e.Provider == 0 && e.EventID == 41:
+			old = e
+		}
+	}
+	if timeSvc == nil || timeSvc.ProviderName != "Microsoft-Windows-Time-Service" || timeSvc.Meaning == reset.Meaning {
+		t.Fatalf("time service row = %+v", timeSvc)
+	}
+	if old == nil || old.ProviderName != "" || old.Meaning != "" {
+		t.Fatalf("older row = %+v", old)
+	}
+	b, _ := json.Marshal(old)
+	if strings.Contains(string(b), "provider") {
+		t.Fatalf("an older row carries a provider: %s", b)
+	}
+}
+
+// R-01: the web table keys a row on channel, event id and level (web/src/lib/blackboxHappened.ts). eventIds must keep those three unique
+// even when two providers log one id (storvsc 129 and Time-Service 129) and when an older line without a provider meets a newer one with
+// it, and the merged row keeps the whole count, so the storage-reset row is never lost.
+func TestSeriesEventIDsKeepTheWebKeyUnique(t *testing.T) {
+	ans := seriesWithProviders(t)
+	seen := map[string]bool{}
+	for _, e := range ans.EventIDs {
+		key := fmt.Sprintf("%d:%d:%d", e.Channel, e.EventID, e.Level)
+		if seen[key] {
+			t.Fatalf("eventIds repeats the web key %s: %+v", key, ans.EventIDs)
+		}
+		seen[key] = true
+		if e.Provider != 0 || e.ProviderName != "" || e.Meaning != "" {
+			t.Fatalf("a merged row carries a provider: %+v", e)
+		}
+	}
+	want := map[string]uint32{"1:129:3": 6, "1:41:1": 3}
+	if len(ans.EventIDs) != len(want) {
+		t.Fatalf("eventIds = %+v", ans.EventIDs)
+	}
+	for _, e := range ans.EventIDs {
+		if k := fmt.Sprintf("%d:%d:%d", e.Channel, e.EventID, e.Level); want[k] != e.Count {
+			t.Fatalf("%s count = %d, want %d", k, e.Count, want[k])
+		}
+	}
+}
+
+// seriesWithProviders reads storvsc 129 and Time-Service 129 in one sample, and Kernel-Power 41 once without a provider (an older
+// line) and once with it (a newer line), all inside one window.
+func seriesWithProviders(t *testing.T) bbSeriesAnswer {
+	t.Helper()
+	start := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	kp := blackbox.EventProviderCode("Microsoft-Windows-Kernel-Power")
+	if kp == 0 {
+		t.Fatal("Kernel-Power has no provider code")
+	}
+	lines := []string{
+		`{"v":1,"run":"r1","seq":1,"t":"2026-12-01T08:00:15Z","events":{"events":[{"channel":1,"provider":64,"eventId":129,"level":3,"count":5,"t":"2026-12-01T08:00:10Z"},{"channel":1,"provider":17,"eventId":129,"level":3,"count":1,"t":"2026-12-01T08:00:11Z"}]}}`,
+		`{"v":1,"run":"r1","seq":2,"t":"2026-12-01T08:00:30Z","events":{"events":[{"channel":1,"eventId":41,"level":1,"count":1,"t":"2026-12-01T08:00:20Z"}]}}`,
+		fmt.Sprintf(`{"v":1,"run":"r2","seq":1,"t":"2026-12-01T08:01:00Z","events":{"events":[{"channel":1,"provider":%d,"eventId":41,"level":1,"count":2,"t":"2026-12-01T08:00:50Z"}]}}`, kp),
+	}
+	var samples []blackbox.Sample
+	for _, l := range lines {
+		var s blackbox.Sample
+		if err := json.Unmarshal([]byte(l), &s); err != nil {
+			t.Fatal(err)
+		}
+		samples = append(samples, s)
+	}
+	return buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(10 * time.Minute)}, 60)
 }

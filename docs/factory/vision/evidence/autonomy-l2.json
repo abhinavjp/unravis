@@ -1,0 +1,21 @@
+{
+  "subject": {
+    "paths": [
+      "tools/factory/lib",
+      "tools/factory/conduct",
+      "tools/factory/dispatch",
+      "tools/factory/attest"
+    ],
+    "treeHash": {
+      "tools/factory/lib": "e9d7237da92158e603ca117657b5b5f568523f3f",
+      "tools/factory/conduct": "d69050123c6fa8d9b884a4de2c85458e51ae5c9f",
+      "tools/factory/dispatch": "4a41e691d0c2f0adea0379910fdd02f2a76d619e",
+      "tools/factory/attest": "75eb0585d39481f3309c280f084c7fc95dc18234"
+    }
+  },
+  "dispatcherResult": {
+    "path": "docs/factory/vision/evidence/dispatcher-result.tap",
+    "sha256": "ef0432793fc68c5d312e84b34a148ce485a70673be0dbffa29900d647210d7ae",
+    "treeHash": "4a41e691d0c2f0adea0379910fdd02f2a76d619e"
+  }
+}

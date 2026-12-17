@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -58,6 +59,10 @@ type deps struct {
 	stdin  io.Reader
 	// handover fetches a saved login from the key keeper (setup-sql --login-handover); nil means the real fetch over the keeper's pipe.
 	handover func(ctx context.Context, id, pipe string) ([]byte, error)
+	// redisEndpoint says whether a --redis-address host is this machine, redisCheckRemote tests a password against one
+	// that is not. Nil means the real ones.
+	redisEndpoint    func(host string) (local bool, ip string, err error)
+	redisCheckRemote func(e bbredis.Endpoint, user, password string) error
 	// redisCheck tests a Redis password against this PC's Redis (set-redis-password). Nil means the real check.
 	redisCheck func(port int, user, password string) error
 	// redisCheckTLS is the same test when the encryption setting is on (set-redis-password with --redis-tls, or a saved tls.sealed). Nil means the
@@ -90,7 +95,8 @@ type deps struct {
 	// first. nil refuses the start (fail closed). For the words access and unreadable
 	// only, a TEMPORARY fallback to verifyConfig plus a read by path
 	// applies (removed once probe P1 passes).
-	readSettings func(path string) ([]byte, error)
+	readSettings             func(path string) ([]byte, error)
+	readSettingsWithWarnings func(string, func(blackbox.SetupWarning)) ([]byte, error)
 	// elev is the Windows elevate helper. No command here may use it (C14):
 	// this program IS the helper, and the SQL grant is run by the owner in
 	// SSMS. It stays nil; tests inject a fake to record that it is never called.
@@ -98,16 +104,17 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe     func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
-	restartStatus func(context.Context) []byte
+	diagProbe      func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	restartStatus  func(context.Context) []byte
+	sqlSampleCheck func(folder string, now time.Time) bool
 }
 
 func realDeps() deps {
 	disk := blackbox.OSDisk{}
 	sqlMgr := &blackbox.SQLManager{Svc: blackbox.WinService{}, Env: blackbox.OSEnv{}}
 	return deps{
-		verifyConfig: func(path string) error { return blackbox.OSEnv{}.VerifySettingsFileForStart(path) },
-		readSettings: blackbox.OSEnv{}.ReadVerifiedSettings,
+		verifyConfig:             func(path string) error { return blackbox.OSEnv{}.VerifySettingsFileForStart(path) },
+		readSettingsWithWarnings: blackbox.OSEnv{}.ReadVerifiedSettingsWithWarnings,
 		// remove also removes the SQL service (E2E-10), through the same SQLManager.
 		mgr: &blackbox.Manager{Svc: blackbox.WinService{}, Env: blackbox.OSEnv{}, Disk: disk, SQL: sqlMgr},
 		// Pinned (wave 7): the SQLManager talks to blackbox.WinService DIRECTLY.
@@ -154,16 +161,44 @@ type answer struct {
 	asJSON bool
 }
 
+// normalizeWarnings is the one place the CLI answer's warnings are shaped.
+// The rule: the CLI's JSON answer always carries "warnings" as an array when the
+// answer has that field at all ([] when empty, never null), and the list is
+// capped by blackbox.CapSetupWarnings. (The web UI answer omits the field when
+// there are none: bbSQLSetupAnswer uses omitempty.)
+func normalizeWarnings(fields map[string]any) {
+	raw, has := fields["warnings"]
+	if !has {
+		return
+	}
+	warnings, isList := raw.([]blackbox.SetupWarning)
+	if !isList && raw != nil {
+		return // not a setup-warning list: leave it alone
+	}
+	warnings = blackbox.CapSetupWarningsDefault(warnings)
+	if warnings == nil {
+		warnings = []blackbox.SetupWarning{}
+	}
+	fields["warnings"] = warnings
+}
+
 func (a answer) ok(text string, fields map[string]any) int {
+	if fields == nil {
+		fields = map[string]any{}
+	}
+	normalizeWarnings(fields)
 	if a.asJSON {
-		if fields == nil {
-			fields = map[string]any{}
-		}
 		fields["ok"] = true
 		_ = json.NewEncoder(a.out).Encode(fields)
 		return exitOK
 	}
-	fmt.Fprintln(a.out, text)
+	_, _ = fmt.Fprintln(a.out, text)
+	if warnings, _ := fields["warnings"].([]blackbox.SetupWarning); len(warnings) != 0 {
+		_, _ = fmt.Fprintln(a.out, "Warning:")
+		for _, warning := range warnings {
+			_, _ = fmt.Fprintln(a.out, warning.Text)
+		}
+	}
 	return exitOK
 }
 
@@ -263,7 +298,7 @@ var sqlReasonSentences = map[string]string{
 	"invalid-config":               "The settings file is not valid. Fix it and try again.",
 	string(blackbox.ReasonExists):  "The SQL service is already installed. Remove it first (remove-sql).",
 	string(blackbox.ReasonFolder):  "The SQL data folder could not be made and locked for the SQL service only.",
-	"other":                        "The SQL command could not be completed.",
+	"other":                        "The SQL helper gave no usable result. Check unravis-blackbox sql-status, then retry from an administrator PowerShell.",
 }
 
 // failSQL answers a SQL command failure with a fixed reason and a fixed
@@ -271,12 +306,37 @@ var sqlReasonSentences = map[string]string{
 // deliberately dropped at this boundary (W8-07, C10).
 func (a answer) failSQL(err error) int {
 	reason := reasonOf(err)
-	msg, ok := sqlReasonSentences[reason]
+	stage := ""
+	var install *blackbox.InstallError
+	switch {
+	case errors.As(err, &install) && install.Stage != "":
+		stage = install.Stage
+	case reason == "invalid-config":
+		stage = "config-invalid"
+	case reason == string(blackbox.ReasonFolder):
+		stage = "data-folder"
+	case reason == string(blackbox.ReasonExists):
+		stage = "already-installed"
+	case reason == string(blackbox.ReasonNoAdmin):
+		stage = "not-admin" // the stage sentence names the fix: an administrator PowerShell
+	case reason == "not-installed" || reason == "confirm-name":
+		stage = reason
+	}
+	msg, ok := blackbox.SQLStageWords(stage)
 	if !ok {
-		msg = sqlReasonSentences["other"]
+		msg, ok = sqlReasonSentences[reason]
+	}
+	if stage == "" {
+		if _, known := blackbox.SQLStageWords(reason); known {
+			stage = reason
+		}
+	}
+	if !ok {
+		stage = "helper-result"
+		msg, _ = blackbox.SQLStageWords(stage)
 	}
 	if a.asJSON {
-		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg})
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "stage": stage, "message": msg})
 	} else {
 		fmt.Fprintln(a.err, msg)
 	}
@@ -319,6 +379,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				break
 			}
 			name, _, _ := strings.Cut(arg, "=")
+			if cmd == "set-redis-password" && (name == "--accept-remote" || name == "-accept-remote") {
+				continue
+			}
 			if slices.Contains([]string{"--accept-remote", "-accept-remote", "--test-only", "-test-only"}, name) {
 				_, _ = fmt.Fprintf(stderr, "%s does not take %s\n", cmd, name)
 				return exitUsage
@@ -368,6 +431,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	configPath := fs.String("config", "", "blackbox.json")
 	keyPath := fs.String("key-file", "", "read key hash file")
 	asJSON := fs.Bool("json", false, "answer as JSON")
+	onlyChecks := fs.String("only", "", "check ids to run, comma separated (doctor)")
 	name := fs.String("name", "", "Blackbox name (install)")
 	folder := fs.String("folder", "", "recordings folder (install)")
 	port := fs.Int("port", 0, "status port (install)")
@@ -389,8 +453,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	redisCAFile := fs.String("redis-ca-file", "", "full path of the CA certificate file (PEM) for --redis-tls custom; read by this command and kept in the sealed setting (set-redis-password, set-redis-tls)")
 	redisServerName := fs.String("redis-server-name", "", "the server name on Redis's certificate, required with --redis-tls system or custom; the connection itself is always to 127.0.0.1 (set-redis-password, set-redis-tls)")
 	redisClear := fs.Bool("clear", false, "remove the saved Redis encryption setting (set-redis-tls)")
+	redisAddress := fs.String("redis-address", "", "the Redis server, host:port, without user or password; leave out for the Redis on this machine (set-redis-password)")
+	redisNoPassword := fs.Bool("no-password", false, "the Redis on the other server asks for no password: save only its address and encryption (set-redis-password with --redis-address)")
 	redisSkipTest := fs.Bool("skip-test", false, "save the Redis encryption setting without the PING test (set-redis-tls)")
-	acceptWide := fs.Bool("accept-wide", false, "accept a Mongo user with more rights than read-only (set-mongo-credentials)")
+	acceptWide := fs.Bool("accept-wide", false, "compatibility flag for set-mongo-credentials (no longer needed)")
 	var acceptRemote, mongoTestOnly bool
 	windowsSignin := fs.Bool("windows-signin", false, "use Windows sign-in, not a saved SQL login (setup-sql)")
 	enableSQL := fs.Bool("enable", false, "start the SQL service when it is set up (setup-sql)")
@@ -398,10 +464,12 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	confirm := fs.String("confirm-name", "", "the Blackbox name, to confirm deleting the recordings (remove)")
 	answerFile := fs.String(strings.TrimPrefix(blackbox.AnswerFileFlag, "--"), "", "write the answer to this file instead of the console (set by Unravis)")
 	expectSHA := fs.String("expect-sha256", "", "SHA-256 the new program must have (update)")
+	forMarker := fs.String(strings.TrimPrefix(blackbox.ForMarkerFlag, "--"), "", "internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)")
 	since := fs.String("since", "", "how far back the bundle goes: 90m, 2h, 1d (bundle)")
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
+	keepSettings := fs.Bool("keep-settings", false, "refuse apply unless the installed settings match the checked file (apply)")
 	// Short names for typing by hand on a server where nothing can be pasted (BL-1040).
 	type aliasTarget struct {
 		longName string
@@ -418,10 +486,16 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			"t": {"mongo-tls", mongoTLS},
 		}
 	case "set-redis-password", "set-redis-tls":
+		if cmd == "set-redis-password" {
+			fs.BoolVar(&acceptRemote, "accept-remote", false, "accept the other-server warning for this Redis address")
+		}
 		aliases = map[string]aliasTarget{
 			"c": {"redis-ca-file", redisCAFile},
 			"n": {"redis-server-name", redisServerName},
 			"t": {"redis-tls", redisTLS},
+		}
+		if cmd == "set-redis-password" {
+			aliases["a"] = aliasTarget{"redis-address", redisAddress}
 		}
 	}
 	shortNames := []string{"a", "c", "n", "t"}
@@ -476,6 +550,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return exitUsage
 		}
 	}
+	if cmd == "repair-service" || cmd == "repair-sql-service" {
+		answerFlag := strings.TrimPrefix(blackbox.AnswerFileFlag, "--")
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "json" && f.Name != answerFlag && bad == "" {
+				bad = f.Name
+			}
+		})
+		if bad != "" {
+			_, _ = fmt.Fprintf(stderr, "%s does not take --%s\n", cmd, bad)
+			return exitUsage
+		}
+	}
 	if cmd == "config-set" || cmd == "config-validate" {
 		cfgWords = append(cfgWords, fs.Args()...)
 	} else if fs.NArg() > 0 {
@@ -516,7 +603,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 				return filepath.Join(progDir, name)
 			}
 		}
-		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
+		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "enable-sql" || cmd == "repair-service" || cmd == "repair-sql-service" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
 			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
@@ -530,6 +617,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return filepath.Join(d.exeDir(), name)
 	}
+	installedConfigPath := pick("", defaultConfigName)
 	paths.ConfigPath = pick(paths.ConfigPath, defaultConfigName)
 	paths.KeyPath = pick(paths.KeyPath, defaultKeyName)
 	// W8-09: the SQL commands bind the config path into the service registry,
@@ -583,7 +671,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok(fmt.Sprintf("Installed. The %s service is running.\nFolder: %s\nProgram and settings: %s\nStatus port: %d\n\nRead key (shown once, copy it now):\n  %s\n\nOnly a fingerprint of the key is kept on this server.",
 			res.Service, res.Folder, filepath.Dir(res.ExePath), res.Port, res.ReadKey)+bindWarningText(cfg.Bind),
 			withBindWarning(cfg.Bind, map[string]any{"readKey": res.ReadKey, "service": res.Service, "folder": res.Folder, "port": res.Port, "name": cfg.Name,
-				"exePath": res.ExePath, "configPath": res.ConfigPath}))
+				"exePath": res.ExePath, "configPath": res.ConfigPath, "warnings": res.Warnings}))
 	case "start":
 		if err := d.mgr.Start(); err != nil {
 			return ans.fail(err)
@@ -598,10 +686,19 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		var res blackbox.ApplyResult
 		var err error
 		bind := ""
+		if *keepSettings && cfgData == nil {
+			return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
+		}
 		if cfgData != nil {
 			cfg, perr := blackbox.ParseConfig(cfgData)
 			if perr != nil {
 				return ans.fail(perr)
+			}
+			if *keepSettings {
+				installed, lerr := loadInstalledConfig(installedConfigPath)
+				if lerr != nil || !configsMatch(installed, cfg) {
+					return ans.fail(fmt.Errorf("The settings on this PC changed while Windows was asking, so nothing was saved. Check them and try again.: %w", blackbox.ErrInvalidConfig)) //nolint:staticcheck // shown to the person as a sentence
+				}
 			}
 			bind = cfg.Bind
 			res, err = d.mgr.ApplyConfig(cfg)
@@ -624,6 +721,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok("Settings applied. The Blackbox restarted."+sqlNote+bindWarningText(bind), withBindWarning(bind, map[string]any{"restarted": true, "sqlSettingsUnlocked": res.SQLSettingsUnlocked}))
 	case "update":
 		d.mgr.ExpectSHA256 = *expectSHA
+		d.mgr.ForMarker = *forMarker
 		res, err := d.mgr.Update()
 		if err != nil {
 			return ans.fail(err)
@@ -682,6 +780,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
+		if changesSQLService(op) && res.Config.SQLHeavyOutsideDeep() {
+			text += " " + blackbox.SQLHeavyWarning
+		}
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
@@ -733,9 +834,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		return ans.ok("The settings are valid. Nothing was changed.", map[string]any{"valid": true, "collectors": cfg.CollectorStates()})
 	case "sql-status":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		st, serr := d.sqlMgr.Svc.State(blackbox.SQLServiceName)
 		run, facts := blackbox.ReadSQLStatusFacts(cfg.Folder, d.now()) // the public file first, then the runner's own file
@@ -746,6 +847,12 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		if w.Code != "" || w.FailedAt != nil {
 			text += "\n" + sqlLastFailureLine(w)
+		}
+		if w.Note != "" {
+			text += "\nNote: " + w.Note
+		}
+		if p := run.CrashReport; p != nil {
+			text += fmt.Sprintf("\nPrevious SQL crashes: %d; newest UTC: %s.", p.Count, p.NewestUTC.UTC().Format(time.RFC3339))
 		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
@@ -759,6 +866,14 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "status":
 		return runStatus(*folder, paths.ConfigPath, d, ans)
 	case "doctor":
+		if *onlyChecks != "" {
+			only, perr := parseDoctorOnly(*onlyChecks)
+			if perr != nil {
+				_, _ = fmt.Fprintf(stderr, "usage: unravis-blackbox doctor [--json] [--only id1,id2]\n%v\n", perr)
+				return exitUsage
+			}
+			return runDoctorOnly(paths.ConfigPath, d, ans, only)
+		}
 		return runDoctor(paths.ConfigPath, d, ans)
 	case "sql-revoke-script":
 		return runSQLRevokeScript(ans)
@@ -769,9 +884,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	case "mongo-status":
 		return runMongoStatus(paths.ConfigPath, d, ans)
 	case "config-show":
-		cfg, err := blackbox.LoadConfig(paths.ConfigPath)
+		cfg, err := blackbox.LoadConfigForRead(paths.ConfigPath)
 		if err != nil {
-			return ans.fail(err)
+			return ans.fail(readConfigError(err))
 		}
 		states := cfg.CollectorStates()
 		return ans.ok(configShowText(cfg, states), map[string]any{"config": cfg, "collectors": states})
@@ -781,7 +896,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return runMongoCredentials(cmd, paths.ConfigPath, d, ans, mongoSource{CredStdin: *credStdin, HandoverID: *secretHandover, Pipe: *keeperPipe, Address: *mongoAddress, AuthDB: *authDB, Accept: *acceptWide, AcceptRemote: acceptRemote, TestOnly: mongoTestOnly, TLSMode: *mongoTLS, CAFile: *mongoCAFile, AppPipe: *appPipe, Nonce: *handoverNonce, ExplicitSource: explicitSource, ExplicitOff: explicitOff})
 	case "set-redis-password", "clear-redis-password", "set-redis-tls":
 		// Only a flag that was typed counts: the default "off" must not undo a saved setting.
-		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName}
+		tf := redisTLSFlags{CAFile: *redisCAFile, ServerName: *redisServerName, Address: *redisAddress, AcceptRemote: acceptRemote, NoPassword: *redisNoPassword}
 		if typed["redis-tls"] != nil || typed["t"] != nil {
 			tf.Mode = *redisTLS
 		}
@@ -824,24 +939,32 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		// before the grant would latch a denial that survives restarts. The
 		// service is bound to the exact absolute config validated here, so it
 		// locks and uses the same folder (BBX-5-02, W8-09).
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
 		}
-		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath); err != nil {
+		var warnings []blackbox.SetupWarning
+		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
 		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is installed and stopped.\n\n1. Run this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\n2. Then activate the service:\n  unravis-blackbox enable-sql",
-			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false})
+			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false, "warnings": warnings})
 	case "enable-sql":
 		// Administrator-only owner activation (W8-03): confirms the installed
 		// settings/folder, durably clears only the persisted off latch, and
 		// starts/checks the service. Never runs SQL or the grant itself.
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
 		}
-		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath); err != nil {
+		var warnings []blackbox.SetupWarning
+		if err := d.sqlMgr.EnableSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
 		}
 		// FM-013: Running is not proof. If the service exits a moment later, say so instead of reporting success.
@@ -849,9 +972,37 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			sentence, _ := sqlHealthFailure(reason)
 			return ans.failSQLReason(reason, sentence)
 		}
-		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It samples only while the rights ceiling passes.",
-			map[string]any{"service": blackbox.SQLServiceName, "started": true})
+		// BL-1103: Running is still not proof of sampling. Wait until the SQL service has written a reading.
+		if reason, ok := sqlWaitsForSample(d.sqlMgr.Svc, cfg.Folder, d.now, d.sqlSampleCheck); !ok {
+			sentence, _ := sqlHealthFailure(reason)
+			return ans.failSQLReason(reason, sentence)
+		}
+		return ans.ok("The "+blackbox.SQLServiceName+" service is enabled and running. It reads SQL Server figures.",
+			map[string]any{"service": blackbox.SQLServiceName, "started": true, "warnings": warnings})
+	case "repair-service":
+		res, err := d.mgr.RepairService()
+		if err != nil {
+			return ans.fail(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.ServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
+	case "repair-sql-service":
+		res, err := d.sqlMgr.RepairSQLService()
+		if err != nil {
+			return ans.failSQL(err)
+		}
+		text := "The service now starts by itself and restarts after a failure."
+		if !res.StartChanged && !res.RecoveryChanged {
+			text = "The service already was set up that way, so nothing was changed."
+		}
+		return ans.ok(text, map[string]any{"service": blackbox.SQLServiceName, "startChanged": res.StartChanged, "recoveryChanged": res.RecoveryChanged})
 	case "remove-sql":
+		if d.sqlMgr != nil && d.sqlMgr.Env != nil && !d.sqlMgr.Env.IsAdmin() {
+			return ans.failSQL(blackbox.ErrNotAdmin)
+		}
 		cfg, err := loadInstalledConfig(paths.ConfigPath)
 		if err != nil {
 			return ans.failSQL(err)
@@ -966,12 +1117,31 @@ func runForeground(p blackbox.Paths, d deps, ans answer, stderr io.Writer) int {
 	return exitOK
 }
 
+// configsMatch compares two configs by their marshalled blackbox.json bytes,
+// so hand-edited empty slices or processScope top/top10 count as equal.
+func configsMatch(a, b blackbox.Config) bool {
+	ab, aerr := a.Marshal()
+	if aerr != nil {
+		return false
+	}
+	bb, berr := b.Marshal()
+	if berr != nil {
+		return false
+	}
+	return bytes.Equal(ab, bb)
+}
+
 // loadInstalledConfig reads the installed settings the SQL commands work on.
 // Without an installed Blackbox there is no folder to lock: say so plainly.
 func loadInstalledConfig(path string) (blackbox.Config, error) {
 	cfg, err := blackbox.LoadConfig(path)
-	if err != nil && errors.Is(err, os.ErrNotExist) {
+	if errors.Is(err, os.ErrNotExist) {
 		err = blackbox.ErrNotInstalled
+	} else if err != nil {
+		err = blackbox.SQLConfigError(err)
+		if !errors.Is(err, blackbox.ErrInvalidConfig) {
+			err = blackbox.SQLStageError("config-missing", err)
+		}
 	}
 	return cfg, err
 }
@@ -1000,7 +1170,17 @@ var errSQLSettingsNotLocked = errors.New("The SQL service did not start: its set
 // unbounded read) and it re-opens the proof-to-read window; a person who controls a folder in the path can force "access" and so reach it.
 // It is allowed only where the verified read could not run at all. A missing by-path proof also refuses. Bytes that were proven but do not parse are a settings error and are returned as they are.
 func loadSQLSettings(path string, d deps, logf func(string, ...any)) (blackbox.Config, error) {
-	cfg, err := blackbox.ParseVerifiedSettings(d.readSettings, path, nil)
+	read := d.readSettings
+	if d.readSettingsWithWarnings != nil {
+		read = func(path string) ([]byte, error) {
+			return d.readSettingsWithWarnings(path, func(warning blackbox.SetupWarning) {
+				if logf != nil {
+					logf("sql: warning: %s", warning.Text)
+				}
+			})
+		}
+	}
+	cfg, err := blackbox.ParseVerifiedSettings(read, path, nil)
 	if err == nil || !errors.Is(err, blackbox.ErrSettingsNotProven) {
 		return cfg, err
 	}
@@ -1082,7 +1262,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 // wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
 // are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
 func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
-	if f.SignIn == "" {
+	if f.SignIn == "" && w.Runner.CrashReport == nil {
 		return w
 	}
 	b, err := json.Marshal(w)
@@ -1093,7 +1273,12 @@ func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
 	if json.Unmarshal(b, &obj) != nil || obj == nil {
 		return w
 	}
-	obj["signIn"] = f.SignIn
+	if f.SignIn != "" {
+		obj["signIn"] = f.SignIn
+	}
+	if w.Runner.CrashReport != nil {
+		obj["crashReport"] = w.Runner.CrashReport
+	}
 	if f.LoginSavedAt != nil {
 		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
 	}

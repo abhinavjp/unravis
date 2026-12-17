@@ -5,6 +5,7 @@
   import type { AreaCard } from '../lib/blackboxAreas';
   import { detailSay, statusFacts, isDatabase, type Checked, type Mode, type Next, type RecorderMode, type SessionState } from '../lib/blackboxDetail';
   import { DETAIL as T } from '../lib/copy/blackboxDetailCopy';
+  import { mongoRemoteLine } from '../lib/blackboxMongo';
   import Lead from './BlackboxStatusLead.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import Keep from './BlackboxStatusKeep.svelte';
@@ -12,14 +13,17 @@
   import DisksList from './BlackboxStatusDisksList.svelte';
   import DisksPicker from './BlackboxStatusDisks.svelte';
   import { DISKS } from '../lib/copy/blackboxDisksCopy';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
 
-  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, ask, dirty = $bindable(false),
-    picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {} }: {
+  let { card, item, pc, mode, rec, zone, when, session, checked, next, guide, fixed, top, ask, dirty = $bindable(false),
+    picker = $bindable(), onSaved, openDisk, disks = null, onDisks = async () => {}, onDoctor }: {
     card: AreaCard; item: BlackboxItem; pc: ThisPc; mode: Mode; rec: RecorderMode; zone: string;
     when: (iso?: string) => string; session: SessionState; checked?: Checked; next?: Next;
-    guide?: Snippet; fixed?: string; ask: boolean; dirty?: boolean; picker?: LeavePicker;
+    guide?: Snippet; fixed?: string; top?: Snippet; ask: boolean; dirty?: boolean; picker?: LeavePicker;
     onSaved: () => Promise<void>; openDisk: () => void;
+    /** Opens Check this PC from this card (the recorder when it is not fine, SQL Server when it needs you). This PC only. */
+    onDoctor?: () => void;
     /** What the drives route says (this PC only): the saved choice, the drives and the recorder's own rows. null until it is read. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
   } = $props();
@@ -30,6 +34,7 @@
   const capture = $derived(local && pc.installed && (id === 'recorder' || isDatabase(id) && (!!next || mode === 'ok' || mode === 'saved')));
   let driveFree = $state<number>();
   const facts = $derived(statusFacts(card, item, pc, mode, rec, zone, when, session, driveFree));
+  const remoteLine = $derived(mongoRemoteLine(pc, when));
   const say = $derived(detailSay(card, item, pc, mode, rec));
   const drive = $derived(/^([a-z]):/i.exec(settings?.folder ?? (item.kind === 'url' ? '' : item.location))?.[1] ?? '');
   $effect(() => {
@@ -47,25 +52,34 @@
 </script>
 
 <div class="detail-wrap">
+  {@render top?.()}
   {#if next}
     <div class="result {next.state === 'ok' ? 'good' : 'idle'}" id="next-step" data-next-kind={next.id} data-next-state={next.state}>
       <span class="r-ico"><Icon kind={next.state === 'ok' ? 'good' : 'warn'} /></span>
       <span><strong>{next.fixed ? T.fixed : T.saved}</strong> {next.text}</span>
     </div>
+    {#if next.audit}
+      <div class="result warn audit-line" data-testid="bb-audit-line"><span class="r-ico"><Icon kind="warn" /></span><span>{next.audit}</span></div>
+    {/if}
     <p class="next-line">
       {#if next.state === 'noaccess'}<strong>{T.nextGrant}</strong> {T.nextDenied}
       {:else if next.state === 'untested'}<strong>{T.nextCheck}</strong> {T.nextUntested}
       {:else}<strong>{T.nextChoose}</strong> {next.first ? T.nextFirst : T.nextCurrent}{/if}
     </p>
   {/if}
-  <Lead {card} host={item.name} {mode} {checked} />
+  <Lead {card} host={item.name} {mode} {checked}
+    chip={id === 'recorder' && item.restarting && card.tone === 'idle' ? { tone: 'busy', word: card.word } : undefined} />
   {#if say && !guide}<p>{say}</p>{/if}
   {#if id === 'recorder' && rec === 'disk'}
     <p><button type="button" class="btn quiet" data-act="goto" data-to="detail" data-id="disk" data-key="goto-disk" onclick={openDisk}>{T.openDisk}</button></p>
   {/if}
+  {#if local && onDoctor && ((id === 'sql' && mode !== 'grant' && (card.tone === 'bad' || card.tone === 'warn')))}
+    <p><button type="button" class="btn quiet" data-act="doctor" data-key={'doctor-' + id} onclick={onDoctor}>{DOC.notSureSql}</button></p>
+  {/if}
   {#if guide}{@render guide()}{:else if fixed}
     <p class="g-fixed" id="g-fixed" tabindex="-1"><Icon kind="good" /><span>{fixed}</span></p>
   {/if}
+  {#if local && id === 'mongo' && remoteLine}<p data-testid="bb-mongo-remote">{remoteLine}</p>{/if}
   {#if local && id === 'sql' && mode === 'grant' && card.word === T.noLogin}<p class="hint whole-hint">{T.wholeHint.sql}</p>{/if}
   {#if id === 'disk' && card.disks}
     <DisksList summary={card.disks} local={local && !!disks} onChange={() => void picker?.show?.()} />
@@ -123,6 +137,10 @@
 :global(.bb-status-pop .checked) { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
 :global(.bb-status-pop .showpw) { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text-2); cursor: pointer; }
 :global(.bb-status-pop .showpw input) { width: 18px; height: 18px; margin: 0; color: inherit; background: transparent; }
+/* Prototype has no input:disabled rule: a locked tick keeps full opacity and the browser cursor (app.css input:disabled fades it to .55 and shows not-allowed). */
+:global(.bb-status-pop .showpw input:disabled) { opacity: 1; cursor: default; }
+  /* The label row wraps at 390 px; the global `input { min-width: 0 }` must not squeeze the tick below its own minimum: like the prototype's, it shrinks to its 13 px min-content (no `flex: none`). */
+  :global(.bb-status-pop .showpw input[type="checkbox"]) { min-width: auto; }
 :global(.bb-status-pop .copied) { font-size: 13px; font-weight: 600; color: var(--tone-ok); align-self: center; }
 :global(.bb-status-pop .result.idle) { border-left-color: var(--pending); }
 :global(.bb-status-pop .result.idle .r-ico) { color: var(--text-2); }
@@ -133,8 +151,15 @@
 :global(.bb-status-pop .foot-row) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 :global(.bb-status-pop .foot-r) { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 :global(.bb-status-pop .foot-l) { display: flex; gap: var(--space-2); }
+:global(.bb-status-pop #warn:empty) { display: none; }
 :global(.bb-status-pop #res:empty) { display: none; }
-:global(.bb-status-pop #res.reserve:empty) { display: block; min-height: 40px; }
+:global(.bb-status-pop .pop-foot #res) { margin-top: var(--space-1); }
+:global(.bb-status-pop .pop-foot #res .result) { font-size: 15px; line-height: 1.45; scroll-margin-bottom: var(--space-3); }
+:global(.bb-status-pop .pop-foot #res .result .r-ico svg) { width: 22px; height: 22px; }
+:global(.bb-status-pop .pop-foot #res .result .next-step) { display: block; margin-top: var(--space-1); font-weight: 600; }
+:global(.bb-status-pop .more-set) { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 0 var(--space-3); }
+:global(.bb-status-pop .more-set > summary) { font-weight: 600; color: var(--text); }
+:global(.bb-status-pop .more-set > .more-in) { display: grid; gap: var(--space-3); padding-bottom: var(--space-3); }
 :global(.bb-status-pop .ask) { font-size: 13px; color: var(--text); margin-right: var(--space-2); }
 :global(.bb-status-pop .x) { order: 2; min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
 :global(.bb-status-pop .pill) { font-size: 12px; font-weight: 500; color: var(--text-2); cursor: default; }
@@ -169,6 +194,11 @@
 :global(.bb-status-pop .result.bad) { border-left-color: var(--bad); }
 :global(.bb-status-pop .r-ico) { flex: none; display: inline-flex; margin-top: 2px; }
 :global(.bb-status-pop .r-ico svg) { width: 16px; height: 16px; }
+:global(.bb-status-pop #res .result) { font-size: 14px; padding: var(--space-3); }
+:global(.bb-status-pop #res .result strong) { font-weight: 700; }
+:global(.bb-status-pop #res .result .r-ico svg) { width: 20px; height: 20px; }
+:global(.bb-status-pop #res .result.good) { background: color-mix(in srgb, var(--tone-ok) 12%, transparent); }
+:global(.bb-status-pop #res .result.bad) { background: color-mix(in srgb, var(--bad) 12%, transparent); }
 :global(.bb-status-pop .result.good .r-ico) { color: var(--tone-ok); }
 :global(.bb-status-pop .result.bad .r-ico) { color: var(--bad); }
 :global(.bb-status-pop .cap) { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
@@ -221,7 +251,6 @@
 :global(dialog.bb-status-pop.pop input[type="radio"]), :global(dialog.bb-status-pop.pop .showpw input[type="checkbox"]) { accent-color: auto; }
 :global(dialog.bb-status-pop.pop input::placeholder), :global(dialog.bb-status-pop.pop textarea::placeholder) { color: var(--placeholder-native); opacity: 1; }
 :global(.bb-status-pop .fold > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-:global(.bb-status-pop .gd .code) { max-height: 200px; overflow: auto; }
 :global(.bb-status-pop .dk-watch) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 :global(.bb-status-pop .dk-watch .btn) { color: var(--text); border-color: var(--text-2); }
 :global(.bb-status-pop .fold.btnfold > summary) { width: fit-content; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-weight: 600; gap: 8px; }
@@ -243,7 +272,7 @@
 :global(.bb-status-pop .r-acts) { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 :global(.bb-status-pop .bcap) { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
-:global(.bb-status-pop .fld select) { max-width: 100%; }
+:global(.bb-status-pop .fld select) { max-width: 100%; min-width: auto; } /* app.css `select { min-width: 0 }` removed: the prototype's select keeps its content width and grows the grid track (a long option makes it wider than the column at 390) */
 
 :global(.bb-status-pop) { width: min(980px, calc(100vw - 32px)); max-width: none; min-height: min(616px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); padding: 0; overflow: hidden; color: var(--text); font-size: 14px; line-height: 1.5; }
 :global(.bb-status-pop:not([open])) { display: none; }
@@ -255,7 +284,9 @@
 :global(.bb-status-pop .d-title h3) { letter-spacing: normal; }
 :global(.bb-status-pop .detail-wrap) { min-width: 0; }
 :global(.bb-status-pop .fld) { min-width: 0; }
-:global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { box-sizing: border-box; width: 100%; color: var(--text); font: inherit; }
+:global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]) { box-sizing: border-box; width: 100%; color: var(--text); font: inherit; }
+/* No width:100% on the select: the prototype's select stretches in the .fld grid but may grow that track to its longest option (blackbox-status-charts-PROTOTYPE.html:223,387). */
+:global(.bb-status-pop .fld select) { box-sizing: border-box; color: var(--text); font: inherit; }
 :global(.bb-status-pop .foot-hint) { overflow-wrap: anywhere; }
 :global(.bb-status-pop .helpbox), :global(.bb-status-pop .result) { overflow-wrap: anywhere; }
 @media (max-width: 859px) {
@@ -267,7 +298,8 @@
   :global(.bb-status-pop .opt), :global(.bb-status-pop .pre) { min-height: 44px; }
   :global(.bb-status-pop .wz-h) { min-height: 48px; }
   :global(.bb-status-pop .wz-figs > summary) { min-height: 44px; }
-  :global(.bb-status-pop .fold.btnfold > summary) { min-height: 44px; }
+  :global(.bb-status-pop .fold > summary), :global(.bb-status-pop .fold.btnfold > summary) { min-height: 44px; } /* prototype :417-418 */
+  :global(dialog.bb-status-pop.pop .cap summary), :global(dialog.bb-status-pop.pop .cap-custom summary) { min-height: 44px; } /* prototype :412 (descendant: reaches .cap-list/.cap-grp) */
   :global(.bb-status-pop .linkbtn), :global(.bb-status-pop .showpw), :global(.bb-status-pop .fld .showpw) { min-height: 44px; }
   :global(.bb-status-pop .showpw input) { width: 22px; height: 22px; }
   :global(.bb-status-pop .res-acts .btn) { min-height: 44px; }
@@ -284,7 +316,6 @@
   :global(.bb-status-pop .btn) { min-height: 44px; }
   :global(.bb-status-pop .g-actions .btn) { flex: 1 1 100%; justify-content: center; }
   :global(.bb-status-pop .ask) { flex: 1 1 100%; }
-  :global(.bb-status-pop #res.reserve:empty) { display: none; }
   :global(.bb-status-pop .x), :global(.bb-status-pop .q) { min-width: 44px; min-height: 44px; }
   :global(.bb-status-pop .fld input[type="text"]), :global(.bb-status-pop .fld input[type="password"]), :global(.bb-status-pop .fld select) { min-height: 44px; font-size: 16px; }
 }

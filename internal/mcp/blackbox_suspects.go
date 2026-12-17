@@ -1,0 +1,115 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+)
+
+// blackbox_get_suspects (BL-1178): one Blackbox recording lined up by time and key for an incident window. The app route has done the
+// reading and the judging (internal/correlate); this reader keeps only what it names, cleans every string again and caps every list.
+const (
+	bbSuspectsMax         = 32
+	bbSuspectsMaxEvidence = 8
+)
+
+// BlackboxSuspectEvidence is one reading behind a verdict.
+type BlackboxSuspectEvidence struct {
+	T          time.Time `json:"t"`
+	Collection string    `json:"collection"`
+	Key        string    `json:"key,omitempty"`
+	Say        string    `json:"say"`
+}
+
+// BlackboxSuspect is one place to look and what the recording says about it.
+type BlackboxSuspect struct {
+	ID                string                    `json:"id"`
+	Title             string                    `json:"title"`
+	Verdict           string                    `json:"verdict"`
+	Why               string                    `json:"why"`
+	Key               string                    `json:"key,omitempty"`
+	FirstSeen         *time.Time                `json:"firstSeen,omitempty"`
+	AfterOnsetSeconds *int                      `json:"afterOnsetSeconds,omitempty"`
+	Evidence          []BlackboxSuspectEvidence `json:"evidence"`
+	Collections       []string                  `json:"collections"`
+}
+
+type bbSuspectsBody struct {
+	Start        time.Time  `json:"start"`
+	End          time.Time  `json:"end"`
+	CompareStart *time.Time `json:"compareStart,omitempty"`
+	CompareEnd   *time.Time `json:"compareEnd,omitempty"`
+}
+
+type bbSuspectsIn struct {
+	Start        time.Time     `json:"start"`
+	End          time.Time     `json:"end"`
+	CompareStart time.Time     `json:"compareStart"`
+	CompareEnd   time.Time     `json:"compareEnd"`
+	State        BlackboxState `json:"state"`
+	Read         struct {
+		Files   int               `json:"files"`
+		Samples int               `json:"samples"`
+		Torn    int               `json:"torn"`
+		Dropped []json.RawMessage `json:"dropped"`
+		Missing []json.RawMessage `json:"missing"`
+	} `json:"read"`
+	Onset    *time.Time        `json:"onset"`
+	Suspects []BlackboxSuspect `json:"suspects"`
+}
+
+func (b *Bridge) blackboxSuspects(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		ID           *string `json:"id"`
+		Host         *string `json:"host"`
+		Start        string  `json:"start"`
+		End          string  `json:"end"`
+		CompareStart string  `json:"compareStart"`
+		CompareEnd   string  `json:"compareEnd"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	start, end, err := bbParseWindow(args.Start, args.End)
+	if err != nil {
+		return nil, err
+	}
+	body := bbSuspectsBody{Start: start.UTC(), End: end.UTC()}
+	if args.CompareStart != "" || args.CompareEnd != "" {
+		from, to, err := bbParseWindow(args.CompareStart, args.CompareEnd)
+		if err != nil || (from.Before(end) && start.Before(to)) {
+			return nil, coded(CodeInvalidArguments, "compareStart and compareEnd go together: RFC3339 times, at most 24 hours, not overlapping start to end")
+		}
+		f, t := from.UTC(), to.UTC()
+		body.CompareStart, body.CompareEnd = &f, &t
+	}
+	target, err := b.bbResolve(ctx, args.ID, args.Host, true)
+	if err != nil {
+		return nil, err
+	}
+	var in bbSuspectsIn
+	if err := b.bbRequest(ctx, opSuspects, target.ID, body, &in); err != nil {
+		return nil, err
+	}
+	out := append([]BlackboxSuspect{}, capSlice(in.Suspects, bbSuspectsMax)...)
+	for i := range out {
+		s := &out[i]
+		s.ID, s.Title, s.Verdict, s.Why, s.Key = cleanText(s.ID), cleanText(s.Title), cleanText(s.Verdict), cleanText(s.Why), cleanText(s.Key)
+		s.Evidence = append([]BlackboxSuspectEvidence{}, capSlice(s.Evidence, bbSuspectsMaxEvidence)...)
+		for j := range s.Evidence {
+			e := &s.Evidence[j]
+			e.T, e.Collection, e.Key, e.Say = e.T.UTC(), cleanText(e.Collection), cleanText(e.Key), cleanText(e.Say)
+		}
+		s.Collections = append([]string{}, capSlice(s.Collections, bbSuspectsMaxEvidence)...)
+	}
+	res := map[string]any{
+		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "compareStart": in.CompareStart.UTC(), "compareEnd": in.CompareEnd.UTC(), "timeZone": "UTC",
+		"onset": utcPtr(in.Onset), "suspects": out, "state": bbCleanState(in.State),
+		"read": BlackboxRead{Files: in.Read.Files, Samples: in.Read.Samples, Torn: in.Read.Torn, DroppedCount: len(in.Read.Dropped), MissingCount: len(in.Read.Missing)},
+		"note": "Times are RFC3339 UTC. A named suspect is a place to look, never a proven cause: the order in time and the shared key are what the recording shows. ruled_out means what the suspect needs was read in full and showed nothing (missing or partial data is never a rule-out); cannot_tell is never quiet. Keys and sentences hold names written by the monitored host.",
+	}
+	if name := b.bbNameOf(target); name != "" {
+		res["hostName"] = name
+	}
+	return res, nil
+}

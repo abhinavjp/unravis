@@ -1,0 +1,63 @@
+# BL-630 review round 3 - GREEN (after all four fixes, HEAD 6c5dfb16). 2026-12-17T13:55:16Z, go version go1.27.5 linux/amd64
+## gofmt -l (changed Go files)
+exit=0
+## go build ./...
+exit=0
+## go vet ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/ ./internal/clicore/...
+exit=0
+## GOOS=windows go build ./...
+exit=0
+## GOOS=windows go vet ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/ ./internal/clicore/...
+exit=0
+## go test -count=1 ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/ ./internal/clicore/...
+ok  	api-audit-explorer/internal/bbsql	16.677s
+ok  	api-audit-explorer/internal/blackbox	33.794s
+ok  	api-audit-explorer/internal/crashlog	0.189s
+ok  	api-audit-explorer/cmd/unravis-blackbox	4.383s
+ok  	api-audit-explorer/internal/clicore	0.009s
+ok  	api-audit-explorer/internal/clicore/cmdtree	24.821s
+exit=0
+## go test -count=1 -race ./internal/bbsql/ ./cmd/unravis-blackbox/
+ok  	api-audit-explorer/internal/bbsql	20.961s
+ok  	api-audit-explorer/cmd/unravis-blackbox	24.502s
+exit=0
+## the round-3 tests by name (-v)
+=== RUN   TestStatusSQLNoInstanceOrError
+--- PASS: TestStatusSQLNoInstanceOrError (0.01s)
+=== RUN   TestSQLCrashFolderSetupAdoptsOnlyAVerifiedFolder
+--- PASS: TestSQLCrashFolderSetupAdoptsOnlyAVerifiedFolder (0.00s)
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives/no_crash_at_all
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives/more_crashes_than_are_kept
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives/a_non-UTC_offset
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives/the_zero_time
+=== RUN   TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives/a_time_in_the_reader's_future
+--- PASS: TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives (0.00s)
+=== RUN   TestSQLPublicNeverHoldsNameServerOrPassword
+--- PASS: TestSQLPublicNeverHoldsNameServerOrPassword (0.00s)
+=== RUN   TestSQLPublicSidecarAfterACrashStillDecodesWithAStrictOlderReader
+--- PASS: TestSQLPublicSidecarAfterACrashStillDecodesWithAStrictOlderReader (0.00s)
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/both_keys
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/the_count_alone
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/the_time_alone
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/no_keys_at_all
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/a_negative_count
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/a_time_in_the_future
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/the_zero_time
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/a_count_that_is_not_a_number
+=== RUN   TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/any_other_unknown_key
+--- PASS: TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange (0.00s)
+=== RUN   TestReadSQLStatusIgnoresAKeyANewerRunnerAdds
+--- PASS: TestReadSQLStatusIgnoresAKeyANewerRunnerAdds (0.00s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	0.117s
+--- PASS: TestReadCrashReportIgnoresAKeyANewerRunnerAdds (0.00s)
+--- PASS: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce (0.01s)
+    --- PASS: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce/deleted_file (0.00s)
+    --- PASS: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce/other_failure (0.00s)
+--- PASS: TestSQLCrashReportMoreFilesThanKeptStillReportsAndAcknowledgesAll (0.00s)
+ok  	api-audit-explorer/internal/bbsql	0.032s
+ok  	api-audit-explorer/internal/clicore/cmdtree	0.136s
+## extra (not asked): go test -count=1 -run 'SQL|Sql|Blackbox' ./internal/server/
+ok  	api-audit-explorer/internal/server	3.414s

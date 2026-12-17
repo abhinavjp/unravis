@@ -2,12 +2,12 @@ package blackbox
 
 import (
 	"container/heap"
-	"encoding/binary"
 	"hash/fnv"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -361,13 +361,31 @@ func (g *dumpsGroup) Collect(now time.Time, dt float64) (any, error) {
 // dump or sub-folder moves its parent folder's time, so any such change moves
 // the fingerprint. A missing path hashes as such. 0 is never returned.
 func dumpsFingerprint(roots, dirs []string) uint64 {
+	return dumpsFingerprintWith(roots, dirs, statMTime)
+}
+
+// dirTime is one folder's modified time as a fingerprint reads it; ok is false when the path could not be read.
+type dirTime struct {
+	ns int64
+	ok bool
+}
+
+func statMTime(p string) dirTime {
+	if fi, err := os.Lstat(p); err == nil {
+		return dirTime{ns: fi.ModTime().UnixNano(), ok: true}
+	}
+	return dirTime{}
+}
+
+// dumpsFingerprintWith is dumpsFingerprint with the folder times taken from mtime.
+func dumpsFingerprintWith(roots, dirs []string, mtime func(string) dirTime) uint64 {
 	h := fnv.New64a()
-	var b [8]byte
+	var b []byte
 	add := func(p string) {
 		_, _ = h.Write([]byte(p))
-		if fi, err := os.Lstat(p); err == nil {
-			binary.LittleEndian.PutUint64(b[:], uint64(fi.ModTime().UnixNano()))
-			_, _ = h.Write(b[:])
+		if t := mtime(p); t.ok {
+			b = strconv.AppendInt(append(b[:0], '@'), t.ns, 10)
+			_, _ = h.Write(b)
 		} else {
 			_, _ = h.Write([]byte{0xff})
 		}
@@ -393,8 +411,23 @@ func (g *dumpsGroup) collectDirs(now time.Time) {
 		dumpsFingerprint(g.roots, g.dirs) == g.sig {
 		return // same folders, same times: the scan would return the same entries
 	}
+	// The folder times are read BEFORE the scan, for the roots and the folders the last scan opened. A dump that lands
+	// while the scan runs then moves a time past the one kept, and the next round scans again; read only after the
+	// scan, the kept time would already include that dump and the round would be skipped for up to an hour.
+	before := map[string]dirTime{}
+	for _, r := range g.roots {
+		before[filepath.Clean(r)] = statMTime(filepath.Clean(r))
+	}
+	for _, d := range g.dirs {
+		before[d] = statMTime(d)
+	}
 	g.cached, g.status, g.dirs = g.scanDirs(g.roots)
-	g.sig = dumpsFingerprint(g.roots, g.dirs)
+	g.sig = dumpsFingerprintWith(g.roots, g.dirs, func(p string) dirTime {
+		if t, ok := before[p]; ok {
+			return t
+		}
+		return statMTime(p) // a folder this scan found first: read now (the old way)
+	})
 	g.lastFull = now
 }
 

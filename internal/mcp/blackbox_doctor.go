@@ -12,14 +12,17 @@ import (
 	"unicode/utf8"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/state"
 )
 
 const (
-	bbDocMaxSay      = 400
-	bbDocMaxFixStep  = 300
-	bbDocMaxID       = 64
-	bbDocMaxChecks   = 24
-	bbDocMaxFixSteps = 8
+	bbDocMaxSay               = 400
+	bbDocMaxFixStep           = 300
+	bbDocMaxID                = 64
+	bbDocMaxChecks            = 24
+	bbDocMaxFixSteps          = 8
+	bbDocMaxOnly              = 12
+	bbDocMaxSQLPortCandidates = 8
 
 	bbDocUnsupportedSay = "Blackbox doctor is not supported on this machine."
 	bbDocUnknownSay     = "This check found a problem this tool cannot describe. Run unravis-blackbox doctor on the PC to see it."
@@ -28,6 +31,7 @@ const (
 var (
 	bbDocVerdicts       = []string{"healthy", "degraded", "failing", "unknown"}
 	bbDocStates         = []string{"ok", "warn", "fail", "unknown", "skipped"}
+	bbDocSQLPortSources = []string{"registry-static", "registry-dynamic", "default"}
 	bbDocVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{1,32}$`)
 )
 
@@ -56,18 +60,42 @@ type BlackboxDoctorCheck struct {
 	Reason string   `json:"reason,omitempty"`
 	Say    string   `json:"say,omitempty"`
 	Fix    []string `json:"fix,omitempty"`
+	// Answer is the shared internal/blackbox/state word for this check (nil for a healthy check or an
+	// unmapped reason). It is decoded straight from the app's JSON: its own UnmarshalJSON already refuses an
+	// answer with no evidence, so it needs no re-derivation from the reason registry the way Say and Fix do.
+	Answer *state.Answer `json:"answer,omitempty"`
+}
+
+// BlackboxDoctorSQLPortCandidate is one SQL Server TCP port candidate returned by blackbox_doctor without machine/instance names.
+type BlackboxDoctorSQLPortCandidate struct {
+	Port      int    `json:"port"`
+	Source    string `json:"source"`
+	Listening bool   `json:"listening"`
+	Dynamic   bool   `json:"dynamic"`
+}
+
+// BlackboxDoctorSQLPort is the read-only SQL port candidates block returned when a plan item needs a port.
+type BlackboxDoctorSQLPort struct {
+	Found      bool                             `json:"found"`
+	Candidates []BlackboxDoctorSQLPortCandidate `json:"candidates"`
 }
 
 // BlackboxDoctorResult is the MCP-owned allow-list result of blackbox_doctor.
 type BlackboxDoctorResult struct {
-	Supported     bool                  `json:"supported"`
-	Version       string                `json:"version"`
-	At            *time.Time            `json:"at,omitempty"`
-	Verdict       string                `json:"verdict"`
-	Say           string                `json:"say"`
-	Checks        []BlackboxDoctorCheck `json:"checks"`
-	DroppedChecks int                   `json:"droppedChecks,omitempty"`
-	Text          string                `json:"text"`
+	Supported     bool                   `json:"supported"`
+	Version       string                 `json:"version"`
+	At            *time.Time             `json:"at,omitempty"`
+	Verdict       string                 `json:"verdict"`
+	Say           string                 `json:"say"`
+	Partial       bool                   `json:"partial,omitempty"`
+	Only          []string               `json:"only,omitempty"`
+	Checks        []BlackboxDoctorCheck  `json:"checks"`
+	DroppedChecks int                    `json:"droppedChecks,omitempty"`
+	Plan          []blackbox.PlanItem    `json:"plan"`
+	SQLPort       *BlackboxDoctorSQLPort `json:"sqlPort,omitempty"`
+	// Collections is one entry per recorded collection: its state, why, and the lines to copy to recover it. Text only.
+	Collections []blackbox.DoctorCollection `json:"collections,omitempty"`
+	Text        string                      `json:"text"`
 }
 
 // bbDoctorIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor.
@@ -77,7 +105,70 @@ type bbDoctorIn struct {
 	At        time.Time             `json:"at"`
 	Verdict   string                `json:"verdict"`
 	Say       string                `json:"say"`
+	Partial   bool                  `json:"partial"`
+	Only      []string              `json:"only"`
 	Checks    []BlackboxDoctorCheck `json:"checks"`
+	// Collections is believed for (group, reason) only; blackbox.RebuildCollection writes every text.
+	Collections []blackbox.DoctorCollection `json:"collections"`
+}
+
+// bbSQLPortIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor/sql-port.
+// Instance names and the server's say text are intentionally omitted.
+type bbSQLPortIn struct {
+	Found      bool `json:"found"`
+	Candidates []struct {
+		Port      int    `json:"port"`
+		Source    string `json:"source"`
+		Listening bool   `json:"listening"`
+		Dynamic   bool   `json:"dynamic"`
+	} `json:"candidates"`
+}
+
+func bbDocParseOnly(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	if len(raw) > bbDocMaxOnly {
+		return nil, coded(CodeInvalidArguments, "only accepts at most 12 doctor check ids")
+	}
+	seen := make(map[string]bool, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, id := range raw {
+		if !blackbox.IsValidDoctorCheckID(id) {
+			return nil, coded(CodeInvalidArguments, "only must contain only valid doctor check ids: "+strings.Join(blackbox.DoctorCheckIDs(), ", "))
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func bbDocCleanSQLPort(in bbSQLPortIn) *BlackboxDoctorSQLPort {
+	cands := make([]BlackboxDoctorSQLPortCandidate, 0, min(len(in.Candidates), bbDocMaxSQLPortCandidates))
+	for _, c := range in.Candidates {
+		if c.Port < 1 || c.Port > 65535 {
+			continue
+		}
+		if !slices.Contains(bbDocSQLPortSources, c.Source) {
+			continue
+		}
+		cands = append(cands, BlackboxDoctorSQLPortCandidate{
+			Port:      c.Port,
+			Source:    c.Source,
+			Listening: c.Listening,
+			Dynamic:   c.Dynamic,
+		})
+		if len(cands) >= bbDocMaxSQLPortCandidates {
+			break
+		}
+	}
+	return &BlackboxDoctorSQLPort{
+		Found:      in.Found && len(cands) > 0,
+		Candidates: cands,
+	}
 }
 
 // bbDocCleanText strips invalid UTF-8, control characters and format characters and caps at maxRunes runes.
@@ -123,9 +214,12 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 	if !res.Supported {
 		first = bbDocUnsupportedSay
 	} else {
-		first = "Blackbox doctor verdict: " + res.Verdict + " — " + bbDocVerdictSay(res.Verdict)
+		first = "Blackbox doctor verdict: " + res.Verdict + " — " + res.Say
 	}
 	lines := []string{first}
+	if len(res.Only) > 0 {
+		lines = append(lines, "Re-checked: "+strings.Join(res.Only, ", "))
+	}
 	for _, c := range res.Checks {
 		if c.State == "ok" {
 			continue
@@ -135,7 +229,34 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
 		}
 	}
-	lines = append(lines, "Read-only check: nothing was started, stopped, installed, or changed.")
+	lines = append(lines, blackbox.CollectionLines(res.Collections)...)
+	if len(res.Plan) > 0 {
+		titles := make([]string, len(res.Plan))
+		for i, p := range res.Plan {
+			titles[i] = p.Title
+		}
+		lines = append(lines, "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: "+strings.Join(titles, "; ")+".")
+	}
+	if res.SQLPort != nil {
+		if !res.SQLPort.Found || len(res.SQLPort.Candidates) == 0 {
+			lines = append(lines, "SQL port candidates: none found on this PC.")
+		} else {
+			parts := make([]string, len(res.SQLPort.Candidates))
+			for i, c := range res.SQLPort.Candidates {
+				status := "not listening"
+				if c.Listening {
+					status = "listening"
+				}
+				kind := c.Source
+				if c.Dynamic {
+					kind += ", dynamic"
+				}
+				parts[i] = fmt.Sprintf("port %d (%s, %s)", c.Port, kind, status)
+			}
+			lines = append(lines, "SQL port candidates: "+strings.Join(parts, "; ")+".")
+		}
+	}
+	lines = append(lines, "Read-only check: nothing was started, stopped, installed, or changed. Nothing in this tool can run a fix.")
 	return strings.Join(lines, "\n")
 }
 
@@ -163,10 +284,14 @@ func bbDoctorFailure(_ int, body []byte) error {
 }
 
 func (b *Bridge) bbRequestWith(ctx context.Context, op bbOp, id string, input, out any, fail func(status int, body []byte) error) error {
+	return b.bbRequestWithOnly(ctx, op, id, nil, input, out, fail)
+}
+
+func (b *Bridge) bbRequestWithOnly(ctx context.Context, op bbOp, id string, only []string, input, out any, fail func(status int, body []byte) error) error {
 	if err := b.bbScopeCheck(); err != nil {
 		return err
 	}
-	path, err := bbPath(op, id)
+	path, err := bbPathWithOnly(op, id, only)
 	if err != nil {
 		return err
 	}
@@ -185,11 +310,18 @@ func (b *Bridge) bbRequestWith(ctx context.Context, op bbOp, id string, input, o
 }
 
 func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, error) {
-	if err := b.bbArgs(raw, &struct{}{}); err != nil {
+	var args struct {
+		Only []string `json:"only"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	only, err := bbDocParseOnly(args.Only)
+	if err != nil {
 		return nil, err
 	}
 	var in bbDoctorIn
-	if err := b.bbRequestWith(ctx, opDoctor, "", nil, &in, bbDoctorFailure); err != nil {
+	if err := b.bbRequestWithOnly(ctx, opDoctor, "", only, nil, &in, bbDoctorFailure); err != nil {
 		return nil, err
 	}
 	verdict, err := bbDocValidateVerdict(in.Verdict, in.Supported)
@@ -203,9 +335,15 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	rawChecks := capSlice(in.Checks, bbDocMaxChecks)
 	checks := make([]BlackboxDoctorCheck, 0, len(rawChecks))
+	planInputs := make([]blackbox.PlanInput, 0, len(rawChecks))
 	dropped := 0
 	for _, c := range rawChecks {
 		if !bbDocAllowedIDs[c.ID] {
+			dropped++
+			continue
+		}
+		// An app build that ignored the filter must not look like a partial re-check of everything.
+		if len(only) > 0 && !slices.Contains(only, c.ID) {
 			dropped++
 			continue
 		}
@@ -213,6 +351,9 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			checks = append(checks, BlackboxDoctorCheck{
 				ID:    c.ID,
 				State: c.State,
+				// A healthy check never carries an answer (FromDoctorCheck's own rule), but c.Answer is
+				// already nil for "ok" states, so this is just carrying it through like any other check.
+				Answer: c.Answer,
 			})
 			continue
 		}
@@ -223,6 +364,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 				State:  c.State,
 				Reason: "unknown",
 				Say:    bbDocUnknownSay,
+				Answer: c.Answer,
 			})
 			continue
 		}
@@ -240,6 +382,11 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 			Reason: entry.Reason,
 			Say:    bbDocCleanText(entry.Say, bbDocMaxSay),
 			Fix:    fix,
+			Answer: c.Answer,
+		})
+		planInputs = append(planInputs, blackbox.PlanInput{
+			CheckID: c.ID,
+			Fix:     fix,
 		})
 	}
 	version := ""
@@ -253,7 +400,31 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	say := bbDocUnsupportedSay
 	if in.Supported {
-		say = bbDocVerdictSay(verdict)
+		if len(only) > 0 {
+			say = fmt.Sprintf("Re-checked only %s. %s", strings.Join(only, ", "), bbDocVerdictSay(verdict))
+		} else {
+			say = bbDocVerdictSay(verdict)
+		}
+	}
+	plan := blackbox.PlanFromChecks(planInputs)
+	if plan == nil {
+		plan = []blackbox.PlanItem{}
+	}
+	var sqlPort *BlackboxDoctorSQLPort
+	needsPort := false
+	for _, p := range plan {
+		if p.NeedsPort {
+			needsPort = true
+			break
+		}
+	}
+	if needsPort {
+		var portIn bbSQLPortIn
+		if err := b.bbRequestCounted(ctx, false, opSQLPort, "", nil, &portIn); err == nil {
+			sqlPort = bbDocCleanSQLPort(portIn)
+		} else {
+			say += " The SQL port candidates could not be read just now; try again in a minute."
+		}
 	}
 	res := BlackboxDoctorResult{
 		Supported:     in.Supported,
@@ -261,8 +432,20 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 		At:            at,
 		Verdict:       verdict,
 		Say:           say,
+		Partial:       len(only) > 0,
+		Only:          only,
 		Checks:        checks,
 		DroppedChecks: dropped,
+		Plan:          plan,
+		SQLPort:       sqlPort,
+	}
+	// A re-check of named checks carries no collections, whatever the app sent.
+	if len(only) == 0 {
+		for _, c := range capSlice(in.Collections, blackbox.MaxDoctorCollections) {
+			if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {
+				res.Collections = append(res.Collections, col)
+			}
+		}
 	}
 	res.Text = bbDocFormatText(res)
 	return res, nil

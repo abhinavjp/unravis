@@ -1,0 +1,3 @@
+ok  	api-audit-explorer/internal/server	323.232s
+ok  	api-audit-explorer/internal/blackbox	128.887s
+packages exit=0

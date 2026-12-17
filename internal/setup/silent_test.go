@@ -128,6 +128,7 @@ func TestSilentUninstallDeletesOnlyOnExplicitTrue(t *testing.T) {
 // A whole silent run: install with a Blackbox, the read key in its file and never in the log, then a silent uninstall that deletes
 // recordings only because the file said true.
 func TestSilentRunEndToEnd(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	keyFile := filepath.Join(e.dirs.UserProfile, "Documents", "bb key é.txt")
 	if err := os.MkdirAll(filepath.Dir(keyFile), 0o755); err != nil {

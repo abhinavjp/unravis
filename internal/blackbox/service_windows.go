@@ -39,15 +39,29 @@ func secureSDDL(usersRead bool) string {
 	return sddl
 }
 
-// SecureDir makes Administrators the owner of dir (SEC-03: an owner can always
-// change the permissions back, so a folder another account made would stay that
-// account's), gives SYSTEM and Administrators full control, removes every
-// inherited permission, and, with usersRead, lets ordinary users read and list
-// it. What is already inside gets the same rights. The folder is opened once
-// without following a link and everything is applied through that handle
-// (SEC-FIX-06); a folder owned by another account is refused (SEC-FIX-05).
+// SecureDir makes Administrators the owner of dir, gives SYSTEM and
+// Administrators full control, removes every inherited permission, and, with
+// usersRead, lets ordinary users read and list it. What is already inside gets the
+// same rights. The folder is opened once without following a link and everything
+// is applied through that handle (SEC-FIX-06); a folder owned by another account
+// is refused (SEC-FIX-05).
+//
+// This is the lock on folders the PRODUCT creates and owns (public config,
+// credential folders, config-changes folder, recordings). It is never additive:
+// the "warn, never block" rule is about the folders the user already owns, and
+// those go through SecureExistingDir only.
 func (OSEnv) SecureDir(dir string, usersRead bool) error {
 	return secureDirHandle(dir, usersRead, true)
+}
+
+// SecureExistingDir is the additive path for the install-time PROGRAM folder only,
+// which the owner may already have customised (for example an extra full-control
+// entry for another administrator account). It adds the missing recorder entries,
+// keeps every existing permission and reports the extra ones as warnings. It
+// refuses, changing nothing, an object owned by an account other than SYSTEM,
+// Administrators or TrustedInstaller. It is not used for any other folder.
+func (OSEnv) SecureExistingDir(dir string, usersRead bool) ([]SetupWarning, error) {
+	return extendDirAccess(dir, secureSDDL(usersRead), "")
 }
 
 func connect() (*mgr.Mgr, error) { return mgr.Connect() }
@@ -187,4 +201,110 @@ func (w WinService) waitForUpdateService(name string, want SvcState, within time
 // Delete marks the service for deletion.
 func (w WinService) Delete(name string) error {
 	return w.open(name, func(s *mgr.Service) error { return s.Delete() })
+}
+
+// needsStartChange reports whether Repair should change the service start type
+// to Automatic. Only Disabled is changed; Manual is left alone.
+func needsStartChange(startType uint32) bool {
+	return startType == mgr.StartDisabled
+}
+
+// Repair opens the fixed-name service with query, change-config and start
+// rights (Windows requires SERVICE_START to set restart failure actions), sets
+// the standard recovery actions if they do not already match, and then sets
+// start type to Automatic (only when currently Disabled; Manual is left alone)
+// using ChangeServiceConfig with SERVICE_NO_CHANGE for every other field.
+// Recovery is changed first so a failure leaves the start type untouched.
+// It never starts or stops the service.
+func (WinService) Repair(name string) (RepairResult, error) {
+	var res RepairResult
+	if name != ServiceName && name != SQLServiceName {
+		return res, errors.New("unknown service name")
+	}
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return res, err
+	}
+	defer windows.CloseServiceHandle(m)
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return res, err
+	}
+	// windows.SERVICE_START is required by Windows to set restart actions via
+	// ChangeServiceConfig2 with SERVICE_CONFIG_FAILURE_ACTIONS. The repair
+	// NEVER starts the service.
+	access := uint32(windows.SERVICE_QUERY_CONFIG | windows.SERVICE_CHANGE_CONFIG | windows.SERVICE_START)
+	h, err := windows.OpenService(m, n, access)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			if name == SQLServiceName {
+				return res, ErrNotSQLInstalled
+			}
+			return res, ErrNotInstalled
+		}
+		return res, err
+	}
+	s := &mgr.Service{Name: name, Handle: h}
+	defer s.Close()
+
+	// Set recovery actions first so a failure here leaves the start type untouched.
+	ok, err := recoveryMatches(s)
+	if err != nil {
+		return res, err
+	}
+	if !ok {
+		if err := setRecovery(s); err != nil {
+			return res, err
+		}
+		res.RecoveryChanged = true
+	}
+
+	cfg, err := s.Config()
+	if err != nil {
+		return res, err
+	}
+	if needsStartChange(cfg.StartType) {
+		if err := windows.ChangeServiceConfig(
+			h,
+			windows.SERVICE_NO_CHANGE,
+			windows.SERVICE_AUTO_START,
+			windows.SERVICE_NO_CHANGE,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+			nil,
+		); err != nil {
+			return res, err
+		}
+		res.StartChanged = true
+	}
+	return res, nil
+}
+
+// recoveryMatches reports whether the service already has the exact reset period,
+// restart actions and non-crash failure flag that setRecovery applies.
+func recoveryMatches(s *mgr.Service) (bool, error) {
+	reset, err := s.ResetPeriod()
+	if err != nil {
+		return false, err
+	}
+	if reset != 86400 {
+		return false, nil
+	}
+	actions, err := s.RecoveryActions()
+	if err != nil {
+		return false, err
+	}
+	if len(actions) != len(recoveryActions) {
+		return false, nil
+	}
+	for i, want := range recoveryActions {
+		if actions[i].Type != want.Type || actions[i].Delay != want.Delay {
+			return false, nil
+		}
+	}
+	return s.RecoveryActionsOnNonCrashFailures()
 }

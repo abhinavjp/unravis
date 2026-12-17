@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { openArea, openStatus, stubWorld } from '../support/bbStatus';
-import { stubRecord } from '../support/bbPicker';
+import { stubRecord, openGroupHolding } from '../support/bbPicker';
 
 // BBCK-2 and FID-16: the query text of SQL Server is recorded only after the person has said they want it kept. The picker shows the question under the
 // text size; "Keep it" settles it, "Cancel" switches the option off. The record route is a stand-in (see ../support/bbPicker.ts).
@@ -19,7 +19,9 @@ async function openWithText(page: import('@playwright/test').Page) {
   await expect(picker).toBeVisible();
   const consent = picker.locator('[data-text-consent]');
   // When the saved choice already counts as agreed, ticking the Everything starting point brings the question up instead.
-  if (!(await consent.isVisible())) await picker.locator('input[type="radio"][value="everything"]').check();
+  // The question sits in its theme group (details.cap-grp) inside the list, both closed until opened, as in the prototype (line 1005 inside 1064).
+  if ((await consent.count()) === 0) await picker.locator('input[type="radio"][value="everything"]').check();
+  await openGroupHolding(picker, '[data-text-consent]');
   await expect(consent).toBeVisible();
   return { picker, consent };
 }

@@ -4,12 +4,22 @@
   import type { PickAction, Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
+  import { capList, listFold } from '../lib/blackboxListFolds.svelte';
+  import { DEFAULT_LEVEL, LEVELS, LV, levelLabel, levelOf } from '../lib/blackboxLevels';
 
-  let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines }: {
+  let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[]; tie?: Tie | null;
     onAction: (action: PickAction) => void; onConsent?: (given: boolean) => void; extra?: Snippet<[CatalogItem]>; counters?: readonly string[];
     counterLines: boolean;
+    /** Recorder area: the level that is saved now (the draft is selection.processScope). */
+    savedScope?: string;
+    /** Recorder area: the recorder is too old to read the level. */
+    scopeOld?: boolean;
+    onUpdateRecorder?: () => void;
+    updateNote?: string;
   } = $props();
+  let foldOpen = $state(false);
+  const lvBlocked = $derived(!selection.ticks.processes ? 'pl' : scopeOld ? 'old' : '');
   const options = $derived(catalog.areas[area]);
   const sql = $derived(area === 'sql');
   const host = $derived(options.items.filter((i) => i.kind === 'counter'));
@@ -43,6 +53,43 @@
       </li>
     {/each}
   </ul>
+{/snippet}
+
+{#snippet levels()}
+  {@const now = levelOf(selection)}
+  {@const reason = lvBlocked === 'old' ? LV.tooOld : lvBlocked === 'pl' ? LV.needsList : LV.reasonFor(now)}
+  <div class="lv-wrap" data-levels>
+    {#if lvBlocked !== 'pl'}<p class="lv-saved" data-levels-saved>{LV.saved(savedScope ?? DEFAULT_LEVEL)}</p>{/if}
+    <fieldset class="lv" data-levels-group disabled={!!lvBlocked}>
+      <legend>{LV.legend}</legend>
+      {#each LEVELS as l (l.v)}
+        <label class="lv-o" class:all={l.v === 'all'} class:off={!!lvBlocked} class:sel={!lvBlocked && now === l.v}>
+          <input type="radio" name="scope-level" value={l.v} data-level={l.v} checked={!lvBlocked && now === l.v} disabled={!!lvBlocked}
+            onchange={() => onAction({ type: 'scope', level: l.v })} />
+          <span class="lv-n">{levelLabel(l.v)}</span><span class="lv-c">{l.day} MB a day</span>
+        </label>
+      {/each}
+    </fieldset>
+    {#if reason}<p class="lv-reason" data-levels-reason>{reason}</p>{/if}
+    {#if lvBlocked === 'old' || updateNote}
+      <div class="lv-act">{#if lvBlocked === 'old'}<button type="button" class="btn" data-act="levels-update" data-key="levels-update" data-levels-update onclick={() => onUpdateRecorder?.()}>{LV.updateButton}</button>{/if}
+        <span class="hint" role="status" aria-live="polite" data-levels-update-note>{updateNote}</span></div>
+    {/if}
+    <p class="lv-say" class:pend={!lvBlocked && !!LV.pending(savedScope ?? DEFAULT_LEVEL, now)} role="status" aria-live="polite" data-levels-pending>{lvBlocked ? '' : LV.pending(savedScope ?? DEFAULT_LEVEL, now)}</p>
+    <details class="lv-more" data-levels-fold bind:open={foldOpen}>
+      <summary>{foldOpen ? LV.foldLess : LV.fold}</summary>
+      <div class="lv-more-body">
+        <table class="lv-cmp">
+          <caption class="sr">{LV.foldTable}</caption>
+          <thead><tr><th scope="col">{LV.headLevel}</th><th scope="col">{LV.headRows}</th><th scope="col">{LV.headDisk}</th><th scope="col">{LV.headKept}</th></tr></thead>
+          <tbody>{#each LEVELS as l (l.v)}<tr><th scope="row">{levelLabel(l.v)}</th><td>{LV.rowsOf(l)}</td><td>{l.day} MB</td><td>{LV.daysOf(l)}</td></tr>{/each}</tbody>
+        </table>
+        {#each LV.foldParas as para (para)}<p>{para}</p>{/each}
+        <p class="hint">{LV.foldHint}</p>
+        <pre class="lv-code">{LV.foldCommand}</pre>
+      </div>
+    </details>
+  </div>
 {/snippet}
 
 {#snippet rowWords(item: CatalogItem, first: string)}
@@ -104,6 +151,7 @@
     {#if extra && !locked && on(item) && (item.id === 'logsCatalogue' || item.id === 'counters')}
       <div class="wz-extra">{@render extra(item)}</div>
     {/if}
+    {#if item.id === 'processes' && area === 'recorder'}{@render levels()}{/if}
     {#if item.figures.length}
       <details class="wz-figs" data-k={item.id} data-figures={item.id}>
         <summary>{T.whatIsRecorded}</summary>
@@ -146,8 +194,12 @@
       </div>
     </div>
     <p class="hint">{T.sqlRights}</p>
-    {#each groups as group (group.id)}
-      <div class="wz-list"><h5 class="wz-h3">{group.label}</h5>{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
+    {#each groups as group, i (group.id)}
+      {@const n = group.rows.filter(on).length}
+      <details class="cap-grp" data-cl="{area}.{i}" use:listFold={{ key: area + '.' + i, initial: !!capList[area + '.' + i] }}>
+        <summary>{group.label} <span class="chip" data-chip="g{i}">{T.groupOn(n, group.rows.length)}</span></summary>
+        <div class="wz-list">{#each group.rows as item (item.id)}{@render row(item)}{/each}</div>
+      </details>
     {/each}
   </div>
 {:else}
@@ -198,5 +250,30 @@
 :global(.bb-status-pop .fig .fm) { color: var(--text-2); text-align: right; }
 :global(.bb-status-pop .cap textarea), :global(.bb-status-pop .fields textarea) { width: 100%; min-height: 96px; padding: 6px 10px; resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; line-height: 1.45; }
 :global(.bb-status-pop .cap textarea[aria-invalid="true"]) { border-color: var(--bad); }
-@media (max-width: 600px) { :global(dialog.bb-status-pop.pop .wz-figs > summary) { min-height: 44px; } }
+:global(.bb-status-pop .lv-wrap) { display: grid; gap: 2px; margin: 0 var(--space-3) var(--space-3) calc(var(--space-3) + 36px); padding-left: var(--space-3); border-left: 2px solid var(--line); min-width: 0; }
+:global(.bb-status-pop .lv-saved) { margin: 0; font-size: 12px; font-weight: 600; color: var(--text); }
+:global(.bb-status-pop .lv) { margin: 0; padding: 0; border: 0; min-width: 0; }
+:global(.bb-status-pop .lv legend) { padding: 0 0 var(--space-1) 0; font-weight: 600; font-size: 13px; }
+:global(.bb-status-pop .lv-o) { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; min-height: 32px; padding: 2px 6px 2px 0; cursor: pointer; font-size: 13px; }
+:global(.bb-status-pop .lv-o.off) { color: var(--text-2); cursor: default; }
+:global(.bb-status-pop .lv-o.sel .lv-n) { font-weight: 600; }
+:global(.bb-status-pop .lv-o input[type="radio"]) { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+:global(.bb-status-pop .lv-c) { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+:global(.bb-status-pop .lv-o.all .lv-c) { color: var(--warn); font-weight: 600; }
+:global(.bb-status-pop .lv-reason) { margin: 0; font-size: 13px; color: var(--text-2); }
+:global(.bb-status-pop .lv-act) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+:global(.bb-status-pop .lv-say) { margin: 0; font-size: 13px; color: var(--text); }
+:global(.bb-status-pop .lv-say.pend) { margin-top: var(--space-1); padding: 6px 10px; border-left: 3px solid var(--line-strong, var(--line)); }
+:global(.bb-status-pop .lv-more > summary) { box-sizing: border-box; height: 32px; cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; font-size: 13px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:global(.bb-status-pop .lv-more > summary::before) { content: none; display: none; }
+:global(.bb-status-pop .lv-more > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+:global(.bb-status-pop .lv-more-body) { display: grid; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2); font-size: 13px; }
+:global(.bb-status-pop .lv-more-body p) { margin: 0; }
+:global(.bb-status-pop .lv-cmp) { width: 100%; border-collapse: collapse; font-family: var(--font); font-size: 13px; white-space: normal; }
+:global(.bb-status-pop .lv-cmp th), :global(.bb-status-pop .lv-cmp td) { padding: 6px 8px; border-top: 1px solid var(--line); border-bottom: 0; background: transparent; box-shadow: none; text-align: left; font: inherit; font-variant-numeric: tabular-nums; vertical-align: top; }
+:global(.bb-status-pop .lv-cmp thead th) { border-top: 0; font-size: 12px; font-weight: 600; color: var(--text-2); }
+:global(.bb-status-pop .lv-cmp tbody th) { font-weight: 400; color: var(--text-2); }
+:global(.bb-status-pop .lv-cmp td) { font-weight: 600; }
+:global(.bb-status-pop .lv-code) { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line, var(--line)); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+@media (max-width: 600px) { :global(dialog.bb-status-pop.pop .wz-figs > summary) { min-height: 44px; } :global(.bb-status-pop .lv-wrap) { margin-left: 0; } :global(.bb-status-pop .lv-o) { min-height: 44px; } :global(.bb-status-pop .lv-o input[type="radio"]) { width: 22px; height: 22px; } :global(dialog.bb-status-pop.pop .lv-more > summary) { min-height: 44px; } }
 </style>

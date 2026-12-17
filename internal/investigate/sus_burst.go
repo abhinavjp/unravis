@@ -6,7 +6,7 @@ import "fmt"
 func iisRowsIn(in Input, w Window) int {
 	n := 0
 	for _, r := range in.IIS {
-		if w.Contains(r.End) {
+		if w.Contains(iisEnd(r)) {
 			n++
 		}
 	}

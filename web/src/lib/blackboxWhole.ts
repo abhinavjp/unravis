@@ -1,8 +1,9 @@
-import type { CheckConnectionAnswer } from './types';
-import { mongoAddressOk } from './blackboxMongo';
+import type { CheckConnectionAnswer, RedisConnectionInput, RememberConnectionInput } from './types';
+import { mongoAddressOk, type MongoEncryption } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { BBS_TEXT as S } from './copy/blackboxStatusCopy';
 import type { TechCard } from './blackboxStatus';
+import type { RedisEncryption } from './blackboxRedis';
 
 // The pure parts of "Change the whole connection" (BBCK-11, BBST-4, BBST-8): which cards offer it, the shape checks that run before
 // anything is sent, how an answer becomes one of four outcomes, and the words of the banner and the what-is-recorded summary.
@@ -10,9 +11,9 @@ import type { TechCard } from './blackboxStatus';
 
 export type WholeKind = 'sql' | 'redis' | 'mongo';
 
-export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean }
-export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean }
-export interface MongoWhole { address: string; user: string; password: string; authDb?: string }
+export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean; /** BBC-03: the "Save this connection" tick. Absent: the form has no such tick (nothing is listed). */ keep?: boolean }
+export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean; /** The Encryption choice. Absent: the form sends none (a saved id). */ enc?: RedisEncryption; /** BBC-03: the tick, and what is saved when it is on. Absent: no tick. */ keep?: boolean; entry?: RedisConnectionInput }
+export interface MongoWhole { address: string; user: string; password: string; authDb?: string; /** The Encryption choice, and the token that answers the other-server warning. */ enc?: MongoEncryption; /** BBC-03: the tick, whether a saved connection is already in use, and what is saved when the tick is on. Absent: no tick. */ keep?: boolean; picked?: boolean; entry?: RememberConnectionInput }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
 /** The first problem decides where the focus goes. `all` lists every field that is wrong, so the form can mark them together. */
@@ -31,6 +32,26 @@ export function sqlServerProblem(server: string): string {
   if (s.includes('://')) return T.serverIsLink;
   return /^[\w.\-()\\$, :]+$/.test(s) ? '' : T.serverBad;
 }
+
+/** The names that always mean this PC, whatever the server says its own names are. */
+const THIS_PC = ['localhost', '.', '(local)', '127.0.0.1'];
+/** Redis saved hosts could also be the IPv6 loopback before this rule moved here, so they stay this PC. */
+const LOOPBACK6 = ['::1', '[::1]'];
+
+/** True when a host is this PC: localhost, ".", "(local)", 127.0.0.1, or a name the server lists in `ownNames` (BBC-12, BBC-14). Case does not matter. */
+export function isThisPcHost(host: string, ownNames: readonly string[] = []): boolean {
+  const h = host.trim().toLowerCase();
+  if (h === '') return false;
+  return THIS_PC.includes(h) || LOOPBACK6.includes(h) || ownNames.some((n) => n.trim().toLowerCase() === h);
+}
+
+/** The host part of a typed SQL server: without a "tcp:" or "lpc:" start, a \instance or a ,port. */
+export function sqlHostOf(server: string): string {
+  return server.trim().replace(/^(tcp|lpc|np):/i, '').split('\\')[0].split(',')[0].trim();
+}
+
+/** True when the typed SQL server (name, name\instance, name,port) is this PC. */
+export const isThisPcServer = (server: string, ownNames: readonly string[] = []): boolean => isThisPcHost(sqlHostOf(server), ownNames);
 
 /** MongoDB addresses: host:port, optionally behind mongodb://. A sign-in inside the address is refused. */
 export function mongoAddressProblem(address: string): string {
@@ -76,8 +97,20 @@ export function validateMongo(f: MongoWhole, ctx: WholeContext): WholeProblem | 
   return blankPassword(f.user, f.password, false, ctx, 'MongoDB');
 }
 
+/** The other-server warning of the MongoDB routes: what to say, and the token that answers it when the request is sent again. */
+export interface RemoteAsk {
+  reason: string;
+  /** The server's own main sentence. */
+  what: string;
+  /** The server's second sentence, about the Encryption choice. Empty when the choice was not made. */
+  warning: string;
+  token: string;
+}
+
 export type Outcome =
   | { r: 'ok' }
+  /** The address is another server: the person is asked before anything is sent to it. */
+  | { r: 'ask'; why: string; ask: RemoteAsk }
   | { r: 'rejected'; why: string; field?: string; code?: string }
   /** The server did not answer: the details may still be saved, untested. */
   | { r: 'unreachable'; why: string; code?: string }

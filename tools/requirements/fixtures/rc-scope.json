@@ -1,0 +1,50 @@
+{
+ "rc.7": {
+  "items": [
+   {
+    "id": "BL-9001",
+    "title": "built",
+    "approvedRef": "cmsg_abc123",
+    "markers": [
+     "hello world"
+    ]
+   },
+   {
+    "id": "BL-9002",
+    "title": "never built",
+    "approvedRef": "cmsg_abc123",
+    "markers": [
+     "never shipped text"
+    ]
+   },
+   {
+    "id": "BL-9005",
+    "title": "doc-only commit",
+    "approvedRef": "not-a-cite",
+    "markers": []
+   }
+  ],
+  "deferrals": [
+   {
+    "id": "BL-9003",
+    "ref": "cmsg_def456",
+    "reason": "owner moved it"
+   },
+   {
+    "id": "BL-9006",
+    "ref": "",
+    "reason": "no cite"
+   },
+   {
+    "id": "BL-9007",
+    "ref": "agent-plan",
+    "reason": "agent plan moved"
+   },
+   {
+    "id": "BL-9008",
+    "ref": "agent-plan",
+    "reason": "must not pass"
+   }
+  ]
+ }
+}

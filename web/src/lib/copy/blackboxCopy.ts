@@ -253,7 +253,7 @@ export const BB_TEXT = {
   whatToRecord: 'What to record',
   recordCounters: 'Processor, memory, disk, network',
   recordCountersNote: 'Always on.',
-  recordProcesses: 'Process list: the top 10 by processor and top 5 by memory, plus any you watch',
+  recordProcesses: 'Process list: the busiest programs, plus any you watch. Choose how many in What to record.',
   recordLogs: 'IIS log catalogue: names, sizes and times of the newest log files, never their content',
   recordCopyLogs: 'Log copies in a snapshot: copy the log files of the incident hour when a snapshot is taken',
   probeNote: 'The SQL Server probe is not part of this release.',
@@ -298,6 +298,8 @@ export const BB_TEXT = {
   targetsAppPools: 'App pools',
   targetsServices: 'Services',
   targetsNotRunning: 'not running',
+  // How an IIS app pool row lists the sites that use it (BL-1088). poolSitesList in blackbox.ts formats the site names.
+  targetsPoolSitesLine: (sites: string, more: number) => 'Used by ' + sites + (more > 0 ? ' and ' + more + ' more' : ''),
   targetsNotInList: 'not in the detected list; running state unknown',
   targetsListUnreadable: 'list could not be read; running state unknown',
   targetsSourceNotFound: 'not detected on this PC; running state unknown',
@@ -652,6 +654,7 @@ export function blackboxCopyEntries(): LintEntry[] {
       else if (key === 'hostReadNote') add(key, fn(2, 240));
       else if (key === 'targetsFilterCount') { add(key + '.1', fn(1, 200)); add(key + '.2', fn(10, 200)); }
       else if (key === 'targetsFilterNone') add(key, fn(200));
+      else if (key === 'targetsPoolSitesLine') { add(key + '.one', fn('Shop (W3SVC12), API (W3SVC2)', 0)); add(key + '.more', fn('Shop (W3SVC12), API (W3SVC2)', 4)); }
       // A real service name, so the linted sample reads as the page does (UX-7).
       else if (key === 'targetsAdded' || key === 'targetsRemoved') add(key, fn('W3SVC'));
       else if (key === 'reviewKeepsText') add(key, fn(7, 2, 10));

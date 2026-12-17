@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
-import { SECRET_WORDS, countBeyond, stubRecord } from '../support/bbPicker';
+import { SECRET_WORDS, countBeyond, stubRecord, openList } from '../support/bbPicker';
 
 // BBCK-1, BBCK-6: the What to record panel on the Redis card. The slow-command argument is a tick linked to Slow commands (it is never a
 // greyed-out box), and the screen says aloud what it also ticked or unticked. A stand-in record route answers; no real recorder is changed.
@@ -18,6 +18,7 @@ for (const size of SIZES) {
       await panel.locator(':scope > summary').click();
       const picker = panel.locator('[data-record-picker="redis"]');
       await expect(picker).toBeVisible();
+      await openList(picker);
       return { rec, panel, picker };
     }
 

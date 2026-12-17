@@ -3,15 +3,15 @@
 function Invoke-ScenarioR14 {
     param($Context)
     $id = 'R14'
-    $title = 'enable-sql with SQL service absent names missing SQL service and install-sql'
+    $title = 'enable-sql with SQL service absent names the SQL service and the command that sets it up'
     $evDir = Join-Path $Context.EvidenceRoot $id
     $exp = Get-ExpectationForScenario -Id $id -Expectations $Context.Expectations
 
     $res = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('enable-sql') -EvidenceDir $evDir -Label 'enable-sql-absent'
     $namesSQL = $res.Combined -match '(?i)SQL service'
-    $saysInstallSQL = $res.Combined -match '(?i)install-sql'
-    $status = if ($res.ExitCode -ne 0 -and $namesSQL -and $saysInstallSQL) { 'pass' } else { 'fail' }
-    $obs = "exit=$($res.ExitCode); namesSQL=$namesSQL; saysInstallSQL=$saysInstallSQL; msg=$($res.Combined -replace '\r?\n', ' ')"
+    $saysFixCommand = $res.Combined -match '(?i)(setup-sql|install-sql)'
+    $status = if ($res.ExitCode -ne 0 -and $namesSQL -and $saysFixCommand) { 'pass' } else { 'fail' }
+    $obs = "exit=$($res.ExitCode); namesSQL=$namesSQL; saysFixCommand=$saysFixCommand; msg=$($res.Combined -replace '\r?\n', ' ')"
 
     $evFiles = Save-ScenarioEvidence -EvidenceDir $evDir -BinaryPath $Context.BinaryPath -RunStartUtc $Context.RunStartUtc -DataFolder $Context.DataFolder
     return New-ScenarioResult -Id $id -Title $title -FM 'FM-007' -Status $status -Expectation $exp -Observed $obs -Evidence $evFiles
@@ -81,6 +81,35 @@ function Invoke-ScenarioR12 {
     }
 }
 
+function Save-InstallSqlFailureFacts {
+    <#
+    .SYNOPSIS
+      When install-sql fails, keeps the facts needed to tell a real race from a real fault (BL-1106): the SQL data folder and its owner/ACL,
+      whether the service account name resolves to a SID, the service record, and what the folder holds. Read-only; never changes the box.
+    #>
+    param($Context, [string]$EvidenceDir, [string]$Label)
+    $dataDir = Join-Path $Context.DataFolder 'sql'
+    [void](Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($Context.DataFolder) -EvidenceDir $EvidenceDir -Label "$Label-facts-icacls-folder")
+    if (Test-Path -LiteralPath $dataDir) {
+        [void](Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($dataDir) -EvidenceDir $EvidenceDir -Label "$Label-facts-icacls-sqldir")
+        [void](Invoke-LoggedCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'dir', '/a', '/q', $dataDir) -EvidenceDir $EvidenceDir -Label "$Label-facts-dir-sqldir")
+    } else {
+        [void](Invoke-LoggedCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'echo', "sql data folder not present: $dataDir") -EvidenceDir $EvidenceDir -Label "$Label-facts-sqldir-absent")
+    }
+    # Owner and ACL of every ancestor of the SQL data folder: the lock step refuses a folder whose owner or ancestors it cannot prove (BL-1106).
+    $anc = $Context.DataFolder
+    while ($anc -and (Test-Path -LiteralPath $anc)) {
+        [void](Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($anc) -EvidenceDir $EvidenceDir -Label "$Label-facts-ancestor-icacls")
+        $ancParent = Split-Path -Path $anc -Parent
+        if ($ancParent) { [void](Invoke-LoggedCommand -FilePath 'cmd.exe' -ArgumentList @('/c', 'dir', '/a', '/q', $ancParent) -EvidenceDir $EvidenceDir -Label "$Label-facts-ancestor-owner-listing") }
+        $parent = Split-Path -Path $anc -Parent
+        if (-not $parent -or $parent -eq $anc) { break }
+        $anc = $parent
+    }
+    [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('showsid', 'UnravisBlackboxSql') -EvidenceDir $EvidenceDir -Label "$Label-facts-showsid")
+    [void](Invoke-LoggedCommand -FilePath 'sc.exe' -ArgumentList @('qc', 'UnravisBlackboxSql') -EvidenceDir $EvidenceDir -Label "$Label-facts-qc")
+}
+
 function Invoke-ScenarioR13 {
     param($Context)
     $id = 'R13'
@@ -107,6 +136,13 @@ function Invoke-ScenarioR13 {
         }
 
         $res = Invoke-LoggedCommand -FilePath $Context.BinaryPath -ArgumentList @('install-sql') -EvidenceDir $evDir -Label 'install-sql-incident'
+        if ($true) { Save-InstallSqlFailureFacts -Context $Context -EvidenceDir $evDir -Label 'install-sql-incident' }
+        if ($res.ExitCode -ne 0) {
+            $probeDir = Join-Path $Context.DataFolder 'sql'
+            try {
+                [void](Invoke-LoggedCommand -FilePath 'go' -ArgumentList @('run', './tools/blackbox-reliability/probe-sqlfolder', $probeDir, 'S-1-5-80-1-2-3-4-5') -EvidenceDir $evDir -Label 'probe-securesqldir')
+            } catch {}
+        }
         $namesAccount = $res.Combined -match [regex]::Escape($user)
         $ok = $namesAccount
         $status = if ($ok) { 'pass' } else { 'fail' }

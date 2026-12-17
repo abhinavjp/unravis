@@ -8,10 +8,11 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { cacheKey, defaultCacheDir, loadEnumeration, openCache, protoCodeHash, saveEnumeration } from './gate/cache.mjs';
 import { captureBatch } from './gate/capture.mjs';
+import { retryMissing } from './gate/retry.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
 import { planCaptures } from './gate/coverage.mjs';
-import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, evaluateCarryBaseline, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, takeReused } from './gate/incremental.mjs';
+import { affectedScreens, carryVerdicts, changedSince, evaluateBaseline, evaluateCarryBaseline, captureCodeHash, gateCodeHash, gitState, reusedVerdicts, reusePlan, seedVerdicts, stateSeal, takeReused } from './gate/incremental.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { baseline, chromium, forEachConcurrent, imageDependencies, parallelism, readJson, root, sha256, themes, verdictKey, viewports, writeJson } from './gate/runtime.mjs';
 import { loadVerdicts, mergeVerdicts, readiness, sheetCandidates, verifyImages } from './gate/verdicts.mjs';
@@ -195,7 +196,8 @@ export async function run(opt, suppliedGate) {
   // The baseline is read before anything is written, so a mistaken --out cannot overwrite it.
   const current = gitState([directory, opt.baseline, opt.cache].filter(Boolean));
   const codeHash = await gateCodeHash(gate.slug, gate);
-  Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash });
+  const captureHash = await captureCodeHash(gate.slug, gate);
+  Object.assign(report, { builtCommit: current.commit, builtDirty: current.dirty === null ? true : current.dirty.length > 0, gateCodeHash: codeHash, captureCodeHash: captureHash });
   let reuse = null;
   // Where reviewed verdicts may be carried from. It is the reuse baseline when there is one, or else a looser, clean baseline (see
   // evaluateCarryBaseline); a carry never skips a recapture.
@@ -206,13 +208,13 @@ export async function run(opt, suppliedGate) {
     const orNull = (error) => { if (error.code === 'ENOENT') return null; throw error; };
     const prior = { report: await readJson(path.join(baselineDirectory, 'report.json')).catch(orNull),
       verdicts: await readJson(path.join(baselineDirectory, 'verdicts.json')).catch(orNull) };
-    const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, gateCodeHash: codeHash });
+    const verdict = evaluateBaseline({ ...prior, slug: gate.slug, protoSha256, captureCodeHash: captureHash });
     const carryVerdict = evaluateCarryBaseline({ ...prior, slug: gate.slug, protoSha256 });
     if (carryVerdict.ok) {
-      carry = { ...prior, directory: baselineDirectory };
+      carry = { ...prior, directory: baselineDirectory, protoChanged: carryVerdict.protoChanged };
     }
     const carryInfo = carryVerdict.ok
-      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, baselineBuiltDirty: prior.report.builtDirty !== false }
+      ? { baseline: baselineDirectory, gateCodeChanged: prior.report.gateCodeHash !== codeHash, captureCodeChanged: prior.report.captureCodeHash !== captureHash, baselineBuiltDirty: prior.report.builtDirty !== false, protoChanged: carryVerdict.protoChanged }
       : { baseline: baselineDirectory, reason: carryVerdict.reason };
     if (!verdict.ok) {
       report.incremental.reason = 'baseline ignored: ' + verdict.reason;
@@ -221,6 +223,7 @@ export async function run(opt, suppliedGate) {
       const plan = affectedScreens(changed, await loadClassify(gate));
       reuse = { ...prior, directory: baselineDirectory, plan };
       report.incremental = { used: true, baseline: baselineDirectory, baselineCommit: prior.report.builtCommit, changedFiles: changed?.length ?? null,
+        changedSource: opt.changedFiles ? 'file' : 'git',
         full: plan.full, prefixes: plan.prefixes, reasons: plan.reasons };
     }
     report.incremental.carry = carryInfo;
@@ -300,10 +303,13 @@ export async function run(opt, suppliedGate) {
       });
       reuseMs += performance.now() - copied;
       jobs.forEach((job, index) => { if (!results[index]) todo.push(index); });
-      const captured = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
+      const first = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
         moduleUrl, directory, builtUrl, protoCache, stats,
         progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
       });
+      const captured = await retryMissing({ jobs: todo.map((index) => jobs[index]), results: first,
+        recapture: (batch) => captureBatch(browser, gate, batch, { moduleUrl, directory, builtUrl, protoCache, stats }) });
+      for (const state of captured) if (state.retries > 0) console.log('Retried ' + state.retries + ' time(s): ' + state.id + ' -> ' + state.status);
       todo.forEach((index, at) => { results[index] = captured[at]; });
       return results;
     };
@@ -314,11 +320,15 @@ export async function run(opt, suppliedGate) {
     console.log('Capture plan: ' + baseStates.length + ' baseline + ' + captures.length + ' additional comparisons');
     report.states = [...baseStates, ...await compare(captures.map(({ id, ...dimensions }) => ({ state: byId.get(id), ...dimensions })))];
     report.summary.states = report.states.length;
+    report.stateSeal = stateSeal(report.states);
     report.deviations = summarizeDeviations(gate, report.states);
     for (const state of report.states) report.summary[state.status.toLowerCase()]++;
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
     report.summary.reused = report.states.filter(({ reused }) => reused).length;
     report.summary.recaptured = report.states.length - report.summary.reused;
+    report.summary.retried = report.states.filter(({ retries }) => retries > 0).length;
+    report.summary.retriedRecovered = report.states.filter(({ retries, status }) => retries > 0 && status !== 'MISSING').length;
+    console.log('Retried states: ' + report.summary.retried + ', recovered: ' + report.summary.retriedRecovered);
     const diffStart = performance.now();
     // Verdicts that survive from the baseline: reused states verbatim, recaptured ones only when the structural result is the same
     // and the pair differs by noise at most. Everything else stays empty for a person to read.
@@ -328,8 +338,10 @@ export async function run(opt, suppliedGate) {
     if (source) {
       images = await imageDependencies();
       const gateCodeChanged = source.report.gateCodeHash !== codeHash;
+      const protoChanged = source.protoChanged === true;
+      if (protoChanged) console.log('Prototype changed since the baseline: carrying only verdicts for byte-identical pairs');
       const { carried, stats: carriedStats } = await carryVerdicts({ states: report.states, baselineStates: source.report.states,
-        baselineVerdicts: source.verdicts, baselineDirectory: source.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer), gateCodeChanged });
+        baselineVerdicts: source.verdicts, baselineDirectory: source.directory, directory, decode: (buffer) => images.PNG.sync.read(buffer), gateCodeChanged, protoChanged });
       seeds = [...(reuse ? [reusedVerdicts(report.states, reuse.verdicts)] : []), carried];
       report.incremental.carried = carriedStats;
       Object.assign(report.incremental.carry, { exact: carriedStats.exact, noise: carriedStats.noise });

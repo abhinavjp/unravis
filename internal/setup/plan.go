@@ -804,6 +804,42 @@ type bbEnv struct {
 	p   *Plan
 	t   *Txn
 	exe string
+	// progExisted says the program folder was already on this PC before setup began. Such a folder is the owner's: it is only added to,
+	// never replaced. A folder setup makes itself keeps the strict, journalled lock.
+	progExisted bool
+}
+
+// secureExistingProgramDir is the additive securing of an existing program folder (blackbox.OSEnv.SecureExistingDir). It is a variable so
+// a test can stand in for the Windows call; off Windows OSEnv has no such method and the answer is an error.
+var secureExistingProgramDir = func(dir string) ([]blackbox.SetupWarning, error) {
+	env, ok := any(blackbox.OSEnv{}).(interface {
+		SecureExistingDir(string, bool) ([]blackbox.SetupWarning, error)
+	})
+	if !ok {
+		return nil, errors.New("the program folder cannot be checked on this system")
+	}
+	return env.SecureExistingDir(dir, false)
+}
+
+// SecureExistingDir is what blackbox.Manager.Install uses for the program folder. A program folder that was already there gets the
+// additive path: nothing is replaced and no existing permission is narrowed; what it finds is returned as warnings and kept as notes on
+// the result. A folder setup made itself (or the recordings folder) keeps the strict journalled lock of SecureDir.
+func (e bbEnv) SecureExistingDir(dir string, usersRead bool) ([]blackbox.SetupWarning, error) {
+	if usersRead || !e.progExisted {
+		return nil, e.SecureDir(dir, usersRead)
+	}
+	warnings, err := secureExistingProgramDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range blackbox.CapSetupWarningsDefault(warnings) {
+		if w.Kind == "warning" || w.Kind == "administrator" {
+			e.p.note(e.t, "%s", w.Text)
+		} else {
+			e.t.Logf("blackbox: %s", w.Text)
+		}
+	}
+	return warnings, nil
 }
 
 func (e bbEnv) IsAdmin() bool               { return e.p.r.Sys.Mach.IsAdmin() }
@@ -840,6 +876,16 @@ func (e bbEnv) GrantSQLLaunchAccess(exePath, configPath, sid string) error {
 	}
 	return blackbox.OSEnv{}.GrantSQLLaunchAccess(exePath, configPath, sid)
 }
+func (e bbEnv) RevokeSQLLaunchAccess(exePath, configPath, sid string) error {
+	if e.p.r.Sys.RevokeSQLLaunchAccess != nil {
+		return e.p.r.Sys.RevokeSQLLaunchAccess(exePath, configPath, sid)
+	}
+	return blackbox.OSEnv{}.RevokeSQLLaunchAccess(exePath, configPath, sid)
+}
+
+// Compile-time check (BL-1105): bbEnv must implement blackbox.SQLLaunchRevoker
+// so the installer uninstall path never silently drops the SQL launch revoke.
+var _ blackbox.SQLLaunchRevoker = bbEnv{}
 
 // bbSvc lets blackbox.Manager use the System's services.
 type bbSvc struct {
@@ -858,6 +904,11 @@ func (b bbSvc) Create(spec blackbox.ServiceSpec) error {
 func (b bbSvc) Start(name string) error  { return b.s.Start(name) }
 func (b bbSvc) Stop(name string) error   { return b.s.Stop(name) }
 func (b bbSvc) Delete(name string) error { return b.s.Delete(name) }
+
+// Repair is not part of the installer: only the recorder's own helper repairs a service.
+func (b bbSvc) Repair(string) (blackbox.RepairResult, error) {
+	return blackbox.RepairResult{}, errors.New("the installer does not repair services")
+}
 
 func logRecoveryError(s Services, name string, log func(string)) {
 	if log == nil {
@@ -892,7 +943,7 @@ func (p *Plan) blackbox(ctx context.Context, t *Txn) error {
 	if err := t.record(u); err != nil {
 		return err
 	}
-	m := &blackbox.Manager{Svc: bbSvc{s: p.r.Sys.Svc, log: t.log}, Env: bbEnv{p: p, t: t, exe: p.staged[BlackboxExeName]}, Disk: p.r.Sys.Disk}
+	m := &blackbox.Manager{Svc: bbSvc{s: p.r.Sys.Svc, log: t.log}, Env: bbEnv{p: p, t: t, exe: p.staged[BlackboxExeName], progExisted: !errors.Is(dirErr, os.ErrNotExist)}, Disk: p.r.Sys.Disk}
 	res, err := m.Install(cfg)
 	if err != nil {
 		var ie *blackbox.InstallError
@@ -1051,7 +1102,7 @@ func (p *Plan) shortcuts(ctx context.Context, t *Txn) error {
 				return nil
 			}
 		}
-		data, err := s.Bytes()
+		data, err := shortcutBytes(s)
 		if err != nil {
 			return err
 		}

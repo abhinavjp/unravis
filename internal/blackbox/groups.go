@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"api-audit-explorer/internal/sampler"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +44,8 @@ type GroupDeps struct {
 	Config            Config
 	Cores             int
 	ProcessSetChanged func() bool
+	// Processes reads every process for the per-process groups (proc10, procIO). Optional: nil reads this machine.
+	Processes func([]sampler.ProcSample) ([]sampler.ProcSample, error)
 	// Generation is the current monotonic inventory generation. Optional; when
 	// set, BuildGroups tracks each group's last successfully reconciled
 	// generation and acknowledges only on a successful Collect.
@@ -56,6 +59,9 @@ type GroupDeps struct {
 	// IISLogSites lists the IIS site log folders the iisLog group reads. Optional: nil reads applicationHost.config the way
 	// the sources manifest does. A test gives a fake list so nothing reads the machine.
 	IISLogSites func() IISLogDiscovery
+	// Event records one manifest event (Store.Event). Optional: nil records nothing. The events group uses it to note a
+	// fallback subscription query (EventEventsQueryFallback).
+	Event func(kind, detail string)
 }
 
 // Group is one counter group with at most one read in flight.
@@ -376,6 +382,26 @@ func (g *lazyGroup) Close() error {
 		return cl.Close()
 	}
 	return nil
+}
+
+// GroupRegistration is one registered recorder group's name and whether a host lacking its technology may go
+// without it. Exported for internal/blackbox/matrix, which lists every registered group as a row of the generated
+// collection matrix (docs/blackbox/collection-matrix.json).
+type GroupRegistration struct {
+	Name     string
+	Optional bool
+}
+
+// RegisteredGroups lists every registered recorder group, sorted by name.
+func RegisteredGroups() []GroupRegistration {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	out := make([]GroupRegistration, 0, len(registry))
+	for name, reg := range registry {
+		out = append(out, GroupRegistration{Name: name, Optional: reg.optional})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
 }
 
 // registeredNames lists the registered group names, sorted (for tests).

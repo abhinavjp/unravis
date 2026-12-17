@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // OPS-R5 (BL-990, docs/ops/OPS-READER-SPEC.md section 10): four read-only tools that are the MCP door of the one-shot reader
@@ -55,7 +57,7 @@ type opLimit struct {
 var opShared = &opLimit{}
 
 var (
-	opGroupPattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,31}$`)
+	opGroupPattern  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]{0,31}(\.[A-Za-z][A-Za-z0-9]{0,31})?$`)
 	opFilterPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 	opCaseIDPattern = regexp.MustCompile(`^[a-z2-7]{26}$`)
 	opNamePattern   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
@@ -281,7 +283,7 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 	seen := map[string]bool{}
 	for _, g := range in.Groups {
 		if !opGroupPattern.MatchString(g) {
-			return nil, opBadArg("groups: each name is letters and digits only, at most 32 characters, as the reader lists them.")
+			return nil, opBadArg("groups: each name is letters and digits, at most 32 characters, with one dot at most (sqlDmv.health), as the reader lists them.")
 		}
 		if seen[g] {
 			continue
@@ -713,11 +715,11 @@ func opsTools() []map[string]any {
 		{"ops_blackbox", "Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count, min, max and average of each figure; with events the counts of Windows event ids." + common,
 			object(map[string]any{
 				"from": from, "to": to,
-				"groups":  map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}$"}, "description": "The groups of the sample to read, at most 4 (for example cpu, memory, disk, network, procs, sqlHost). Without it: cpu, memory, disk and network. An unknown name is refused."},
+				"groups":  map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}(\\.[A-Za-z][A-Za-z0-9]{0,31})?$"}, "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking and sqlDmv.dbOptions (what each holds: " + blackbox.SQLExtraHelp + "). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."},
 				"events":  map[string]any{"type": "boolean", "description": "true lists the events recorded in the window (counts of Windows event ids and recorder notes; no message text). Default false."},
 				"summary": map[string]any{"type": "boolean", "description": "true gives count, min, max and average per figure over the window instead of rows; the window may then be up to 7 days. Default false."},
 			}, "from", "to")},
-		{"ops_coverage", "Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded, first and last record, lag, gaps and whether it is stale. Use it before ops_blackbox to know what exists." + common,
+		{"ops_coverage", "Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded and readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state, stateReason, say, serviceState and profile. Use it before ops_blackbox to know what exists." + common,
 			object(map[string]any{"from": from, "to": to}, "from", "to")},
 		{"ops_case", "Live query. The case files of this PC's shared install, by action. list: every case with its state and kind; locked cases are listed as locked. show: one case (times, counts, history; titles typed by people are never sent; a sealed case answers locked and nothing else). series: the events of a case counted per time bucket and source over a window. events: the events of a case in a window, with fixed words and numbers only. Only a case sealed with the machine key can be read; a case that the app has open answers case-in-use as a partial answer." + common,
 			object(map[string]any{

@@ -165,6 +165,13 @@ try {
     exit 0
 } catch {
     Write-Step "FAILED: $($_.Exception.Message)"
+    # Keep setup's own logs beside the smoke log (the workflow uploads smoke-*.log): they hold the reason a step was refused.
+    if ($Work) {
+        foreach ($name in 'setup', 'uninstall') {
+            $from = Join-Path $Work "$name.log"
+            if (Test-Path -LiteralPath $from) { Copy-Item -LiteralPath $from -Destination ($LogPath -replace '\.log$', "-$name.log") -ErrorAction SilentlyContinue }
+        }
+    }
     Save-Log
     throw
 }

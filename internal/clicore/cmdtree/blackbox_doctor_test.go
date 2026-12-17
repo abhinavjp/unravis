@@ -11,14 +11,16 @@ import (
 )
 
 type bbDoctorFakeBackend struct {
-	mu    sync.Mutex
-	calls []string
-	reply map[string]any
+	mu       sync.Mutex
+	calls    []string
+	lastArgs json.RawMessage
+	reply    map[string]any
 }
 
-func (b *bbDoctorFakeBackend) Call(_ context.Context, tool string, _ json.RawMessage) (any, *clicore.Error) {
+func (b *bbDoctorFakeBackend) Call(_ context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
 	b.mu.Lock()
 	b.calls = append(b.calls, tool)
+	b.lastArgs = append(json.RawMessage(nil), args...)
 	reply := b.reply
 	b.mu.Unlock()
 	return reply, nil
@@ -61,7 +63,7 @@ func TestBlackboxDoctorHelpIsSelfDocumenting(t *testing.T) {
 	}
 }
 
-// Drift test: formatBlackboxDoctorText must match formatDoctorText in cmd/unravis-blackbox/doctorcmd.go byte for byte.
+// Drift test: formatBlackboxDoctorText with no plan must match formatDoctorText in cmd/unravis-blackbox/doctorcmd.go byte for byte.
 func TestBlackboxDoctorFormatMatchesDoctorCmd(t *testing.T) {
 	checks := []bbDoctorCheck{
 		{ID: "elevation", State: "ok", Say: "Running as administrator."},
@@ -81,7 +83,7 @@ func TestBlackboxDoctorFormatMatchesDoctorCmd(t *testing.T) {
 		"[?] leftovers: mystery - Unknown state.\n" +
 		"Verdict: failing"
 
-	got := formatBlackboxDoctorText(checks, "failing")
+	got := formatBlackboxDoctorText(checks, nil, nil, "failing")
 	if got != want {
 		t.Errorf("drift from formatDoctorText:\ngot:\n%s\nwant:\n%s", got, want)
 	}
@@ -232,5 +234,116 @@ func TestBlackboxDoctorJSONAndArgs(t *testing.T) {
 	ops := o.opsSeen()
 	if len(ops) == 0 || ops[0]["op"] != "blackbox.doctor" {
 		t.Errorf("opsSeen: %v", ops)
+	}
+}
+
+// BL-1107: verifies blackbox doctor prints the plan sentence before Verdict when plan is non-empty.
+func TestBL1107DoctorPlanOutput(t *testing.T) {
+	bbClock.freeze(t)
+	backend := &bbDoctorFakeBackend{
+		reply: map[string]any{
+			"supported": true,
+			"version":   "1.0.0",
+			"at":        "2026-12-11T16:00:00Z",
+			"verdict":   "failing",
+			"checks": []map[string]any{
+				{
+					"id":     "host-service",
+					"state":  "fail",
+					"reason": "start-disabled",
+					"say":    "The UnravisBlackbox service is disabled.",
+				},
+			},
+			"plan": []map[string]any{
+				{"title": "Repair recorder service"},
+				{"title": "Start recorder"},
+			},
+		},
+	}
+	o := newOwner(t, backend)
+	r := o.run("blackbox", "doctor")
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0: %+v", r.code, r)
+	}
+	wantLine := "In the Unravis app (Check this PC), after you approve the Windows prompt, these can be run for you: Repair recorder service; Start recorder."
+	planIdx := strings.Index(r.out, wantLine)
+	verdictIdx := strings.Index(r.out, "Verdict: failing")
+	if planIdx < 0 {
+		t.Fatalf("output missing plan line %q:\n%s", wantLine, r.out)
+	}
+	if verdictIdx < 0 || planIdx > verdictIdx {
+		t.Errorf("plan line must appear before Verdict:\n%s", r.out)
+	}
+}
+
+// BL-1117: verifies the --only flag, Re-checked line, and sqlPort line in blackbox doctor output.
+func TestBL1117DoctorOnlyFlagAndSQLPortOutput(t *testing.T) {
+	bbClock.freeze(t)
+	backend := &bbDoctorFakeBackend{
+		reply: map[string]any{
+			"supported": true,
+			"version":   "1.0.0",
+			"at":        "2026-12-13T10:00:00Z",
+			"verdict":   "failing",
+			"partial":   true,
+			"only":      []string{"sql-service", "sql-port"},
+			"checks": []map[string]any{
+				{"id": "sql-port", "state": "fail", "reason": "port-not-set", "say": "SQL port is not set."},
+			},
+			"sqlPort": map[string]any{
+				"found": true,
+				"candidates": []map[string]any{
+					{"port": 1433, "source": "registry-static", "listening": true, "dynamic": false},
+				},
+			},
+		},
+	}
+	o := newOwner(t, backend)
+	r := o.run("blackbox", "doctor", "--only", "sql-service,sql-port,sql-service")
+	if r.code != 0 {
+		t.Fatalf("exit %d, want 0: %+v", r.code, r)
+	}
+	if !strings.Contains(string(backend.lastArgs), `"only":["sql-service","sql-port"]`) {
+		t.Errorf("unexpected backend args: %s", backend.lastArgs)
+	}
+	recheckIdx := strings.Index(r.out, "Re-checked: sql-service, sql-port")
+	portIdx := strings.Index(r.out, "SQL port candidates: port 1433 (registry-static, listening).")
+	verdictIdx := strings.Index(r.out, "Verdict: failing")
+	if recheckIdx < 0 {
+		t.Errorf("output missing Re-checked line:\n%s", r.out)
+	}
+	if portIdx < 0 {
+		t.Errorf("output missing SQL port candidates line:\n%s", r.out)
+	}
+	if verdictIdx < 0 || portIdx > verdictIdx {
+		t.Errorf("SQL port candidates line must appear before Verdict:\n%s", r.out)
+	}
+}
+
+// BL-1117: verifies invalid --only ids fail with exit code 2 without reaching the backend.
+func TestBL1117DoctorOnlyFlagInvalidID(t *testing.T) {
+	bbClock.freeze(t)
+	backend := &bbDoctorFakeBackend{}
+	o := newOwner(t, backend)
+	r := o.run("blackbox", "doctor", "--only", "not-a-real-check")
+	if r.code != 2 {
+		t.Fatalf("exit %d, want 2: %+v", r.code, r)
+	}
+	if backend.callCount() != 0 {
+		t.Errorf("invalid --only must not reach backend")
+	}
+}
+
+// BL-1117: verifies blackbox doctor help mentions --only and sqlPort.
+func TestBL1117DoctorHelpMentionsOnlyAndSQLPort(t *testing.T) {
+	st := &state{}
+	cmd := st.blackboxDoctorCmd()
+	if !strings.Contains(cmd.Example, "--only") {
+		t.Errorf("Example missing --only: %q", cmd.Example)
+	}
+	for _, want := range []string{"--only", "Re-checked", "sqlPort"} {
+		if !strings.Contains(cmd.Long, want) {
+			t.Errorf("Long help missing %q", want)
+		}
 	}
 }

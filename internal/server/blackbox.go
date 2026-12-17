@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"log"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,11 +55,16 @@ type BlackboxPC interface {
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
 	Apply(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
+	// ApplyKeep is Apply that the helper refuses unless the installed settings still equal cfg (the doctor's "save again" fix).
+	ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
 	Remove(ctx context.Context, name string, deleteRecordings bool, confirmName string) (blackbox.RemoveOutcome, error)
 	Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error)
 	Update(ctx context.Context) (blackbox.UpdateOutcome, error)
 	// SetupSQL turns SQL collection on (one prompt); ClearSQLLogin deletes the saved SQL login.
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error)
+	EnableSQL(ctx context.Context) (blackbox.SQLSetupOutcome, error)
+	RepairService(ctx context.Context) (blackbox.RepairOutcome, error)
+	RepairSQLService(ctx context.Context) (blackbox.RepairOutcome, error)
 	ClearSQLLogin(ctx context.Context) error
 	// SetupSQLHandover is SetupSQL for a saved login the key keeper holds: the helper fetches it from the keeper by the one-time id, so
 	// no file is made and the login never reaches this process.
@@ -103,6 +110,9 @@ type BlackboxDeps struct {
 	// Doctor returns what `unravis-blackbox doctor --json` prints for the recorder installed on this PC. It only reads. nil means the
 	// route answers "not available in this build".
 	Doctor func(ctx context.Context) ([]byte, error)
+	// DoctorOnly runs `unravis-blackbox doctor --json --only <ids>` for a subset of checks.
+	// nil (or ErrDoctorOnlyUnsupported) falls back to Doctor and filters the returned checks server-side.
+	DoctorOnly func(ctx context.Context, ids []string) ([]byte, error)
 	// RedisStatus returns what `unravis-blackbox redis-status --json` prints. It only reads. nil means the recorder's Redis state is not
 	// asked for and the this-PC answer carries no redisState.
 	RedisStatus func(ctx context.Context) ([]byte, error)
@@ -131,7 +141,15 @@ type blackboxHub struct {
 	stagingRoot string
 	pcMu        sync.Mutex // one change to this PC at a time
 	restart     restartState
-	probes      connectionTestLimiter
+	// fixCancelledAt is when the last doctor fix ended with a closed Windows approval box (the 30 s cooldown); fixNow is the clock (a test seam).
+	fixMu          sync.Mutex
+	fixCancelledAt time.Time
+	fixNow         func() time.Time
+	probes         connectionTestLimiter
+	// quietProbes is the budget for quiet doctor re-checks while the Check this PC
+	// screen is open, separate from probes so background polling cannot drain
+	// the connection-test budget.
+	quietProbes connectionTestLimiter
 	// reveals is the budget of "show the read key". It is separate from probes,
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
@@ -144,6 +162,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b := &blackboxHub{deps: d}
 	b.restart.now = b.now
 	b.probes.limit = 30
+	b.quietProbes.limit = 12
 	b.reveals.limit = 5
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
@@ -223,6 +242,14 @@ func init() {
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
 		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/sql-port", bbExact("/api/blackbox/this-pc/doctor/sql-port"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLPort(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fixes", bbExact("/api/blackbox/this-pc/doctor/fixes"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFixes(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/fix", bbExact("/api/blackbox/this-pc/doctor/fix"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFix(w, r) })),
+		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
+		bbRoute("/api/blackbox/this-pc/doctor/full-check", bbExact("/api/blackbox/this-pc/doctor/full-check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctorFull(w, r) })),
 		bbRoute("/api/blackbox/this-pc/targets", bbExact("/api/blackbox/this-pc/targets"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbTargets(w, r) })),
 		bbRoute("/api/blackbox/this-pc/folders", bbExact("/api/blackbox/this-pc/folders"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbFolders(w, r) })),
 		bbRoute("/api/blackbox/this-pc/drives", bbExact("/api/blackbox/this-pc/drives"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDrives(w, r) })),
@@ -239,7 +266,6 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/redis/credential", bbExact("/api/blackbox/this-pc/redis/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/credential/clear", bbExact("/api/blackbox/this-pc/redis/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential", bbExact("/api/blackbox/this-pc/mongo/credential"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCredential(w, r) })),
-		// completeness: api-only the Test only button of the Mongo form arrives with the BL-1040 screen PR; until then the route is for the API and the tests
 		bbRoute("/api/blackbox/this-pc/mongo/test", bbExact("/api/blackbox/this-pc/mongo/test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoTest(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
@@ -248,6 +274,9 @@ func init() {
 		bbRoute("/api/blackbox/{id}/key", bbEntryPath("/key"), bbM(http.MethodPut, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSetKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/series", bbEntryPath("/series"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSeries(w, r, id) })),
 		bbRoute("/api/blackbox/{id}", bbEntryPath(""), bbM(http.MethodDelete, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRemoveEntry(w, r, id) })),
 	)
@@ -335,10 +364,32 @@ type bbItem struct {
 	// "key", "wait", "busy", "newer-format", "share-dropped" or "timeout".
 	StateReason string   `json:"stateReason,omitempty"`
 	Facts       *bbFacts `json:"facts,omitempty"`
+	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
+	// tools follow the same rule as the window (BL-1083).
+	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
+}
+
+// localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
+// (blackbox.Manager.AuditLocalCertSkip). A BlackboxPC that does not offer it leaves the line to the app-side log event.
+type localCertAuditor interface {
+	AuditLocalCertSkip(kind, address, mode string) error
+}
+
+// auditLocalCertSkip writes the audit line for a certificate check skipped on this PC and says whether the administrator history has it.
+// When it does not, the app-side log event (the same words) is the record. The detail is the kind, the address and the mode: never a login.
+func (h *handler) auditLocalCertSkip(r *http.Request, pc BlackboxPC, kind, address, mode string) bool {
+	if a, ok := pc.(localCertAuditor); ok && a.AuditLocalCertSkip(kind, address, mode) == nil {
+		return true
+	}
+	h.event(r, blackbox.LocalCertSkipAuditEvent, "source", kind, "address", address, "mode", mode)
+	return false
 }
 
 type bbThisPC struct {
 	bbRestartStatus
+	// OwnNames are the names this PC answers to, lowercased: its host name, its FQDN when it can be resolved, and "localhost". Never an
+	// address. At most bbOwnNamesMax. The page uses them to tell "this PC" for a typed SQL, Redis or Mongo host.
+	OwnNames []string              `json:"ownNames"`
 	Headline *statuscards.Headline `json:"headline,omitempty"`
 	Cards    []statuscards.Card    `json:"cards,omitempty"`
 	Facts    *bbFacts              `json:"facts,omitempty"`
@@ -388,17 +439,17 @@ type bbThisPC struct {
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
-	MongoState                 string     `json:"mongoState"`
-	MongoSay                   string     `json:"mongoSay"`
-	MongoShowScript            bool       `json:"mongoShowScript"`
-	MongoAclScript             string     `json:"mongoAclScript,omitempty"`
-	MongoVersion               int        `json:"mongoVersion"`
-	MongoReplicaSet            bool       `json:"mongoReplicaSet"`
-	MongoHasCredential         bool       `json:"mongoHasCredential"`
-	MongoAcceptedRemote        bool       `json:"mongoAcceptedRemote"`
-	MongoAcceptedRemoteAddress string     `json:"mongoAcceptedRemoteAddress,omitempty"`
-	MongoWide                  bool       `json:"mongoWide"`
-	MongoLastOK                *time.Time `json:"mongoLastOK,omitempty"`
+	MongoState         string `json:"mongoState"`
+	MongoSay           string `json:"mongoSay"`
+	MongoShowScript    bool   `json:"mongoShowScript"`
+	MongoAclScript     string `json:"mongoAclScript,omitempty"`
+	MongoVersion       int    `json:"mongoVersion"`
+	MongoReplicaSet    bool   `json:"mongoReplicaSet"`
+	MongoHasCredential bool   `json:"mongoHasCredential"`
+	// MongoAcceptedRemote is present only while the saved Mongo connection is a pinned other server: {address, tlsMode, acceptedAt}.
+	MongoAcceptedRemote *statuscards.MongoAcceptedRemote `json:"mongoAcceptedRemote,omitempty"`
+	MongoWide           bool                             `json:"mongoWide"`
+	MongoLastOK         *time.Time                       `json:"mongoLastOK,omitempty"`
 	// MongoUser is the user name this app saved with the recorder's Mongo login, shown only while the recorder's own saved-at time still
 	// matches the record's. Never a password.
 	MongoUser        string `json:"mongoUser,omitempty"`
@@ -439,6 +490,7 @@ type bbListAnswer struct {
 }
 
 type bbFailure struct {
+	Stage       string              `json:"stage,omitempty"`
 	Error       string              `json:"error"`
 	Reason      string              `json:"reason"`
 	What        string              `json:"what,omitempty"`
@@ -613,7 +665,11 @@ func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
 }
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
-	return bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	if l.Reading != nil && l.Reading.Status != nil {
+		it.Disks = l.Reading.Status.Disks
+	}
+	return it
 }
 
 /* --------------------------------------------------------- unavailable */
@@ -727,8 +783,65 @@ func (b *blackboxHub) markUpdate(t *bbThisPC, items []bbItem) {
 	t.UpdateAvailable = blackbox.UpdateAvailable(t.RecorderVersion, t.ProgramVersion)
 }
 
+const (
+	bbOwnNamesMax     = 8
+	bbOwnNamesTimeout = 2 * time.Second
+	bbOwnNamesKeep    = 5 * time.Minute
+)
+
+// ownHostname and ownCanonicalName are the name seams: the OS host name and the resolver's canonical (full) name for it.
+var (
+	ownHostname      = os.Hostname
+	ownCanonicalName = func(ctx context.Context, host string) (string, error) {
+		return net.DefaultResolver.LookupCNAME(ctx, host)
+	}
+)
+
+var ownNamesCache struct {
+	sync.Mutex
+	at    time.Time
+	names []string
+}
+
+// ownNames lists this PC's names for the page (see bbThisPC.OwnNames). The answer is kept for a few minutes so a status refresh does not
+// ask the resolver every time.
+func ownNames() []string {
+	ownNamesCache.Lock()
+	defer ownNamesCache.Unlock()
+	if ownNamesCache.names != nil && time.Since(ownNamesCache.at) < bbOwnNamesKeep {
+		return append([]string(nil), ownNamesCache.names...)
+	}
+	names := make([]string, 0, bbOwnNamesMax)
+	add := func(n string) {
+		n = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(n), "."))
+		if n == "" || len(n) > 255 || len(names) >= bbOwnNamesMax {
+			return
+		}
+		if _, err := netip.ParseAddr(strings.Trim(n, "[]")); err == nil {
+			return // a name, never an address
+		}
+		for _, have := range names {
+			if have == n {
+				return
+			}
+		}
+		names = append(names, n)
+	}
+	if host, err := ownHostname(); err == nil && strings.TrimSpace(host) != "" {
+		add(host)
+		ctx, cancel := context.WithTimeout(context.Background(), bbOwnNamesTimeout)
+		if full, err := ownCanonicalName(ctx, host); err == nil {
+			add(full)
+		}
+		cancel()
+	}
+	add("localhost")
+	ownNamesCache.names, ownNamesCache.at = names, time.Now()
+	return append([]string(nil), names...)
+}
+
 func (b *blackboxHub) thisPCBlock(entries []bbsaved.Entry, found *blackbox.LocalFound, scanErr error) bbThisPC {
-	t := bbThisPC{Available: b.deps.ThisPC != nil}
+	t := bbThisPC{Available: b.deps.ThisPC != nil, OwnNames: ownNames()}
 	for _, e := range entries {
 		if e.ThisPC {
 			t.Listed, t.ListID = true, e.ID
@@ -826,6 +939,16 @@ type TargetName struct {
 	State string `json:"state,omitempty"`
 }
 
+// AppPoolTarget is one detected IIS app pool target with up to three IIS sites configured to use it
+// (in numeric site-id order) and the count of any further sites.
+type AppPoolTarget struct {
+	Name      string              `json:"name"`
+	Running   *bool               `json:"running,omitempty"`
+	State     string              `json:"state,omitempty"`
+	Sites     []blackbox.PoolSite `json:"sites"`
+	SitesMore int                 `json:"sitesMore"`
+}
+
 // The fixed operational state codes of a detected target (W2-07). No other
 // value is ever sent, and never an error text.
 const (
@@ -847,7 +970,7 @@ const (
 // are independent (W2-06): each is attempted whatever the other does, and what
 // one source read is kept when the other fails.
 type bbTargetsDetection struct {
-	AppPools      []TargetName
+	AppPools      []AppPoolTarget
 	Services      []TargetName
 	AppPoolsState string // one of the bbSource codes
 	ServicesState string // one of the bbSource codes
@@ -860,9 +983,9 @@ func (d bbTargetsDetection) detected() bool {
 }
 
 type bbTargetsAnswer struct {
-	AppPools []TargetName `json:"appPools"`
-	Services []TargetName `json:"services"`
-	Detected bool         `json:"detected"`
+	AppPools []AppPoolTarget `json:"appPools"`
+	Services []TargetName    `json:"services"`
+	Detected bool            `json:"detected"`
 	// Per-source detection state (W2-06), optional for older clients: one of
 	// the bbSource codes. Detected stays the combined claim it always was.
 	AppPoolsState string `json:"appPoolsState,omitempty"`
@@ -882,6 +1005,28 @@ func bbTargetList(in []TargetName) []TargetName {
 			continue
 		}
 		seen[t.Name] = true
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	if len(out) > bbMaxTargets {
+		out = out[:bbMaxTargets]
+	}
+	return out
+}
+
+// bbAppPoolList sorts by name, drops duplicates and empty names, caps the list,
+// and ensures Sites is non-nil so an unused pool serializes as [] and 0.
+func bbAppPoolList(in []AppPoolTarget) []AppPoolTarget {
+	seen := make(map[string]bool, len(in))
+	out := make([]AppPoolTarget, 0, len(in))
+	for _, t := range in {
+		if t.Name == "" || seen[t.Name] {
+			continue
+		}
+		seen[t.Name] = true
+		if t.Sites == nil {
+			t.Sites = []blackbox.PoolSite{}
+		}
 		out = append(out, t)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -914,7 +1059,7 @@ func (h *handler) bbTargets(w http.ResponseWriter, _ *http.Request) {
 		pools, services = nil, nil
 	}
 	writeJSON(w, http.StatusOK, bbTargetsAnswer{
-		AppPools: bbTargetList(pools), Services: bbTargetList(services), Detected: d.detected(),
+		AppPools: bbAppPoolList(pools), Services: bbTargetList(services), Detected: d.detected(),
 		AppPoolsState: d.AppPoolsState, ServicesState: d.ServicesState,
 	}, 256<<10)
 }
@@ -952,7 +1097,7 @@ func detectTargetsEnv(env discover.Env) bbTargetsDetection {
 // claim. internal/discover has no read-only pool-state source (Env.Procs carries
 // image names only, never the command line that names a pool), so the running
 // state is not guessed from configuration.
-func bbAppPools(env discover.Env) ([]TargetName, string) {
+func bbAppPools(env discover.Env) ([]AppPoolTarget, string) {
 	if env.FS == nil {
 		return nil, bbSourceUnavailable
 	}
@@ -979,9 +1124,20 @@ func bbAppPools(env discover.Env) ([]TargetName, string) {
 	if err != nil || ah == nil {
 		return nil, bbSourceUnavailable
 	}
-	out := make([]TargetName, 0, len(ah.Pools))
+	poolSites := blackbox.PoolSitesFromConfig(b)
+	out := make([]AppPoolTarget, 0, len(ah.Pools))
 	for _, p := range ah.Pools {
-		out = append(out, TargetName{Name: p.Name, State: bbTargetUnknown})
+		ps := poolSites[strings.ToLower(p.Name)]
+		sites := ps.Sites
+		if sites == nil {
+			sites = []blackbox.PoolSite{}
+		}
+		out = append(out, AppPoolTarget{
+			Name:      p.Name,
+			State:     bbTargetUnknown,
+			Sites:     sites,
+			SitesMore: ps.More,
+		})
 	}
 	return out, bbSourceDetected
 }
@@ -1949,13 +2105,32 @@ type hostRead struct {
 
 func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 	out := make([]investigate.HostSample, 0, len(in))
+	var carried []investigate.HostEvent // events of a skipped round, handed to the next kept sample (each keeps its own time)
 	for _, s := range in {
 		// A round whose host read was slow holds no host reading. Leaving it out lets the host lane see the hole (and call it a gap),
 		// instead of a recording that looks whole and says "the host was quiet" about minutes nobody read.
 		if s.HostSkipped() {
+			carried = append(carried, hostEvents(s)...)
 			continue
 		}
 		hs := investigate.HostSample{T: s.T.UTC()}
+		hs.Events = append(carried, hostEvents(s)...)
+		carried = nil
+		if s.DiskCPU != nil && s.DiskCPU.CPU != nil && s.DiskCPU.CPU.MaxCorePct != nil {
+			v := *s.DiskCPU.CPU.MaxCorePct
+			hs.MaxCorePct = &v
+		}
+		if s.HTTP != nil {
+			for _, p := range s.HTTP.Pools {
+				if p.Recycles == nil || p.Pool == "" {
+					continue // missing stays missing, never 0
+				}
+				if hs.PoolRecycles == nil {
+					hs.PoolRecycles = map[string]float64{}
+				}
+				hs.PoolRecycles[strings.ToLower(p.Pool)] = *p.Recycles
+			}
+		}
 		if s.CPU != nil {
 			v := *s.CPU
 			hs.CPU = &v
@@ -1973,6 +2148,28 @@ func hostSamples(in []blackbox.Sample) []investigate.HostSample {
 			hs.Procs = append(hs.Procs, hp)
 		}
 		out = append(out, hs)
+	}
+	if len(carried) > 0 && len(out) > 0 {
+		last := &out[len(out)-1]
+		last.Events = append(last.Events, carried...)
+	} else if len(carried) > 0 {
+		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
+		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
+		out = append(out, investigate.HostSample{Events: carried})
+	}
+	return out
+}
+
+// hostEvents is the event-log counts of one sample for the host lane (review R-08): provider name and code from the
+// recorder's fixed table, the id, the count and its time.
+func hostEvents(s blackbox.Sample) []investigate.HostEvent {
+	if s.Events == nil || len(s.Events.Events) == 0 {
+		return nil
+	}
+	out := make([]investigate.HostEvent, 0, len(s.Events.Events))
+	for _, e := range s.Events.Events {
+		out = append(out, investigate.HostEvent{Provider: blackbox.EventProviderName(e.Provider), Code: e.Provider, ID: e.EventID,
+			Count: float64(e.Count), T: e.T.UTC(), StorageDriver: e.Channel == 1 && blackbox.EventProviderIsStorageDriver(e.Provider)})
 	}
 	return out
 }
@@ -2065,17 +2262,29 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 // host samples. It never fails the charts: a read that cannot be made (key refused, cancelled)
 // keeps the samples already read and sets Failed.
 // nil means the SQL part was not read at all.
-func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow) *bbSQLRead {
+//
+// extras names the sub-selectors of the SQL extras that were asked for (sqlDmv.memory and so on, already checked); only the samples of
+// those families are kept, the rest are read, checked and dropped.
+func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string) *bbSQLRead {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
 		return nil
 	}
-	ss, rep, err := blackbox.ReadSQLSamples(ctx, src, win.Start, win.End)
+	kinds, families := map[string]bool{}, map[string]bool{}
+	for _, sel := range extras {
+		for _, k := range blackbox.SQLExtraKindsOf(sel) {
+			kinds[k] = true
+		}
+		for _, f := range blackbox.SQLExtraFamilies(sel) {
+			families[f] = true
+		}
+	}
+	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, kinds)
 	// A read that stopped early (timeout, cancel, key refused, throttled) keeps what was read and says so: the view then
 	// tells the person some points are missing instead of acting as if the server were older.
-	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil}
+	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
 }
 
 func summarize(r blackbox.ReadReport) bbReadSummary {

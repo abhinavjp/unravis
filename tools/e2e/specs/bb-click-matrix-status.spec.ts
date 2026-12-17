@@ -1,7 +1,7 @@
 // BBMX-1: see ../support/bb-click-matrix-lib.ts for the matrix contract and run options.
 import type { Locator } from '@playwright/test';
 import { test, expect, type Page } from '../support/fixtures';
-import { openStatus, recorderMore, statusClose, statusDialog, thisPcOf } from '../support/bbStatus';
+import { openStatus, recorderMore, statusClose, statusDialog, stubDoctorHealthy, thisPcOf } from '../support/bbStatus';
 import {
   type Kind, KINDS, WORD, BOXES, answer, arrange, runCell, sticker, keep, matrixTest, matrixCell,
 } from '../support/bb-click-matrix-lib';
@@ -55,6 +55,9 @@ const SCRIPT = {
   mongo: '// MongoDB read-access script for the matrix fixture',
 };
 const CHECK_FAILURE = 'Read access is still missing in the matrix fixture.';
+// A refused read on the SQL card names the recorder's login (prototype srvPerm, blackbox-status-charts-PROTOTYPE.html:1611; web/src/lib/copy/blackboxGuideCopy.ts:10),
+// not the route stub's `plain`. Redis and Mongo keep showing the stubbed `<kind>Say` text.
+const SQL_DENIED_CHECK = /Failed\. The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers\. A server admin has to grant it access\./;
 
 /**
  * Lays facts over what the recorder says. Same as the lib's patchBlackbox, except that a refresh still in flight when the test ends (the closing page
@@ -79,6 +82,8 @@ const ADDRESS = ['check', 'sub:db-change', 'whole'];
 const RIGHTS = ['g-check', 'g-copy', 'guide-help', 'whole'];
 const DB_SETUP = ['sub:db-change'];
 const SQL_SETUP = ['sub:sql-setup'];
+// A SQL card in trouble also offers "Not sure what is wrong? Check this PC" (This PC only).
+const SQL_DOCTOR = 'doctor-sql';
 
 // Each cell names the recorder's wire value, the overview/detail chip and the expected detail actions.
 const CARDS: Record<Kind, Record<string, [string, string, string[]]>> = {
@@ -102,8 +107,8 @@ const CARDS: Record<Kind, Record<string, [string, string, string[]]>> = {
   },
   sql: {
     denied: ['denied', 'No access', ['check', 'sub:sql-grant', 'whole']],
-    'auto-off': ['auto-off', 'Turned itself off', SQL_SETUP],
-    'backing-off': ['backing-off', 'Retrying', SQL_SETUP],
+    'auto-off': ['auto-off', 'Turned itself off', [...SQL_SETUP, SQL_DOCTOR]],
+    'backing-off': ['backing-off', 'Retrying', [...SQL_SETUP, SQL_DOCTOR]],
     off: ['off', 'Off', SQL_SETUP],
   },
 };
@@ -121,6 +126,8 @@ async function expectForm(pop: Locator, kind: Kind, addressOnly: boolean) {
   await expect(address).toBeFocused();
   if (kind === 'sql') {
     await expect(form.locator('#f-auth')).toBeVisible();
+    // BL-1089 (prototype sqlForm, line 1840): Database sits in the collapsed "More settings" fold; open it first, then assert the same.
+    await form.getByText('More settings', { exact: true }).click();
     await expect(form.locator('#f-db')).toBeEditable();
   } else {
     if (kind === 'redis') {
@@ -216,8 +223,15 @@ async function exerciseCard(page: Page, box: typeof BOXES[number], kind: Kind, s
             await back(pop).click();
             await expect(guide).toBeHidden();
             break;
+          case 'doctor-sql':
+            // The doctor opens on its own screen; Back returns to this detail with the opener focused.
+            await expect(pop.locator('[data-doctor]').first()).toBeVisible();
+            await back(pop).click();
+            await expect(pop.locator('[data-doctor]')).toHaveCount(0);
+            await expect(button).toBeFocused();
+            break;
           case 'check':
-            await expect(result).toContainText(kind === 'sql' ? CHECK_FAILURE : /Failed\. Nothing answered at localhost:\d+/);
+            await expect(result).toContainText(kind === 'sql' ? SQL_DENIED_CHECK : /Failed\. Nothing answered at localhost:\d+/);
             break;
           case 'g-check':
             if (state === 'denied') {
@@ -264,6 +278,7 @@ for (const kind of ['redis', 'mongo', 'sql'] as const) {
     const title = `BBMX-1d: ${box.label} (${box.name}), the ${WORD[kind]} card in state "${state}": every button of the card detail`;
     if (!keep(title)) continue;
     matrixTest(title, matrixCell(async ({ page }) => {
+      await stubDoctorHealthy(page);
       await patchBlackbox(page, (j) => {
         if (j.thisPc) {
           j.thisPc = {

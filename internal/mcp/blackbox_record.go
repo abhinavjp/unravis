@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // BBCK-7: three Blackbox tools that say what the recorder on this PC can record and what it records now (blackbox_list_items,
@@ -259,6 +261,7 @@ type BlackboxRecordSelection struct {
 	Counters      *BlackboxCounters `json:"counters,omitempty"`
 	TextSize      int               `json:"textSize,omitempty"`
 	ProcessScope  string            `json:"processScope,omitempty"`
+	LoadWarning   string            `json:"loadWarning,omitempty"`
 }
 
 type bbrItemsIn struct {
@@ -316,6 +319,9 @@ func cleanItemArea(name string, in BlackboxItemArea) BlackboxItemArea {
 func cleanSelection(s BlackboxRecordSelection) BlackboxRecordSelection {
 	s.StartingPoint, s.BasedOn = cleanText(s.StartingPoint), cleanText(s.BasedOn)
 	s.Selected = cleanList(s.Selected, bbrMaxItems)
+	if s.LoadWarning != "" {
+		s.LoadWarning = blackbox.SQLHeavyWarning // our own words, never the server's
+	}
 	return s
 }
 

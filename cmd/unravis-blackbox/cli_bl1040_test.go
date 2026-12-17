@@ -116,7 +116,7 @@ func TestBL1040EmptyShortRedisTLSLeavesSavedSetting(t *testing.T) {
 
 // BL-1040: Only the credential and TLS setters accept their designated aliases.
 func TestBL1040ShortFlagScope(t *testing.T) {
-	allowed := map[string]string{"set-mongo-credentials": "atc", "set-redis-password": "tcn", "set-redis-tls": "tcn"}
+	allowed := map[string]string{"set-mongo-credentials": "atc", "set-redis-password": "atcn", "set-redis-tls": "tcn"}
 	verbs := append(helpVerbs(), "help", "--version", "config show", "config set", "config validate", "config history", "config rollback")
 	for _, verb := range verbs {
 		if verb == "config" {

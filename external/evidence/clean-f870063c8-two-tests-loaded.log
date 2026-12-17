@@ -1,0 +1,19 @@
+== same two tests on clean develop f870063c8 while the BL-806 gate runs step 9 (all packages) ==
+concurrent go processes at start: 3, test binaries: 0
+Thu Dec 17 01:33:55 AST 2026
+=== RUN   TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+--- PASS: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (5.03s)
+=== RUN   TestDiagLogCallbacksRunOutsideTheLock
+--- PASS: TestDiagLogCallbacksRunOutsideTheLock (0.36s)
+=== RUN   TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+--- PASS: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (3.60s)
+=== RUN   TestDiagLogCallbacksRunOutsideTheLock
+--- PASS: TestDiagLogCallbacksRunOutsideTheLock (0.27s)
+=== RUN   TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+--- PASS: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (2.79s)
+=== RUN   TestDiagLogCallbacksRunOutsideTheLock
+--- PASS: TestDiagLogCallbacksRunOutsideTheLock (0.22s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	12.857s
+exit=0
+Thu Dec 17 01:34:12 AST 2026

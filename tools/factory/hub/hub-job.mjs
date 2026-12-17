@@ -70,19 +70,24 @@ function slimBundle(repoDir, paths) {
   const files = git(repoDir, "ls-files", "-z", "--", ...paths).split("\0").filter(Boolean);
   if (!files.length) throw new Error("no tracked files match --paths");
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hubjob-"));
-  const work = path.join(tmp, "repo");
-  fs.mkdirSync(work);
-  for (const f of files) {
-    const dest = path.join(work, f);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(path.join(repoDir, f), dest);
+  try {
+    const work = path.join(tmp, "repo");
+    fs.mkdirSync(work);
+    for (const f of files) {
+      const dest = path.join(work, f);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(path.join(repoDir, f), dest);
+    }
+    git(work, "init", "-q", "-b", "main");
+    git(work, "-c", "user.name=hub", "-c", "user.email=hub@example.invalid", "add", "-A");
+    git(work, "-c", "user.name=hub", "-c", "user.email=hub@example.invalid", "commit", "-q", "-m", "snapshot");
+    const bundle = path.join(tmp, "repo.bundle");
+    git(work, "bundle", "create", bundle, "HEAD");
+    return { bundle, files: files.length, tmp };
+  } catch (e) {
+    fs.rmSync(tmp, { recursive: true, force: true });
+    throw e;
   }
-  git(work, "init", "-q", "-b", "main");
-  git(work, "-c", "user.name=hub", "-c", "user.email=hub@example.invalid", "add", "-A");
-  git(work, "-c", "user.name=hub", "-c", "user.email=hub@example.invalid", "commit", "-q", "-m", "snapshot");
-  const bundle = path.join(tmp, "repo.bundle");
-  git(work, "bundle", "create", bundle, "HEAD");
-  return { bundle, files: files.length, tmp };
 }
 
 async function submit() {
@@ -98,10 +103,14 @@ async function submit() {
   let repo = "";
   if (paths.length) {
     const b = slimBundle(repoDir, paths);
-    const up = await call("POST", "/api/uploads", { body: fs.readFileSync(b.bundle) });
-    repo = "upload:" + (up.id ?? up.upload_id ?? up);
-    console.log(`uploaded ${b.files} files (${fs.statSync(b.bundle).size} bytes)`);
-    fs.rmSync(b.tmp, { recursive: true, force: true });
+    try {
+      const up = await call("POST", "/api/uploads", { body: fs.readFileSync(b.bundle) });
+      repo = "upload:" + (up.id ?? up.upload_id ?? up);
+      console.log(`uploaded ${b.files} files (${fs.statSync(b.bundle).size} bytes)`);
+    } finally {
+      // The copied files and bundle go even when the upload fails.
+      fs.rmSync(b.tmp, { recursive: true, force: true });
+    }
   }
   const job = await call("POST", "/api/jobs", { body: { lane, prompt, repo, timeout, owner: arg("owner", "claude-code") } });
   fs.mkdirSync(out, { recursive: true });
@@ -111,9 +120,18 @@ async function submit() {
 
 async function wait() {
   const id = process.argv[3];
+  // The id names the saved files, so it may not hold a path separator.
+  if (typeof id !== "string" || !/^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(id)) throw new Error("usage: wait <id> [--out DIR --every SECONDS --max SECONDS]");
   const out = path.resolve(arg("out", path.join(os.tmpdir(), "hub-jobs")));
-  const every = Number(arg("every", "20")) * 1000;
-  const limit = Date.now() + Number(arg("max", "3700")) * 1000;
+  const everySeconds = Number(arg("every", "20"));
+  const maxSeconds = Number(arg("max", "3700"));
+  // A pause that is not a positive number would poll the hub without a pause, and a limit that is not
+  // a number would never stop. --max 0 still polls once, as before.
+  if (!(everySeconds > 0 && Number.isFinite(everySeconds)) || !(maxSeconds >= 0 && Number.isFinite(maxSeconds))) {
+    throw new Error("--every must be a positive number of seconds and --max a number of seconds from 0");
+  }
+  const every = everySeconds * 1000;
+  const limit = Date.now() + maxSeconds * 1000;
   let job;
   for (;;) {
     job = await call("GET", "/api/jobs/" + id);
@@ -144,7 +162,7 @@ try {
   if (cmd === "lanes") await lanes();
   else if (cmd === "submit") await submit();
   else if (cmd === "wait") await wait();
-  else console.log("usage: hub-job.mjs lanes | submit ... | wait <id> [--out DIR]");
+  else console.log("usage: hub-job.mjs lanes | submit ... | wait <id> [--out DIR --every SECONDS --max SECONDS]");
 } catch (e) { console.error("error: " + e.message); process.exitCode = 1; }
 }
 

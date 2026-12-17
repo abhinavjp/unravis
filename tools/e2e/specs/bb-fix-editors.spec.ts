@@ -311,7 +311,17 @@ test.describe('The Windows approval step of Start recording', () => {
           await expect(start(pop)).toHaveText('Try again');
         });
 
-        test(`done: Recording chip, message, no form, no password, Open status and Close (${kind}, ${size.name})`, async ({ page }) => {
+        test(`done: Recording chip, message, no form, no password, Back to status and Close (${kind}, ${size.name})`, async ({ page }) => {
+          const remembered: any[] = [];
+          if (kind === 'mongo') {
+            // BL-1089 BBC-03 (approved: "Save this connection for next time is ticked at the start"): a pass posts the connection to the saved list.
+            // The demo server has no saved-connection store (503), so the answer is stubbed.
+            await page.route('**/api/connections/remember', async (route) => {
+              if (route.request().method() !== 'POST') return route.fallback();
+              remembered.push(route.request().postDataJSON());
+              await route.fulfill({ status: 201, json: { id: 'e2e-mongo-new', label: 'localhost:27017', uri: 'mongodb://localhost:27017', username: 'unravis', authSource: '', tlsMode: 'off', collection: 'ApiAuditLog', hasCredentials: true, lastUsedAt: '2026-12-13T09:00:00Z' } });
+            });
+          }
           const w = await world(page, kind);
           const pop = await openForm(page, kind);
           await type(pop, kind);
@@ -323,10 +333,12 @@ test.describe('The Windows approval step of Start recording', () => {
           await expect(status(pop)).toBeFocused();
           await expect(pop.locator(`[data-whole-form="${kind}"]`)).toHaveCount(0);
           await expect(pop.locator('input[type="password"]')).toHaveCount(0);
-          await expect(pop.locator('[data-key="open-status"]')).toHaveText('Open status');
+          await expect(pop.locator('[data-key="open-status"]')).toHaveText('Back to status');
           await expect(pop.locator('[data-key="done-close"]')).toHaveText('Close');
           await expect(pop.locator('[data-key="open-status"]')).toHaveClass(/primary/);
           await expect(pop.locator('[data-key="done-close"]')).not.toHaveClass(/primary/);
+          if (kind === 'mongo') expect(remembered).toHaveLength(1);
+          if (kind === 'mongo') expect(remembered[0]).toMatchObject({ connection: { username: 'unravis', password: PASSWORD }, rememberPassword: true });
           await pop.locator('[data-key="open-status"]').click();
           await expect(pop.locator('#dt')).toBeVisible();
           await expect(pop.locator(`[data-whole-form="${kind}"]`)).toHaveCount(0);

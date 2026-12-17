@@ -47,6 +47,10 @@ func (s *memSvc) Delete(string) error {
 	s.state = blackbox.SvcNotInstalled
 	return nil
 }
+func (s *memSvc) Repair(string) (blackbox.RepairResult, error) {
+	s.calls = append(s.calls, "repair")
+	return blackbox.RepairResult{}, nil
+}
 
 type memEnv struct {
 	admin bool
@@ -139,6 +143,7 @@ func TestVersionAndUsage(t *testing.T) {
 
 func TestInstallPrintsKeyOnceAndNamesTheBoxAfterTheComputer(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	c, out, errs := r.do(append([]string{"install", "--json"}, r.args...)...)
 	if c != 0 {
 		t.Fatalf("%d %s %s", c, out, errs)
@@ -167,6 +172,7 @@ func TestInstallPrintsKeyOnceAndNamesTheBoxAfterTheComputer(t *testing.T) {
 	})
 	// Text form says it is shown once.
 	r2 := newRig(t)
+	writeLocalDraft(t, r2.dir)
 	_, out2, _ := r2.do(append([]string{"install"}, r2.args...)...)
 	if !strings.Contains(out2, "shown once") || !strings.Contains(out2, "ubk-") {
 		t.Fatalf("%s", out2)
@@ -175,6 +181,7 @@ func TestInstallPrintsKeyOnceAndNamesTheBoxAfterTheComputer(t *testing.T) {
 
 func TestInstallFlagsOverrideAndFailureIsJSONWithReason(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	r.env.port = errors.New("busy")
 	c, out, _ := r.do(append([]string{"install", "--json", "--name", "box-1", "--port", "7799"}, r.args...)...)
 	if c != exitFail {
@@ -192,6 +199,7 @@ func TestInstallFlagsOverrideAndFailureIsJSONWithReason(t *testing.T) {
 
 func TestInstallNotAdminAndBadFlags(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	r.env.admin = false
 	c, _, errs := r.do(append([]string{"install"}, r.args...)...)
 	if c != exitFail || !strings.Contains(errs, "administrator") {
@@ -208,6 +216,7 @@ func TestInstallNotAdminAndBadFlags(t *testing.T) {
 
 func TestStartStopApplyRemoveThroughTheCommandLine(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if c, _, errs := r.do("start"); c != exitFail || !strings.Contains(errs, "not installed") {
 		t.Fatalf("%d %s", c, errs)
 	}
@@ -254,7 +263,7 @@ func submitFile(t *testing.T, cfg blackbox.Config) string {
 // installWithTargets installs through the CLI with target A selected.
 func installWithTargets(t *testing.T, r *rig) (installed string, cfgA blackbox.Config) {
 	t.Helper()
-	cfgA = blackbox.Default()
+	cfgA = localDefault(t)
 	cfgA.Name = "box-1"
 	cfgA.Folder = filepath.Join(r.dir, "rec")
 	cfgA.Targets = []blackbox.Target{{Kind: "appPool", Name: "PoolA"}}
@@ -397,6 +406,7 @@ func TestApplyRestartFailurePutsThePreviousSettingsBack(t *testing.T) {
 
 func TestRemoveDeleteNeedsTheNameTyped(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	_, _, _ = r.do(append([]string{"install", "--name", "box-1"}, r.args...)...)
 	rec := filepath.Join(r.dir, "rec", blackbox.FileNameFor(time.Now()))
 	if err := os.WriteFile(rec, []byte("x"), 0o644); err != nil {
@@ -421,6 +431,7 @@ func TestRemoveDeleteNeedsTheNameTyped(t *testing.T) {
 
 func TestSnapshotCommand(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	_, _, _ = r.do(append([]string{"install", "--name", "box-1"}, r.args...)...)
 	if err := os.WriteFile(filepath.Join(r.dir, "rec", blackbox.FileNameFor(time.Now())), []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -509,6 +520,7 @@ func TestConfigShowListsEveryCollector(t *testing.T) {
 
 func TestRunPassesSettingsAndReportsRefusal(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	_, _, _ = r.do(append([]string{"install", "--name", "box-1"}, r.args...)...)
 	var seen blackbox.HostOptions
 	r.d.hostRun = func(_ context.Context, o blackbox.HostOptions) error { seen = o; return nil }
@@ -596,6 +608,7 @@ func TestPackTemplateBindsLoopbackOnly(t *testing.T) {
 // the unpacked zip must use them, not a stale copy next to this program.
 func TestCommandsAfterInstallUseTheInstalledSettingsNotTheUnpackedCopy(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	if c, out, _ := r.do(append([]string{"install", "--json", "--name", "web-b"}, r.args...)...); c != 0 {
 		t.Fatal(out)
 	}
@@ -609,6 +622,7 @@ func TestCommandsAfterInstallUseTheInstalledSettingsNotTheUnpackedCopy(t *testin
 	}
 	// The install answer says where the service runs from.
 	r2 := newRig(t)
+	writeLocalDraft(t, r2.dir)
 	_, out2, _ := r2.do(append([]string{"install", "--json"}, r2.args...)...)
 	if !strings.Contains(out2, `"exePath":`) || !strings.Contains(out2, "Unravis Blackbox") {
 		t.Fatalf("%s", out2)
@@ -619,6 +633,7 @@ func TestCommandsAfterInstallUseTheInstalledSettingsNotTheUnpackedCopy(t *testin
 // loopback, whether the service is up.
 func TestInstallWithABindAddressProbesThatAddress(t *testing.T) {
 	r := newRig(t)
+	writeLocalDraft(t, r.dir)
 	r.env.listensOn = "10.0.0.5"
 	c, out, errOut := r.do(append([]string{"install", "--bind", "10.0.0.5"}, r.args...)...)
 	if c != exitOK {

@@ -72,15 +72,18 @@ test('Redis and the watched sites come from this PC settings only', () => {
   // The recorder leaves "targets" out when none are picked (Go omitempty), so a missing list must read as none.
   const noList = settings(); delete noList.targets;
   assert.equal(techCards(item({}), pc({ settings: noList }), when).find((c) => c.id === 'sites').word, 'Whole machine only');
-  assert.equal(techCards(item({}), pc({ settings: undefined }), when).some((c) => c.id === 'redis' || c.id === 'sites'), false);
+  const unreadCards = techCards(item({}), pc({ settings: undefined }), when);
+  assert.equal(unreadCards.some((c) => c.id === 'sites'), false);
+  const unreadRedis = unreadCards.find((c) => c.id === 'redis');
+  if (unreadRedis) assert.deepEqual([unreadRedis.word, unreadRedis.tone], ['No report', 'idle']);
   const remoteRedis = techCards(item({}, false), pc({ settings: settings({ redis: {} }), redisState: 'ok' }), when).find((c) => c.id === 'redis');
   assert.equal(remoteRedis.word, 'Not known from here', 'another server never shows this PC settings or this PC state');
   assert.equal(remoteRedis.change, undefined);
 });
 
-test('no card exists for anything Unravis cannot read', () => {
+test('no card is made up: Redis and MongoDB cards say Not set up or No report, never a state the recorder did not give', () => {
   const ids = techCards(item({ sql: { enabled: true, state: 'on', lastOK: 'x' } }), pc({ settings: settings({ redis: {} }) }), when).map((c) => c.id);
-  assert.deepEqual(ids, ['sql', 'redis', 'sites']);
+  assert.deepEqual(ids, ['sql', 'redis', 'mongo', 'sites']);
 });
 
 test('the copy passes the copy lint and has no em dash', () => {
@@ -94,5 +97,5 @@ test('the panel shows the cards in the Status view', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxPanel.svelte'), 'utf8');
   assert.match(src, /view.kind === 'status' && current[\s\S]*?<StatusDialog item=\{current\} cards=\{activeCards\}/);
   const dialog = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxStatusDialog.svelte'), 'utf8');
-  assert.match(dialog, /\{#if screen && card\}[\s\S]+<Detail[\s\S]+<Overview/);
+  assert.match(dialog, /\{(#if|:else if) screen && card\}[\s\S]+<Detail[\s\S]+<Overview/);
 });

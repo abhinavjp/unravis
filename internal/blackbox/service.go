@@ -58,6 +58,12 @@ type ServiceSpec struct {
 	SIDUnrestricted bool
 }
 
+// RepairResult says what Repair changed on the service.
+type RepairResult struct {
+	StartChanged    bool
+	RecoveryChanged bool
+}
+
 // ServiceControl is the Windows service manager. The real one is in
 // service_windows.go and is never used by tests; tests use a fake.
 type ServiceControl interface {
@@ -67,6 +73,9 @@ type ServiceControl interface {
 	// Stop asks the service to stop and returns when the request is accepted.
 	Stop(name string) error
 	Delete(name string) error
+	// Repair sets start type to Automatic (when Disabled or Manual) and sets the
+	// standard failure recovery actions without changing any other field.
+	Repair(name string) (RepairResult, error)
 }
 
 // Env is everything install and remove ask of the machine. Tests use a fake.
@@ -137,6 +146,7 @@ const MinInstallFree = 1 << 30
 // InstallError is an install that stopped and was undone. Message is the plain
 // sentence shown to the person.
 type InstallError struct {
+	Stage   string
 	Reason  Reason
 	Message string
 	Cause   error
@@ -183,6 +193,11 @@ type Manager struct {
 	// ExpectSHA256, when set, is the hash the new recorder program must have for Update to go on (the self-update helper sets it
 	// to the hash it checked before starting the program). Empty skips the check.
 	ExpectSHA256 string
+	// ForMarker names the pending marker this update was started for (BL-710): the word markerToken gives for the marker the
+	// recorder's own updater wrote just before it started this helper. While it is set, and only while the marker on disk still
+	// has that word, the helper records what became of the attempt. An update started from the app's own button leaves it empty
+	// and then writes no result at all.
+	ForMarker string
 
 	// rename replaces os.Rename in an update's program swap; tests set it to
 	// refuse a rename. Nil means os.Rename.
@@ -192,10 +207,11 @@ type Manager struct {
 // InstallResult is a finished install. ReadKey is shown once; only its hash is
 // kept.
 type InstallResult struct {
-	ReadKey string
-	Service string
-	Folder  string
-	Port    int
+	Warnings []SetupWarning
+	ReadKey  string
+	Service  string
+	Folder   string
+	Port     int
 	// Where the service runs from: the installed program and its settings.
 	ExePath    string
 	ConfigPath string
@@ -394,13 +410,39 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	lockErr := func(cause error) error {
 		return &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not make %s safe (only administrators may change it): %s", progDir, cause.Error()), Cause: cause}
 	}
-	if derr := ensureDir(progDir, &undo); derr != nil {
-		return res, lockErr(derr)
+	progCreated := false
+	if _, err := lstatProgDir(progDir); err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			// Anything but "not there" (access denied, a bad path, a failing disk) is not a reason to go on and not a reason to create:
+			// nothing was changed.
+			reason := err
+			var pe *fs.PathError
+			if errors.As(err, &pe) {
+				reason = pe.Err
+			}
+			return res, &InstallError{Reason: ReasonOther, Message: fmt.Sprintf("Could not check %s: %s. Nothing was changed.", progDir, reason.Error()), Cause: err}
+		}
+		if err := m.createFolder(progDir, false, &undo); err != nil {
+			return res, lockErr(err)
+		}
+		progCreated = true
 	}
-	// Lock the folder before the program goes in, so there is no moment when a
-	// user could swap it.
-	if serr := m.Env.SecureDir(progDir, false); serr != nil {
-		return res, lockErr(serr)
+	if progCreated {
+		// A folder this install made is the product's own: it gets the original strict lock (owner Administrators), never the additive path,
+		// which would refuse a folder owned by the installing account.
+		if err := m.Env.SecureDir(progDir, false); err != nil {
+			return res, lockErr(err)
+		}
+	} else if env, ok := m.Env.(interface {
+		SecureExistingDir(string, bool) ([]SetupWarning, error)
+	}); ok {
+		warnings, err := env.SecureExistingDir(progDir, false)
+		if err != nil {
+			return res, lockErr(err)
+		}
+		res.Warnings = append(res.Warnings, warnings...)
+	} else if err := m.Env.SecureDir(progDir, false); err != nil {
+		return res, lockErr(err)
 	}
 	p := installedPaths(progDir)
 	exe := filepath.Join(progDir, InstalledExeName)
@@ -458,11 +500,11 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	if werr := m.waitFor(SvcRunning, 15*time.Second); werr != nil {
 		return res, failedStart(werr)
 	}
-	if perr := m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key); perr != nil {
+	if perr := m.waitAnswer(func() error { return m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key) }); perr != nil {
 		return res, failedStart(fmt.Errorf("the status page did not answer as expected: %w", perr))
 	}
 	return InstallResult{ReadKey: key, Service: ServiceName, Folder: cfg.Folder, Port: cfg.Port,
-		ExePath: exe, ConfigPath: p.ConfigPath, KeyPath: p.KeyPath}, nil
+		ExePath: exe, ConfigPath: p.ConfigPath, KeyPath: p.KeyPath, Warnings: res.Warnings}, nil
 }
 
 // ProbeHost is where to ask a service that listens on bind. A service bound to
@@ -587,6 +629,23 @@ func (m *Manager) Stop() error {
 		return err
 	}
 	return m.waitFor(SvcStopped, 30*time.Second)
+}
+
+// RepairService sets the host recorder service to start automatically (when Disabled
+// or Manual) and to restart after a failure. It does not change any other service
+// field and does not start or stop the service.
+func (m *Manager) RepairService() (RepairResult, error) {
+	if !m.Env.IsAdmin() {
+		return RepairResult{}, ErrNotAdmin
+	}
+	st, err := m.Svc.State(ServiceName)
+	if err != nil {
+		return RepairResult{}, err
+	}
+	if st == SvcNotInstalled {
+		return RepairResult{}, ErrNotInstalled
+	}
+	return m.Svc.Repair(ServiceName)
 }
 
 // ApplyResult says what Apply did.
@@ -821,9 +880,11 @@ type RemoveResult struct {
 	FilesDeleted      int
 	// SQLServiceRemoved is set when the UnravisBlackboxSql service was found and
 	// removed with the host service. SQLNote carries a warning from that step
-	// (for example launch permissions to take back by hand).
+	// (for example launch permissions to take back by hand), and SQLNoteStage
+	// carries the InstallError.Stage when available (BL-1105).
 	SQLServiceRemoved bool
 	SQLNote           string
+	SQLNoteStage      string
 }
 
 // RemoveError is a remove that stopped part way. Message is the plain sentence
@@ -909,6 +970,10 @@ func (m *Manager) Remove(cfg Config, keyPath string, deleteRecordings bool, conf
 			if left, lerr := m.Svc.State(SQLServiceName); lerr == nil && left == SvcNotInstalled {
 				res.SQLServiceRemoved = true
 				res.SQLNote = serr.Error()
+				var ie *InstallError
+				if errors.As(serr, &ie) {
+					res.SQLNoteStage = ie.Stage
+				}
 			} else {
 				return fail("The SQL service of this Blackbox could not be removed, so nothing else was removed. Try again, or run remove-sql as an administrator.", serr)
 			}
@@ -1037,4 +1102,41 @@ func folderNames(dir string) map[string]bool {
 		m[e.Name()] = true
 	}
 	return m
+}
+
+// lstatProgDir reads the program folder's entry. It is a variable only so a test can answer an error that is not "not there".
+var lstatProgDir = os.Lstat
+
+// additiveOwnerProblem is the check the additive permission path (the program
+// folder the owner may have customised) makes BEFORE it writes anything: the
+// object must be owned by SYSTEM, BUILTIN\Administrators or NT SERVICE\TrustedInstaller.
+// An owner holds implicit WRITE_DAC whatever the list says, so a folder or file
+// owned by an ordinary account is one that account can re-open at any time; the
+// additive path must not bless it by adding entries to it. It changes nothing: the
+// caller refuses and leaves the object exactly as it found it. name turns a SID
+// into an account name for the sentence (nil or no answer: the SID is shown).
+func additiveOwnerProblem(path, ownerSID string, name func(string) (string, bool)) error {
+	if ownerSID != "" && trustedChainOwner(ownerSID) {
+		return nil
+	}
+	who := ownerSID
+	if name != nil && ownerSID != "" {
+		if n, _ := name(ownerSID); n != "" {
+			who = n
+		}
+	}
+	if who == "" {
+		who = "no account"
+	}
+	return fmt.Errorf("%s belongs to %s, not to SYSTEM or Administrators, so its permissions were left unchanged and nothing was installed", path, who)
+}
+
+// additiveLinkProblem refuses a file with more than one name: a hard link would
+// let a file that somebody else can write stand where the product expects its own,
+// and changing its access list would change it under both names.
+func additiveLinkProblem(path string, links uint32) error {
+	if links == 1 {
+		return nil
+	}
+	return fmt.Errorf("%w: %s has %d names (a hard link), so its permissions were left unchanged", ErrFolderChanged, path, links)
 }

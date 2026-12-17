@@ -16,7 +16,7 @@ type helpGroup struct {
 // helpGroups is the order of usageText. verbHelp holds the paragraph of each verb, so
 // `help <verb>` and `<verb> --help` print the same words usageText shows.
 var helpGroups = []helpGroup{
-	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
+	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "repair-service", "repair-sql-service", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
 	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
@@ -24,7 +24,10 @@ var helpGroups = []helpGroup{
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
 	"install": `  install     Install and start the recorder as the UnravisBlackbox service.
-              Prints the read key once. Options: --name --folder --port --bind`,
+              Prints the read key once. Options: --name --folder --port --bind
+              Extra permissions that other accounts already have on the
+              program folder are reported as warnings; nothing is changed or
+              removed.`,
 	"start": `  start       Start the service.`,
 	"stop":  `  stop        Stop the service. The current run is closed cleanly.`,
 	"apply": `  apply       Save the settings to the installed blackbox.json and restart
@@ -37,10 +40,22 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"install-sql": `  install-sql Install the SQL service (UnravisBlackboxSql) under its own
               virtual account, STOPPED, then print the grant to run in SSMS.
               The Blackbox never runs the grant for you. After the grant,
-              activate the service with enable-sql.`,
+              activate the service with enable-sql.
+              Extra permissions that other accounts already have on the
+              program folder or the settings folder are reported as warnings;
+              nothing is changed or removed.`,
 	"enable-sql": `  enable-sql  Activate the installed SQL service after the owner grant:
               confirms the installed settings and folder, clears the
-              persisted off latch (owner-only) and starts the service.`,
+              persisted off latch (owner-only), starts the service, and
+              waits for it to write a reading (or fails with sample-wait
+              so you can check the grant and run sql-status).
+              Warnings about extra permissions on the settings folder are
+              shown the same way and never stop the start.`,
+	"repair-service": `  repair-service  Set the UnravisBlackbox service to start by itself with Windows and
+              to restart after a failure. Changes nothing else and does not
+              start or stop the service. Takes no options except --json.`,
+	"repair-sql-service": `  repair-sql-service  The same for the UnravisBlackboxSql service. Takes no options
+              except --json.`,
 	"sql-status": `  sql-status  Read-only: say in plain words where SQL recording stands (not
               installed, needs the grant, working, turned off) and the one
               next step. Prints the grant text when that is the next step.
@@ -70,7 +85,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
-              Redis on this machine, and save it sealed for this machine. Never printed.
+              Redis (this machine's, or the server given with --redis-address), and
+              save it sealed for this machine. Never printed.
               Administrator only. Prompts for the password at the console when
               run without a credential source.
               --credential-stdin  standard input is JSON {"user","password"}
@@ -87,11 +103,19 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               --redis-ca-file (-c) <path>  full path of the CA certificate (ca.pem) for
                   custom; never the server's key file
               --redis-server-name (-n) <name>  required with system and custom: the name on
-                  Redis's certificate (not localhost). The connection itself is
-                  always to this machine (127.0.0.1)
+                  Redis's certificate (not localhost). Without --redis-address
+                  the connection is to this machine (127.0.0.1)
+              --redis-address (-a) <host:port>  a Redis on another server. Needs
+                  --accept-remote and --redis-tls (off only when typed on purpose);
+                  the server name defaults to the host. The address, encryption and
+                  password are sealed together, so a different address needs the
+                  password again. Off and insecure also pin the IPv4 address.
+              --accept-remote  accept the security warning for that server
+              --no-password  that server asks for no password
               The password is never sent before the certificate was checked (unless
               insecure) and the program on the Redis port was checked.`,
-	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
+	"clear-redis-password": `  clear-redis-password  Remove the saved password, and with it the address of a
+              Redis on another server.`,
 	"set-redis-tls": `  set-redis-tls  Save how the Blackbox connects to Redis on this machine when
               Redis needs TLS (tls-port), with or without a password. Tests it with
               one PING first (no password is sent), then saves it sealed.
@@ -99,6 +123,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               set-redis-tls --redis-tls custom --redis-ca-file C:\certs\ca.pem --redis-server-name uk-01-redis.example.co.uk
               --redis-tls off|system|custom|insecure  required (see set-redis-password)
               --redis-ca-file <path>, --redis-server-name <name>  as in set-redis-password
+              A Redis on another server saves its encryption with its password:
+              use set-redis-password for it, not this command.
               --skip-test  save without the PING test
               --clear  remove the saved setting (Redis is then reached without TLS)
               Short names for typing by hand: -t is --redis-tls, -c is --redis-ca-file,
@@ -121,7 +147,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               by hand.
               --mongo-address <host:port>  required, no user or password
               --auth-db <name>  authentication database (admin when empty)
-              --accept-wide  accept a user with more than read-only rights
+              --accept-wide  no longer needed; accepted for old scripts
               --accept-remote  accept the warning for another server and pin
                   this exact address. Off and Insecure also pin its IPv4
                   address. For a remote server, type --mongo-tls off explicitly
@@ -175,11 +201,20 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               recorder after a change, the first line says "Applying your change:
               the recorder is restarting (since HH:MM:SS)" and --json carries a
               restarting object. With no --folder given and the app not running,
-              nothing extra is printed. Options: --folder <dir> --json`,
+              nothing extra is printed. When the recorder is stopped or not
+              installed, the answer ends with a "Next:" line (and --json has a
+              next field) saying what to do. If the service was deleted while
+              still running, --json sets markedForDelete and "Next:" says to
+              stop it with net stop and reinstall. When the recorder is stopped and
+              the manifest records when the latest run ended, --json also
+              carries stoppedAt and stoppedReason and the Next line names the
+              time and reason. Options: --folder <dir> --json`,
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real
-              reason and ordered fix steps for anything not ok.
+              reason and ordered fix steps for anything not ok. Then, for each recorded
+              collection that is off or not arriving, the lines to copy that recover it
+              (nothing is run for you).
               Usage: unravis-blackbox doctor [--config <file>] [--json]
               Options: --config <file> --json
               Example: unravis-blackbox doctor --json`,

@@ -60,7 +60,7 @@ func TestStatusJSONOverARecordingFolder(t *testing.T) {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	want := "bytes,files,firstSample,freePercent,gaps,intervalSeconds,lastSample,ok,recorderVersion,samples,service,sql,state,version"
+	want := "bytes,files,firstSample,freePercent,gaps,intervalSeconds,lastSample,next,ok,recorderVersion,samples,service,sql,state,version"
 	if strings.Join(keys, ",") != want {
 		t.Fatalf("fields:\n got %s\nwant %s", strings.Join(keys, ","), want)
 	}
@@ -313,5 +313,331 @@ func TestStatusRecorderVersionIsCleanedInOutput(t *testing.T) {
 	_, out, _ := statusRig(t, last).do("status", "--json", "--folder", dir)
 	if !strings.Contains(out, `"recorderVersion":"unknown"`) {
 		t.Fatalf("recorderVersion not cleaned: %s", out)
+	}
+}
+
+// BL-1111: status of a stopped or deleted recorder says what to do next.
+func TestBL1111StatusStoppedNext(t *testing.T) {
+	const wantNext = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+	dir, last := statusFolder(t)
+	r := statusRig(t, last)
+	r.svc.state = blackbox.SvcStopped
+
+	code, out, errs := r.do("status", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("text: code %d out %q err %q", code, out, errs)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), wantNext) || !strings.Contains(out, "Next: It stopped at ") {
+		t.Fatalf("stopped status text lacks Next line at end:\n%s", out)
+	}
+
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("json: code %d out %q err %q", code, out, errs)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	wantFullNext := "It stopped at " + last.Local().Format("2006-01-02 15:04") + ". " + wantNext
+	if got["state"] != "stopped" || got["next"] != wantFullNext {
+		t.Fatalf("stopped json = state %v next %q, want %q", got["state"], got["next"], wantFullNext)
+	}
+
+	// Running recorder must have no Next line and no next field.
+	r.svc.state = blackbox.SvcRunning
+	code, out, errs = r.do("status", "--folder", dir)
+	if code != 0 || errs != "" || strings.Contains(out, "Next:") {
+		t.Fatalf("running text: code %d err %q out:\n%s", code, errs, out)
+	}
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("running json: code %d out %q err %q", code, out, errs)
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if got["state"] != blackbox.StateRunning {
+		t.Fatalf("running state = %v", got["state"])
+	}
+	if _, has := got["next"]; has {
+		t.Fatalf("running json must not have next field: %v", got)
+	}
+
+	// Start-pending recorder must have no Next line and no next field.
+	r.svc.state = blackbox.SvcStartPending
+	code, out, errs = r.do("status", "--folder", dir)
+	if code != 0 || errs != "" || strings.Contains(out, "Next:") {
+		t.Fatalf("start-pending text: code %d err %q out:\n%s", code, errs, out)
+	}
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("start-pending json: code %d out %q err %q", code, out, errs)
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if _, has := got["next"]; has {
+		t.Fatalf("start-pending json must not have next field: %v", got)
+	}
+}
+
+func TestBL1111StatusNotInstalledNext(t *testing.T) {
+	const wantNext = `install it with "unravis-blackbox install" from an administrator PowerShell, or from the This PC page in Unravis.`
+	dir, last := statusFolder(t)
+	r := statusRig(t, last)
+	r.svc.state = blackbox.SvcNotInstalled
+
+	code, out, errs := r.do("status", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("text: code %d out %q err %q", code, out, errs)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), "Next: "+wantNext) {
+		t.Fatalf("not-installed status text lacks Next line at end:\n%s", out)
+	}
+
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("json: code %d out %q err %q", code, out, errs)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if got["state"] != "not-installed" || got["next"] != wantNext {
+		t.Fatalf("not-installed json = state %v next %q, want %q", got["state"], got["next"], wantNext)
+	}
+
+	// Running recorder must have no Next line and no next field.
+	r.svc.state = blackbox.SvcRunning
+	code, out, errs = r.do("status", "--folder", dir)
+	if code != 0 || errs != "" || strings.Contains(out, "Next:") {
+		t.Fatalf("running text: code %d err %q out:\n%s", code, errs, out)
+	}
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("running json: code %d out %q err %q", code, out, errs)
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	if _, has := got["next"]; has {
+		t.Fatalf("running json must not have next field: %v", got)
+	}
+}
+
+// statusFolderWithRun creates a recording folder whose latest run has the given
+// close reason (or stays open when closeStore is false).
+func statusFolderWithRun(t *testing.T, stopTime time.Time, closeStore bool, closeReason string) string {
+	t.Helper()
+	dir := t.TempDir()
+	start := stopTime.Add(-10 * time.Minute)
+	clock := start
+	s, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "box", Version: "v-test", Host: "H1", IntervalSeconds: 5, RunID: "run1", Now: func() time.Time { return clock }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Append(blackbox.Sample{V: 1, Run: "run1", Seq: 1, T: clock}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !closeStore {
+		// keep the file handle from blocking TempDir cleanup on Windows
+		t.Cleanup(func() { _ = s.Close("stopped") })
+	}
+	if closeStore {
+		clock = stopTime
+		if err := s.Close(closeReason); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// TestBL1116StatusStoppedAtAndReason covers BL-1103 / BL-1116: when the recorder
+// service is stopped and the manifest records when the latest run ended, status
+// emits stoppedAt, stoppedReason, and a plain Next sentence naming the local time.
+func TestBL1116StatusStoppedAtAndReason(t *testing.T) {
+	const advice = `start it with "unravis-blackbox start" from an administrator PowerShell, or use "Ask Windows, then run it" on the "Start the recorder" step in Check this PC in Unravis.`
+	stopTime := time.Date(2026, 12, 13, 9, 41, 0, 0, time.UTC)
+	localStr := stopTime.Local().Format("2006-01-02 15:04")
+
+	t.Run("clean stop", func(t *testing.T) {
+		dir := statusFolderWithRun(t, stopTime, true, "stopped")
+		r := statusRig(t, stopTime)
+		r.svc.state = blackbox.SvcStopped
+
+		code, out, errs := r.do("status", "--json", "--folder", dir)
+		if code != 0 || errs != "" {
+			t.Fatalf("json: code %d out %q err %q", code, out, errs)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %q", out)
+		}
+		var keys []string
+		for k := range got {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		wantKeys := "bytes,files,firstSample,freePercent,gaps,intervalSeconds,lastSample,next,ok,recorderVersion,samples,service,sql,state,stoppedAt,stoppedReason,version"
+		if strings.Join(keys, ",") != wantKeys {
+			t.Fatalf("fields:\n got %s\nwant %s", strings.Join(keys, ","), wantKeys)
+		}
+		wantNext := "It stopped cleanly at " + localStr + " (a person or Windows asked it to stop), and Windows does not restart a clean stop on its own. " + advice
+		if got["stoppedAt"] != "2026-12-13T09:41:00Z" || got["stoppedReason"] != "stopped" {
+			t.Fatalf("stopped fields = %v %v", got["stoppedAt"], got["stoppedReason"])
+		}
+		if got["next"] != wantNext {
+			t.Fatalf("next = %q, want %q", got["next"], wantNext)
+		}
+	})
+
+	t.Run("crash stop", func(t *testing.T) {
+		dir := statusFolderWithRun(t, stopTime, true, "crash")
+		r := statusRig(t, stopTime)
+		r.svc.state = blackbox.SvcStopped
+
+		code, out, errs := r.do("status", "--json", "--folder", dir)
+		if code != 0 || errs != "" {
+			t.Fatalf("json: code %d out %q err %q", code, out, errs)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %q", out)
+		}
+		wantNext := "It stopped at " + localStr + " after a crash. " + advice
+		if got["stoppedAt"] != "2026-12-13T09:41:00Z" || got["stoppedReason"] != "crash" {
+			t.Fatalf("stopped fields = %v %v", got["stoppedAt"], got["stoppedReason"])
+		}
+		if got["next"] != wantNext {
+			t.Fatalf("next = %q, want %q", got["next"], wantNext)
+		}
+	})
+
+	t.Run("unknown reason", func(t *testing.T) {
+		dir := statusFolderWithRun(t, stopTime, true, "mystery")
+		r := statusRig(t, stopTime)
+		r.svc.state = blackbox.SvcStopped
+
+		code, out, errs := r.do("status", "--json", "--folder", dir)
+		if code != 0 || errs != "" {
+			t.Fatalf("json: code %d out %q err %q", code, out, errs)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %q", out)
+		}
+		wantNext := "It stopped at " + localStr + ". " + advice
+		if got["stoppedAt"] != "2026-12-13T09:41:00Z" || got["stoppedReason"] != "mystery" {
+			t.Fatalf("stopped fields = %v %v", got["stoppedAt"], got["stoppedReason"])
+		}
+		if got["next"] != wantNext {
+			t.Fatalf("next = %q, want %q", got["next"], wantNext)
+		}
+	})
+
+	t.Run("open run has no stoppedAt or stopped sentence", func(t *testing.T) {
+		dir := statusFolderWithRun(t, stopTime, false, "")
+		r := statusRig(t, stopTime)
+		r.svc.state = blackbox.SvcStopped
+
+		code, out, errs := r.do("status", "--json", "--folder", dir)
+		if code != 0 || errs != "" {
+			t.Fatalf("json: code %d out %q err %q", code, out, errs)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %q", out)
+		}
+		if _, has := got["stoppedAt"]; has {
+			t.Fatalf("unexpected stoppedAt: %v", got)
+		}
+		if _, has := got["stoppedReason"]; has {
+			t.Fatalf("unexpected stoppedReason: %v", got)
+		}
+		if got["next"] != advice {
+			t.Fatalf("next = %q, want %q", got["next"], advice)
+		}
+	})
+
+	t.Run("running service unchanged", func(t *testing.T) {
+		dir := statusFolderWithRun(t, stopTime, true, "stopped")
+		r := statusRig(t, stopTime)
+		r.svc.state = blackbox.SvcRunning
+
+		code, out, errs := r.do("status", "--json", "--folder", dir)
+		if code != 0 || errs != "" {
+			t.Fatalf("json: code %d out %q err %q", code, out, errs)
+		}
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("not JSON: %q", out)
+		}
+		for _, k := range []string{"stoppedAt", "stoppedReason", "next"} {
+			if _, has := got[k]; has {
+				t.Fatalf("running json must not have %s: %v", k, got)
+			}
+		}
+	})
+}
+
+type fm014DetailSvc struct {
+	*memSvc
+	detail blackbox.ServiceDetail
+	err    error
+}
+
+func (s *fm014DetailSvc) ServiceDetail(string) (blackbox.ServiceDetail, error) {
+	return s.detail, s.err
+}
+
+// FM-014: running service marked for deletion keeps state=running, sets markedForDelete=true,
+// and prints a Next line telling the operator to net stop and install.
+func TestFM014StatusMarkedForDelete(t *testing.T) {
+	const wantNext = `Windows is removing the recorder's service and it is still running: stop it with "net stop UnravisBlackbox" from an administrator PowerShell, then run "unravis-blackbox install".`
+	dir, last := statusFolder(t)
+	r := statusRig(t, last)
+	r.svc.state = blackbox.SvcRunning
+	r.d.mgr.Svc = &fm014DetailSvc{
+		memSvc: r.svc,
+		detail: blackbox.ServiceDetail{MarkedForDelete: true},
+	}
+
+	code, out, errs := r.do("status", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("text: code %d out %q err %q", code, out, errs)
+	}
+	if !strings.HasSuffix(strings.TrimSpace(out), "Next: "+wantNext) {
+		t.Fatalf("marked-for-delete status text lacks Next line at end:\n%s", out)
+	}
+
+	code, out, errs = r.do("status", "--json", "--folder", dir)
+	if code != 0 || errs != "" {
+		t.Fatalf("json: code %d out %q err %q", code, out, errs)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("not JSON: %q", out)
+	}
+	var keys []string
+	for k := range got {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	wantKeys := "bytes,files,firstSample,freePercent,gaps,intervalSeconds,lastSample,markedForDelete,next,ok,recorderVersion,samples,service,sql,state,version"
+	if strings.Join(keys, ",") != wantKeys {
+		t.Fatalf("fields:\n got %s\nwant %s", strings.Join(keys, ","), wantKeys)
+	}
+	if got["state"] != "running" {
+		t.Fatalf("state = %v, want running", got["state"])
+	}
+	if got["markedForDelete"] != true {
+		t.Fatalf("markedForDelete = %v, want true", got["markedForDelete"])
+	}
+	if got["next"] != wantNext {
+		t.Fatalf("next = %q, want %q", got["next"], wantNext)
 	}
 }

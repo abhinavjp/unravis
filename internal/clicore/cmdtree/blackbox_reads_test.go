@@ -1,6 +1,7 @@
 package cmdtree
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -57,8 +58,14 @@ type bbDash struct {
 	hits  []string
 	body  map[string]string
 	serie map[string]any
+	// facts is the answer of the facts route (GAP-17).
+	facts map[string]any
 	// restarting (BL-1049), when set, is the restart state of the Blackbox on this PC.
 	restarting map[string]any
+	// mongoRemote (BL-1040), when set, is the this-PC mongoAcceptedRemote object.
+	mongoRemote map[string]any
+	// pcExtra (GAP-31), when set, is merged into the this-PC block.
+	pcExtra map[string]any
 }
 
 func newBBDash() *bbDash {
@@ -97,7 +104,7 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.mu.Lock()
 	d.hits = append(d.hits, key)
 	d.body[key] = string(b)
-	items, serie, restarting := d.items, d.serie, d.restarting
+	items, serie, restarting, facts := d.items, d.serie, d.restarting, d.facts
 	d.mu.Unlock()
 	if restarting != nil {
 		restart := map[string]any{"state": "restarting", "label": "Applying your change", "tone": "idle"}
@@ -112,14 +119,30 @@ func (d *bbDash) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch key {
 	case "GET /api/blackbox":
 		list := map[string]any{"items": items, "canPack": true}
+		pc := map[string]any{}
 		if restarting != nil {
-			list["thisPc"] = map[string]any{"restarting": restarting}
+			pc["restarting"] = restarting
+		}
+		if d.mongoRemote != nil {
+			pc["mongoAcceptedRemote"] = d.mongoRemote
+		}
+		for k, v := range d.pcExtra {
+			pc[k] = v
+		}
+		if len(pc) > 0 {
+			list["thisPc"] = pc
 		}
 		out = list
 	case "POST /api/blackbox/" + bbCLIID + "/check":
 		out = items[0]
 	case "POST /api/blackbox/" + bbCLIID + "/series":
 		out = serie
+	case "POST /api/blackbox/" + bbCLIID + "/facts":
+		if facts == nil {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		out = facts
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		return
@@ -373,5 +396,44 @@ func TestBlackboxReadsAreRateLimited(t *testing.T) {
 	bbClock.mu.Unlock()
 	if r := o.run("blackbox", "status", "--id", bbCLIID, "--json"); r.code != 0 {
 		t.Errorf("after the minute: %+v", r)
+	}
+}
+
+// The events table names the provider and its meaning from the recorder's fixed table by code, and shows "-" for an older recording.
+func TestBlackboxEventsTableShowsSourceAndMeaning(t *testing.T) {
+	data := []byte(`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[` +
+		`{"recordId":"r1","channel":1,"provider":64,"providerName":"forged","eventId":129,"level":3,"count":5},` +
+		`{"recordId":"r2","channel":1,"eventId":41,"level":1,"count":1}],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`)
+	var b strings.Builder
+	if err := blackboxEventsTable(&b, data); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	if !strings.Contains(out, "SOURCE") || !strings.Contains(out, "MEANING") || !strings.Contains(out, "storvsc") || !strings.Contains(out, "reset") {
+		t.Fatalf("table:\n%s", out)
+	}
+	if strings.Contains(out, "forged") {
+		t.Fatalf("the source came from the answer's text:\n%s", out)
+	}
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "r2") && !strings.Contains(l, " - ") {
+			t.Fatalf("older row has no '-' source: %q", l)
+		}
+	}
+}
+
+// R-09: the storage-reset reading states its limit where it is shown, also when nothing was recorded (silence is not "no resets").
+func TestBlackboxEventsTableStatesTheStorageResetLimit(t *testing.T) {
+	for _, data := range []string{
+		`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[{"recordId":"r1","channel":1,"provider":64,"eventId":129,"level":3,"count":5}],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`,
+		`{"start":"2026-12-01T10:00:00Z","end":"2026-12-01T11:00:00Z","eventIds":[],"dumps":[],"gaps":[],"markers":[],"hostBreaks":[]}`,
+	} {
+		var b strings.Builder
+		if err := blackboxEventsTable(&b, []byte(data)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(b.String(), blackbox.EventsStorageResetNote()) {
+			t.Fatalf("no storage-reset limit:\n%s", b.String())
+		}
 	}
 }

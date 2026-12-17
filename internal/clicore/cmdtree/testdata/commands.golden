@@ -3,25 +3,32 @@ unravis app start | --headless bool
 unravis app status | 
 unravis app stop | 
 unravis app | 
-unravis audit activity | --cursor string, --end string, --limit int, --source stringArray, --start string
-unravis audit breakdown | --dim string, --include-ip bool, --result-id string, --top int
+unravis audit activity | --cursor string, --end string, --limit int, --operation string, --source stringArray, --start string, --user-id int
+unravis audit breakdown | --dim string, --include-ip bool, --result-id string, --top int, --zone string
 unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray
+unravis audit daily | --end string, --source stringArray, --start string, --zone string
+unravis audit endpoint-daily | --end string, --operation string, --source stringArray, --start string, --zone string
 unravis audit groups | --limit int, --offset int, --result-id string, --search string, --sort string, --state string
 unravis audit guide | 
+unravis audit hourgrid | --end string, --slow-ms float64, --source stringArray, --start string, --zone string
+unravis audit operations | --limit int, --offset int, --result-id string, --sort string, --state string
 unravis audit patterns | --end string, --episode-gap-seconds int, --idle-gaps bool, --source stringArray, --stall-ms float64, --start string, --step-end string, --step-start string, --time-zone string
-unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --result-id string
+unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --order string, --result-id string, --state string
 unravis audit slowest | --cursor string, --limit int, --max-bytes int64, --max-rows int, --min-ms float64, --result-id string
+unravis audit stall-minutes | --around string, --end string, --pm int, --source stringArray, --stall-ms float64, --start string
 unravis audit timeline | --api-key string, --result-id string
 unravis audit timelines compare | --api-key stringArray, --result-id string
 unravis audit timelines | 
 unravis audit | 
 unravis blackbox check | --connection string
-unravis blackbox coverage | --host string, --id string
+unravis blackbox coverage | --compare-from string, --compare-to string, --from string, --host string, --id string, --to string
+unravis blackbox diagnostics | --host string, --id string
 unravis blackbox disks get | 
 unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
 unravis blackbox disks | 
-unravis blackbox doctor | 
+unravis blackbox doctor | --only string
 unravis blackbox events | --end string, --host string, --id string, --start string
+unravis blackbox facts | --end string, --host string, --id string, --start string
 unravis blackbox fix-script | --why string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
@@ -30,10 +37,20 @@ unravis blackbox record set | --area string, --confirm-query-text bool, --proces
 unravis blackbox record | 
 unravis blackbox series | --end string, --group stringArray, --host string, --id string, --points int, --start string
 unravis blackbox status | --area string, --host string, --id string
+unravis blackbox suspects | --compare-end string, --compare-start string, --end string, --host string, --id string, --start string
 unravis blackbox | 
+unravis call trace | --case string, --record string, --source string, --window int
+unravis call | 
 unravis capabilities | 
+unravis cases health | 
+unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
-unravis cases show | 
+unravis cases resource | --episode stringArray, --from string, --to string
+unravis cases show | --section stringSlice
+unravis cases suspects | --from string, --source stringArray, --to string
+unravis cases timeline | --from string, --source stringArray, --to string
+unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
+unravis cases verify | 
 unravis cases | 
 unravis code run | --allow-identifiers bool, --case string, --code string, --reason string, --timeout-ms int
 unravis code types | 
@@ -47,6 +64,8 @@ unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
+unravis hosts list | 
+unravis hosts | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string
@@ -70,9 +89,15 @@ unravis ops logs |
 unravis ops version | 
 unravis ops | 
 unravis schema | 
+unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
+unravis servers pull | --dir string, --fresh bool, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --wait bool, --yes bool
+unravis servers pull-discard | --id string, --job string, --yes bool
+unravis servers pull-status | --id string, --job string
+unravis servers pulls | --id string
+unravis servers test | --id string, --machine string
 unravis servers | 
 unravis sources ai-readable list | 
 unravis sources ai-readable mark | --collection string, --database string, --ops stringSlice, --source string
@@ -81,6 +106,10 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources scan | 
 unravis sources show | 
 unravis sources | 
+unravis update check | 
+unravis update status | 
+unravis update | 
 unravis version | 

@@ -375,6 +375,16 @@ func TestDateOrder(t *testing.T) {
 	if l := evs[2].Start.In(zone(t)); l.Month() != 4 || l.Day() != 5 {
 		t.Errorf("settled order: %v", l)
 	}
+	// A dot file read day first by default and then shown month first says the
+	// earlier rows may be swapped; one shown day first, as read, does not.
+	_, rep = must(t, []byte(hdr+row("03.04.2001")+row("04.25.2001")), opts(t))
+	if !hasGap(rep, GapDateMixed) {
+		t.Errorf("dot file shown month first: gaps %v", rep.KnownGaps)
+	}
+	_, rep = must(t, []byte(hdr+row("03.04.2001")+row("25.04.2001")), opts(t))
+	if hasGap(rep, GapDateMixed) {
+		t.Errorf("dot file shown day first, as read: gaps %v", rep.KnownGaps)
+	}
 	// Conflicting evidence rejects the row.
 	o := opts(t)
 	o.Limits.MaxRejectFraction = 1
@@ -541,5 +551,20 @@ func TestGapsAreFactual(t *testing.T) {
 		if err := evidence.LintCausal(g); err != nil {
 			t.Errorf("causal wording in gap %q: %v", g, err)
 		}
+	}
+}
+
+// A reading that the rate interval or the unit scale pushes past float64 is a
+// rejected row, not an invalid event that refuses the whole file.
+func TestOverflowingValueIsRejected(t *testing.T) {
+	hdr := "Timestamp,Provider,Counter Name,Counter Type,Mean/Increment\n"
+	csv := hdr +
+		"10/25/2001 10:00:00,System.Runtime,GC Heap Size (MB),Metric,1e305\n" +
+		"10/25/2001 10:00:10,System.Runtime,GC Heap Size (MB),Metric,12\n"
+	o := opts(t)
+	o.Limits.MaxRejectFraction = 1
+	evs, rep, err := parse(t, []byte(csv), o)
+	if err != nil || len(evs) != 1 || rep.Rejected != 1 {
+		t.Fatalf("err %v events %d rejected %d", err, len(evs), rep.Rejected)
 	}
 }

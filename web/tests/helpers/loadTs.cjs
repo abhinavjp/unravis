@@ -1,6 +1,8 @@
 // Shared helper for the node --test suites: transpile a TypeScript file under web/ and load it
 // as CommonJS. A './x' import inside a loaded file resolves to the x.ts file next to it, or to
-// the x.svelte.ts store when only that exists. Loaded modules are cached by file name.
+// the x.svelte.ts store when only that exists. Loaded modules are cached by file name; a file
+// whose top level throws is dropped from the cache again, so the next load runs it afresh and
+// throws again rather than handing back a half-built module (as Node's own require does).
 const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
@@ -11,6 +13,8 @@ const root = path.resolve(__dirname, '..', '..');
 const cache = new Map();
 
 // overrides: { './api': {...} } hands the loaded file that object for that import instead of the real module (and skips the cache).
+// Only the named file sees the overrides: the files it imports are loaded (and cached) as usual, so
+// an overridden module that one of them imports in turn is the real one there.
 function loadTypeScript(relativePath, overrides) {
   const filename = path.join(root, relativePath);
   if (!overrides && cache.has(filename)) return cache.get(filename).exports;
@@ -29,13 +33,13 @@ function loadTypeScript(relativePath, overrides) {
     }
     return nodeRequire(request);
   };
-  new Function('require', 'module', 'exports', '$state', output)(load, module, module.exports, (value) => value);
+  try {
+    new Function('require', 'module', 'exports', '$state', output)(load, module, module.exports, (value) => value);
+  } catch (error) {
+    if (cache.get(filename) === module) cache.delete(filename);
+    throw error;
+  }
   return module.exports;
 }
 
-// The chip note in BlackboxSettings.svelte that maps a listed target's run state to its copy.
-// Shared by the targets tests; whitespace tolerant so a harmless reformat of the component
-// does not break the assertion.
-const CHIP_NOTE_RE = /\{#if\s+targetRunState\(t\)\s*===\s*'stopped'\}\s*<span\s+class="bb-note">\{T\.targetsNotRunning\}<\/span>\s*\{:else\s+if\s+targetRunState\(t\)\s*===\s*'unknown'\}\s*<span\s+class="bb-note">\{T\.targetsStateUnknown\}<\/span>\s*\{\/if\}/;
-
-module.exports = { loadTypeScript, CHIP_NOTE_RE };
+module.exports = { loadTypeScript };

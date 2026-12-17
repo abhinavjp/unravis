@@ -156,3 +156,28 @@ func TestDirectParseSniffsAndCaps(t *testing.T) {
 		t.Fatalf("plain file: %v %+v", err, rep)
 	}
 }
+
+// The explicit import (AllowUnlistedHost) files an instance the host list does
+// not know under the picked host, for one instance only; discovery refuses it.
+func TestUnlistedInstanceOnExplicitImport(t *testing.T) {
+	one := hdr + "2001-02-03T04:05:06Z,request,GET /a,10,200,True,1,op,RD00155D,,x\n"
+	two := one + "2001-02-03T04:05:07Z,request,GET /a,10,200,True,1,op,RD00155E,,x\n"
+	o := opts()
+	o.Host = &importer.HostHint{Label: "web-a"}
+	if _, _, err := parse(one, o); !errors.Is(err, importer.ErrUnknownHost) {
+		t.Fatalf("discovery, unlisted instance: %v", err)
+	}
+	o.AllowUnlistedHost = true
+	ev, _, err := parse(one, o)
+	if err != nil || len(ev) != 1 || ev[0].Host != "web-a" {
+		t.Fatalf("explicit, unlisted instance: %v %+v", err, ev)
+	}
+	if _, _, err := parse(two, o); !errors.Is(err, importer.ErrUnknownHost) {
+		t.Fatalf("explicit, two unlisted instances: %v", err)
+	}
+	// A fully qualified spelling of a listed name resolves to its label.
+	fq := hdr + "2001-02-03T04:05:06Z,request,GET /a,10,200,True,1,op,web-a.corp.example.test,,x\n"
+	if ev, _, err := parse(fq, opts()); err != nil || len(ev) != 1 || ev[0].Host != "web-a" {
+		t.Fatalf("fully qualified listed name: %v %+v", err, ev)
+	}
+}

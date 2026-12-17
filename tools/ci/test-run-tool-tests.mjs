@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { parseList, root, runTests } from './run-tool-tests.mjs'
+import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
 const original = [
@@ -74,8 +75,12 @@ assert.equal(step?.trim(), 'run: |\n          set -euo pipefail\n          node 
 
 // Execute every manifest entry through a shell stub: none may be dropped or doubled.
 const blocks = []
-assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block)), 0)
+assert.equal(await runTests(entries.map(e => ({ ...e, command: `node() { printf '%s\\n' 'manifest-${e.index}'; }; ${e.command}` })), 3, block => blocks.push(block), false, false), 0)
 for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').includes(`manifest-${entry.index}`)).length, 1)
+
+// prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
+assert.equal(buildList(['tools/a.mjs', 'tools/b.mjs', 'tools/a.mjs'], ['node --test t.mjs', 'node tools/b.mjs'], '@12 serial node tools/a.mjs\n# c\n@7 node tools/c.mjs\n'),
+  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n')
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
 try {
@@ -91,10 +96,11 @@ fs.appendFileSync(trace, JSON.stringify(['end', id]) + '\\n');
 process.exitCode = Number(code);
 `)
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
-  const command = (id, code = 0) => `node ${quote(fixture.replaceAll('\\', '/'))} ${quote(trace.replaceAll('\\', '/'))} ${id} ${code}`
+  const command = (id, code = 0, traceFile = trace) => `node ${quote(fixture.replaceAll('\\', '/'))} ${quote(traceFile.replaceAll('\\', '/'))} ${id} ${code}`
   const list = path.join(dir, 'list.txt')
   fs.writeFileSync(list, `# comments and CRLF\r\n\r\n${command('a')}\r\n@20 ${command('b', 7)}\r\n@30 ${command('c')}\r\nserial ${command('solo')}\r\n${command('last')}\r\n`)
-  const run = (args = [], env = process.env) => spawnSync(process.execPath, [path.join(root, 'tools/ci/run-tool-tests.mjs'), '--list', list, ...args], { cwd: dir, encoding: 'utf8', env })
+  const { LOCAL_CI_RUNNER: ignoredLocalCiRunner, ...defaultEnv } = process.env
+  const run = (args = [], env = defaultEnv) => spawnSync(process.execPath, [path.join(root, 'tools/ci/run-tool-tests.mjs'), '--list', list, ...args], { cwd: dir, encoding: 'utf8', env })
   const result = run(['--jobs', '2'])
   assert.equal(result.status, 1, result.stderr)
   assert.match(result.stdout, /tool tests: 4 ok, 1 failed/)
@@ -113,6 +119,15 @@ process.exitCode = Number(code);
     assert.equal(events.filter(e => e[0] === 'end' && e[1] === id).length, 1)
     assert.match(result.stdout, new RegExp(`begin-${id}\\r?\\nend-${id}\\r?\\n`))
   }
+  const retryTrace = path.join(dir, 'retry-trace.jsonl')
+  fs.writeFileSync(list, `${command('a', 0, retryTrace)}\n@20 ${command('b', 7, retryTrace)}\n@30 ${command('c', 0, retryTrace)}\nserial ${command('solo', 0, retryTrace)}\n${command('last', 0, retryTrace)}\n`)
+  const retryFailure = run(['--jobs', '2'], { ...defaultEnv, LOCAL_CI_RUNNER: 'true' })
+  const retryEvents = fs.readFileSync(retryTrace, 'utf8').trim().split('\n').map(JSON.parse)
+  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 2)
+  for (const id of ['a', 'c', 'solo', 'last']) assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === id).length, 1)
+  assert.equal(retryFailure.status, 1)
+  assert.match(retryFailure.stdout, /tool tests: 4 ok, 1 failed/)
+  assert.doesNotMatch(retryFailure.stdout, /\[flaky\]/)
   fs.writeFileSync(list, `node ${quote(path.join(dir, 'missing.mjs').replaceAll('\\', '/'))}\n${command('survivor')}\n`)
   const missing = run(['--jobs', '2'])
   assert.equal(missing.status, 1)
@@ -128,12 +143,27 @@ process.exitCode = Number(code);
   assert.match(retried.stdout, /\[retry\] .*flaky\.mjs/)
   assert.match(retried.stdout, /second-try-ok/)
   assert.match(retried.stdout, /tool tests: 2 ok, 0 failed/)
+  assert.match(retried.stdout, /\[flaky\] .*flaky\.marker' failed, then passed on retry/) // a flake is named, never silent
   fs.rmSync(marker, { force: true })
   assert.equal(run(['--jobs', '2'], { ...process.env, LOCAL_CI_RUNNER: 'false' }).status, 1) // GitHub: no second chance
   fs.writeFileSync(list, `${command('always', 7)}\n`)
   const stillFails = run(['--jobs', '2'], { ...process.env, LOCAL_CI_RUNNER: 'true' })
   assert.equal(stillFails.status, 1)
   assert.match(stillFails.stdout, /tool tests: 0 ok, 1 failed/)
+  // --quiet: passing commands print nothing, a failing one prints in full, the summary stays
+  fs.writeFileSync(list, `${command('calm')}\n${command('loud', 5)}\n`)
+  const quiet = run(['--jobs', '2', '--quiet'])
+  assert.equal(quiet.status, 1)
+  assert.doesNotMatch(quiet.stdout, /begin-calm/)
+  assert.match(quiet.stdout, /begin-loud\r?\nend-loud/)
+  assert.match(quiet.stdout, /tool tests: 1 ok, 1 failed/)
+  assert.match(quiet.stdout, /slowest: /)
+  // --retry-failed is the flag form of LOCAL_CI_RUNNER, so prepush need not put that variable into every child's environment
+  fs.writeFileSync(list, `node ${quote(flaky.replaceAll('\\', '/'))} ${quote(marker.replaceAll('\\', '/'))}\n`)
+  fs.rmSync(marker, { force: true })
+  assert.equal(run(['--jobs', '1', '--retry-failed'], { ...process.env, LOCAL_CI_RUNNER: 'false' }).status, 0)
+  fs.writeFileSync(list, `${command('polite')}\n`)
+  assert.equal(run(['--jobs', '2', '--nice']).status, 0) // priority is best effort, never a failure
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)

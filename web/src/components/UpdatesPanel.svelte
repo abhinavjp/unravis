@@ -4,7 +4,7 @@
   import { INSTALL_STEPS, UPD_TEXT as T } from '../lib/copy/updatesCopy';
   import { UPDATE_INTERVALS, intervalLabel, isOwnReleaseUrl, updatePreviewNow } from '../lib/updateCheck';
   import { loadNotes, shortVersion, versionsSince, type ReleaseNotes } from '../lib/updateNotes';
-  import { checkedLabel, installPercent, installStep, nextCheckNote, statusWords, updatePhase } from '../lib/updatesPage';
+  import { checkedLabel, installPercent, installStep, keepSettings, nextCheckNote, settingsKnown, statusWords, unreachableReply, updatePhase } from '../lib/updatesPage';
   import { installing, openWhatsNew, refreshUpdateStatus, setUpdateReply, updateFlow, updateNow, updates, whatsNew } from '../lib/updateState.svelte';
   import Drawer from './Drawer.svelte';
   import UpdateHistoryList from './UpdateHistoryList.svelte';
@@ -30,7 +30,7 @@
   const auto = $derived(reply?.auto ?? true);
   const minutes = $derived(reply?.intervalMinutes ?? 30);
   const applyAuto = $derived(reply?.applyAuto ?? true);
-  const canChange = $derived(!!reply && reply.status !== 'dev');
+  const canChange = $derived(settingsKnown(reply));
   const choices = $derived(UPDATE_INTERVALS.some((item) => item.minutes === minutes) ? UPDATE_INTERVALS : [...UPDATE_INTERVALS, { minutes, label: intervalLabel(minutes) }]);
   const own = $derived(!!reply?.url && isOwnReleaseUrl(reply.url));
   const unread = $derived(notes ? versionsSince(notes, whatsNew.seen, current).length : 0);
@@ -64,9 +64,10 @@
     checking = true;
     try {
       const answer = await api.updateCheck(updatePreviewNow());
-      if (answer && typeof answer.status === 'string') setUpdateReply({ ...answer, auto: answer.auto ?? auto, intervalMinutes: answer.intervalMinutes ?? minutes });
-      else setUpdateReply({ status: 'unreachable', current, latest: '', url: '' });
-    } catch { setUpdateReply({ status: 'unreachable', current, latest: '', url: '' }); }
+      // A failed or partial answer keeps the settings already shown, so the switches below do not jump back to their defaults.
+      if (answer && typeof answer.status === 'string') setUpdateReply(keepSettings(answer, updates.reply));
+      else setUpdateReply(unreachableReply(updates.reply, current));
+    } catch { setUpdateReply(unreachableReply(updates.reply, current)); }
     finally { checking = false; }
   }
 

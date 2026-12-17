@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -401,11 +402,12 @@ type scanSvc struct {
 	err error
 }
 
-func (s scanSvc) State(string) (SvcState, error) { return s.st, s.err }
-func (scanSvc) Create(ServiceSpec) error         { panic("scan must not create") }
-func (scanSvc) Start(string) error               { panic("scan must not start") }
-func (scanSvc) Stop(string) error                { panic("scan must not stop") }
-func (scanSvc) Delete(string) error              { panic("scan must not delete") }
+func (s scanSvc) State(string) (SvcState, error)    { return s.st, s.err }
+func (scanSvc) Create(ServiceSpec) error            { panic("scan must not create") }
+func (scanSvc) Start(string) error                  { panic("scan must not start") }
+func (scanSvc) Stop(string) error                   { panic("scan must not stop") }
+func (scanSvc) Delete(string) error                 { panic("scan must not delete") }
+func (scanSvc) Repair(string) (RepairResult, error) { panic("scan must not repair") }
 
 type scanEnv struct {
 	Env
@@ -484,6 +486,47 @@ func TestUpdateOpNeedsAdminAndTheGuard(t *testing.T) {
 	}
 }
 
+func TestEnableSQLOpNeedsAdminGuardAndFixedArgs(t *testing.T) {
+	if !OpEnableSQL.NeedsAdmin() || !OpEnableSQL.NeedsGuard() {
+		t.Fatal("enable-sql must be elevated and guarded")
+	}
+	args := HelperArgs(HelperRequest{Op: OpEnableSQL}, `C:\ignored\blackbox.json`)
+	if len(args) != 2 || args[0] != "enable-sql" || args[1] != "--json" {
+		t.Fatalf("HelperArgs(enable-sql) = %v, want [enable-sql --json]", args)
+	}
+	f := &fakeElev{answer: `{"ok":true,"service":"UnravisBlackboxSql","started":true,"warnings":[{}]}`}
+	out, err := newThisPC(f, t).EnableSQL(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Started || len(out.Warnings) != 1 {
+		t.Fatalf("unexpected outcome: %+v", out)
+	}
+	if len(f.calls) != 1 || !f.calls[0].elevated || len(f.calls[0].args) != 2 || f.calls[0].args[0] != "enable-sql" || f.calls[0].args[1] != "--json" {
+		t.Fatalf("unexpected call: %+v", f.calls)
+	}
+	// Any payload field set on enable-sql is refused before the elevator runs.
+	bad := []HelperRequest{
+		{Op: OpEnableSQL, SQLEnable: true},
+		{Op: OpEnableSQL, SQLWindows: true},
+		{Op: OpEnableSQL, SQLLoginFile: `C:\tmp\login`},
+		{Op: OpEnableSQL, DeleteRecordings: true},
+		{Op: OpEnableSQL, Config: packCfg()},
+	}
+	f2 := &fakeElev{}
+	tp2 := newThisPC(f2, t)
+	for i, req := range bad {
+		_, err := tp2.do(t.Context(), req)
+		var te *ThisPCError
+		if !errors.As(err, &te) || te.Reason != ReasonInvalid {
+			t.Errorf("case %d: got %v, want invalid-config", i, err)
+		}
+	}
+	if len(f2.calls) != 0 {
+		t.Fatalf("elevator called %d times for invalid enable-sql requests", len(f2.calls))
+	}
+}
+
 // BL-139: the helper's apply answer carries the SQL settings-lock warning
 // through to the caller, so the app can say the SQL service did not apply.
 func TestApplyCarriesTheSQLSettingsWarning(t *testing.T) {
@@ -495,5 +538,135 @@ func TestApplyCarriesTheSQLSettingsWarning(t *testing.T) {
 	}
 	if out.Restarted || !out.SQLSettingsUnlocked {
 		t.Fatalf("%+v", out)
+	}
+}
+
+func TestHelperArgsKeepSettingsOnlyOnApply(t *testing.T) {
+	hasFlag := func(args []string, flag string) bool {
+		for _, a := range args {
+			if a == flag {
+				return true
+			}
+		}
+		return false
+	}
+	ops := []Op{
+		OpInstall, OpStart, OpStop, OpApply, OpRemove, OpSnapshot,
+		OpUpdate, OpSQLSetup, OpEnableSQL, OpRepairService, OpRepairSQLService, OpClearSQLLogin,
+		OpSetRedisPassword, OpClearRedisPassword,
+		OpSetMongoCredentials, OpClearMongoCredentials,
+	}
+	for _, op := range ops {
+		for _, keep := range []bool{false, true} {
+			args := HelperArgs(HelperRequest{Op: op, KeepSettings: keep}, `C:\tmp\blackbox.json`)
+			want := op == OpApply && keep
+			if got := hasFlag(args, "--keep-settings"); got != want {
+				t.Errorf("op=%s keep=%v: --keep-settings=%v, want %v (args=%v)", op, keep, got, want, args)
+			}
+		}
+	}
+	if runtime.GOOS != "windows" {
+		t.Skip("ApplyKeep validates a Windows drive path; the flag mapping above is checked on every platform")
+	}
+	f := &fakeElev{answer: `{"ok":true,"restarted":true}`}
+	out, err := newThisPC(f, t).ApplyKeep(t.Context(), packCfg())
+	if err != nil || !out.Restarted {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if len(f.calls) != 1 || !hasFlag(f.calls[0].args, "--keep-settings") {
+		t.Fatalf("ApplyKeep did not pass --keep-settings: %+v", f.calls)
+	}
+}
+
+func TestStartOpNeedsGuard(t *testing.T) {
+	if !OpStart.NeedsGuard() {
+		t.Fatal("start must be guarded")
+	}
+	for _, op := range []Op{OpStop, OpRemove, OpSnapshot} {
+		if op.NeedsGuard() {
+			t.Errorf("%s must stay unguarded", op)
+		}
+	}
+}
+
+func TestRepairServiceOpsNeedAdminGuardAndFixedArgs(t *testing.T) {
+	cases := []struct {
+		op      Op
+		service string
+		call    func(*ThisPC, context.Context) (RepairOutcome, error)
+		bad     []HelperRequest
+	}{
+		{
+			op:      OpRepairService,
+			service: ServiceName,
+			call:    func(tp *ThisPC, ctx context.Context) (RepairOutcome, error) { return tp.RepairService(ctx) },
+			bad: []HelperRequest{
+				{Op: OpRepairService, SQLEnable: true},
+				{Op: OpRepairService, DeleteRecordings: true},
+				{Op: OpRepairService, Config: packCfg()},
+			},
+		},
+		{
+			op:      OpRepairSQLService,
+			service: SQLServiceName,
+			call:    func(tp *ThisPC, ctx context.Context) (RepairOutcome, error) { return tp.RepairSQLService(ctx) },
+			bad: []HelperRequest{
+				{Op: OpRepairSQLService, SQLWindows: true},
+				{Op: OpRepairSQLService, SQLLoginFile: `C:\tmp\login`},
+				{Op: OpRepairSQLService, Config: packCfg()},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(string(tc.op), func(t *testing.T) {
+			if !tc.op.NeedsAdmin() || !tc.op.NeedsGuard() {
+				t.Fatalf("%s must be elevated and guarded", tc.op)
+			}
+			args := HelperArgs(HelperRequest{Op: tc.op}, `C:\ignored\blackbox.json`)
+			if len(args) != 2 || args[0] != string(tc.op) || args[1] != "--json" {
+				t.Fatalf("HelperArgs(%s) = %v, want [%s --json]", tc.op, args, tc.op)
+			}
+			f := &fakeElev{answer: `{"ok":true,"service":"` + tc.service + `","startChanged":true,"recoveryChanged":true}`}
+			out, err := tc.call(newThisPC(f, t), t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !out.StartChanged || !out.RecoveryChanged {
+				t.Fatalf("unexpected outcome: %+v", out)
+			}
+			if len(f.calls) != 1 || !f.calls[0].elevated || len(f.calls[0].args) != 2 || f.calls[0].args[0] != string(tc.op) || f.calls[0].args[1] != "--json" {
+				t.Fatalf("unexpected call: %+v", f.calls)
+			}
+			f2 := &fakeElev{}
+			tp2 := newThisPC(f2, t)
+			for i, req := range tc.bad {
+				_, err := tp2.do(t.Context(), req)
+				var te *ThisPCError
+				if !errors.As(err, &te) || te.Reason != ReasonInvalid {
+					t.Errorf("case %d: got %v, want invalid-config", i, err)
+				}
+			}
+			if len(f2.calls) != 0 {
+				t.Fatalf("elevator called %d times for invalid %s requests", len(f2.calls), tc.op)
+			}
+		})
+	}
+}
+
+// WO06-F01: a recorder bound to one address answers only on that address, so LocalURL must not send a reader to 127.0.0.1.
+func TestLocalURLFollowsTheBindAddress(t *testing.T) {
+	for _, c := range []struct{ bind, want string }{
+		{"", "http://127.0.0.1:7801"},
+		{"0.0.0.0", "http://127.0.0.1:7801"},
+		{"::", "http://127.0.0.1:7801"},
+		{"127.0.0.1", "http://127.0.0.1:7801"},
+		{"10.1.2.3", "http://10.1.2.3:7801"},
+		{"fe80::1", "http://[fe80::1]:7801"},
+	} {
+		f := LocalFound{Installed: true, Port: 7801, Bind: c.bind}
+		if got := f.LocalURL(); got != c.want {
+			t.Errorf("bind %q: LocalURL = %q, want %q", c.bind, got, c.want)
+		}
 	}
 }

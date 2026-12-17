@@ -1,7 +1,7 @@
 // No npm invocation needed: node --test tools/prototypes/test-fidelity-gate.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,15 +9,21 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
-import { withPageRetry } from './gate/driver.mjs';
-import { crawlKey } from './gate/enumerate.mjs';
+import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
+import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
+import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
-  seedVerdicts, takeReused } from './gate/incremental.mjs';
+  seedVerdicts, stateReusable, stateSeal, captureCodeHash, captureView, takeReused, withoutApprovals } from './gate/incremental.mjs';
+import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
+import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
+import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
+import { coverDeviations } from './gate/deviations.mjs';
+import { deviations as blackboxDeviations } from './gates/blackbox-status/deviations.mjs';
 
 const protoPath = 'tools/prototypes/testdata/gate-dialog.html';
 const gate = {
@@ -107,6 +113,48 @@ test('crawl keys ignore theme and fixture property order', () => {
     crawlKey({ theme: 'light', data: 'real', who: 'pc' }, steps));
   assert.notEqual(crawlKey({ who: 'other', data: 'real' }, steps), crawlKey({ who: 'pc', data: 'real' }, steps));
   assert.notEqual(crawlKey({ who: 'pc', data: 'real' }), crawlKey({ who: 'pc', data: 'real' }, steps));
+});
+
+test('Encryption fields have form scripts with valid, invalid and empty cases keyed to their ids', () => {
+  const scripts = blackboxHooks.formScripts;
+  for (const [key, label] of [['r-sn', 'Redis server name'], ['r-ca', 'Redis CA path'], ['m-ca', 'MongoDB CA path']]) {
+    const found = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, key));
+    assert.equal(found.length, 1, label + ' has exactly one script');
+    const { cases } = found[0];
+    assert.ok(cases.valid[key], label + ' valid is a value');
+    assert.ok(cases.invalid[key] && cases.invalid[key] !== cases.valid[key], label + ' invalid differs from valid');
+    assert.equal(cases.empty[key], '', label + ' empty is empty');
+  }
+  const [redis] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'r-sn'));
+  assert.deepEqual(Object.keys(redis.cases.empty).sort(), ['r-ca', 'r-sn']);
+  const [mongo] = scripts.filter(({ cases }) => Object.hasOwn(cases.valid ?? {}, 'm-ca'));
+  assert.deepEqual(Object.keys(mongo.cases.empty), ['m-ca']);
+  // A key that is in no script is what the gate reports as "No form script fills this field".
+  const keys = new Set(scripts.flatMap(({ cases }) => Object.values(cases).flatMap(Object.keys)));
+  for (const key of ['r-port', 'r-usr', 'r-pw', 'm-uri', 'm-usr', 'm-pw', 'm-auth', 'r-sn', 'r-ca', 'm-ca']) assert.ok(keys.has(key), key);
+});
+
+test('the recording-settings path is enumerated for fixtures of this PC and still capped for the others', () => {
+  const pathLength = 8; // Open status, Set up recording, Start recording, Back, What to record Standard, Everything, Save and restart, What to record Everything.
+  const gate = { hooks: blackboxHooks };
+  assert.equal(depthLimit, 8);
+  const all = blackboxFixtures();
+  const raised = all.filter((fixture) => depthFor(gate, fixture) > depthLimit);
+  const kept = all.filter((fixture) => depthFor(gate, fixture) === depthLimit);
+  assert.ok(raised.length > 0 && kept.length > 0);
+  for (const fixture of raised) {
+    assert.equal(fixture.who, 'pc');
+    assert.equal(fixture.screen, 'status');
+    // The clicks on the last screen of the path are queued at depth pathLength + 1, which must be within the limit.
+    assert.ok(depthFor(gate, fixture) >= pathLength + 1);
+    assert.equal(depthFor(gate, fixture), recordingDepth);
+  }
+  for (const fixture of kept) assert.ok(fixture.who !== 'pc' || fixture.screen !== 'status');
+  // The hook only raises: a lower value or no hook leaves the default, and a caller's own limit is kept.
+  assert.equal(depthFor({ hooks: {} }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 3 } }, {}), depthLimit);
+  assert.equal(depthFor({ hooks: { depthFor: () => 12 } }, {}, 4), 12);
+  assert.equal(depthFor({ hooks: {} }, {}, 4), 4);
 });
 
 test('typed values and marked data digits do not split the crawl screen', () => {
@@ -282,40 +330,62 @@ test('affected screens: unknown, throwing or oddly shaped answers force a full r
 
 const baselineState = (id, screenId, extra = {}) => {
   const hashes = { protoHash: 'p-' + id, builtHash: 'b-' + id, pairHash: 'x-' + id };
-  return { id, screenId, kind: 'screen', theme: 'dark', viewport: '1440', fixture: { who: 'pc', theme: 'dark' }, path: [{ name: id }],
+  return { id, screenId, kind: 'screen', theme: 'dark', viewport: '1440', fixture: { who: 'pc' }, path: [{ name: id }],
     status: 'PASS', diffs: [], ...hashes, shots: { proto: 'shots/' + id + '-p.png', built: 'shots/' + id + '-b.png', pair: 'shots/' + id + '-x.png' }, ...extra };
 };
 const baselineStates = [baselineState('r1', 'redis form'), baselineState('r2', 'redis guide'), baselineState('o1', 'overview'), baselineState('m1', 'mongodb form')];
 const cleanBaseline = {
-  gate: 'test', mode: 'compare', protoSha256: 'proto-a', gateCodeHash: 'code-a', builtCommit: 'abc', builtDirty: false, incomplete: false,
+  gate: 'test', mode: 'compare', protoSha256: 'proto-a', gateCodeHash: 'code-a', captureCodeHash: 'cap-a', stateSeal: stateSeal(baselineStates), builtCommit: 'abc', builtDirty: false, incomplete: false,
   expectedCaptures: 4, states: baselineStates, uncoveredControls: [], capsHit: [], toolingErrors: [],
   summary: { states: 4, fail: 0, missing: 0, unreproducible: 0, 'tooling-error': 0 }
 };
-const accepts = (changes) => evaluateBaseline({ report: { ...cleanBaseline, ...changes }, verdicts: {}, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' });
+const accepts = (changes) => evaluateBaseline({ report: { ...cleanBaseline, ...changes }, verdicts: {}, slug: 'test', protoSha256: 'proto-a', captureCodeHash: 'cap-a' });
 
-test('a baseline is ignored unless it is complete, clean and for the same prototype and gate code', () => {
+test('a baseline is ignored unless it is a complete comparison for the same prototype, built clean by the same capture code and still sealed', () => {
   assert.equal(accepts({}).ok, true);
   assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
-  assert.match(accepts({ gateCodeHash: 'code-b' }).reason, /gate code changed/);
-  assert.match(accepts({ gateCodeHash: undefined }).reason, /gate code changed/);
+  assert.match(accepts({ captureCodeHash: 'cap-b' }).reason, /capture code changed/);
+  assert.match(accepts({ captureCodeHash: undefined }).reason, /capture code changed/);
   assert.match(accepts({ incomplete: true }).reason, /incomplete/);
   assert.match(accepts({ expectedCaptures: 5 }).reason, /incomplete/);
   assert.match(accepts({ mode: 'enumerate' }).reason, /not a comparison/);
   assert.match(accepts({ builtDirty: true }).reason, /dirty/);
   assert.match(accepts({ builtDirty: undefined }).reason, /dirty/);
-  for (const [name, change] of Object.entries({
-    fail: { summary: { ...cleanBaseline.summary, fail: 1 } },
-    missing: { summary: { ...cleanBaseline.summary, missing: 1 } },
-    unreproducible: { summary: { ...cleanBaseline.summary, unreproducible: 1 } },
-    'tooling-error': { summary: { ...cleanBaseline.summary, 'tooling-error': 1 } },
-    'a failing state': { states: [{ ...baselineStates[0], status: 'FAIL' }, ...baselineStates.slice(1)] },
-    'a FAIL diff': { states: [{ ...baselineStates[0], diffs: [{ severity: 'FAIL' }] }, ...baselineStates.slice(1)] },
-    'tooling errors': { toolingErrors: [{}] },
-    'uncovered controls': { uncoveredControls: [{}] },
-    caps: { capsHit: [{}] }
-  })) assert.equal(accepts(change).ok, false, name);
-  assert.equal(evaluateBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' }).ok, false);
-  assert.equal(evaluateBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a', gateCodeHash: 'code-a' }).ok, false);
+  assert.match(accepts({ stateSeal: undefined }).reason, /seal/);
+  assert.match(accepts({ states: [{ ...baselineStates[0], status: 'PASS', diffs: [], pairHash: 'forged' }, ...baselineStates.slice(1)] }).reason, /seal/, 'a state edited after the run');
+  assert.match(accepts({ states: baselineStates.slice(1), summary: { ...cleanBaseline.summary, states: 3 }, expectedCaptures: 3 }).reason, /seal/, 'a state removed after the run');
+  assert.equal(evaluateBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a', captureCodeHash: 'cap-a' }).ok, false);
+  assert.equal(evaluateBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a', captureCodeHash: 'cap-a' }).ok, false);
+});
+
+test('a baseline that is not clean is still usable, but only its own clean PASS states are ever reused', () => {
+  const failing = { ...baselineStates[0], status: 'FAIL', diffs: [{ severity: 'FAIL' }] };
+  const mixed = [failing, ...baselineStates.slice(1)];
+  const mixedBaseline = { ...cleanBaseline, states: mixed, stateSeal: stateSeal(mixed), summary: { ...cleanBaseline.summary, fail: 1 }, uncoveredControls: [{}], capsHit: [{}] };
+  assert.equal(accepts(mixedBaseline).ok, true);
+  assert.equal(stateReusable(baselineStates[1]), true);
+  for (const bad of [{ status: 'FAIL' }, { status: 'MISSING' }, { status: 'UNREPRODUCIBLE' }, { status: 'TOOLING-ERROR' }, { diffs: [{ severity: 'FAIL' }] }, { diffs: undefined },
+    { pairHash: undefined }, { builtHash: undefined }, { protoHash: undefined }, { shots: undefined }]) {
+    assert.equal(stateReusable({ ...baselineStates[1], ...bad }), false, JSON.stringify(bad));
+  }
+  assert.equal(stateReusable(null), false);
+  const jobs = mixed.map((state) => ({ state: { id: state.id, kind: 'screen', fixture: { who: 'pc' }, path: state.path, signature: { screenId: state.screenId } }, theme: 'dark', viewport: '1440' }));
+  const reused = reusePlan({ baselineReport: mixedBaseline, plan: affectedScreens(['docs/a.md'], classify), jobs }).map((old) => old?.id ?? null);
+  assert.deepEqual(reused, [null, 'r2', 'o1', 'm1'], 'the failed state is recaptured, the clean ones are reused');
+});
+
+test('the capture code hash ignores what only the report side reads, and nothing the capture reads', async () => {
+  const deviation = { id: 'DEV-1', approved: false, note: 'a', scope: (state) => state.screenId === 'x', kinds: ['visible text lines'], pattern: /a/ };
+  assert.deepEqual(captureView([deviation]), captureView([{ ...deviation, approved: true }]), 'approval is a decision, not a capture');
+  assert.notDeepEqual(captureView([deviation]), captureView([{ ...deviation, note: 'another' }]), 'a limit copies its note into the diff');
+  for (const change of [{ scope: (state) => state.screenId === 'y' }, { kinds: ['controls in order'] }, { pattern: /b/ }, { after: ['DEV-0'] }, { limit: true }, { id: 'DEV-2' }, { everything: () => true }]) {
+    assert.notDeepEqual(captureView([deviation]), captureView([{ ...deviation, ...change }]), Object.keys(change)[0] + ' changes what is covered');
+  }
+  const gate = { slug: 'none-such', hooks: {}, deviations: [deviation] };
+  const same = await captureCodeHash('none-such', gate);
+  assert.equal(await captureCodeHash('none-such', { ...gate, deviations: [{ ...deviation, approved: true }] }), same);
+  assert.notEqual(await captureCodeHash('none-such', { ...gate, deviations: [{ ...deviation, pattern: /zz/ }] }), same);
+  assert.notEqual(await captureCodeHash('none-such', { ...gate, hooks: { captureContext: () => 1 } }), same);
 });
 
 test('reuse bookkeeping: only untouched screens with an identical state are reused, and their files are verified', async () => {
@@ -446,8 +516,8 @@ test('a carry baseline needs only a complete, clean comparison of this gate and 
   assert.equal(carryAccepts({ gateCodeHash: 'code-b', builtDirty: true }).ok, true, 'both at once, as in the PR 693 baseline');
   assert.equal(carryAccepts({}, { slug: 'other' }).ok, false, 'another gate');
   assert.match(carryAccepts({ mode: 'enumerate' }).reason, /not a comparison/);
-  assert.match(carryAccepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
-  assert.match(carryAccepts({}, { protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b' }).ok, true, 'a baseline made with another prototype is accepted for the carry question');
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).ok, true);
   assert.match(carryAccepts({ incomplete: true }).reason, /incomplete/);
   assert.match(carryAccepts({ expectedCaptures: 5 }).reason, /incomplete/);
   assert.match(carryAccepts({ states: [] }).reason, /incomplete/);
@@ -466,10 +536,12 @@ test('a carry baseline needs only a complete, clean comparison of this gate and 
   assert.equal(evaluateCarryBaseline({ report: null, verdicts: {}, slug: 'test', protoSha256: 'proto-a' }).ok, false);
   assert.equal(evaluateCarryBaseline({ report: cleanBaseline, verdicts: null, slug: 'test', protoSha256: 'proto-a' }).ok, false);
   // Reuse, which skips recapturing, stays as strict as before for the very same baselines.
-  for (const changes of [{ gateCodeHash: 'code-b' }, { builtDirty: true }, { gateCodeHash: 'code-b', builtDirty: true }]) {
+  for (const changes of [{ captureCodeHash: 'cap-b' }, { builtDirty: true }, { captureCodeHash: 'cap-b', builtDirty: true }]) {
     assert.equal(accepts(changes).ok, false, JSON.stringify(changes));
     assert.equal(carryAccepts(changes).ok, true, JSON.stringify(changes));
   }
+  // Report-side code (the gate code hash) no longer blocks reuse; only the capture path does.
+  assert.equal(accepts({ gateCodeHash: 'code-b' }).ok, true);
 });
 
 // Synthetic "png": width, height, then raw RGBA, decoded by the injected decoder.
@@ -534,6 +606,131 @@ test('across a gate-code change a verdict is carried only onto the same picture 
   });
 });
 
+test('evaluateCarryBaseline accepts another prototype and says so; evaluateBaseline still refuses it', () => {
+  const other = carryAccepts({ protoSha256: 'proto-b' });
+  assert.deepEqual(other, { ok: true, reason: '', protoChanged: true });
+  assert.equal(carryAccepts({}).protoChanged, false);
+  assert.equal(carryAccepts({}, { protoSha256: 'proto-b' }).protoChanged, true);
+  assert.match(accepts({ protoSha256: 'proto-b' }).reason, /prototype changed/);
+  assert.equal(accepts({ protoSha256: 'proto-b' }).ok, false);
+  assert.equal(carryAccepts({ protoSha256: 'proto-b', mode: 'enumerate' }).ok, false, 'the other checks still apply');
+});
+
+test('across a prototype change only byte-identical pairs of an unchanged prototype are carried', async () => {
+  await temporary(async (directory) => {
+    const from = path.join(directory, 'baseline');
+    const to = path.join(directory, 'new');
+    await Promise.all([mkdir(path.join(from, 'shots'), { recursive: true }), mkdir(path.join(to, 'shots'), { recursive: true })]);
+    const flat = image(200, 100);
+    const noisy = image(200, 100, (x, y) => y === 0 && x < 3 ? [200, 20, 30] : [10, 20, 30]);
+    const cases = [['same', flat, flat], ['noise', flat, noisy], ['otherproto', flat, flat, { protoHash: 'p-changed' }], ['noproto', flat, flat, { protoHash: undefined }]];
+    const baseline = [];
+    const states = [];
+    const verdicts = {};
+    for (const [id, before, after, change = {}] of cases) {
+      const old = baselineState(id, 'overview', { pairHash: sha256(encodeRaw(before)), builtHash: 'built-' + id, shots: { pair: 'shots/' + id + '.png' } });
+      const same = after === flat;
+      const state = { ...old, pairHash: sha256(encodeRaw(after)), builtHash: same ? old.builtHash : 'newbuilt-' + id, ...change };
+      if (id === 'noproto') old.protoHash = undefined;
+      baseline.push(old);
+      verdicts[verdictKey(old)] = { verdict: 'matches', note: 'read ' + id, pairHash: old.pairHash, builtHash: old.builtHash };
+      states.push(state);
+      await writeFile(path.join(from, old.shots.pair), encodeRaw(before));
+      await writeFile(path.join(to, state.shots.pair), encodeRaw(after));
+    }
+    const run = (protoChanged) => carryVerdicts({ states, baselineStates: baseline, baselineVerdicts: verdicts, baselineDirectory: from, directory: to, decode: decodeRaw, protoChanged });
+    const across = await run(true);
+    assert.deepEqual(Object.keys(across.carried).map((key) => key.split('|')[0]), ['same'], 'noise, a changed protoHash and a missing protoHash are not carried');
+    assert.deepEqual(across.stats, { exact: 1, noise: 0 });
+    assert.equal(across.carried[verdictKey(states[0])].carriedAcrossPrototype, true);
+    assert.equal(across.carried[verdictKey(states[0])].carried, undefined);
+    // Without a prototype change the same input carries as before: the noise state and the protoHash-differing exact state too, unmarked.
+    const plain = await run(false);
+    assert.deepEqual(Object.keys(plain.carried).map((key) => key.split('|')[0]).sort(), ['noise', 'noproto', 'otherproto', 'same']);
+    assert.deepEqual(plain.stats, { exact: 3, noise: 1 });
+    for (const verdict of Object.values(plain.carried)) assert.equal('carriedAcrossPrototype' in verdict, false);
+  });
+});
+
+test('a full run reuses only the clean PASS states of an unclean baseline, and refuses or recaptures anything tampered with', { skip: browserMissing }, async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'fidelity-reuse-'));
+  try {
+    const narrow = { ...gate, classify: () => ({ screens: 'none' }) };
+    const first = path.join(out, 'first');
+    const args = (directory) => ['--gate', gate.slug, '--out', directory, '--built', urlFor(protoPath)];
+    const changed = path.join(out, 'changed.txt');
+    await writeFile(changed, 'docs/note.md\n');
+    assert.equal(await run(options(args(first)), narrow), 1);
+    const original = await readJson(path.join(first, 'report.json'));
+    assert.ok(original.captureCodeHash && original.stateSeal, 'a run records its capture code hash and its seal');
+    assert.ok(original.states.length >= 3, 'the tests need a few states');
+    const baselineFrom = async (edit) => {
+      const directory = path.join(out, 'baseline-' + Math.random().toString(36).slice(2));
+      await cp(first, directory, { recursive: true });
+      const report = structuredClone(original);
+      report.builtCommit = 'abc';
+      report.builtDirty = false;
+      edit(report, directory);
+      await writeJson(path.join(directory, 'report.json'), report);
+      return directory;
+    };
+    const reseal = (report) => { report.stateSeal = stateSeal(report.states); };
+    const secondRun = async (baseline, name) => {
+      const directory = path.join(out, name);
+      await run(options([...args(directory), '--baseline', baseline, '--changed-files', changed]), narrow);
+      return readJson(path.join(directory, 'report.json'));
+    };
+    const total = original.states.length;
+
+    // 1. Nothing touched, clean baseline: every state is reused and the result matches.
+    const clean = await secondRun(await baselineFrom(() => {}), 'reuse-all');
+    assert.equal(clean.incremental.used, true, clean.incremental.reason);
+    assert.equal(clean.summary.reused, total);
+    assert.deepEqual(clean.states.map(({ id, status, pairHash }) => [id, status, pairHash]), original.states.map(({ id, status, pairHash }) => [id, status, pairHash]));
+    assert.equal(clean.captureCodeHash, original.captureCodeHash);
+
+    // 2. A baseline with one FAIL is still used: that state is recaptured (and passes now), the others are reused.
+    const unclean = await secondRun(await baselineFrom((report) => {
+      report.states[0] = { ...report.states[0], status: 'FAIL', diffs: [{ severity: 'FAIL', kind: 'x' }] };
+      report.summary.fail = 1; report.summary.pass -= 1; reseal(report);
+    }), 'reuse-most');
+    assert.equal(unclean.incremental.used, true, unclean.incremental.reason);
+    assert.equal(unclean.summary.recaptured, 1);
+    assert.equal(unclean.summary.reused, total - 1);
+    assert.equal(unclean.states[0].reused, undefined);
+    assert.equal(unclean.states[0].status, original.states[0].status, 'the recaptured state is judged afresh');
+
+    // 3. A baseline edited after the run (a FAIL turned into a PASS, or a state dropped) no longer matches its seal: nothing is reused.
+    for (const [name, edit] of Object.entries({
+      'a changed hash': (report) => { report.states[1] = { ...report.states[1], pairHash: 'forged' }; },
+      'a removed state': (report) => { report.states = report.states.slice(1); report.summary.states -= 1; report.expectedCaptures -= 1; }
+    })) {
+      const refused = await secondRun(await baselineFrom(edit), 'forged-' + name.replaceAll(' ', '-'));
+      assert.equal(refused.incremental.used, false, name);
+      assert.match(refused.incremental.reason, /seal/, name);
+      assert.equal(refused.summary.reused, 0, name);
+    }
+
+    // 4. Someone who rewrites the report AND its seal still cannot make a wrong picture count: the file is checked against its recorded hash.
+    const picture = await baselineFrom((report, directory) => {
+      report.states[1] = { ...report.states[1], pairHash: 'rewritten' }; reseal(report);
+    });
+    const rewritten = await secondRun(picture, 'resealed');
+    assert.equal(rewritten.incremental.used, true);
+    assert.equal(rewritten.summary.recaptured, 1, 'the state whose recorded hash does not match its picture file is recaptured');
+    assert.equal(rewritten.states[1].pairHash, original.states[1].pairHash);
+
+    // 5. Report-side code changing does not throw the baseline away; a changed capture path does.
+    const reportSide = await secondRun(await baselineFrom((report) => { report.gateCodeHash = 'older-report-side-code'; }), 'report-side-change');
+    assert.equal(reportSide.incremental.used, true, 'report-side code changed, captures did not: ' + reportSide.incremental.reason);
+    const capture = await secondRun(await baselineFrom((report) => { report.captureCodeHash = 'older-capture-code'; }), 'capture-change');
+    assert.equal(capture.incremental.used, false);
+    assert.match(capture.incremental.reason, /capture code changed/);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
+
 test('a full run with only a carry baseline recaptures every state and carries reviewed verdicts across the gate-code change', { skip: browserMissing }, async () => {
   const out = await mkdtemp(path.join(tmpdir(), 'fidelity-carry-'));
   try {
@@ -549,12 +746,12 @@ test('a full run with only a carry baseline recaptures every state and carries r
     await writeJson(verdictFile, reviewed);
     assert.equal(await run(options([...base(first), '--check-verdicts']), gate), 0);
     // Make the baseline look like PR 693's: older gate code, built from a dirty tree. Reuse must refuse it; carrying must not.
-    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true });
+    await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', captureCodeHash: 'older-capture-code', builtDirty: true });
 
     assert.equal(await run(options([...args(second), '--baseline', first]), gate), 0, 'every pair carried, so nothing is left to read');
     const report = await readJson(path.join(second, 'report.json'));
     assert.equal(report.incremental.used, false);
-    assert.match(report.incremental.reason, /gate code changed/);
+    assert.match(report.incremental.reason, /capture code changed/);
     assert.equal(report.summary.reused, 0, 'a carry never skips a capture');
     assert.equal(report.summary.recaptured, report.states.length);
     assert.equal(report.incremental.carry.gateCodeChanged, true);
@@ -566,13 +763,15 @@ test('a full run with only a carry baseline recaptures every state and carries r
       assert.equal(entry.verdict, 'matches');
       assert.equal(entry.carriedAcrossGateCode, true);
     }
-    // A changed prototype is never carried.
+    // A baseline made with another prototype is accepted for the carry, but only byte-identical pairs of an unchanged per-state prototype carry,
+    // and each carried verdict says it crossed a prototype change. (Here the pictures really are identical, so every pair carries.)
     await writeJson(path.join(first, 'report.json'), { ...firstReport, gateCodeHash: 'older-gate-code', builtDirty: true, protoSha256: 'another-prototype' });
-    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 1);
+    assert.equal(await run(options([...args(path.join(out, 'third')), '--baseline', first]), gate), 0);
     const third = await readJson(path.join(out, 'third', 'report.json'));
-    assert.match(third.incremental.carry.reason, /prototype changed/);
-    assert.equal(third.incremental.carry.exact, undefined);
-    assert.equal(Object.values(await readJson(path.join(out, 'third', 'verdicts.json'))).filter(({ verdict }) => verdict).length, 0);
+    assert.equal(third.incremental.carry.protoChanged, true);
+    assert.equal(third.incremental.carry.noise, 0, 'no noise carry across a prototype change');
+    assert.equal(third.incremental.carry.exact, third.states.length);
+    for (const entry of Object.values(await readJson(path.join(out, 'third', 'verdicts.json')))) assert.equal(entry.carriedAcrossPrototype, true);
   } finally {
     await rm(out, { recursive: true, force: true });
   }
@@ -701,4 +900,453 @@ test('cache entries round-trip, reject a damaged picture, and leave no temporary
     assert.ok(await loadProto(cache, state, dimensions));
     assert.deepEqual([...(await readdir(folder)), ...(await readdir(cache.dir))].filter((name) => name.endsWith('.tmp')), []);
   });
+});
+
+test('the deviations source counts except the approval flag, so a changed helper is a changed capture', () => {
+  const source = `const endsOn = (s) => s.at(-1) === 'x';\nexport const deviations = [\n  { id: 'LIM-1', approved: false, note: 'n', applies: endsOn },\n  { id: 'DEV-1', approved: true /* nachi 12 Dec 2026, message cmsg_1 */, note: 'm' }\n];`;
+  const approved = source.replace("approved: false", "approved: true /* nachi 13 Dec 2026 07:56 UTC, message cmsg_2 */");
+  assert.equal(withoutApprovals(approved), withoutApprovals(source), 'approving an entry and recording who did');
+  assert.notEqual(withoutApprovals(source.replace("=== 'x'", "!== 'x'")), withoutApprovals(source), 'a helper changed');
+  assert.notEqual(withoutApprovals(source.replace("note: 'n'", "note: 'other'")), withoutApprovals(source), 'a note changed');
+  assert.notEqual(withoutApprovals(source.replace("id: 'DEV-1'", "id: 'DEV-2'")), withoutApprovals(source));
+});
+
+test('a recorded picture path must stay inside shots/, as a plain forward-slash path', () => {
+  assert.equal(safeShot('shots/a-dark-1440-pair.png'), true);
+  for (const bad of [undefined, 42, '', 'shots/', 'shots/../x.png', 'shots/..\\..\\x.png', 'shots\\x.png', 'shots/a\\b.png', '/shots/x.png', 'C:/x.png', 'shots/C:x.png', 'shots//x.png', 'shots/./x.png', 'other/x.png', 'shots/a\0b.png']) {
+    assert.equal(safeShot(bad), false, JSON.stringify(bad));
+  }
+});
+
+test('only tools that cannot reach a built screen are classified as touching none', () => {
+  for (const file of ['tools/ci/impact.mjs', 'tools/instant/matrix.mjs', 'tools/factory/x.mjs', 'tools/prototypes/test-attest.mjs', 'tools/prototypes/attest.mjs']) assert.equal(classify(file).screens, 'none', file);
+  for (const file of ['tools/e2e/support/bbStatus.ts', 'tools/e2e/support/launcher.ts', 'tools/prototypes/gate/capture.mjs', 'tools/prototypes/fidelity-gate.mjs', 'tools/prototypes/gates/blackbox-status/deviations.mjs', 'tools/unknown/x.mjs']) {
+    assert.equal(classify(file).screens, 'all', file);
+  }
+});
+
+test('a built entry failure is never picture-compared and a failed job is named', async () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, deviations: [], protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(shouldComparePictures(ok), true);
+  assert.equal(shouldComparePictures({ ...ok, builtResult: { entryFailure: 'no entry' } }), false);
+  assert.equal(shouldComparePictures({ ...ok, builtSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, protoSnapshot: null }), false);
+  assert.equal(shouldComparePictures({ ...ok, deviations: ['D-1'] }), false);
+  const cause = new TypeError('boom');
+  await assert.rejects(captureStateNamed(() => Promise.reject(cause), { id: 's7', signature: { screenId: 'home' } }, 'dark', '1440'), (error) => {
+    assert.ok(error.message.startsWith('state s7 dark 1440 (screen home): boom'));
+    assert.equal(error.cause, cause);
+    return true;
+  });
+  assert.equal(await captureStateNamed(async () => 5, { id: 's' }, 'dark', '1440'), 5);
+});
+
+test('a missing page snapshot fails unless something already explains it', () => {
+  const ok = { protoResult: {}, builtResult: {}, limit: false, protoSnapshot: { regions: [] }, builtSnapshot: { regions: [] } };
+  assert.equal(missingSnapshotFailure(ok), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'no entry' }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, builtSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, protoSnapshot: null }), null);
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, builtSnapshot: null }), null);
+  // An explanation on one side never hides a missing snapshot on the other side.
+  const both = { ...ok, protoSnapshot: null, builtSnapshot: null };
+  assert.equal(missingSnapshotFailure({ ...ok, limit: { id: 'L-1' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { missing: 1 }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { entryFailure: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, builtResult: { unreproducible: 'x' }, protoSnapshot: null }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...ok, protoResult: { missing: 1 }, builtSnapshot: null }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure(both), 'no page snapshot was taken for the prototype and built page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 } }), 'no page snapshot was taken for the built page');
+  assert.equal(missingSnapshotFailure({ ...both, limit: { id: 'L-1' } }), 'no page snapshot was taken for the prototype page');
+  assert.equal(missingSnapshotFailure({ ...both, protoResult: { missing: 1 }, limit: { id: 'L-1' } }), null);
+});
+
+test('an entry failure always has non-empty text', async () => {
+  const fallback = 'the built page did not reach its entry step';
+  assert.equal(entryFailureText(new Error()), fallback);
+  assert.equal(entryFailureText(new Error('\nsecond line')), fallback);
+  assert.equal(entryFailureText(new Error('first\nsecond')), 'first');
+  // Through the real entry path: an empty-message openBuilt error still yields a truthy entryFailure.
+  const page = { goto: async () => null };
+  const gate = { protoPath: 'x.html', hooks: { openBuilt: async () => { throw new Error(); } } };
+  const result = await runPath(page, 'built', {}, [], { gate, builtUrl: 'http://localhost/', containerHints: [] });
+  assert.equal(result.entryFailure, fallback);
+});
+
+// DEV-20 (the "Check this PC" doctor buttons) and DEV-21 (what they push around, only after DEV-20 covered something).
+const doctorGate = { deviations: blackboxDeviations };
+const doctorState = () => ({ screenId: 'overview', fixture: { who: 'pc', data: 'real', prob: 'none', outcome: 'pass', drives: 'real', screen: 'status' }, viewport: '1440', theme: 'dark', path: [{ name: 'Open status: web' }] });
+const fail = (kind, proto, built) => ({ kind, severity: 'FAIL', proto, built });
+const button = (name) => ({ role: 'button', name, disabled: false, expanded: null, checked: null, selected: null });
+const doctorDiffs = (name = 'Find out why') => [
+  fail('controls in order', [], [button(name)]),
+  fail('visible text lines', [], [name]),
+  fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']),
+  fail('picture', null, null)
+];
+
+test('DEV-20 and DEV-21 cover the Find out why button, its knock-on style and the picture', () => {
+  const diffs = doctorDiffs();
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20', 'DEV-21', 'DEV-21']);
+  assert.deepEqual([...used].sort(), ['DEV-20', 'DEV-21']);
+});
+
+test('an extra uncovered difference stays a FAIL while the doctor differences are covered', () => {
+  const diffs = [...doctorDiffs(), fail('element styles', ['details.lv-more[0] size: 304x44'], ['details.lv-more[0] size: 304x32'])];
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[4].severity, 'FAIL');
+  assert.equal(diffs[4].deviation, undefined);
+  assert.deepEqual(diffs.slice(0, 4).map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
+});
+
+test('a picture difference with no doctor control stays a FAIL', () => {
+  const diffs = [fail('picture', null, null), fail('element styles', ['div.hl-act[0] flexWrap: nowrap'], ['div.hl-act[0] flexWrap: wrap'])];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('a button with a different name is not covered by DEV-20, and so DEV-21 does not apply either', () => {
+  for (const name of ['Check this PCs', 'Find out why now', 'check this PC']) {
+    const diffs = doctorDiffs(name);
+    const used = coverDeviations(doctorGate, doctorState(), diffs);
+    assert.equal(diffs[0].severity, 'FAIL', name);
+    assert.equal(diffs[1].severity, 'FAIL', name);
+    assert.equal(diffs[3].severity, 'FAIL', name);
+    assert.deepEqual(used, [], name);
+  }
+});
+
+test('DEV-20 covers all four doctor buttons and not the case guide', () => {
+  for (const name of ['Find out why', 'Not sure why? Check this PC', 'Not sure why it stopped? Check this PC', 'Check this PC']) {
+    const diffs = [fail('controls in order', [], [button(name)]), fail('visible text lines', [], [name])];
+    coverDeviations(doctorGate, doctorState(), diffs);
+    assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-20'], name);
+  }
+  const diffs = [fail('visible text lines', [], ['Check this PC'])];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-22: the same wrapping button row on the overview of another server, where no doctor button is shown.
+const rowStyle = () => fail('element styles', ['div.hl-act[0] flexWrap: nowrap', 'div.hl-act[0] justifyContent: normal'], ['div.hl-act[0] flexWrap: wrap', 'div.hl-act[0] justifyContent: flex-end']);
+const otherState = () => ({ ...doctorState(), fixture: { ...doctorState().fixture, who: 'other' } });
+
+test('DEV-22 covers the wrapping button row on the other-server overview', () => {
+  for (const viewport of ['1440', '390']) {
+    const diffs = [rowStyle()];
+    const used = coverDeviations(doctorGate, { ...otherState(), viewport }, diffs);
+    assert.equal(diffs[0].severity, 'DEVIATION', viewport);
+    assert.equal(diffs[0].deviation, 'DEV-22', viewport);
+    assert.deepEqual(used, ['DEV-22'], viewport);
+  }
+});
+
+test('DEV-22 does not cover the same row style on a this-PC overview', () => {
+  const diffs = [rowStyle()];
+  const used = coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+  assert.deepEqual(used, []);
+});
+
+test('DEV-22 does not cover a size difference of the button row on the other-server overview', () => {
+  const diffs = [rowStyle(), fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72'])];
+  coverDeviations(doctorGate, otherState(), diffs);
+  assert.equal(diffs[1].severity, 'FAIL');
+  assert.equal(diffs[1].deviation, undefined);
+  assert.ok(diffs.some((d) => d.severity === 'FAIL'), 'the state still fails overall');
+});
+
+// DEV-21 sizes: any size of the button row and the headline boxes is a knock-on, but only where DEV-20 fired on a status screen.
+const sizeDiffs = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['div.good.headline[0] size: 358x158'], ['div.good.headline[0] size: 358x186'])
+];
+
+test('DEV-21 covers any size of the button row and good headline when a doctor button is shown', () => {
+  const diffs = [fail('controls in order', [], [button('Find out why')]), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-20', 'DEV-21', 'DEV-21']);
+});
+
+test('the same size differences without a doctor control stay a FAIL', () => {
+  const diffs = sizeDiffs();
+  const used = coverDeviations(doctorGate, { ...doctorState(), viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL']);
+  assert.deepEqual(used, []);
+});
+
+test('DEV-21 size differences stay a FAIL in the case screen', () => {
+  const diffs = [fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']), ...sizeDiffs()];
+  coverDeviations(doctorGate, { ...doctorState(), screenId: 'case', viewport: '390' }, diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['FAIL', 'FAIL', 'FAIL']);
+});
+
+// DEV-21 residuals: the shifted quiet-button numbering, the taller dialog and its scroll area (only where DEV-20 fired).
+const withDoctor = (...diffs) => [fail('controls in order', [], [button('Find out why')]), ...diffs];
+const quietDiffs = (fontSize = '14px') => [
+  fail('element styles', ['button.btn.quiet[1] fontSize: 13px'], ['button.btn.quiet[1] fontSize: ' + fontSize]),
+  fail('element styles', ['button.btn.quiet[2] lineHeight: 19.5px'], ['button.btn.quiet[2] lineHeight: 21px'])
+];
+
+test('DEV-21 covers the shifted quiet-button font size and line height only with a doctor button', () => {
+  const diffs = withDoctor(...quietDiffs());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'DEVIATION', 'DEVIATION']);
+  assert.deepEqual(diffs.slice(1).map((d) => d.deviation), ['DEV-21', 'DEV-21']);
+  const plain = quietDiffs();
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.deepEqual(plain.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a quiet-button font size of 16px stays a FAIL', () => {
+  const diffs = withDoctor(...quietDiffs('16px'));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.severity), ['DEVIATION', 'FAIL', 'DEVIATION']);
+});
+
+test('DEV-21 covers the pop-up body size without an excluded-size list, only with a doctor button', () => {
+  const size = () => fail('element styles', ['div.pop-body[0] size: 978x674'], ['div.pop-body[0] size: 978x714']);
+  const diffs = withDoctor(size());
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const plain = [size()];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+test('DEV-21 covers nested scroll areas 0 to 1 and nothing else', () => {
+  const scroll = (proto, built) => fail('nested scroll areas', proto, built);
+  const diffs = withDoctor(scroll(0, 1));
+  coverDeviations(doctorGate, doctorState(), diffs);
+  assert.equal(diffs[1].severity, 'DEVIATION');
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  for (const [proto, built] of [[1, 0], [0, 2]]) {
+    const other = withDoctor(scroll(proto, built));
+    coverDeviations(doctorGate, doctorState(), other);
+    assert.equal(other[1].severity, 'FAIL', proto + '->' + built);
+  }
+  const plain = [scroll(0, 1)];
+  coverDeviations(doctorGate, doctorState(), plain);
+  assert.equal(plain[0].severity, 'FAIL');
+});
+
+// DEV-22 sizes: other-server overview, on a phone only.
+const phoneSizes = () => [
+  fail('element styles', ['div.hl-act[0] size: 311x44'], ['div.hl-act[0] size: 311x72']),
+  fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 311x44'])
+];
+
+test('the other-server overview sizes are covered at 390 and stay a FAIL at 1440', () => {
+  const phone = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, phone);
+  assert.deepEqual(phone.map((d) => d.severity), ['DEVIATION', 'DEVIATION']);
+  const wide = phoneSizes();
+  coverDeviations(doctorGate, { ...otherState(), viewport: '1440' }, wide);
+  assert.deepEqual(wide.map((d) => d.severity), ['FAIL', 'FAIL']);
+});
+
+test('a different button width on the other-server overview at 390 stays a FAIL', () => {
+  const diffs = [fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 400x44'])];
+  coverDeviations(doctorGate, { ...otherState(), viewport: '390' }, diffs);
+  assert.equal(diffs[0].severity, 'FAIL');
+});
+
+// DEV-23: the scrolled test result after Test only on the SQL saved-connection form (awaiting nachi).
+test('DEV-23 covers the picture only after Test only on the saved-connection form, and is approved', () => {
+  const sqlState = (last) => ({ ...doctorState(), screenId: 'sql-server-form-use-a-saved-connection-x', path: [{ name: 'Open status: web' }, { name: last }] });
+  const covered = [fail('picture', null, null)];
+  const used = coverDeviations(doctorGate, sqlState('Test only'), covered);
+  assert.equal(covered[0].severity, 'DEVIATION');
+  assert.deepEqual(used, ['DEV-23']);
+  const back = [fail('picture', null, null)];
+  coverDeviations(doctorGate, sqlState('Back'), back);
+  assert.equal(back[0].severity, 'FAIL');
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-23').approved, true);
+});
+
+// DEV-21 at 390 px: the Open status button is 148 px wide beside the doctor button.
+test('DEV-21 covers the 148 px Open status button only with a doctor button, and not 149', () => {
+  const state = { ...doctorState(), viewport: '390' };
+  const diffs = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 148x44'])];
+  coverDeviations(doctorGate, state, diffs);
+  assert.equal(diffs[1].deviation, 'DEV-21');
+  const other = [fail('controls in order', [], [button('Find out why')]), fail('element styles', ['button.btn[0] size: 303x44'], ['button.btn[0] size: 149x44'])];
+  coverDeviations(doctorGate, state, other);
+  assert.equal(other[1].severity, 'FAIL');
+});
+
+// DEV-24 and DEV-24b: "(example)" sample connection names on the SQL saved-connection form.
+const exampleState = (screenId = 'sql-server-form-use-a-saved-connection-x', viewport = '1440', picked = 'Billing server (example) (password saved)') => ({ ...doctorState(), screenId, viewport, path: [{ name: 'Open status: web' }, { name: picked }] });
+const exampleDiffs = () => [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Billing server (example).']), fail('picture', null, null)];
+test('DEV-24 covers the example label and picture on the saved-connection form only, and only that text', () => {
+  const diffs = exampleDiffs();
+  const used = coverDeviations(doctorGate, exampleState(), diffs);
+  assert.deepEqual(diffs.map((d) => d.deviation), ['DEV-24', 'DEV-24']);
+  assert.deepEqual(used, ['DEV-24']);
+  const elsewhere = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('overview'), elsewhere);
+  assert.equal(elsewhere[0].severity, 'FAIL');
+  const different = [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Other (example).'])];
+  coverDeviations(doctorGate, exampleState(), different);
+  assert.equal(different[0].severity, 'FAIL');
+  // Without the label in the picked saved connection the picture stays a FAIL: DEV-24 never hides another picture difference on this screen.
+  const unlabeled = exampleDiffs();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '1440', 'Orders reporting (password saved)'), unlabeled);
+  assert.ok(unlabeled.every((d) => d.severity === 'FAIL'));
+  assert.equal(blackboxDeviations.find((d) => d.id === 'DEV-24').approved, true);
+});
+
+test('DEV-24b covers the four sizes only at 390 px, after DEV-24, and no other element', () => {
+  const sizes = () => ['div.detail-wrap', 'div.fields', 'div.fld', 'span.hint'].map((e) => fail('element styles', [`${e}[0] size: 1x1`], [`${e}[0] size: 1x2`]));
+  const at390 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), at390);
+  assert.deepEqual(at390.slice(2).map((d) => d.deviation), ['DEV-24b', 'DEV-24b', 'DEV-24b', 'DEV-24b']);
+  const at1440 = [...exampleDiffs(), ...sizes()];
+  coverDeviations(doctorGate, exampleState(), at1440);
+  assert.ok(at1440.slice(2).every((d) => d.severity === 'FAIL'));
+  const noBase = sizes();
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), noBase);
+  assert.ok(noBase.every((d) => d.severity === 'FAIL'));
+  const pop = [...exampleDiffs(), fail('element styles', ['div.pop-body[0] size: 1x1'], ['div.pop-body[0] size: 1x2'])];
+  coverDeviations(doctorGate, exampleState('sql-server-form-use-a-saved-connection-x', '390'), pop);
+  assert.equal(pop[2].severity, 'FAIL');
+});
+
+// retryMissing: independent of Playwright; uses only ./gate/retry.mjs
+{
+  const { retryMissing } = await import('./gate/retry.mjs');
+  const job = (n) => ({ n });
+  // script[callNumber][jobN] is the result for that job in that call; a batch maps each job to its scripted result.
+  const stub = (script) => { const calls = []; const fn = async (batch) => { calls.push(batch); return batch.map((j) => script[calls.length - 1][j.n]); }; fn.calls = calls; return fn; };
+  const missing = (id) => ({ id, status: 'MISSING' });
+
+  test('retryMissing by default recaptures a MISSING state once and records retries 1, never twice', async () => {
+    const results = [{ id: 'a', status: 'PASS' }, missing('b'), { id: 'c', status: 'FAIL' }];
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ 1: missing('b') }, { 1: { id: 'b', status: 'PASS' } }]);
+    const out = await retryMissing({ jobs, results, recapture });
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], [jobs[1]]);
+    assert.equal(out[1].status, 'MISSING');
+    assert.equal(out[1].retries, 1);
+    assert.equal(out[0], results[0]);
+    assert.equal(out[2], results[2]);
+  });
+
+  test('retryMissing with attempts: 2 gives retries 2 to a state that recovers on round 2', async () => {
+    const jobs = [job(0)];
+    const recapture = stub([{ 0: missing('b') }, { 0: { id: 'b', status: 'PASS' } }]);
+    const out = await retryMissing({ jobs, results: [missing('b')], recapture, attempts: 2 });
+    assert.equal(recapture.calls.length, 2);
+    assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 2);
+  });
+
+  test('retryMissing recaptures three MISSING states in ONE recapture call, in order', async () => {
+    const jobs = [job(0), job(1), job(2)];
+    const recapture = stub([{ 0: { id: 'x', status: 'PASS' }, 1: { id: 'y', status: 'PASS' }, 2: missing('z') }]);
+    const out = await retryMissing({ jobs, results: [missing('x'), missing('y'), missing('z')], recapture });
+    assert.equal(recapture.calls.length, 1);
+    assert.deepEqual(recapture.calls[0], jobs);
+    assert.deepEqual(out.map((r) => [r.status, r.retries]), [['PASS', 1], ['PASS', 1], ['MISSING', 1]]);
+  });
+
+  test('retryMissing never recaptures FAIL, PASS, UNREPRODUCIBLE or TOOLING-ERROR', async () => {
+    const results = ['FAIL', 'PASS', 'UNREPRODUCIBLE', 'TOOLING-ERROR'].map((status, i) => ({ id: String(i), status }));
+    let called = 0;
+    const out = await retryMissing({ jobs: results.map(job), results, recapture: async () => { called++; return []; } });
+    assert.equal(called, 0);
+    results.forEach((result, i) => assert.equal(out[i], result));
+  });
+
+  test('retryMissing propagates a recapture error unchanged', async () => {
+    const error = new Error('browser died');
+    await assert.rejects(retryMissing({ jobs: [job(0)], results: [missing('b')], recapture: async () => { throw error; } }), (thrown) => thrown === error);
+  });
+
+  test('retryMissing with attempts: 0 changes nothing', async () => {
+    const results = [missing('b')];
+    let called = 0;
+    const out = await retryMissing({ jobs: [job(0)], results, attempts: 0, recapture: async () => { called++; return []; } });
+    assert.equal(called, 0);
+    assert.equal(out[0], results[0]);
+    assert.equal(out[0].retries, undefined);
+  });
+
+  test('retryMissing leaves the rest unchanged when recapture returns fewer results than jobs', async () => {
+    const results = [missing('a'), missing('b')];
+    const out = await retryMissing({ jobs: [job(0), job(1)], results, recapture: async () => [{ id: 'a', status: 'PASS' }] });
+    assert.equal(out[0].status, 'PASS');
+    assert.equal(out[0].retries, 1);
+    assert.equal(out[1], results[1]);
+  });
+}
+
+// A built-fixture SQL set-up is refused (409) only when the same denied login is tried again; it must never throw a ReferenceError.
+test('built fixtures: sql/setup refuses only the same denied login again', async () => {
+  const setup = async (fixture, body) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    const handler = routes.find(([matcher]) => matcher instanceof RegExp && matcher.test('/api/blackbox/this-pc/sql/setup'))[1];
+    let fulfilled = null;
+    let fell = false;
+    await handler({ request: () => ({ method: () => 'POST', postDataJSON: () => body }), fulfill: async (value) => { fulfilled = value; }, fallback: async () => { fell = true; } });
+    return { fulfilled, fell };
+  };
+  const body = { mode: 'login', server: 'sql01', username: 'blackbox_reader' };
+  const same = await setup({ who: 'pc', data: 'sample', prob: 'sqlperm', outcome: 'same' }, body);
+  assert.equal(same.fulfilled?.status, 409);
+  assert.equal(same.fulfilled.json.reason, 'access');
+  for (const fixture of [{ prob: 'sqlperm', outcome: 'pass' }, { prob: 'sqlperm', outcome: 'other' }, { prob: 'redis', outcome: 'same' }]) {
+    const result = await setup({ who: 'pc', data: 'sample', ...fixture }, body);
+    assert.equal(result.fulfilled, null, JSON.stringify(fixture));
+    assert.equal(result.fell, true, JSON.stringify(fixture));
+  }
+});
+
+// The denied "No access" card names the login the prototype names (sqlWho): the recorder's own Windows account on this PC for
+// "SQL permission missing", the same Windows account for the "many problems" data; a login typed in this visit then replaces it.
+test('built fixtures: denied SQL answers the login the prototype card names', async () => {
+  // Playwright offers a request to the most recently registered matching route first, so the route that answers is the LAST regex
+  // matching the URL (configureBuilt's own, registered after the shared stubWorld routes), not the first.
+  const lastRoute = (routes, url) => routes.findLast(([m]) => m instanceof RegExp && m.test(url))[1];
+  const answer = async (fixture, setupBody) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); }, locator: () => ({ count: async () => 0 }) };
+    await configureBuilt(page, fixture, 'http://localhost:1/');
+    if (setupBody) {
+      const setup = lastRoute(routes, '/api/blackbox/this-pc/sql/setup');
+      await setup({ request: () => ({ method: () => 'POST', postDataJSON: () => setupBody }), fulfill: async () => {}, fallback: async () => {} });
+    }
+    const status = lastRoute(routes, '/api/blackbox/this-pc');
+    let json = null;
+    const base = { thisPc: { name: 'web-a', settings: {} }, items: [] };
+    await status({ request: () => ({ method: () => 'GET' }), fetch: async () => ({ ok: () => true, json: async () => base }), fulfill: async (v) => { json = v.json; }, fallback: async () => {} });
+    return json.thisPc;
+  };
+  for (const outcome of ['pass', 'other', 'same']) {
+    const pc = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome });
+    assert.equal(pc.sqlSignIn, 'windows', outcome);
+    assert.equal(pc.sqlSignInFrom, 'recorder', outcome);
+    assert.equal(pc.sqlLogin, 'NT SERVICE\\UnravisBlackboxSql', outcome);
+    assert.equal(pc.sqlState, 'needs-grant', outcome);
+  }
+  const many = await answer({ who: 'pc', data: 'many', prob: 'none', outcome: 'pass' });
+  assert.deepEqual([many.sqlSignIn, many.sqlLogin, many.sqlServer], ['windows', 'NT SERVICE\\UnravisBlackboxSql', 'sql01']);
+  const typed = await answer({ who: 'pc', data: 'real', prob: 'sqlperm', outcome: 'other' }, { mode: 'login', server: 'sql01', username: 'other_login' });
+  assert.deepEqual([typed.sqlSignIn, typed.sqlLogin], ['sql', 'other_login']);
+});
+
+test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', async () => {
+  const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
+  assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
 });

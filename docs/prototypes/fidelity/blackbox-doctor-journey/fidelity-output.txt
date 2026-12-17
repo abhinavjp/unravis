@@ -1,0 +1,63 @@
+
+== state "healthy" (1440x900) ==
+     row                  proto                                      built                                      verdict
+PASS container kind       - dialog                                     dialog                                     PASS
+PASS radio                - 0                                          0                                          PASS
+PASS checkbox             - 0                                          0                                          PASS
+PASS switch               - 0                                          0                                          PASS
+PASS select               - 0                                          0                                          PASS
+PASS segmented/tablist    - 0                                          0                                          PASS
+PASS button               - 5                                          5                                          PASS
+PASS chip                 - 1                                          1                                          PASS
+PASS textarea             - 0                                          0                                          PASS
+PASS text input           - 0                                          0                                          PASS
+WARN headings             - web-a | No problems found in what cou...   web-a This PC | No problems found in ...   WARN
+PASS button labels        - × | Check now | Run the full check wi...   × | Check now | Run the full check wi...   PASS
+WARN pixel-diff - pixel diff skipped (pixelmatch/pngjs not installed)
+
+== state "recorder-stopped" (1440x900) ==
+     row                  proto                                      built                                      verdict
+PASS container kind       - dialog                                     dialog                                     PASS
+PASS radio                - 0                                          0                                          PASS
+PASS checkbox             - 0                                          0                                          PASS
+PASS switch               - 0                                          0                                          PASS
+PASS select               - 0                                          0                                          PASS
+PASS segmented/tablist    - 0                                          0                                          PASS
+PASS button               - 5                                          5                                          PASS
+PASS chip                 - 1                                          1                                          PASS
+PASS textarea             - 0                                          0                                          PASS
+PASS text input           - 0                                          0                                          PASS
+WARN headings             - web-a | The recorder is not running        web-a This PC | The recorder is not r...   WARN
+PASS button labels        - × | Check now | Ask Windows, then run...   × | Check now | Ask Windows, then run...   PASS
+
+== state "two-problems" (1440x900) ==
+     row                  proto                                      built                                      verdict
+PASS container kind       - dialog                                     dialog                                     PASS
+PASS radio                - 0                                          0                                          PASS
+PASS checkbox             - 0                                          0                                          PASS
+PASS switch               - 0                                          0                                          PASS
+PASS select               - 0                                          0                                          PASS
+PASS segmented/tablist    - 0                                          0                                          PASS
+WARN button               - 10                                         7                                          WARN
+PASS chip                 - 1                                          1                                          PASS
+PASS textarea             - 0                                          0                                          PASS
+PASS text input           - 1                                          1                                          PASS
+WARN headings             - web-a | The recorder cannot find SQL ...   web-a This PC | The recorder cannot f...   WARN
+WARN button labels        - × | Check now | Use a different port ...   × | Check now | Use a different port ...   WARN
+
+== state "sql-login-refused" (1440x900) ==
+     row                  proto                                      built                                      verdict
+PASS container kind       - dialog                                     dialog                                     PASS
+PASS radio                - 0                                          0                                          PASS
+PASS checkbox             - 0                                          0                                          PASS
+PASS switch               - 0                                          0                                          PASS
+PASS select               - 0                                          0                                          PASS
+PASS segmented/tablist    - 0                                          0                                          PASS
+PASS button               - 7                                          7                                          PASS
+PASS chip                 - 1                                          1                                          PASS
+PASS textarea             - 0                                          0                                          PASS
+PASS text input           - 0                                          0                                          PASS
+WARN headings             - web-a | SQL Server refused the recorder    web-a This PC | SQL Server refused th...   WARN
+PASS button labels        - × | Check now | Copy | Copy a note fo...   × | Check now | Copy | Copy a note fo...   PASS
+SUMMARY states: healthy, recorder-stopped, two-problems, sql-login-refused | FAIL 0 | WARN 7 | out: D:\Scratch\bbrel-ui\docs\prototypes\fidelity\blackbox-doctor-journey
+exit 0

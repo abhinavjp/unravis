@@ -9,6 +9,10 @@ export const root = fileURLToPath(new URL('../../../', import.meta.url));
 export const viewports = { 1440: { width: 1440, height: 900 }, 390: { width: 390, height: 844 } };
 export const themes = ['dark', 'light'];
 export const baseline = { theme: 'dark', viewport: '1440' };
+// A recorded picture path must be a plain relative path under shots/ with forward slashes only: no '..', no backslash (Windows reads it as a
+// separator), no drive letter, no absolute form. Everything else is treated as tampering and the state is recaptured.
+export const safeShot = (shot) => typeof shot === 'string' && /^shots\/[^\\:\0]+$/.test(shot) && !shot.split('/').some((part) => part === '..' || part === '.' || part === '');
+
 export const verdictKey = (state) => [state.id, state.theme, state.viewport].join('|');
 // Capture is mostly browser time, so 60 percent of the cores keeps the machine responsive and is roughly twice the old third.
 // GATE_WORKERS overrides it; a bad value stops the run instead of silently falling back.

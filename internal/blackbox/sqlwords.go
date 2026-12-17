@@ -42,6 +42,9 @@ type SQLWords struct {
 	// Code is the fixed public code of the last failure (for example login-failed, permission, too-many-rights) and FailedAt its UTC time; both are omitted when empty.
 	Code     string     `json:"code,omitempty"`
 	FailedAt *time.Time `json:"failedAt,omitempty"`
+	// Note is the fixed rights warning while the login can do more than the recorder needs. It is only a warning: recording goes
+	// on and nothing has to change. Empty when there is none.
+	Note string `json:"note,omitempty"`
 }
 
 // ReadSQLStatus reads the SQL runner's public status for the Blackbox at folder (see readSQLStatus for the rules).
@@ -106,6 +109,9 @@ func DescribeSQL(svc SvcState, svcErr error, run SQLStatus) SQLWords {
 		}
 	default:
 		w.State, w.Say = SQLWordUnknown, "The SQL service is in a state this version does not know."
+	}
+	if svc == SvcRunning && run.Enabled && bbsql.ValidRightsNote(run.Note) {
+		w.Note = run.Note
 	}
 	return w
 }

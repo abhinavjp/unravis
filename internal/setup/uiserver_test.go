@@ -259,6 +259,7 @@ func TestCaptureScenariosAreSane(t *testing.T) {
 
 // The real backend runs a just-for-me install in this process and a machine install through the elevated worker.
 func TestLocalBackendRunsInPlaceOrThroughTheWorker(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	be := &LocalBackend{R: e.r, Mode: OpInstall}
 	st := be.State()
@@ -302,6 +303,7 @@ func TestLocalBackendRunsInPlaceOrThroughTheWorker(t *testing.T) {
 }
 
 func TestLocalBackendUserInstallStaysUnelevated(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	be := &LocalBackend{R: e.r, Mode: OpInstall, Elev: &pipeElevator{err: ErrUACCancelled}}
 	if be.Changes(WorkRequest{Op: OpInstall, Options: e.userOpts()}).NeedsAdmin {
@@ -352,6 +354,7 @@ func TestSetupPageIdleEndsOnlyWhenThePageIsQuietAndNothingRuns(t *testing.T) {
 }
 
 func TestLocalBackendPageCannotAskForADowngrade(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "2.0.0")
 	e.r.Payload = testPayload(t, "2.0.0", true)
 	e.mustRun(OpInstall, e.userOpts(), UninstallOptions{})

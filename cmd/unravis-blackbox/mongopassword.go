@@ -53,8 +53,32 @@ const (
 	reasonMongoRemoteEncryption = "mongo-remote-encryption-needed"
 )
 
+// mongoUnknownReasonSentence is the one answer for a reason this build has no sentence for: it still says what to do.
+const mongoUnknownReasonSentence = "The Mongo command could not be completed. Run it again in an administrator PowerShell; if it fails again, run unravis-blackbox status and check that MongoDB is running."
+
 func (a answer) failMongo(reason string) int {
-	return a.failMongoWithWords(reason, mongoReasonSentences[reason])
+	return a.failMongoWarned(reason, "")
+}
+
+// failMongoWarned is failMongo that also carries the wide-rights warning when the check had computed one before it failed:
+// the failure keeps its own sentence and the warning rides beside it (JSON "warnings", or a "Warning:" line on stderr).
+func (a answer) failMongoWarned(reason, warning string) int {
+	msg, ok := mongoReasonSentences[reason]
+	if !ok || msg == "" {
+		msg = mongoUnknownReasonSentence
+	}
+	if warning == "" {
+		return a.failMongoWithWords(reason, msg)
+	}
+	if a.asJSON {
+		_ = json.NewEncoder(a.out).Encode(map[string]any{"ok": false, "reason": reason, "message": msg,
+			"warnings": blackbox.CapSetupWarningsDefault([]blackbox.SetupWarning{{Code: "wide-rights", Text: warning}}), "wideWarned": true})
+	} else {
+		_, _ = fmt.Fprintln(a.err, msg)
+		_, _ = fmt.Fprintln(a.err, "Warning:")
+		_, _ = fmt.Fprintln(a.err, warning)
+	}
+	return exitFail
 }
 
 func (a answer) failMongoWithWords(reason, msg string) int {
@@ -70,9 +94,9 @@ var errMongoSaveFailed = errors.New("mongo credential save failed")
 
 // mongoCheckFunc is the connect test (a seam on deps). The mechanism it returns is saved with the login so the
 // recorder logs in the way that worked.
-type mongoCheckFunc func(bbmongo.Credential) (databases int, mech string, err error)
+type mongoCheckFunc func(bbmongo.Credential) (databases int, mech string, warning string, err error)
 
-func realMongoCheck(cred bbmongo.Credential) (int, string, error) {
+func realMongoCheck(cred bbmongo.Credential) (int, string, string, error) {
 	return mongoCheckTLS(dialMongo, cred)
 }
 
@@ -247,11 +271,15 @@ func (d deps) setMongoCredentials(dir string, ans answer, src mongoSource) int {
 	if check == nil {
 		check = realMongoCheck
 	}
-	n, mech, err := check(cred)
+	n, mech, warning, err := check(cred)
 	if err != nil {
-		return ans.failMongo(mongoCheckReason(err))
+		return ans.failMongoWarned(mongoCheckReason(err), warning)
 	}
 	fields := map[string]any{}
+	if warning != "" {
+		fields["warnings"] = []blackbox.SetupWarning{{Code: "wide-rights", Text: warning}}
+		fields["wideWarned"] = true
+	}
 	if n >= 0 {
 		fields["databases"] = min(n, maxDatabasesAnswer)
 	}
@@ -345,8 +373,6 @@ func mongoCheckReason(err error) string {
 		return reasonMongoNotTrusted
 	case errors.Is(err, errMongoRefused):
 		return reasonMongoRefused
-	case errors.Is(err, errMongoTooWide):
-		return reasonMongoTooWide
 	case errors.Is(err, errMongoCannotRead):
 		return reasonMongoCannotRead
 	}

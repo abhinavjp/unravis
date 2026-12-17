@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -186,10 +187,10 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 		CheckHostService: {
 			DoctorReasonNotInstalled, DoctorReasonStopped, DoctorReasonStoppedByPerson,
 			DoctorReasonStartPending, DoctorReasonStartDisabled, DoctorReasonNoRestartOnFailure,
-			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
+			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckRecording: {
-			DoctorReasonNoSamples, DoctorReasonLate, DoctorReasonFolderMissing,
+			DoctorReasonNoSamples, DoctorReasonLate, DoctorReasonSettingsFallback, DoctorReasonFolderMissing,
 			DoctorReasonUnreadable, DoctorReasonCorrupt, DoctorReasonNewerFormat,
 			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 			DoctorReasonDiskLow, DoctorReasonGaps,
@@ -201,7 +202,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 		CheckSQLService: {
 			DoctorReasonNotConfigured, DoctorReasonNotInstalled, DoctorReasonStopped,
 			DoctorReasonStartPending, DoctorReasonStartDisabled, DoctorReasonNoRestartOnFailure,
-			DoctorReasonStateUnreadable, DoctorReasonTimedOut,
+			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckSQLReader: {
 			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
@@ -358,6 +359,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 			e.stoppedMarker = true
 		}, CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson},
 		{"host start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[ServiceName] = SvcStopped
 			e.svcDetail[ServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckHostService, DoctorFail, DoctorReasonStartDisabled},
 		{"host no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -376,6 +378,10 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 			old := now.Add(-10 * time.Minute)
 			e.recording.LastSample = &old
 		}, CheckRecording, DoctorFail, DoctorReasonLate},
+		{"recording settings-fallback", func(e *fakeDoctorEnv) {
+			e.recording.SettingsFallback = true
+			e.recording.SettingsFallbackKind = "lkg"
+		}, CheckRecording, DoctorWarn, DoctorReasonSettingsFallback},
 		{"recording gaps", func(e *fakeDoctorEnv) { e.recording.Gaps = 3 }, CheckRecording, DoctorWarn, DoctorReasonGaps},
 
 		// settings
@@ -387,6 +393,7 @@ func TestDoctorEveryCheckAndReason(t *testing.T) {
 		// sql-service
 		{"sql-service stopped", func(e *fakeDoctorEnv) { e.svcState[SQLServiceName] = SvcStopped }, CheckSQLService, DoctorFail, DoctorReasonStopped},
 		{"sql-service start-disabled", func(e *fakeDoctorEnv) {
+			e.svcState[SQLServiceName] = SvcStopped
 			e.svcDetail[SQLServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
 		}, CheckSQLService, DoctorFail, DoctorReasonStartDisabled},
 		{"sql-service no-restart-on-failure", func(e *fakeDoctorEnv) {
@@ -1193,4 +1200,481 @@ func TestDoctorSQLNamedInstanceIsOK(t *testing.T) {
 	if c.State != DoctorOK {
 		t.Fatalf("a named instance should be ok, got %+v", c)
 	}
+}
+
+// BL-1112: a stopped service whose start type is disabled reports start-disabled, so the repair fix is offered.
+func TestBL1112HostServiceStoppedAndDisabled(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	want := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("stopped and disabled", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.svcDetail[ServiceName] = ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, env.svcDetail[ServiceName], nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+		}
+	})
+
+	t.Run("stopped and disabled beats stopped-by-person marker", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.stoppedMarker = true
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+	})
+
+	t.Run("stopped and auto stays stopped", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		detail := ServiceDetail{StartType: "auto", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, nil)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+	})
+
+	t.Run("stopped and disabled with detailErr keeps old behaviour", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalHostService(env, true, SvcStopped, nil, detail, errors.New("access denied"))
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+	})
+}
+
+func TestBL1112SQLServiceStoppedAndDisabled(t *testing.T) {
+	want := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("stopped and disabled", func(t *testing.T) {
+		detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+		}
+	})
+
+	t.Run("stopped and auto keeps denied-grant fix", func(t *testing.T) {
+		detail := ServiceDetail{StartType: "auto", HasRecovery: true, NonCrashFailures: true}
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{State: "denied", Reason: bbsql.ReasonLogin})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		joined := strings.Join(c.Fix, "\n")
+		if !strings.Contains(joined, "Run the grant in SQL Server Management Studio") {
+			t.Fatalf("Fix = %v, want denied-grant fix", c.Fix)
+		}
+	})
+}
+
+// BL-1112: a stopped, disabled SQL service keeps repair steps first and adds the grant step before enable-sql when denied.
+func TestBL1112SQLServiceStoppedDisabledAndDenied(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	repairWant := checkFromRegistry(CheckSQLService, DoctorFail, DoctorReasonStartDisabled, nil)
+
+	t.Run("disabled and denied keeps repair first then grant then enable-sql once", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			run  SQLStatus
+		}{
+			{"state denied", SQLStatus{State: "denied"}},
+			{"reason login", SQLStatus{Reason: bbsql.ReasonLogin}},
+			{"reason rights", SQLStatus{Reason: bbsql.ReasonRights}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				c := evalSQLService(true, SvcStopped, nil, detail, nil, tc.run)
+				if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+					t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+				}
+				if got := c.Facts["startType"]; got != "disabled" {
+					t.Fatalf("facts[startType] = %v, want disabled", got)
+				}
+				want := []string{
+					repairWant.Fix[0],
+					"Run the grant in SQL Server Management Studio",
+					repairWant.Fix[1],
+				}
+				if strings.Join(c.Fix, "|") != strings.Join(want, "|") {
+					t.Fatalf("Fix = %v, want %v", c.Fix, want)
+				}
+			})
+		}
+	})
+
+	t.Run("disabled and not denied matches registry fix", func(t *testing.T) {
+		c := evalSQLService(true, SvcStopped, nil, detail, nil, SQLStatus{State: "on"})
+		if c.State != DoctorFail || c.Reason != DoctorReasonStartDisabled {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStartDisabled)
+		}
+		if got := c.Facts["startType"]; got != "disabled" {
+			t.Fatalf("facts[startType] = %v, want disabled", got)
+		}
+		if strings.Join(c.Fix, "|") != strings.Join(repairWant.Fix, "|") {
+			t.Fatalf("Fix = %v, want %v", c.Fix, repairWant.Fix)
+		}
+	})
+}
+
+// BL-1104 / BL-1115: doctor warns on recording when the recorder started from last-known-good or fallback settings.
+func TestDoctorSettingsFallbackBL1115(t *testing.T) {
+	const (
+		wantSay = "The recorder is running on the last settings that worked, because its settings file is damaged. Recording continues, but changes you save are not used until the file is repaired."
+		wantFix = "Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply"
+	)
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+
+	t.Run("fallback in current run warns with expected say and fix", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.recording.SettingsFallback = true
+		env.recording.SettingsFallbackKind = "lkg"
+
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckRecording)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonSettingsFallback {
+			t.Fatalf("recording = %+v, want warn/%s", c, DoctorReasonSettingsFallback)
+		}
+		if c.Say != wantSay {
+			t.Fatalf("Say = %q, want %q", c.Say, wantSay)
+		}
+		if len(c.Fix) != 1 || c.Fix[0] != wantFix {
+			t.Fatalf("Fix = %v, want [%q]", c.Fix, wantFix)
+		}
+		if c.Facts["kind"] != "lkg" {
+			t.Fatalf("Facts[kind] = %v, want lkg", c.Facts["kind"])
+		}
+	})
+
+	t.Run("unknown fallback detail still warns", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.recording.SettingsFallback = true
+		env.recording.SettingsFallbackKind = ""
+
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckRecording)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonSettingsFallback {
+			t.Fatalf("recording = %+v, want warn/%s", c, DoctorReasonSettingsFallback)
+		}
+		if _, ok := c.Facts["kind"]; ok {
+			t.Fatalf("Facts should omit empty kind, got %v", c.Facts)
+		}
+	})
+
+	t.Run("reason is in closed registry for MCP allow-list", func(t *testing.T) {
+		found := false
+		for _, e := range DoctorReasonRegistryEntries() {
+			if e.CheckID == CheckRecording && e.Reason == DoctorReasonSettingsFallback {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("registry missing %s:%s", CheckRecording, DoctorReasonSettingsFallback)
+		}
+	})
+}
+
+// BL-1104: RecordingFacts reports SettingsFallback only when the event is at or after the latest run's Start.
+func TestRecordingFactsSettingsFallback(t *testing.T) {
+	runStart := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	lastSample := runStart.Add(2 * time.Minute)
+
+	writeManifest := func(t *testing.T, m Manifest) string {
+		t.Helper()
+		dir := t.TempDir()
+		raw, err := json.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, ManifestName), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	t.Run("in-run fallback event sets flag and kind", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart.Add(-time.Hour)}, {ID: "r2", Start: runStart}},
+			Events:          []Event{{T: runStart, Kind: EventSettingsFallback, Detail: SettingsFallbackDetail("bak")}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if !facts.SettingsFallback || facts.SettingsFallbackKind != "bak" {
+			t.Fatalf("got SettingsFallback=%v kind=%q, want true/bak", facts.SettingsFallback, facts.SettingsFallbackKind)
+		}
+	})
+
+	t.Run("older fallback event before latest run start is ignored", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart.Add(-time.Hour)}, {ID: "r2", Start: runStart}},
+			Events:          []Event{{T: runStart.Add(-time.Second), Kind: EventSettingsFallback, Detail: SettingsFallbackDetail("lkg")}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if facts.SettingsFallback {
+			t.Fatalf("expected older event to be ignored, got SettingsFallback=true kind=%q", facts.SettingsFallbackKind)
+		}
+	})
+
+	t.Run("in-run unknown detail still sets flag with empty kind", func(t *testing.T) {
+		dir := writeManifest(t, Manifest{
+			Format:          FormatVersion,
+			Name:            "test",
+			IntervalSeconds: 10,
+			LastSample:      &lastSample,
+			Runs:            []RunEntry{{ID: "r1", Start: runStart}},
+			Events:          []Event{{T: runStart.Add(time.Second), Kind: EventSettingsFallback, Detail: "some future detail"}},
+		})
+		facts := NewOSDoctorEnv("").RecordingFacts(dir)
+		if !facts.SettingsFallback || facts.SettingsFallbackKind != "" {
+			t.Fatalf("got SettingsFallback=%v kind=%q, want true/empty", facts.SettingsFallback, facts.SettingsFallbackKind)
+		}
+	})
+}
+
+// FM-014 / BL-1113: detailFromConfigErr maps Windows ERROR_SERVICE_MARKED_FOR_DELETE (1072) to MarkedForDelete.
+func TestFM014DetailFromConfigErr(t *testing.T) {
+	// FM-014: errno 1072 sets MarkedForDelete and returns nil error.
+	d, err := detailFromConfigErr(fmt.Errorf("wrapped: %w", errServiceMarkedForDelete))
+	if err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+	if !d.MarkedForDelete {
+		t.Fatalf("MarkedForDelete = false, want true")
+	}
+
+	// FM-014: unrelated error is returned unchanged.
+	boom := errors.New("other config error")
+	d, err = detailFromConfigErr(boom)
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want %v", err, boom)
+	}
+	if d.MarkedForDelete {
+		t.Fatalf("MarkedForDelete = true, want false")
+	}
+}
+
+// FM-014: host-service reports warn/marked-for-delete for running and stopped states, winning over
+// no-restart-on-failure and start-disabled.
+func TestFM014HostMarkedForDeleteBL1113(t *testing.T) {
+	want := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonMarkedForDelete, nil)
+	markedDetail := ServiceDetail{
+		MarkedForDelete:  true,
+		StartType:        "disabled",
+		HasRecovery:      false,
+		NonCrashFailures: false,
+	}
+	for _, st := range []SvcState{SvcRunning, SvcStopped, SvcStopPending, SvcStartPending} {
+		t.Run("state-"+st.String(), func(t *testing.T) {
+			env := healthyFakeDoctorEnv(time.Now())
+			c := evalHostService(env, true, st, nil, markedDetail, nil)
+			if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+				t.Fatalf("state %s: got %+v, want warn/%s", st, c, DoctorReasonMarkedForDelete)
+			}
+			if c.Say != want.Say {
+				t.Fatalf("Say = %q, want %q", c.Say, want.Say)
+			}
+			if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+				t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+			}
+			if c.Facts["markedForDelete"] != true {
+				t.Fatalf("facts[markedForDelete] = %v, want true", c.Facts["markedForDelete"])
+			}
+		})
+	}
+}
+
+// FM-014: sql-service reports warn/marked-for-delete for running and stopped states, winning over
+// no-restart-on-failure and start-disabled.
+func TestFM014SQLMarkedForDelete(t *testing.T) {
+	want := checkFromRegistry(CheckSQLService, DoctorWarn, DoctorReasonMarkedForDelete, nil)
+	markedDetail := ServiceDetail{
+		MarkedForDelete:  true,
+		StartType:        "disabled",
+		HasRecovery:      false,
+		NonCrashFailures: false,
+	}
+	for _, st := range []SvcState{SvcRunning, SvcStopped, SvcStopPending, SvcStartPending} {
+		t.Run("state-"+st.String(), func(t *testing.T) {
+			c := evalSQLService(true, st, nil, markedDetail, nil, SQLStatus{State: "on"})
+			if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+				t.Fatalf("state %s: got %+v, want warn/%s", st, c, DoctorReasonMarkedForDelete)
+			}
+			if c.Say != want.Say {
+				t.Fatalf("Say = %q, want %q", c.Say, want.Say)
+			}
+			if strings.Join(c.Fix, "|") != strings.Join(want.Fix, "|") {
+				t.Fatalf("Fix = %v, want %v", c.Fix, want.Fix)
+			}
+			if c.Facts["markedForDelete"] != true {
+				t.Fatalf("facts[markedForDelete] = %v, want true", c.Facts["markedForDelete"])
+			}
+		})
+	}
+}
+
+// BL-1113 (FM-014): the hosted run R07b showed Windows reads a running service that was deleted with sc delete as Disabled and still Running.
+func TestBL1113RunningAndDisabledLooksDeleted(t *testing.T) {
+	detail := ServiceDetail{StartType: "disabled", HasRecovery: true, NonCrashFailures: true}
+	if !detail.LooksDeleted(SvcRunning) {
+		t.Fatal("a running service that is disabled must look deleted")
+	}
+	if detail.LooksDeleted(SvcStopped) {
+		t.Fatal("a stopped service that is disabled is only disabled")
+	}
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	env := healthyFakeDoctorEnv(now)
+	c := evalHostService(env, true, SvcRunning, nil, detail, nil)
+	if c.State != DoctorWarn || c.Reason != DoctorReasonMarkedForDelete {
+		t.Fatalf("host: got %+v, want warn/%s", c, DoctorReasonMarkedForDelete)
+	}
+}
+
+// TestBL1103DoctorHostServiceStoppedFacts checks BL-1103: when the recorder service is
+// stopped, RunDoctor attaches stoppedAt and stoppedReason from the manifest without
+// changing the check's state, reason, Say, or Fix.
+func TestBL1103DoctorHostServiceStoppedFacts(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 12, 13, 9, 41, 0, 0, time.UTC)
+	wantStopped := checkFromRegistry(CheckHostService, DoctorFail, DoctorReasonStopped, nil)
+	wantByPerson := checkFromRegistry(CheckHostService, DoctorWarn, DoctorReasonStoppedByPerson, nil)
+
+	t.Run("stopped with ended run attaches facts without changing copy", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if c.Say != wantStopped.Say || strings.Join(c.Fix, "|") != strings.Join(wantStopped.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+
+	t.Run("stopped without run end adds no stopped facts", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.recording.LastRunEnd = nil
+		env.recording.LastRunReason = ""
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorFail || c.Reason != DoctorReasonStopped {
+			t.Fatalf("got %+v, want fail/%s", c, DoctorReasonStopped)
+		}
+		if _, has := c.Facts["stoppedAt"]; has {
+			t.Fatalf("unexpected stoppedAt in facts: %v", c.Facts)
+		}
+		if _, has := c.Facts["stoppedReason"]; has {
+			t.Fatalf("unexpected stoppedReason in facts: %v", c.Facts)
+		}
+	})
+
+	t.Run("stopped-by-person also gets stoppedAt and stoppedReason", func(t *testing.T) {
+		env := healthyFakeDoctorEnv(now)
+		env.svcState[ServiceName] = SvcStopped
+		env.stoppedMarker = true
+		env.recording.LastRunEnd = &end
+		env.recording.LastRunReason = "stopped"
+		rep := RunDoctor(env, now)
+		c := findCheck(t, rep, CheckHostService)
+		if c.State != DoctorWarn || c.Reason != DoctorReasonStoppedByPerson {
+			t.Fatalf("got %+v, want warn/%s", c, DoctorReasonStoppedByPerson)
+		}
+		if c.Say != wantByPerson.Say || strings.Join(c.Fix, "|") != strings.Join(wantByPerson.Fix, "|") {
+			t.Fatalf("copy changed: got say=%q fix=%v", c.Say, c.Fix)
+		}
+		if c.Facts["stoppedAt"] != "2026-12-13T09:41:00Z" || c.Facts["stoppedReason"] != "stopped" {
+			t.Fatalf("facts = %v, want stoppedAt=2026-12-13T09:41:00Z stoppedReason=stopped", c.Facts)
+		}
+	})
+}
+
+// TestBL1103OSDoctorEnvRecordingFactsRunEnd checks BL-1103: OSDoctorEnv.RecordingFacts
+// reads the latest run's stop time and reason from the manifest, leaving LastRunEnd nil
+// when the latest run is still open.
+func TestBL1103OSDoctorEnvRecordingFactsRunEnd(t *testing.T) {
+	t0 := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	stop1 := t0.Add(41 * time.Minute)
+
+	t.Run("closed run populates LastRunEnd and LastRunReason", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd == nil || !facts.LastRunEnd.Equal(stop1) {
+			t.Fatalf("LastRunEnd = %v, want %v", facts.LastRunEnd, stop1)
+		}
+		if facts.LastRunReason != "stopped" {
+			t.Fatalf("LastRunReason = %q, want stopped", facts.LastRunReason)
+		}
+	})
+
+	t.Run("open run leaves LastRunEnd nil", func(t *testing.T) {
+		dir := t.TempDir()
+		clock := t0
+		s, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r1", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1
+		if err := s.Close("stopped"); err != nil {
+			t.Fatal(err)
+		}
+		clock = stop1.Add(5 * time.Minute)
+		s2, err := OpenStore(dir, StoreOptions{Name: "box", Version: "v1", Host: "H1", IntervalSeconds: 5, RunID: "r2", Now: func() time.Time { return clock }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// The open file would block the temp folder cleanup on Windows.
+		t.Cleanup(func() { _ = s2.Close("stopped") })
+		// Flush manifest with open run r2 without closing it.
+		if err := s2.Append(Sample{V: 1, Run: "r2", Seq: 1, T: clock}, ""); err != nil {
+			t.Fatal(err)
+		}
+		osEnv := &OSDoctorEnv{}
+		facts := osEnv.RecordingFacts(dir)
+		if facts.LastRunEnd != nil {
+			t.Fatalf("LastRunEnd = %v, want nil for open run", facts.LastRunEnd)
+		}
+		if facts.LastRunReason != "" {
+			t.Fatalf("LastRunReason = %q, want empty for open run", facts.LastRunReason)
+		}
+	})
 }

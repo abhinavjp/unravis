@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "project-thread-9kdckf-chain",
+  "title": "BL-1172: bb:blocking, the full blocking chain as a new SQL sample kind (recorder, validation, read-time chain depth)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cd2d22f"
+          ],
+          "rev": "cd2d22f81678ef2da330dd30dc8f3e79608c8a8f",
+          "at": "2026-12-15T23:29:40.287Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cd2d22f"
+          ],
+          "rev": "cd2d22f81678ef2da330dd30dc8f3e79608c8a8f",
+          "at": "2026-12-15T23:29:51.541Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:16303d7"
+          ],
+          "rev": "16303d7d756809e678aa6825df1bbde6a3866f18",
+          "at": "2026-12-15T23:43:46.815Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:16303d7"
+          ],
+          "rev": "16303d7d756809e678aa6825df1bbde6a3866f18",
+          "at": "2026-12-15T23:43:58.997Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:448809c"
+          ],
+          "rev": "448809ca38faf285e93ff5c1d67146880f47389f",
+          "at": "2026-12-15T23:57:03.180Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:448809c"
+          ],
+          "rev": "448809ca38faf285e93ff5c1d67146880f47389f",
+          "at": "2026-12-15T23:57:10.745Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5745a03"
+          ],
+          "rev": "5745a03360ac949b4467fa8ad7b00b69cded7fbb",
+          "at": "2026-12-16T04:28:45.187Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5745a03"
+          ],
+          "rev": "5745a03360ac949b4467fa8ad7b00b69cded7fbb",
+          "at": "2026-12-16T04:29:00.381Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T04:29:00.381Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-15T23:07:31.245Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1172: bb:blocking, the full blocking chain as a new SQL sample kind (recorder, validation, read-time chain depth)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-15T23:07:31.245Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-9kdckf-chain\",\"thread\":null,\"backlog\":[\"BL-1172\"]}"
+    },
+    {
+      "at": "2026-12-15T23:29:40.287Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-15T23:29:51.541Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T23:43:46.815Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-15T23:43:58.997Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-15T23:57:03.180Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-15T23:57:10.745Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T04:28:45.187Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T04:29:00.381Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-9kdckf-chain",
+    "thread": null,
+    "backlog": [
+      "BL-1172"
+    ]
+  }
+}

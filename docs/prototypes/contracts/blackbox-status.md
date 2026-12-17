@@ -14,7 +14,7 @@ Layout regions: server and scope in the header, status headline above the card g
 | Area details | Status chip, facts and action buttons | Failed database cards offer a targeted fix and Change the whole connection. Another server offers an admin note and setup guidance. |
 | What to record | Disclosure, starting-point radios, grouped checkboxes | SQL counters use a mixed-state parent checkbox and an expandable checklist. Other areas list their checks. |
 | Picker feedback | Current-choice chip, draft summary and Save/Discard buttons | Show what changed. Confirm before leaving a draft. |
-| Whole connection | Saved-connection select, address/sign-in inputs and password reveal | SQL offers Windows or SQL sign-in. Redis is fixed to this PC. Test and save outcomes appear in the modal. |
+| Whole connection | Saved-connection select, address/sign-in inputs and password reveal | SQL offers Windows or SQL sign-in. BUILT (BL-1089; approved by nachi 13 Dec 2026 18:39 UTC, cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J, SQL-OTHER A; earlier ask 11 Dec 09:25 UTC, cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC): on This PC the form starts on the recorder's own Windows account with the read-only grant script shown, and "use my own login" is the opt-in; on any other server the form starts on a SQL login and a Windows account is offered. Each connection can be saved for next time (the password is stored sealed, never shown again). Skipping the certificate check ("Trust server certificate (this PC only)") is offered and accepted only for SQL Server on this PC (BL-AUD-066). Redis is fixed to this PC. Test and save outcomes appear in the modal. |
 | After Save and check | Result banner, recording choice, Change and Done | Show the current or recommended selection immediately. |
 | Guided repair | Step-by-step help, read-only script, Copy and recheck | Shown for a relevant failure. Keep the person in the repair flow if the recheck fails. |
 
@@ -39,5 +39,10 @@ Key states (one prototype selector per state. Fidelity screenshots at 1440×900 
 Primary buttons: Open status, Check connection, Change the whole connection, Save and check, Save anyway, Copy the fix, Done, Back, Close.
 
 Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
+
+Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built app):
+
+- Encryption rows: on a phone the Encryption option rows are at least 44 px tall, so the two single-line rows ("On, with my company's certificate file (CA file)" and the skip-the-check row) are 44 px. On a desktop they stay as before.
+- Restart state: while the recorder restarts, the Recorder screen shows the restart banner and the state table but not the "Start the Blackbox service" guide. The footer shows "Wait until the restart finishes" next to a disabled "Stop recorder" button. The guide still shows when the service is not running and nothing is restarting.
 
 Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.

@@ -27,7 +27,6 @@ const (
 	bbSQLMaxWaitingLine = 20 // wait types with their own "tasks waiting now" line (bb:waiting)
 	bbSQLMaxLockType    = 12 // lock resource types with their own count line (bb:locks)
 	bbSQLMaxLockDB      = 10 // databases with their own lock count line (bb:locks)
-	bbSQLMaxQueryPairs  = 5  // 8 cost lines per pair fit the 40-line CLI and MCP cap
 	sqlPageBytes        = 8192
 )
 
@@ -37,6 +36,8 @@ type bbSQLRead struct {
 	Report  blackbox.SQLReadReport
 	// Failed: the read stopped early (timeout, cancel, key refused, throttled); Samples holds what was read.
 	Failed bool
+	// Families are the key families of the SQL extras that were asked for (memClerks, perfBuffer and so on); none means the plain answer.
+	Families map[string]bool
 }
 
 // bbSeriesSQL says what the SQL part of the answer rests on, so the view can say why a
@@ -47,6 +48,7 @@ type bbSeriesSQL struct {
 	Missing     int  `json:"missing"`
 	Dropped     int  `json:"dropped"`
 	Corrupt     int  `json:"corrupt"`
+	NotServed   int  `json:"notServed,omitempty"` // lines skipped on purpose (bbsql.NotServedKinds: query text), never damage
 	Torn        int  `json:"torn"`
 	Truncated   int  `json:"truncated"` // samples the service cut at its row cap
 	Locked      bool `json:"locked,omitempty"`
@@ -61,7 +63,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 		return nil
 	}
 	r := in.Report
-	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, Torn: r.Torn,
+	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
 		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
 	for _, s := range in.Samples {
 		if s.Truncated {
@@ -107,9 +109,17 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	lockType := map[string]float64{}
 	lockDB := map[uint64]float64{}
 	queryCPU := map[string]float64{}
+	queryLongest := map[string]float64{}
+	queryPlan := map[string]float64{}
 	for _, s := range in.Samples {
 		for _, q := range s.QHashes {
 			queryCPU[querySeriesKey(q)] += float64(q.CPUUs)
+			if r := blackbox.SQLQueryLongestRank(q); r > queryLongest[querySeriesKey(q)] {
+				queryLongest[querySeriesKey(q)] = r
+			}
+			if r := blackbox.SQLQueryPlanRank(q); r > queryPlan[querySeriesKey(q)] {
+				queryPlan[querySeriesKey(q)] = r
+			}
 		}
 		for _, w := range s.Waiting {
 			waitingTasks[w.WaitType] += float64(w.Tasks)
@@ -134,9 +144,22 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	waitingKeep := topKeys(waitingTasks, bbSQLMaxWaitingLine)
 	lockTypeKeep := topKeys(lockType, bbSQLMaxLockType)
 	lockDBKeep := topKeys(lockDB, bbSQLMaxLockDB)
-	queryKeep := topKeys(queryCPU, bbSQLMaxQueryPairs)
+	queryKeep := topKeys(queryCPU, blackbox.SQLQueryCostPairs)
+	for k, r := range queryLongest {
+		if r == 0 {
+			delete(queryLongest, k)
+		}
+	}
+	longestKeep := topKeys(queryLongest, blackbox.SQLQueryLongestPairs) // chosen apart from the CPU set: see blackbox.SQLQueryCostPairs
+	for k, r := range queryPlan {
+		if r == 0 {
+			delete(queryPlan, k)
+		}
+	}
+	planKeep := topKeys(queryPlan, blackbox.SQLQueryPlanPairs) // a third set, chosen apart too
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
+	defer addSQLExtraSeries(bk, in) // after every other line, so the extras can never push the plain ones out of the key budget
 	addHealthSeries(bk, in.Samples)
 	for _, s := range in.Samples {
 		if c != nil {
@@ -257,22 +280,28 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			}
 		case "waiting":
 			addWaitingSeries(s, waitingKeep, add)
+		case "blocking":
+			addBlockingSeries(s, add)
 		case "locks":
 			addLocksSeries(s, lockTypeKeep, lockDBKeep, add)
 		case "qhash":
 			for _, q := range s.QHashes {
 				key := querySeriesKey(q)
-				if !queryKeep[key] {
-					continue
+				if queryKeep[key] {
+					for field, v := range blackbox.SQLQueryCostFigures(q) {
+						add(key+"."+field, s, v)
+					}
 				}
-				add(key+".qExecs", s, float64(q.Execs))
-				add(key+".qCpuUs", s, float64(q.CPUUs))
-				add(key+".qElapsedUs", s, float64(q.ElapsedUs))
-				add(key+".qReads", s, float64(q.Reads))
-				add(key+".qExecsCum", s, float64(q.ExecsCum))
-				add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
-				add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
-				add(key+".qReadsCum", s, float64(q.ReadsCum))
+				if longestKeep[key] {
+					for field, v := range blackbox.SQLQueryLongestFigures(q) {
+						add(key+"."+field, s, v)
+					}
+				}
+				if planKeep[key] {
+					for field, v := range blackbox.SQLQueryPlanFigures(q) {
+						add(key+"."+field, s, v)
+					}
+				}
 			}
 		case "ag":
 			if len(s.AG) == 0 {
@@ -342,6 +371,17 @@ func addWaitingSeries(s blackbox.SQLSample, keep map[string]bool, add func(strin
 	add("waiting.blocked", s, blocked)
 	add("waiting.maxWaitMs", s, maxWait)
 	add("waiting.maxBlockMs", s, maxBlock)
+}
+
+// addBlockingSeries draws one bb:blocking sample (BL-1172) through the shared SQLBlockingFigures function
+// (internal/blackbox/sqlblocking_figures.go): tasks and distinct chains (heads) blocked, the longest wait and the
+// deepest chain, the busiest head blockers and the query fingerprint of the ones whose query is known, and the
+// resource classes blocked tasks were on. That function already carries its own top-5-heads and truncated-sample
+// rules, so this only draws what it gives, never inventing a zero for a key it left out.
+func addBlockingSeries(s blackbox.SQLSample, add func(string, blackbox.SQLSample, float64)) {
+	for k, v := range blackbox.SQLBlockingFigures(&s) {
+		add(k, s, v)
+	}
 }
 
 // addLocksSeries draws one bb:locks sample (BL-792): how many locks exist, how many of them are

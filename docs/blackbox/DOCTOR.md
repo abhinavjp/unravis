@@ -22,10 +22,10 @@ Doors (parity rule): the same report is available from the recorder CLI, from `u
 | Check id | Question | Reasons (closed set) |
 |---|---|---|
 | `elevation` | Is this run elevated? | `not-elevated` (warn: some checks are skipped) |
-| `host-service` | Is `UnravisBlackbox` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `stopped-by-person`, `start-disabled`, `no-restart-on-failure`, `state-unreadable` |
-| `recording` | Are samples arriving on time? Is the folder there and writable, with free space? | `no-samples`, `late`, `folder-missing`, `folder-not-writable`, `disk-low`, `gaps` |
+| `host-service` | Is `UnravisBlackbox` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `stopped-by-person`, `start-disabled`, `no-restart-on-failure`, `marked-for-delete`, `state-unreadable` |
+| `recording` | Are samples arriving on time? Is the folder there and writable, with free space? | `no-samples`, `late`, `settings-fallback`, `folder-missing`, `folder-not-writable`, `disk-low`, `gaps` |
 | `settings` | Does the settings file parse and match this program? | `unreadable`, `invalid`, `newer-format`, `missing` |
-| `sql-service` | Is `UnravisBlackboxSql` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `start-disabled`, `no-restart-on-failure`, `state-unreadable` |
+| `sql-service` | Is `UnravisBlackboxSql` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `start-disabled`, `no-restart-on-failure`, `marked-for-delete`, `state-unreadable` |
 | `sql-reader` | Is the SQL reader sampling? If it turned itself off or is refused, why? | `turned-off`, `denied`, `waiting`, `status-stale`, `connect`, `tls`, `login`, `timeout`, `query`, `rights`, `disk-low`, `other` |
 | `sql-port` | Which port does the reader dial (`probe.port` or the default 1433 or the named instance), and does anything listen on it on this machine? | `port-not-set`, `nothing-listening`, `instance-named` |
 | `sql-install-record` | Is the SQL install record present and does the service point at this settings file? | `record-missing`, `settings-mismatch`, `settings-not-locked` |
@@ -35,6 +35,37 @@ Doors (parity rule): the same report is available from the recorder CLI, from `u
 | `leftovers` | Does a service, install record or ACL entry remain without its program (an uninstall that missed the SQL service)? | `orphan-sql-service`, `orphan-files` |
 
 Overall verdict: `healthy` (all ok or skipped-with-ok-elsewhere), `degraded` (any warn), `failing` (any fail), `unknown` (host service state unreadable).
+
+## Collections and recovery (BL-1174)
+
+A full run (not `--only`) also returns `collections[]`: one entry per recorder group of every collection class, plus one per optional SQL check this server does not record. It is a separate field: the twelve checks, the verdict and the Check this PC screen do not change. Code: `internal/blackbox/doctor_collections.go`.
+
+Each entry is `{class, group, state, reason, say, fix[], action?}`. `state` is the shared state word. `fix` is lines a person copies; the doctor runs none of them. `action` names the approval fix of the Unravis app that does the same, when there is one; the command line, the AI tools and Code mode can only show it.
+
+| Reason | State | Recovery line |
+|---|---|---|
+| `recording` | observed | none |
+| `off` | disabled | `config set <collector> on` (`sql.extras add <check>` for an SQL check) |
+| `off-chosen-list` | disabled | tick it under Record > SQL Server (`config set` has no verb for `sql.checks`) |
+| `heavy-outside-deep` (`sql:qhash` only: Heaviest queries on outside Deep; a load warning, never changes the verdict) | observed | untick it under Record > SQL Server (optional) |
+| `recorder-down` (service stopped) | stale_or_failed | `unravis-blackbox start` |
+| `recorder-not-installed` | stale_or_failed | `unravis-blackbox install` |
+| `recorder-not-writing` (no recent sample, service not stopped) | stale_or_failed | `unravis-blackbox status`, `doctor --only host-service,recording` |
+| `source-failed` (Redis or MongoDB block with a failure word) | stale_or_failed | `redis-status` or `mongo-status` |
+| `absent` (no such server) | no_data | none |
+| `not-set-up` (Redis or MongoDB never seen or configured) | no_data | `redis-status` or `mongo-status`, only if the server runs here |
+| `not-read` (only when `diagnostics.log` recorded the last read as an error) | stale_or_failed | `unravis-blackbox status`, `unravis blackbox diagnostics` (`redis-status`, `mongo-status` for those) |
+| `stale` | stale_or_failed | same |
+| `no-data` (also an empty read: no events, no such program) | no_data | same |
+| `partial` (the block says something could not be read) | stale_or_failed | IIS log: one file per day with `time-taken`, read access to the folder; others: `status`, `diagnostics` |
+| `state-unreadable` | stale_or_failed | run the doctor elevated |
+| `samples-unreadable` (read failed, timed out or was cut short) | stale_or_failed | run the doctor again |
+
+Limits: the verdict does not count these entries. The diagnostics log names only slow or failed reads, so an empty read that was never logged as an error shows as `no-data`, not as a failure. Deep-tier SQL checks are not listed (BL-1175), and the standard SQL kinds stay with the `sql-*` checks. A copied command uses the default settings file; after `doctor --config <file>`, add the same option. Not verified through an installed app or on a server.
+
+A door believes only `group` and `reason` and writes the rest itself (`blackbox.RebuildCollection`). No path, site name or file name is in an entry.
+
+Footprint: one extra read of the manifest and the sample files of the last 2 h 5 min, under the 2 s call deadline, once per full run; none on `--only` (the screen's repeated re-checks) and none while the recorder is down. Measured 17 Dec 2026 on the owner's PC (15 s cadence, 160 files, 145 MB): a whole full run took 0.21 s wall time. CPU and IO were not measured separately.
 
 ## Data shape (`--json`)
 

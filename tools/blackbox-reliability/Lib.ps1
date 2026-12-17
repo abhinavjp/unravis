@@ -452,6 +452,61 @@ function Save-ScenarioEvidence {
     }
     Set-Content -LiteralPath (Join-Path $EvidenceDir 'icacls.txt') -Value ($aclOut -join "`n") -Encoding utf8
     $files.Add('icacls.txt')
+    # Capture ownership and ACL chain for the data folder and its parents.
+    if ($DataFolder) {
+        $chainLines = [System.Collections.Generic.List[string]]::new()
+        $paths = @()
+        $paths += Join-Path $DataFolder 'sql'
+        $paths += $DataFolder
+        $parentPath = $DataFolder
+        while ($true) {
+            $parentPath = [System.IO.Path]::GetDirectoryName($parentPath)
+            if (-not $parentPath) { break }
+            $paths += $parentPath
+            if ($parentPath -match '^[A-Za-z]:\\?$') { break }
+        }
+        foreach ($p in $paths) {
+            $chainLines.Add("=== $p ===")
+            if (-not (Test-Path -LiteralPath $p)) {
+                $chainLines.Add('does not exist')
+                $chainLines.Add('')
+                continue
+            }
+            try {
+                $owner = (Get-Acl -LiteralPath $p).Owner
+            } catch {
+                $owner = "error: $($_.Exception.Message)"
+            }
+            try {
+                $attrs = (Get-Item -LiteralPath $p -Force).Attributes
+            } catch {
+                $attrs = "error: $($_.Exception.Message)"
+            }
+            $chainLines.Add("owner: $owner")
+            $chainLines.Add("attributes: $attrs")
+            $icaclsRes = Invoke-LoggedCommand -FilePath 'icacls.exe' -ArgumentList @($p)
+            $chainLines.Add($icaclsRes.Combined)
+            $chainLines.Add('')
+            if ($p -eq (Join-Path $DataFolder 'sql')) {
+                try {
+                    $children = Get-ChildItem -LiteralPath $p -Force -ErrorAction Stop
+                    foreach ($c in $children) {
+                        try {
+                            $cOwner = (Get-Acl -LiteralPath $c.FullName).Owner
+                        } catch {
+                            $cOwner = "error: $($_.Exception.Message)"
+                        }
+                        $chainLines.Add("child: $($c.Name) attributes=$($c.Attributes) owner=$cOwner")
+                    }
+                } catch {
+                    $chainLines.Add("error listing children: $($_.Exception.Message)")
+                }
+                $chainLines.Add('')
+            }
+        }
+        Set-Content -LiteralPath (Join-Path $EvidenceDir 'datafolder-chain.txt') -Value ($chainLines -join "`n") -Encoding utf8
+        $files.Add('datafolder-chain.txt')
+    }
 
     $sources = @('UnravisBlackbox', 'UnravisBlackboxSql', 'Service Control Manager')
     $sinceLocal = $RunStartUtc.ToLocalTime()
@@ -490,4 +545,123 @@ function Save-ScenarioEvidence {
     }
 
     return @($files)
+}
+
+function ConvertTo-NormalizedServiceSnapshot {
+    <#
+    .SYNOPSIS
+      Normalizes sc.exe qc / query text for deterministic state comparison by removing volatile PID/timestamp/checkpoint fields.
+    #>
+    [CmdletBinding()]
+    param([string]$Text)
+    if ([string]::IsNullOrEmpty($Text)) { return '' }
+    $normalized = $Text -replace "`r`n", "`n" -replace "`r", "`n"
+    $kept = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in ($normalized -split "`n")) {
+        $trimmed = $line.TrimEnd()
+        if ($trimmed -match '^\s*(PID|CHECKPOINT|WAIT_HINT|TIME|TIMESTAMP)\s*:') {
+            continue
+        }
+        $kept.Add($trimmed)
+    }
+    return ($kept -join "`n").Trim()
+}
+
+function Test-ProbeAuditHasOutcome {
+    <#
+    .SYNOPSIS
+      Returns $true when any probe audit line contains blackbox_doctor_fix with the given action and outcome.
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$AuditLines = @(),
+        [Parameter(Mandatory)][string]$Action,
+        [Parameter(Mandatory)][string]$Outcome
+    )
+    if (-not $AuditLines) { return $false }
+    $actionPat = 'action=' + [regex]::Escape($Action) + '(?![A-Za-z0-9_-])'
+    $outcomePat = 'outcome=' + [regex]::Escape($Outcome) + '(?![A-Za-z0-9_-])'
+    foreach ($line in $AuditLines) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        if ($line -match 'blackbox_doctor_fix' -and $line -match $actionPat -and $line -match $outcomePat) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Test-ProbeAuditHasAnyOutcome {
+    <#
+    .SYNOPSIS
+      Returns $true when any probe audit line contains blackbox_doctor_fix with the given action and one of the expected outcomes.
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$AuditLines = @(),
+        [Parameter(Mandatory)][string]$Action,
+        [Parameter(Mandatory)][string[]]$Outcomes
+    )
+    foreach ($outcome in $Outcomes) {
+        if (Test-ProbeAuditHasOutcome -AuditLines $AuditLines -Action $Action -Outcome $outcome) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Test-ProbeAuditNoDone {
+    <#
+    .SYNOPSIS
+      Returns $true when no probe audit line records outcome=done (optionally scoped to a specific action).
+    #>
+    [CmdletBinding()]
+    param(
+        [string[]]$AuditLines = @(),
+        [string]$Action = ''
+    )
+    if (-not $AuditLines) { return $true }
+    $donePat = 'outcome=done(?![A-Za-z0-9_-])'
+    $actionPat = if ($Action) { 'action=' + [regex]::Escape($Action) + '(?![A-Za-z0-9_-])' } else { '' }
+    foreach ($line in $AuditLines) {
+        if ([string]::IsNullOrEmpty($line)) { continue }
+        if ($line -match $donePat) {
+            if (-not $actionPat -or $line -match $actionPat) {
+                return $false
+            }
+        }
+    }
+    return $true
+}
+
+function Get-ProbeAnswer {
+    <#
+    .SYNOPSIS
+      Extracts a normalized answer summary from a probe-fixrun JSON object at the given index.
+    #>
+    [CmdletBinding()]
+    param(
+        $ProbeJson,
+        [int]$Index = 0
+    )
+    if ($null -eq $ProbeJson -or $null -eq $ProbeJson.answers) {
+        return $null
+    }
+    $answers = @($ProbeJson.answers)
+    if ($Index -lt 0 -or $Index -ge $answers.Count) {
+        return $null
+    }
+    $ans = $answers[$Index]
+    $res = if ($ans.body -and $ans.body.result) { $ans.body.result } else { $null }
+    return [pscustomobject]@{
+        HttpStatus = [int]$ans.httpStatus
+        Action     = if ($res) { [string]$res.action } else { '' }
+        Outcome    = if ($res) { [string]$res.outcome } else { '' }
+        Reason     = if ($res) { [string]$res.reason } else { '' }
+        Say        = if ($res) { [string]$res.say } else { '' }
+        Next       = if ($res) { [string]$res.next } else { '' }
+        Verify     = if ($ans.body -and $ans.body.verify) { @($ans.body.verify) } else { @() }
+        Prompts    = if ($null -ne $ProbeJson.prompts) { [int]$ProbeJson.prompts } else { -1 }
+        Audit      = if ($ProbeJson.audit) { @($ProbeJson.audit | ForEach-Object { [string]$_ }) } else { @() }
+        Pin        = if ($null -ne $ProbeJson.pin) { [string]$ProbeJson.pin } else { '' }
+    }
 }

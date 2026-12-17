@@ -1,0 +1,46 @@
+# BL-630 review round 3 - RED (tests written, before any fix). 2026-12-17T13:51:12Z, go version go1.27.5 linux/amd64
+## go test ./internal/blackbox (finding 1a, 1b, 2)
+# api-audit-explorer/internal/blackbox [api-audit-explorer/internal/blackbox.test]
+internal/blackbox/sqlcrash_setup_test.go:21:30: undefined: sqlCrashFolderSetup
+internal/blackbox/sqlcrash_setup_test.go:31:31: undefined: sqlCrashFolderSetup
+FAIL	api-audit-explorer/internal/blackbox [build failed]
+FAIL
+## go test ./internal/blackbox without the finding-2 file (so the other failures show)
+--- FAIL: TestStatusSQLNoInstanceOrError (0.01s)
+    server_test.go:506: a file with extra fields must keep its own fields and nothing else: {Enabled:false State:off LastOK:<nil> Failures:0 Reason: Code: FailedAt:<nil> Note: CrashReport:<nil>}
+--- FAIL: TestSQLPublicNeverHoldsNameServerOrPassword (0.00s)
+    sqlpublic_test.go:104: unexpected key "crashReport" in the public file with a crash report
+--- FAIL: TestSQLPublicSidecarAfterACrashStillDecodesWithAStrictOlderReader (0.00s)
+    sqlpublic_test.go:719: an older strict reader refuses the sidecar written after a crash: json: unknown field "crashReport"
+--- FAIL: TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange (0.00s)
+    --- FAIL: TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange/any_other_unknown_key (0.00s)
+        sqlstatus_slow_test.go:44: state = "off", want "on" (body {"enabled":true,"state":"on","failures":0,"slowReads":1,"server":"db"})
+--- FAIL: TestReadSQLStatusIgnoresAKeyANewerRunnerAdds (0.00s)
+    sqlstatus_slow_test.go:88: an unknown key blanked the SQL status: {Enabled:false State:off LastOK:<nil> Failures:0 Reason: Code: FailedAt:<nil> Note: CrashReport:<nil>}
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.075s
+FAIL
+## GOOS=windows go vet ./internal/blackbox (finding 2, Windows test)
+# api-audit-explorer/internal/blackbox
+# [api-audit-explorer/internal/blackbox]
+vet: internal/blackbox/sqlcrash_setup_test.go:21:30: undefined: sqlCrashFolderSetup
+## go test ./internal/bbsql (finding 1b, 3, 4)
+--- FAIL: TestReadCrashReportIgnoresAKeyANewerRunnerAdds (0.00s)
+    status_test.go:372: an unknown key lost the durable report: <nil>
+--- FAIL: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce (0.02s)
+    --- FAIL: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce/deleted_file (0.01s)
+        status_test.go:421: a deleted file stays pending for ever: [{Path:/tmp/TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogO1970964381/001/crash/crash-20261201T110000Z-101-go.txt Time:2026-12-01 11:00:00 +0000 UTC}]
+    --- FAIL: TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce/other_failure (0.01s)
+        status_test.go:456: the failure was logged 6 times over 6 writes, want once: ["sql: Could not mark the previous crash report." "sql: Could not mark the previous crash report." "sql: Could not mark the previous crash report." "sql: Could not mark the previous crash report." "sql: Could not mark the previous crash report." "sql: Could not mark the previous crash report."]
+--- FAIL: TestSQLCrashReportMoreFilesThanKeptStillReportsAndAcknowledgesAll (0.00s)
+    status_test.go:494: 13 files were refused: A SQL sample or status file could not be written.
+FAIL
+FAIL	api-audit-explorer/internal/bbsql	0.034s
+FAIL
+## go test ./internal/clicore/cmdtree (finding 1b)
+--- FAIL: TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd (0.07s)
+    --- FAIL: TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd/status_file_with_a_newer_runner's_keys_is_still_working (0.00s)
+        ops_coverage_state_test.go:196: got "unknown" <nil>, want "working"
+FAIL
+FAIL	api-audit-explorer/internal/clicore/cmdtree	0.101s
+FAIL

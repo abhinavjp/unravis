@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -60,6 +61,15 @@ func readBack(t *testing.T, startup string) (target, args string) {
 	return target, args
 }
 
+// requireWindows skips a test that builds a .lnk shortcut for a program: a shortcut needs a Windows drive path (C:\...) for its
+// program, and off Windows the test's temp folder has none.
+func requireWindows(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("a .lnk shortcut needs a Windows drive path for its program; this OS has none")
+	}
+}
+
 func entries(t *testing.T, dir string) int {
 	t.Helper()
 	es, err := os.ReadDir(dir)
@@ -70,6 +80,7 @@ func entries(t *testing.T, dir string) int {
 }
 
 func TestEnableCreatesTheShortcutWithBackgroundArg(t *testing.T) {
+	requireWindows(t)
 	startup, exe, tmp := setup(t)
 	if err := Enable(startup, exe); err != nil {
 		t.Fatal(err)
@@ -87,6 +98,7 @@ func TestEnableCreatesTheShortcutWithBackgroundArg(t *testing.T) {
 }
 
 func TestEnableReplacesAnOlderShortcutOfOurs(t *testing.T) {
+	requireWindows(t)
 	startup, exe, _ := setup(t)
 	if err := os.WriteFile(LinkPath(startup), lnkBytes(t, exe, ""), 0o600); err != nil {
 		t.Fatal(err)
@@ -109,6 +121,7 @@ func TestEnableRefusesAForeignShortcut(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "other.exe")
 	cases := map[string]func(t *testing.T, link string) []byte{
 		"other target": func(t *testing.T, link string) []byte {
+			requireWindows(t)
 			b := lnkBytes(t, other, "")
 			_ = os.WriteFile(link, b, 0o600)
 			return b
@@ -194,6 +207,7 @@ func TestEnableRefusesRelativeAndWrongNamedExe(t *testing.T) {
 }
 
 func TestEnableWritesItsTempFileOutsideTheStartupFolder(t *testing.T) {
+	requireWindows(t)
 	startup, exe, _ := setup(t)
 	var src string
 	renameFile = func(from, to string) error {
@@ -215,6 +229,7 @@ func TestEnableWritesItsTempFileOutsideTheStartupFolder(t *testing.T) {
 }
 
 func TestEnableRemovesItsTempFileWhenTheRenameFails(t *testing.T) {
+	requireWindows(t)
 	startup, exe, tmp := setup(t)
 	renameFile = func(from, to string) error { return errors.New("cross-volume") }
 	if err := Enable(startup, exe); err != nil {
@@ -229,6 +244,7 @@ func TestEnableRemovesItsTempFileWhenTheRenameFails(t *testing.T) {
 }
 
 func TestEnableFallsBackToASameFolderTempAndRenamesOnce(t *testing.T) {
+	requireWindows(t)
 	startup, exe, tmp := setup(t)
 	calls := 0
 	var second string
@@ -268,6 +284,7 @@ func TestEnabledRefusesAShortcutThatIsADirectory(t *testing.T) {
 }
 
 func TestEnabledNeedsTheShortcutToPointAtThisExeWithTheArg(t *testing.T) {
+	requireWindows(t)
 	startup, exe, _ := setup(t)
 	other := filepath.Join(t.TempDir(), "other.exe")
 	ours := lnkBytes(t, exe, Arg)
@@ -300,6 +317,7 @@ func TestEnabledNeedsTheShortcutToPointAtThisExeWithTheArg(t *testing.T) {
 }
 
 func TestDisableRemovesOnlyTheUnravisShortcut(t *testing.T) {
+	requireWindows(t)
 	startup, exe, _ := setup(t)
 	if err := Enable(startup, exe); err != nil {
 		t.Fatal(err)
@@ -320,6 +338,7 @@ func TestDisableRemovesOnlyTheUnravisShortcut(t *testing.T) {
 }
 
 func TestDisableKeepsAShortcutThatPointsElsewhere(t *testing.T) {
+	requireWindows(t)
 	startup, exe, _ := setup(t)
 	other := filepath.Join(t.TempDir(), "other.exe")
 	for name, data := range map[string][]byte{"other target": lnkBytes(t, other, Arg), "garbage": []byte("garbage")} {

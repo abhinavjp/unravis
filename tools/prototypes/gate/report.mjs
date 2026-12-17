@@ -32,6 +32,7 @@ function metadata(report) {
     ' | pairs ' + (counts.pairs ?? 0) + ' | sheets ' + Object.keys(report.sheets ?? {}).length +
     ' | not exercised ' + counts.notExercised.reduce((sum, row) => sum + row.count, 0) +
     (counts.reused !== undefined ? ' | reused ' + counts.reused + ' | recaptured ' + counts.recaptured : '') +
+    (counts.retried !== undefined ? ' | retried ' + counts.retried + ' | retried recovered ' + counts.retriedRecovered : '') +
     (report.incomplete ? ' | INCOMPLETE' : '');
 }
 

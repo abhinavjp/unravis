@@ -10,6 +10,21 @@ export function partRegex(names, part, of) {
   if (!selected.length) throw new Error(`empty part ${part}/${of}`)
   return `^(${selected.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`
 }
+// The same part as partRegex, in as many regular expressions as it takes to keep each under max characters (a Windows command line holds about
+// 32,000, and one -run holding every test name of a big package part outgrew it: spawnSync ENAMETOOLONG). One expression when it fits.
+export function partRegexes(names, part, of, max = 16000) {
+  const selected = partNames(names, part, of)
+  if (!selected.length) throw new Error(`empty part ${part}/${of}`)
+  const escaped = selected.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const out = []
+  let cur = [], size = 0
+  for (const n of escaped) {
+    if (cur.length && size + n.length + 1 > max) { out.push(cur); cur = []; size = 0 }
+    cur.push(n); size += n.length + 1
+  }
+  if (cur.length) out.push(cur)
+  return out.map(c => `^(${c.join('|')})$`)
+}
 export function listNames(pkg, flags = []) {
   // Preserve build selection flags and the inherited environment, but never -skip or -run:
   // the partition covers every name; the original test invocation applies its skip rule.
