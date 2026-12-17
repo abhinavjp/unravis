@@ -254,3 +254,84 @@ in it were just proved private, so that half of finding 2 stands. The runbook sa
 
 **Not proven.** The Windows-only test was compiled (`GOOS=windows go vet`) but not run: this round ran on Linux.
 `-race` ran for `internal/bbsql` and `cmd/unravis-blackbox` only.
+
+## Review round 3 (2026-12-17, whole-diff reviewer)
+
+An independent reviewer read the whole BL-630 diff and raised four findings. Each was checked against the code first; all
+four held. Fixed with local commits only on `external/bl-630` (`5f0c7864`, `7e989ce0`, `c477833f`, `972e13cd`,
+`6c5dfb16`); nothing was pushed. Red output (tests written, no fix): `red-review3.log`; every command after all fixes:
+`green-review3.log`.
+
+### Finding 1 — compatibility: strict older readers lose the whole SQL status
+
+**Checked.** True for both files. Every reader of the v:1 sidecar `sql-status.json` (`ReadSQLPublic`, develop's too) and,
+before this round, every reader of `sql/status.json` (`readSQLStatus`, `bbsql.ReadCrashReport`; the ops coverage read in
+`internal/clicore/cmdtree/ops_coverage.go` goes through `ReadSQLPublic` and `ReadSQLStatusFacts`) decodes with
+`DisallowUnknownFields`, so one new key makes them refuse the whole file: the SQL state reads "off" and the CLI says
+"unknown". Develop's own runner already writes `slowReads`/`lastSlowAt` into `status.json`, which develop's reader does not
+know, so develop has the same defect for slow reads.
+
+**(a) Sidecar — fixed (`5f0c7864`).** `crashReport` is out of `SQLPublic`, `ReadSQLPublic` and the publisher's
+change-compare: the v:1 key set is develop's exactly (the "decision the owner can take instead" the runbook already
+named). `ReadSQLStatusFacts` takes the report from the runner's own locked `status.json`, so only an elevated local
+reader sees it, which also makes the audience match the folder lock. The sidecar reader stays strict: its closed key
+set is a documented contract, so a future key there needs `v: 2`. Pinned by
+`TestSQLPublicSidecarAfterACrashStillDecodesWithAStrictOlderReader` (develop's reader struct, strict, on a sidecar
+written after a crash; the report still reaches the elevated door) and `TestSQLPublicNeverHoldsNameServerOrPassword`
+(closed key set without `crashReport`); `TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives` now checks the
+sidecar-first door instead of a sidecar carrying the report.
+
+**(b) `sql/status.json` — fixed (`7e989ce0`).** Choice: keep `crashReport` in `status.json` (the item's contract puts the
+report in the local status; no new file format) and make this build's readers ignore a key they do not know.
+`readSQLStatus` and `bbsql.ReadCrashReport` drop `DisallowUnknownFields`; everything else stays strict (size cap, one
+JSON value, required fields, types of known keys, closed words, state/enabled agreement). An unknown key's value is never
+copied: only named fields are. Why not a second file: it would need its own lock, writer, atomic replace and reader for
+one count and one time, and an older CLI would still break on `slowReads` from develop. Why not a v2 of `status.json`:
+older readers refuse it just the same. CLIs older than this change still report the SQL service as unknown while they
+read `status.json` after a crash (or a slow read); that is written in the runbook's new "Compatibility" bullet.
+`TestStatusSQLNoInstanceOrError` changed meaning on purpose: it still proves no extra key's text reaches `/status`, but
+now that the record keeps its own fields instead of reading "off" (it pinned the strictness that caused this finding).
+Pinned by `TestReadSQLStatusIgnoresAKeyANewerRunnerAdds`, `TestReadCrashReportIgnoresAKeyANewerRunnerAdds`, the
+"any other unknown key" case of `TestReadSQLStatusParsesSlowReadKeysAndDropsOutOfRange` (now "on", value not published)
+and `TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd/status file with a newer runner's keys is still working`.
+
+### Finding 2 — an unexpected child in `sql\crash` failed the whole SQL setup — fixed (`c477833f`)
+
+**Checked.** True: `verifySQLCrashFolder` refuses any child that is not a Go capture name (e.g. `desktop.ini`) and
+`secureSQLDirWithWarnings` returned that error, so `install-sql`/`enable-sql` failed with "unsafe SQL crash storage".
+
+**Fix.** The decision is the portable `sqlCrashFolderSetup` (`internal/blackbox/sqlcrash.go`): a folder that passed
+verification is adopted as before; one that failed ANY check is not adopted, not locked, not trusted, and setup returns
+the fixed warning `sql-crash-folder-left` (folder path only, never the cause text) and completes the rest of the SQL
+setup. Capture stays off because the service's `SecureSQLCrashDir` refuses the same folder at start and the runner then
+neither lists nor renames anything there (round 2). A reparse point in the crash folder's place is refused before the
+decision and still fails the setup. Note: the SQL data folder above is still locked with an inheritable list, so
+Windows may add those inherited SYSTEM/Administrators/service entries to a non-protected crash folder; its own entries,
+owner and files are not changed. Pinned by `TestSQLCrashFolderSetupAdoptsOnlyAVerifiedFolder` (portable) and, Windows
+only, `TestSecureSQLDirLeavesAnUnverifiedCrashFolderAndWarns` (desktop.ini, a foreign owner, a real junction).
+
+### Finding 3 — a deleted crash file stayed pending and logged on every write — fixed (`972e13cd`)
+
+**Checked.** True: `MarkReported` wraps the rename error with `%w`, so a missing file failed with `os.ErrNotExist`, stayed
+in `pendingCrashes` and logged "sql: Could not mark the previous crash report." on every status write.
+
+**Fix.** `os.ErrNotExist` counts as acknowledged (nothing left to rename). Any other failure is still retried on every
+write but its sentence is logged once per file (`Runner.crashMarkLogged`), and the entry is cleared once the file is
+marked. Pinned by `TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce` (deleted file: no log, not
+pending; a real rename failure: logged once over six writes, marked on the retry once the obstacle is gone).
+
+### Finding 4 — more than 10 unreported files were never reported — fixed (`6c5dfb16`)
+
+**Checked.** True: `ReportCrashes` returned `errWriteFailed` for more than `crashlog.DefaultMaxFiles` files, so nothing
+was written or marked and every start met the same pile.
+
+**Fix.** The newest `DefaultMaxFiles` by time are counted (the count saturates at 10; every new crash is newer than every
+leftover, so none is lost from the count) and all files are acknowledged. Runbook says so. Pinned by
+`TestSQLCrashReportMoreFilesThanKeptStillReportsAndAcknowledgesAll` (13 files, in order and reversed).
+
+### Verification and what is not proven
+
+`gofmt -l` (changed files), `go build ./...`, `go vet` and `GOOS=windows go build ./...` / `go vet` on `internal/bbsql`,
+`internal/blackbox`, `internal/crashlog`, `cmd/unravis-blackbox`, `internal/clicore/...`, `go test -count=1` on the same,
+`go test -count=1 -race` on `internal/bbsql` and `cmd/unravis-blackbox`: all pass (`green-review3.log`). This round ran on
+Linux: `TestSecureSQLDirLeavesAnUnverifiedCrashFolderAndWarns` was compiled (`GOOS=windows go vet`) but not run.
