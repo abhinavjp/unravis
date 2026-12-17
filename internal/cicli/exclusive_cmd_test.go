@@ -107,8 +107,9 @@ func TestExclusiveMaxWaitGivesUpAndNamesTheHolder(t *testing.T) {
 	}
 }
 
-// With --no-steal a lock file of a process that is gone is reported as stale with the one command that removes it, and stays.
-func TestExclusiveNoStealReportsAStaleLockAndKeepsIt(t *testing.T) {
+// With --no-steal a lock whose holder was killed and left nothing running is released (a dead pid must not stop a run), and the
+// command runs.
+func TestExclusiveNoStealReleasesAKilledHoldersLock(t *testing.T) {
 	state := t.TempDir()
 	locks := filepath.Join(state, "locks")
 	if err := os.MkdirAll(locks, 0o750); err != nil {
@@ -120,11 +121,37 @@ func TestExclusiveNoStealReportsAStaleLockAndKeepsIt(t *testing.T) {
 	}
 	var out, errb bytes.Buffer
 	code := realMain(context.Background(), []string{"exclusive", "res", "--state", state, "--no-steal", "--", os.Args[0], "-test.run=^$"}, &out, &errb, os.Environ())
+	if code != exitOK {
+		t.Fatalf("exit %d, want %d: %s", code, exitOK, errb.String())
+	}
+	if !strings.Contains(errb.String(), "was killed") || !strings.Contains(errb.String(), "released") {
+		t.Errorf("the release is not reported:\n%s", errb.String())
+	}
+	if _, err := os.Stat(lock); err == nil {
+		t.Error("the lock stayed after the command ended")
+	}
+}
+
+// With --no-steal a lock that a live process has held for longer than the hold limit is reported as stale with the one command
+// that removes it, and stays.
+func TestExclusiveNoStealReportsAnOldLiveLockAndKeepsIt(t *testing.T) {
+	state := t.TempDir()
+	locks := filepath.Join(state, "locks")
+	if err := os.MkdirAll(locks, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	lock := filepath.Join(locks, "res.lock")
+	old := time.Now().Add(-72 * time.Hour).Unix()
+	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), old)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	code := realMain(context.Background(), []string{"exclusive", "res", "--state", state, "--no-steal", "--", os.Args[0], "-test.run=^$"}, &out, &errb, os.Environ())
 	if code != exitLockBusy {
 		t.Fatalf("exit %d, want %d: %s", code, exitLockBusy, errb.String())
 	}
 	text := errb.String()
-	if !strings.Contains(text, "STALE") || !strings.Contains(text, "no longer running") || !strings.Contains(text, "rm -f \""+filepath.ToSlash(lock)+"\"") {
+	if !strings.Contains(text, "STALE") || !strings.Contains(text, "rm -f \""+filepath.ToSlash(lock)+"\"") {
 		t.Errorf("stderr:\n%s", text)
 	}
 	if _, err := os.Stat(lock); err != nil {

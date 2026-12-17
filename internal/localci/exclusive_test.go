@@ -340,28 +340,68 @@ func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
 }
 
 // With KeepStale a lock file whose process is gone ends the wait at once and is not removed; without it the file is taken.
-func TestExclusiveKeepStaleNeverRemovesTheFile(t *testing.T) {
+// A holder that was killed leaves its lock file. KeepStale never takes a lock that may be in use, but releases one whose holder and
+// everything it started are gone, and keeps waiting while a program it started still runs.
+func TestExclusiveKeepStaleReleasesAKilledHoldersLock(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/res.lock"
-	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", 0x7FFFFFF0, time.Now().Unix())), 0o600); err != nil {
+	write := func() {
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", 0x7FFFFFF0, time.Now().Unix())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := holderTreeAlive
+	t.Cleanup(func() { holderTreeAlive = old })
+
+	// nothing of the dead holder runs: released, and the caller is told
+	write()
+	holderTreeAlive = func(int, time.Time) bool { return false }
+	var released []Holder
+	release, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{KeepStale: true, MaxWait: time.Minute, OnRelease: func(h Holder) { released = append(released, h) }})
+	if err != nil {
+		t.Fatalf("a dead holder with nothing left running must be released: %v", err)
+	}
+	release()
+	if len(released) != 1 || released[0].PID != 0x7FFFFFF0 {
+		t.Fatalf("the release was not reported: %+v", released)
+	}
+
+	// a program the holder started is still running: the lock stays and the wait ends at its limit
+	write()
+	holderTreeAlive = func(int, time.Time) bool { return true }
+	_, err = acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{KeepStale: true, MaxWait: 300 * time.Millisecond, Poll: 50 * time.Millisecond})
+	var busy *LockWaitError
+	if !errors.As(err, &busy) {
+		t.Fatalf("got %v, want the wait limit while the holder's program runs", err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the lock of a holder whose program still runs was removed: %v", err)
+	}
+
+	// without KeepStale a dead holder's lock is still simply taken
+	release, err = acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{})
+	if err != nil {
+		t.Fatalf("the default takes a dead holder's lock: %v", err)
+	}
+	release()
+}
+
+// A live holder older than the hold limit is not released by KeepStale: its process may still use the resource.
+func TestExclusiveKeepStaleKeepsAnOldButLiveHoldersLock(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/res.lock"
+	old := time.Now().Add(-exclusiveMaxHold - time.Hour).Unix()
+	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), old)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{KeepStale: true, MaxWait: time.Minute})
 	var stale *StaleLockError
-	if !errors.As(err, &stale) {
-		t.Fatalf("got %v, want a StaleLockError", err)
-	}
-	if stale.Holder.Alive || !strings.Contains(stale.Reason, "no longer running") || filepath.ToSlash(stale.LockFile) != filepath.ToSlash(path) {
-		t.Fatalf("stale %+v", stale)
+	if !errors.As(err, &stale) || !stale.Holder.Alive {
+		t.Fatalf("got %v, want a StaleLockError naming a live holder", err)
 	}
 	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("KeepStale removed the file: %v", err)
+		t.Fatalf("KeepStale removed the file of a live holder: %v", err)
 	}
-	release, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{})
-	if err != nil {
-		t.Fatalf("the default still takes a dead holder's lock: %v", err)
-	}
-	release()
 }
 
 // The limit also covers a wait on another run inside this same process.
