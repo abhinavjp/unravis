@@ -12,6 +12,16 @@ Triage help: `node tools/release/check-release-scope.mjs --target 91 --git-evide
 
 This gate checks promises made in the backlog. The wider chain (decisions and approved prototypes to build, test and release) is tracked in `docs/factory/trace/`.
 
+## RC status and Blocker/Target
+
+The slot writes `RC-STATUS.md` into its state folder (next to its log) for its green develop commit; the Fast gate summary of every develop push shows the same report. `--write docs/releases/RC-STATUS.md` makes a tracked copy on request. A Must, owner ask, or scoped item is a Blocker; other promised items are Targets. The slot refuses when an open Blocker lacks an implementing commit.
+
+A commit counts only when it is on the chosen ref, names the ID in its subject, and changes product code. Backlog labels and Merged text are not commit evidence. The report also lists tests or markers, untagged owner commitments and items moved twice. A Blocker moved to a later rc shows its owner acknowledgement or MISSING. Open items without a commit are at risk when the slot is within 24 hours or already past.
+
+A scope item may add `check: {"kind":"e2e","spec":"path"}`, `{"kind":"go-test","name":"test regex","pkg":"package"}`, or `{"kind":"cli","args":["arg"],"expect":"optional text"}`. Run with `--run-checks --exe <path>`; each check has a 120-second timeout. Without a declared check the report says markers only. The early slot has no exe, so it explicitly skips the marker/check scan.
+
+The merge flow calls `node tools/release/rc-status.mjs --validate-checks --base <develop before the merge> --exe <exe built from the merge commit>`. Wiring this into the PR job needs a built exe, which that job does not have today.
+
 ## Continuous scope status (owner rule, 15 Dec 2026)
 
 A missing rc commitment must be visible within minutes of a push, never at Promote. `node tools/release/scope-status.mjs [--target N]` runs the same two gates Promote runs (this scope gate and the requirements chain S0, S1, S2, S4, S7) and adds evidence checks. `.github/workflows/release-scope.yml` runs it on every push to `develop`, on pull requests that touch `docs/BACKLOG.md` or `docs/requirements/rc-scope.json`, and every hour.
