@@ -1,0 +1,690 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: bb-charts-iislog.spec.ts >> BL-AUD-076 IIS request logs: one card per website, busiest first, with its strips, picker and quick lines
+- Location: specs/bb-charts-iislog.spec.ts:36:5
+
+# Error details
+
+```
+Test timeout of 60000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - heading "Analysis" [level=1] [ref=e4]
+  - link "Skip to main content" [ref=e5] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=e6]:
+    - generic [ref=e7]: Unravis
+    - generic [ref=e13]:
+      - button "Patterns" [ref=e14] [cursor=pointer]
+      - button "Ledger" [ref=e15] [cursor=pointer]
+      - button "Export" [ref=e16] [cursor=pointer]
+      - button "Add files" [ref=e17] [cursor=pointer]
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic "Demo data. Reference time 20 Oct 09:00:00 UTC" [ref=e20]: Demo data
+        - generic [ref=e21]:
+          - text: Data reference time
+          - time [ref=e22]: 20 Oct 09:00:00 UTC
+        - 'button "Audit sources: 2 sources" [ref=e23] [cursor=pointer]':
+          - generic [ref=e25]: 2 sources
+      - generic [ref=e26]:
+        - generic [ref=e27] [cursor=pointer]:
+          - checkbox "Explain simply" [ref=e28]
+          - generic [ref=e29]: Explain simply
+        - button "Blackbox" [expanded] [ref=e30] [cursor=pointer]
+        - button "Servers" [ref=e31] [cursor=pointer]
+        - button "AI access" [ref=e32] [cursor=pointer]
+        - button "Glossary" [ref=e33] [cursor=pointer]
+        - generic "Every time on screen, and every time you type, is in this zone" [ref=e34]:
+          - generic [ref=e35]: Times in
+          - combobox "Show and type times in" [ref=e36]:
+            - option "London"
+            - option "Dublin"
+            - option "UTC" [selected]
+            - option "India"
+            - option "Australia (Sydney)"
+            - option "Dubai"
+            - option "New York"
+            - option "This computer (UTC)"
+        - 'button "Theme: auto. Change theme" [ref=e37] [cursor=pointer]'
+  - region "Scope" [ref=e41]:
+    - generic [ref=e42]:
+      - region "Comparison settings" [ref=e43]:
+        - generic [ref=e44]:
+          - group "Quick ranges" [ref=e45]:
+            - generic [ref=e46]:
+              - text: Range
+              - button "What does Time window mean?" [ref=e48] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e49]: "?"
+            - button "Last 15 min" [pressed] [ref=e50] [cursor=pointer]
+            - button "Last hour" [ref=e51] [cursor=pointer]
+            - button "Last 4 hours" [ref=e52] [cursor=pointer]
+            - button "Last 24 hours" [ref=e53] [cursor=pointer]
+            - button "Last 7 days" [ref=e54] [cursor=pointer]
+          - group "Request type" [ref=e55]:
+            - generic [ref=e56]:
+              - text: Type
+              - button "What does Synchronous mean?" [ref=e58] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e59]: "?"
+            - generic [ref=e60]:
+              - button "All" [ref=e61] [cursor=pointer]
+              - button "Sync" [pressed] [ref=e62] [cursor=pointer]
+              - button "Async" [ref=e63] [cursor=pointer]
+              - button "Hangfire" [ref=e64] [cursor=pointer]
+              - button "HTTP" [ref=e65] [cursor=pointer]
+      - group [ref=e66]:
+        - generic "More filters" [ref=e67] [cursor=pointer]
+      - generic [ref=e68]:
+        - status
+        - button "Run analysis" [ref=e69] [cursor=pointer]
+  - button "Close the Blackbox panel" [ref=e70]
+  - dialog [ref=e71]:
+    - generic [ref=e72]:
+      - generic [ref=e73]:
+        - heading "Blackbox" [level=2] [ref=e74]
+        - paragraph [ref=e75]: A recorder you place on a server. It is not part of any case.
+      - button "Close the Blackbox panel" [ref=e76] [cursor=pointer]: ×
+    - generic [ref=e77]:
+      - generic [ref=e78]: In a nutshell Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.
+      - generic [ref=e79]:
+        - button "Place a Blackbox" [ref=e80] [cursor=pointer]
+        - button "Scan this PC" [ref=e81] [cursor=pointer]
+        - button "Add one by folder, share or address" [ref=e82] [cursor=pointer]
+        - button "Start the tutorial" [ref=e83] [cursor=pointer]
+      - paragraph [ref=e84]: Unravis reads your servers. It never changes them. On this PC it can start, stop, change or remove its own Blackbox, and Windows asks you first.
+      - paragraph [ref=e85]: A recorder is the small program that watches a server's databases.
+      - list "Blackbox" [ref=e86]:
+        - listitem [ref=e87]:
+          - generic [ref=e88]:
+            - strong [ref=e89]: web-a
+            - generic [ref=e90]: this PC
+            - generic [ref=e91]: Nothing needs you
+            - generic [ref=e95]: Recording
+          - paragraph [ref=e99]: Last reading 20 Oct, 08:59. 1.3 MB of 5 GB used.
+          - generic [ref=e101]:
+            - 'button "Open status: web-a" [ref=e102] [cursor=pointer]': Open status
+            - 'button "Open charts: web-a" [ref=e103] [cursor=pointer]': Open charts
+          - group [ref=e107]:
+            - generic "More about this recorder" [ref=e108] [cursor=pointer]
+        - listitem [ref=e109]:
+          - generic [ref=e110]:
+            - strong [ref=e111]: web-b
+            - generic [ref=e112]: another server
+            - generic [ref=e113]: View only
+            - generic [ref=e114]: Nothing needs you
+            - generic [ref=e118]: Recording
+          - paragraph [ref=e122]: Last reading 20 Oct, 08:58.
+          - generic [ref=e124]:
+            - 'button "Open status: web-b" [ref=e125] [cursor=pointer]': Open status
+            - 'button "Open charts: web-b" [ref=e126] [cursor=pointer]': Open charts
+          - group [ref=e130]:
+            - generic "More about this recorder" [ref=e131] [cursor=pointer]
+        - listitem [ref=e132]:
+          - generic [ref=e133]:
+            - strong [ref=e134]: web-old
+            - generic [ref=e135]: another server
+            - generic [ref=e136]: View only
+            - generic [ref=e137]: Recorder stopped
+          - paragraph [ref=e140]: Recording is stopped. Nothing was deleted.
+          - generic [ref=e141]:
+            - generic [ref=e142]:
+              - 'button "Open status: web-old" [ref=e143] [cursor=pointer]': Open status
+              - 'button "Open charts: web-old" [disabled] [ref=e144]': Open charts
+            - paragraph [ref=e148]: Charts appear after the first reading, within about 15 s.
+          - group [ref=e149]:
+            - generic "More about this recorder" [ref=e150] [cursor=pointer]
+        - listitem [ref=e151]:
+          - generic [ref=e152]:
+            - strong [ref=e153]: web-c
+            - generic [ref=e154]: another server
+            - generic [ref=e155]: View only
+            - generic [ref=e156]: Disk space needs you
+            - generic [ref=e159]: Recording
+          - paragraph [ref=e163]: Last reading 20 Oct, 08:59. 459 KB of 5 GB used.
+          - generic [ref=e165]:
+            - 'button "Open status: web-c" [ref=e166] [cursor=pointer]': Open status
+            - 'button "Open charts: web-c" [ref=e167] [cursor=pointer]': Open charts
+          - group [ref=e171]:
+            - generic "More about this recorder" [ref=e172] [cursor=pointer]
+        - listitem [ref=e173]:
+          - generic [ref=e174]:
+            - strong [ref=e175]: web-d
+            - generic [ref=e176]: another server
+            - generic [ref=e177]: View only
+            - generic [ref=e178]: Nothing needs you
+            - generic [ref=e182]: Recording
+          - paragraph [ref=e186]: Last reading 20 Oct, 08:59. 459 KB of 5 GB used.
+          - generic [ref=e188]:
+            - 'button "Open status: web-d" [ref=e189] [cursor=pointer]': Open status
+            - 'button "Open charts: web-d" [ref=e190] [cursor=pointer]': Open charts
+          - group [ref=e194]:
+            - generic "More about this recorder" [ref=e195] [cursor=pointer]
+        - listitem [ref=e196]:
+          - generic [ref=e197]:
+            - strong [ref=e198]: web-e
+            - generic [ref=e199]: another server
+            - generic [ref=e200]: View only
+            - generic [ref=e201]: Recorder stopped
+          - paragraph [ref=e204]: Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.
+          - generic [ref=e205]:
+            - generic [ref=e206]:
+              - 'button "Open status: web-e" [ref=e207] [cursor=pointer]': Open status
+              - 'button "Open charts: web-e" [disabled] [ref=e208]': Open charts
+            - paragraph [ref=e212]: Charts appear after the first reading.
+          - group [ref=e213]:
+            - generic "More about this recorder" [ref=e214] [cursor=pointer]
+        - listitem [ref=e215]:
+          - generic [ref=e216]:
+            - strong [ref=e217]: web-f
+            - generic [ref=e218]: another server
+            - generic [ref=e219]: View only
+            - generic [ref=e220]: Recorder stopped
+          - paragraph [ref=e223]: 1 recording file could not be read to the end. What was read is used; the rest counts as a gap, never as zero.
+          - generic [ref=e225]:
+            - 'button "Open status: web-f" [ref=e226] [cursor=pointer]': Open status
+            - 'button "Open charts: web-f" [ref=e227] [cursor=pointer]': Open charts
+          - group [ref=e231]:
+            - generic "More about this recorder" [ref=e232] [cursor=pointer]
+        - listitem [ref=e233]:
+          - generic [ref=e234]:
+            - strong [ref=e235]: web-g
+            - generic [ref=e236]: this PC
+            - generic [ref=e237]: Recorder stopped
+          - paragraph [ref=e240]: No Blackbox has been placed on this PC yet. Place one to record the host while a slowdown happens.
+          - generic [ref=e241]:
+            - generic [ref=e242]:
+              - 'button "Open status: web-g" [ref=e243] [cursor=pointer]': Open status
+              - 'button "Open charts: web-g" [disabled] [ref=e244]': Open charts
+            - paragraph [ref=e248]: Charts appear after the first reading.
+          - group [ref=e249]:
+            - generic "More about this recorder" [ref=e250] [cursor=pointer]
+        - listitem [ref=e251]:
+          - generic [ref=e252]:
+            - strong [ref=e253]: old-box
+            - generic [ref=e254]: another server
+            - generic [ref=e255]: View only
+            - generic [ref=e256]: Recorder stopped
+          - paragraph [ref=e259]: There is no Blackbox at E:\OldBox.
+          - generic [ref=e260]:
+            - generic [ref=e261]:
+              - 'button "Open status: old-box" [ref=e262] [cursor=pointer]': Open status
+              - 'button "Open charts: old-box" [disabled] [ref=e263]': Open charts
+            - paragraph [ref=e267]: Charts appear after the first reading.
+          - group [ref=e268]:
+            - generic "More about this recorder" [ref=e269] [cursor=pointer]
+  - dialog [ref=e270]:
+    - banner [ref=e271]:
+      - generic [ref=e272]:
+        - 'heading "Charts: web-a" [level=2] [ref=e273]'
+        - paragraph [ref=e274]: Recorded from 2026-10-20 05:00 UTC to 2026-10-20 08:59 UTC. Times are in UTC. Same counters as Perfmon. Names in brackets are what Perfmon calls them.
+      - button "Close charts" [ref=e276] [cursor=pointer]: ×
+    - region [ref=e277]:
+      - heading "How to read these charts" [level=3] [ref=e278]
+      - list [ref=e279]:
+        - listitem [ref=e280]: Pick a time range at the top. The newest recording is on the right.
+        - listitem [ref=e281]: Tick the counters you want in the list, or press a question to pick them for you.
+        - listitem [ref=e282]: Point at a chart, or touch it, to read the values. The table under the chart gives the last, average, lowest and highest.
+      - button "Got it" [ref=e283] [cursor=pointer]
+    - generic [ref=e284]:
+      - group "Time range" [ref=e285]:
+        - button "Last 15 min" [ref=e286] [cursor=pointer]
+        - button "Last hour" [ref=e287] [cursor=pointer]
+        - button "Last 6 hours" [pressed] [ref=e288] [cursor=pointer]
+        - button "Last 24 hours" [ref=e289] [cursor=pointer]
+        - button "Last 7 days" [ref=e290] [cursor=pointer]
+      - group "View" [ref=e291]:
+        - button "Charts" [pressed] [ref=e292] [cursor=pointer]
+        - button "What happened" [ref=e293] [cursor=pointer]
+        - button "Latest compared" [ref=e294] [cursor=pointer]
+        - button "Everything" [ref=e295] [cursor=pointer]
+      - generic [ref=e296]:
+        - generic [aria-hidden] [ref=e297]: Scale
+        - group "Scale" [ref=e298]:
+          - button "Normal" [pressed] [ref=e299] [cursor=pointer]
+          - button "Log (x10 steps)" [ref=e300] [cursor=pointer]
+      - group "Zoom" [ref=e301]:
+        - button "Earlier" [ref=e302] [cursor=pointer]
+        - button "Later" [ref=e303] [cursor=pointer]
+        - button "Zoom in" [ref=e304] [cursor=pointer]
+        - button "Zoom out" [ref=e305] [cursor=pointer]
+    - generic [ref=e306]:
+      - complementary [ref=e307]:
+        - group "What to chart" [ref=e308]:
+          - button "Counters" [pressed] [ref=e309] [cursor=pointer]
+          - button "Busiest programs" [ref=e310] [cursor=pointer]
+        - generic [ref=e311]:
+          - strong [ref=e312]: Quick questions
+          - button "Is the processor busy?" [ref=e313] [cursor=pointer]
+          - button "Is memory running out?" [ref=e314] [cursor=pointer]
+          - button "Is the disk slow?" [ref=e315] [cursor=pointer]
+          - button "Is the network struggling?" [ref=e316] [cursor=pointer]
+          - button "Are web requests waiting?" [ref=e317] [cursor=pointer]
+          - button "Did Windows report problems?" [ref=e318] [cursor=pointer]
+        - group "IIS request logs" [ref=e319]:
+          - button "Only slow-or-failing lines" [ref=e320] [cursor=pointer]
+        - searchbox "Find a counter" [ref=e321]
+        - generic [ref=e322]:
+          - button "Default set" [ref=e323] [cursor=pointer]
+          - button "Clear" [ref=e324] [cursor=pointer]
+        - group "Counters to show" [ref=e325]:
+          - group [ref=e326]:
+            - generic "Machine 8" [ref=e327] [cursor=pointer]
+            - generic "Requests waiting for the disk. A number that stays above 2 or 3 per disk means the disk is not keeping up." [ref=e328] [cursor=pointer]:
+              - checkbox "Disk queue (Current Disk Queue Length)" [checked] [ref=e329]
+              - generic [ref=e331]: Disk queue (Current Disk Queue Length)
+            - generic "How long the disk takes to answer one request. Under 10 ms is quick for a disk. Over 20 ms is slow." [ref=e332] [cursor=pointer]:
+              - checkbox "Disk time per transfer (Avg. Disk sec/Transfer)" [checked] [ref=e333]
+              - generic [ref=e335]: Disk time per transfer (Avg. Disk sec/Transfer)
+            - generic "Free space on the drive that holds the recordings." [ref=e336] [cursor=pointer]:
+              - checkbox "Free space on the recordings drive" [ref=e337]
+              - generic [ref=e339]: Free space on the recordings drive
+            - generic "Memory that programs could use right away. A low number means the PC is short of memory." [ref=e340] [cursor=pointer]:
+              - checkbox "Memory available (Available Bytes)" [checked] [ref=e341]
+              - generic [ref=e343]: Memory available (Available Bytes)
+            - generic "Memory the PC has promised to programs. If it nears the limit, programs may fail to get more." [ref=e344] [cursor=pointer]:
+              - checkbox "Memory committed (Committed Bytes)" [ref=e345]
+              - generic [ref=e347]: Memory committed (Committed Bytes)
+            - generic "Data arriving over the network." [ref=e348] [cursor=pointer]:
+              - checkbox "Network data in (Bytes Received/sec)" [ref=e349]
+              - generic [ref=e351]: Network data in (Bytes Received/sec)
+            - generic "Data leaving over the network." [ref=e352] [cursor=pointer]:
+              - checkbox "Network data out (Bytes Sent/sec)" [ref=e353]
+              - generic [ref=e355]: Network data out (Bytes Sent/sec)
+            - generic "How much of the time the processors were busy. Near 100 % for a long time means the PC has no spare processor time." [ref=e356] [cursor=pointer]:
+              - checkbox "Processor busy (% Processor Time)" [checked] [ref=e357]
+              - generic [ref=e359]: Processor busy (% Processor Time)
+          - group [ref=e360]:
+            - generic "Disks and processor detail 3" [ref=e361] [cursor=pointer]
+          - group [ref=e362]:
+            - generic "Network (TCP) 3" [ref=e363] [cursor=pointer]
+          - group [ref=e364]:
+            - generic "HTTP.sys request queues 13" [ref=e365] [cursor=pointer]
+          - group [ref=e366]:
+            - 'generic "SQL Server: deeper checks 54" [ref=e367] [cursor=pointer]'
+          - group [ref=e368]:
+            - generic "Windows events 5" [ref=e369] [cursor=pointer]
+          - group [ref=e370]:
+            - generic "IIS request logs 57" [ref=e371] [cursor=pointer]
+            - group [ref=e372]:
+              - generic "Default Web Site 19" [ref=e373] [cursor=pointer]
+            - group [ref=e374]:
+              - generic "Orders API 19" [ref=e375] [cursor=pointer]
+            - group [ref=e376]:
+              - generic "Site 12 19" [ref=e377] [cursor=pointer]
+      - 'region "Charts: web-a" [ref=e378]':
+        - 'img "Line chart for web-a. Lines: Processor busy (% Processor Time), Memory available (Available Bytes), Disk time per transfer (Avg. Disk sec/Transfer), Disk queue (Current Disk Queue Length). The table under the chart gives the numbers." [ref=e379]':
+          - generic [aria-hidden]:
+            - list:
+              - listitem:
+                - generic: Processor busy (% Processor Time)
+            - list:
+              - listitem:
+                - generic: Memory available (Available Bytes)
+            - list:
+              - listitem:
+                - generic: Disk time per transfer (Avg. Disk sec/Transfer)
+            - list:
+              - listitem:
+                - generic: Disk queue (Current Disk Queue Length)
+        - paragraph [ref=e383]: Each point is the average over 30 s. The recorder reads every 15 s. One gap in the recording is shaded. Scroll or drag the bar under the chart to zoom, or use the zoom buttons. Figures in the table follow the zoom.
+        - table [ref=e384]:
+          - caption [ref=e385]: Click a row to mark its line on the chart.
+          - rowgroup [ref=e386]:
+            - row [ref=e387]:
+              - columnheader [ref=e388]
+              - columnheader "Counter" [ref=e389]
+              - columnheader "Last" [ref=e390]
+              - columnheader "Average" [ref=e391]
+              - columnheader "Lowest" [ref=e392]
+              - columnheader "Highest" [ref=e393]
+              - columnheader "Highest at" [ref=e394]
+              - columnheader [ref=e395]
+          - rowgroup [ref=e396]:
+            - row [ref=e397]:
+              - cell [ref=e398]
+              - rowheader [ref=e400]:
+                - button "Processor busy (% Processor Time)" [ref=e401] [cursor=pointer]
+              - cell "24 %" [ref=e402]
+              - cell "28.4 %" [ref=e403]
+              - cell "24 %" [ref=e404]
+              - cell "94 %" [ref=e405]
+              - cell "20 Oct 07:39 UTC" [ref=e406]
+              - cell [ref=e407]:
+                - button "Stop showing Processor busy (% Processor Time)" [ref=e408] [cursor=pointer]: ×
+            - row [ref=e409]:
+              - cell [ref=e410]
+              - rowheader [ref=e412]:
+                - button "Memory available (Available Bytes)" [ref=e413] [cursor=pointer]
+              - cell "5.4 GB" [ref=e414]
+              - cell "5.29 GB" [ref=e415]
+              - cell "3.65 GB" [ref=e416]
+              - cell "5.4 GB" [ref=e417]
+              - cell "20 Oct 05:00 UTC" [ref=e418]
+              - cell [ref=e419]:
+                - button "Stop showing Memory available (Available Bytes)" [ref=e420] [cursor=pointer]: ×
+            - row [ref=e421]:
+              - cell [ref=e422]
+              - rowheader [ref=e424]:
+                - button "Disk time per transfer (Avg. Disk sec/Transfer)" [ref=e425] [cursor=pointer]
+              - cell "3.44 ms" [ref=e426]
+              - cell "4.74 ms" [ref=e427]
+              - cell "3.44 ms" [ref=e428]
+              - cell "24.1 ms" [ref=e429]
+              - cell "20 Oct 07:39 UTC" [ref=e430]
+              - cell [ref=e431]:
+                - button "Stop showing Disk time per transfer (Avg. Disk sec/Transfer)" [ref=e432] [cursor=pointer]: ×
+            - row [ref=e433]:
+              - cell [ref=e434]
+              - rowheader [ref=e436]:
+                - button "Disk queue (Current Disk Queue Length)" [ref=e437] [cursor=pointer]
+              - cell "0.6" [ref=e438]
+              - cell "0.71" [ref=e439]
+              - cell "0.6" [ref=e440]
+              - cell "2.35" [ref=e441]
+              - cell "20 Oct 07:39 UTC" [ref=e442]
+              - cell [ref=e443]:
+                - button "Stop showing Disk queue (Current Disk Queue Length)" [ref=e444] [cursor=pointer]: ×
+        - region [ref=e445]:
+          - heading "What does this mean?" [level=3] [ref=e446]
+          - paragraph [ref=e447]: Click a row in the table to see what that counter tells you.
+        - region [ref=e448]:
+          - generic [ref=e449]:
+            - heading "IIS request logs" [level=3] [ref=e450]
+            - generic [ref=e451]: 3 sites read
+            - 'button "Help: IIS request logs" [ref=e453] [cursor=pointer]': "?"
+          - paragraph [ref=e454]: Every 15 s.
+          - generic [ref=e455]:
+            - article [ref=e456]:
+              - generic [ref=e457]:
+                - heading [level=4] [ref=e458]:
+                  - button "Default Web Site (W3SVC1)" [expanded] [ref=e459] [cursor=pointer]:
+                    - generic [ref=e462]: Default Web Site
+                    - generic [ref=e463]: (W3SVC1)
+                - generic [ref=e464]: Catching up
+                - generic [ref=e467]: Spike at 05:39
+              - generic [ref=e470]:
+                - paragraph [ref=e471]: "Slow: 14 over 5 s at 05:39."
+                - generic [ref=e472]:
+                  - generic [ref=e473]:
+                    - heading "Requests" [level=5] [ref=e474]
+                    - generic [ref=e475]: Pinned. Click again to release.
+                  - group "Requests, Default Web Site. Use the left and right arrow keys to read each reading." [active] [ref=e476]:
+                    - img [aria-hidden] [ref=e477]:
+                      - generic [ref=e480]: "200"
+                      - generic [ref=e483]: Peak 05:00
+                    - generic:
+                      - generic: 08:59
+                      - generic: "Requests: 140"
+                  - list [ref=e484]:
+                    - listitem [ref=e485]:
+                      - generic [ref=e487]: Requests
+                      - generic "Peak at 05:00" [ref=e488]: "175"
+                - generic [ref=e489]:
+                  - generic [ref=e490]:
+                    - heading "Failed requests" [level=5] [ref=e491]
+                    - 'button "Help: Failed requests" [ref=e492] [cursor=pointer]': "?"
+                  - group "Failed requests, Default Web Site. Use the left and right arrow keys to read each reading." [ref=e493]:
+                    - img [aria-hidden] [ref=e494]:
+                      - generic [ref=e497]: "8"
+                      - generic [ref=e500]: Peak 05:00
+                    - generic:
+                      - generic: 08:59
+                      - generic: "Visitor errors: 5"
+                      - generic: "Server errors: 0"
+                  - list [ref=e501]:
+                    - listitem [ref=e502]:
+                      - generic [ref=e504]: Visitor errors
+                      - generic "Peak at 05:00" [ref=e505]: "7"
+                    - listitem [ref=e506]:
+                      - generic [ref=e508]: Server errors
+                      - generic "Peak at 05:00" [ref=e509]: "0"
+                - generic [ref=e510]:
+                  - generic [ref=e511]:
+                    - heading "Response time" [level=5] [ref=e512]
+                    - 'button "Help: Response time" [ref=e513] [cursor=pointer]': "?"
+                  - group "Response time, Default Web Site. Use the left and right arrow keys to read each reading." [ref=e514]:
+                    - img [aria-hidden] [ref=e515]:
+                      - generic [ref=e518]: 60 s
+                      - generic [ref=e524]: Peak 05:39
+                    - generic [ref=e525]:
+                      - generic [ref=e526]: 05:00
+                      - generic [ref=e527]: 08:59
+                    - generic:
+                      - generic: 08:59
+                      - generic: "Typical: 40 ms"
+                      - generic: "Slowest 5%: 250 ms"
+                      - generic: "Slowest 1%: 600 ms"
+                      - generic: "Slowest: 900 ms"
+                  - list [ref=e528]:
+                    - listitem [ref=e529]:
+                      - generic [ref=e531]: Typical
+                      - generic "Peak at 05:39" [ref=e532]: 800 ms
+                    - listitem [ref=e533]:
+                      - generic [ref=e535]: Slowest 5%
+                      - generic "Peak at 05:39" [ref=e536]: 7.0 s
+                    - listitem [ref=e537]:
+                      - generic [ref=e539]: Slowest 1%
+                      - generic "Peak at 05:39" [ref=e540]: 31 s
+                    - listitem [ref=e541]:
+                      - generic [ref=e543]: Slowest
+                      - generic "Peak at 05:39" [ref=e544]: 58 s
+                - generic [ref=e560]:
+                  - heading [level=5] [ref=e561]:
+                    - text: Noted in this log
+                    - 'button "Help: Noted in this log" [ref=e562] [cursor=pointer]': "?"
+                  - list [ref=e563]:
+                    - listitem [ref=e564]:
+                      - generic [ref=e567]: Reset at 05:00. The recorder just started reading this log, so nothing was counted yet.
+                    - listitem [ref=e568]:
+                      - generic [ref=e571]: Reset at 06:01. The recorder just started reading this log, so nothing was counted yet.
+                    - listitem [ref=e572]:
+                      - generic [ref=e575]: Reset at 07:09. The recorder just started reading this log, so nothing was counted yet.
+                    - listitem [ref=e576]:
+                      - generic [ref=e579]: New day at 08:29. IIS started a new day's log file.
+                    - listitem [ref=e580]:
+                      - generic [ref=e583]: Catching up since 07:19. The recorder is catching up on a large log; the rest comes in the next readings.
+                - group [ref=e584]:
+                  - generic "More lines" [ref=e585] [cursor=pointer]
+            - article [ref=e586]:
+              - generic [ref=e587]:
+                - heading [level=4] [ref=e588]:
+                  - button "Orders API (W3SVC2)" [ref=e589] [cursor=pointer]:
+                    - generic [ref=e592]: Orders API
+                    - generic [ref=e593]: (W3SVC2)
+                - generic [ref=e594]: Counts only
+                - generic [ref=e597]: Spike at 05:20
+                - generic [ref=e600]: 66 requests, 0 server errors
+            - article [ref=e601]:
+              - generic [ref=e602]:
+                - heading [level=4] [ref=e603]:
+                  - button "Site 12 (W3SVC12)" [ref=e604] [cursor=pointer]:
+                    - generic [ref=e607]: Site 12
+                    - generic [ref=e608]: (W3SVC12)
+                - generic [ref=e609]: Not readable
+                - generic [ref=e612]: 19 requests, 0 server errors
+          - group [ref=e613]:
+            - generic "Ask an AI helper" [ref=e614] [cursor=pointer]
+        - generic [ref=e615]:
+          - 'button "Show only queueing pools: off" [ref=e617] [cursor=pointer]'
+          - region [ref=e618]:
+            - generic [ref=e619]:
+              - heading "Waiting requests per pool" [level=3] [ref=e620]
+              - button "About this card" [ref=e621] [cursor=pointer]: "?"
+            - paragraph [ref=e622]: Requests waiting for a website. Usually 0.
+            - status [ref=e623]:
+              - generic [ref=e624]:
+                - heading "OrdersPool shows requests turned away, first seen at 05:27." [level=4] [ref=e625]
+                - paragraph [ref=e626]: "Turned away: count not confirmed yet. Queue reached 400."
+            - generic [ref=e627]:
+              - button "OrdersPool now 0, peak 400" [ref=e628] [cursor=pointer]:
+                - generic [ref=e630]: OrdersPool
+                - generic [ref=e631]: now 0, peak 400
+              - button "DefaultAppPool now 0" [ref=e632] [cursor=pointer]:
+                - generic [ref=e634]: DefaultAppPool
+                - generic [ref=e635]: now 0
+              - button "api.example.com pool now 0" [ref=e636] [cursor=pointer]:
+                - generic [ref=e638]: api.example.com pool
+                - generic [ref=e639]: now 0
+            - region [ref=e640]:
+              - generic [ref=e641]:
+                - heading "Requests waiting" [level=4] [ref=e642]
+                - generic [ref=e643]: requests
+              - paragraph [ref=e644]: "0 means nothing was waiting. Queue limit: 1000."
+              - img "Requests waiting. OrdersPool, DefaultAppPool, api.example.com pool." [ref=e646]:
+                - generic [ref=e647]: "0"
+                - generic [ref=e648]: "250"
+                - generic [ref=e649]: "500"
+              - group [ref=e651]:
+                - generic "Numbers" [ref=e652] [cursor=pointer]
+            - region [ref=e653]:
+              - generic [ref=e654]:
+                - heading "Oldest waiting request" [level=4] [ref=e655]
+                - generic [ref=e656]: ms
+              - paragraph [ref=e657]: Has no value while nothing is waiting.
+              - img "Oldest waiting request. OrdersPool, DefaultAppPool, api.example.com pool." [ref=e659]:
+                - generic [ref=e660]: "0"
+                - generic [ref=e661]: "10"
+                - generic [ref=e662]: "20"
+              - group [ref=e664]:
+                - generic "Numbers" [ref=e665] [cursor=pointer]
+            - region [ref=e666]:
+              - generic [ref=e667]:
+                - heading "Requests turned away" [level=4] [ref=e668]
+                - generic [ref=e669]: requests
+              - paragraph [ref=e670]: Turned away is counted separately from the queue limit (1000 waiting).
+              - img "Requests turned away. OrdersPool, DefaultAppPool, api.example.com pool." [ref=e672]:
+                - generic [ref=e673]: "0"
+                - generic [ref=e674]: "25"
+                - generic [ref=e675]: "50"
+              - group [ref=e677]:
+                - generic "Numbers" [ref=e678] [cursor=pointer]
+            - region [ref=e679]:
+              - generic [ref=e680]:
+                - heading "Requests arriving" [level=4] [ref=e681]
+                - generic [ref=e682]: requests/sec
+              - img "Requests arriving. OrdersPool, DefaultAppPool, api.example.com pool." [ref=e684]:
+                - generic [ref=e685]: "0"
+                - generic [ref=e686]: "25"
+                - generic [ref=e687]: "50"
+              - group [ref=e691]:
+                - generic "Numbers" [ref=e692] [cursor=pointer]
+          - region [ref=e693]:
+            - heading "Waiting inside the website engine (ASP.NET)" [level=3] [ref=e695]
+            - paragraph [ref=e696]: Only look here if the first card shows waiting requests and one of these is above 0.
+            - status [ref=e697]:
+              - generic [ref=e698]:
+                - heading "All three lines stayed at 0." [level=4] [ref=e699]
+                - paragraph [ref=e700]: Waiting inside ASP.NET, held by bandwidth limits, newly held by bandwidth limits.
+            - region [ref=e701]:
+              - generic [ref=e702]:
+                - heading "Waiting inside ASP.NET" [level=4] [ref=e703]
+                - generic [ref=e704]: Nothing waited
+                - button "Show chart" [ref=e705] [cursor=pointer]
+          - group [ref=e706]:
+            - generic "Use it from the command line" [ref=e707] [cursor=pointer]
+  - main [ref=e708]:
+    - generic [ref=e709]:
+      - region "Zoom" [ref=e710]:
+        - heading "Zoom" [level=2] [ref=e711]
+        - generic [ref=e712]:
+          - navigation "Zoom steps" [ref=e714]:
+            - list [ref=e715]:
+              - listitem [ref=e716]: 15 minutes
+          - generic [ref=e717]:
+            - button "Back" [disabled] [ref=e718]
+            - button "Zoom in" [ref=e719] [cursor=pointer]
+            - button "Zoom out" [disabled] [ref=e720]
+            - button "Reset" [disabled] [ref=e721]
+        - paragraph [ref=e723]:
+          - strong [ref=e724]: Whole period
+          - text: "Showing 20 Oct 08:45 to 09:00 UTC. Interval: 10 seconds (automatic)."
+        - generic [ref=e725]:
+          - paragraph [ref=e727]:
+            - text: The strip under the chart shows the whole period, and the highlighted part is what you are looking at.
+            - button "Explain in simple words" [ref=e728] [cursor=pointer]: "?"
+          - generic [ref=e729]:
+            - button "Earlier" [disabled] [ref=e730]
+            - group "Zoomed to 20 Oct 08:45 to 09:00 UTC of 15 minutes." [ref=e731] [cursor=pointer]:
+              - slider "Start of the zoomed window" [ref=e824]
+              - slider "End of the zoomed window" [ref=e825]
+            - button "Later" [disabled] [ref=e826]
+        - paragraph [ref=e827]:
+          - text: Drag across a chart to zoom in.
+          - button "More about zooming" [ref=e828] [cursor=pointer]: "?"
+        - status [ref=e829]: Showing 20 Oct 08:45 to 09:00 UTC.
+      - generic [ref=e831]:
+        - region "Pulse" [ref=e832]:
+          - paragraph [ref=e834]:
+            - text: Five headline figures and one timeline give the quick picture of the period.
+            - button "Explain in simple words" [ref=e835] [cursor=pointer]: "?"
+          - heading "Key figures" [level=2] [ref=e836]
+          - generic [ref=e837]:
+            - button "Requests 508 in the selected period" [ref=e838] [cursor=pointer]:
+              - generic [ref=e839]: Requests
+              - generic [ref=e840]: "508"
+              - generic [ref=e841]: in the selected period
+              - generic [aria-hidden] [ref=e842]: Where is it? ›
+            - button "Completion 98.4% 500 completed" [ref=e843] [cursor=pointer]:
+              - generic [ref=e844]: Completion
+              - generic [ref=e845]: 98.4%
+              - generic [ref=e846]: 500 completed
+              - generic [aria-hidden] [ref=e847]: Where is it? ›
+            - button "Observed P95 256 ms 5.0x the earlier period Observed API time (AuditCreateTime + ApiTime)" [ref=e848] [cursor=pointer]:
+              - generic [ref=e849]: Observed P95
+              - generic [ref=e850]: 256 ms
+              - generic [ref=e851]: 5.0x the earlier period
+              - generic [ref=e852]: Observed API time (AuditCreateTime + ApiTime)
+              - generic [aria-hidden] [ref=e853]: Where is it? ›
+            - button "4xx 0 0.0% of requests" [ref=e854] [cursor=pointer]:
+              - generic [ref=e855]: 4xx
+              - generic [ref=e856]: "0"
+              - generic [ref=e857]: 0.0% of requests
+              - generic [aria-hidden] [ref=e858]: Where is it? ›
+            - button "5xx 0 0.0% of requests" [ref=e859] [cursor=pointer]:
+              - generic [ref=e860]: 5xx
+              - generic [ref=e861]: "0"
+              - generic [ref=e862]: 0.0% of requests
+              - generic [aria-hidden] [ref=e863]: Where is it? ›
+          - status [ref=e864]: P95 is about 5 times what it was in the previous 15 minutes. The biggest rise is in Payroll.Run. Open "Where is it?" to see which operations changed most.
+          - generic [ref=e865]:
+            - paragraph [ref=e866]:
+              - text: 6 of 506 requests (1.2%) had no final result on 20 Oct, 08:45–09:00 UTC. Of these, 6 had no recorded finish. Of all 508 requests, 2 had a timing that could not be used, so they are left out of the 506 above.
+              - button "What does Incomplete request mean?" [ref=e868] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e869]: "?"
+            - button "More detail" [ref=e870] [cursor=pointer]
+          - region "Requests over time" [ref=e871]:
+            - generic [ref=e872]:
+              - heading "Requests over time Times in UTC" [level=2] [ref=e873]
+              - generic [ref=e874]:
+                - generic [ref=e875]: Requests per interval
+                - generic [ref=e877]:
+                  - text: P95 · Observed API time (AuditCreateTime + ApiTime)
+                  - button "What does P95 mean?" [ref=e880] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=e881]: "?"
+                - generic [ref=e882]: No timed requests between
+                - generic [ref=e884]: Slowest request in the interval
+            - paragraph [ref=e887]:
+              - text: Bars count the requests in each interval, and with one request type chosen a line shows how slow the slower ones were.
+              - button "Explain in simple words" [ref=e888] [cursor=pointer]: "?"
+            - 'img "Requests per interval with the 95th percentile and the slowest request of each interval, in UTC. Left axis: requests per interval, whole requests. Right axis: response time in milliseconds (the P95 line and the slowest request of each interval). Bottom axis: time, in UTC." [ref=e890]'
+        - generic [ref=e893]:
+          - button "Where is it?" [ref=e894] [cursor=pointer]
+          - button "All operations" [ref=e895] [cursor=pointer]
+          - button "Add files" [ref=e896] [cursor=pointer]
+          - paragraph [ref=e897]: Tap a figure, or open the ranked list of operations. Add files to bring in SQL, Redis, IIS or server logs for the same period.
+        - region "Daily and hourly view" [ref=e898]:
+          - button "Daily and hourly view ▸" [ref=e900] [cursor=pointer]
+      - status [ref=e901]:
+        - text: Changes stay in this tab until it closes.
+        - button "Reset investigation" [ref=e902] [cursor=pointer]
+```

@@ -1,0 +1,393 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: ui-tour.spec.ts >> UIT-TOUR-03: a server the tour was not seen for opens it again (1440)
+- Location: specs/ui-tour.spec.ts:260:7
+
+# Error details
+
+```
+Test timeout of 60000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - heading "Analysis" [level=1] [ref=e4]
+  - link "Skip to main content" [ref=e5] [cursor=pointer]:
+    - /url: "#main-content"
+  - banner [ref=e6]:
+    - generic [ref=e7]: Unravis
+    - generic [ref=e13]:
+      - button "Patterns" [ref=e14] [cursor=pointer]
+      - button "Ledger" [ref=e15] [cursor=pointer]
+      - button "Export" [ref=e16] [cursor=pointer]
+      - button "Add files" [ref=e17] [cursor=pointer]
+    - generic [ref=e18]:
+      - generic [ref=e19]:
+        - generic "Demo data. Reference time 20 Oct 09:00:00 UTC" [ref=e20]: Demo data
+        - generic [ref=e21]:
+          - text: Data reference time
+          - time [ref=e22]: 20 Oct 09:00:00 UTC
+        - 'button "Audit sources: 2 sources" [ref=e23] [cursor=pointer]':
+          - generic [ref=e25]: 2 sources
+      - generic [ref=e26]:
+        - generic [ref=e27] [cursor=pointer]:
+          - checkbox "Explain simply" [ref=e28]
+          - generic [ref=e29]: Explain simply
+        - button "Blackbox" [expanded] [ref=e30] [cursor=pointer]
+        - button "Servers" [ref=e31] [cursor=pointer]
+        - button "AI access" [ref=e32] [cursor=pointer]
+        - button "Glossary" [ref=e33] [cursor=pointer]
+        - generic "Every time on screen, and every time you type, is in this zone" [ref=e34]:
+          - generic [ref=e35]: Times in
+          - combobox "Show and type times in" [ref=e36]:
+            - option "London"
+            - option "Dublin"
+            - option "UTC" [selected]
+            - option "India"
+            - option "Australia (Sydney)"
+            - option "Dubai"
+            - option "New York"
+            - option "This computer (UTC)"
+        - 'button "Theme: auto. Change theme" [ref=e37] [cursor=pointer]'
+  - region "Scope" [ref=e41]:
+    - generic [ref=e42]:
+      - region "Comparison settings" [ref=e43]:
+        - generic [ref=e44]:
+          - group "Quick ranges" [ref=e45]:
+            - generic [ref=e46]:
+              - text: Range
+              - button "What does Time window mean?" [ref=e48] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e49]: "?"
+            - button "Last 15 min" [pressed] [ref=e50] [cursor=pointer]
+            - button "Last hour" [ref=e51] [cursor=pointer]
+            - button "Last 4 hours" [ref=e52] [cursor=pointer]
+            - button "Last 24 hours" [ref=e53] [cursor=pointer]
+            - button "Last 7 days" [ref=e54] [cursor=pointer]
+          - group "Request type" [ref=e55]:
+            - generic [ref=e56]:
+              - text: Type
+              - button "What does Synchronous mean?" [ref=e58] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e59]: "?"
+            - generic [ref=e60]:
+              - button "All" [ref=e61] [cursor=pointer]
+              - button "Sync" [pressed] [ref=e62] [cursor=pointer]
+              - button "Async" [ref=e63] [cursor=pointer]
+              - button "Hangfire" [ref=e64] [cursor=pointer]
+              - button "HTTP" [ref=e65] [cursor=pointer]
+      - group [ref=e66]:
+        - generic "More filters" [ref=e67] [cursor=pointer]
+      - generic [ref=e68]:
+        - status
+        - button "Run analysis" [ref=e69] [cursor=pointer]
+  - button "Close the Blackbox panel" [ref=e70]
+  - dialog [ref=e71]:
+    - generic [ref=e72]:
+      - generic [ref=e73]:
+        - heading "Blackbox" [level=2] [ref=e74]
+        - paragraph [ref=e75]: A recorder you place on a server. It is not part of any case.
+      - button "Close the Blackbox panel" [ref=e76] [cursor=pointer]: ×
+    - generic [ref=e77]:
+      - generic [ref=e78]: In a nutshell Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.
+      - generic [ref=e79]:
+        - button "Place a Blackbox" [ref=e80] [cursor=pointer]
+        - button "Scan this PC" [ref=e81] [cursor=pointer]
+        - button "Add one by folder, share or address" [ref=e82] [cursor=pointer]
+        - button "Start the tutorial" [ref=e83] [cursor=pointer]
+      - paragraph [ref=e84]: Unravis reads your servers. It never changes them. On this PC it can start, stop, change or remove its own Blackbox, and Windows asks you first.
+      - paragraph [ref=e85]: A recorder is the small program that watches a server's databases.
+      - list "Blackbox" [ref=e86]:
+        - listitem [ref=e87]:
+          - generic [ref=e88]:
+            - strong [ref=e89]: web-a
+            - generic [ref=e90]: this PC
+            - generic [ref=e91]: Nothing needs you
+            - generic [ref=e95]: Recording
+          - paragraph [ref=e99]: Last reading 20 Oct, 08:59. 1.3 MB of 5 GB used.
+          - generic [ref=e101]:
+            - 'button "Open status: web-a" [ref=e102] [cursor=pointer]': Open status
+            - 'button "Open charts: web-a" [ref=e103] [cursor=pointer]': Open charts
+          - group [ref=e107]:
+            - generic "More about this recorder" [ref=e108] [cursor=pointer]
+        - listitem [ref=e109]:
+          - generic [ref=e110]:
+            - strong [ref=e111]: web-b
+            - generic [ref=e112]: another server
+            - generic [ref=e113]: View only
+            - generic [ref=e114]: Nothing needs you
+            - generic [ref=e118]: Recording
+          - paragraph [ref=e122]: Last reading 20 Oct, 08:58.
+          - generic [ref=e124]:
+            - 'button "Open status: web-b" [ref=e125] [cursor=pointer]': Open status
+            - 'button "Open charts: web-b" [ref=e126] [cursor=pointer]': Open charts
+          - group [ref=e130]:
+            - generic "More about this recorder" [ref=e131] [cursor=pointer]
+        - listitem [ref=e132]:
+          - generic [ref=e133]:
+            - strong [ref=e134]: web-old
+            - generic [ref=e135]: another server
+            - generic [ref=e136]: View only
+            - generic [ref=e137]: Recorder stopped
+          - paragraph [ref=e140]: Recording is stopped. Nothing was deleted.
+          - generic [ref=e141]:
+            - generic [ref=e142]:
+              - 'button "Open status: web-old" [ref=e143] [cursor=pointer]': Open status
+              - 'button "Open charts: web-old" [disabled] [ref=e144]': Open charts
+            - paragraph [ref=e148]: Charts appear after the first reading, within about 15 s.
+          - group [ref=e149]:
+            - generic "More about this recorder" [ref=e150] [cursor=pointer]
+        - listitem [ref=e151]:
+          - generic [ref=e152]:
+            - strong [ref=e153]: web-c
+            - generic [ref=e154]: another server
+            - generic [ref=e155]: View only
+            - generic [ref=e156]: Disk space needs you
+            - generic [ref=e159]: Recording
+          - paragraph [ref=e163]: Last reading 20 Oct, 08:59. 459 KB of 5 GB used.
+          - generic [ref=e165]:
+            - 'button "Open status: web-c" [ref=e166] [cursor=pointer]': Open status
+            - 'button "Open charts: web-c" [ref=e167] [cursor=pointer]': Open charts
+          - group [ref=e171]:
+            - generic "More about this recorder" [ref=e172] [cursor=pointer]
+        - listitem [ref=e173]:
+          - generic [ref=e174]:
+            - strong [ref=e175]: web-d
+            - generic [ref=e176]: another server
+            - generic [ref=e177]: View only
+            - generic [ref=e178]: Nothing needs you
+            - generic [ref=e182]: Recording
+          - paragraph [ref=e186]: Last reading 20 Oct, 08:59. 459 KB of 5 GB used.
+          - generic [ref=e188]:
+            - 'button "Open status: web-d" [ref=e189] [cursor=pointer]': Open status
+            - 'button "Open charts: web-d" [ref=e190] [cursor=pointer]': Open charts
+          - group [ref=e194]:
+            - generic "More about this recorder" [ref=e195] [cursor=pointer]
+        - listitem [ref=e196]:
+          - generic [ref=e197]:
+            - strong [ref=e198]: web-e
+            - generic [ref=e199]: another server
+            - generic [ref=e200]: View only
+            - generic [ref=e201]: Recorder stopped
+          - paragraph [ref=e204]: Nothing answered at http://web-e:7788. The server may be off, or the port is blocked.
+          - generic [ref=e205]:
+            - generic [ref=e206]:
+              - 'button "Open status: web-e" [ref=e207] [cursor=pointer]': Open status
+              - 'button "Open charts: web-e" [disabled] [ref=e208]': Open charts
+            - paragraph [ref=e212]: Charts appear after the first reading.
+          - group [ref=e213]:
+            - generic "More about this recorder" [ref=e214] [cursor=pointer]
+        - listitem [ref=e215]:
+          - generic [ref=e216]:
+            - strong [ref=e217]: web-f
+            - generic [ref=e218]: another server
+            - generic [ref=e219]: View only
+            - generic [ref=e220]: Recorder stopped
+          - paragraph [ref=e223]: 1 recording file could not be read to the end. What was read is used; the rest counts as a gap, never as zero.
+          - generic [ref=e225]:
+            - 'button "Open status: web-f" [ref=e226] [cursor=pointer]': Open status
+            - 'button "Open charts: web-f" [ref=e227] [cursor=pointer]': Open charts
+          - group [ref=e231]:
+            - generic "More about this recorder" [ref=e232] [cursor=pointer]
+        - listitem [ref=e233]:
+          - generic [ref=e234]:
+            - strong [ref=e235]: web-g
+            - generic [ref=e236]: this PC
+            - generic [ref=e237]: Recorder stopped
+          - paragraph [ref=e240]: No Blackbox has been placed on this PC yet. Place one to record the host while a slowdown happens.
+          - generic [ref=e241]:
+            - generic [ref=e242]:
+              - 'button "Open status: web-g" [ref=e243] [cursor=pointer]': Open status
+              - 'button "Open charts: web-g" [disabled] [ref=e244]': Open charts
+            - paragraph [ref=e248]: Charts appear after the first reading.
+          - group [ref=e249]:
+            - generic "More about this recorder" [ref=e250] [cursor=pointer]
+        - listitem [ref=e251]:
+          - generic [ref=e252]:
+            - strong [ref=e253]: old-box
+            - generic [ref=e254]: another server
+            - generic [ref=e255]: View only
+            - generic [ref=e256]: Recorder stopped
+          - paragraph [ref=e259]: There is no Blackbox at E:\OldBox.
+          - generic [ref=e260]:
+            - generic [ref=e261]:
+              - 'button "Open status: old-box" [ref=e262] [cursor=pointer]': Open status
+              - 'button "Open charts: old-box" [disabled] [ref=e263]': Open charts
+            - paragraph [ref=e267]: Charts appear after the first reading.
+          - group [ref=e268]:
+            - generic "More about this recorder" [ref=e269] [cursor=pointer]
+  - dialog [ref=e270]:
+    - banner [ref=e271]:
+      - generic [ref=e272]:
+        - 'heading "Charts: web-c" [level=2] [ref=e273]'
+        - paragraph [ref=e274]: Recorded from 2026-10-20 05:00 UTC to 2026-10-20 08:59 UTC. Times are in UTC. Same counters as Perfmon. Names in brackets are what Perfmon calls them.
+      - generic [ref=e275]:
+        - 'button "Start the tutorial: this screen" [ref=e276] [cursor=pointer]'
+        - button "Close charts" [ref=e277] [cursor=pointer]: ×
+    - region [ref=e278]:
+      - heading "How to read these charts" [level=3] [ref=e279]
+      - list [ref=e280]:
+        - listitem [ref=e281]: Pick a time range at the top. The newest recording is on the right.
+        - listitem [ref=e282]: Tick the counters you want in the list, or press a question to pick them for you.
+        - listitem [ref=e283]: Point at a chart, or touch it, to read the values. The table under the chart gives the last, average, lowest and highest.
+      - button "Got it" [ref=e284] [cursor=pointer]
+    - generic [ref=e285]:
+      - group "Time range" [ref=e286]:
+        - button "Last 15 min" [ref=e287] [cursor=pointer]
+        - button "Last hour" [ref=e288] [cursor=pointer]
+        - button "Last 6 hours" [pressed] [ref=e289] [cursor=pointer]
+        - button "Last 24 hours" [ref=e290] [cursor=pointer]
+        - button "Last 7 days" [ref=e291] [cursor=pointer]
+      - group "View" [ref=e292]:
+        - button "Charts" [ref=e293] [cursor=pointer]
+        - button "What happened" [pressed] [ref=e294] [cursor=pointer]
+        - button "Latest compared" [ref=e295] [cursor=pointer]
+        - button "Everything" [ref=e296] [cursor=pointer]
+    - 'region "Charts: web-c" [ref=e298]':
+      - paragraph [ref=e299]: "Disk low: The recordings drive has 6% free, under 10%. The Blackbox will pause when it runs out of room."
+      - paragraph [ref=e300]: This is about the recorder only. For the server itself, read the charts and the Windows events.
+      - paragraph [ref=e301]: Nothing is recorded before 05:00 UTC, so earlier hours, such as overnight, cannot be checked here.
+      - region "What this shows" [ref=e302]:
+        - paragraph [ref=e303]:
+          - strong [ref=e304]: What this shows
+          - text: · Blackbox, the flight recorder, records how this server behaves.
+      - heading "Recorder notes" [level=3] [ref=e305]
+      - paragraph [ref=e306]: No events were recorded in this time range.
+      - heading "Timeline of this time range" [level=3] [ref=e307]
+      - paragraph [ref=e308]: Diamonds are crash dumps, bars are restarts, dots are Windows events and hatched blocks are time with no recording.
+      - group "Timeline of this time range" [ref=e309]:
+        - group [ref=e310]:
+          - generic "Timeline lanes (all empty)" [ref=e311] [cursor=pointer]
+        - generic [ref=e312]: Windows events
+        - generic [ref=e315]:
+          - generic [ref=e316]: 20 Oct 05:00 UTC
+          - generic [ref=e317]: 20 Oct 09:00 UTC
+      - group [ref=e318]:
+        - heading "Windows events in this range" [level=3] [ref=e320] [cursor=pointer]
+      - heading "Recording health" [level=3] [ref=e321]
+      - table [ref=e322]:
+        - rowgroup [ref=e323]:
+          - row [ref=e324]:
+            - rowheader "Blackbox state" [ref=e325]
+            - 'cell "Disk low: The recordings drive has 6% free, under 10%. The Blackbox will pause when it runs out of room." [ref=e326]'
+          - row [ref=e328]:
+            - rowheader "Samples in this range" [ref=e329]
+            - cell "960 of about 960 (100 %)" [ref=e330]
+          - row [ref=e332]:
+            - rowheader "Time with no recording" [ref=e333]
+            - cell "None" [ref=e334]
+          - row [ref=e336]:
+            - rowheader "Recording files" [ref=e337]
+            - cell "4 read" [ref=e338]
+    - dialog [ref=e341]:
+      - generic [ref=e342]:
+        - paragraph [ref=e343]: 1 of 1
+        - heading "See what happened" [level=2] [ref=e344]
+        - paragraph [ref=e345]: Start here to see where recording stopped or which readings were held back.
+      - generic [ref=e346]:
+        - button "Back" [disabled] [ref=e347]
+        - button "Done" [active] [ref=e348] [cursor=pointer]
+        - button "Skip tour" [ref=e349] [cursor=pointer]
+      - paragraph [ref=e350]: 1 of 1. See what happened. Start here to see where recording stopped or which readings were held back.
+  - main [ref=e351]:
+    - generic [ref=e352]:
+      - region "Zoom" [ref=e353]:
+        - heading "Zoom" [level=2] [ref=e354]
+        - generic [ref=e355]:
+          - navigation "Zoom steps" [ref=e357]:
+            - list [ref=e358]:
+              - listitem [ref=e359]: 15 minutes
+          - generic [ref=e360]:
+            - button "Back" [disabled] [ref=e361]
+            - button "Zoom in" [ref=e362] [cursor=pointer]
+            - button "Zoom out" [disabled] [ref=e363]
+            - button "Reset" [disabled] [ref=e364]
+        - paragraph [ref=e366]:
+          - strong [ref=e367]: Whole period
+          - text: "Showing 20 Oct 08:45 to 09:00 UTC. Interval: 10 seconds (automatic)."
+        - generic [ref=e368]:
+          - paragraph [ref=e370]:
+            - text: The strip under the chart shows the whole period, and the highlighted part is what you are looking at.
+            - button "Explain in simple words" [ref=e371] [cursor=pointer]: "?"
+          - generic [ref=e372]:
+            - button "Earlier" [disabled] [ref=e373]
+            - group "Zoomed to 20 Oct 08:45 to 09:00 UTC of 15 minutes." [ref=e374] [cursor=pointer]:
+              - slider "Start of the zoomed window" [ref=e467]
+              - slider "End of the zoomed window" [ref=e468]
+            - button "Later" [disabled] [ref=e469]
+        - paragraph [ref=e470]:
+          - text: Drag across a chart to zoom in.
+          - button "More about zooming" [ref=e471] [cursor=pointer]: "?"
+        - status [ref=e472]: Showing 20 Oct 08:45 to 09:00 UTC.
+      - generic [ref=e474]:
+        - region "Pulse" [ref=e475]:
+          - paragraph [ref=e477]:
+            - text: Five headline figures and one timeline give the quick picture of the period.
+            - button "Explain in simple words" [ref=e478] [cursor=pointer]: "?"
+          - heading "Key figures" [level=2] [ref=e479]
+          - generic [ref=e480]:
+            - button "Requests 508 in the selected period" [ref=e481] [cursor=pointer]:
+              - generic [ref=e482]: Requests
+              - generic [ref=e483]: "508"
+              - generic [ref=e484]: in the selected period
+              - generic [aria-hidden] [ref=e485]: Where is it? ›
+            - button "Completion 98.4% 500 completed" [ref=e486] [cursor=pointer]:
+              - generic [ref=e487]: Completion
+              - generic [ref=e488]: 98.4%
+              - generic [ref=e489]: 500 completed
+              - generic [aria-hidden] [ref=e490]: Where is it? ›
+            - button "Observed P95 256 ms 5.0x the earlier period Observed API time (AuditCreateTime + ApiTime)" [ref=e491] [cursor=pointer]:
+              - generic [ref=e492]: Observed P95
+              - generic [ref=e493]: 256 ms
+              - generic [ref=e494]: 5.0x the earlier period
+              - generic [ref=e495]: Observed API time (AuditCreateTime + ApiTime)
+              - generic [aria-hidden] [ref=e496]: Where is it? ›
+            - button "4xx 0 0.0% of requests" [ref=e497] [cursor=pointer]:
+              - generic [ref=e498]: 4xx
+              - generic [ref=e499]: "0"
+              - generic [ref=e500]: 0.0% of requests
+              - generic [aria-hidden] [ref=e501]: Where is it? ›
+            - button "5xx 0 0.0% of requests" [ref=e502] [cursor=pointer]:
+              - generic [ref=e503]: 5xx
+              - generic [ref=e504]: "0"
+              - generic [ref=e505]: 0.0% of requests
+              - generic [aria-hidden] [ref=e506]: Where is it? ›
+          - status [ref=e507]: P95 is about 5 times what it was in the previous 15 minutes. The biggest rise is in Payroll.Run. Open "Where is it?" to see which operations changed most.
+          - generic [ref=e508]:
+            - paragraph [ref=e509]:
+              - text: 6 of 506 requests (1.2%) had no final result on 20 Oct, 08:45–09:00 UTC. Of these, 6 had no recorded finish. Of all 508 requests, 2 had a timing that could not be used, so they are left out of the 506 above.
+              - button "What does Incomplete request mean?" [ref=e511] [cursor=pointer]:
+                - generic [aria-hidden] [ref=e512]: "?"
+            - button "More detail" [ref=e513] [cursor=pointer]
+          - region "Requests over time" [ref=e514]:
+            - generic [ref=e515]:
+              - heading "Requests over time Times in UTC" [level=2] [ref=e516]
+              - generic [ref=e517]:
+                - generic [ref=e518]: Requests per interval
+                - generic [ref=e520]:
+                  - text: P95 · Observed API time (AuditCreateTime + ApiTime)
+                  - button "What does P95 mean?" [ref=e523] [cursor=pointer]:
+                    - generic [aria-hidden] [ref=e524]: "?"
+                - generic [ref=e525]: No timed requests between
+                - generic [ref=e527]: Slowest request in the interval
+            - paragraph [ref=e530]:
+              - text: Bars count the requests in each interval, and with one request type chosen a line shows how slow the slower ones were.
+              - button "Explain in simple words" [ref=e531] [cursor=pointer]: "?"
+            - 'img "Requests per interval with the 95th percentile and the slowest request of each interval, in UTC. Left axis: requests per interval, whole requests. Right axis: response time in milliseconds (the P95 line and the slowest request of each interval). Bottom axis: time, in UTC." [ref=e533]'
+        - generic [ref=e536]:
+          - button "Where is it?" [ref=e537] [cursor=pointer]
+          - button "All operations" [ref=e538] [cursor=pointer]
+          - button "Add files" [ref=e539] [cursor=pointer]
+          - paragraph [ref=e540]: Tap a figure, or open the ranked list of operations. Add files to bring in SQL, Redis, IIS or server logs for the same period.
+        - region "Daily and hourly view" [ref=e541]:
+          - button "Daily and hourly view ▸" [ref=e543] [cursor=pointer]
+      - status [ref=e544]:
+        - text: Changes stay in this tab until it closes.
+        - button "Reset investigation" [ref=e545] [cursor=pointer]
+```
