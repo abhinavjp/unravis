@@ -15,9 +15,9 @@ import (
 // the connection when the address changes.
 func TestRedisRecorderReadsAnotherServerAndFollowsItsSealedAddress(t *testing.T) {
 	cfg := redisTestConfig(t, "")
-	oldAllowed, oldLocal, oldCheck := bbredis.RemoteAddrAllowed, redisHostIsLocal, bbredis.ListenerCheck
+	oldCheck := bbredis.ListenerCheck
 	defer func() {
-		bbredis.RemoteAddrAllowed, redisHostIsLocal, bbredis.ListenerCheck = oldAllowed, oldLocal, oldCheck
+		bbredis.ListenerCheck = oldCheck
 	}()
 
 	a, b := newRedisFake(t), newRedisFake(t)
@@ -28,7 +28,6 @@ func TestRedisRecorderReadsAnotherServerAndFollowsItsSealedAddress(t *testing.T)
 	redisDialRemote = func(e bbredis.Endpoint, to time.Duration) (*bbredis.Client, error) {
 		return bbredis.Dial(ports[e.Host].(*net.TCPAddr).Port, to)
 	}
-	redisHostIsLocal = func(string) bool { return false }
 	bbredis.ListenerCheck = func(*bbredis.Client, int) error {
 		t.Error("the local listener check ran for another server")
 		return nil

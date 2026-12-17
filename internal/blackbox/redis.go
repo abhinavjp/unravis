@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/sealedfile"
 )
@@ -136,12 +135,9 @@ var redisDial = bbredis.Dial
 // tls.sealed file exists; without one the recorder dials exactly as before.
 var redisDialTLS = bbredis.DialTLS
 
-// redisDialRemote opens the connection to another server (BL-1195), and redisHostIsLocal says whether a name has come to
-// mean this machine since it was saved. Variables for tests.
-var (
-	redisDialRemote  = bbredis.DialRemote
-	redisHostIsLocal = bbmongo.ThisMachineHost
-)
+// redisDialRemote opens the connection to another server (BL-1195). It refuses any address of this machine on the address
+// it actually reaches. A variable for tests.
+var redisDialRemote = bbredis.DialRemote
 
 // remoteEndpoint is the other server sealed with the password, or nil. A file that cannot be read gives nil: the dial is
 // then this machine's, and the local path finds no password it can use, so nothing is ever sent.
@@ -302,18 +298,11 @@ func (g *redisGroup) dial(to time.Duration) (*bbredis.Client, error) {
 
 // connectRemote is connect for a Redis on another server. The address, pinned IP, encryption and password all come from
 // the one sealed document, so the password can only go where it was typed for. The listener-owner check is for this
-// machine's ports only; a name that has come to mean this machine is refused instead, before anything is sent.
+// machine's ports only; DialRemote refuses a name that has come to mean this machine, before anything is sent.
 func (g *redisGroup) connectRemote(deadline time.Time, e *bbredis.Endpoint) string {
 	to := min(redisTimeout, time.Until(deadline))
 	if to <= 0 {
 		return g.hold(RedisDown)
-	}
-	target := e.Host
-	if e.IP != "" {
-		target = e.IP
-	}
-	if redisHostIsLocal(target) {
-		return g.hold(RedisPasswordNeeded) // save it again: it is this machine's Redis now
 	}
 	c, derr := redisDialRemote(*e, to)
 	if derr != nil {

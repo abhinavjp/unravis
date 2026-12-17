@@ -218,3 +218,12 @@ func validRedisRemote(s string) bool {
 	n, nerr := strconv.Atoi(port)
 	return err == nil && nerr == nil && bbredis.Endpoint{Host: host, Port: n}.Address() == s && bbredis.ValidRemoteHost(host) && n >= 1 && n <= 65535
 }
+
+// PublishedRedisRemote is the address and encryption word a program printed, or two empty strings when they are not the
+// fixed shape.
+func PublishedRedisRemote(address, encryption string) (string, string) {
+	if validRedisRemote(address) && redisEncryption(encryption) == encryption {
+		return address, encryption
+	}
+	return "", ""
+}

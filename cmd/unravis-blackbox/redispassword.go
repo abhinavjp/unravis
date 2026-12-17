@@ -377,7 +377,7 @@ func (d deps) setRemoteRedis(dir string, ans answer, src redisSource, tf redisTL
 	if !recorded {
 		_, _ = fmt.Fprintln(ans.err, blackbox.RedisRemoteAuditWarning)
 	}
-	return ans.ok("The Redis server was saved, sealed for this machine. The Blackbox uses it at its next sample. "+warning,
+	return ans.ok("The Redis server was saved, sealed for this machine. The Blackbox uses it at its next check, within 30 minutes. "+warning,
 		map[string]any{"saved": true, "remoteAddress": e.Address(), "tlsMode": redisModeWord(tl.Mode), "remoteAuditRecorded": recorded,
 			"warnings": []blackbox.SetupWarning{{Code: "redis-remote", Text: warning}}})
 }

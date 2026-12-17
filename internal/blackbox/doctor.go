@@ -143,7 +143,9 @@ const (
 	DoctorReasonUnclassifiedACE      = "unclassified-ace"
 
 	DoctorReasonOrphanSQLService = "orphan-sql-service"
-	DoctorReasonOrphanFiles      = "orphan-files"
+	// DoctorReasonRedisNotSecured: a Redis on another server over a plain or unchecked connection.
+	DoctorReasonRedisNotSecured = "redis-remote-not-secured"
+	DoctorReasonOrphanFiles     = "orphan-files"
 )
 
 // DoctorCheck is one dependency check in a DoctorReport.
@@ -619,6 +621,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox mongo-status"},
 	},
 	// redis
+	{
+		CheckID: CheckRedis, Reason: DoctorReasonRedisNotSecured,
+		Say: RedisRemoteNotice,
+		Fix: []string{"unravis-blackbox redis-status", "Run as administrator: unravis-blackbox set-redis-password"},
+	},
 	{
 		CheckID: CheckRedis, Reason: DoctorReasonNotConfigured,
 		Say: "Redis recording is not configured.",
@@ -1919,8 +1926,9 @@ func evalRedis(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 	switch w.State {
 	case RedisOK, RedisWordNoPasswordNeeded:
 		if w.Encryption == bbredis.TLSModeOff || w.Encryption == bbredis.TLSModeInsecure {
-			return DoctorCheck{ID: CheckRedis, State: DoctorWarn, Reason: "redis-remote-not-secured", Say: w.Say,
-				Fix: []string{"Run as administrator: unravis-blackbox set-redis-password --redis-address " + w.RemoteAddress + " --accept-remote --redis-tls system"}}
+			c := checkFromRegistry(CheckRedis, DoctorWarn, DoctorReasonRedisNotSecured, nil)
+			c.Say = w.Say // names the server and what is not protected
+			return c
 		}
 		return DoctorCheck{ID: CheckRedis, State: DoctorOK, Say: w.Say}
 	case RedisWordNotInstalled:

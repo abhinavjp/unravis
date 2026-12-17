@@ -319,7 +319,7 @@
     "approvedWords": "It should never be locked",
     "markers": [
      "redis-address",
-     "accept-remote"
+     "redis-remote-warning"
     ],
     "note": "Built in the recorder, helper CLI and app route; NOT live-verified against a real remote Redis."
    }

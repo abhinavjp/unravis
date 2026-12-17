@@ -66,8 +66,25 @@ func (e Endpoint) Valid() bool {
 }
 
 // RemoteAddrAllowed is checked on the address a remote dial actually reaches, after any name lookup: IPv4 global unicast
-// only, so a name cannot lead the recorder to loopback or a link-local address. A variable so tests can use a fake server.
-var RemoteAddrAllowed = func(a netip.Addr) bool { return a.Is4() && a.IsGlobalUnicast() }
+// only, and never one of this machine's own, so a name cannot lead the recorder to loopback, a link-local address or a
+// local port that the listener-owner check would have to guard. A variable so tests can use a fake server.
+var RemoteAddrAllowed = func(a netip.Addr) bool {
+	if !a.Is4() || !a.IsGlobalUnicast() {
+		return false
+	}
+	own, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, o := range own {
+		if n, ok := o.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(n.IP); ok && ip.Unmap() == a {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 // DialRemote connects to another server with the sealed endpoint's address and encryption. The listener-owner check does
 // not apply (it can only read owners of this machine's ports); the certificate check is what proves the other end, and
