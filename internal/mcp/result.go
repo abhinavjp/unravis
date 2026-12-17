@@ -204,7 +204,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},
@@ -323,9 +323,15 @@ var toolShapes = map[string]shape{
 		rows: "changes",
 		untrusted: []string{"hostName", "latest.os", "latest.iis", "latest.zone", "latest.bootTime", "latest.sql[].instance", "latest.sql[].version", "latest.services[].name",
 			"latest.services[].state", "latest.services[].start", "latest.certificates[].id", "latest.certificates[].notAfter", "latest.certificates[].state", "latest.unread[]",
-			"changes[].what", "changes[].name", "changes[].from", "changes[].to"},
-		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"},
+			"changes[].what", "changes[].name", "changes[].from", "changes[].to", "paths[].name", "paths[].problem"},
+		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note", "paths", "pathsAt"},
 		hint:   "ask for a shorter window",
+	},
+	"blackbox_get_suspects": {
+		rows:      "suspects",
+		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},
+		stable:    []string{"id", "start", "end", "compareStart", "compareEnd", "timeZone", "onset", "suspects", "state", "read", "note"},
+		hint:      "ask for a shorter window",
 	},
 	"blackbox_get_diagnostics": {
 		rows:      "findings",

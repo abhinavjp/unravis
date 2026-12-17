@@ -15,8 +15,6 @@ func TestRealFactoryErrors(t *testing.T) {
 		t.Skip("set UNRAVIS_REALTICK=1")
 	}
 	sets := map[string][]string{
-		"procIO": procIOPaths(),
-		"proc10": proc10Paths,
 		"clr":    clrPaths,
 		"iis":    iisPaths,
 		"aspnet": aspnetPaths,

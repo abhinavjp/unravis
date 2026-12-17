@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"api-audit-explorer/internal/sampler"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +44,8 @@ type GroupDeps struct {
 	Config            Config
 	Cores             int
 	ProcessSetChanged func() bool
+	// Processes reads every process for the per-process groups (proc10, procIO). Optional: nil reads this machine.
+	Processes func([]sampler.ProcSample) ([]sampler.ProcSample, error)
 	// Generation is the current monotonic inventory generation. Optional; when
 	// set, BuildGroups tracks each group's last successfully reconciled
 	// generation and acknowledges only on a successful Collect.

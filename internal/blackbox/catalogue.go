@@ -40,35 +40,37 @@ type CollectorInfo struct {
 	Needs string `json:"needs,omitempty"`
 	// Always means it cannot be switched off: it is part of the recorder's own health picture.
 	Always bool `json:"always,omitempty"`
+	// Class is the collection class of docs/blackbox/collection-expectations.json the doctor reports the group under.
+	Class string `json:"-"`
 	// DefaultEverySec is how often it runs when settings say nothing (0 means every sample).
 	DefaultEverySec int `json:"defaultEverySec,omitempty"`
 }
 
 var catalogue = []CollectorInfo{
-	{ID: "redis.info", Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
+	{ID: "redis.info", Class: ClassRedis, Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
 	// mongo.status is the core group "mongo" (status, cache, replica set). mongo.ops is the optional group "mongoOps",
 	// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
-	{ID: "mongo.status", Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
-	{ID: "mongo.ops", Kind: KindCommand, Title: "MongoDB on this machine: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this machine"},
+	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
+	{ID: "mongo.ops", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this machine"},
 	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this machine: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this machine, with profiling already on"},
-	{ID: "host.facts", Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
-	{ID: "paths.files", Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
-	{ID: "counters.extra", Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},
-	{ID: "host.diskcpu", Kind: KindCounter, Title: "Processor, disk and network", Group: "diskCpu", Load: LoadLight, Always: true},
-	{ID: "host.mempressure", Kind: KindCounter, Title: "Memory pressure", Group: "memPressure", Load: LoadLight, Always: true},
-	{ID: "host.tcp", Kind: KindCounter, Title: "TCP connections and resets", Group: "tcp", Load: LoadLight},
-	{ID: "host.vm", Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
-	{ID: "host.events", Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
-	{ID: "host.dumps", Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
-	{ID: "proc.top10", Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
-	{ID: "proc.io", Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
-	{ID: "web.http", Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
-	{ID: "web.iis", Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
-	{ID: "web.iislog", Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
-	{ID: "web.aspnet", Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
-	{ID: "web.clr", Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
-	{ID: "sql.host", Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},
-	{ID: "sql.errlog", Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
+	{ID: "host.facts", Class: ClassHostFiles, Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
+	{ID: "paths.files", Class: ClassHostFiles, Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
+	{ID: "counters.extra", Class: ClassHostCounters, Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},
+	{ID: "host.diskcpu", Class: ClassHostCounters, Kind: KindCounter, Title: "Processor, disk and network", Group: "diskCpu", Load: LoadLight, Always: true},
+	{ID: "host.mempressure", Class: ClassHostCounters, Kind: KindCounter, Title: "Memory pressure", Group: "memPressure", Load: LoadLight, Always: true},
+	{ID: "host.tcp", Class: ClassHostCounters, Kind: KindCounter, Title: "TCP connections and resets", Group: "tcp", Load: LoadLight},
+	{ID: "host.vm", Class: ClassHostCounters, Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
+	{ID: "host.events", Class: ClassWindowsEvents, Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
+	{ID: "host.dumps", Class: ClassHostFiles, Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
+	{ID: "proc.top10", Class: ClassProcess, Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
+	{ID: "proc.io", Class: ClassProcess, Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
+	{ID: "web.http", Class: ClassIISWeb, Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
+	{ID: "web.iis", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
+	{ID: "web.iislog", Class: ClassIISWeb, Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
+	{ID: "web.aspnet", Class: ClassIISWeb, Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
+	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
+	{ID: "sql.host", Class: ClassSQLHost, Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},
+	{ID: "sql.errlog", Class: ClassSQLHost, Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
 }
 
 // Catalogue returns every known collector, sorted by id. The caller gets a copy.
