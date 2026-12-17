@@ -1,0 +1,672 @@
+{
+ "summary": {
+  "states": 10927,
+  "pass": 10178,
+  "fail": 749,
+  "missing": 0
+ },
+ "protoSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
+ "builtCommit": "ad3ac965f7179aff0d5a5396cf107df4275a6f85",
+ "generatedAt": "2026-12-17T18:34:00.429Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture",
+   "step": "",
+   "count": 705,
+   "screens": [
+    [
+     "mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c",
+     226
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-309078",
+     141
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd",
+     91
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37",
+     60
+    ],
+    [
+     "sql-server-guide-give-the-login-access",
+     39
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a",
+     36
+    ],
+    [
+     "mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1",
+     34
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047",
+     17
+    ],
+    [
+     "sql-server-guide-create-the-login-first",
+     14
+    ],
+    [
+     "gaps",
+     13
+    ],
+    [
+     "time-zone",
+     13
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-901881",
+     10
+    ],
+    [
+     "disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a",
+     8
+    ],
+    [
+     "sql-server",
+     3
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c4c839798fca6758557f1896",
+     "screenId": "mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button MongoDB Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up MongoDB recording"
+     ],
+     "shot": "shots/c4c839798fca6758557f1896-dark-1440-pair.png"
+    },
+    {
+     "id": "aad87f980369ec00e1d94f20",
+     "screenId": "disk-space-form-all-drives-every-drive-in-this-pc-including-309078",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Disk space All fine 63% free. Recording stops below 10% free.",
+      "button Watch other drives too"
+     ],
+     "shot": "shots/aad87f980369ec00e1d94f20-dark-1440-pair.png"
+    },
+    {
+     "id": "cc0dfde430575144e957133c",
+     "screenId": "disk-space-form-all-drives-every-drive-in-this-pc-including-309078",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Disk space All fine 63% free. Recording stops below 10% free.",
+      "summary Which drives to watch Now: D: only"
+     ],
+     "shot": "shots/cc0dfde430575144e957133c-dark-1440-pair.png"
+    },
+    {
+     "id": "095b4d55e21eae13e5863ceb",
+     "screenId": "mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button MongoDB Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up MongoDB recording",
+      "combobox Use a saved connection"
+     ],
+     "shot": "shots/095b4d55e21eae13e5863ceb-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "~ picture: null -> null",
+     705
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "element styles (4) + picture",
+   "step": "",
+   "count": 36,
+   "screens": [
+    [
+     "list-row",
+     36
+    ]
+   ],
+   "samples": [
+    {
+     "id": "3195c2da703cdf9aa4623a53",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [],
+     "shot": "shots/3195c2da703cdf9aa4623a53-dark-1440-pair.png"
+    },
+    {
+     "id": "8eb77d19ad457541d6d91af4",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Close"
+     ],
+     "shot": "shots/8eb77d19ad457541d6d91af4-dark-1440-pair.png"
+    },
+    {
+     "id": "3e0bdc761bdadd8017e23003",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Close"
+     ],
+     "shot": "shots/3e0bdc761bdadd8017e23003-dark-1440-pair.png"
+    },
+    {
+     "id": "0bbe05bd02b591eeecb80071",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "button Close"
+     ],
+     "shot": "shots/0bbe05bd02b591eeecb80071-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- element styles (4): span.pill[0] size: 79x18",
+     36
+    ],
+    [
+     "+ element styles (4): span.pill[0] size: 83x18",
+     36
+    ],
+    [
+     "~ picture: null -> null",
+     36
+    ],
+    [
+     "- element styles (4): div.row-top[0] size: 526x24",
+     18
+    ],
+    [
+     "- element styles (4): div.row-btns[0] size: 526x40",
+     18
+    ],
+    [
+     "- element styles (4): details.bb-more[0] size: 526x33",
+     18
+    ],
+    [
+     "+ element styles (4): div.row-top[0] size: 433x50",
+     18
+    ],
+    [
+     "+ element styles (4): div.row-btns[0] size: 433x40",
+     18
+    ],
+    [
+     "+ element styles (4): details.bb-more[0] size: 433x33",
+     18
+    ],
+    [
+     "- element styles (4): div.row-top[0] size: 332x52",
+     18
+    ],
+    [
+     "- element styles (4): div.row-btns[0] size: 332x44",
+     18
+    ],
+    [
+     "- element styles (4): details.bb-more[0] size: 332x33",
+     18
+    ],
+    [
+     "+ element styles (4): div.row-top[0] size: 325x52",
+     18
+    ],
+    [
+     "+ element styles (4): div.row-btns[0] size: 325x44",
+     18
+    ],
+    [
+     "+ element styles (4): details.bb-more[0] size: 325x33",
+     18
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "deviation",
+   "kinds": "element styles (4)",
+   "step": "",
+   "count": 8,
+   "screens": [
+    [
+     "list-row",
+     8
+    ]
+   ],
+   "samples": [
+    {
+     "id": "01fa264328c37fea40da299a",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this server.",
+      "button Close"
+     ],
+     "shot": "shots/01fa264328c37fea40da299a-dark-1440-pair.png"
+    },
+    {
+     "id": "a952d5bbd9cbe21c5a155ea3",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button MongoDB Not set up Not found on this server.",
+      "button Close"
+     ],
+     "shot": "shots/a952d5bbd9cbe21c5a155ea3-dark-1440-pair.png"
+    },
+    {
+     "id": "01fa264328c37fea40da299a",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this server.",
+      "button Close"
+     ],
+     "shot": "shots/01fa264328c37fea40da299a-dark-390-pair.png"
+    },
+    {
+     "id": "a952d5bbd9cbe21c5a155ea3",
+     "screenId": "list-row",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button MongoDB Not set up Not found on this server.",
+      "button Close"
+     ],
+     "shot": "shots/a952d5bbd9cbe21c5a155ea3-dark-390-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- element styles (4): span.pill[0] size: 79x18",
+     8
+    ],
+    [
+     "+ element styles (4): span.pill[0] size: 83x18",
+     8
+    ],
+    [
+     "- element styles (4): div.row-top[0] size: 526x24",
+     4
+    ],
+    [
+     "- element styles (4): div.row-btns[0] size: 526x40",
+     4
+    ],
+    [
+     "- element styles (4): details.bb-more[0] size: 526x33",
+     4
+    ],
+    [
+     "+ element styles (4): div.row-top[0] size: 433x50",
+     4
+    ],
+    [
+     "+ element styles (4): div.row-btns[0] size: 433x40",
+     4
+    ],
+    [
+     "+ element styles (4): details.bb-more[0] size: 433x33",
+     4
+    ],
+    [
+     "- element styles (4): div.row-top[0] size: 332x52",
+     4
+    ],
+    [
+     "- element styles (4): div.row-btns[0] size: 332x44",
+     4
+    ],
+    [
+     "- element styles (4): details.bb-more[0] size: 332x33",
+     4
+    ],
+    [
+     "+ element styles (4): div.row-top[0] size: 325x52",
+     4
+    ],
+    [
+     "+ element styles (4): div.row-btns[0] size: 325x44",
+     4
+    ],
+    [
+     "+ element styles (4): details.bb-more[0] size: 325x33",
+     4
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "element styles (4): span.pill[0] size: 79x18",
+   44
+  ],
+  [
+   "element styles (4): div.row-top[0] size: 526x24",
+   22
+  ],
+  [
+   "element styles (4): div.row-btns[0] size: 526x40",
+   22
+  ],
+  [
+   "element styles (4): details.bb-more[0] size: 526x33",
+   22
+  ],
+  [
+   "element styles (4): div.row-top[0] size: 332x52",
+   22
+  ],
+  [
+   "element styles (4): div.row-btns[0] size: 332x44",
+   22
+  ],
+  [
+   "element styles (4): details.bb-more[0] size: 332x33",
+   22
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "element styles (4): span.pill[0] size: 83x18",
+   44
+  ],
+  [
+   "element styles (4): div.row-top[0] size: 433x50",
+   22
+  ],
+  [
+   "element styles (4): div.row-btns[0] size: 433x40",
+   22
+  ],
+  [
+   "element styles (4): details.bb-more[0] size: 433x33",
+   22
+  ],
+  [
+   "element styles (4): div.row-top[0] size: 325x52",
+   22
+  ],
+  [
+   "element styles (4): div.row-btns[0] size: 325x44",
+   22
+  ],
+  [
+   "element styles (4): details.bb-more[0] size: 325x33",
+   22
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c",
+   226
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-309078",
+   141
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd",
+   91
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37",
+   60
+  ],
+  [
+   "FAIL list-row",
+   44
+  ],
+  [
+   "FAIL sql-server-guide-give-the-login-access",
+   39
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a",
+   36
+  ],
+  [
+   "FAIL mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1",
+   34
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047",
+   17
+  ],
+  [
+   "FAIL sql-server-guide-create-the-login-first",
+   14
+  ],
+  [
+   "FAIL gaps",
+   13
+  ],
+  [
+   "FAIL time-zone",
+   13
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-901881",
+   10
+  ],
+  [
+   "FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a",
+   8
+  ],
+  [
+   "FAIL sql-server",
+   3
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL screen=status",
+   749
+  ],
+  [
+   "FAIL who=pc",
+   676
+  ],
+  [
+   "FAIL drives=real",
+   654
+  ],
+  [
+   "FAIL data=real",
+   591
+  ],
+  [
+   "FAIL outcome=pass",
+   428
+  ],
+  [
+   "FAIL prob=none",
+   380
+  ],
+  [
+   "FAIL outcome=same",
+   171
+  ],
+  [
+   "FAIL outcome=other",
+   150
+  ],
+  [
+   "FAIL prob=sqlperm",
+   135
+  ],
+  [
+   "FAIL prob=redis",
+   105
+  ],
+  [
+   "FAIL data=many",
+   102
+  ],
+  [
+   "FAIL prob=mongo",
+   94
+  ],
+  [
+   "FAIL who=other",
+   73
+  ],
+  [
+   "FAIL data=fine",
+   56
+  ],
+  [
+   "FAIL drives=three",
+   50
+  ],
+  [
+   "FAIL prob=service",
+   35
+  ],
+  [
+   "FAIL drives=full",
+   15
+  ],
+  [
+   "FAIL drives=share",
+   15
+  ],
+  [
+   "FAIL drives=slow",
+   15
+  ]
+ ]
+}
