@@ -45,6 +45,7 @@ type bbFake struct {
 	itemText    string                                  // when set, the host-written strings of a status item carry it
 	facts       map[string]any                          // merged into the facts of the first item
 	extra       []map[string]any                        // more saved Blackboxes in the list, after the first
+	emptyList   bool                                    // the saved list holds nothing
 	seriesFn    func(req map[string]any) map[string]any // when set, builds the series answer from the request body
 	mongoRemote map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
 	restarting  map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
@@ -167,6 +168,9 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.mongoRemote != nil {
 			pc["mongoAcceptedRemote"] = f.mongoRemote
+		}
+		if f.emptyList {
+			list = []any{}
 		}
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
 	case "POST /api/blackbox/" + bbTestID + "/facts":

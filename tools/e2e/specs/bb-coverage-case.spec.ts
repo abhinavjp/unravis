@@ -26,3 +26,16 @@ test('BBCOV-3 Coverage opened with a case starts from the case windows and can g
   await expect(page.locator('dialog.cov')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Investigation timeline' })).toBeVisible();
 });
+
+test('BBCOV-4 a case window over 30 days says so and never stays on "Reading the recording" (BL-1005)', async ({ page, api }) => {
+  const made = await api('POST', '/api/cases', { title: 'Coverage long', requestId: 'bbcov-req-0004' });
+  const id = made.json.id as string;
+  await page.route(`**/api/cases/${id}/workspace`, (route) => route.fulfill({ json: { v: 1, windows: { incidentStart: '2026-10-01T00:00', incidentEnd: '2026-12-01T00:00' } } }));
+  await page.evaluate((caseId) => sessionStorage.setItem('unravis.activeCase', caseId), id);
+  await page.reload();
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-act="open-coverage"]').click();
+  const screen = page.locator('dialog.cov[open]');
+  await expect(screen.getByRole('alert')).toContainText('no window may be longer than 30 days');
+  await expect(screen).not.toContainText('Reading the recording');
+});

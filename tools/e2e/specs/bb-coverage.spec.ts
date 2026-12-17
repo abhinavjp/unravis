@@ -30,3 +30,21 @@ test('BBCOV-2 Coverage opens over the charts and Esc closes only Coverage', asyn
   await expect(page.locator('dialog.cov')).toHaveCount(0);
   await expect(page.locator('dialog.bbc[open]')).toBeVisible();
 });
+
+test('BBCOV-5 while a new window is read, the old table is gone and the controls wait (BL-1005)', async ({ page }) => {
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-act="open-coverage"]').click();
+  const screen = page.locator('dialog.cov[open]');
+  await expect(screen.locator('tbody tr')).toHaveCount(7);
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/api/blackbox/*/coverage', async (route) => { await held; await route.continue(); });
+  await screen.getByRole('button', { name: 'Add a comparison period' }).click();
+  await expect(screen.locator('tbody tr')).toHaveCount(0);
+  await expect(screen).toContainText('Reading the recording');
+  await expect(screen.getByRole('button', { name: 'Last 24 hours' })).toBeDisabled();
+  await expect(screen.getByRole('button', { name: 'Remove comparison period' })).toBeDisabled();
+  release();
+  await expect(screen.locator('tbody tr')).toHaveCount(7);
+  await expect(screen.getByRole('button', { name: 'Last 24 hours' })).toBeEnabled();
+});

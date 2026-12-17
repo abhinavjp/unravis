@@ -21,7 +21,7 @@ func mountCoverageScreen(dashboard http.Handler, token string, mount *server.Cov
 		}
 		switch mcp.Code(err) {
 		case mcp.CodeBusy:
-			return nil, &server.CoverageRefusal{Status: http.StatusTooManyRequests, Reason: "busy", Message: "Unravis asked too often; wait a few seconds."}
+			return nil, &server.CoverageRefusal{Status: http.StatusTooManyRequests, Reason: "busy", Message: "Unravis is still reading, or was asked too often. Wait a minute, then press Try again."}
 		case mcp.CodeInvalidArguments:
 			return nil, &server.CoverageRefusal{Status: http.StatusBadRequest, Reason: "bad_window", Message: err.Error()}
 		}

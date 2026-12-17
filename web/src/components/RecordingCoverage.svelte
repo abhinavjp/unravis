@@ -32,6 +32,7 @@
   // Not the start windows of a case and not the last 24 hours: the person chose them.
   let chosen = $state(false);
   let run = 0;
+  let shown = '';
 
   const incident = $derived<Range>({ start: incStart, end: incEnd });
   const reference = $derived<Range | null>(refStart && refEnd ? { start: refStart, end: refEnd } : null);
@@ -58,9 +59,13 @@
 
   async function load() {
     const comparison = refStart && refEnd ? { start: refStart, end: refEnd } : null;
-    problem = windowProblem({ start: incStart, end: incEnd }, comparison, maxDays);
-    if (problem) return;
+    // A table read for other windows is never left under the new ones, and an older read still on its way is dropped.
+    const asked = [incStart, incEnd, refStart, refEnd].join('|');
+    if (asked !== shown) { answer = null; gaps = null; failed = null; }
+    shown = asked;
     const mine = ++run;
+    problem = windowProblem({ start: incStart, end: incEnd }, comparison, maxDays);
+    if (problem) { busy = false; return; }
     busy = true;
     failed = null;
     gaps = null;
@@ -139,7 +144,7 @@
       {:else if busy && !answer}
         <section class="cov-headline idle"><span aria-hidden="true">◷</span><p>{T.loading}</p></section>
       {:else if head}
-        <section class="cov-headline {head.tone}"><span aria-hidden="true">{head.mark}</span><div><p>{head.text}</p>{#if head.hint}<p class="cov-hint">{head.hint}</p>{/if}{#if head.retry}<button type="button" class="primary-button" onclick={() => void load()}>{T.retry}</button>{/if}</div></section>
+        <section class="cov-headline {head.tone}"><span aria-hidden="true">{head.mark}</span><div><p>{head.text}</p>{#if head.hint}<p class="cov-hint">{head.hint}</p>{/if}{#if head.retry}<button type="button" class="primary-button" disabled={busy} onclick={() => void load()}>{T.retry}</button>{/if}</div></section>
       {/if}
     </div>
 
@@ -159,21 +164,21 @@
         <p class="cov-row"><span>{source}</span>{#if fromCase && onOpenCase}<button type="button" class="quiet-button" onclick={() => fromCase && onOpenCase?.(fromCase.id)}>{T.openCase}</button>{/if}</p>
         <div class="cov-box">
           <div class="cov-row"><strong>{T.incident}</strong>
-            <WindowPicker label={T.incident} bind:start={incStart} bind:end={incEnd} quickRanges={quick} onchange={pick} />
+            <WindowPicker label={T.incident} bind:start={incStart} bind:end={incEnd} quickRanges={quick} disabled={busy} onchange={pick} />
           </div>
           <div class="cov-row"><strong>{T.reference}</strong>
             {#if refStart}
-              <WindowPicker label={T.reference} bind:start={refStart} bind:end={refEnd} quickRanges={quick} onchange={pick} />
-              <button type="button" class="quiet-button" aria-label={T.removeReference} onclick={removeReference}>{T.remove}</button>
+              <WindowPicker label={T.reference} bind:start={refStart} bind:end={refEnd} quickRanges={quick} disabled={busy} onchange={pick} />
+              <button type="button" class="quiet-button" disabled={busy} aria-label={T.removeReference} onclick={removeReference}>{T.remove}</button>
             {:else}
-              <button type="button" class="secondary-button" onclick={addReference}>{T.addReference}</button>
+              <button type="button" class="secondary-button" disabled={busy} onclick={addReference}>{T.addReference}</button>
             {/if}
           </div>
           {#if problem}<p class="cov-problem" role="alert">{problem}</p>{/if}
           {#if row?.windows?.comparisonMissing && refStart}<p class="cov-warn">{row.windows.comparisonMissing}</p>{/if}
           <div class="cov-row">
-            {#if !fromCase}<button type="button" class="secondary-button" onclick={last24}>{T.last24}</button>{/if}
-            {#if changed}<button type="button" class="secondary-button" onclick={() => fromCase && setWindows(fromCase)}>{T.reset}</button><span class="cov-hint">{T.changed}</span>{/if}
+            {#if !fromCase}<button type="button" class="secondary-button" disabled={busy} onclick={last24}>{T.last24}</button>{/if}
+            {#if changed}<button type="button" class="secondary-button" disabled={busy} onclick={() => fromCase && setWindows(fromCase)}>{T.reset}</button><span class="cov-hint">{T.changed}</span>{/if}
           </div>
           <p class="cov-hint">{T.rightNowHint}</p>
         </div>

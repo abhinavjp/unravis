@@ -130,7 +130,7 @@
     "POST /api/blackbox/{id}/check": {"ui":"Home > More > Blackbox > (a Blackbox) > Status"},
     "POST /api/blackbox/{id}/host-reading": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "POST /api/blackbox/{id}/reveal-key": {"ui":"Home > More > Blackbox > Place a Blackbox"},
-    "POST /api/blackbox/{id}/coverage": {"cli":"blackbox coverage"},
+    "POST /api/blackbox/{id}/coverage": {"ui":"Home > More > Blackbox > (a Blackbox) > Status > Coverage"},
     "POST /api/blackbox/{id}/coverage-window": {"cli":"blackbox coverage"},
     "POST /api/blackbox/{id}/series": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "POST /api/blackbox/{id}/facts": {"cli":"blackbox facts"},
