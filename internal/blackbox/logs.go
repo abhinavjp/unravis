@@ -56,8 +56,30 @@ func CatalogueLogs(roots []string) []LogEntry {
 // logMaxDepth; only the newest MaxLogEntries log files are kept in memory.
 // Links, junctions and other reparse aliases are not followed or listed.
 func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
+	all, st, _ := catalogueLogsStatus(roots, nil)
+	return all, st
+}
+
+// catalogueLogsStatus is CatalogueLogsStatus with a stop channel, for the walk
+// that runs off the tick goroutine (SWP-1129-1). The scan stops at its next
+// batch or folder boundary once stop is closed and then reports ok=false, so a
+// cancelled walk never hands back a part-read catalogue. A nil stop never
+// cancels: the budget, the newest-200 trimming, the depth and visit caps and the
+// link handling are exactly those of the plain scan.
+func catalogueLogsStatus(roots []string, stop <-chan struct{}) ([]LogEntry, LogScanStatus, bool) {
 	var st LogScanStatus
 	var all []LogEntry
+	cancelled := false
+	// halt is true once stop is closed; a nil stop never fires.
+	halt := func() bool {
+		select {
+		case <-stop:
+			cancelled = true
+			return true
+		default:
+			return false
+		}
+	}
 	// trim keeps the newest MaxLogEntries; called when the slice doubles so the
 	// memory stays bounded however many log files a folder holds.
 	trim := func() {
@@ -68,6 +90,9 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 	}
 	var scan func(dir string, depth int)
 	scan = func(dir string, depth int) {
+		if halt() {
+			return
+		}
 		f, err := os.Open(dir) //nolint:gosec // a directory handle, never a log's content
 		if err != nil {
 			if !os.IsNotExist(err) {
@@ -78,6 +103,9 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 		defer func() { _ = f.Close() }()
 		var subs []string
 		for {
+			if halt() {
+				return
+			}
 			room := logMaxVisited - st.Visited
 			if room <= 0 {
 				st.Truncated = true // there may be more here than the scan may read
@@ -108,6 +136,9 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 		}
 		sort.Strings(subs)
 		for _, name := range subs {
+			if halt() {
+				return
+			}
 			if st.Visited >= logMaxVisited {
 				st.Truncated = true
 				return
@@ -116,6 +147,9 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 		}
 	}
 	for _, root := range roots {
+		if halt() {
+			break
+		}
 		// The budget is checked before the next root is opened: a spent scan
 		// touches no other folder.
 		if st.Visited >= logMaxVisited {
@@ -137,7 +171,7 @@ func CatalogueLogsStatus(roots []string) ([]LogEntry, LogScanStatus) {
 		scan(root, 0)
 	}
 	trim()
-	return all, st
+	return all, st, !cancelled
 }
 
 // logNewer orders log entries newest first, ties by path.

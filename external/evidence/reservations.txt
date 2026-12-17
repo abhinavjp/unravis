@@ -1,0 +1,7 @@
+ext-a-recorder-resilience | external | until 2026-12-30 | BL-630 BL-710 SWP-1129-1
+ext-b-small-contracts | external | until 2026-12-30 | BL-CF-05 SWP-1126-5 FID-17
+ext-c-sql-coverage-research | external | until 2026-12-30 | BL-806
+res-1-mcp-limits | external | until 2026-12-30 | SWP-1125-1 SWP-1125-3
+res-2-tray-glance | external | until 2026-12-30 | SWP-1206-2
+res-3-case-unlock | external | until 2026-12-30 | BL-712
+res-4-small-hardening | external | until 2026-12-30 | BL-750 SWP-1206-5 BL-714

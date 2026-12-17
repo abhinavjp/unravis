@@ -250,9 +250,10 @@ func (u *SelfUpdater) Status() *UpdateStatus {
 }
 
 // Reconcile is called once when the service starts. A pending marker means the last run asked for an update: if this program is
-// the version it asked for, the update worked; if not and the marker is recent, it failed (and was rolled back), so that version is
-// skipped and not tried again until a newer one appears. A marker older than staleAfter says the helper never reached a result (it died
-// or was stopped before the swap): that version is tried once more, and skipped only if that try also ends without a result.
+// the version it asked for, the update worked; if not, the helper's own result decides (BL-710): "rolled-back" (or a "done" that
+// contradicts the running program) skips that version for good, "never-started" offers it exactly once more. A marker with no usable
+// result falls back to the old stand-in: a recent marker is read as a failed swap and skipped, a marker older than staleAfter as a
+// helper that never reached a result, which is tried once more and skipped only if that try also ends without a result.
 func (u *SelfUpdater) Reconcile(ctx context.Context) {
 	path := filepath.Join(u.Dir, pendingName)
 	var p pending
@@ -260,8 +261,9 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	if len(data) > 4096 || json.Unmarshal(data, &p) != nil {
+	if len(data) > pendingMaxBytes || json.Unmarshal(data, &p) != nil {
 		_ = os.Remove(path)
+		_ = os.Remove(updateResultPath(u.Dir))
 		return
 	}
 	if p.To == u.Version {
@@ -276,6 +278,24 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 		}
 		u.logf("update to %s finished", p.To)
 		u.forgetRetry()
+	} else if outcome, ok := readUpdateResult(u.Dir, p); ok {
+		// BL-710: the helper recorded what became of the attempt, so the age of the marker no longer decides.
+		switch outcome {
+		case UpdateNeverStarted:
+			// The helper never reached the swap: that is not a failed update, so the version is offered again, once. If that try
+			// also ends without a result it is skipped. The retry is noted first and only goes ahead when the note was written
+			// (BL-717).
+			if !u.retriedBefore(p.To) && u.noteRetry(p.To) {
+				u.logf("an earlier update to %s never reached the swap; staying on %s and trying %s once more", p.To, u.Version, p.To)
+			} else {
+				u.logf("update to %s never reached the swap twice; staying on %s and not trying %s again", p.To, u.Version, p.To)
+				u.tracker().Skip(p.To)
+			}
+		default:
+			// Rolled back, or "done" while this program is not the one the marker names: never another try.
+			u.logf("update to %s did not take; staying on %s and not trying %s again", p.To, u.Version, p.To)
+			u.tracker().Skip(p.To)
+		}
 	} else if u.staleMarker(p) && !u.retriedBefore(p.To) && u.noteRetry(p.To) {
 		// The marker is old: the helper was most likely stopped before it swapped the program, so the update never ran to a result.
 		// That is not a failed update, so the version is offered again, once. If that try also ends without a result it is skipped.
@@ -286,6 +306,7 @@ func (u *SelfUpdater) Reconcile(ctx context.Context) {
 		u.tracker().Skip(p.To)
 	}
 	_ = os.Remove(path)
+	_ = os.Remove(updateResultPath(u.Dir)) // a judged result must not stay for the next attempt
 	u.cleanStage()
 }
 
@@ -402,6 +423,9 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		u.set("idle", "", "Could not confirm that version "+v+" is still safe to install ("+strings.TrimSuffix(resultSentence(again), ".")+"). It will try again.")
 		return again
 	}
+	// BL-710: an earlier attempt's result must not judge this one, and it goes before the new marker exists: a crash between the
+	// two must not leave a result that names the version this attempt is about to try.
+	_ = os.Remove(updateResultPath(u.Dir))
 	pend, _ := json.Marshal(pending{From: u.Version, To: v, At: u.now().UTC()})
 	if err := os.WriteFile(filepath.Join(u.Dir, pendingName), pend, 0o600); err != nil {
 		u.set("failed", v, "Could not write the update marker; nothing was changed.")
@@ -515,7 +539,7 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			}
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
-		Apply:   func(path, sha string) error { return update.StartVerified(path, sha, "update", "--expect-sha256", sha) },
+		Apply:   applyUpdateHelper(dir, update.StartVerified),
 		Confirm: 2 * time.Minute,
 	}
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
@@ -529,6 +553,15 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 		u.Managed = func() bool { _, serr := os.Stat(marker); return serr == nil }
 	}
 	return u, nil
+}
+
+// applyUpdateHelper is the service updater's Apply: it starts the staged program at path (whose SHA-256 is sha) through start with
+// UpdateHelperArgs for the update folder dir. BL-710: the arguments name the marker this attempt was started for. start is
+// update.StartVerified outside tests.
+func applyUpdateHelper(dir string, start func(path, sha string, args ...string) error) func(path, sha string) error {
+	return func(path, sha string) error {
+		return start(path, sha, UpdateHelperArgs(dir, sha)...)
+	}
 }
 
 // stageFromZip extracts the one program in the verified zip into stageDir and returns it only if its SHA-256 is want, the program
@@ -602,5 +635,7 @@ func fileSHA256Hex(path string) (string, error) {
 // DropStalePending removes a pending update marker beside exe without judging it. The service calls it when self-update cannot run
 // (off, development build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version.
 func DropStalePending(exe string) {
-	_ = os.Remove(filepath.Join(filepath.Dir(exe), "updates", pendingName))
+	dir := filepath.Join(filepath.Dir(exe), "updates")
+	_ = os.Remove(filepath.Join(dir, pendingName))
+	_ = os.Remove(updateResultPath(dir))
 }

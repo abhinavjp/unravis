@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -128,8 +127,9 @@ func (b *blackboxHub) fillSignIn(ctx context.Context, t *bbThisPC, signIn, login
 	}
 }
 
-// recorderCapabilityWords is what the recorder installed on this PC says it can do (its capability words). A recorder that is stopped,
-// cannot be reached, is read from a folder (which has no status) or reports nothing gives none, which the page reads as "an older recorder".
+// recorderCapabilityWords is what the recorder installed on this PC says it can do (its capability words), kept only where this build
+// knows the word. A recorder that is stopped, cannot be reached, is read from a folder (which has no status) or reports nothing gives
+// none, which the page reads as "an older recorder"; so does one that prints more than 32 words, and one whose words are all unknown.
 func (b *blackboxHub) recorderCapabilityWords(ctx context.Context) []string {
 	if b.deps.Store == nil {
 		return nil
@@ -148,5 +148,5 @@ func (b *blackboxHub) recorderCapabilityWords(ctx context.Context) []string {
 	if err != nil || rd.Status == nil || len(rd.Status.Capabilities) > 32 {
 		return nil
 	}
-	return slices.Clone(rd.Status.Capabilities)
+	return blackbox.KnownCapabilityWords(rd.Status.Capabilities)
 }
