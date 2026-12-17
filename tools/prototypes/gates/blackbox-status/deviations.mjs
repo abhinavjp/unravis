@@ -119,6 +119,14 @@ export const deviations = [
     pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[0\] size: \d+x\d+"$/
   },
   {
+    id: 'DEV-25', approved: true,
+    note: 'The Coverage window itself. The prototype draws a stand-in (a yellow "PROTOTYPE: the Coverage screen opens here." banner); the app opens the real Coverage screen (PR 1167, its own prototype approved on 8 Dec 2026, #814). What is compared is the door: the Coverage button in the status headline and in the head of the charts window (name, order, size) and the screen behind the window. The Coverage window is not compared; its own behaviour is covered by the bb-coverage and bb-coverage-case specs. Approved by the owner on 17 Dec 2026 08:14 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the approval covers "The Coverage button in the status banner and in the charts head" and excludes "The Coverage screen itself (approved 8 Dec, #814)" and "The Coverage and chart contents in this file (stand-ins)".',
+    scope: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
+    kinds: ['failed requests', 'picture', 'headings in order', 'controls in order', 'visible text lines', 'element styles', 'details and summaries', 'form fields'],
+    everything: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
+    pattern: /^$/
+  },
+  {
     id: 'LIM-2', approved: true, limit: true,
     note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay "Not known from here"). Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).',
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))

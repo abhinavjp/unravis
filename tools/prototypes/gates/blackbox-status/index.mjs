@@ -54,6 +54,9 @@ const formScripts = [
   script('Guided Redis / MongoDB sign-in', { 'g-usr': 'unravis-bb', 'g-pw': 'test-password' }, { 'g-pw': 'wrong' }),
   script('Redis change / whole connection', { 'r-port': '6379', 'r-usr': 'unravis-bb', 'r-pw': 'test-password' },
     { 'r-port': '0', 'r-pw': 'wrong' }),
+  // Owner approval 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the Redis server is typed, never locked. A name of another computer shows the
+  // other-server warning (Choose encryption, Copy a Redis security note); a name with a space is refused; an empty one asks for the name.
+  script('Redis server on another computer', { 'r-host': 'cache01' }, { 'r-host': 'bad host' }),
   script('MongoDB change / whole connection',
     { 'm-uri': 'mongodb://localhost:27017', 'm-usr': 'unravis-bb', 'm-pw': 'test-password' },
     { 'm-uri': 'mongodb://nosuch:27017', 'm-pw': 'wrong' }),
