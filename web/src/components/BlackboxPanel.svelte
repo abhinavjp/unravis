@@ -53,6 +53,7 @@
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import { capList } from '../lib/blackboxListFolds.svelte';
 
   // The Blackbox page: the list with a sticker per state, the Place pop-up, Add by folder, share or address, a status
   // screen per Blackbox with the actions that exist for it, Remove and Snapshot. It is not part of a case.
@@ -449,12 +450,28 @@
       mongoOpener = opener; mongoFix = false; mongoOpen = true;
     }
   }
-  /** "Open What to record" in the charts (the IIS request logs group): the charts close and the status pop-up opens on the recorder's own screen, where What to record is. */
+  /** "Open What to record" in the charts (the IIS request logs group): the charts close and the status pop-up opens on the recorder's own screen,
+   *  with its list of what to record open and the keyboard on the IIS request logs tick (prototype: goto-check opens the picker on the IIS row). */
   async function openRecordFromCharts(item: BlackboxItem) {
     chartsFor = null;
+    capList.recorder = true;
     await tick();
     void show({ kind: 'status', id: item.id });
     statusArea = 'recorder';
+    // The pop-up draws its screen after it opens: look for the row for up to about a second, then leave the focus where the pop-up put it.
+    for (let i = 0; i < 60; i++) {
+      const fold = document.querySelector<HTMLDetailsElement>('.bb-status-pop details[data-record-pick="recorder"]');
+      const list = fold?.querySelector<HTMLDetailsElement>('details.cap-list[data-cl="recorder"]');
+      const row = list?.querySelector<HTMLInputElement>('input[data-tick="iisLog"]');
+      if (fold && list && row) {
+        fold.open = true;
+        list.open = true;
+        row.scrollIntoView({ block: 'center' });
+        row.focus();
+        return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   }
   const check = (item: BlackboxItem) => {
     feedbackFor = item.id;

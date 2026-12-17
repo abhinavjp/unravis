@@ -11,15 +11,15 @@
   // again each time the button's words changed, so pressing Copy folded the block shut under the person's pointer.
   let isOpen = $state(untrack(() => open));
 
-  let state = $state<'idle' | 'copied' | 'failed'>('idle');
+  let copyState = $state<'idle' | 'copied' | 'failed'>('idle');
   // One reset timer at a time: a second press starts the 2.5 s again (an earlier timer would cut its "Copied" short), and leaving the page stops it.
   let reset: ReturnType<typeof setTimeout> | undefined;
   $effect(() => () => clearTimeout(reset));
 
   async function copy() {
-    try { await navigator.clipboard.writeText(text); state = 'copied'; } catch { state = 'failed'; }
+    try { await navigator.clipboard.writeText(text); copyState = 'copied'; } catch { copyState = 'failed'; }
     clearTimeout(reset);
-    reset = setTimeout(() => { state = 'idle'; }, 2500);
+    reset = setTimeout(() => { copyState = 'idle'; }, 2500);
   }
 </script>
 
@@ -28,8 +28,8 @@
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <pre tabindex="0" role="group" aria-label={textLabel}>{text}</pre>
   <div class="sv-cmd-actions">
-    <button type="button" class="secondary-button" onclick={copy}>{state === 'copied' ? T.copied : copyLabel}</button>
-    {#if state === 'failed'}<span class="sv-bad" role="status">{T.copyFailed}</span>{/if}
+    <button type="button" class="secondary-button" onclick={copy}>{copyState === 'copied' ? T.copied : copyLabel}</button>
+    {#if copyState === 'failed'}<span class="sv-bad" role="status">{T.copyFailed}</span>{/if}
   </div>
 </details>
 

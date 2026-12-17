@@ -39,6 +39,10 @@ test('BL-AUD-080: a MongoDB user that can do more than read is named in plain wo
   await m.reset(page, { width: 1440, height: 900 }, { ...MONGO_STATE.needsAccess, mongoState: 'wide', mongoHasCredential: true, mongoWide: true });
   const { popup } = await openPopup(page, 'mongo', 'flow');
   await expect(popup.getByText('This MongoDB user can do more than read. The recorder should have its own read-only user. Only continue if you accept that.')).toBeVisible();
-  await expect(popup.getByLabel('I accept this')).toBeVisible();
+  // The warning sits at the end of the step's own scroll area: it and its tick can be scrolled to, and are not hidden under the footer.
+  const accept = popup.getByLabel('I accept this');
+  await accept.scrollIntoViewIfNeeded();
+  await expect(accept).toBeInViewport();
+  await expect(popup.getByText('This MongoDB user can do more than read.', { exact: false })).toBeInViewport();
   expect(m.sent).toEqual([]);
 });

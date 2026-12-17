@@ -110,7 +110,9 @@
       {#if status === 'slow'}
         <div class="help-row"><p class="sv-note">{notes.slow}</p><HelpTip id="help-slow-link" label={T.copySlowHelpLabel} text={T.copySlowHelp} /></div>
       {:else if notes[status]}<p class="sv-note">{notes[status]}</p>{/if}
-      {#if interrupted}
+      <!-- Only after a dropped link: under "stuck" it would say Unravis starts again by itself right below "Press Resume the copy"
+           (the approved prototype's stuck note has no such line). -->
+      {#if dropped}
         <p class="sv-note">{T.copyAutoNote}</p>
       {/if}
       {#if pulls.some((p) => p.stopping)}<p class="sv-note">{T.pullStopping}</p>{/if}
