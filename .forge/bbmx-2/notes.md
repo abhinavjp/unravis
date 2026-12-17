@@ -39,3 +39,21 @@ only shrink. This item shrinks it.
 1. sources/ConnectionsPage, sources/KeeperCard, sources/SavedFileDamaged (hooks existed) -> keeper.spec, sources-ui.spec, new
    bbmx2-saved-connections.spec.
 2. further sources/ and wizard/ files, then Blackbox* files, as budget allows.
+
+## Result (2026-12-17)
+- Allow list 228 -> 158 (70 entries closed). `node tools/ci/check-button-coverage.mjs`: `360 controls, 202 clicked by a spec, 158 on
+  the allow list` (start: 131 clicked, 228 allowed). `test-button-coverage.mjs` ok. `--check-allow --base origin/develop`: none added.
+- Every .svelte diff is attributes only: checked by stripping the added `data-*` tokens and comparing with the base (all files equal).
+- One web source test (scn1.l3 L3-03) now lets the Refresh button carry a data-* hook; its point (Refresh not inside an {#if}) stays.
+- Shared hooks across mutually exclusive branches of the same action: `data-forget-place`, `data-forget-cancel`,
+  `data-forget-missing-back` (BlackboxRemove: the "not placed" and "other server" branches), `data-load-retry` (AddAnotherDay: failed
+  and stale, both call load()). Repeated loop items share one hook (`data-conn-test`, `data-day-show`, `data-hub-tab`, ...).
+- prepush (PREPUSH_FAILFAST=0, after merging origin/develop): every step ok except step 13, the three known stale fidelity
+  attestations (blackbox-status prototype + built screen, blackbox-doctor-journey built screen) that need a browser to renew.
+- Specs: written, not run (no browser here).
+
+## Left (158 entries)
+BlackboxCharts (29), BlackboxRedisConnect (15), BlackboxMongoConnect (14), ConnectionsDrawer (11), ImportFilesPanel (10),
+CreateProgress (9), BlackboxPanel status/snapshot/settings parts (9), SourceGallery (8), BlackboxSqlCollect (5), the rest of wizard/,
+BlackboxPlaceWizard (4), BlackboxLanes (4), BlackboxReadKey (3), the hook-only entries data-open-for (BlackboxStatusRow),
+data-remove-row and data-cancel-files (ImportFilesPanel).
