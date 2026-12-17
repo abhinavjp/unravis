@@ -216,6 +216,16 @@
   },
   {
    "paths": [
+    "docs/blackbox/collection-expectations.json"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "web": false,
+   "why": "internal/blackbox/doctor_collections_test.go holds each catalogue group's class to the classes of docs/blackbox/collection-expectations.json (BL-1174)"
+  },
+  {
+   "paths": [
     "internal/importer/wincounters/testdata/**",
     "internal/importer/dotnetcounters/testdata/**",
     "internal/importer/accesslog/testdata/**"

@@ -203,7 +203,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real
-              reason and ordered fix steps for anything not ok.
+              reason and ordered fix steps for anything not ok. Then, for each recorded
+              collection that is off or not arriving, the lines to copy that recover it
+              (nothing is run for you).
               Usage: unravis-blackbox doctor [--config <file>] [--json]
               Options: --config <file> --json
               Example: unravis-blackbox doctor --json`,

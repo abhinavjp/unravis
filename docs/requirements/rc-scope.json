@@ -82,7 +82,7 @@
     "owner": "Blackbox build-out",
     "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
     "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
-    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "note": "Live-verified on Windows 11 (2026-12-17, BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer)",
     "markers": [
      "memCommitLimit",
      "pageFileUsagePeakPct"

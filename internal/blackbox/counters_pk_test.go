@@ -177,7 +177,7 @@ func pkMemReadings(extra bool) []CounterReading {
 	var out []CounterReading
 	for i, p := range memPressurePaths {
 		known := !slices.Contains([]string{`\Paging File(_Total)\% Usage Peak`, `\Windows Time Service\Computed Time Offset`,
-			`\Windows Time Service\Clock Frequency Adjustment`, `\Windows Time Service\NTP Roundtrip Delay`}, p)
+			`\Windows Time Service\Clock Frequency Adjustment (PPB)`, `\Windows Time Service\NTP Roundtrip Delay`}, p)
 		if known || extra {
 			out = append(out, memReading(p, float64(100+i)))
 		}
