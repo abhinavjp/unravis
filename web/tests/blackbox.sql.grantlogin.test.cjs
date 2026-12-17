@@ -9,7 +9,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 const repo = path.resolve(__dirname, '..', '..');
 const { cases } = JSON.parse(fs.readFileSync(path.join(repo, 'internal', 'blackbox', 'testdata', 'sql-login-ident.json'), 'utf8'));
-const { sqlLoginIdent, sqlGrantForLogin, SQL_LOGIN_PLACEHOLDER } = loadTypeScript('src/lib/blackboxSql.ts');
+const { sqlLoginIdent, sqlGrantForLogin, sqlSignInView, SQL_LOGIN_PLACEHOLDER } = loadTypeScript('src/lib/blackboxSql.ts');
 const stub = { button: (key) => ({ key }), adminButton: {}, wholeButton: () => ({}) };
 const { guideWords } = loadTypeScript('src/lib/blackboxStatusGuide.ts', { './blackboxDetail': stub, './blackboxAreas': {} });
 const { noteFor } = loadTypeScript('src/lib/blackboxStatusActions.ts');
@@ -95,6 +95,28 @@ test('FID-24 the Windows login, an unknown login and the "No login" step keep th
   // A list answer from before FID-24 has no template: nothing changes.
   const old = guideWords('sql', 'perm', { step: 1, version: '2022' }, pc, { sql: WINDOWS, redis: '', mongo: '' }, '', 'blackbox_reader', 'blackbox_reader');
   assert.match(old.script, /NT SERVICE\\UnravisBlackboxSql/);
+});
+
+test('FID-24 a login with a leading space reaches the grant untrimmed through sqlSignInView, so the window refuses it as the recorder does', () => {
+  const here = { installed: true, sqlSignInFacts: true, sqlSignIn: 'sql', sqlSignInFrom: 'app', sqlServer: 'sql01' };
+  // Typed on this screen, and kept in this app's record: both reach the grant exactly as written.
+  for (const [p, session] of [[here, { windows: false, sqlUser: ' admin_x' }], [{ ...here, sqlLogin: ' admin_x' }, undefined]]) {
+    const view = sqlSignInView(p, true, session);
+    assert.equal(view.grantLogin, ' admin_x');
+    assert.equal(sqlGrantForLogin(TEMPLATE, view.grantLogin), undefined);
+    const w = guideWords('sql', 'perm', { step: 1, version: '2022' }, pc, scripts, '', view.login, view.grantLogin);
+    assert.match(w.script, /NT SERVICE\\UnravisBlackboxSql/);
+    assert.doesNotMatch(w.script, /\[admin_x\]/);
+    assert.equal(w.small, GUIDE.sqlOtherLogin);
+  }
+  // Trailing plain spaces are what SQL Server ignores: that login is still granted, by its name.
+  const trailing = sqlSignInView(here, true, { windows: false, sqlUser: 'admin_x  ' });
+  assert.equal(trailing.login, 'admin_x');
+  assert.ok(sqlGrantForLogin(TEMPLATE, trailing.grantLogin).split('\n').includes('GRANT VIEW ANY DATABASE TO [admin_x];'));
+  // A login that is only white space names no one, and the app's record is used instead.
+  const blank = sqlSignInView({ ...here, sqlLogin: 'blackbox_reader' }, true, { windows: false, sqlUser: '   ' });
+  assert.equal(blank.login, 'blackbox_reader');
+  assert.equal(blank.grantLogin, 'blackbox_reader');
 });
 
 test('FID-24 the admin note of a No-access card carries the same grant as the guide', () => {

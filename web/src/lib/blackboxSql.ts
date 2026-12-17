@@ -64,8 +64,10 @@ export function sqlSectionOf(pc: Pick<ThisPc, 'installed' | 'sqlInstalled' | 'sq
 export interface SqlSignInView {
   /** True: the recorder's own Windows login. False: a saved SQL login. Undefined: not known, so no method words are shown. */
   windows?: boolean;
-  /** The saved SQL login name, only when it is known for certain. Never set for a Windows login. */
+  /** The saved SQL login name, only when it is known for certain. Never set for a Windows login. Trimmed: for the words on screen. */
   login?: string;
+  /** The same login exactly as typed or kept, untrimmed: the grant script takes this one, so sqlLoginIdent refuses a leading space as the recorder does (FID-24). */
+  grantLogin?: string;
   /** The recorder's own Windows account name (BL-1089), only for a Windows sign-in the recorder reports, and only when it gives the name. Kept apart from `login`, which is always a SQL login. */
   account?: string;
   /** The server the saved login is for, with the same rule as the login. */
@@ -89,11 +91,14 @@ export function sqlSignInView(pc: Pick<ThisPc, 'installed' | 'sqlSignIn' | 'sqlL
     const account = windows && facts && pc.sqlSignIn === 'windows' ? pc.sqlLogin?.trim() || undefined : undefined;
     return { windows, account, oldRecorder };
   }
-  const typed = session?.windows === false ? session.sqlUser?.trim() : '';
-  const known = facts && pc.sqlSignInFrom === 'app' ? pc.sqlLogin?.trim() : '';
-  const login = typed || known || undefined;
-  const server = !typed && known && pc.sqlServer?.trim() ? pc.sqlServer.trim() : undefined;
-  return { windows, login, server, oldRecorder };
+  // Trimmed only to choose and to show; the grant gets the name as written (FID-24: " admin" is another login to SQL Server).
+  const typed = session?.windows === false ? session.sqlUser ?? '' : '';
+  const known = facts && pc.sqlSignInFrom === 'app' ? pc.sqlLogin ?? '' : '';
+  const raw = typed.trim() ? typed : known.trim() ? known : '';
+  const login = raw.trim() || undefined;
+  const grantLogin = raw || undefined;
+  const server = !typed.trim() && known.trim() && pc.sqlServer?.trim() ? pc.sqlServer.trim() : undefined;
+  return { windows, login, grantLogin, server, oldRecorder };
 }
 
 /** The name the "No access" sentence uses: the SQL login, or the recorder's Windows account (the prototype's sqlWho, BL-1089). */
