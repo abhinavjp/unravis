@@ -282,6 +282,13 @@ func fakeSQLBrowser(t *testing.T, tcpPort int) *atomic.Int32 {
 // table and refuses anything else) must not be run on that datagram, or no named instance could ever connect; the TCP connection
 // to the port the browser named is still checked before any byte.
 func TestNamedInstanceBrowserQueryIsNotRefusedAndItsTCPDialIsChecked(t *testing.T) {
+	// The driver turns `.` into "localhost", and on a machine whose hosts file lists ::1 first the dial goes to [::1], where neither
+	// fake listens. Both fakes are on 127.0.0.1, so "localhost" resolves there for this test (IPv6 loopback is not what it checks).
+	oldLookup := lookupIP
+	t.Cleanup(func() { lookupIP = oldLookup })
+	lookupIP = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.IPv4(127, 0, 0, 1)}}, nil
+	}
 	s := startSink(t, true)
 	asked := fakeSQLBrowser(t, s.port())
 	var mu sync.Mutex
