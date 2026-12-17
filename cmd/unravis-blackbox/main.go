@@ -765,6 +765,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		} else {
 			text += " The recorder is stopped; the change applies at its next start."
 		}
+		if changesSQLService(op) && res.Config.SQLHeavyOutsideDeep() {
+			text += " " + blackbox.SQLHeavyWarning
+		}
 		if op.Verb == blackbox.OpKeepDays {
 			text += " " + keepDaysNote(res.Config.MaxGB)
 		}
