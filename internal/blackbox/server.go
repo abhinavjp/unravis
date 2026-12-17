@@ -334,10 +334,17 @@ const sqlStatusMaxBytes = 4096
 // BEFORE any allocation: Stat refuses an oversized file up front and the read
 // itself is capped at sqlStatusMaxBytes+1, so a corrupt/oversized status file
 // can never make /status allocate the whole file (W12-04). The document is
-// validated in full: required fields present, no unknown fields, exactly one
-// JSON value (trailing data or delimiters refused), nonnegative failures, a
-// whitelisted state, enabled agreeing with state, and a non-zero lastOK when
-// present. No instance name, version or error text can leak through the file.
+// validated in full: required fields present, exactly one JSON value
+// (trailing data or delimiters refused), nonnegative failures, a whitelisted
+// state, enabled agreeing with state, and a non-zero lastOK when present. No
+// instance name, version or error text can leak through the file: only the
+// fields named below are ever copied out.
+// A key this reader does not know is IGNORED, never copied and never a reason
+// to blank the record (BL-630 review round 3). The runner adds keys to this
+// file as it grows (slowReads and lastSlowAt for BL-812, crashReport for
+// BL-630), and a reader that refused the whole file for each one reported a
+// working SQL service as off - which the CLI turns into "unknown". A known
+// key with a value of the wrong type still blanks the record.
 // slowReads and lastSlowAt (BL-812) are parsed and range-checked, not blanking
 // the record: the runner writes them, so a strict parser that did not know them
 // would report the whole SQL status off. An out-of-range value (a negative
@@ -383,7 +390,6 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		CrashReport *bbsql.CrashReport `json:"crashReport"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
 	if err := dec.Decode(&p); err != nil {
 		return off
 	}

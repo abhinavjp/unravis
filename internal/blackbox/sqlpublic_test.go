@@ -65,9 +65,10 @@ func TestSQLPublicNeverHoldsNameServerOrPassword(t *testing.T) {
 	}
 	pub := NewSQLPublisher(folder)
 	pub.Tick(now)
-	// The closed key set of the v:1 sidecar. BL-630 adds crashReport to it: the key is written by this build, and a
-	// DisallowUnknownFields reader of an older build refuses the whole file when it meets a key it does not know.
-	allowedKeys := map[string]bool{"v": true, "state": true, "lastOK": true, "failures": true, "reason": true, "code": true, "failedAt": true, "signIn": true, "loginSavedAt": true, "writtenAt": true, "crashReport": true}
+	// The closed key set of the v:1 sidecar, exactly as develop's reader knows it. Every reader of an older build decodes
+	// the file with DisallowUnknownFields and refuses the WHOLE file when it meets a key it does not know, so nothing may
+	// join this set while the version stays 1 (BL-630 review round 3: crashReport is kept out of it).
+	allowedKeys := map[string]bool{"v": true, "state": true, "lastOK": true, "failures": true, "reason": true, "code": true, "failedAt": true, "signIn": true, "loginSavedAt": true, "writtenAt": true}
 	for _, b := range [][]byte{readSidecarBytes(t, folder)} {
 		for _, bit := range append([]string{folder}, secretBits...) {
 			if bytes.Contains(b, []byte(bit)) {
@@ -84,7 +85,8 @@ func TestSQLPublicNeverHoldsNameServerOrPassword(t *testing.T) {
 			}
 		}
 	}
-	// BL-630: with a report present the file still holds nothing but the fixed words, a count and a UTC time - no secret bit.
+	// BL-630: with a report in the runner's own file the sidecar still holds nothing but the fixed words and no secret bit,
+	// and (review round 3) it does not carry the report at all.
 	putRunStatus(t, folder, `{"enabled":true,"state":"on","failures":0,"crashReport":{"count":2,"newestUTC":"`+now.Add(-time.Hour).Format(time.RFC3339)+`"}}`)
 	NewSQLPublisher(folder).Tick(now)
 	b := readSidecarBytes(t, folder)
@@ -102,12 +104,8 @@ func TestSQLPublicNeverHoldsNameServerOrPassword(t *testing.T) {
 			t.Fatalf("unexpected key %q in the public file with a crash report", k)
 		}
 	}
-	crash, ok := withReport["crashReport"].(map[string]any)
-	if !ok || len(crash) != 2 || crash["count"] != float64(2) {
-		t.Fatalf("the sidecar's crash report is not one bounded count/newest pair: %v", withReport["crashReport"])
-	}
-	if _, ok := crash["newestUTC"].(string); !ok {
-		t.Fatalf("the sidecar's crash report has no UTC time: %v", crash)
+	if _, ok := withReport["crashReport"]; ok {
+		t.Fatalf("the v:1 sidecar carries the crash report: %s", b)
 	}
 	// built straight from a hostile runner record: nothing outside the closed sets survives
 	p := buildSQLPublic(SQLStatus{State: "denied", Reason: "P@ssw0rd-hunter2", Code: "db.internal.example"}, SQLSignInSQL, saved, now)
@@ -684,5 +682,54 @@ func TestDropKeptTextAfterOff(t *testing.T) {
 	}
 	if _, err := os.Stat(sample); err != nil {
 		t.Fatal("a numbers file was deleted")
+	}
+}
+
+// BL-630 review round 3 (finding 1a, compatibility): the v:1 sidecar is read with DisallowUnknownFields by every older
+// build (`sql-status`, `status` and the ops coverage read of an older CLI). A crashReport key in it made those readers
+// refuse the whole file and so lose the SQL sign-in facts and state. The sidecar a crash leaves behind must still decode
+// with develop's exact reader shape, and the crash report stays reachable for an elevated local reader through the
+// runner's own status.json.
+func TestSQLPublicSidecarAfterACrashStillDecodesWithAStrictOlderReader(t *testing.T) {
+	folder := sqlTestFolder(t)
+	now := time.Now().UTC()
+	newest := now.Add(-time.Hour).Truncate(time.Second)
+	putRunStatus(t, folder, `{"enabled":true,"state":"on","failures":0,"lastOK":"`+now.Add(-time.Minute).Format(time.RFC3339)+`","crashReport":{"count":3,"newestUTC":"`+newest.Format(time.RFC3339)+`"}}`)
+	if _, err := PublishSQLSignIn(folder, SQLSignInWindows, now); err != nil {
+		t.Fatal(err)
+	}
+	NewSQLPublisher(folder).Tick(now)
+	// develop's ReadSQLPublic shape (d08fa3b2), the reader an older CLI or recorder runs.
+	var old struct {
+		V            *int       `json:"v"`
+		State        *string    `json:"state"`
+		LastOK       *time.Time `json:"lastOK"`
+		Failures     *int       `json:"failures"`
+		Reason       *string    `json:"reason"`
+		Code         *string    `json:"code"`
+		FailedAt     *time.Time `json:"failedAt"`
+		SignIn       *string    `json:"signIn"`
+		LoginSavedAt *time.Time `json:"loginSavedAt"`
+		Note         *string    `json:"note"`
+		WrittenAt    *time.Time `json:"writtenAt"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(readSidecarBytes(t, folder)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&old); err != nil {
+		t.Fatalf("an older strict reader refuses the sidecar written after a crash: %v", err)
+	}
+	if old.State == nil || *old.State != "on" || old.SignIn == nil || *old.SignIn != SQLSignInWindows {
+		t.Fatalf("the older reader's view: %+v", old)
+	}
+	// This build's reader agrees, and the report is still answered from the runner's own (locked) file.
+	if p, ok := ReadSQLPublic(folder, now); !ok || p.State != "on" {
+		t.Fatalf("ReadSQLPublic: %+v %v", p, ok)
+	}
+	st, facts := ReadSQLStatusFacts(folder, now)
+	if facts.SignIn != SQLSignInWindows || st.State != "on" {
+		t.Fatalf("facts: %+v %+v", st, facts)
+	}
+	if st.CrashReport == nil || st.CrashReport.Count != 3 || !st.CrashReport.NewestUTC.Equal(newest) {
+		t.Fatalf("the local crash report did not reach the elevated reader: %+v", st.CrashReport)
 	}
 }

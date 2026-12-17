@@ -596,7 +596,9 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 	// 2. Enumerate and verify every existing child BEFORE mutating anything:
 	// only regular files with trusted owners are adopted; a subfolder, a
 	// reparse point or an unowned file refuses the whole operation (safe
-	// rollback: nothing has been changed yet).
+	// rollback: nothing has been changed yet). The one exception is the crash
+	// folder: one that fails its own verification is left as it is with a
+	// warning (sqlCrashFolderSetup); a reparse point in its place still refuses.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -617,11 +619,14 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 			if e.Name() != CrashDirName {
 				return nil, fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
 			}
-			crashChildren, err = verifySQLCrashFolder(child, sid)
-			if err != nil {
-				return nil, err
+			// BL-630 review round 3: a crash folder that fails verification is a warning, not a failed setup. It
+			// is left as it is and never adopted; capture stays off (sqlCrashFolderSetup).
+			kids, verr := verifySQLCrashFolder(child, sid)
+			var left *SetupWarning
+			crashDir, crashChildren, left = sqlCrashFolderSetup(child, kids, verr)
+			if left != nil && !slices.Contains(warnings, *left) {
+				warnings = append(warnings, *left)
 			}
-			crashDir = child
 			continue
 		}
 		owner, err := ownerSID(child)

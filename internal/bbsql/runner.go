@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -227,8 +228,10 @@ type SampleDoc struct {
 
 // StatusDoc is the only SQL thing the host publishes (C11): fixed fields
 // plus one optional closed-set word (BL-811), no instance name, version or
-// error text. The host reads it strictly, so an unknown key would make it
-// report "off". Reason is one of FailReasons, present only after a failed
+// error text. Builds before BL-630 review round 3 read it with
+// DisallowUnknownFields, so an added key makes THEM report "off" (the CLI's
+// "unknown"); later readers ignore a key they do not know and copy out only
+// the fields they name. Reason is one of FailReasons, present only after a failed
 // connect; an older file without it reads as before. SlowReads and LastSlowAt
 // track statement timeouts (BL-812): a slow answer is not a failure, but the
 // marker shows the server was under load.
@@ -357,7 +360,10 @@ type Runner struct {
 	crashReport    *CrashReport
 	crashLoaded    bool
 	pendingCrashes []crashlog.Finished
-	statusSync     func(*os.File) error // test seam; nil uses File.Sync
+	// crashMarkLogged holds the pending crash files whose failed acknowledgement has been logged, so the sentence is
+	// written once per file and not on every status write while the retry goes on.
+	crashMarkLogged map[string]bool
+	statusSync      func(*os.File) error // test seam; nil uses File.Sync
 
 	// extras are the opt-in extra samplers built from EnabledExtras on the first
 	// tick; extraRuns is the per-extra health (extras.go).
@@ -991,12 +997,24 @@ func (r *Runner) writeStatus() error {
 		return err
 	}
 	// Acknowledgement follows synced durable replacement, never precedes it.
+	// A file that is no longer there (deleted by hand or pruned after the
+	// durable write) has nothing left to acknowledge: it leaves the list.
+	// Any other failure is retried on every write but logged once per file.
 	var retry []crashlog.Finished
 	for _, f := range r.pendingCrashes {
-		if _, err := crashlog.MarkReported(f.Path); err != nil {
-			r.logf("sql: Could not mark the previous crash report.")
+		_, err := crashlog.MarkReported(f.Path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			if !r.crashMarkLogged[f.Path] {
+				if r.crashMarkLogged == nil {
+					r.crashMarkLogged = make(map[string]bool)
+				}
+				r.crashMarkLogged[f.Path] = true
+				r.logf("sql: Could not mark the previous crash report.")
+			}
 			retry = append(retry, f)
+			continue
 		}
+		delete(r.crashMarkLogged, f.Path)
 	}
 	r.pendingCrashes = retry
 	return nil

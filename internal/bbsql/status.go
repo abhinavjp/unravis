@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"api-audit-explorer/internal/crashlog"
@@ -42,6 +43,8 @@ func ValidCrashReport(p *CrashReport, now time.Time) bool {
 
 // ReadCrashReport preserves the last durable report across restarts/clean stops.
 // Strict, bounded and best effort; malformed optional data never becomes text.
+// A key it does not know is ignored (BL-630 review round 3): a status file a
+// newer SQL service wrote must not make this build drop the cumulative report.
 //
 // The reader's clock is deliberately NOT part of this rule. A clock that stepped
 // back after a crash leaves the durable time ahead of "now"; dropping the report
@@ -66,7 +69,6 @@ func ReadCrashReport(dir string) *CrashReport {
 	}
 	var doc StatusDoc
 	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
 	if dec.Decode(&doc) != nil || dec.Decode(new(json.RawMessage)) != io.EOF || !crashReportShape(doc.CrashReport) {
 		return nil
 	}
@@ -106,8 +108,17 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	if len(files) == 0 {
 		return nil
 	}
+	// More unreported files than are kept (a prune failed, or a crash loop
+	// outran it): the newest DefaultMaxFiles are counted - the count saturates
+	// there anyway, and every new crash is newer than every leftover, so no
+	// new crash is lost from the count - and ALL of them are acknowledged
+	// below. Refusing the batch instead wrote and marked nothing, so every
+	// start met the same pile and the crashes were never reported.
+	all := files
 	if len(files) > crashlog.DefaultMaxFiles {
-		return errWriteFailed
+		files = slices.Clone(files)
+		slices.SortStableFunc(files, func(a, b crashlog.Finished) int { return a.Time.Compare(b.Time) })
+		files = files[len(files)-crashlog.DefaultMaxFiles:]
 	}
 	now := r.now()
 	p := ReadCrashReport(r.Dir)
@@ -136,7 +147,7 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	}
 	r.crashReport = p
 	r.crashLoaded = true
-	r.pendingCrashes = append([]crashlog.Finished(nil), files...)
+	r.pendingCrashes = append([]crashlog.Finished(nil), all...)
 	return r.writeStatus()
 }
 

@@ -357,3 +357,163 @@ func TestSQLCrashReportSaturatesAtTheRetentionBound(t *testing.T) {
 		}
 	}
 }
+
+// BL-630 review round 3 (finding 1b): the durable report is carried from one status write to the next through
+// ReadCrashReport. A key this build does not know (one a newer SQL service wrote before a downgrade) must not make it drop
+// the report, or the next write would lose the cumulative count for good.
+func TestReadCrashReportIgnoresAKeyANewerRunnerAdds(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"enabled":true,"state":"on","failures":0,"slowReads":2,"crashReport":{"count":4,"newestUTC":"2026-12-01T12:00:00Z"},"futureKey":[1,2,3]}`
+	if err := os.WriteFile(StatusPath(dir), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := ReadCrashReport(dir)
+	if p == nil || p.Count != 4 || !p.NewestUTC.Equal(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("an unknown key lost the durable report: %+v", p)
+	}
+	// Still strict where it matters: a second JSON value or a damaged report is not carried over.
+	for _, bad := range []string{
+		body + ` {}`,
+		`{"enabled":true,"state":"on","failures":0,"crashReport":{"count":11,"newestUTC":"2026-12-01T12:00:00Z"},"futureKey":1}`,
+	} {
+		if err := os.WriteFile(StatusPath(dir), []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if p := ReadCrashReport(dir); p != nil {
+			t.Fatalf("carried over %+v from %s", p, bad)
+		}
+	}
+}
+
+// BL-630 review round 3 (finding 3): a crash file acknowledged in the durable report and then deleted (by hand, or by a
+// prune) can never be renamed. MarkReported's "not there" is an acknowledgement, not a failure: the file leaves the
+// pending list and nothing is logged on later status writes. Any other failure stays pending and is retried on every
+// write, but its sentence is logged once per file, not on every write for ever.
+func TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	const sentence = "sql: Could not mark the previous crash report."
+	countLogs := func(logs []string) int {
+		n := 0
+		for _, l := range logs {
+			if l == sentence {
+				n++
+			}
+		}
+		return n
+	}
+
+	t.Run("deleted file", func(t *testing.T) {
+		dir := t.TempDir()
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return now }
+		var logs []string
+		r.Log = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		gone := crashlog.Finished{Path: filepath.Join(dir, "crash", "crash-20261201T110000Z-101-go.txt"), Time: now.Add(-time.Hour)}
+		if err := r.ReportCrashes([]crashlog.Finished{gone}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 5; i++ {
+			if err := r.writeStatus(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(r.pendingCrashes) != 0 {
+			t.Fatalf("a deleted file stays pending for ever: %+v", r.pendingCrashes)
+		}
+		if n := countLogs(logs); n != 0 {
+			t.Fatalf("a deleted file was logged %d times: %q", n, logs)
+		}
+		if p := ReadCrashReport(dir); p == nil || p.Count != 1 {
+			t.Fatalf("the report of the deleted file = %+v", p)
+		}
+	})
+
+	t.Run("other failure", func(t *testing.T) {
+		dir := t.TempDir()
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return now }
+		var logs []string
+		r.Log = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		crash := filepath.Join(dir, "crash")
+		f := bl630NewCrash(t, crash, "crash-20261201T110000Z-101-go.txt", now.Add(-time.Hour))
+		// The rename target is taken by a non-empty folder: the rename fails on every platform, and not with "not there".
+		blocker := strings.TrimSuffix(f.Path, ".txt") + ".reported.txt"
+		if err := os.MkdirAll(filepath.Join(blocker, "x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.ReportCrashes([]crashlog.Finished{f}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 5; i++ {
+			if err := r.writeStatus(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(r.pendingCrashes) != 1 {
+			t.Fatalf("a file that could not be marked was dropped: %+v", r.pendingCrashes)
+		}
+		if n := countLogs(logs); n != 1 {
+			t.Fatalf("the failure was logged %d times over 6 writes, want once: %q", n, logs)
+		}
+		// Once the obstacle is gone the retry marks it, and nothing more is logged.
+		if err := os.RemoveAll(blocker); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.writeStatus(); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.pendingCrashes) != 0 {
+			t.Fatalf("the retry did not mark the file: %+v", r.pendingCrashes)
+		}
+		if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+			t.Fatalf("still unreported: %v %v", left, err)
+		}
+		if n := countLogs(logs); n != 1 {
+			t.Fatalf("logged %d times, want once: %q", n, logs)
+		}
+	})
+}
+
+// BL-630 review round 3 (finding 4): when more finished, unreported files exist than are kept (a prune failed, or a crash
+// loop outran it), the report used to be refused outright - nothing was written and nothing was marked, so every start
+// found the same pile and the crashes were never reported. Now the newest crashlog.DefaultMaxFiles are reported (the
+// count saturates there anyway) and every file is acknowledged.
+func TestSQLCrashReportMoreFilesThanKeptStillReportsAndAcknowledgesAll(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	crash := filepath.Join(dir, "crash")
+	var files []crashlog.Finished
+	total := crashlog.DefaultMaxFiles + 3
+	for i := 0; i < total; i++ {
+		at := now.Add(-time.Duration(total-i) * time.Minute)
+		files = append(files, bl630NewCrash(t, crash, fmt.Sprintf("crash-20261201T11%02d00Z-%d-go.txt", i, 500+i), at))
+	}
+	r := NewRunner(dir, ConnConfig{})
+	r.Now = func() time.Time { return now }
+	if err := r.ReportCrashes(files); err != nil {
+		t.Fatalf("%d files were refused: %v", total, err)
+	}
+	got := ReadCrashReport(dir)
+	if got == nil || got.Count != crashlog.DefaultMaxFiles || !got.NewestUTC.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("report = %+v, want {%d, %s}", got, crashlog.DefaultMaxFiles, now.Add(-time.Minute))
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("not every file was acknowledged: %d left, %v", len(left), err)
+	}
+	// The input order does not matter: the newest are chosen by time, not by position.
+	dir2 := t.TempDir()
+	crash2 := filepath.Join(dir2, "crash")
+	var rev []crashlog.Finished
+	for i := total - 1; i >= 0; i-- {
+		at := now.Add(-time.Duration(total-i) * time.Minute)
+		rev = append(rev, bl630NewCrash(t, crash2, fmt.Sprintf("crash-20261201T11%02d00Z-%d-go.txt", i, 500+i), at))
+	}
+	r2 := NewRunner(dir2, ConnConfig{})
+	r2.Now = func() time.Time { return now }
+	if err := r2.ReportCrashes(rev); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadCrashReport(dir2); got == nil || got.Count != crashlog.DefaultMaxFiles || !got.NewestUTC.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("reverse order report = %+v", got)
+	}
+}
