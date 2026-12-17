@@ -58,6 +58,18 @@
    "mustHave": []
   },
   {
+   "slug": "servers-copy-progress",
+   "prototype": "web/prototype/servers-copy-progress-PROTOTYPE.html",
+   "artifact": "unravis",
+   "minPct": 87,
+   "currentPct": 89,
+   "mustHave": [
+    "Estimating time",
+    "Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.",
+    "Files already copied are kept. Only the unfinished file starts again."
+   ]
+  },
+  {
    "slug": "blackbox-charts-iislog",
    "prototype": "web/prototype/blackbox-charts-iislog-PROTOTYPE.html",
    "artifact": "unravis",

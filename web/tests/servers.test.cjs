@@ -556,6 +556,28 @@ test('rates and time estimates appear only with usable progress', () => {
   assert.equal(sv.etaText(10, 10, 10), '');
 });
 
+test('BL-AUD-083: a running copy with no speed yet says Estimating time, a stopped or finished one says nothing', () => {
+  const estimating = SV_TEXT.copyEstimating;
+  assert.equal(estimating, 'Estimating time');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, true, estimating), estimating);
+  assert.equal(sv.etaChipText(0, 10_000, Infinity, true, estimating), estimating);
+  assert.equal(sv.etaChipText(0, 23_000, 100, true, estimating), 'about 4 min left');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, false, estimating), '');
+  assert.equal(sv.etaChipText(0, 23_000, 100, false, estimating), 'about 4 min left');
+  assert.equal(sv.etaChipText(10, 10, undefined, true, estimating), '', 'nothing left to copy needs no estimate');
+  assert.equal(sv.etaChipText(0, 0, undefined, true, estimating), '', 'no planned size yet gives no chip');
+});
+
+test('BL-AUD-083: the copy step has the help the approved copy-progress prototype shows', () => {
+  assert.equal(SV_TEXT.copySlowHelp, 'Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.');
+  assert.equal(SV_TEXT.copyResumeHelp, 'Files already copied are kept. Only the unfinished file starts again.');
+  const pull = read('src/components/servers/PullStep.svelte');
+  assert.match(pull, /text=\{T\.copySlowHelp\}/, 'the slow note has its help');
+  assert.match(pull, /text=\{T\.copyResumeHelp\}/, 'the resume button has its help when the copy looks stuck');
+  assert.match(read('src/components/servers/CopyProgress.svelte'), /etaChipText\(/, 'the ETA chip uses the shared rule');
+  assert.match(pull, /<CopyProgress\b[^\n]*\brunning=\{!!current\}/, 'the copy step tells the progress bar a copy is running, or Estimating time never shows');
+});
+
 test('the active file list is capped and supports older progress', () => {
   const running = ['a', 'b', 'c', 'd'].map((name) => ({ name, bytes: 5, size: 20 }));
   assert.deepEqual(sv.activeFiles({ active: running }), running.slice(0, 3));

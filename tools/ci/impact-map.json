@@ -1005,6 +1005,9 @@
    "servers-skip-copied.spec.ts": [
    "servers"
   ],
+   "servers-copy-progress.spec.ts": [
+   "servers"
+  ],
   "computer-flows.spec.ts": [
     "case-wizard",
     "sources",
