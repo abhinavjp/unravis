@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -348,5 +349,22 @@ func TestNewRefusesNoPathOrNoProtector(t *testing.T) {
 	}
 	if _, err := New("x", nil); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
+	}
+}
+
+// Owner decision D4 (17 Dec 2026): no choice limit on the machines behind one Salt master.
+func TestManyMachinesBehindOneMasterAreKept(t *testing.T) {
+	s, _ := open(t)
+	in := good()
+	in.Transports = []string{TransportSalt}
+	for i := range maxMinions {
+		in.MinionIDs = append(in.MinionIDs, fmt.Sprintf("minion-%04d.example.invalid", i))
+	}
+	e, err := s.Add(in)
+	if err != nil || len(e.MinionIDs) != maxMinions {
+		t.Fatalf("got %d machines, %v", len(e.MinionIDs), err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 || len(list[0].MinionIDs) != maxMinions {
+		t.Fatalf("not read back: %v", err)
 	}
 }

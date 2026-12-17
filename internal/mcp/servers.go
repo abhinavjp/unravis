@@ -33,7 +33,7 @@ const (
 	srvMaxSkipped   = 100
 	srvMaxServers   = 200
 	srvMaxFolders   = 50 // saved folders per kind
-	srvMaxMachines  = 100
+	srvMaxMachines  = 2000
 	srvCallsPerMin  = 6
 	srvMaxArgText   = 500
 	srvMaxPattern   = 200

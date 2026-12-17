@@ -314,9 +314,6 @@ export async function withTimeout<T>(parent: AbortSignal, ms: number, request: (
   finally { clearTimeout(timer!); parent.removeEventListener('abort', onAbort); }
 }
 
-/** At most this many machines may be ticked for one server. */
-export const MAX_MACHINES = 20;
-
 export interface MachineChoice { selectable: boolean; label: string; tone: 'ok' | 'bad' | 'pending'; note: string }
 
 /** Which machines may be ticked and what to say about each one. Only a machine the master accepted, and that is not known to be off, may be ticked. */
@@ -332,15 +329,15 @@ export function machineChoice(m: Pick<MachineView, 'state' | 'online'>): Machine
 
 /** The ids ticked when the list opens: the ones already saved for this server that may still be ticked. */
 export function initialPicks(machines: MachineView[]): string[] {
-  return machines.filter((m) => m.chosen && machineChoice(m).selectable).map((m) => m.id).slice(0, MAX_MACHINES);
+  return machines.filter((m) => m.chosen && machineChoice(m).selectable).map((m) => m.id);
 }
 
-/** Ticks or unticks one machine. A machine that may not be ticked, or a tick past the limit, changes nothing. */
+/** Ticks or unticks one machine. A machine that may not be ticked changes nothing. */
 export function togglePick(picks: readonly string[], machines: MachineView[], id: string, on: boolean): string[] {
   const m = machines.find((x) => x.id === id);
   const has = picks.includes(id);
   if (!on) return picks.filter((p) => p !== id);
-  if (!m || !machineChoice(m).selectable || has || picks.length >= MAX_MACHINES) return [...picks];
+  if (!m || !machineChoice(m).selectable || has) return [...picks];
   return [...picks, id];
 }
 

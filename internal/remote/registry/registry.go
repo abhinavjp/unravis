@@ -38,12 +38,14 @@ var (
 const MaxEntries = 50
 
 const (
-	maxFileSize   = 1 << 20
-	maxText       = 200
-	maxKeyBytes   = 16 << 10
-	maxPassword   = 256
-	maxFolders    = 40
-	maxMinions    = 20
+	maxFileSize = 1 << 20
+	maxText     = 200
+	maxKeyBytes = 16 << 10
+	maxPassword = 256
+	maxFolders  = 40
+	// maxMinions is no choice limit (owner decision D4, 17 Dec 2026): it is the most machines one master's list can show
+	// (saltmaster maxMachines), so every machine shown can be ticked. Reads still go to one machine at a time.
+	maxMinions    = 2000
 	defaultSSHTCP = 22
 )
 

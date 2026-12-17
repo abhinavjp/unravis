@@ -136,7 +136,7 @@ test('only an accepted machine that is not known to be off may be ticked', () =>
   assert.equal(sv.machineChoice({ state: 'rejected' }).selectable, false);
 });
 
-test('ticking follows the pick rules and stops at 20 machines', () => {
+test('ticking follows the pick rules and has no machine limit', () => {
   const machines = [
     { id: 'a', state: 'accepted', online: true, chosen: true },
     { id: 'b', state: 'accepted', online: false },
@@ -153,8 +153,8 @@ test('ticking follows the pick rules and stops at 20 machines', () => {
   assert.deepEqual(sv.togglePick(['a', 'd'], machines, 'a', false), ['d']);
   const many = Array.from({ length: 25 }, (_, i) => ({ id: 'm' + i, state: 'accepted', online: true }));
   const full = many.slice(0, 20).map((m) => m.id);
-  assert.deepEqual(sv.togglePick(full, many, 'm21', true), full);
-  assert.equal(sv.initialPicks(many.map((m) => ({ ...m, chosen: true }))).length, 20);
+  assert.deepEqual(sv.togglePick(full, many, 'm21', true), [...full, 'm21']);
+  assert.equal(sv.initialPicks(many.map((m) => ({ ...m, chosen: true }))).length, 25);
 });
 
 test('the machine counts split accepted, online, off, waiting and refused', () => {
@@ -925,13 +925,11 @@ test('the machine list searches, filters, orders and selects in bulk', () => {
   const rows = pick.pickRows(machines, memory, 's', '', 'all');
   assert.deepEqual(rows.map((r) => r.eligible), [true, true, false, false]);
   const sel = pick.selectShown(['db-1'], rows);
-  assert.deepEqual(sel.picks, ['db-1', 'web-1']);
-  assert.equal(sel.leftOut, 0);
+  assert.deepEqual(sel, ['db-1', 'web-1']);
   assert.deepEqual(pick.clearShown(['db-1', 'web-1', 'zzz'], rows.slice(0, 2)), ['zzz']);
   const many = Array.from({ length: 30 }, (_, i) => machine('m' + i));
   const big = pick.selectShown([], pick.pickRows(many, {}, 's', '', 'all'));
-  assert.equal(big.picks.length, sv.MAX_MACHINES);
-  assert.equal(big.leftOut, 30 - sv.MAX_MACHINES);
+  assert.equal(big.length, 30);
 });
 
 test('how long ago reads in plain words', () => {
