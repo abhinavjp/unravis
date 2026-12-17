@@ -661,7 +661,7 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Processor Time`, 7, 0)
 	s.add(`\Paging File(_Total)\% Usage Peak`, 20)
 	s.add(`\Windows Time Service\Computed Time Offset`, 1500)
-	s.add(`\Windows Time Service\Clock Frequency Adjustment`, 300)
+	s.add(`\Windows Time Service\Clock Frequency Adjustment (PPB)`, 300)
 	s.add(`\Windows Time Service\NTP Roundtrip Delay`, 900)
 	for _, pool := range []string{"PayrollPool", "OtherPool", "_Total"} {
 		for _, c := range appPoolWASCounters {

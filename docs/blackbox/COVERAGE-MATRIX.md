@@ -120,7 +120,7 @@ No Blackbox Go file mentions Mongo. WHOLE-STACK.md lists it as phase 3 needing s
 | Item | Status | What exists | Where |
 |---|---|---|---|
 | CPU | recorded | busy %, queue, privileged, DPC, interrupt, context switches; busiest single core (highest per-processor % Processor Time, % DPC Time, % Interrupt Time, PK-COUNTERS BL-1150, built, not live-verified; optional in the same query, so a Processor object that cannot expand leaves only these maxima absent) | `blackbox/sample.go:35`, `diskcpu.go:15` |
-| Memory available and committed | recorded | each sample; commit limit, % of it committed, and the machine's handle, process and thread totals from the same GetPerformanceInfo read (PK-COUNTERS BL-1151, built, not live-verified) | `blackbox/sample.go:36`, `blackbox/collector.go` (`hostTotals`) |
+| Memory available and committed | recorded | each sample; commit limit, % of it committed, and the machine's handle, process and thread totals from the same GetPerformanceInfo read (PK-COUNTERS BL-1151, live-verified on Windows 11, 2026-12-17) | `blackbox/sample.go:36`, `blackbox/collector.go` (`hostTotals`) |
 | Memory pressure | recorded (always on) | hard faults, pools, page file, page file peak (BL-1151), standby, modified, free | `blackbox/mempressure.go:15` |
 | Disk queue and latency (total) | recorded | each sample | `blackbox/extras_windows.go:41` |
 | Per-disk read and write split | recorded | each sample | `blackbox/diskcpu.go:15` |
