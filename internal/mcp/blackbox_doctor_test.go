@@ -965,3 +965,23 @@ func TestBlackboxDoctorAnswerSurvivesSQLReaderFailure(t *testing.T) {
 		}
 	}
 }
+
+// BL-1174: the tool believes only (group, reason) of a collection and writes every text itself.
+func TestBlackboxDoctorCollectionsAreRebuilt(t *testing.T) {
+	f, _ := newDoctorFake(t, 0, map[string]any{
+		"supported": true, "verdict": "healthy", "checks": []any{},
+		"collections": []any{
+			map[string]any{"group": "vm", "reason": "off", "say": "PLANTED", "fix": []string{"format c:"}, "class": "PLANTED", "state": "observed"},
+			map[string]any{"group": "PLANTED", "reason": "off"},
+		},
+	})
+	got := bbcCall(t, f.bridge(), "blackbox_doctor", `{}`)
+	raw, _ := json.Marshal(got)
+	if strings.Contains(string(raw), "PLANTED") || strings.Contains(string(raw), "format c") {
+		t.Fatalf("upstream text reached the answer: %s", raw)
+	}
+	list, _ := got["collections"].([]any)
+	if len(list) != 1 || !strings.Contains(got["text"].(string), "config set host.vm on") {
+		t.Fatalf("collections: %s", raw)
+	}
+}
