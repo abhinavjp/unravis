@@ -160,6 +160,8 @@ export interface ThisPc {
   redisAclPossible?: boolean;
   /** True when a password is sealed on this PC. The password itself never reaches the page. */
   redisHasCredential?: boolean;
+  /** host:port of a Redis on another server that this recorder reads (an IPv6 host in brackets). Empty or absent when it reads the Redis on this PC. */
+  redisRemoteAddress?: string;
   /** Time of the last good Redis read. */
   redisLastOK?: string;
   /** The recorder's own MongoDB state: ok, no-credential-needed, credential-needed, auth-refused, wide, down, not-trusted, denied, not-installed or unknown. */
@@ -214,8 +216,16 @@ export type RedisCredentialRequest =
     caCertificatePath?: string;
     /** The name on Redis's certificate. The server asks for it with "system" and "custom"; the connection itself is always to 127.0.0.1. */
     serverName?: string;
+    /** host:port of a Redis on another server (an IPv6 host in brackets). Left out for the Redis on this PC. */
+    address?: string;
+    /** The person's yes to the other-server warning. Sent only with `address`. */
+    acceptRemote?: boolean;
   }
-  | { savedId: string }
+  | {
+    savedId: string;
+    /** A saved Redis on another server takes the accepted warning and the Encryption choice. A saved Redis on this PC sends none of these (never `address`). */
+    acceptRemote?: boolean; tlsMode?: MongoTlsMode; caCertificatePath?: string; serverName?: string;
+  }
 
 /** What the MongoDB "Save for the recorder" sends. The address is host and port only. The body goes up once and is never kept. */
 export interface MongoCredentialRequest {

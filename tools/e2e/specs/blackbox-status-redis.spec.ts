@@ -15,7 +15,8 @@ for (const size of SIZES) {
       await c.getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
       await expect(dlg).toBeVisible();
-      await expect(dlg.getByText('To read Redis on another server, install Unravis on that server.')).toBeVisible();
+      // Owner 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the server is a normal field, no dead-end hint.
+      await expect(dlg.getByText('The name or address of the computer that runs Redis.', { exact: true })).toBeVisible();
       await expect(dlg.getByText('Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.')).toBeVisible();
       await dlg.getByLabel('User name (optional)').fill('reader');
       await dlg.getByLabel(/^Password/).fill(TYPED);
@@ -138,7 +139,7 @@ for (const size of SIZES) {
       expect(posts).toBe(0);
     });
 
-    test(`BBC-03 BBC-12 Redis: a saved connection in use shows the tick ticked and locked; a host that is not this PC is greyed out (${size.name})`, async ({ page }) => {
+    test(`BBC-03 BBC-12 Redis: a saved connection in use shows the tick ticked and locked; a host that is not this PC is marked (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'redis', OK);
       await page.route('**/api/redis-connections', async (route) => {
         if (route.request().method() !== 'GET') { await route.fallback(); return; }
@@ -151,7 +152,8 @@ for (const size of SIZES) {
       await (await openArea(pop, 'redis')).getByRole('button', { name: /^Change the whole connection/ }).click();
       const dlg = wholeDialog(page, 'redis');
       const saved = dlg.getByRole('combobox', { name: 'Use a saved connection', exact: true });
-      await expect(saved.getByRole('option', { name: 'Far Redis (not this PC)' })).toBeDisabled();
+      // Owner 17 Dec 2026: a saved Redis on another computer is marked, and it can be picked.
+      await expect(saved.getByRole('option', { name: 'Far Redis (not this PC)' })).toBeEnabled();
       await expect(saved.getByRole('option', { name: 'Local Redis (password saved)' })).toBeEnabled();
       await saved.selectOption({ label: 'Local Redis (password saved)' });
       await expect(dlg.locator('#f-save-redis')).toBeChecked();

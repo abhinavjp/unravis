@@ -18,6 +18,7 @@
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
   import { POSITION_WORDS, QUICK_QUESTIONS, compareLatest, meaningOf, quickKeys, shapePath, type QuickQuestion } from '../lib/blackboxCompare';
   import Tour from './Tour.svelte';
+  import { COVERAGE_TEXT } from '../lib/copy/coverageScreenCopy';
   import { HAPPENED_STEPS, filterSteps, markTourSeen, saveChartSettings, shouldOpenTour, tourIsOpen, type TourStep } from '../lib/blackboxTour';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
@@ -35,7 +36,7 @@
 
   // `inline` puts the same charts in the page instead of a pop-up (Unravis Lite). Nothing closes it, so there is no close button and Esc does nothing.
   // onOpenRecord opens What to record for this Blackbox (the IIS request logs group points to it); null where there is none to open.
-  let { item, onClose = () => {}, inline = false, onOpenRecord = null }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onOpenRecord?: (() => void) | null } = $props();
+  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
 
   const POINTS = 600;
   const STORE = 'unravis.bbCharts.';
@@ -493,7 +494,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -508,7 +509,12 @@
     <div class="bbc-head-actions">
       {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
       {#if !showIntro}<button type="button" class="quiet-button" title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
-      {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
+      {#if onCoverage || !inline}
+        <span class="chd-acts">
+          {#if onCoverage}<button type="button" class="secondary-button" data-act="open-coverage" title={COVERAGE_TEXT.openHint} onclick={onCoverage}>{COVERAGE_TEXT.open}</button>{/if}
+          {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
+        </span>
+      {/if}
     </div>
   </header>
 
@@ -960,6 +966,7 @@
   .bbc-figs th[scope="row"], .bbc-figs thead th:nth-child(2) { text-align: left; white-space: normal; font-weight: 500; }
   .bbc-figs thead th { color: var(--text-2); font-weight: 500; border-top: 0; }
   .bbc-x { box-sizing: border-box; min-width: 24px; min-height: 24px; padding: 0.45px 7.5px; margin: -0.45px -1.5px; color: var(--text-2); background: transparent; border: 0; font-size: 16px; cursor: pointer; }
+  .chd-acts { display: flex; align-items: center; gap: var(--space-3); }
   .bbc-head-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
   .bbc-tutorial { white-space: nowrap; }
   .bbc-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 6px 0 0; padding: 0; }

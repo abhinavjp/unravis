@@ -1,12 +1,12 @@
 import { api, ApiError } from './api';
 import { BlackboxError, blackboxApi, refusalText, type MongoTlsMode, type ThisPc } from './blackbox';
 import { mongoCredentialBody, mongoSavedBody, mongoSectionOf, type MongoEncryption } from './blackboxMongo';
-import { redisSectionOf, redisEncrypted, type RedisEncryption } from './blackboxRedis';
-import { isThisPcHost, isThisPcServer, mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type RemoteAsk, type WholeKind, type WholeProblem } from './blackboxWhole';
+import { isFarRedis, isThisPcRedis, redisAddress, redisHostKey, redisSectionOf, redisEncrypted, splitRedisAddress, type RedisEncryption } from './blackboxRedis';
+import { isThisPcServer, looksLikeScript, mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type RemoteAsk, type WholeKind, type WholeProblem } from './blackboxWhole';
 import type { Watch } from './blackboxApproval';
 import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
 import { BB_REFUSAL } from './copy/blackboxCopy';
-import { FORM as T, MONGO_STAGE_FALLBACK } from './copy/blackboxConnectionCopy';
+import { FORM as T, MONGO_STAGE_FALLBACK, REDIS_REMOTE_FALLBACK } from './copy/blackboxConnectionCopy';
 import { BBA_TEXT } from './copy/blackboxAreasCopy';
 import { BBW_TEXT } from './copy/blackboxWholeCopy';
 import { DETAIL } from './copy/blackboxDetailCopy';
@@ -17,6 +17,8 @@ export interface ConnectionDraft {
   server: string; auth: SqlAuth; encrypt: SqlEncrypt; trust: boolean; remember: boolean; database: string; name: string;
   /** BBC-03: "Save this connection for next time". Ticked when a form opens. While a saved connection is picked it is shown ticked and locked. */
   keep: boolean;
+  /** Redis only: the server that runs Redis. 127.0.0.1 is this PC. */
+  host: string;
   port: string; address: string; tls: TLSMode; authDb: string;
   /** The CA file on this PC, for the Encryption choice "my company's certificate file". */
   caPath: string;
@@ -24,9 +26,10 @@ export interface ConnectionDraft {
   serverName: string;
 }
 export type PartialConnection = 'signin' | 'address' | 'full';
-interface SavedChoice { id: string; name: string; disabled?: boolean; values: Partial<ConnectionDraft> }
-/** BBC-12: a saved Redis host is this PC when it is localhost, 127.0.0.1 or one of the names the server lists for this PC. */
-export const localRedis = (host: string, ownNames: readonly string[] = []): boolean => isThisPcHost(host, ownNames);
+/** `remote`: a saved Redis on another server. It can be picked (marked " (not this PC)"); the warning shows once it is. */
+interface SavedChoice { id: string; name: string; remote?: boolean; values: Partial<ConnectionDraft> }
+/** BBC-12: a saved Redis host is this PC when it is localhost, any 127.x.x.x address, ::1 or one of the names the server lists for this PC. */
+export const localRedis = (host: string, ownNames: readonly string[] = []): boolean => isThisPcRedis(host, ownNames);
 
 // Opening the MongoDB form while the recorder already holds a Mongo login starts it as "Saved password kept" (pass kind 'mongo').
 // Opening the SQL form after this app set the login up starts it with that server, login and method (pass kind 'sql'). A SQL login starts as
@@ -53,13 +56,23 @@ export const sqlOpenDraft = (draft: ConnectionDraft, pc: Pick<ThisPc, 'sqlServer
 // BBC-01: on THIS PC the SQL form starts on the recorder's own Windows account (no password); "My own SQL login" is the opt-in.
 // On another server the SQL login comes first and the Windows account stays available. A sign-in the app already set up wins (sqlPrefill).
 export const connectionDraft = (pc: ThisPc, kind?: WholeKind, thisPc = true): ConnectionDraft => ({
+  host: '127.0.0.1',
   pick: '', user: '', password: '', savedPassword: kind === 'mongo' && !!pc.mongoHasCredential, fresh: false, replaced: '',
   server: '', auth: thisPc ? 'windows' : 'sql', encrypt: 'mandatory', trust: false, remember: false, keep: true, database: '', name: '',
   port: String(pc.settings?.redis?.port ?? 6379), address: 'mongodb://localhost:' + (pc.settings?.mongo?.port ?? 27017), tls: 'off', authDb: '', caPath: '', serverName: '',
-  ...(kind === 'sql' ? sqlPrefill(pc) : {})
+  ...(kind === 'sql' ? sqlPrefill(pc) : {}),
+  ...(kind === 'redis' ? redisPrefill(pc) : {})
 });
 
-export const connectionFailure = (e: unknown) => e instanceof BlackboxError ? refusalText(e, { ...BB_REFUSAL, ...MONGO_STAGE_FALLBACK }) : e instanceof Error ? e.message : DETAIL.failed;
+/** A recorder that reads a Redis on another server (`redisRemoteAddress`, host:port): the Redis form opens with that host and port. */
+export const redisPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
+  const at = pc.redisRemoteAddress?.trim() ?? '';
+  if (!at) return {};
+  const { host, port } = splitRedisAddress(at);
+  return host ? { host, ...(port ? { port } : {}) } : {};
+};
+
+export const connectionFailure = (e: unknown) => e instanceof BlackboxError ? refusalText(e, { ...BB_REFUSAL, ...MONGO_STAGE_FALLBACK, ...REDIS_REMOTE_FALLBACK }) : e instanceof Error ? e.message : DETAIL.failed;
 const deps: Deps = {
   checkConnection: api.checkConnection, testSql: api.testSqlConnection, saveSql: api.saveSqlConnection,
   sqlSetup: blackboxApi.sqlSetup, apply: blackboxApi.apply, saveRedis: api.saveRedisConnection, rememberMongo: api.rememberConnection,
@@ -92,7 +105,7 @@ export async function savedConnections(kind: WholeKind, ownNames: readonly strin
     id: r.id, name: r.label, values: { server: r.server, auth: r.auth, user: r.username, encrypt: r.encrypt, trust: r.trustServerCertificate, database: r.database, name: r.label, savedPassword: r.hasPassword, remember: r.hasPassword }
   }));
   if (kind === 'redis') return (await api.redisConnections()).map((r) => ({
-    id: r.id, name: r.label, disabled: !localRedis(r.host, ownNames), values: { port: String(r.port), user: r.username, savedPassword: r.hasPassword, tls: 'off', caPath: '', serverName: '' }
+    id: r.id, name: r.label, remote: !localRedis(r.host, ownNames), values: { host: r.host, port: String(r.port), user: r.username, savedPassword: r.hasPassword, tls: 'off', caPath: '', serverName: '' }
   }));
   return (await api.recentConnections()).map((r) => ({
     id: r.id, name: r.label, values: { address: r.uri, user: r.username, tls: r.tlsMode, authDb: r.authSource, savedPassword: r.hasCredentials }
@@ -102,7 +115,7 @@ export async function savedConnections(kind: WholeKind, ownNames: readonly strin
 export function chooseConnection(kind: WholeKind, draft: ConnectionDraft, row?: SavedChoice, ownNames: readonly string[] = []): ConnectionDraft {
   // BBC-06: a saved "trust the certificate" belongs to this PC only. Picked for another server it comes up off.
   const v = row?.values && kind === 'sql' ? { ...row.values, trust: !!row.values.trust && isThisPcServer(row.values.server ?? '', ownNames) } : row?.values;
-  const changed = !!v && (kind === 'sql' ? !!draft.server && draft.server !== v.server : kind === 'redis' ? draft.port !== '6379' && draft.port !== v.port : draft.address !== T.defaultAddress && draft.address !== v.address);
+  const changed = !!v && (kind === 'sql' ? !!draft.server && draft.server !== v.server : kind === 'redis' ? draft.port !== '6379' && draft.port !== v.port || draft.host !== '127.0.0.1' && draft.host !== v.host : draft.address !== T.defaultAddress && draft.address !== v.address);
   return {
     ...draft, savedPassword: false, ...v, pick: row?.id ?? '', password: '', fresh: false,
     replaced: row && (changed || draft.user && draft.user !== v?.user) ? row.name : ''
@@ -121,11 +134,18 @@ function editDraft<K extends keyof ConnectionDraft>(kind: WholeKind, draft: Conn
   if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls', 'caPath'].includes(key)) return { ...next, savedPassword: false, fresh: true };
   // The recorder's own saved SQL login stays tied to the server and login it was saved with: changing either drops it, and the password is typed again.
   if (kind === 'sql' && !draft.pick && draft.savedPassword && ['server', 'user'].includes(key) && value !== draft[key]) return { ...next, savedPassword: false, fresh: true };
-  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'port', 'auth', 'tls', 'caPath', 'serverName'].includes(key)) return next;
+  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'host', 'port', 'auth', 'tls', 'caPath', 'serverName'].includes(key)) return next;
   return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
 }
 
-export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean): WholeProblem | null {
+/** The words of a Redis server that cannot be used, before anything is sent: empty, with a space, or a script. */
+export const redisHostProblem = (host: string): string => {
+  const h = host.trim();
+  if (h === '') return T.typedServerName;
+  return /\s/.test(h) || looksLikeScript(host) ? T.serverNameNoSpaces : '';
+};
+
+export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean, ownNames: readonly string[] = []): WholeProblem | null {
   if (kind === 'sql') {
     const all: Record<string, string> = {};
     const message = !draft.server.trim() ? T.sqlTypedServer : sqlServerProblem(draft.server);
@@ -137,9 +157,14 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
     const field = Object.keys(all)[0];
     return field ? { field, message: all[field], all } : null;
   }
+  // Redis: the server is checked before the port, the same order as the form.
+  const hostBad = kind === 'redis' && partial !== 'signin' ? redisHostProblem(draft.host) : '';
+  if (hostBad) return { field: 'r-host', message: hostBad };
   const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
   if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
   if (partial !== 'signin' && draft.tls === 'custom' && !draft.caPath.trim()) return { field: kind === 'redis' ? 'r-ca' : 'm-ca', message: T.caPathNeeded };
+  // BL-1195: the app saves a Redis on another computer only with its password (redis-password-invalid otherwise), so the form asks first.
+  if (kind === 'redis' && partial !== 'signin' && !draft.password && !(draft.pick && draft.savedPassword) && redisIsFar(draft, ownNames)) return { field: 'r-pw', message: T.farNeedsPassword };
   if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(draft.savedPassword && (kind === 'mongo' || draft.pick))) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
   return null;
 }
@@ -169,16 +194,23 @@ const mongoInput = (f: ConnectionDraft) => ({
 export function connectionTestWords(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection = 'full'): string {
   if (kind === 'mongo') return T.testedMongo(shownAddress(f.address), encryptionWords(f));
   // A saved Redis connection carries no Encryption setting, so only a typed one says which choice it was tested with.
-  if (kind === 'redis' && !f.pick && partial !== 'signin') return T.testedMongo('127.0.0.1:' + f.port.trim(), encryptionWords(f));
+  if (kind === 'redis' && !f.pick && partial !== 'signin') return T.testedMongo(redisAt(f), encryptionWords(f));
   const trimmed = f.user.trim();
   const user = trimmed.length > 30 ? trimmed.slice(0, 30) + '…' : trimmed;
   if (kind === 'sql') return f.auth === 'windows' ? T.testWindows : T.testSql(user);
   return user ? T.testUser(user) : f.password || f.savedPassword ? T.testPassword : T.testNoPassword;
 }
 
-/** What "Save this connection" keeps of a Redis form: the host and port, the login name, and the password only when one was typed (BBC-03, as the prototype). */
+/** The typed Redis server, trimmed and without IPv6 brackets. Empty (an older draft) reads as this PC. */
+const redisHostOf = (f: ConnectionDraft): string => redisHostKey(f.host ?? '') ? f.host.trim().replace(/^\[|\]$/g, '') : '127.0.0.1';
+/** Where Redis is, as a result says it: the typed host and port (this PC reads as 127.0.0.1). */
+export const redisAt = (f: ConnectionDraft): string => redisAddress(redisHostOf(f), f.port.trim());
+/** True when the form's Redis is not on this PC (this server on the another-server view: pass the Blackbox's own names). */
+export const redisIsFar = (f: ConnectionDraft, ownNames: readonly string[] = []): boolean => isFarRedis(f.host ?? '', ownNames);
+
+/** What "Save this connection" keeps of a Redis form: the typed host and port, the login name, and the password only when one was typed (BBC-03, as the prototype). */
 const redisEntry = (f: ConnectionDraft): RedisConnectionInput => ({
-  label: T.redisLabel('127.0.0.1:' + f.port.trim()), host: '127.0.0.1', port: Number(f.port), username: f.user.trim(), password: f.password, rememberPassword: !!f.password
+  label: T.redisLabel(redisAt(f)), host: redisHostOf(f), port: Number(f.port), username: f.user.trim(), password: f.password, rememberPassword: !!f.password
 });
 /** The same for a MongoDB form. The login database and Encryption choice are kept with it; a CA file is a path on this PC, so only the other choices can be kept. */
 const mongoEntry = (f: ConnectionDraft): RememberConnectionInput | undefined => f.tls === 'custom' ? undefined : {
@@ -189,9 +221,9 @@ const mongoEntry = (f: ConnectionDraft): RememberConnectionInput | undefined => 
 
 /** The Encryption part of a MongoDB request: the choice and the CA file, and the token when a warning is being answered. */
 const encryptionOf = (f: ConnectionDraft, token?: string): MongoEncryption => ({ tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, acceptToken: token });
-/** The Encryption part of a Redis request. A saved connection picked with no typed password sends none (its record has no setting). */
-const redisEncryptionOf = (f: ConnectionDraft, partial: PartialConnection): RedisEncryption | undefined =>
-  partial === 'signin' || f.pick && !f.password ? undefined : { tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, serverName: f.serverName };
+/** The Encryption part of a Redis request. A saved connection on this PC picked with no typed password sends none (its record has no setting); one on another server sends the choice with the accepted warning. */
+const redisEncryptionOf = (f: ConnectionDraft, partial: PartialConnection, ownNames: readonly string[] = []): RedisEncryption | undefined =>
+  partial === 'signin' || f.pick && !f.password && !redisIsFar(f, ownNames) ? undefined : { tlsMode: radioOf(f.tls), caCertificatePath: f.caPath, serverName: f.serverName };
 
 export async function testConnection(kind: WholeKind, f: ConnectionDraft, partial: PartialConnection, accept?: string, ownNames: readonly string[] = []): Promise<Outcome> {
   try {
@@ -201,10 +233,11 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
       return { r: 'ok' };
     }
     // The app's own check has no Encryption fields, so an On choice cannot be tried here (nothing is sent).
-    if (kind === 'redis' && !(f.pick && !f.password) && redisEncrypted(redisEncryptionOf(f, partial))) return { r: 'rejected', why: T.redisTestNeedsSave };
+    if (kind === 'redis' && redisEncrypted(redisEncryptionOf(f, partial, ownNames))) return { r: 'rejected', why: T.redisTestNeedsSave };
     if (kind === 'redis' && f.pick && !f.password) return outcomeOfAnswer(await api.checkConnection({ kind, savedId: f.pick }));
-    if (kind === 'redis' && partial !== 'address') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port), username: f.user.trim() || undefined, password: f.password || undefined }));
-    if (kind === 'redis') return outcomeOfAnswer(await api.checkConnection({ kind, host: '127.0.0.1', port: Number(f.port) }));
+    // The typed server goes to the check, not a fixed 127.0.0.1.
+    if (kind === 'redis' && partial !== 'address') return outcomeOfAnswer(await api.checkConnection({ kind, host: redisHostOf(f), port: Number(f.port), username: f.user.trim() || undefined, password: f.password || undefined }));
+    if (kind === 'redis') return outcomeOfAnswer(await api.checkConnection({ kind, host: redisHostOf(f), port: Number(f.port) }));
     if (mongoKept(f)) return (await checkSaved('mongo')).outcome;
     // A typed login (or a saved one picked by its id) is tested by the recorder's own route, which answers the other-server warning
     // before anything is sent to that server. A connection with no user name has no login to test, so the generic test keeps it.
@@ -226,6 +259,13 @@ const watched = (watch?: Watch): Deps => !watch ? deps : {
   mongoCredential: (body) => watch.run((signal) => blackboxApi.mongoCredential(body, signal))
 };
 
+/**
+ * A changed host in the address-only form. The recorder seals the address with the password, so the password is typed again when the server
+ * is another server (it is sealed with the password whatever changed), or when it goes back to this PC from another server.
+ */
+export const redisHostChanged = (f: ConnectionDraft, pc: Pick<ThisPc, 'redisRemoteAddress' | 'ownNames'>): boolean =>
+  redisIsFar(f, pc.ownNames) || !!pc.redisRemoteAddress?.trim();
+
 export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean, watch?: Watch, accept?: string): Promise<RunResult> {
   const deps = watched(watch);
   if (kind === 'sql') {
@@ -235,9 +275,10 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
   }
   if (kind === 'redis') {
     if (partial === 'address' && pc.redisHasCredential) {
-      // The Encryption choice is sealed together with the password, so a changed choice needs the password typed again (as for MongoDB).
-      if (redisEncrypted(redisEncryptionOf(f, partial))) return { outcome: { r: 'rejected', why: T.retypePassword } };
-      const result = await testConnection(kind, f, partial);
+      // The Encryption choice and the address (host and port of another server) are sealed together with the password, so a changed choice or
+      // host needs the password typed again (as for MongoDB). Another server's address is sealed with it whatever changed.
+      if (redisEncrypted(redisEncryptionOf(f, partial, pc.ownNames)) || redisHostChanged(f, pc)) return { outcome: { r: 'rejected', why: T.retypePassword } };
+      const result = await testConnection(kind, f, partial, undefined, pc.ownNames);
       if (result.r !== 'ok') return { outcome: result };
       const settings = (await blackboxApi.thisPc()).settings;
       if (!settings) return { outcome: { r: 'rejected', why: DETAIL.unknown } };
@@ -246,7 +287,8 @@ export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: Th
     }
     // The tick exists on the whole form only: a partial form (sign-in or address) has none, so nothing is listed.
     const tick = partial === 'full' ? { keep: f.keep || !!f.pick, entry: redisEntry(f) } : {};
-    return runRedis({ port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword, enc: redisEncryptionOf(f, partial), ...tick }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
+    const far = redisIsFar(f, pc.ownNames);
+    return runRedis({ host: redisHostOf(f), ...(far ? { address: redisAt(f) } : {}), port: f.port, user: f.user, password: f.password, hasSavedPassword: f.savedPassword, enc: redisEncryptionOf(f, partial, pc.ownNames), ...tick }, pc.settings, !!pc.redisHasCredential, deps, anyway, f.pick);
   }
   if (mongoKept(f)) return checkSaved(kind);
   if (partial === 'address' && pc.mongoHasCredential) return { outcome: { r: 'rejected', why: T.retypePassword } };
@@ -277,7 +319,8 @@ export async function checkSaved(kind: WholeKind, savedId?: string): Promise<Run
   // A recorder that looked on this PC and got no answer says where it looked, as the card does.
   if (section.kind === 'down') {
     const port = (kind === 'redis' ? found.settings?.redis?.port : found.settings?.mongo?.port) ?? (kind === 'redis' ? 6379 : 27017);
-    return { outcome: { r: 'unreachable', why: BBA_TEXT.nothingAnswered('localhost:' + port) }, found };
+    const remote = kind === 'redis' ? found.redisRemoteAddress?.trim() : '';
+    return { outcome: { r: 'unreachable', why: BBA_TEXT.nothingAnswered(remote || 'localhost:' + port) }, found };
   }
   if (section.kind === 'unknown' || section.kind === 'not-installed') return { outcome: { r: 'unreachable', why: section.line }, found };
   if (section.kind === 'denied' || section.kind === 'wide') return { outcome: { r: 'noaccess', why: section.line }, found };

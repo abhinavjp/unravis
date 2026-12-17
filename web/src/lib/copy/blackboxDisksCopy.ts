@@ -15,6 +15,7 @@ export const DISKS = {
   tooFull: chip('too full'),
   lowOnSpace: chip('low on space'),
   cantRead: chip("can't read"),
+  couldNotRead: chip('could not read'),
   stillWaiting: chip('still waiting'),
   notRead: chip('not read'),
   notCheckedYet: 'Not checked yet',
@@ -28,10 +29,11 @@ export const DISKS = {
   whyOther: 'not found',
 
   // The Disk space card line and the sentence on the detail.
-  line: (count: number, letter: string, pct: number | undefined, stopped: boolean, low: string, unreadable: number, waiting: string): string =>
+  line: (count: number, letter: string, pct: number | undefined, stopped: boolean, low: string, unreadable: string, waiting: string): string =>
     count + ' drives and paths watched.' + (letter && pct !== undefined ? ' ' + letter + ': ' + pct + '% free.' : '') + (stopped ? ' Recording stopped.' : '') + (low ? ' ' + low : '')
-    + (unreadable ? ' ' + unreadable + " can't be read." : '') + (waiting ? ' ' + waiting : ''),
+    + (unreadable ? ' ' + unreadable : '') + (waiting ? ' ' + waiting : ''),
   lowText: (names: string, many: boolean): string => names + (many ? ' are' : ' is') + ' low on space.',
+  unreadableText: (names: string): string => 'Could not read ' + names + '.',
   waitingLine: (n: number, pct: number | undefined, age: string): string => n + ' still waiting' + (pct === undefined ? '.' : ' (last read ' + pct + '% free, ' + age + ').'),
   stoppedSay: (floor: number | undefined, letter: string): string => 'Recording stopped: less than ' + (floor === undefined ? 'its limit' : floor + '%') + ' free on drive ' + letter + '.',
   gettingFullSay: (letter: string, pct: number, floor: number | undefined): string => letter + ': is getting full, ' + pct + '% free.' + (floor === undefined ? '' : ' Recording stops below ' + floor + '% free.'),
@@ -170,8 +172,9 @@ export function blackboxDisksCopyEntries(): LintEntry[] {
     if (typeof value === 'string') return value;
     if (typeof value === 'function') {
       const call: Record<string, () => string> = {
-        line: () => T.line(3, 'D', 63, false, T.lowText('E:', false), 1, T.waitingLine(1, 43, '4 min ago')),
-        lowText: () => T.lowText('E: and F:', true),
+        line: () => T.line(3, 'D', 63, false, T.lowText('Drive E:', false), T.unreadableText('\\\\old\\share'), T.waitingLine(1, 43, '4 min ago')),
+        lowText: () => T.lowText('Drive E: and Drive F:', true),
+        unreadableText: () => T.unreadableText('E:'),
         waitingLine: () => T.waitingLine(1, 43, '4 min ago'),
         stoppedSay: () => T.stoppedSay(10, 'D'),
         gettingFullSay: () => T.gettingFullSay('D', 18, 10),

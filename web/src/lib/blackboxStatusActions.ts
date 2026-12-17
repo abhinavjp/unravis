@@ -4,7 +4,7 @@ import { button, screenFor, type Mode, type Next, type Result } from './blackbox
 import { GUIDE } from './copy/blackboxGuideCopy';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
-import { adminNote, adminRequest } from './blackboxWhole';
+import { adminNote, adminRequest, redisSecurityNote } from './blackboxWhole';
 import { sqlGrantForLogin } from './blackboxSql';
 
 export const folderOf = (item: BlackboxItem, pc: ThisPc) => item.thisPc && (pc.settings?.folder || pc.folder) || (item.kind !== 'url' ? item.location : '');
@@ -43,6 +43,11 @@ export function disksCheckResult(card: AreaCard, at: string, before?: AreaCard):
   if (answers.length && !card.disks.places.some((p) => p.unreadable)) return { tone: 'good', lead: T.checkedWord, text: answers.join(', ') + T.answersNow, at };
   return { tone: card.disks.attn ? 'bad' : 'good', lead: card.disks.attn ? T.stillNeedsLook : T.checkedWord, text: card.disks.line, at };
 }
+
+export { redisSecurityNote };
+
+/** The heading of the copied-note panel: the Redis security note has its own, every other note is for the server admin. */
+export const noteTitle = (from: string): string => from === 'redis-far' ? A.redisNoteTitle : A.adminTitle;
 
 /** `sqlLogin`: the SQL login the recorder signs in with, when known; a "No access" card's script then grants to it (FID-24), as the guide does. */
 export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts, sqlLogin?: string): string {

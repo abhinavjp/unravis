@@ -76,6 +76,27 @@ for (const size of SIZES) {
   });
 }
 
+for (const size of SIZES) {
+  test(`Open charts (BL-1082): a stopped recorder with no reading says it is stopped and what to do at ${size.name}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.route(/\/api\/blackbox(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const res = await route.fetch();
+      const body = await res.json();
+      for (const item of body.items ?? []) if (item.name === 'web-a') {
+        delete item.facts?.lastSample;
+        item.state = { ...item.state, state: 'stopped', tone: 'bad' };
+      }
+      return route.fulfill({ response: res, json: body });
+    });
+    const words = 'Recording is stopped, so there are no new readings. Start recording to see charts.';
+    const host = await rowFor(page, 'web-a');
+    await expect(host.locator('p.cc-note')).toHaveText(words);
+    const pop = await openStatus(page, 'web-a');
+    await expect(pop.locator('#cc-banner')).toHaveText(words);
+  });
+}
+
 test('Open charts (BL-145): the old tool in "More about this recorder" is gone', async ({ page }) => {
   const host = await rowFor(page, 'web-a');
   await host.locator('details.bb-more > summary').click();

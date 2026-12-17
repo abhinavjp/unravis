@@ -276,6 +276,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/coverage", bbEntryPath("/coverage"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageScreen(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/series", bbEntryPath("/series"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSeries(w, r, id) })),
 		bbRoute("/api/blackbox/{id}", bbEntryPath(""), bbM(http.MethodDelete, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRemoveEntry(w, r, id) })),
@@ -436,6 +437,9 @@ type bbThisPC struct {
 	RedisAclPossible   bool       `json:"redisAclPossible"`
 	RedisHasCredential bool       `json:"redisHasCredential"`
 	RedisLastOK        *time.Time `json:"redisLastOK,omitempty"`
+	// RedisRemoteAddress is the canonical host:port of a Redis on another server that the recorder reads (BL-1195), empty for this PC's
+	// own Redis. The status screen opens its Redis form on it.
+	RedisRemoteAddress string `json:"redisRemoteAddress,omitempty"`
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"runtime"
@@ -73,5 +75,33 @@ func TestBL1005CoverageWindowRouteRefusesWhatItCannotRead(t *testing.T) {
 	}
 	if res := b.post("/api/blackbox/bb-000000000000000000000000/coverage-window", `{"compareFrom":"2026-12-01T00:00:00Z"}`); res.Code != http.StatusBadRequest {
 		t.Errorf("half a comparison period = %d", res.Code)
+	}
+}
+
+// The Coverage screen's route runs the tool hung on the mount with the recording's id, answers 503 until something is hung there,
+// and words a refusal with its own status.
+func TestBL1005CoverageScreenRoute(t *testing.T) {
+	mount := NewCoverageScreenMount()
+	b := newBBEnvWith(t, nil, WithCoverageScreen(mount))
+	path := "/api/blackbox/bb-000000000000000000000000/coverage"
+	if res := b.post(path, "{}"); res.Code != http.StatusServiceUnavailable {
+		t.Errorf("%s nothing mounted = %d %s", http.MethodPost, res.Code, res.Body)
+	}
+	var got string
+	mount.Set(func(_ context.Context, args json.RawMessage) (any, error) {
+		got = string(args)
+		if strings.Contains(got, "compareFrom") {
+			return nil, &CoverageRefusal{Status: http.StatusConflict, Reason: "busy", Message: "Try again."}
+		}
+		return map[string]string{"ok": "yes"}, nil
+	})
+	if res := b.post(path, "{}"); res.Code != http.StatusOK || !strings.Contains(got, "bb-000000000000000000000000") {
+		t.Errorf("answer = %d %s, args %s", res.Code, res.Body, got)
+	}
+	if res := b.post(path, `{"compareFrom":"2026-12-01T00:00:00Z"}`); res.Code != http.StatusConflict {
+		t.Errorf("refusal = %d %s", res.Code, res.Body)
+	}
+	if res := b.post(path, `{"other":1}`); res.Code != http.StatusBadRequest {
+		t.Errorf("unknown field = %d", res.Code)
 	}
 }

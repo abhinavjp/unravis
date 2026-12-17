@@ -3,8 +3,8 @@ id: D-2026-12-17-1
 date: 2026-12-17
 screen: blackbox-status
 cause: screen-data-outside-built-globs
-status: open
-check-added:
+status: closed
+check-added: tools/prototypes/check-screen-data.mjs
 ---
 
 # Blackbox status shows 15 SQL extra checks, the approved prototype shows 14
@@ -24,3 +24,8 @@ Rule (docs/prototypes/drift/README.md): every screen shown to the owner that dif
 1. The owner approves or rejects the proposed prototype `docs/prototypes/proposals/blackbox-status-15-checks.html`.
 2. The screen is re-attested against the approved prototype (BL-1182).
 3. `check-added` then points to a check that fails when the built screen's data comes from a file outside `builtGlobs`, or to the PR that adds it.
+
+## Closed (17 Dec 2026)
+1. The owner approved the proposal on 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H); its approved scope is in `web/prototype/blackbox-status-charts-PROTOTYPE.html`.
+2. The screen is re-attested against it in the same change (`docs/prototypes/fidelity/blackbox-status.attest.json`).
+3. `tools/prototypes/check-screen-data.mjs` (CI tool list and `prepush.sh`) fails when a file embedded by a Go package that the screen's server code imports (`serverGlobs`), or a data file the built web files import, is outside `builtGlobs` and not exempted with a reason. Its self-test `tools/prototypes/test-check-screen-data.mjs` removes `catalog.json` from the real registry entry and expects the failure.

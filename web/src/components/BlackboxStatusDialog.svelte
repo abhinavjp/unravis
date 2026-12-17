@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
-  import { needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
+  import { chartsCaption, needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
   import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
+  import { noteTitle } from '../lib/blackboxStatusActions';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
   import { statusRun } from '../lib/blackboxStatusRun.svelte';
   import { timeZone } from '../lib/timeZone.svelte';
@@ -31,12 +32,12 @@
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onCoverage, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     /** "Restarted. Recording again." once the recorder answers again after a restart (BL-1049). */
     restartNote?: string;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
-    onClose: () => void; onCharts: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    onClose: () => void; onCharts: () => void; onCoverage?: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -90,7 +91,8 @@
   }
   const db = $derived(isDatabase(screen?.id) ? screen.id : undefined);
   const resultInForm = $derived(screen?.view === 'sql-setup' || screen?.view === 'db-change');
-  const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') ? mode : 'full');
+  // A recorder that reads Redis on another server keeps its address sealed with the password, so the sign-in form alone cannot change it: the whole form opens.
+  const partial = $derived<PartialConnection>(screen?.view === 'db-change' && screen.key !== 'whole' && (mode === 'signin' || mode === 'address') && !(db === 'redis' && mode === 'signin' && pc.redisRemoteAddress) ? mode : 'full');
   const guided = $derived(item.thisPc && card ? guideId(card, mode, rec, pc) : undefined);
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
   const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
@@ -215,6 +217,18 @@
     const text = next?.confirmation;
     maybeLeave(() => { back(); confirmation = text ?? ''; });
   }
+  /** Close note: the note and the copied line go, and the focus returns to the button that copied it, else the first button that can copy a note, the primary button or Close. */
+  function closeNote() {
+    const from = runner.closeNote();
+    void tick().then(() => {
+      if (left) return;
+      const queries = [from && `[data-key="${from}"]`, '[data-act="admin"]', '[data-act="g-note"]', '[data-primary]', '[data-act="close"]'].filter(Boolean) as string[];
+      const target = queries.map((q) => dialog.querySelector<HTMLElement>(q)).find((el) => el && el.getClientRects().length && !(el as HTMLButtonElement).disabled);
+      target?.focus({ preventScroll: true });
+    });
+  }
+  /** "Copy a Redis security note" under the Redis server field. */
+  function copyRedisNote() { void runner.perform(button('redis-far', FORM.farNote), screen); }
   function cancel(event: Event) {
     event.preventDefault();
     event.stopPropagation();
@@ -224,6 +238,7 @@
     else if (openHelp) { openHelp.click(); openHelp.focus(); }
     else if (pending) void answerAsk('keep');
     else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
+    else if (status.note) closeNote();
     else if (screen) maybeLeave(back);
     else maybeLeave(onClose);
   }
@@ -384,7 +399,7 @@
               {#if !recorded}
                 {#if say}<p>{say}</p>{/if}
                 <DbChange kind={db} {partial} {draft} problem={status.problem} {refused} initial={db === 'redis' ? savedRedis : ''}
-                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formWarn} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} />
+                  locked={!!waiting} local={item.thisPc} server={!item.thisPc} ownNames={pc.ownNames ?? []} listVersion={status.listVersion[db]} results={formWarn} copied={status.copied === 'redis-far'} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onWhole={expandWhole} onNote={copyRedisNote} />
               {:else}
                 <p>{APPROVAL.doneCharts}</p>
                 {@render formResults()}
@@ -398,7 +413,7 @@
     {:else}
       <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
-        {onCharts} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={A.chartsWait(item.facts?.intervalSeconds)} />
+        {onCharts} {onCoverage} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
     {/if}
   </div>
   <div class="pop-foot">
@@ -426,8 +441,11 @@
     </div>
     {#if !resultInForm}{@render footResult()}{:else if screen?.view === 'sql-setup' || inFoot}{@render footResult()}{/if}
     {#if status.note}
-      <section class="sec">
-        <h4 class="sec-title">{A.adminTitle}</h4>
+      <section class="sec note-sec">
+        <div class="note-head">
+          <h4 class="sec-title">{noteTitle(status.noteFrom)}</h4>
+          <button type="button" class="x" data-act="note-close" data-key="note-close" aria-label={A.closeNote} onclick={closeNote}>&times;</button>
+        </div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <pre tabindex="0" id="note" class="notebox">{status.note}</pre>
       </section>
@@ -435,3 +453,7 @@
   </div>
   <div id="g-live" class="sr" role="status" aria-live="polite">{words?.title}</div>
 </dialog>
+
+<style>
+  :global(.bb-status-pop .note-head) { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+</style>

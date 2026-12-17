@@ -263,7 +263,9 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	ws, we := now.Add(-bbMaxWindow), now
 	out.WindowStart, out.WindowEnd = &ws, &we
 	if t.Item == nil {
-		if items, _, ok := b.bbCachedList(); ok {
+		// The saved entry holds the host name, the SQL state and how far back the recording goes. It completes a call already counted,
+		// so it is not a second call of the minute. A list that cannot be read leaves those parts out; the recording is still answered.
+		if items, _, _, err := b.bbStatusList(ctx, false); err == nil {
 			for i := range items {
 				if items[i].ID == t.ID {
 					t.Item = &items[i]

@@ -3,7 +3,6 @@
   import { tick } from 'svelte';
   import { openSidePanel } from '../../lib/appState.svelte';
   import { blackboxApi } from '../../lib/blackbox';
-  import { localRedis } from '../../lib/blackboxStatusConnection';
   import { recorderHandoff } from '../../lib/blackboxStatusHandoff.svelte';
   import { FORM } from '../../lib/copy/blackboxConnectionCopy';
   import { api } from '../../lib/api';
@@ -13,7 +12,7 @@
 
   // The case card "Redis connection": Server, Port, User name, Password and Name. "Save connection" always saves to the Redis list (the same list
   // the Blackbox picker uses), then adds the address to the case and says whether the port answered. The password goes to that one call and is
-  // cleared at once; it is never shown again and never put into a sentence. "Use it for recording" is offered for Redis on this PC only.
+  // cleared at once; it is never shown again and never put into a sentence. "Use it for recording" is offered for a Redis on any computer once the Blackbox is installed here.
   let { onDone }: { onDone?: () => void } = $props();
 
   let host = $state('');
@@ -25,7 +24,6 @@
   let busy = $state(false);
   let line = $state('');
   let failed = $state(false);
-  let note = $state('');
   let recordingChoice = $state('');
   let bad = $state<{ field: RedisCaseField; message: string } | null>(null);
   let recordingButton = $state<HTMLButtonElement>();
@@ -39,12 +37,12 @@
 
   async function save() {
     if (busy) return;
-    bad = null; line = ''; note = ''; recordingChoice = ''; failed = false;
+    bad = null; line = ''; recordingChoice = ''; failed = false;
     const check = redisSaveInput(host, port, user, password, connName);
     if (!check.ok) { bad = { field: check.field, message: check.message }; fields[check.field]?.focus(); return; }
     busy = true;
     let saved = false;
-    let row: { id: string; host: string } | null = null;
+    let row: { id: string } | null = null;
     try { row = await api.saveRedisConnection(check.input); saved = true; } catch { saved = false; }
     password = '';
     const result = await addByAddress('redis', check.address);
@@ -61,10 +59,8 @@
       line = lead + ' ' + (result.reached === true ? reachedText(check.address) : unreachedText(check.address, answer?.state === 'failed' ? answer.reason : 'unknown') + ' ' + SOURCES_TEXT.addrFlagNote);
     }
     if (saved && row) {
-      if (localRedis(row.host)) {
-        const blackbox = await blackboxApi.list().catch(() => null);
-        if (blackbox?.thisPc.installed && blackbox.items.some((item) => item.thisPc)) recordingChoice = row.id;
-      } else note = SOURCES_TEXT.redisUseThisPcOnly;
+      const blackbox = await blackboxApi.list().catch(() => null);
+      if (blackbox?.thisPc.installed && blackbox.items.some((item) => item.thisPc)) recordingChoice = row.id;
     }
     if (recordingChoice) { await tick(); recordingButton?.focus(); }
     else if (result.ok) onDone?.();
@@ -114,7 +110,6 @@
   <div class="cw-foot"><button type="button" class="primary-button" data-key="cw-save" disabled={busy} onclick={() => void save()}>{busy ? SOURCES_TEXT.redisSaving : SOURCES_TEXT.redisSave}</button></div>
   <div id="cw-res" role="status" aria-live="polite">
     {#if line}<p class="line" class:bad={failed}>{line}</p>{/if}
-    {#if note}<p class="hint">{note}</p>{/if}
   </div>
   {#if recordingChoice}
     <p class="hint"><strong>{FORM.caseNext}</strong> {FORM.caseHint}</p>

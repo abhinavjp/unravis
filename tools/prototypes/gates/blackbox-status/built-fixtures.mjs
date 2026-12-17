@@ -91,6 +91,12 @@ export async function configureBuilt(page, fixture, url) {
     if (route.request().method() !== 'POST') return route.fallback();
     return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'The recording share did not answer.', reason: 'unreachable', what: 'The recording share did not answer.', next: 'Check that the share is reachable, then press Try again.' } });
   });
+  // The Coverage window (DEV-25, a stand-in in the prototype) asks for the recording's coverage. This fixture has no recording to read, so the
+  // window gets a staged refusal it is meant to show, not a failed request. Its content is not compared (covered on both sides).
+  await page.route('**/api/blackbox/*/coverage', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'Unravis could not read the recording from that computer.', reason: 'unreadable' } });
+  });
   let stopped = false, started = false, diskFreed = false;
   // Keep the last recorder restart active through the capture.
   let restartReason = '';
