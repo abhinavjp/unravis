@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2, 3]
+        lane: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -52,7 +52,7 @@ jobs:
           s=s.replace(a,a+"    now.forEach((shot, i) => { if (!shot.equals(old[i])) console.log(\x27PROBEDIFF \x27 + scheme + \x27 \x27 + names[i] + \x27 now=\x27 + shot.toString(\x27base64\x27) + \x27 old=\x27 + old[i].toString(\x27base64\x27)); });\n");
           fs.writeFileSync(f,s);'
           grep -n PROBEDIFF tools/e2e/specs/ui-layout.spec.ts
-      - name: Run shard 6 three times over
+      - name: Run shard 6 once, in its own order
         working-directory: tools/e2e
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
@@ -62,5 +62,5 @@ jobs:
           files="$(node ../ci/shard-e2e-specs.mjs --shard 6 --of 8)"
           mapfile -t specs <<< "$files"
           set +e
-          npx playwright test --trace off --repeat-each 3 --reporter line "${specs[@]}" 2>&1 | grep -E "PROBEDIFF|✘|passed|failed|flaky|UIFIX-13a" | cut -c1-400000
+          npx playwright test --trace off --reporter line "${specs[@]}" 2>&1 | grep -E "PROBEDIFF|✘|passed|failed|flaky|UIFIX-13a" | cut -c1-400000
           echo "exit ${PIPESTATUS[0]}"
