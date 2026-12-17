@@ -272,7 +272,7 @@ test('BB-10b: when another window already forgot the place, Back to the list is 
   allow(/status of 404/, 'the forget is answered as already gone on purpose');
   await page.route(/\/api\/blackbox\/[^/?]+$/, (route) => {
     if (route.request().method() !== 'DELETE') return route.fallback();
-    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'That Blackbox is not in the list any more (test).' }) });
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'That Blackbox is not in the list any more (test).', reason: 'not-listed' }) });
   });
   const { dialog, region } = await openStatus(page, 'web-b');
   await region.getByRole('button', { name: 'Forget this place', exact: true }).click();

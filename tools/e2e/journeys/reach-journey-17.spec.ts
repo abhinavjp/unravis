@@ -9,6 +9,8 @@ import { openStatus, openArea } from '../support/bbStatus';
 test('REACH-8: journey 17, Blackbox > Open status > SQL opens the SQL card with what is recorded now', async ({ page }) => {
   await startAtHome(page);
   await fromMore(page, 'Blackbox');
+  // The drawer opened from More; wait for it so the status helper does not look for the header button (folded into More at this width).
+  await expect(page.locator('.blackbox-drawer')).toBeVisible();
   const pop = await openStatus(page, 'web-a');
   await openArea(pop, 'sql');
   await expect(pop.locator('#dt')).toBeVisible();

@@ -100,7 +100,8 @@ test('BL-AUD-077 Waiting requests per pool: arriving requests read per second, a
   });
   const { cards } = await openPoolCards(page);
   await expect(cards.getByTestId('bb-httpq-cut')).toHaveText('There are more counters than one answer can carry. Some are not listed.');
-  const arriving = cards.locator('section.strip', { has: cards.locator('#hpc-h-p3') });
+  // The strip of the fourth pool field, found by the heading it is labelled by (a has: locator chained from cards looks for cards inside it).
+  const arriving = cards.locator('section.strip[aria-labelledby="hpc-h-p3"]');
   await expect(arriving.locator('h4')).toHaveText('Requests arriving');
   await expect(arriving.locator('.unit')).toHaveText('requests/sec');
 });

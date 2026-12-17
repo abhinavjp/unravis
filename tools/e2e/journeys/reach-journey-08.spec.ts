@@ -11,10 +11,13 @@ test("REACH-8: journey 8, Updates shows the version and whether it is the newest
   const updates = page.getByRole('dialog', { name: 'Updates' });
   const now = page.getByTestId('updates-now');
   await expect(now).toBeVisible();
-  await expect(now.getByTestId('updates-version')).not.toHaveText('—');
   // Up to date, a newer version ready, could not check, or a development build: always a line in words.
-  await expect(now.getByTestId('updates-title-line')).toHaveText(/\S/, { timeout: 30_000 });
-  await expect(now.getByTestId('updates-title-line')).not.toHaveText('Checking for updates', { timeout: 30_000 });
+  const title = now.getByTestId('updates-title-line');
+  await expect(title).toHaveText(/\S/, { timeout: 30_000 });
+  await expect(title).not.toHaveText('Checking for updates', { timeout: 30_000 });
+  // A development build (the demo run by these specs) has no version to compare and says so; an installed build names its version.
+  if ((await title.textContent())?.trim() === 'This is a development build') await expect(now.getByTestId('updates-version')).toHaveText('—');
+  else await expect(now.getByTestId('updates-version')).not.toHaveText('—');
   await expect(now.getByRole('button', { name: 'Check for updates' }).first()).toBeVisible();
   await updates.getByLabel('Close updates').click();
   await expect(now).toBeHidden();
