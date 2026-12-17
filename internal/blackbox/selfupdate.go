@@ -539,15 +539,7 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			}
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
-		Apply: func(path, sha string) error {
-			args := []string{"update", "--expect-sha256", sha}
-			// BL-710: name the marker this attempt was started for, so the helper's result can only ever judge that attempt. A
-			// marker that cannot be read here means the helper records nothing and the age rule decides, exactly as before.
-			if p, ok := readPendingMarker(dir); ok {
-				args = append(args, "--for-marker", markerToken(p))
-			}
-			return update.StartVerified(path, sha, args...)
-		},
+		Apply:   applyUpdateHelper(dir, update.StartVerified),
 		Confirm: 2 * time.Minute,
 	}
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
@@ -561,6 +553,15 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 		u.Managed = func() bool { _, serr := os.Stat(marker); return serr == nil }
 	}
 	return u, nil
+}
+
+// applyUpdateHelper is the service updater's Apply: it starts the staged program at path (whose SHA-256 is sha) through start with
+// UpdateHelperArgs for the update folder dir. BL-710: the arguments name the marker this attempt was started for. start is
+// update.StartVerified outside tests.
+func applyUpdateHelper(dir string, start func(path, sha string, args ...string) error) func(path, sha string) error {
+	return func(path, sha string) error {
+		return start(path, sha, UpdateHelperArgs(dir, sha)...)
+	}
 }
 
 // stageFromZip extracts the one program in the verified zip into stageDir and returns it only if its SHA-256 is want, the program

@@ -464,7 +464,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	confirm := fs.String("confirm-name", "", "the Blackbox name, to confirm deleting the recordings (remove)")
 	answerFile := fs.String(strings.TrimPrefix(blackbox.AnswerFileFlag, "--"), "", "write the answer to this file instead of the console (set by Unravis)")
 	expectSHA := fs.String("expect-sha256", "", "SHA-256 the new program must have (update)")
-	forMarker := fs.String("for-marker", "", "internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)")
+	forMarker := fs.String(strings.TrimPrefix(blackbox.ForMarkerFlag, "--"), "", "internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)")
 	since := fs.String("since", "", "how far back the bundle goes: 90m, 2h, 1d (bundle)")
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")

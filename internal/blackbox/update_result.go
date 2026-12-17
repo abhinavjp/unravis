@@ -108,6 +108,22 @@ func readUpdateResult(dir string, p pending) (string, bool) {
 	return doc.Outcome, true
 }
 
+// ForMarkerFlag is the update helper argument that names the pending marker an update was started for. The recorder's own updater
+// passes it (UpdateHelperArgs) and cmd/unravis-blackbox parses it into Manager.ForMarker; both use this constant so the two cannot
+// drift apart. The name is also a contract between versions: an old recorder starts the new program with it.
+const ForMarkerFlag = "--for-marker"
+
+// UpdateHelperArgs is the command line the recorder's own updater starts the verified update program with, for the program whose
+// SHA-256 is sha. When the pending marker in dir can be read it adds ForMarkerFlag with that marker's word, so the helper's result
+// can only ever judge that attempt; a marker that cannot be read means the helper records nothing and the age rule decides.
+func UpdateHelperArgs(dir, sha string) []string {
+	args := []string{"update", "--expect-sha256", sha}
+	if p, ok := readPendingMarker(dir); ok {
+		args = append(args, ForMarkerFlag, markerToken(p))
+	}
+	return args
+}
+
 // readPendingMarker reads pending.json the way Reconcile does, for the helper that has to name the marker it was started for.
 func readPendingMarker(dir string) (pending, bool) {
 	var p pending
