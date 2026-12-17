@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,8 +57,11 @@ func TestRedisRecorderReadsAnotherServerAndFollowsItsSealedAddress(t *testing.T)
 	if st.RemoteAddress != "a.example:6379" || st.Encryption != "off" || !strings.Contains(w.Warning, "NOT encrypted") {
 		t.Fatalf("%+v / %+v", st, w)
 	}
-	time.Sleep(20 * time.Millisecond) // the file time must move
 	save("b.example", "secret-b")
+	later := time.Now().Add(time.Hour) // the file time must move, whatever the clock's resolution
+	if err := os.Chtimes(filepath.Join(dir, bbredis.PasswordFile), later, later); err != nil {
+		t.Fatal(err)
+	}
 	got := collectN(t, g, 1)[0]
 	if got.State != RedisOK {
 		t.Fatalf("state %s", got.State)
