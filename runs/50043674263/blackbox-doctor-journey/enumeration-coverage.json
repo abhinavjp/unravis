@@ -1,0 +1,424 @@
+{
+  "fixtureCounts": [
+    {
+      "fixture": {
+        "scen": "healthy",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 22,
+      "signatures": 7
+    },
+    {
+      "fixture": {
+        "scen": "healthy",
+        "mode": "ok",
+        "win": "no",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 17,
+      "signatures": 6
+    },
+    {
+      "fixture": {
+        "scen": "healthy",
+        "mode": "refused",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 17,
+      "signatures": 6
+    },
+    {
+      "fixture": {
+        "scen": "healthy",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "yes",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 12,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "wide",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 22,
+      "signatures": 7
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 40,
+      "signatures": 13
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "no",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 19,
+      "signatures": 7
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "refused",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 19,
+      "signatures": 7
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "timeout",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 20,
+      "signatures": 7
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "partial",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 35,
+      "signatures": 14
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "noadmin",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 17,
+      "signatures": 5
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "blocked",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 42,
+      "signatures": 15
+    },
+    {
+      "fixture": {
+        "scen": "notinstalled",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 39,
+      "signatures": 13
+    },
+    {
+      "fixture": {
+        "scen": "disabled",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 51,
+      "signatures": 17
+    },
+    {
+      "fixture": {
+        "scen": "settings",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 39,
+      "signatures": 13
+    },
+    {
+      "fixture": {
+        "scen": "folder",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 39,
+      "signatures": 13
+    },
+    {
+      "fixture": {
+        "scen": "sqlmissing",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 84,
+      "signatures": 28
+    },
+    {
+      "fixture": {
+        "scen": "two",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 88,
+      "signatures": 27
+    },
+    {
+      "fixture": {
+        "scen": "login",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 41,
+      "signatures": 12
+    },
+    {
+      "fixture": {
+        "scen": "two",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "fast",
+        "port": "unread",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 49,
+      "signatures": 14
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "rate",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 10,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "blocked",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 11,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "unreadable",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 11,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "old",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 11,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "unavailable",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 10,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "scen": "stopped",
+        "mode": "ok",
+        "win": "yes",
+        "speed": "timeout",
+        "port": "found",
+        "clip": "ok",
+        "admin": "no",
+        "entry": "doctor"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 31,
+      "signatures": 10
+    }
+  ],
+  "uncoveredControls": [],
+  "capsHit": [],
+  "toolingErrors": [],
+  "notExercised": []
+}

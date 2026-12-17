@@ -1,0 +1,41 @@
+{
+  "gate": "blackbox-doctor-journey",
+  "mode": "compare",
+  "protoSha256": "4f902cb2a04642e52ec0dbb4448e843c2b4efe9eeae2d77f5c569d75d6aecc27",
+  "generatedAt": "2026-12-17T11:37:53.936Z",
+  "incomplete": true,
+  "expectedCaptures": 0,
+  "enumeratedCount": 0,
+  "states": [],
+  "uncoveredControls": [],
+  "capsHit": [],
+  "toolingErrors": [],
+  "summary": {
+    "states": 0,
+    "pass": 0,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "tooling-error": 0,
+    "reused": 0,
+    "recaptured": 0,
+    "pairs": 0,
+    "controlExclusions": [],
+    "notExercised": []
+  },
+  "builtCommit": "8ccae9464dc215ae649fae51c7caf229d01aa93f",
+  "builtDirty": true,
+  "gateCodeHash": "69c6d61607a9ca21edfb63ac8fed80c2824b62a84fba0743544814133560c1dc",
+  "captureCodeHash": "34b001d2547956019af0809fa5237142c390e9fd208d2c9b900e7ccc6aa81239",
+  "incremental": {
+    "used": false,
+    "reason": "no --baseline"
+  },
+  "cache": {
+    "enabled": true,
+    "key": "bb4eba608f5f84a558be4b38c1a5b87d7d55005d92f2ccc3cf2190f89a8d4e5d",
+    "enumeration": "off",
+    "stateHits": 0,
+    "stateMisses": 0
+  }
+}
