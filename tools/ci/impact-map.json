@@ -997,7 +997,10 @@
    "blackbox-picker-sites.spec.ts": [
     "blackbox"
    ],
-   "blackbox-status-redis.spec.ts": [
+   "blackbox-status-approved-1217.spec.ts": [
+    "blackbox"
+  ],
+  "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
    "blackbox-status-consistency.spec.ts": [
