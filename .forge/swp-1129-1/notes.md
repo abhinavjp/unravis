@@ -50,3 +50,17 @@ go vet ./internal/blackbox
 - Red output: `.forge/swp-1129-1/red-tick-waits.log`, `.forge/swp-1129-1/red-walk-panic.log`.
 - Green output and the footprint measurement: `.forge/swp-1129-1/green-tests.log`, `.forge/swp-1129-1/green-race.log`, `.forge/swp-1129-1/green-vet.log`, `.forge/swp-1129-1/footprint.log`.
 - Not proven: no server, no network share, no live recorder; a hung system call inside a walk cannot be cancelled (same limit the share reads document).
+- Review fix round (2026-12-17): `.forge/swp-1129-1/review-adversarial.md` (each finding and its state), `red-m1-deterministic.log` and `green-m1-deterministic.log` (M1 order test, red with the order swapped by hand, green as committed, 50 runs each). The green, race and vet logs above were rewritten by this round's runs on Linux (Go as installed in the session), with `GOOS=windows` build and vet as cross-checks; nothing was run on Windows in this round.
+
+## Review fix round (2026-12-17)
+
+### Can a Recorder be started again after stop()?
+No, so `logsWalk.close` being permanent is safe. Checked:
+- Production has one caller of `NewRecorder` that runs it: `internal/blackbox/host.go` (`runHost`) builds a Recorder, calls `rec.Run(ctx)` once and returns. A service restart goes through `runHost` again and builds a new Recorder (and a new store, collector and keeper).
+- `tools/uiaudit/litefixture/main.go` builds a Recorder with `Record.LogsCatalogue = false` and only calls `Tick`; it never calls `Run` or `stop`.
+- No test calls `Run` twice on one Recorder (`grep` for `.Run(ctx)` and `.stop(` in `internal/blackbox/*_test.go`: each call is on a fresh rig).
+- `Recorder.stop` also closes the Store (`Store.Close`) and the Collector; a second `Run` would write to a closed store, so reuse was never supported, before or after this item. `Recorder.Run`'s comment now says a Recorder runs once.
+
+### ExtraLogRoots on the walk goroutine
+`SourcesKeeper.LogRoots` reads `Doc()` under the keeper's `RWMutex`; `Refresh` builds a whole new `SourcesDoc` and swaps it in under the lock and never writes a published one (`WriteSourcesFile` and the `/sources` handler only read it); `LogRoots` and `MergeLogRoots` build new slices. `r.o.Config` is not written after `NewRecorder`. So it is safe; `TestKeeperLogRootsIsSafeFromTheWalkGoroutine` holds it under `-race` (and fails under `-race` if the `RLock` in `Doc` is removed). The option's comment now says it must be safe for concurrent use.
+
