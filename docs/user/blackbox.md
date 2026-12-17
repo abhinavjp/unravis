@@ -192,6 +192,25 @@ The recorder can collect Redis figures, slow command names, latency spikes and c
   The first reads the password from standard input (or `--credential-stdin` JSON, or `--secret-handover ID --keeper-pipe NAME`) and saves it with the setting; the second is for a TLS Redis that asks for no password. Not verified on a live server yet.
 - The login is never printed, and it is not in `blackbox.json`, a pack or a case. These commands need an administrator. Unravis can hand a typed password to these commands through the key keeper, which holds it only until the command fetches it once.
 
+## Check a database's connection
+
+Open the Blackbox panel (Blackbox in the header, or More > Blackbox on a narrow window), then More under a recorder. A recorder is the small program that watches a server's databases. Under Connections, Check connection signs in to SQL Server, Redis or MongoDB once and only reads; Check all three does the three one after the other. When all three are set up and pass, the summary says "All three work. Nothing to fix." A database with nothing saved says Not set up, and What was checked says that nothing was tried. When this PC was asked and has no recorder, the panel says so; you can still check the databases of a recorder on another server.
+
+## Connect MongoDB: a user that can do more than read
+
+When the MongoDB user you test has any right beyond reading, the Connect pop-up says: "This MongoDB user can do more than read. The recorder should have its own read-only user." The recorder still only reads. Make the read-only user with the script in step 2, or tick I accept this to go on with that user. In the Blackbox tutorial, Skip tour saves it as seen; press Esc to close the tour and see it later.
+
+## What happened in a recording
+
+Open charts, then **What happened**, to see the timeline of the time range you are looking at: crash dumps, restarts of the recorder, Windows events, and time with no recording.
+
+- **Restart marks.** Each mark on the Restarts lane starts with **Restart at** and the time, then says what kind of start it was. A start after a clean stop is called **Clean stop and restart**: the earlier run stopped cleanly and there is nothing for you to do.
+- **Held back.** When the recorder held back a reading, the list under the timeline says **Held back:** and which reading, with the reason. A reading this copy of Unravis does not know is called **Reading held back**, still with the reason. If the recorder's note cannot be read at all, the line also says that this copy of Unravis cannot show which reading was held back, or why.
+- **Windows events.** The list gives each event's ID. Look up event IDs in Event Viewer on the recorded PC.
+- **Recording health.** The table under the timeline gives the Blackbox state, the samples in this range, the time with no recording and the recording files.
+
+The network lines are called **Network data in** and **Network data out**, with the Perfmon counter name in brackets (Bytes Received/sec, Bytes Sent/sec).
+
 ## Use in a case
 
 Step 9, Host and network, asks one question: was the web server or the SQL server short of CPU, memory or disk? A case that names a Blackbox as a source reads it once, for the incident window and the reference window. The case keeps only the Blackbox name. It never keeps the address, the folder or the read key.

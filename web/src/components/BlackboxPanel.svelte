@@ -673,6 +673,8 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
+        <p class="bb-note" data-recorders-note>{T.recorderIs}</p>
+        {#if thisPc.scanned && !thisPc.installed && scanNote !== T.thisPcNote}<p class="bb-note" data-no-recorder-here>{T.noRecorderHere}</p>{/if}
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
             {@const last = shortReading(item.facts?.lastSample)}

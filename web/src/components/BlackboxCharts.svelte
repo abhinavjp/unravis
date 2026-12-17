@@ -800,7 +800,7 @@
                   <div class="bbc-lane"><span class="bbc-lane-name">{T.laneRestarts}</span><div class="bbc-lane-track">
                     {#each happened.drawn.restarts as it (it.id)}
                       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={whenText(it.t) + ': ' + it.title + ' ' + it.detail} tabindex="0" role="img" aria-label={whenText(it.t) + ': ' + it.title + ' ' + it.detail}></span>
+                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={T.restartMark(whenText(it.t), it.title, it.detail)} tabindex="0" role="img" aria-label={T.restartMark(whenText(it.t), it.title, it.detail)}></span>
                     {/each}
                   </div></div>
                 </div>
