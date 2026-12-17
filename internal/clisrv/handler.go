@@ -33,6 +33,8 @@ var blackboxTools = map[string]string{
 	"blackbox.events": "blackbox_get_events",
 	// blackbox.facts: the latest server facts of one Blackbox in a window and what changed between the readings (GAP-17).
 	"blackbox.facts": "blackbox_get_facts",
+	// blackbox.suspects: the recording lined up by time and key, each suspect named, ruled out or not tellable (BL-1178).
+	"blackbox.suspects": "blackbox_get_suspects",
 	// blackbox.diagnostics: why one recorder runs late, in the words of the Diagnostics screen (GAP-23).
 	"blackbox.diagnostics": "blackbox_get_diagnostics",
 	// blackbox.coverage: what each Blackbox has recorded, by data type, with stale flags (RC R7).

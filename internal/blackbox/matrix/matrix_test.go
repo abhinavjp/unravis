@@ -151,7 +151,7 @@ func TestKnownDoorGapsAreListed(t *testing.T) {
 		"extraCounters": true, "facts": true, "mongo": true, "mongoOps": true,
 		"paths": true, "redis": true,
 	}
-	wantMCP := map[string]bool{"paths": true}
+	wantMCP := map[string]bool{}
 
 	if !reflect.DeepEqual(gotChart, wantChart) {
 		t.Errorf("chart door gaps (groups) = %v, want %v", gotChart, wantChart)

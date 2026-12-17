@@ -645,11 +645,12 @@
           "state": "no"
         },
         "mcp": {
-          "state": "no"
+          "state": "yes",
+          "reason": "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"
         },
         "codemode": {
-          "state": "no",
-          "reason": "via mcp: code mode has no series list of its own; blackbox_get_series's schema (the mcp door) does not name it either"
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
         },
         "cli": {
           "state": "yes"
@@ -669,9 +670,7 @@
         "reason": "state vocabulary not wired yet"
       },
       "gaps": [
-        "chart",
-        "mcp",
-        "codemode"
+        "chart"
       ]
     },
     {

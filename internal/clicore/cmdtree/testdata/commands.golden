@@ -37,6 +37,7 @@ unravis blackbox record set | --area string, --confirm-query-text bool, --proces
 unravis blackbox record | 
 unravis blackbox series | --end string, --group stringArray, --host string, --id string, --points int, --start string
 unravis blackbox status | --area string, --host string, --id string
+unravis blackbox suspects | --compare-end string, --compare-start string, --end string, --host string, --id string, --start string
 unravis blackbox | 
 unravis call trace | --case string, --record string, --source string, --window int
 unravis call | 
