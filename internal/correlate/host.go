@@ -55,7 +55,9 @@ func (c *ctx) hostCPU() Suspect {
 		}
 		return decide(s, false, "Processor time stayed busy in the incident window. The key is the busiest process over the busy minutes.", "", "")
 	case investigate.No:
-		return decide(s, true, "", "Every minute of the incident window was well under the busy mark.", "")
+		return decide(s, everyMinute(c.sampled(func(x blackbox.Sample) bool { return x.CPU != nil && !x.HostSkipped() }), c.in.Incident), "",
+			"Every minute of the incident window was well under the busy mark.",
+			"The processor readings that exist were quiet, but some minutes of the incident window have none.")
 	}
 	why := c.host.Note
 	if why == "" {
@@ -106,7 +108,7 @@ func (c *ctx) spiky(value func(blackbox.Sample) (float64, bool), mark, quiet flo
 			loud++
 		}
 	}
-	return over, loud, covered(times, c.in.Incident, holeGroup)
+	return over, loud, everyMinute(times, c.in.Incident)
 }
 
 func (c *ctx) hostMemory() Suspect {
@@ -200,7 +202,7 @@ func (c *ctx) hostDisk() Suspect {
 			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "host", Key: s.Key, Say: fmt.Sprintf("A disk transfer took %.0f ms on average.", *x.DiskMs)})
 		}
 	}
-	return decide(s, through && loud < repeatReadings,
+	return decide(s, through && loud == 0,
 		"Disk transfers were slow several times in the incident window. The key, when there is one, is the watched program that moved the most bytes then.",
 		"Disk transfers stayed quick for the whole incident window.",
 		"Disk time was not read through the whole window, or was raised without reaching the mark.")
@@ -227,10 +229,10 @@ func (c *ctx) network() Suspect {
 			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: s.Key, Say: "Windows logged that it ran short of ports, or that a name lookup timed out."})
 		}
 	}
-	return decide(s, through && loud < repeatReadings,
+	return decide(s, through && loud == 0 && !c.eventsPartial(),
 		"The network figures or the Windows event log show trouble in the incident window.",
 		"Few segments were sent again for the whole incident window, and no port or name-lookup event was logged.",
-		"The TCP figures were not read through the whole window, or were raised without reaching the mark.")
+		"The TCP figures or the Windows event log were not read through the whole window, or the figures were raised without reaching the mark.")
 }
 
 func (in Input) hostEvents() []investigate.HostEvent {
@@ -246,23 +248,34 @@ var appPoolEvents = map[uint32]bool{5002: true, 5011: true, 5013: true, 5074: tr
 
 func (c *ctx) appPool() Suspect {
 	s := Suspect{ID: "appPool", Title: "An application pool recycled or its worker failed", Collections: []string{"http", "events"}}
-	recycles, failures := map[string]float64{}, map[string]float64{}
+	type count struct {
+		v float64
+		t time.Time
+	}
+	recycles, failures := map[string]count{}, map[string]count{}
 	var times []time.Time
-	rose := func(m map[string]float64, pool string, v *float64, t time.Time, say string) {
+	rose := func(m map[string]count, pool string, v *float64, t time.Time, say string) {
 		if v == nil {
 			return
 		}
-		if prev, ok := m[pool]; ok && *v > prev && c.inIncident(t) {
+		// A step up across a hole in the readings may have happened at any time in the hole, so it is not named.
+		if prev, ok := m[pool]; ok && *v > prev.v && t.Sub(prev.t) <= holeGroup && c.inIncident(t) {
 			s.Key = pool
 			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "http", Key: pool, Say: say})
 		}
-		m[pool] = *v
+		m[pool] = count{*v, t}
 	}
 	for _, x := range c.in.Samples {
 		if x.HTTP == nil || len(x.HTTP.Pools) == 0 {
 			continue
 		}
-		times = append(times, x.T.UTC())
+		whole := true
+		for _, p := range x.HTTP.Pools {
+			whole = whole && p.Pool != "" && p.Recycles != nil && p.WorkerFailures != nil
+		}
+		if whole {
+			times = append(times, x.T.UTC())
+		}
 		for _, p := range x.HTTP.Pools {
 			if p.Pool == "" {
 				continue
@@ -280,7 +293,7 @@ func (c *ctx) appPool() Suspect {
 	if s.Key == "" && len(s.Evidence) > 0 {
 		s.Key = s.Evidence[0].Key
 	}
-	return decide(s, covered(times, c.in.Incident, holeGroup),
+	return decide(s, covered(times, c.in.Incident, holeGroup) && !c.eventsPartial(),
 		"An application pool recycled, lost a worker process or was stopped in the incident window.",
 		"The pool counters were read through the whole incident window and none went up, and no pool event was logged.",
 		"The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older).")
@@ -309,20 +322,36 @@ func (c *ctx) crashDump() Suspect {
 			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "dumps", Key: key, Say: "A memory dump file was written."})
 		}
 	}
-	return decide(s, covered(times, c.in.Incident, holeGroup),
+	// A scan runs every five minutes, so one must also follow the incident; a capped or partly unreadable scan is not "no dump".
+	scannedAfter := false
+	for _, t := range times {
+		scannedAfter = scannedAfter || (!t.Before(c.in.Incident.End) && !t.After(c.in.Incident.End.Add(holeGroup)))
+	}
+	partial := c.flagged(holeGroup, func(x blackbox.Sample) bool { return x.Dumps != nil && (x.Dumps.Truncated || x.Dumps.Unreadable > 0) })
+	return decide(s, covered(times, c.in.Incident, holeGroup) && scannedAfter && !partial,
 		"A memory dump was written in the incident window or just before it.",
 		"The dump folders were read through the whole incident window and no new dump appeared.",
-		"The recorder writes nothing when it finds no dump file at all, so this recording cannot tell no dump from no scan.")
+		"The dump folders were not scanned in full through the window and just after it (the recorder writes nothing when it finds no dump file at all), so this cannot tell no dump from no scan.")
 }
 
 func (c *ctx) serverChange() Suspect {
 	s := Suspect{ID: "serverChange", Title: "Something changed on the server", Collections: []string{"facts"}}
-	before, after := false, false
+	// A reading is needed close before and close after the incident, none far apart between them, and each answered every question.
+	lo, hi := c.in.Incident.Start.Add(-holeFacts), c.in.Incident.End.Add(holeFacts)
+	before, after, unread := false, false, false
+	var times []time.Time
 	for _, x := range c.in.Samples {
-		if x.Facts != nil {
-			before = before || !x.T.After(c.in.Incident.Start)
-			after = after || !x.T.Before(c.in.Incident.End)
+		if x.Facts == nil || x.T.Before(lo) || x.T.After(hi) {
+			continue
 		}
+		times = append(times, x.T.UTC())
+		before = before || !x.T.After(c.in.Incident.Start)
+		after = after || !x.T.Before(c.in.Incident.End)
+		unread = unread || len(x.Facts.Unread) > 0
+	}
+	through := before && after && !unread && covered(times, investigate.Window{Start: lo, End: hi}, 2*holeFacts)
+	for i := 1; i < len(times); i++ {
+		through = through && times[i].Sub(times[i-1]) <= holeFacts
 	}
 	for _, ch := range blackbox.BuildFactsView(c.in.Samples).Changes {
 		if ch.T.Before(c.in.Incident.Start.Add(-FactsLead)) || ch.T.After(c.in.Incident.End.Add(FactsTail)) {
@@ -336,8 +365,8 @@ func (c *ctx) serverChange() Suspect {
 		}
 		s.Evidence = append(s.Evidence, Evidence{T: ch.T.UTC(), Collection: "facts", Key: key, Say: say})
 	}
-	return decide(s, before && after,
+	return decide(s, through,
 		"A restart, service, certificate, version or time-zone change was seen around the incident window. The facts are read once an hour, so the order against the slowdown is approximate.",
 		"The server facts were read before and after the incident window and nothing changed.",
-		"The facts are read once an hour and there is not a reading on both sides of the incident window.")
+		"The facts are read once an hour: there is not a complete reading close on both sides of the incident window, or a question could not be answered.")
 }

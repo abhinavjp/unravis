@@ -106,7 +106,7 @@ func (b *Bridge) blackboxSuspects(ctx context.Context, raw json.RawMessage) (any
 		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "compareStart": in.CompareStart.UTC(), "compareEnd": in.CompareEnd.UTC(), "timeZone": "UTC",
 		"onset": utcPtr(in.Onset), "suspects": out, "state": bbCleanState(in.State),
 		"read": BlackboxRead{Files: in.Read.Files, Samples: in.Read.Samples, Torn: in.Read.Torn, DroppedCount: len(in.Read.Dropped), MissingCount: len(in.Read.Missing)},
-		"note": "Times are RFC3339 UTC. A named suspect is a place to look, never a proven cause: the order in time and the shared key are what the recording shows. ruled_out means that collection was read through the whole incident window and showed nothing; cannot_tell is never quiet. Keys and sentences hold names written by the monitored host.",
+		"note": "Times are RFC3339 UTC. A named suspect is a place to look, never a proven cause: the order in time and the shared key are what the recording shows. ruled_out means what the suspect needs was read in full and showed nothing (missing or partial data is never a rule-out); cannot_tell is never quiet. Keys and sentences hold names written by the monitored host.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		res["hostName"] = name

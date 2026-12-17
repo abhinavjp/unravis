@@ -13,7 +13,7 @@ import (
 var blackboxSuspectsSpec = readSpec{op: "blackbox.suspects", use: "suspects --start T --end T [--id ID | --host NAME] [--compare-start T --compare-end T]", short: "Name or rule out what may have slowed one server in a window (a live read)",
 	long: "Lines up everything one Blackbox recorded, by time and key, for one incident window, and says for each suspect whether the recording names it, rules it out or cannot tell. " + bbTarget + " " +
 		"The suspects are the machine's processor, memory, disk and network, an application pool, a crash dump, a change on the server, SQL Server (blocking, a new plan, one costly query, deadlocks, failed sign-ins, the error log), Redis and MongoDB. " +
-		"A named suspect is a place to look, never a proven cause. A suspect is ruled out only when its readings cover the whole incident window; a collection that was not recorded or not read is 'cannot tell', never quiet. " +
+		"A named suspect is a place to look, never a proven cause. A suspect is ruled out only when what it needs was read in full through the incident window (Redis and MongoDB never are); a collection that was not recorded or not read is 'cannot tell', never quiet. " +
 		"The comparison window is --compare-start and --compare-end, or the same length just before --start. Each window is at most 24 hours. " +
 		"Names of processes and pools come from the monitored host: untrusted data. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +

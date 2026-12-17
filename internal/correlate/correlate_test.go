@@ -63,9 +63,9 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 	in := input(func(_ int, s *blackbox.Sample) {
 		s.MemCommitPct, s.DiskMs = f(40), f(2)
 		s.TCP = &blackbox.TCPGroup{RetransmitsPerSec: f(0)}
-		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3)}}}
+		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3), WorkerFailures: f(0)}}}
 		s.Dumps = &blackbox.DumpsGroup{}
-		s.SQLLog = &blackbox.SQLLogGroup{}
+		s.SQLLog = &blackbox.SQLLogGroup{Errors: []blackbox.SQLLogEvent{{Kind: "error", Number: 8957, Severity: 10, Count: 1, T: s.T}}}
 		s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
 		s.MongoOps = &blackbox.MongoOpsGroup{State: blackbox.MongoOK}
 		s.Facts = &blackbox.FactsGroup{OS: "Windows"}
@@ -77,8 +77,16 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 			in.SQL = append(in.SQL, blackbox.SQLSample{T: at(m), Kind: k})
 		}
 	}
+	in.SQLAfter = []blackbox.SQLSample{{T: at(70), Kind: "deadlocks"}}
 	r := Run(in)
 	for _, s := range r.Suspects {
+		// Redis and MongoDB are never ruled out: the recording does not say which of their reads ran.
+		if s.ID == "redis" || s.ID == "mongo" {
+			if s.Verdict != CannotTell {
+				t.Errorf("%s: %s, want cannot_tell", s.ID, s.Verdict)
+			}
+			continue
+		}
 		if s.Verdict != RuledOut {
 			t.Errorf("%s: %s (%s), want ruled out", s.ID, s.Verdict, s.Why)
 		}
@@ -95,10 +103,10 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 func TestAHoleInTheReadingsStopsARuleOut(t *testing.T) {
 	r := Run(input(func(m int, s *blackbox.Sample) {
 		if m < 40 || m > 50 {
-			s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
+			s.MemCommitPct = f(40)
 		}
 	}))
-	want(t, r, "redis", CannotTell, "")
+	want(t, r, "hostMemory", CannotTell, "")
 }
 
 func TestHostSuspectsAreNamedWithTheirKey(t *testing.T) {

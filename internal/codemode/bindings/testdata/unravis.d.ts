@@ -1,4 +1,4 @@
-// schema_sha256: 3ee5070f35cb8817ce7837a886947ce6f8a418960a7f8bddf32754c157bd71b8
+// schema_sha256: 9401ae086eb63304cac54190add6f941ccd1ca3f0efd67eabaf31af671721742
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6772,18 +6772,20 @@ declare namespace unravis {
   /**
    * Live query. Lines up the recording of one Blackbox, named by id or host, by time and key for one
    * incident window and says for each suspect whether the recording names it, rules it out or cannot
-   * tell. Suspects: processor, memory, disk and network of the machine, application pool, crash dump, a
-   * change on the server, SQL Server blocking, plan change, query cost, deadlocks, failed sign-ins and
-   * error log, Redis and MongoDB. Answer: id, hostName, start, end, compareStart, compareEnd, timeZone,
-   * onset (when the processor became busy; absent when it did not), suspects[] {id, title, verdict
-   * (named, ruled_out or cannot_tell), why, key (the process, pool, query fingerprint, error number or
-   * command, when named), firstSeen, afterOnsetSeconds (negative: seen before the onset), evidence[] {t,
-   * collection, key, say} (at most 8), collections[]}, state, read, note. Named comes first, earliest
-   * first. A named suspect is a place to look, never a proven cause. ruled_out only when that collection
-   * was read through the whole incident window; a collection that was not recorded or not read is
-   * cannot_tell, never quiet. Each window is at most 24 hours; the comparison window is compareStart and
-   * compareEnd, or the same length just before start. All times in the answer are RFC3339 UTC (end in
-   * Z), and every time you give must carry a zone. Example:
+   * tell. Missing or partial data is cannot_tell, never ruled_out; redis and mongo are never ruled_out,
+   * because the recording does not say which of their reads ran. Suspects: processor, memory, disk and
+   * network of the machine, application pool, crash dump, a change on the server, SQL Server blocking,
+   * plan change, query cost, deadlocks, failed sign-ins and error log, Redis and MongoDB. Answer: id,
+   * hostName, start, end, compareStart, compareEnd, timeZone, onset (when the processor became busy;
+   * absent when it did not), suspects[] {id, title, verdict (named, ruled_out or cannot_tell), why, key
+   * (the process, pool, query fingerprint, error number or command, when named), firstSeen,
+   * afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection, key, say} (at most
+   * 8), collections[]}, state, read, note. Named comes first, earliest first. A named suspect is a place
+   * to look, never a proven cause. ruled_out only when that collection was read through the whole
+   * incident window; a collection that was not recorded or not read is cannot_tell, never quiet. Each
+   * window is at most 24 hours; the comparison window is compareStart and compareEnd, or the same length
+   * just before start. All times in the answer are RFC3339 UTC (end in Z), and every time you give must
+   * carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,

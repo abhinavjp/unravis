@@ -2,9 +2,10 @@
 // or rules it out (BL-1178). It is pure: the caller reads the recording and hands over samples; nothing here reads a file or a port.
 //
 // The rules are deliberately plain. A suspect is "named" when its own readings show it in the incident window, with the key that says
-// which one (a process, a pool, a query fingerprint, an error number). It is "ruled_out" only when the collection was read all the way
-// through the incident window and showed nothing. Anything else is "cannot_tell", with the reason. A collection that was not recorded
-// is never read as quiet, and a named suspect is a place to look, never a proven cause.
+// which one (a process, a pool, a query fingerprint, an error number). It is "ruled_out" only when what it needs was read in full
+// through the incident window (and after it, where the reading comes later) and showed nothing; a cut, unreadable or missing part
+// is not a read. Anything else is "cannot_tell", with the reason. A collection that was not recorded is never read as quiet, and a
+// named suspect is a place to look, never a proven cause.
 package correlate
 
 import (
@@ -28,6 +29,8 @@ const (
 	holeGroup = 6 * time.Minute
 	holeSQL   = 6 * time.Minute
 	holeFacts = 75 * time.Minute
+	// Deadlock reports are read once an hour, so a reading must follow the incident within this long.
+	holeDeadlocks = 75 * time.Minute
 )
 
 // FactsLead is how far before the incident a change on the server still counts as close to it. The facts are read once an hour, so the
@@ -81,7 +84,10 @@ type Input struct {
 	Host    investigate.HostInput
 	Samples []blackbox.Sample
 	SQL     []blackbox.SQLSample
-	Rows    []RowEvent
+	// SQLAfter are the SQL samples read after the incident end. Only the deadlock suspect uses them: its reports are read once an
+	// hour, so the reading that holds an incident's deadlocks usually comes after it.
+	SQLAfter []blackbox.SQLSample
+	Rows     []RowEvent
 	// Partial and PartialSQL say part of the host recording or of the SQL recording could not be read. Nothing that stands on the
 	// unread part may then be ruled out.
 	Partial, PartialSQL bool
@@ -142,6 +148,57 @@ var sqlOnly = map[string]bool{"sqlBlocking": true, "sqlPlanChange": true, "sqlQu
 type ctx struct {
 	in   Input
 	host investigate.HostResult
+}
+
+// everyMinute says there is a reading in every whole minute of w: what a sentence about the whole window needs.
+func everyMinute(times []time.Time, w investigate.Window) bool {
+	seen := map[int]bool{}
+	for _, t := range times {
+		if w.Contains(t) {
+			seen[int(t.Sub(w.Start)/time.Minute)] = true
+		}
+	}
+	n := int(w.End.Sub(w.Start) / time.Minute)
+	for i := range n {
+		if !seen[i] {
+			return false
+		}
+	}
+	return len(seen) > 0
+}
+
+// flagged says a sample from the start of the incident until tail after its end carries a mark of partial reading.
+func (c *ctx) flagged(tail time.Duration, has func(blackbox.Sample) bool) bool {
+	for _, s := range c.in.Samples {
+		if !s.T.Before(c.in.Incident.Start) && !s.T.After(c.in.Incident.End.Add(tail)) && has(s) {
+			return true
+		}
+	}
+	return false
+}
+
+// eventsPartial says the Windows event log was not read in full for the incident (cut, unreadable or lost records).
+func (c *ctx) eventsPartial() bool {
+	return c.flagged(FactsTail, func(x blackbox.Sample) bool {
+		return x.Events != nil && (x.Events.Truncated || x.Events.Unreadable > 0 || x.Events.Lost > 0)
+	})
+}
+
+// sqlCut says a SQL reading of this kind between from and to was cut short.
+func (c *ctx) sqlCut(kind string, from, to time.Time) bool {
+	for _, list := range [][]blackbox.SQLSample{c.in.SQL, c.in.SQLAfter} {
+		for _, s := range list {
+			if s.Kind == kind && s.Truncated && !s.T.Before(from) && !s.T.After(to) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// sqlThrough says the SQL readings of one kind ran through the incident window, none of them cut short.
+func (c *ctx) sqlThrough(kind string) bool {
+	return covered(c.sqlSampled(kind), c.in.Incident, holeSQL) && !c.sqlCut(kind, c.in.Incident.Start, c.in.Incident.End)
 }
 
 // covered says the readings at times run all the way through w with no hole longer than hole.

@@ -94,7 +94,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 		failFromLook(w, bbLook{Err: err, State: st})
 		return
 	}
-	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.Incomplete() || rep.Newer || len(rep.Corrupt) > 0 || rep.Capped || rep.Limited, Rows: bbSuspectRows(samples, incident)}
+	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.CoverageIncomplete(), Rows: bbSuspectRows(samples, incident)}
 	in.Host = investigate.HostInput{Name: rd.Manifest.Name, IntervalSeconds: rd.Manifest.CadenceSeconds(), Samples: hostSamples(samples)}
 	if rd.Manifest.FirstSample != nil {
 		in.Host.First = rd.Manifest.FirstSample.UTC()
@@ -102,13 +102,18 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 	if rd.Manifest.LastSample != nil {
 		in.Host.Last = rd.Manifest.LastSample.UTC()
 	}
-	for _, win := range []investigate.Window{reference, incident} {
-		sql := b.readSQLSamples(r.Context(), e, bbWindow{Start: win.Start, End: win.End}, nil)
-		if sql == nil || sql.Failed || sql.Report.Dropped > 0 || sql.Report.Corrupt > 0 || sql.Report.Newer || sql.Report.Locked || sql.Report.Limited {
+	// The SQL samples after the incident are read for the deadlock reports only, which the collector reads once an hour.
+	tail := investigate.Window{Start: incident.End, End: incident.End.Add(correlate.FactsTail)}
+	for _, part := range []struct {
+		win  investigate.Window
+		into *[]blackbox.SQLSample
+	}{{reference, &in.SQL}, {incident, &in.SQL}, {tail, &in.SQLAfter}} {
+		sql := b.readSQLSamples(r.Context(), e, bbWindow{Start: part.win.Start, End: part.win.End}, nil)
+		if sql == nil || sql.Failed || sql.Report.Dropped > 0 || sql.Report.Corrupt > 0 || sql.Report.Torn > 0 || sql.Report.Newer || sql.Report.Locked || sql.Report.Limited {
 			in.PartialSQL = true
 		}
 		if sql != nil {
-			in.SQL = append(in.SQL, sql.Samples...)
+			*part.into = append(*part.into, sql.Samples...)
 		}
 	}
 	rp := rep
