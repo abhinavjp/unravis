@@ -920,6 +920,24 @@
         ],
         "args": [
           {
+            "name": "compareFrom",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo."
+          },
+          {
+            "name": "compareTo",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo."
+          },
+          {
+            "name": "from",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo."
+          },
+          {
             "name": "host",
             "type": "string",
             "required": false,
@@ -930,6 +948,12 @@
             "type": "string",
             "required": false,
             "description": "Blackbox id from blackbox_get_status. Give exactly one of id or host."
+          },
+          {
+            "name": "to",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo."
           }
         ],
         "example": {
@@ -3786,7 +3810,7 @@
       },
       {
         "path": "blackbox coverage",
-        "usage": "unravis blackbox coverage [--id ID | --host NAME]",
+        "usage": "unravis blackbox coverage [--id ID | --host NAME] [--from T --to T [--compare-from T --compare-to T]]",
         "summary": "What each Blackbox has recorded, by data type, and whether it is stale (a live read)",
         "readOnly": true,
         "needs": [
@@ -3794,6 +3818,24 @@
           "blackbox"
         ],
         "args": [
+          {
+            "name": "--compare-from",
+            "type": "string",
+            "required": false,
+            "description": "start of the comparison period to check too"
+          },
+          {
+            "name": "--compare-to",
+            "type": "string",
+            "required": false,
+            "description": "end of the comparison period"
+          },
+          {
+            "name": "--from",
+            "type": "string",
+            "required": false,
+            "description": "start of the window to check, RFC 3339 with a zone (with --id or --host)"
+          },
           {
             "name": "--host",
             "type": "string",
@@ -3805,6 +3847,12 @@
             "type": "string",
             "required": false,
             "description": "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": false,
+            "description": "end of the window (not included), RFC 3339 with a zone"
           }
         ],
         "example": "unravis blackbox coverage --host UK-WEB-01 -o json",

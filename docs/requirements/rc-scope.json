@@ -322,7 +322,7 @@
      "audit_get_mongo_versions",
      "mongo_driver_change"
     ],
-    "note": "Built on external2/bl-aud-061: detection, sealed memory, CLI list and accept, MCP read tool (contract 25), Check connection says unsupported_version instead of unreachable. The hold that keeps a source closed until accept is built but off (store.WithMongoDriverHold) until the offer screen prototype is approved. NOT live-verified on a real old MongoDB; the bundled 3.4 driver path cannot read MongoDB 3.4 (needs 3.6), see the item's backlog note."
+    "note": "Built on external2/bl-aud-061: detection, sealed memory, CLI list and accept, MCP read tool (contract 26), Check connection says unsupported_version instead of unreachable. The hold that keeps a source closed until accept is built but off (store.WithMongoDriverHold) until the offer screen prototype is approved. NOT live-verified on a real old MongoDB; the bundled 3.4 driver path cannot read MongoDB 3.4 (needs 3.6), see the item's backlog note."
    }
   ],
   "deferrals": []

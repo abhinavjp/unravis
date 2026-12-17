@@ -9,6 +9,6 @@
   ],
   "changes": [
     "New commands: unravis sources mongo-versions list and unravis sources mongo-versions accept --key KEY.",
-    "New read-only MCP tool audit_get_mongo_versions (contract 25)."
+    "New read-only MCP tool audit_get_mongo_versions (contract 26)."
   ]
 }
