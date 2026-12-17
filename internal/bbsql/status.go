@@ -58,7 +58,7 @@ func ReadCrashReport(dir string) *CrashReport {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > 4096 {
 		return nil
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // the status file of the service's own locked data folder, checked by Lstat above
 	if err != nil {
 		return nil
 	}
