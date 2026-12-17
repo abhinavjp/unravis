@@ -3,7 +3,7 @@
   import StepFooter from './StepFooter.svelte';
   import type { ServersFlow } from '../../lib/serversFlow.svelte';
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
-  import { MAX_MACHINES, accessCommands, machineChoice, machineCounts } from '../../lib/servers';
+  import { accessCommands, machineChoice, machineCounts } from '../../lib/servers';
   import { PICK_FILTERS, clearShown, filterCounts, historyText, pickRows, selectShown, type PickFilter } from '../../lib/serversPick';
   import CommandBlock from './CommandBlock.svelte';
 
@@ -13,7 +13,6 @@
 
   let query = $state('');
   let filter = $state<PickFilter>('all');
-  let leftOut = $state(0);
 
   const eligiblePicks = $derived(flow.picks.filter((id) => flow.machines.some((m) => m.id === id && m.state === "accepted" && m.online === true)));
   $effect(() => { for (const id of [...flow.picks]) if (!eligiblePicks.includes(id)) flow.toggle(id, false); });
@@ -27,12 +26,9 @@
   const commandInput = $derived(server ? { os: server.os, host: server.host, port: server.port, user: server.user, machines: flow.picks, folders: server.folders, sudo: flow.sudo } : null);
 
   function chooseShown() {
-    const next = selectShown(flow.picks, rows);
-    leftOut = next.leftOut;
-    for (const id of next.picks) if (!flow.picks.includes(id)) flow.toggle(id, true);
+    for (const id of selectShown(flow.picks, rows)) if (!flow.picks.includes(id)) flow.toggle(id, true);
   }
   function clearAllShown() {
-    leftOut = 0;
     const keep = clearShown(flow.picks, rows);
     for (const id of [...flow.picks]) if (!keep.includes(id)) flow.toggle(id, false);
   }
@@ -69,7 +65,7 @@
         <input type="search" placeholder={T.pickSearchHint} spellcheck="false" autocomplete="off" bind:value={query} /></label>
       <div class="pick-filters" role="group" aria-label={T.pickFilters}>
         {#each PICK_FILTERS as f (f)}
-          <button type="button" class="pick-filter" class:on={filter === f} aria-pressed={filter === f} onclick={() => { filter = f; leftOut = 0; }}>{filterLabel[f]} <span class="sv-note">{filterTotals[f]}</span></button>
+          <button type="button" class="pick-filter" class:on={filter === f} aria-pressed={filter === f} onclick={() => { filter = f; }}>{filterLabel[f]} <span class="sv-note">{filterTotals[f]}</span></button>
         {/each}
       </div>
       <div class="pick-bulk">
@@ -77,7 +73,7 @@
         <button type="button" class="secondary-button sv-small" disabled={eligiblePicks.length === 0 || !!flow.busy} onclick={clearAllShown}>{T.pickClear}</button>
       </div>
     </div>
-    <p class="sv-note" role="status" aria-live="polite">{T.pickShown(rows.length, flow.machines.length, eligiblePicks.length)}{#if leftOut > 0} {T.pickLeftOut(leftOut)}{/if}</p>
+    <p class="sv-note" role="status" aria-live="polite">{T.pickShown(rows.length, flow.machines.length, eligiblePicks.length)}</p>
 
     {#if rows.length === 0}
       <p class="sv-note">{T.pickNoMatch}</p>
@@ -96,7 +92,6 @@
         {/each}
       </tbody></table></div>
     {/if}
-    {#if flow.picks.length >= MAX_MACHINES}<p class="sv-note">{T.pickLimit}</p>{/if}
     {#if flow.picks.length === 0}<p class="sv-note">{T.pickNone}</p>{/if}
 
     {#if commandInput}

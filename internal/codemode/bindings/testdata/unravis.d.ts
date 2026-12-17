@@ -1,4 +1,4 @@
-// schema_sha256: b2292c3399953316bde0263cc35f29b1a9306e98e1a7ee47ef332b2934eaee0b
+// schema_sha256: c7f4835c195f7e1356f4df0e68824b96943380af07d40fe03a60a8d77921996f
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6088,6 +6088,7 @@ declare namespace unravis {
     hostKeyPinnedAt?: string;
     id: string;
     minionIds: string[] | null;
+    minionTotal: number;
     name: string;
     os: string;
     port: number;
