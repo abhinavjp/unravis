@@ -68,3 +68,12 @@ Clipboard blocked (both paths), port unreadable (unchanged), copy lint (new sent
 Same build steps on 189f9050b: `88%  140/160`. minPct 84 -> 88 (currentPct 88). Remaining 20: 9 preview controls, 2 example data,
 1 recorder payload, 3 stand-ins under LIM-1/DEV-5, 5 left for the recovery work or the status pop-up.
 Fidelity gate `--enumerate-only --out ...`: not run (needs a Playwright browser: "npx playwright install").
+
+## Kept out of PR 1156 (17 Dec 2026)
+The doctor-journey fidelity gate ran on a GitHub runner at d2e1b8013 (run 50030284139): 1873 states, PASS 1620, FAIL 183, MISSING 70.
+Every FAIL is the gate's built entry for a healthy recorder (`[data-key="doctor-foot"]`, "Check this PC" in the overview
+footer), and every MISSING path presses "Check this PC" from the overview or "Not sure why it stopped? Check this PC" on the
+recorder card. develop removed both doors in 14db2ef68 (PR #1030, 15 Dec), with the status prototype, while the doctor-journey
+prototype (12 Dec) still has them. So no change to the doctor files can be attested clean on develop as it stands. The item
+stays on external2/bl-aud-086; PR 1156 carries develop's doctor files unchanged, so the doctor-journey attestation there holds.
+Needs nachi: restore the two doors, or approve a NOT EXERCISED limit for them (and point the gate's healthy entry elsewhere).
