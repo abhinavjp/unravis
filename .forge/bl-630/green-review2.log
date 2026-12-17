@@ -1,0 +1,83 @@
+# BL-630 review round 2 (2026-12-17): GREEN - every command after both fixes (HEAD f8db6524), Linux, go1.27.5 linux/amd64
+# The Windows-only test TestSQLCrashJunctionedFolderIsRefusedAndNothingBehindItIsTouched was compiled (GOOS=windows vet) but not run: no Windows machine here.
+
+$ gofmt -l internal/bbsql/status.go internal/bbsql/status_test.go cmd/unravis-blackbox/sqlrunner.go cmd/unravis-blackbox/sqlcrash_loop_test.go cmd/unravis-blackbox/sqlcrash_refuse_windows_test.go
+exit=0
+
+$ go build ./...
+exit=0
+
+$ go vet ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/
+exit=0
+
+$ GOOS=windows go build ./...
+exit=0
+
+$ GOOS=windows go vet ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/
+exit=0
+
+$ go test -count=1 ./internal/bbsql/ ./internal/blackbox/ ./internal/crashlog/ ./cmd/unravis-blackbox/
+ok  	api-audit-explorer/internal/bbsql	18.977s
+ok  	api-audit-explorer/internal/blackbox	36.067s
+ok  	api-audit-explorer/internal/crashlog	0.276s
+ok  	api-audit-explorer/cmd/unravis-blackbox	6.580s
+exit=0
+
+$ go test -count=1 -race ./internal/bbsql/ ./cmd/unravis-blackbox/
+ok  	api-audit-explorer/internal/bbsql	22.374s
+ok  	api-audit-explorer/cmd/unravis-blackbox	26.859s
+exit=0
+
+$ go test -count=1 -v -run TestSQLCrashReport|TestReadCrashReport|TestSQLCrashRefusedFolder|TestSQLCrashVerifiedFolder|TestSQLCrashScanDecision|TestSQLCrashUncreatableFolder|TestSQLCrashPartiallyMarked|TestSQLCrashTickStatus ./internal/bbsql/ ./cmd/unravis-blackbox/
+=== RUN   TestSQLCrashReportDurableFailureRetriesAndTicksPreserve
+--- PASS: TestSQLCrashReportDurableFailureRetriesAndTicksPreserve (0.06s)
+=== RUN   TestSQLCrashReportBounds
+--- PASS: TestSQLCrashReportBounds (0.00s)
+=== RUN   TestSQLCrashReportNeverStepsBackFromAPartiallyMarkedBatch
+--- PASS: TestSQLCrashReportNeverStepsBackFromAPartiallyMarkedBatch (0.00s)
+=== RUN   TestSQLCrashReportCountsANewBatchForward
+--- PASS: TestSQLCrashReportCountsANewBatchForward (0.01s)
+=== RUN   TestSQLCrashReportClampsADumpTimeAheadOfTheClock
+--- PASS: TestSQLCrashReportClampsADumpTimeAheadOfTheClock (0.00s)
+=== RUN   TestReadCrashReportKeepsADurableReportAheadOfTheClock
+--- PASS: TestReadCrashReportKeepsADurableReportAheadOfTheClock (0.00s)
+=== RUN   TestSQLCrashReportCountsOneNewCrashAfterALargerDurableReport
+--- PASS: TestSQLCrashReportCountsOneNewCrashAfterALargerDurableReport (0.01s)
+=== RUN   TestSQLCrashReportCountsOnlyTheNewFilesOfAMixedBatch
+--- PASS: TestSQLCrashReportCountsOnlyTheNewFilesOfAMixedBatch (0.01s)
+=== RUN   TestSQLCrashReportCountsEveryRestartOfACrashLoop
+--- PASS: TestSQLCrashReportCountsEveryRestartOfACrashLoop (0.00s)
+=== RUN   TestSQLCrashReportSaturatesAtTheRetentionBound
+--- PASS: TestSQLCrashReportSaturatesAtTheRetentionBound (0.00s)
+PASS
+ok  	api-audit-explorer/internal/bbsql	0.237s
+=== RUN   TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport
+--- PASS: TestSQLCrashTickStatusOffAndCleanStopPreserveTheReport (0.08s)
+=== RUN   TestSQLCrashPartiallyMarkedBatchKeepsTheDurableReport
+--- PASS: TestSQLCrashPartiallyMarkedBatchKeepsTheDurableReport (0.01s)
+=== RUN   TestSQLCrashRefusedFolderIsNeverReadCountedOrMarked
+--- PASS: TestSQLCrashRefusedFolderIsNeverReadCountedOrMarked (0.00s)
+=== RUN   TestSQLCrashVerifiedFolderStillReportsWhenCaptureCannotStart
+--- PASS: TestSQLCrashVerifiedFolderStillReportsWhenCaptureCannotStart (0.00s)
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/verified,_capture_running
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/verified,_capture_failed_later
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/refused_by_the_privacy_check
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/refused,_whatever_error_came_back
+=== RUN   TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/never_checked_(folder_not_created)
+--- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder (0.00s)
+    --- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/verified,_capture_running (0.00s)
+    --- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/verified,_capture_failed_later (0.00s)
+    --- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/refused_by_the_privacy_check (0.00s)
+    --- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/refused,_whatever_error_came_back (0.00s)
+    --- PASS: TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder/never_checked_(folder_not_created) (0.00s)
+=== RUN   TestSQLCrashUncreatableFolderIsNeverListed
+--- PASS: TestSQLCrashUncreatableFolderIsNeverListed (0.00s)
+=== RUN   TestSQLCrashReportReachableFromLocalCLI
+--- PASS: TestSQLCrashReportReachableFromLocalCLI (0.00s)
+=== RUN   TestSQLCrashReportInvalidIsDroppedNotPrinted
+--- PASS: TestSQLCrashReportInvalidIsDroppedNotPrinted (0.00s)
+PASS
+ok  	api-audit-explorer/cmd/unravis-blackbox	0.179s
+exit=0
+

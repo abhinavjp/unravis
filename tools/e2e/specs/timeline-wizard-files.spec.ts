@@ -5,6 +5,7 @@
 //   TLWIZ-02  The same log under another name, from a server not in the host list (the wizard adds the server by itself): the same three facts hold.
 import { test, expect, type Page } from '../support/fixtures';
 import { goHome, filesTile } from '../support/ui';
+import { putHostList } from '../support/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -88,7 +89,7 @@ async function expectPageHasTheFile(page: Page, trace: Trace): Promise<void> {
 }
 
 test('TLWIZ-01: an IIS log added in the wizard for a listed server shows on the Timeline, not as "no file for this source"', async ({ page, api }) => {
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   const title = 'QA Wizard File On Timeline';
   await makeCaseWith(page, title, { name: 'u_ex261020.log', buffer: Buffer.from(RAW) });
 
@@ -98,7 +99,7 @@ test('TLWIZ-01: an IIS log added in the wizard for a listed server shows on the 
 });
 
 test('TLWIZ-02: the same log from a server that is not in the host list shows on the Timeline too', async ({ page, api }) => {
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   const title = 'QA Wizard Unlisted File On Timeline';
   // Synthetic server name, not in the host list; the other name the log is known by in this suite (UNLISTED-01).
   const buffer = Buffer.from(RAW.replace(/\bWEB-A\b/g, 'ISS-PROD-07'));

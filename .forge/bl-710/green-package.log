@@ -1,0 +1,6 @@
+== CGO_ENABLED=0 go test -count=1 ./internal/blackbox ./cmd/unravis-blackbox ==
+ok  	api-audit-explorer/internal/blackbox	1058.060s
+ok  	api-audit-explorer/cmd/unravis-blackbox	85.054s
+packages exit=0
+== go vet ==
+vet exit=0

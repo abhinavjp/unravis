@@ -1,0 +1,17 @@
+== after merging origin/develop into external/bl-cf-05 ==
+Thu Dec 17 02:08:13 AST 2026
+  duration_ms: 4.0007
+  type: 'test'
+  ...
+1..204
+# tests 204
+# suites 0
+# pass 204
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3402.1064
+node exit=0
+ok  	api-audit-explorer/internal/server	0.413s
+go exit=0

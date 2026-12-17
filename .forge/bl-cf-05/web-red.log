@@ -1,0 +1,141 @@
+TAP version 13
+# Subtest: BL-CF-05 wizard retries stale CAS with fresh revision and reapplies add without dropping aliases or zones
+not ok 1 - BL-CF-05 wizard retries stale CAS with fresh revision and reapplies add without dropping aliases or zones
+  ---
+  duration_ms: 32.7178
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\bl-cf-05\\web\\tests\\hostDefault.test.cjs:55:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   ok: false,
+    +   reason: 'failed'
+    -   label: 'mine',
+    -   ok: true
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ok: true
+    label: 'mine'
+  actual:
+    ok: false
+    reason: 'failed'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\nachi\AppData\Roaming\com.qoder.app.stable\remote-control\sessions\8f8183cd44f737a995503de38f4c97bb\0576f73fb8d1335bb03496e9\bl-cf-05\web\tests\hostDefault.test.cjs:58:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: BL-CF-05 retry rechecks ownership and never duplicates a concurrently added name or alias
+not ok 2 - BL-CF-05 retry rechecks ownership and never duplicates a concurrently added name or alias
+  ---
+  duration_ms: 0.9304
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\bl-cf-05\\web\\tests\\hostDefault.test.cjs:64:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    'failed' !== 'taken'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'taken'
+  actual: 'failed'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\nachi\AppData\Roaming\com.qoder.app.stable\remote-control\sessions\8f8183cd44f737a995503de38f4c97bb\0576f73fb8d1335bb03496e9\bl-cf-05\web\tests\hostDefault.test.cjs:69:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: BL-CF-05 batch recomputes missing names on retry and preserves concurrent edits
+not ok 3 - BL-CF-05 batch recomputes missing names on retry and preserves concurrent edits
+  ---
+  duration_ms: 1.1158
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\bl-cf-05\\web\\tests\\hostDefault.test.cjs:75:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+      {
+    +   ok: false,
+    +   reason: 'failed'
+    -   labels: [
+    -     'MINE',
+    -     'second'
+    -   ],
+    -   ok: true
+      }
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+    ok: true
+    labels:
+      0: 'MINE'
+      1: 'second'
+  actual:
+    ok: false
+    reason: 'failed'
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\nachi\AppData\Roaming\com.qoder.app.stable\remote-control\sessions\8f8183cd44f737a995503de38f4c97bb\0576f73fb8d1335bb03496e9\bl-cf-05\web\tests\hostDefault.test.cjs:78:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: BL-CF-05 zone retry refuses a conflicting concurrent edit instead of overwriting it
+not ok 4 - BL-CF-05 zone retry refuses a conflicting concurrent edit instead of overwriting it
+  ---
+  duration_ms: 1.0529
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\bl-cf-05\\web\\tests\\hostDefault.test.cjs:84:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    undefined !== 412
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 412
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\nachi\AppData\Roaming\com.qoder.app.stable\remote-control\sessions\8f8183cd44f737a995503de38f4c97bb\0576f73fb8d1335bb03496e9\bl-cf-05\web\tests\hostDefault.test.cjs:89:10)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+# Subtest: BL-CF-05 shared intent helper retries only named stale preconditions and caps total work
+not ok 5 - BL-CF-05 shared intent helper retries only named stale preconditions and caps total work
+  ---
+  duration_ms: 0.553
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\bl-cf-05\\web\\tests\\hostDefault.test.cjs:95:1'
+  failureType: 'testCodeFailure'
+  error: 'cases.modifyHosts is not a function'
+  code: 'ERR_TEST_FAILURE'
+  name: 'TypeError'
+  stack: |-
+    TestContext.<anonymous> (C:\Users\nachi\AppData\Roaming\com.qoder.app.stable\remote-control\sessions\8f8183cd44f737a995503de38f4c97bb\0576f73fb8d1335bb03496e9\bl-cf-05\web\tests\hostDefault.test.cjs:102:32)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1710.9789

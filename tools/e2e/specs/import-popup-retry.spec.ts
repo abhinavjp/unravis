@@ -7,7 +7,7 @@
 import { test, expect, type Page } from '../support/fixtures';
 import type { Locator } from '@playwright/test';
 import { goHome, openCase, filesTile } from '../support/ui';
-import { createCase, ensureHost, type ApiFn } from '../support/api';
+import { createCase, ensureHost, putHostList, type ApiFn } from '../support/api';
 
 const FIELDS =
   '#Fields: date time s-sitename s-computername s-ip cs-method cs-uri-stem cs-uri-query s-port cs-username c-ip cs(User-Agent) cs(Cookie) cs(Referer) sc-status sc-substatus sc-win32-status time-taken';
@@ -54,7 +54,7 @@ test('IP-14: a file refused for a missing computer reopens the popup on that fix
   await expect(importButton(dialog, 2)).toBeEnabled();
 
   // The computer is taken off the list behind the popup's back, so the server will refuse the second file.
-  const dropped = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'web-a', role: 'iis', tz: 'UTC' }] });
+  const dropped = await putHostList(api, [{ label: 'web-a', role: 'iis', tz: 'UTC' }]);
   expect(dropped.status).toBe(200);
   await importButton(dialog, 2).click();
 

@@ -1,0 +1,56 @@
+== clean develop f870063c8 (LF), the way step 9 runs it: every package, -count=1 -timeout 10m -json ==
+Thu Dec 17 01:58:24 AST 2026
+go test exit=1
+Thu Dec 17 02:10:24 AST 2026
+Windows host: comparing with docs/desktop/baseline-go-tests.windows.txt
+::notice::quarantined failure (BL-593, until 2026-12-24): api-audit-explorer/internal/blackbox.TestClumsyWrongReadKeyIsRefusedEveryWay
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEventsTimeBudgetAndCancel
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartExit12AttachesToTheOtherOwner
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyEveryRouteIsGuardedAndRepeatedWrongKeysAreTurnedAway
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestBucketCountsTimeoutIsPartial
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/dotnetdiag.TestWindowsDialRejectsForeignOwner
+::notice::quarantined test passes now (BL-586, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestTwoPCsRunAnItemOnce
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyReadersCannotChangeOrEscapeTheFolder
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEachTimeBudgetIsReportedAsABudget
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyFullDrivePausesThenResumesAndSaysSoOnTheStatusPage
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestRunHostWithSelectedTargetsRecordsCleanly
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/evidence.TestScrubSecretsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast/json_arrays
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoClaimsNeverCallsTheHost
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeClaimsRunsAndPublishes
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeRunsAPullRequestEndToEnd
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostsShadowStatusesAndNeverTheRequiredNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoStatusPostsNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostRequiredIsLoudAndPostsTheRealNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPublishesItselfAndShowsTheOthers
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_ExportRestoreKeepsEventsAndTags
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_NewRoutesRefuseWithoutTokenAndWithForeignOrigin
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartStartsAndWaitsForHello
+::notice::baseline entry now passes, trim it from docs/desktop/baseline-go-tests.windows.txt: api-audit-explorer/internal/blackbox.TestCompositionFootprintGate
+NEW FAILURE api-audit-explorer/cmd/audit-explorer.TestKillDuringWriteReopens
+    | === RUN   TestKillDuringWriteReopens
+    |     shutdown_windows_test.go:452: killed after 20 reported saves; left behind: [C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2947790688\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2947790688\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-wal C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2947790688\001\data\mcp\mcp.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2947790688\001\data\mcp\mcp.db-wal]
+    |     shutdown_windows_test.go:462: open C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2947790688\001\unravis-desktop.exe: The requested operation cannot be performed on a file with a user-mapped section open.
+    | --- FAIL: TestKillDuringWriteReopens (13.83s)
+NEW FAILURE api-audit-explorer/internal/blackbox.TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+    | === RUN   TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest
+    |     clumsy_test.go:282: only 1 ticks finished collecting, want 3
+    | --- FAIL: TestClumsyStopInTheMiddleOfWritingLeavesWholeLinesAndACleanManifest (8.36s)
+NEW FAILURE api-audit-explorer/internal/blackbox.TestCompositionStalledSourceBounded
+    | === RUN   TestCompositionStalledSourceBounded
+    |     budget_composition_test.go:907: no current recording file
+    | --- FAIL: TestCompositionStalledSourceBounded (0.52s)
+NEW FAILURE api-audit-explorer/tools/ops-spike/jobspike.TestWindowsReader
+    | === RUN   TestWindowsReader
+    | --- FAIL: TestWindowsReader (39.43s)
+NEW FAILURE api-audit-explorer/tools/ops-spike/jobspike.TestWindowsReader/scheduled-interactive
+    | === RUN   TestWindowsReader/scheduled-interactive
+    |     job_windows_test.go:67: open C:\Users\nachi\AppData\Local\Temp\TestWindowsReader3032287258\001\priority.txt: The process cannot access the file because it is being used by another process.
+    | --- FAIL: TestWindowsReader/scheduled-interactive (6.26s)
+NEW FAILURE pkg.api-audit-explorer/internal/localci
+NEW FAILURE pkg.api-audit-explorer/internal/pipesec
+NEW FAILURE pkg.api-audit-explorer/internal/remote/sshdirect
+NEW FAILURE pkg.api-audit-explorer/internal/setup
+10 failing, 39 in baseline, 9 new
+compare exit=1

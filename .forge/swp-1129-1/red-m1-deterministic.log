@@ -1,0 +1,35 @@
+# RED: recorder.go temporarily changed to read r.walk.snapshot() AFTER r.walk.start (the order M1 forbids).
+# git diff of the temporary change:
+diff --git a/internal/blackbox/recorder.go b/internal/blackbox/recorder.go
+index 38684709..8f59ca77 100644
+--- a/internal/blackbox/recorder.go
++++ b/internal/blackbox/recorder.go
+@@ -455,7 +455,6 @@ func (r *Recorder) Tick(now time.Time) {
+ 		// The last COMPLETED walk is read BEFORE a new one is started, so a walk this tick starts can never land on
+ 		// this tick: the sample that starts a walk never carries the catalogue that walk produced. The order is the
+ 		// guarantee — reading it after the start would make it a coin flip.
+-		entries, st, seq := r.walk.snapshot()
+ 		if r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs) {
+ 			// The catalogue walk runs on its own goroutine (SWP-1129-1): a slow share or a huge folder can never
+ 			// delay this tick. A walk that is still running is skipped, never queued, and the next round tries again.
+@@ -463,6 +462,7 @@ func (r *Recorder) Tick(now time.Time) {
+ 				r.lastLogs = now
+ 			}
+ 		}
++		entries, st, seq := r.walk.snapshot() // TEMPORARY RED: read AFTER the start
+ 		// The tick only carries the last completed walk, and only when it is new. A walk that panics or is cancelled
+ 		// publishes nothing, so the previous catalogue stays.
+ 		if seq != r.logsSeq {
+# go test -count=1 -run '^TestTickReadsTheWalkSnapshotBeforeStartingTheWalk$' -v ./internal/blackbox/
+=== RUN   TestTickReadsTheWalkSnapshotBeforeStartingTheWalk
+    recorder_test.go:305: sample 0 carries 1 log entries, want 0: the tick must read the last completed walk before it starts a new one, so the sample that starts a walk never carries the catalogue that walk produced
+--- FAIL: TestTickReadsTheWalkSnapshotBeforeStartingTheWalk (0.01s)
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.038s
+FAIL
+# exit: 1
+
+# go test -count=50 -run '^TestTickReadsTheWalkSnapshotBeforeStartingTheWalk$' -v ./internal/blackbox/ (summary)
+runs failed: 50 of 50; runs passed: 0
+FAIL	api-audit-explorer/internal/blackbox	0.158s
+FAIL

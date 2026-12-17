@@ -1,0 +1,26 @@
+--- FAIL: TestLogsWalkPanicDoesNotStopTheRecorder (0.02s)
+panic: walk boom [recovered, repanicked]
+
+goroutine 27 [running]:
+testing.tRunner.func1.2({0x7ff6158972d0, 0x7ff614feb1f0})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2125 +0x239
+testing.tRunner.func1()
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2128 +0x329
+panic({0x7ff6158972d0?, 0x7ff614feb1f0?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/runtime/panic.go:859 +0x125
+api-audit-explorer/internal/blackbox.TestLogsWalkPanicDoesNotStopTheRecorder.func2(0x3dd26106a180?, 0x57?)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/swp-1129-1/internal/blackbox/logs_walk_test.go:105 +0x4c
+api-audit-explorer/internal/blackbox.CatalogueLogsStatus.func2({0x3dd26106a180, 0x57}, 0x0)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/swp-1129-1/internal/blackbox/logs.go:86 +0x159
+api-audit-explorer/internal/blackbox.CatalogueLogsStatus({0x3dd260edf7d0?, 0x7ff6157c9ad8?, 0x7ff615a12b80?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/swp-1129-1/internal/blackbox/logs.go:137 +0x1bb
+api-audit-explorer/internal/blackbox.(*Recorder).Tick(0x3dd26110f508, {0x3dd260edf840?, 0x57?, 0x0?})
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/swp-1129-1/internal/blackbox/recorder.go:452 +0x106a
+api-audit-explorer/internal/blackbox.TestLogsWalkPanicDoesNotStopTheRecorder(0x3dd2614fc200)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/swp-1129-1/internal/blackbox/logs_walk_test.go:111 +0x1c5
+testing.tRunner(0x3dd2614fc200, 0x7ff615979178)
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2195 +0xc3
+created by testing.(*T).Run in goroutine 1
+	C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/toolchains/go/src/testing/testing.go:2260 +0x4b4
+FAIL	api-audit-explorer/internal/blackbox	0.372s
+FAIL

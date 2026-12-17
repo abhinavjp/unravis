@@ -193,6 +193,11 @@ type Manager struct {
 	// ExpectSHA256, when set, is the hash the new recorder program must have for Update to go on (the self-update helper sets it
 	// to the hash it checked before starting the program). Empty skips the check.
 	ExpectSHA256 string
+	// ForMarker names the pending marker this update was started for (BL-710): the word markerToken gives for the marker the
+	// recorder's own updater wrote just before it started this helper. While it is set, and only while the marker on disk still
+	// has that word, the helper records what became of the attempt. An update started from the app's own button leaves it empty
+	// and then writes no result at all.
+	ForMarker string
 
 	// rename replaces os.Rename in an update's program swap; tests set it to
 	// refuse a rename. Nil means os.Rename.

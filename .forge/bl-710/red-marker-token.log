@@ -1,0 +1,6 @@
+# red on 2e7a6bce (before the fix): go test -count=1 -run TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored ./internal/blackbox/
+--- FAIL: TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored (0.00s)
+    update_result_test.go:398: the earlier attempt's "rolled-back" judged the new marker
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	0.015s
+FAIL

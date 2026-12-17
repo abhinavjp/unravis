@@ -1,0 +1,7 @@
+=== RUN   TestFootprintSWP1129Temp
+    zz_footprint_swp1129_test.go:47: scan  : folder of 50000 names, kept 200, visited 5000, truncated true, bytes 2145304, allocations 20630, time 24.5805ms
+    zz_footprint_swp1129_test.go:83: walk  : on its own goroutine, kept 200, visited 5000, truncated true, bytes 2080192, allocations 20635, time 24.6023ms
+    zz_footprint_swp1129_test.go:93: tick  : with LogsCatalogue on, a tick that only starts the walk and reads the last result: bytes 137424, allocations 709
+--- PASS: TestFootprintSWP1129Temp (139.11s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	139.813s

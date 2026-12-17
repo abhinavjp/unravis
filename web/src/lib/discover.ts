@@ -1,4 +1,5 @@
-import { CaseApiError, casePath, fetchImportJob, cancelImportJob, getHostEntries, isJobId, json, putHostEntries, send, type ImportJob } from './cases';
+import { CaseApiError, casePath, fetchImportJob, cancelImportJob, getHostSnapshot, isJobId, json, modifyHosts, putHostEntries, send, type ImportJob } from './cases';
+import { findListedHost } from './zoneChoice';
 import { unreadableText } from './copy/discoverCopy';
 import { pacedSleep } from './visibility';
 
@@ -449,9 +450,12 @@ function scanPath(scanId: string): string {
 /** The client for the real server. It uses the session token and the global fetch, so a test can replace fetch. */
 export const discoverClient: DiscoverClient = {
   async confirmHost(host, signal) {
-    const entries = await getHostEntries(signal);
-    if (entries.some((e) => e.label === host.label)) return;
-    await putHostEntries([...entries, { label: host.label, aliases: host.aliases, role: '', tz: host.tz, logicalCores: host.cores > 0 ? host.cores : null, runtime: '' }], signal);
+    await modifyHosts((entries) => ({
+      // An existing computer keeps its zone, aliases and metadata, including
+      // when a competing writer added it between our read and conditional PUT.
+      entries: findListedHost(host.label, entries) ? null : [...entries, { label: host.label, aliases: host.aliases, role: '', tz: host.tz, logicalCores: host.cores > 0 ? host.cores : null, runtime: '' }],
+      result: null
+    }), { get: () => getHostSnapshot(signal), put: (entries, tag) => putHostEntries(entries, tag, signal) });
   },
   async capabilities(signal) {
     const response = await send('/discover/capabilities', {}, signal);

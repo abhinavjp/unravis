@@ -2,6 +2,7 @@
 // read the IIS guide, add them, and find on the last step that the files are already held and are not asked for again.
 import { test, expect, type Page } from '../support/fixtures';
 import { goHome, filesTile } from '../support/ui';
+import { putHostList, type ApiFn } from '../support/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -119,7 +120,7 @@ test('FILES-03: removing a source takes its file with it, and Review has nothing
 
 test('FILES-04: the case is made, and the held IIS web log is read without choosing it again', async ({ page, api }) => {
   // The W3C fixture names its server WEB-A; the host list has to know it, as it does for any file on the way in.
-  const hosts = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }] });
+  const hosts = await putHostList(api, [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }]);
   expect(hosts.status).toBe(200);
   await openPanel(page, 'QA Import Files Create');
   await page.getByLabel('Choose files to import').setInputFiles([W3C]);
@@ -138,7 +139,7 @@ test('FILES-04: the case is made, and the held IIS web log is read without choos
 });
 
 test('FILES-05: a file can be dropped from the list, and a source taken out later, and neither is on Review or in what is sent', async ({ page, api }) => {
-  const hosts = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }] });
+  const hosts = await putHostList(api, [{ label: 'WEB-A', role: 'iis', tz: 'UTC' }]);
   expect(hosts.status).toBe(200);
   // Every upload of the create goes to /api/cases/{id}/imports; the file name is in the multipart part, which the browser does not
   // always hand back, so the uploads are counted here and the names are checked from what the case recorded.
@@ -193,8 +194,7 @@ test('FILES-05: a file can be dropped from the list, and a source taken out late
 
 // ---- Computers and time zones, the result table, the actions at the end, and a dropped folder (packets P4, P5, P10)
 
-type ApiFn = (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
-const putHosts = (api: ApiFn, labels: string[]) => api('PUT', '/api/hosts', { version: 1, hosts: labels.map((label) => ({ label, role: 'iis', tz: 'UTC' })) });
+const putHosts = (api: ApiFn, labels: string[]) => putHostList(api, labels.map((label) => ({ label, role: 'iis', tz: 'UTC' })));
 
 async function holdFiles(page: Page, title: string, files: string[]) {
   await openPanel(page, title);

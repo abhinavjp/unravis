@@ -1,0 +1,4 @@
+ok  	api-audit-explorer/internal/pipesec	3.380s
+ok  	api-audit-explorer/internal/remote/sshdirect	21.378s
+ok  	api-audit-explorer/internal/setup	614.783s
+pkgs exit=0

@@ -81,7 +81,15 @@ for (const screen of screens) {
         await new Promise((done) => setTimeout(done, 100));
       }
     }
-    const hosts = (method: string, body?: string) => fetch(env.base + '/api/hosts', { method, headers: { 'X-Audit-Token': env.token, 'Content-Type': 'application/json' }, body }).then((r) => (r.ok ? r.text() : null)).catch(() => null);
+    // The route answers a save only when it carries the revision of the list it read, so a write reads the tag first.
+    const hosts = async (method: string, body?: string) => {
+      const headers: Record<string, string> = { 'X-Audit-Token': env.token, 'Content-Type': 'application/json' };
+      try {
+        if (method === 'PUT') headers['If-Match'] = (await fetch(env.base + '/api/hosts', { headers })).headers.get('ETag') ?? '';
+        const r = await fetch(env.base + '/api/hosts', { method, headers, body });
+        return r.ok ? await r.text() : null;
+      } catch { return null; }
+    };
     const hostsBefore = screen.restoreHosts ? await hosts('GET') : null;
     await page.addInitScript(() => { try { localStorage.setItem('unravis.theme', 'dark'); } catch { /* ignore */ } });
     await page.clock.setFixedTime(env.demoNow);
