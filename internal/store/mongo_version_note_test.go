@@ -117,7 +117,11 @@ func TestAddSourceHoldsADriverPathChangeUntilAccepted(t *testing.T) {
 	if items, _ := s.Sources(context.Background()); len(items) != 0 {
 		t.Fatalf("a refused add opened a source: %+v", items)
 	}
-	if _, err := book.Accept(mongoversion.KeyOf("old-mongo:27017")); err != nil {
+	key, err := book.KeyOf("old-mongo:27017")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.Accept(key); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	next = &versionedClient{version: "4.4.29"}
