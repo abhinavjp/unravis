@@ -145,7 +145,7 @@ export const redisHostProblem = (host: string): string => {
   return /\s/.test(h) || looksLikeScript(host) ? T.serverNameNoSpaces : '';
 };
 
-export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean): WholeProblem | null {
+export function validateConnection(kind: WholeKind, draft: ConnectionDraft, partial: PartialConnection, refused: boolean, ownNames: readonly string[] = []): WholeProblem | null {
   if (kind === 'sql') {
     const all: Record<string, string> = {};
     const message = !draft.server.trim() ? T.sqlTypedServer : sqlServerProblem(draft.server);
@@ -163,6 +163,8 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
   const address = kind === 'redis' ? portProblem(draft.port) : mongoAddressProblem(draft.address);
   if (partial !== 'signin' && address) return { field: kind === 'redis' ? 'r-port' : 'm-uri', message: address };
   if (partial !== 'signin' && draft.tls === 'custom' && !draft.caPath.trim()) return { field: kind === 'redis' ? 'r-ca' : 'm-ca', message: T.caPathNeeded };
+  // BL-1195: the app saves a Redis on another computer only with its password (redis-password-invalid otherwise), so the form asks first.
+  if (kind === 'redis' && partial !== 'signin' && !draft.password && !(draft.pick && draft.savedPassword) && redisIsFar(draft, ownNames)) return { field: 'r-pw', message: T.farNeedsPassword };
   if (partial !== 'address' && (refused || draft.user.trim() || draft.savedPassword) && !draft.password && !(draft.savedPassword && (kind === 'mongo' || draft.pick))) return { field: kind === 'redis' ? 'r-pw' : 'm-pw', message: draft.user.trim() && !draft.savedPassword ? T.typedWithoutPassword : refused && !draft.pick ? BBW_TEXT.stillRefused(kind === 'redis' ? 'Redis' : 'MongoDB') : T.typedPassword };
   return null;
 }

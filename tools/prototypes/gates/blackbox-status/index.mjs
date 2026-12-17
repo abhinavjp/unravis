@@ -56,7 +56,8 @@ const formScripts = [
     { 'r-port': '0', 'r-pw': 'wrong' }),
   // Owner approval 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the Redis server is typed, never locked. A name of another computer shows the
   // other-server warning (Choose encryption, Copy a Redis security note); a name with a space is refused; an empty one asks for the name.
-  script('Redis server on another computer', { 'r-host': 'cache01' }, { 'r-host': 'bad host' }),
+  // The app saves a Redis on another computer only with its password (BL-1195), so the valid case types one.
+  script('Redis server on another computer', { 'r-host': 'cache01', 'r-pw': 'test-password' }, { 'r-host': 'bad host' }),
   script('MongoDB change / whole connection',
     { 'm-uri': 'mongodb://localhost:27017', 'm-usr': 'unravis-bb', 'm-pw': 'test-password' },
     { 'm-uri': 'mongodb://nosuch:27017', 'm-pw': 'wrong' }),

@@ -100,6 +100,8 @@ export const FORM = {
   typedAddress: 'Type the connection address.',
   typedUser: 'Type the user name.',
   typedPassword: 'Type the password.',
+  /** BL-1195: the recorder saves a Redis on another computer only with its password. */
+  farNeedsPassword: 'A Redis on another computer needs its password. Type it.',
   typedBoth: 'Type the user name and password.',
   typedPort: 'Type a port from 1 to 65535.',
   notSaved: 'Not saved.',

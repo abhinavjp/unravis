@@ -116,7 +116,7 @@ test('picking a saved Redis on another server is allowed: it is marked, fills ho
 });
 
 test('validation: empty and unusable servers are refused before any call, on r-host, with the prototype words', () => {
-  const v = (host, port = '6379') => conn.validateConnection('redis', draft({ host, port }), 'full', false);
+  const v = (host, port = '6379') => conn.validateConnection('redis', draft({ host, port, password: 'pw' }), 'full', false);
   assert.deepEqual([v('').field, v('').message], ['r-host', 'Type the server name first.']);
   assert.deepEqual([v('  ').field, v('  ').message], ['r-host', 'Type the server name first.']);
   assert.deepEqual([v('red is').field, v('red is').message], ['r-host', 'Type the server name, with no spaces.']);
@@ -186,4 +186,15 @@ test('the case wizard card offers Use it for recording for a Redis on any comput
   const card = read('src', 'components', 'wizard', 'RedisCaseCard.svelte');
   assert.doesNotMatch(card, /this PC only|localRedis|redisUseThisPcOnly/);
   assert.equal('redisUseThisPcOnly' in loadTypeScript('src/lib/copy/wizardSourcesCopy.ts').SOURCES_TEXT, false);
+});
+
+test('BL-1195: a Redis on another computer is not saved without its password; the form asks before anything is sent', () => {
+  const v = (over, partial = 'full') => conn.validateConnection('redis', draft(over), partial, false, OWN);
+  assert.deepEqual(v({ host: 'redis.example.test' }), { field: 'r-pw', message: 'A Redis on another computer needs its password. Type it.' });
+  assert.equal(v({ host: 'redis.example.test', password: 'pw' }), null);
+  assert.equal(v({ host: 'redis.example.test', pick: 'sv2', savedPassword: true }), null, 'a saved far connection keeps its own password');
+  assert.equal(v({ host: '127.0.0.1' }), null, 'this PC may have no password');
+  assert.equal(v({ host: 'web-a' }), null, 'an own name is this PC');
+  assert.equal(v({ host: 'redis.example.test' }, 'signin'), null, 'the sign-in part has no server');
+  assert.match(read('src', 'lib', 'blackboxStatusRun.svelte.ts'), /validateConnection\(kind, draft, partial, refused, host\.pc\(\)\.ownNames \?\? \[\]\)/);
 });

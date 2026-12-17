@@ -162,7 +162,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
       host.focus('#m-uri');
       return;
     }
-    const problem = validateConnection(kind, draft, partial, refused);
+    const problem = validateConnection(kind, draft, partial, refused, host.pc().ownNames ?? []);
     if (problem) {
       setProblem(problem);
       // As in the prototype, a refusal of what was typed is also said in the result line (SQL Server keeps its per-field messages).
