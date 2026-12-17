@@ -286,6 +286,12 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		if req.RedisTLS.ServerName != "" {
 			args = append(args, "--redis-server-name", req.RedisTLS.ServerName)
 		}
+		if req.RedisTLS.Address != "" {
+			args = append(args, "--redis-address", req.RedisTLS.Address)
+		}
+		if req.RedisTLS.AcceptRemote {
+			args = append(args, "--accept-remote")
+		}
 	case OpSetMongoCredentials:
 		if req.AppPipe != "" {
 			args = append(args, "--app-pipe", req.AppPipe, "--handover-nonce", req.AppNonce, "--mongo-address", req.MongoAddress, "--auth-db", req.MongoAuthDB)
@@ -692,11 +698,14 @@ func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe st
 
 // RedisTLS is the Redis encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path
 // of a CA certificate file, only with custom; ServerName is the name on Redis's certificate (required with system and custom). The helper
-// reads the file itself (an administrator action); the text never travels here. The connection itself is always to 127.0.0.1.
+// reads the file itself (an administrator action); the text never travels here. Address is empty for the Redis on this machine (dialled on
+// 127.0.0.1), or the canonical host:port of another server, with AcceptRemote when the person accepted its warning (BL-1196).
 type RedisTLS struct {
-	Mode       string
-	CAFile     string
-	ServerName string
+	Mode         string
+	CAFile       string
+	ServerName   string
+	Address      string
+	AcceptRemote bool
 }
 
 // RedisTLSValid says whether tl is a setting the helper would take (the same rule as the helper's flags). The empty setting is valid: no flag.
@@ -719,6 +728,9 @@ func RedisTLSValid(tl RedisTLS) bool {
 
 // redisHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.
 func redisHelperTLS(tl RedisTLS) error {
+	if tl.Address != "" && !bbmongo.ValidPinnedAddress(tl.Address) {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis address is not valid."}
+	}
 	if !RedisTLSValid(tl) {
 		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis encryption setting is not valid."}
 	}
@@ -817,7 +829,7 @@ func (t *ThisPC) SetRedisPasswordPipe(ctx context.Context, user, password string
 	if err := redisHelperTLS(tl); err != nil {
 		return false, err
 	}
-	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password}, RedisTLS: tl})
+	a, err := t.do(ctx, HelperRequest{Op: OpSetRedisPassword, AppLogin: &HandoverLogin{Kind: HandoverRedis, User: user, Password: password, Address: tl.Address}, RedisTLS: tl})
 	return a.Delivered, err
 }
 

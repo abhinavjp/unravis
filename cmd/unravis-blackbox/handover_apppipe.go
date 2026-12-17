@@ -109,6 +109,7 @@ func decodeAppPipe(raw []byte, nonce, kind string) ([]byte, error) {
 		Kind     string `json:"kind"`
 		User     string `json:"user"`
 		Password string `json:"password"`
+		Address  string `json:"address"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -126,7 +127,8 @@ func decodeAppPipe(raw []byte, nonce, kind string) ([]byte, error) {
 		Kind     string `json:"kind"`
 		User     string `json:"user"`
 		Password string `json:"password"`
-	}{doc.V, doc.Kind, doc.User, doc.Password})
+		Address  string `json:"address,omitempty"`
+	}{doc.V, doc.Kind, doc.User, doc.Password, doc.Address})
 	if err != nil {
 		return nil, errHandover
 	}

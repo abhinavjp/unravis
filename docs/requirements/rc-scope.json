@@ -309,7 +309,20 @@
   "deferrals": []
  },
  "rc.95": {
+  "cutAt": "2026-12-18T18:00:00Z",
   "items": [
+   {
+    "id": "BL-1196",
+    "title": "Redis on another server is allowed with a security warning; the stored password goes only to the address it was typed for",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2gHqJwM4n4gfeVmj97PATF",
+    "approvedWords": "It should never be locked",
+    "markers": [
+     "redis-address",
+     "redis-remote-warning"
+    ],
+    "note": "Built in the recorder, helper CLI and app route; NOT live-verified against a real remote Redis."
+   },
    {
     "id": "BL-AUD-061",
     "title": "MongoDB server version read from the handshake and remembered per server; a driver path change waits as an offer for the person's accept (CLI list and accept, MCP read, app route)",
