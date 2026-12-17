@@ -10,6 +10,8 @@ const pin = '94c281ae29c042330ccf71246090bc4267caae7c';
 const researchPath = 'docs/research/blackbox-sql-vs-brent-ozar.md';
 const matrixPath = 'docs/blackbox/COVERAGE-MATRIX.md';
 const read = p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+// Lines in a file: a final newline ends the last line, it does not start an extra one (155 for a 154-line file was accepted before).
+const lineCount = text => text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
 const numbered = text => text.split('\n').filter(l => /^\| \d+ \|/.test(l));
 function validate(research, matrix) {
   const errors = [];
@@ -54,13 +56,13 @@ function validate(research, matrix) {
   for (const m of research.matchAll(/`(internal\/[\w/.-]+\.go):(\d+)(?:-(\d+))?`/g)) {
     const file = path.join(root, m[1]);
     check(fs.existsSync(file), `referenced code file absent: ${m[1]}`);
-    if (fs.existsSync(file)) check(Number(m[3] ?? m[2]) <= fs.readFileSync(file, 'utf8').split('\n').length, `code line out of range: ${m[0]}`);
+    if (fs.existsSync(file)) check(Number(m[3] ?? m[2]) <= lineCount(fs.readFileSync(file, 'utf8')), `code line out of range: ${m[0]}`);
   }
   for (const m of research.matchAll(/https:\/\/github\.com\/BrentOzarULTD\/SQL-Server-First-Responder-Kit\/blob\/([^/]+)\/([^\s)]+?)(?:#L(\d+)(?:-L(\d+))?)?(?=[)\s])/g)) {
     check(m[1] === pin, 'unpinned First Responder Kit URL');
     const cache = path.join(here, 'primary-' + path.basename(m[2]));
     check(fs.existsSync(cache), `primary cache absent: ${m[2]}`);
-    if (fs.existsSync(cache) && m[3]) check(Number(m[4] ?? m[3]) <= fs.readFileSync(cache, 'utf8').split('\n').length, `primary line out of range: ${m[0]}`);
+    if (fs.existsSync(cache) && m[3]) check(Number(m[4] ?? m[3]) <= lineCount(fs.readFileSync(cache, 'utf8')), `primary line out of range: ${m[0]}`);
   }
   return { errors: [...new Set(errors)], numbered: tally, grouped: gt, areas: mt };
 }
@@ -75,6 +77,7 @@ if (!result.errors.length) {
     [research + '\nLive proven.\n', matrix, 'live claim'],
     [research.replace('| G8 |', '| G7 |'), matrix, 'duplicate group'],
     [research, matrix.replace('## 2.', '## 2. ALTERED'), 'out-of-scope matrix edit'],
+    [research.replace('filestats.go:114-149', 'filestats.go:123-155'), matrix, 'code line past the end of the file'],
   ];
   for (const [r, m, name] of mutants) {
     if (!validate(r, m).errors.length) throw new Error(`verifier missed mutant: ${name}`);
