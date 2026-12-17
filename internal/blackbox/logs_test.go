@@ -20,10 +20,12 @@ func (e lgFakeEntry) Info() (fs.FileInfo, error) { return lgFakeStat{name: e.nam
 // lgFakeDir is a directory entry the fake read serves, so a scan has a subfolder to descend into.
 type lgFakeDir struct{ name string }
 
-func (e lgFakeDir) Name() string               { return e.name }
-func (e lgFakeDir) IsDir() bool                { return true }
-func (e lgFakeDir) Type() fs.FileMode          { return fs.ModeDir }
-func (e lgFakeDir) Info() (fs.FileInfo, error) { return lgFakeStat{name: e.name, mode: fs.ModeDir | 0o755}, nil }
+func (e lgFakeDir) Name() string      { return e.name }
+func (e lgFakeDir) IsDir() bool       { return true }
+func (e lgFakeDir) Type() fs.FileMode { return fs.ModeDir }
+func (e lgFakeDir) Info() (fs.FileInfo, error) {
+	return lgFakeStat{name: e.name, mode: fs.ModeDir | 0o755}, nil
+}
 
 // SWP-1129-1: the scan reads at most logMaxVisited directory entries in all, however many a folder holds, and it
 // reads them in batches no bigger than logReadBatch. A folder of 100,000 names must cost the budget, not 100,000.

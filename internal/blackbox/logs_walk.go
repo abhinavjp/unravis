@@ -28,6 +28,10 @@ type logsWalk struct {
 	// it was last reported). Only start and slowNote read it, and both run on
 	// the goroutine that drives the walk, never on the walk goroutine.
 	now func() time.Time
+	// spawn runs the walk; it is `go f()`. Tests replace it with a call that runs the walk to its end before start
+	// returns, so the order of the tick's snapshot read and its start is checked by construction, not by the
+	// scheduler (SWP-1129-1 review finding M1).
+	spawn func(f func())
 
 	mu        sync.Mutex
 	stop      chan struct{}
@@ -43,7 +47,8 @@ type logsWalk struct {
 
 // newLogsWalk builds the walk. diag is optional (a nil *DiagLog writes nothing).
 func newLogsWalk(diag *DiagLog) *logsWalk {
-	return &logsWalk{scan: catalogueLogsStatus, stop: make(chan struct{}), diag: diag, now: time.Now}
+	return &logsWalk{scan: catalogueLogsStatus, stop: make(chan struct{}), diag: diag, now: time.Now,
+		spawn: func(f func()) { go f() }}
 }
 
 // start begins a walk of the folders roots returns, unless one is in flight or
@@ -61,7 +66,7 @@ func (w *logsWalk) start(roots func() []string) bool {
 	w.startedAt, w.notedAt = w.now(), time.Time{}
 	stop := w.stop
 	w.mu.Unlock()
-	go w.run(roots, stop, done)
+	w.spawn(func() { w.run(roots, stop, done) })
 	return true
 }
 

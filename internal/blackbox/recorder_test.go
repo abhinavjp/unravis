@@ -246,6 +246,8 @@ func TestRecorderWriteFailureKeepsGoing(t *testing.T) {
 // goroutine). The tick reads the last COMPLETED walk before it starts a new one, so the sample that starts a walk can
 // never carry the catalogue that walk produced — the walk lands on a later sample. This asserts that property sample by
 // sample: a count of the samples that carry logs would also pass on the wrong ordering (logs, none, none, logs).
+// With the real goroutine it only catches a wrong order when the walk happens to finish first; the deterministic check
+// is TestTickReadsTheWalkSnapshotBeforeStartingTheWalk.
 func TestRecorderLogsCatalogueOnFirstAndEveryFiveMinutes(t *testing.T) {
 	dir := t.TempDir()
 	writeLog(t, dir, "a.log")
@@ -270,6 +272,40 @@ func TestRecorderLogsCatalogueOnFirstAndEveryFiveMinutes(t *testing.T) {
 		if got := len(smp[i].Logs); got != want {
 			t.Fatalf("sample %d carries %d log entries, want %d: the sample that starts a walk must never carry the catalogue that walk produced",
 				i, got, want)
+		}
+	}
+}
+
+// SWP-1129-1 review finding M1, made deterministic. The walk is run to its end inside start (the spawn seam), so by the
+// time start returns the new catalogue is already published. A tick that read the snapshot AFTER starting the walk would
+// therefore always put that catalogue on the sample that started it; the tick that reads it BEFORE never does. The test
+// above can only catch the wrong order when the scheduler lets the walk finish first; this one catches it every run.
+func TestTickReadsTheWalkSnapshotBeforeStartingTheWalk(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "a.log")
+	g := newRig(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
+	walks := 0
+	g.r.walk.spawn = func(f func()) { walks++; f() } // the walk completes before start returns
+	t.Cleanup(func() { g.r.walk.close() })
+
+	g.r.Tick(g.clk.t)        // starts walk 1, which completes at once
+	g.tick(15 * time.Second) // carries walk 1
+	g.tick(5 * time.Minute)  // starts walk 2, which completes at once
+	g.tick(15 * time.Second) // carries walk 2
+	if walks != 2 {
+		t.Fatalf("walks started %d, want 2", walks)
+	}
+	if _, _, seq := g.r.walk.snapshot(); seq != 2 {
+		t.Fatalf("completed walks %d, want 2", seq)
+	}
+	smp := readSamples(t, g.s.Dir())
+	if len(smp) != 4 {
+		t.Fatalf("samples %d, want 4", len(smp))
+	}
+	for i, want := range []int{0, 1, 0, 1} {
+		if got := len(smp[i].Logs); got != want {
+			t.Fatalf("sample %d carries %d log entries, want %d: the tick must read the last completed walk before it "+
+				"starts a new one, so the sample that starts a walk never carries the catalogue that walk produced", i, got, want)
 		}
 	}
 }
