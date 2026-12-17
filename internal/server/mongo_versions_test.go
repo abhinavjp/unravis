@@ -30,7 +30,10 @@ func TestMongoVersionsRoutesListAndAcceptAWaitingDriverChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := mongoversion.KeyOf("old-mongo:27017")
+	key, err := book.KeyOf("old-mongo:27017")
+	if err != nil {
+		t.Fatal(err)
+	}
 	read34 := mongoversion.FromVersion("3.4.24", 5)
 	read34.Readable, read34.Warning = true, "" // as a build whose 3.4 path reads it would see it
 	if _, err := book.Observe(key, "payroll-old", read34, true); err != nil {

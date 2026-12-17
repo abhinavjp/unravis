@@ -2,6 +2,8 @@ package mongoversion
 
 import (
 	"bytes"
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -22,7 +24,9 @@ import (
 // "a prompt only, never a silent switch"), the source is not opened, and the person accepts the change once (app, CLI, MCP or Code mode).
 // A change on the same path (7.0 to 8.0) is only a notice; the source opens. Until the offer screen is approved the store does not hold
 // the source (store.WithMongoDriverHold is off): the offer then says that the source opened as before and waits only to be accepted.
-// The file is sealed for the person, like the source links. It holds no host: the key is a hash and the label is the one the person gave.
+// The file is sealed for the person, like the source links. It holds no host: the key is a keyed hash (HMAC-SHA256 with a random secret
+// that this install keeps inside the sealed file and never shows), so a key cannot be turned back into an address by trying addresses,
+// and the label is the one the person gave.
 
 const (
 	// MaxEntries is the most servers remembered; the one seen longest ago goes first.
@@ -31,7 +35,10 @@ const (
 	// TestBookFileSizeFitsMaxEntriesAtTheirLargest), with room to spare.
 	maxFileSize = 2 << 20
 	maxLabel    = 120
-	keyLen      = 16 // hex characters of the address hash
+	keyLen      = 16 // hex characters of the keyed address hash
+	secretLen   = 32 // bytes of the install's key secret
+	// bookVersion 2 keeps the key secret; a version 1 book (keys were a plain hash of the address) is upgraded when it is next read.
+	bookVersion = 2
 )
 
 var (
@@ -57,7 +64,8 @@ type Change struct {
 
 // Entry is one remembered server.
 type Entry struct {
-	// Key names the server in commands (unravis sources mongo-versions accept --key KEY): a hash of the address, never the address.
+	// Key names the server in commands (unravis sources mongo-versions accept --key KEY): a keyed hash of the address, never the
+	// address, and stable for this install.
 	Key string `json:"key"`
 	// Label is the connection label the person gave, or "connection" and the public connection id; never a host. Empty when a check
 	// saw the server before any source was opened on it.
@@ -86,11 +94,21 @@ type Book struct {
 	protector sealedfile.Protector
 	now       func() time.Time
 	mu        sync.Mutex
+	// secret is the key secret last read from or written to the file: kept so a key stays the same while the app runs, even when
+	// the file had to start again.
+	secret []byte
+	// legacyWaiting is true while the file holds servers of a version 1 book that no connect has named again.
+	legacyWaiting bool
 }
 
 type document struct {
-	Version int     `json:"version"`
+	Version int `json:"version"`
+	// Secret is the install's key secret (hex). It never leaves the sealed file.
+	Secret  string  `json:"secret,omitempty"`
 	Entries []Entry `json:"entries"`
+	// Legacy maps the key of a server carried over from a version 1 book to the plain hash that book named it by, until a connect
+	// names that server again (KeyOf then gives it its keyed hash). Inside the sealed file only; never listed.
+	Legacy map[string]string `json:"legacy,omitempty"`
 }
 
 // Open returns the book at path. The file is created on the first connect.
@@ -101,17 +119,124 @@ func Open(path string, protector sealedfile.Protector) (*Book, error) {
 	return &Book{path: path, protector: protector, now: time.Now}, nil
 }
 
-// KeyOf is the key of a server address: hosts in lower case and sorted, and a host typed without a port given MongoDB's default port
-// 27017, so the same deployment typed in another order or with the port spelled out is one server. The address must carry no user name
-// or password; callers pass hosts only.
-func KeyOf(hosts string) string {
+// KeyOf is the key of a server address in this book: a keyed hash (HMAC-SHA256 with the install's secret) of the hosts in lower case
+// and sorted, a host typed without a port given MongoDB's default port 27017, so the same deployment typed in another order or with the
+// port spelled out is one server. The secret is made on the first use and kept in the sealed file, so the key stays the same across
+// restarts and an accept key stays valid. A server carried over from a version 1 book takes its keyed hash here, the first time a
+// connect names it again. The address must carry no user name or password; callers pass hosts only, and the book never stores them.
+func (b *Book) KeyOf(hosts string) (string, error) {
+	if b == nil {
+		return "", ErrUnavailable
+	}
+	norm := normalHosts(hosts)
+	if norm == "" {
+		return "", ErrInvalid
+	}
+	b.mu.Lock()
+	secret, waiting := b.secret, b.legacyWaiting
+	b.mu.Unlock()
+	if secret != nil && !waiting {
+		return keyedHash(secret, norm), nil
+	}
+	var key string
+	err := b.mutate(func(d *document) bool {
+		key = keyedHash(b.secret, norm)
+		old := legacyHash(norm)
+		for carried, was := range d.Legacy {
+			if was != old {
+				continue
+			}
+			delete(d.Legacy, carried)
+			if i := indexOf(d.Entries, carried); i >= 0 && indexOf(d.Entries, key) < 0 {
+				rekey(&d.Entries[i], carried, key)
+			}
+			return true
+		}
+		return false
+	})
+	if err != nil {
+		return "", err
+	}
+	return key, nil
+}
+
+// normalHosts is the host list as one server: lower case, trimmed, the default port added, sorted.
+func normalHosts(hosts string) string {
+	if strings.TrimSpace(hosts) == "" {
+		return ""
+	}
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(hosts)), ",")
 	for i := range parts {
 		parts[i] = withDefaultPort(strings.TrimSpace(parts[i]))
 	}
 	sort.Strings(parts)
-	sum := sha256.Sum256([]byte("unravis-mongo-server\x00" + strings.Join(parts, ",")))
+	return strings.Join(parts, ",")
+}
+
+func keyedHash(secret []byte, norm string) string {
+	m := hmac.New(sha256.New, secret)
+	_, _ = m.Write([]byte("unravis-mongo-server\x00" + norm))
+	return hex.EncodeToString(m.Sum(nil))[:keyLen]
+}
+
+// legacyHash is how a version 1 book named a server (a plain hash, which anyone could recompute from an address). It is used only to
+// find a carried-over server again; it is never a key and never listed.
+func legacyHash(norm string) string {
+	sum := sha256.Sum256([]byte("unravis-mongo-server\x00" + norm))
 	return hex.EncodeToString(sum[:])[:keyLen]
+}
+
+// rekey renames an entry, in its offer's command too.
+func rekey(e *Entry, from, to string) {
+	e.Key = to
+	if e.Change != nil {
+		e.Change.Offer = strings.ReplaceAll(e.Change.Offer, from, to)
+	}
+}
+
+func randomKey() (string, error) {
+	buf := make([]byte, keyLen/2)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
+}
+
+// prepare gives the document the install's secret (the one in memory, else a new one) and upgrades a version 1 book: each of its
+// servers gets a random key until a connect names it again, and its plain hash moves to Legacy. It says whether the document changed.
+// The caller holds b.mu.
+func (b *Book) prepare(d *document) (bool, error) {
+	changed := false
+	if d.Secret == "" {
+		if b.secret == nil {
+			secret := make([]byte, secretLen)
+			if _, err := rand.Read(secret); err != nil {
+				return false, err
+			}
+			b.secret = secret
+		}
+		d.Secret = hex.EncodeToString(b.secret)
+		changed = true
+	} else if secret, err := hex.DecodeString(d.Secret); err == nil {
+		b.secret = secret
+	}
+	if d.Version == 1 {
+		d.Version = bookVersion
+		for i := range d.Entries {
+			carried, err := randomKey()
+			if err != nil {
+				return false, err
+			}
+			if d.Legacy == nil {
+				d.Legacy = map[string]string{}
+			}
+			d.Legacy[carried] = d.Entries[i].Key
+			rekey(&d.Entries[i], d.Entries[i].Key, carried)
+		}
+		changed = true
+	}
+	b.legacyWaiting = len(d.Legacy) > 0
+	return changed, nil
 }
 
 // withDefaultPort adds :27017 to a host that names no port ("db" and "db:27017" are one server; "[::1]" and "[::1]:27017" too).
@@ -259,6 +384,14 @@ func (b *Book) List() ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A version 1 book is upgraded and saved before its keys are shown, so a listed key is one an accept finds.
+	if prepared, err := b.prepare(&d); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	} else if prepared && len(d.Entries) > 0 {
+		if err := b.write(d); err != nil {
+			return nil, err
+		}
+	}
 	out := append([]Entry(nil), d.Entries...)
 	sort.SliceStable(out, func(i, j int) bool {
 		ci, cj := out[i].Change != nil, out[j].Change != nil
@@ -344,6 +477,9 @@ func trim(d *document, newest string) {
 		}
 		return d.Entries[i].Key == newest
 	})
+	for _, gone := range d.Entries[MaxEntries:] {
+		delete(d.Legacy, gone.Key)
+	}
 	d.Entries = d.Entries[:MaxEntries]
 }
 
@@ -360,12 +496,22 @@ func (b *Book) mutate(change func(*document) bool) error {
 		if !errors.Is(err, errCorrupt) {
 			return err
 		}
-		// A file that cannot be read starts again: the book is a memory, not a secret, and the next connect fills it again.
-		d = document{Version: 1, Entries: []Entry{}}
+		// A file that cannot be read starts again: the book is a memory, and the next connect fills it again. The secret in memory is
+		// kept, so the keys do not change while the app runs.
+		d = document{Version: bookVersion, Entries: []Entry{}}
 	}
-	if !change(&d) {
+	prepared, err := b.prepare(&d)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	if !change(&d) && !prepared {
 		return nil
 	}
+	return b.write(d)
+}
+
+// write seals and saves the document. The caller holds b.mu and the file lock.
+func (b *Book) write(d document) error {
 	plain, err := json.Marshal(d)
 	if err != nil || len(plain) > maxFileSize {
 		return ErrUnavailable
@@ -385,7 +531,7 @@ var errCorrupt = errors.New("the MongoDB version memory could not be read")
 func (b *Book) read() (document, error) {
 	file, err := os.Open(b.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return document{Version: 1, Entries: []Entry{}}, nil
+		return document{Version: bookVersion, Entries: []Entry{}}, nil
 	}
 	if err != nil {
 		return document{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
@@ -411,8 +557,21 @@ func (b *Book) read() (document, error) {
 	}
 	var d document
 	decoder := json.NewDecoder(bytes.NewReader(plain))
-	if decoder.Decode(&d) != nil || d.Version != 1 || d.Entries == nil || len(d.Entries) > MaxEntries {
+	if decoder.Decode(&d) != nil || (d.Version != 1 && d.Version != bookVersion) || d.Entries == nil || len(d.Entries) > MaxEntries {
 		return document{}, errCorrupt
+	}
+	if d.Version == 1 && (d.Secret != "" || d.Legacy != nil) {
+		return document{}, errCorrupt
+	}
+	if d.Version == bookVersion {
+		if secret, err := hex.DecodeString(d.Secret); err != nil || len(secret) != secretLen {
+			return document{}, errCorrupt
+		}
+	}
+	for carried, was := range d.Legacy {
+		if !ValidKey(carried) || !ValidKey(was) {
+			return document{}, errCorrupt
+		}
 	}
 	for _, e := range d.Entries {
 		if !ValidKey(e.Key) {
