@@ -15,7 +15,7 @@ for (const size of SIZES) {
   test.describe(`${size.name} px`, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
-    test(`BBST-17a Redis on another computer: warning, encryption, security note and the save that carries the address (${size.name})`, async ({ page, context }) => {
+    test(`BBST-17a BL-1196 Redis on another computer: warning, encryption, security note and the save that carries the address (${size.name})`, async ({ page, context }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       const world = await stubWorld(page, 'redis', OK);
       const bodies: Record<string, unknown>[] = [];
