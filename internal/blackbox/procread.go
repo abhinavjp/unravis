@@ -26,6 +26,9 @@ type procTargetReader struct {
 	processes func([]sampler.ProcSample) ([]sampler.ProcSample, error)
 	buf       []sampler.ProcSample
 	prev      map[procID]procReading
+	// clock stamps each read. A group starts a while after the round's time on a
+	// busy host, so rates use the time of the read itself. nil: the round's time.
+	clock func() time.Time
 }
 
 type procReading struct {
@@ -39,6 +42,7 @@ type procFound struct {
 	p       sampler.ProcSample
 	prev    sampler.ProcSample
 	hasPrev bool
+	at      time.Time // when the process was read
 	secs    float64 // since prev; above 0 when hasPrev
 }
 
@@ -46,15 +50,16 @@ func newProcTargetReader(d GroupDeps) (procTargetReader, error) {
 	if d.Targets == nil && d.Processes == nil {
 		return procTargetReader{}, errNoTargets
 	}
-	read := d.Processes
+	read, clock := d.Processes, (func() time.Time)(nil)
 	if read == nil {
+		clock = time.Now
 		src, err := osProcSource()
 		if err != nil {
 			return procTargetReader{}, err // not Windows: the group is skipped
 		}
 		read = src.Processes
 	}
-	return procTargetReader{targets: d.Targets, processes: read}, nil
+	return procTargetReader{targets: d.Targets, processes: read, clock: clock}, nil
 }
 
 func (r *procTargetReader) selected() []ResolvedTarget {
@@ -82,6 +87,9 @@ func (r *procTargetReader) read(now time.Time, targets []ResolvedTarget) ([]proc
 	if err != nil {
 		return nil, err
 	}
+	if r.clock != nil {
+		now = r.clock()
+	}
 	next := make(map[procID]procReading, len(targets))
 	found := make([]procFound, 0, len(targets))
 	for _, t := range targets {
@@ -94,7 +102,7 @@ func (r *procTargetReader) read(now time.Time, targets []ResolvedTarget) ([]proc
 				!targetCreationConfirmed(unixToFiletime(p.Start), t) {
 				continue
 			}
-			f := procFound{key: t.Key, p: *p}
+			f := procFound{key: t.Key, p: *p, at: now}
 			id := idOf(p)
 			if last, ok := r.prev[id]; ok {
 				if secs := now.Sub(last.at).Seconds(); secs > 0 {

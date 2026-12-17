@@ -123,7 +123,7 @@ func (g *procIOGroup) Collect(now time.Time, _ float64) (any, error) {
 	var rows []ProcIOTarget
 	for _, f := range found {
 		row := ProcIOTarget{Target: f.key}
-		elapsed := now.Sub(f.p.Start).Seconds()
+		elapsed := f.at.Sub(f.p.Start).Seconds()
 		if elapsed >= 0 {
 			row.ElapsedSec = &elapsed
 		}

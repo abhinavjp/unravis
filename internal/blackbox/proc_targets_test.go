@@ -77,6 +77,19 @@ func TestProcTargetsGaugesThenRates(t *testing.T) {
 	}
 }
 
+// Rates are over the time between the reads, not between the rounds' own times.
+func TestProcTargetsRatesUseTheReadTime(t *testing.T) {
+	f := &fakeProcs{rows: []sampler.ProcSample{fakeProc(10, 900, 0, 1000, 0)}}
+	g := newProcGroup(t, "proc10", f, ResolvedTarget{Key: "svc:a", PID: 10, Start: 900})
+	at := time.Unix(1000, 0)
+	g.(*proc10Group).reader.clock = func() time.Time { return at }
+	collectProcAt(t, g, 1000)
+	f.rows[0].CPUSeconds, at = 40, time.Unix(1080, 0) // the second group run started 20 s late
+	if got := *collectProcAt(t, g, 1060).(*Proc10Group).Targets[0].CPUPct; got != 50 {
+		t.Fatalf("cpu = %v, want 50 over the 80 s between the reads", got)
+	}
+}
+
 // Identity is PID and creation time: another process under the same PID is not the
 // target, and a new generation starts its rates again.
 func TestProcTargetsReusedPID(t *testing.T) {
