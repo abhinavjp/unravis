@@ -41,6 +41,13 @@ Specs at run 50050114836 (revision 7a8158260, the candidate before the review fi
 ## Fidelity attestation
 `blackbox-status` covers 076, 077, 078, 080, 081 and FID-24. Its attestation was already stale on develop d08fa3b2e. The gate has about 10,500 states, so it runs at 8 lanes on a hosted runner (run 50061976918, revision 80b948cbf, built tree 42154df1502d). Once a complete report exists, every pair is reviewed and `tools/prototypes/attest.mjs` writes the attestation here. `blackbox-doctor-journey` holds (af3a0cbb) because BL-AUD-086 is out.
 
+Run 50061976918 finished complete: 10,825 states, 6,899 pass, 2,638 fail, 1,288 missing (full report and a grouped summary in `external2/evidence`, `runs/50107668924/blackbox-status-of-50061976918/`). Two groups are this PR's:
+- 1,193 recorder setup states: the new IIS request log row (BL-AUD-076) and the Recommended preset that now includes it were not in the prototype. The prototype now has the row, word for word from `catalog.json`. This changes the approved prototype: nachi to confirm.
+- The SQL No access line put U+2068/U+2069 round every login (FID-24). Now only a name with something other than printable ASCII is isolated, so a plain name reads as the prototype does; the hostile-name test stays.
+
+The rest look like develop's own drift (for example "Adds 15 extra checks" against the prototype's 14, from a SQL check develop added). To prove it, the same gate runs on develop as it is (branch `external2/fidelity-develop`, never for merge), and the candidate is captured again (`external2/fidelity-ci`).
+
+
 ## Whole-diff review (17 Dec)
 Two fresh reviewers read the integration diff and the Blackbox stack. Fixed: the AI docs no longer say a Mongo source stays closed (the hold is off), `sources mongo-versions accept` is listed as a command that changes something, the Mongo server key is an HMAC with a per-install secret (it was a plain hash that could be reversed), SQL login names keep a leading space or a trailing tab, newline or no-break space and are refused rather than trimmed (FID-24), the refused name sits in a bidi isolate, the Servers time chip no longer says "Estimating time" beside "Copy may be stuck", and the What's New notes were made honest. One finding (Windows SQL fetch tests) was checked and is wrong: the fake listener already sets a passing check.
 
