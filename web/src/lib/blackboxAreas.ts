@@ -6,11 +6,44 @@ import { BBS_TEXT } from './copy/blackboxStatusCopy';
 import { techCards, type TechCard } from './blackboxStatus';
 import { sqlMethodLead, sqlNoAccessLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { diskSummary, type DiskSummary, type DisksStatus } from './blackboxDisks';
+import { restartOf } from './blackboxRestart';
 
 export type StatusArea = Exclude<TechCard['id'], 'sites'>;
 /** `off` marks a card that is off by choice ('off') or was never set up ('setup'): grey, never counted (DEV-12). */
 export type AreaCard = TechCard & { id: StatusArea; off?: 'off' | 'setup'; /** While the recorder restarts: the card shows its last reading ("Last known: ..."). `unknown` is a part that was not set up and cannot be checked now. */ stale?: boolean; /** A small word beside the title (BL-1040: "Another server (accepted)" on MongoDB). */ mark?: string; unknown?: boolean; /** The Disk space card when more than one drive or path is watched (FID-22). */ disks?: DiskSummary };
 export const isOff = (c: AreaCard): boolean => c.off !== undefined;
+
+/**
+ * Caption and tooltip for a disabled Open charts button when no reading exists yet (BL-1082).
+ * Only a running or restarting recorder promises a first reading soon; paused, stopped, or
+ * not-set-up recorders explain why no readings are arriving.
+ */
+export function chartsCaption(item: BlackboxItem, rec?: Pick<AreaCard, 'word' | 'tone'>, session?: SessionState, pc?: ThisPc): string {
+  if (restartOf(item)) return T.chartsWait(item.facts?.intervalSeconds);
+  if (rec?.word === DETAIL.pausedWord || (item.thisPc && session?.paused)) return T.chartsPaused;
+  const diskPaused = item.state.state === 'disk-low' && item.state.tone === 'bad';
+  if (
+    rec?.word === T.recorderStopped ||
+    rec?.word === DETAIL.serviceWord ||
+    diskPaused ||
+    (item.thisPc && session?.room) ||
+    item.state.state === 'stopped' ||
+    (item.thisPc && pc?.installed && pc?.scanned && !pc?.running)
+  ) {
+    return T.chartsStopped;
+  }
+  if (
+    rec?.word === T.recorderOn ||
+    rec?.word === T.recorderLate ||
+    item.state.state === 'running' ||
+    item.state.state === 'clock-differs' ||
+    item.state.state === 'running-late' ||
+    (item.state.state === 'disk-low' && !diskPaused)
+  ) {
+    return T.chartsWait(item.facts?.intervalSeconds);
+  }
+  return T.chartsNotSetUp;
+}
 
 const DISK_WARN_PERCENT = 20;
 
