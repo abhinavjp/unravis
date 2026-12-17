@@ -175,3 +175,14 @@ func TestRealPKTimeSyncPathsOpen(t *testing.T) {
 		}
 	}
 }
+
+// pdhCounterOf returns the instance and counter name of a one-instance path.
+func pdhCounterOf(path string) (inst, counter string, ok bool) {
+	inst, ok = pdhInstanceSection(path)
+	if !ok {
+		return "", "", false
+	}
+	i := strings.IndexByte(path, '(')
+	end := strings.Index(path[i+1:], `)\`)
+	return inst, path[i+1+end+2:], true
+}
