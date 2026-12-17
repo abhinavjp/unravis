@@ -57,6 +57,9 @@ export const BBA_TEXT = {
   more: 'More about this recorder',
   copyAdmin: 'Copy a note for the server admin',
   adminTitle: 'Note for the server admin',
+  /** The note panel of "Copy a Redis security note" (Redis on another server). */
+  redisNoteTitle: 'Note for whoever runs Redis',
+  closeNote: 'Close note',
   copied: 'Copied.',
   charts: 'Open charts',
   chartsLabel: (name: string): string => 'Open charts: ' + name,
@@ -66,6 +69,7 @@ export const BBA_TEXT = {
   chartsNotSetUp: 'Charts appear after recording is set up and takes its first reading.',
   copyFailed: 'Could not copy.',
   sendNote: 'Send the note below to the server admin.',
+  sendRedisNote: 'Send the note below to whoever runs Redis.',
   /** The same note copied from the step-by-step guide: the prototype words it shorter there. */
   sendGuideNote: 'Send the note below to the admin.',
   selectNote: 'Select the note below and copy it by hand.',

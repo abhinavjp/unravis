@@ -7,8 +7,7 @@ export const BBW_TEXT = {
   title: (name: string): string => 'Change the whole connection: ' + name,
   intro: 'Fill in every part of the connection. Unravis checks it first and saves it only when it works.',
   wrongAddress: 'This could also be the wrong address or port. Change the whole connection to fix it.',
-  wrongPort: 'This could also be the wrong port. Redis is read on this PC, so only the port can change.',
-  redisOtherServer: 'Redis is read on this PC, so the server name cannot change. If your Redis runs on another server, install Unravis on that server.',
+  wrongPort: 'This could also be the wrong server name or port.',
   savedLabel: 'Use a saved connection',
   savedNew: 'Type a new connection',
   savedNone: (what: string): string => 'No saved ' + what + ' connections yet.',
@@ -31,7 +30,7 @@ export const BBW_TEXT = {
   sqlTrust: 'Trust server certificate',
   connectionName: 'Connection name (optional)',
   connectionNameHint: 'A short name to find it by. Without one the server name is used.',
-  redisServer: 'Server (locked: this PC only)',
+  redisServer: 'Server',
   redisPort: 'Port',
   redisPortHint: 'Redis usually listens on port 6379.',
   redisUser: 'User name (optional)',
@@ -109,6 +108,9 @@ export const BBW_TEXT = {
   noteIntro: (server: string): string => 'Unravis Blackbox on the server "' + server + '" needs help with:',
   noteLine: (area: string, say: string): string => '- ' + area + ': ' + say,
   noteThanks: 'Thank you.',
+  // "Copy a Redis security note" (Redis on another server): prototype `redisNote`.
+  redisNoteIntro: (server: string, host: string, port: string): string => 'Unravis Blackbox on the server "' + server + '" wants to read Redis on ' + host + ', port ' + port + '. It only reads.',
+  redisNoteAsk: (server: string): string => 'Please allow that connection from "' + server + '" only, turn on TLS, and give it a read-only user (safe to run twice):',
   // The request for something that is off by choice (DEV-12): nothing is broken, the admin decides.
   requestIntro: (server: string, area: string): string => 'Unravis Blackbox on the server "' + server + '" is not recording ' + area + '. It is turned off. Nothing is broken.',
   requestAsk: 'If you want it recorded, please turn it on. If you do not use it, ignore this note.'
@@ -124,6 +126,8 @@ export function blackboxWholeCopyEntries(): LintEntry[] {
       const fn = value as (...a: never[]) => string;
       text = id === 'tried' ? T.tried('127.0.0.1:6379', 'no user name', 'no password')
         : id === 'noteLine' ? T.noteLine('Redis', 'The saved password is refused.')
+        : id === 'redisNoteIntro' ? T.redisNoteIntro('web', 'redis.example.test', '6379')
+        : id === 'redisNoteAsk' ? T.redisNoteAsk('web')
         : id === 'requestIntro' ? T.requestIntro('web', 'SQL Server')
         : (fn as (a: string) => string)('Redis');
     }

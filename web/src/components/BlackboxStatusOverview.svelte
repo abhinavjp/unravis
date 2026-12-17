@@ -87,7 +87,7 @@
     .card { height: 160px; padding: var(--space-3) 10px; }
     .card.bad, .card.warn { padding-left: 14px; }
     .headline { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 112px; }
-    .hl-act { grid-column: 1 / -1; margin-left: 0; }
+    .hl-act { grid-column: 1 / -1; margin-left: 0; flex-wrap: wrap; }
     .hl-act .btn { width: 100%; justify-content: center; min-height: 44px; }
     .cc-note { position: static; display: block; width: auto; max-width: none; min-height: 16px; margin-top: 4px; text-align: left; }
     :global(.pop-body:has(> .headline)) { grid-auto-rows: max-content; }

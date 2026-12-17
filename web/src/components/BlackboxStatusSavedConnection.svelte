@@ -6,7 +6,7 @@
 
   let { kind, id, title, draft, initial = '', disabled = false, ownNames = [], refresh = 0, onPick }: {
     kind: WholeKind; id: string; title: string; draft: ConnectionDraft; initial?: string; disabled?: boolean;
-    /** The names this PC answers to: a saved Redis connection on one of them is this PC and is not greyed out (BBC-12). */
+    /** The names this PC answers to: a saved Redis connection on one of them is this PC and is not marked "(not this PC)" (BBC-12). */
     ownNames?: readonly string[];
     /** Counts up when a connection was added to a saved list: the list is read again. */
     refresh?: number;
@@ -22,7 +22,7 @@
       if (!mounted) return;
       rows = answer;
       if (!first) return;
-      const initialRow = rows.find((r) => r.id === initial && !r.disabled);
+      const initialRow = rows.find((r) => r.id === initial);
       if (initialRow && !draft.pick) onPick(chooseConnection(kind, draft, initialRow, ownNames));
     }).catch(() => {}).finally(() => { if (mounted) loaded = true; });
   }
@@ -44,9 +44,9 @@
 
 <div class="fld">
   <label for={id}>{T.savedLabel}</label>
-  <select {id} value={draft.pick} {disabled} aria-describedby="h-{id}" onchange={(e) => onPick(chooseConnection(kind, draft, rows.find((r) => r.id === e.currentTarget.value && !r.disabled), ownNames))}>
+  <select {id} value={draft.pick} {disabled} aria-describedby="h-{id}" onchange={(e) => onPick(chooseConnection(kind, draft, rows.find((r) => r.id === e.currentTarget.value), ownNames))}>
     <option value="">{T.newConnection}</option>
-    {#each rows as row (row.id)}<option value={row.id} disabled={row.disabled}>{row.name}{row.disabled ? T.remote : ''}{row.values.savedPassword ? T.hasPassword : ''}</option>{/each}
+    {#each rows as row (row.id)}<option value={row.id}>{row.name}{row.remote ? T.remote : ''}{row.values.savedPassword ? T.hasPassword : ''}</option>{/each}
   </select>
   <span class="hint" id="h-{id}" role="status">{note}</span>
 </div>

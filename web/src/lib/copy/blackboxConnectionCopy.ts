@@ -71,8 +71,18 @@ export const FORM = {
   loginDbHint: 'The database that holds this user. If you are not sure, leave it as admin.',
   mongoRefused: 'MongoDB refused the saved login. Type the new password.',
   redisRefused: 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.',
-  redisServer: 'Server (locked: this PC only)',
-  redisServerHint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.',
+  redisServer: 'Server',
+  redisServerHint: 'The name or address of the computer that runs Redis.',
+  // The other-server warning under the Redis server field (prototype `farHtml`). "this PC" becomes "this server" on the another-server view.
+  farHead: (here: string) => `This Redis is not on ${here}. Your password and the data cross the network. `,
+  farTlsOff: 'Turn on TLS (encryption).',
+  farTlsInsecure: 'TLS is on, but without checking the certificate, so it may be the wrong server.',
+  farTlsOn: 'TLS is on, so they are encrypted on the way.',
+  farChoose: 'Choose encryption',
+  farNote: 'Copy a Redis security note',
+  typedServerName: 'Type the server name first.',
+  serverNameNoSpaces: 'Type the server name, with no spaces.',
+  redisHostScript: 'That looks like a script, not an address.',
   port: 'Port',
   portHint: 'Redis usually listens on port 6379.',
   redisUser: 'unravis-bb',
@@ -163,6 +173,18 @@ export const MONGO_STAGE_FALLBACK: Record<string, string> = {
   'mongo-tls-refused': 'The server answered but refused an encrypted connection. Check the port, or choose Off if this server does not use TLS.',
   'mongo-ca-file': 'The CA file could not be read, or it is not a certificate. Check the path of ca.pem and try again.',
   'mongo-ca-key': 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file.'
+};
+
+/**
+ * BL-1195: the reasons of a Redis on another server, in the server's own sentences (internal/blackbox/redispassword_words.go). The server's `what`
+ * is shown first; these are only the fallback when it sends none. They are the server's words, so they are not part of the plain-words lint.
+ */
+export const REDIS_REMOTE_FALLBACK: Record<string, string> = {
+  'redis-address-invalid': 'The Redis address is not valid. Use host:port, without a user name or password. Nothing was saved.',
+  'redis-remote-warning': 'This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption). Run the command again with --accept-remote to go on. Nothing was saved.',
+  'redis-remote-encryption-needed': 'Choose the encryption for a Redis on another server: --redis-tls system, custom or insecure, or off typed on purpose. Nothing was saved.',
+  'redis-remote-unreachable': 'The Redis on the other server did not answer. Check the address, that Redis is running and that its port is open to this machine. Nothing was saved.',
+  'redis-tls-remote': 'This Redis is on another server, so its encryption is saved together with its password. Run set-redis-password again with --redis-address and --redis-tls. Nothing was changed.'
 };
 
 /** SQL Server form only (prototype sqlWinBlock / gInfo): the version choice above the script in "If the test fails, copy this script". */
