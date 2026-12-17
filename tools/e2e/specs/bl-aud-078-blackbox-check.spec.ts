@@ -77,6 +77,8 @@ test('BL-AUD-078: a database with nothing saved explains What was checked: nothi
 
 test('BL-AUD-078: all three set up and passed says All three work. Nothing to fix.', async ({ page }) => {
   await stubChecks(page);
+  // The demo recorder on this PC reports SQL Server only, so the this-PC answer is told that Redis and MongoDB are recorded too.
+  await thisPcIs(page, { sqlInstalled: true, redisState: 'ok', mongoState: 'ok' });
   await goHome(page);
   const more = await recorderMore(page, 'web-a');
   await more.getByRole('button', { name: 'Check all three' }).click();

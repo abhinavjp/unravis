@@ -5,7 +5,8 @@
 import { test, expect } from '../support/fixtures';
 import { startAtHome, openCaseFromHome, fromMore } from '../support/journeys';
 
-const CASE = 'Orders API stall, 19 October';
+// A case with an imported audit file, so the analysis has findings to export (the tracing case holds lanes only, and an export of no findings has no Save file).
+const CASE = 'Checkout slowdown, 17 October';
 
 test('REACH-8: journey 11, Export > Preview export shows what the file holds and hides > Save file downloads it', async ({ page }) => {
   test.setTimeout(120_000);

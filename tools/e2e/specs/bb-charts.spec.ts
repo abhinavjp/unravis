@@ -86,7 +86,8 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   const canvas = charts.locator('canvas').first();
   const settled = async (count: number) => {
     await expect.poll(() => responses.length).toBeGreaterThanOrEqual(count);
-    await expect(charts.getByRole('status')).toHaveCount(0);
+    // The reading note is gone. The IIS pool cards carry role=status verdicts of their own (approved prototype), so only the note is counted.
+    await expect(charts.locator('p.bbc-note[role="status"]')).toHaveCount(0);
     await expect(canvas).toBeVisible();
     return responses[count - 1];
   };
@@ -165,7 +166,7 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
     await reopened.getByRole('button', { name: 'Back to the wider range', exact: true }).click();
     await expect.poll(() => requests.length).toBe(beforeCancel + 2);
     release();
-    await expect(reopened.getByRole('status')).toHaveCount(0);
+    await expect(reopened.locator('p.bbc-note[role="status"]')).toHaveCount(0);
     await expect(reopened.locator('canvas').first()).toBeVisible();
     expect(requests.at(-1)!.postDataJSON().start).toBe(widerBody.start);
     expect(requests.at(-1)!.postDataJSON().end).toBe(widerBody.end);

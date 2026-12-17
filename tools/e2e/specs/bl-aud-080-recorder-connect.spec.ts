@@ -6,7 +6,7 @@ import { goHome } from '../support/ui';
 import { blackboxDrawer } from '../support/bbStatus';
 import { MONGO_STATE, Mock, openPopup } from '../support/ui-connect-lib';
 
-test.use({ demoOptions: { cases: false } });
+// The demo runs with its cases on: without them there is no start screen to begin from (no case store, the demo opens one case).
 
 test('BL-AUD-080: the start screen card for a new case is called Start with your logs and opens the guide', async ({ page }) => {
   await goHome(page);

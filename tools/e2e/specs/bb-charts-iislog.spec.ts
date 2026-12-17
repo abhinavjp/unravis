@@ -166,9 +166,10 @@ test('BL-AUD-076 IIS request logs: with the logs read but no website, the empty 
 
 test('BL-AUD-076 IIS request logs: lines that stop while the recorder goes on read as switched off, with the way back', async ({ page }) => {
   await editSeries(page, (a) => {
-    // Cut every site line at the middle of the window; the recorder's other lines carry on to the end.
+    // Cut every line of the IIS log group (the sites and the group's own lines, such as coverSec) at the middle of the window;
+    // the recorder's other groups carry on to the end. A group line left to the end would still count as a reading.
     for (const l of a.lines) {
-      if (!/^iisLog\.W3SVC/.test(l.key)) continue;
+      if (l.group !== 'iisLog' && !l.key.startsWith('iisLog.')) continue;
       l.points = l.points.slice(0, Math.floor(l.points.length / 2));
     }
   });

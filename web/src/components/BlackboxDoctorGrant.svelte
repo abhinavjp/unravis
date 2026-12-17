@@ -41,7 +41,7 @@
     <p class="dc-see"><b>{T.whenItWorked}</b> {T.grantWorked}</p>
     <p class="dc-see"><b>{T.grantCannot.split('. ')[0]}.</b> {T.grantCannot.slice(T.grantCannot.indexOf('. ') + 2)}
       {#if script}<button type="button" class="dc-link" data-act="doctor-grant-note" data-key="dc-grant-note" onclick={copyNote}>{noteCopied ? T.grantCopiedNote : T.grantCopyNote}</button>{/if}</p>
-    <span class="dc-sr" role="status">{said}</span>
+    <span class="dc-sr" role="status" data-grant-said>{said}</span>
     {#if manual}<textarea class="dc-script" readonly rows="6" aria-label={T.grantCopyNote} bind:this={noteBox}>{T.grantNote(script)}</textarea>{/if}
     {#if step.acked}
       <p class="dc-see"><b>{T.grantAcked}</b> <button type="button" class="dc-link" data-act="doctor-grant-undo" data-key="dc-grant-undo" onclick={() => onAck(false)}>{T.grantUndo}</button></p>

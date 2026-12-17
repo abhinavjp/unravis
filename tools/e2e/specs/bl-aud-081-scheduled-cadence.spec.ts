@@ -1,11 +1,11 @@
 // BL-AUD-081: words of the approved prototype web/prototype/scheduled-cadence.html (its "What happened" step) in the real app.
 // Every test starts at the home screen. Path: Home > Blackbox > web-a row > Open charts > What happened.
-// Reads the demo Blackbox "web-a" (a restart after a crash, two crash dumps and some Windows events). Written, not run here.
+// Reads the demo Blackbox "web-a" (a restart after a crash, two crash dumps and some Windows events).
 import { test, expect } from '../support/fixtures';
 import { goHome } from '../support/ui';
 import { openChartsFromRow } from '../support/bbStatus';
 
-test.use({ demoOptions: { cases: false } });
+// The demo runs with its cases on: without them there is no start screen to begin from (no case store, the demo opens one case).
 
 test('BL-AUD-081: What happened shows Recording health, the Event Viewer hint and a restart mark that starts with Restart at', async ({ page }) => {
   await goHome(page);
