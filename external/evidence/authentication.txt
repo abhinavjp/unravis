@@ -1,0 +1,55 @@
+External workstream publication prerequisite, 2026-12-16
+
+Local integration head at attempted publication: 56d3fbcf6df54f3438a543a7791258c129456b36
+Remote: https://github.com/abhinavjp/unravis.git
+Active gh account: shahnachiketdipak-coder
+
+Command 1:
+git push -u origin external/integration
+Exit 128:
+remote: Permission to abhinavjp/unravis.git denied to shahnachiketdipak-coder.
+fatal: unable to access 'https://github.com/abhinavjp/unravis.git/': The requested URL returned error: 403
+
+Read-only diagnostic:
+gh api repos/abhinavjp/unravis --jq '{full_name, default_branch, permissions}'
+{"default_branch":"develop","full_name":"abhinavjp/unravis","permissions":{"admin":false,"maintain":false,"pull":true,"push":true,"triage":true}}
+gh api user --jq .login
+shahnachiketdipak-coder
+Account-level push permission does not establish that the current credential can perform a Git push. The exact cause of the denial was not established.
+
+Command 2 (one-command gh credential helper; no configuration update):
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin external/integration
+Exit 128, same permission-denied/HTTP 403 output as command 1.
+
+Read-only SSH check (existing trust only; no host-key acceptance or settings changes):
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 -T git@github.com
+Exit 255:
+No ED25519 host key is known for github.com and you have requested strict checking.
+Host key verification failed.
+This did not reach account authentication. No trusted SSH alternative was established.
+
+Publication verification:
+git ls-remote --heads origin external/integration
+No matching ref returned.
+gh pr list --repo abhinavjp/unravis --head external/integration --json number,url,state
+[] (open PRs only)
+Follow-up after independent review:
+gh pr list --repo abhinavjp/unravis --head external/integration --state all --json number,url,state
+[] (no matching PR in any state)
+
+The gh pr create commands were conditional on successful pushes and were never reached. No remote branch, PR, merge, tag, release or GitHub settings change was made. No token, secret or customer data is included here.
+
+Follow-up: user explicitly authorized testing and storing a replacement PAT. It validated for shahnachiketdipak-coder; the repository API again reported account-level push:true. gh auth login --with-token succeeded with the value passed on stdin, and gh auth status confirmed Windows keyring storage. Active account verification succeeded. No credential file was created and no token value is recorded in this evidence.
+
+With that stored credential, the one-command gh credential helper was used for:
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --dry-run origin external/integration:external/integration
+Exit 128, same permission-denied/HTTP 403 response. This was a dry-run: no branch or PR was published.
+
+The replacement is a fine-grained PAT. GitHub's current primary documentation explicitly lists contributions to repositories where the token owner is an outside/repository collaborator as unsupported, and says only classic PATs can write public repositories not owned by the user or an organization they belong to. That documented restriction applies to this collaborator-owned-repository situation; the denial remains reproducible.
+Source checked 2026-12-16: https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations
+
+Later follow-up: another user-provided fine-grained PAT authenticated as abhinavjp, the repository owner. Repository API reported push:true. The exact same nonpublishing Git push dry-run exited 0 and reported that external/integration could be created. It did not publish the branch. The user explicitly confirmed abhinavjp is their colleague and authorized running as that account. gh then stored this working credential in the Windows keyring and verified the active account; no credential value or file is included in repository evidence. A fine-grained token owned by this repository owner does not have the previous collaborator-owned-repository limitation.
+
+The user also explicitly authorized creating all patches and keeping commits locally while access was being sorted. Local implementation therefore proceeds, with publication pending the completed applicable gate. No admin/maintainer capability of the credential is used to expand the original scope: only external/* pushes and PRs into develop, no develop/master merge, force push, tag, release, live writes or settings changes.
+
+Required next step: complete the applicable gate and publish the authorized external/integration draft PR; continue the allocated local item pipeline in parallel. Earlier failed credential attempts and interrupted gates remain historical evidence, not current implementation blockers or passes.

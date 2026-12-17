@@ -34,7 +34,7 @@ const { CaseApiError } = load('src/lib/cases.ts');
 const copy = load('src/lib/copy/zoneChoiceCopy.ts');
 const { suggestZone, labelProblem } = load('src/lib/zoneChoice.ts');
 
-const throwing = (error) => ({ get: async () => [], put: async () => { throw error; } });
+const throwing = (error) => ({ get: async () => ({ entries: [], etag: `"${'0'.repeat(64)}"` }), put: async () => { throw error; } });
 
 test('each answer of the server becomes its own reason, with the server code and status kept', async () => {
   const cases = [
@@ -55,6 +55,19 @@ test('each answer of the server becomes its own reason, with the server code and
     assert.equal(result.reason, reason, String(error.reason ?? error.message));
     if (error instanceof CaseApiError) assert.equal(result.status, error.status);
   }
+});
+
+test('BL-CF-05: a list that changed under the person is its own reason, and its sentence is shown whole', async () => {
+  for (const reason of ['hosts-stale', 'hosts-conflict', 'hosts-precondition-required']) {
+    hosts.resetHosts();
+    const result = await hosts.saveHost('BG-SRV-UK-01', 'Europe/London', false, throwing(new CaseApiError(copy.HOST_CONFLICT_GUIDANCE, 412, reason)));
+    assert.equal(result.ok, false);
+    assert.equal(result.reason, 'conflict', reason);
+  }
+  assert.equal(copy.saveFailText('conflict', { message: copy.HOST_CONFLICT_GUIDANCE }), copy.HOST_CONFLICT_GUIDANCE, 'the sentence is not framed as a refusal');
+  assert.equal(copy.saveFailText('conflict'), copy.HOST_CONFLICT_GUIDANCE, 'and it needs no server message of its own');
+  assert.ok(!/refused this|Change it and try again/.test(copy.saveFailText('conflict')), 'no "refused this" head and no "change it" tail');
+  assert.equal(copy.saveFailCode('conflict', { status: 412 }), '', 'a known reason needs no code line');
 });
 
 test('the invalid reason carries the server rule text into the sentence, and an unknown failure shows its status in small text', () => {

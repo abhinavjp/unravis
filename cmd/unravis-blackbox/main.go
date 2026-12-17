@@ -464,6 +464,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	confirm := fs.String("confirm-name", "", "the Blackbox name, to confirm deleting the recordings (remove)")
 	answerFile := fs.String(strings.TrimPrefix(blackbox.AnswerFileFlag, "--"), "", "write the answer to this file instead of the console (set by Unravis)")
 	expectSHA := fs.String("expect-sha256", "", "SHA-256 the new program must have (update)")
+	forMarker := fs.String(strings.TrimPrefix(blackbox.ForMarkerFlag, "--"), "", "internal, set by the recorder's own updater: the word that names the pending marker this update was started for (update)")
 	since := fs.String("since", "", "how far back the bundle goes: 90m, 2h, 1d (bundle)")
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
@@ -720,6 +721,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ans.ok("Settings applied. The Blackbox restarted."+sqlNote+bindWarningText(bind), withBindWarning(bind, map[string]any{"restarted": true, "sqlSettingsUnlocked": res.SQLSettingsUnlocked}))
 	case "update":
 		d.mgr.ExpectSHA256 = *expectSHA
+		d.mgr.ForMarker = *forMarker
 		res, err := d.mgr.Update()
 		if err != nil {
 			return ans.fail(err)
@@ -848,6 +850,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		if w.Note != "" {
 			text += "\nNote: " + w.Note
+		}
+		if p := run.CrashReport; p != nil {
+			text += fmt.Sprintf("\nPrevious SQL crashes: %d; newest UTC: %s.", p.Count, p.NewestUTC.UTC().Format(time.RFC3339))
 		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
@@ -1257,7 +1262,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 // wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
 // are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
 func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
-	if f.SignIn == "" {
+	if f.SignIn == "" && w.Runner.CrashReport == nil {
 		return w
 	}
 	b, err := json.Marshal(w)
@@ -1268,7 +1273,12 @@ func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
 	if json.Unmarshal(b, &obj) != nil || obj == nil {
 		return w
 	}
-	obj["signIn"] = f.SignIn
+	if f.SignIn != "" {
+		obj["signIn"] = f.SignIn
+	}
+	if w.Runner.CrashReport != nil {
+		obj["crashReport"] = w.Runner.CrashReport
+	}
 	if f.LoginSavedAt != nil {
 		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
 	}

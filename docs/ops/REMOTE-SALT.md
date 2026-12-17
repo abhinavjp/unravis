@@ -29,7 +29,7 @@ else is installed. It works in Windows PowerShell 5.1 and PowerShell 7.
 | `SSH_HOST_KEY_FINGERPRINT` | `SHA256:...` of the master's key. Required to trust a host. |
 | `SALT_MINION_TARGETS` | Comma list of exact minion ids Salt commands may target. No globs. Empty means no minion commands. |
 | `SALT_USE_SUDO` | Default true: runs `sudo -n salt ...`. If sudo needs a password the tool stops and says so; it never feeds the password to sudo. |
-| `REMOTE_LOG_PATHS` | Comma list of folders log reads may touch. Empty means no file reads. |
+| `REMOTE_LOG_PATHS` | Comma list of folders log reads may touch. Empty means no file reads. Keep these folders writable only by administrators and service accounts (see the link rule under Safety rules). A colon is allowed only as a drive letter followed by a separator (`C:\logs`, `C:/logs`); an entry with a colon anywhere else, or a drive-relative one (`C:logs`), is now refused when the tool reads its settings — every action except `Audit`, which only reads the local audit log. Rename the folder or correct the entry. |
 | `REMOTE_MODE` | `readonly` (default) or `write`. |
 | `SQL_GRANT_ALLOWED` | Default `false`. `blackbox.grantsql` and `blackbox.revokesql` are refused unless this is `true` (and `REMOTE_MODE=write`). See the C14 change below. |
 
@@ -127,6 +127,12 @@ Needs `unravis-blackbox.exe` (with `config` and `bundle`, B5 and B8) installed o
   `-Raw`). Follow modes (`-f`, `-Wait`) are refused. Prefer the recipes (`LogTail`, `LogGrep`, `LogList`, `EventLog`).
 - Everything else is refused and logged: `state.apply`, other `cmd.*`, installs, file writes/deletes, reboots,
   globs and compound targets.
+- **Log paths are checked as text, not as links.** The tool matches the words you type against `REMOTE_LOG_PATHS`; it cannot see
+  what the minion's disk holds. A junction or symlink inside an allowed folder (made by anyone who can write there) would let a
+  read land outside the list, so **the log roots and everything under them must not be writable by ordinary users** — administrators
+  and the service accounts only. Alternate data streams are refused as well: a colon is accepted only as the drive letter of a Windows
+  path that has a separator after it (`C:\ProgramData\Unravis\a.log` is fine, `a.log:metadata` and `C:logs` are not), on Windows and
+  Linux paths alike.
 - Every word is single-quoted for the master's shell, and arguments Salt would parse as YAML (`": "`, `" #"`) are rejected.
 - **Write mode** is tiny: `service.start|stop|restart` of one non-protected service, the Blackbox and update verbs above, and the
   four SQL verbs, only when `REMOTE_MODE=write`.

@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/crashlog"
 )
 
 // Fixed budgets (C4): tickBudget caps a whole tick, the item limits are 3 s for
@@ -225,8 +228,10 @@ type SampleDoc struct {
 
 // StatusDoc is the only SQL thing the host publishes (C11): fixed fields
 // plus one optional closed-set word (BL-811), no instance name, version or
-// error text. The host reads it strictly, so an unknown key would make it
-// report "off". Reason is one of FailReasons, present only after a failed
+// error text. Builds before BL-630 review round 3 read it with
+// DisallowUnknownFields, so an added key makes THEM report "off" (the CLI's
+// "unknown"); later readers ignore a key they do not know and copy out only
+// the fields they name. Reason is one of FailReasons, present only after a failed
 // connect; an older file without it reads as before. SlowReads and LastSlowAt
 // track statement timeouts (BL-812): a slow answer is not a failure, but the
 // marker shows the server was under load.
@@ -249,6 +254,8 @@ type StatusDoc struct {
 	// Note is the fixed RightsWarning sentence while the last connect found the login wider than needed (or could not check it).
 	// It is a warning, never a failure: recording goes on. It is omitted once a later connect proves the login is not wide.
 	Note string `json:"note,omitempty"`
+	// CrashReport is LOCAL only; the HTTP reader deliberately omits it.
+	CrashReport *CrashReport `json:"crashReport,omitempty"`
 }
 
 // Runner owns one tick loop against one local instance. Everything in it is
@@ -349,6 +356,14 @@ type Runner struct {
 
 	// rightsNote is the fixed RightsWarning sentence of the last connect, "" when that connect proved the login is not wide.
 	rightsNote string
+
+	crashReport    *CrashReport
+	crashLoaded    bool
+	pendingCrashes []crashlog.Finished
+	// crashMarkLogged holds the pending crash files whose failed acknowledgement has been logged, so the sentence is
+	// written once per file and not on every status write while the retry goes on.
+	crashMarkLogged map[string]bool
+	statusSync      func(*os.File) error // test seam; nil uses File.Sync
 
 	// extras are the opt-in extra samplers built from EnabledExtras on the first
 	// tick; extraRuns is the per-extra health (extras.go).
@@ -968,42 +983,40 @@ func (r *Runner) writeStatus() error {
 		t := r.lastSlowAt.UTC()
 		slowAt = &t
 	}
-	data, err := json.Marshal(StatusDoc{
+	if !r.crashLoaded {
+		r.crashLoaded = true
+		if r.crashReport == nil {
+			r.crashReport = ReadCrashReport(r.Dir)
+		}
+	}
+	if err := writeStatusWithSync(r.Dir, StatusDoc{
 		Enabled: !r.state.AutoOff, State: r.state.State, LastOK: last, Failures: r.state.Failures,
 		Reason: r.lastReason, Code: r.lastCode, FailedAt: r.lastFailedAt,
-		SlowReads: r.slowReads, LastSlowAt: slowAt, Note: r.rightsNote,
-	})
-	if err != nil {
-		return errWriteFailed
+		SlowReads: r.slowReads, LastSlowAt: slowAt, Note: r.rightsNote, CrashReport: r.crashReport,
+	}, r.statusSync); err != nil {
+		return err
 	}
-	if err := os.MkdirAll(r.Dir, 0o700); err != nil {
-		return errWriteFailed
-	}
-	tmp, err := os.CreateTemp(r.Dir, "status-*.tmp")
-	if err != nil {
-		return errWriteFailed
-	}
-	name := tmp.Name()
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(name)
+	// Acknowledgement follows synced durable replacement, never precedes it.
+	// A file that is no longer there (deleted by hand or pruned after the
+	// durable write) has nothing left to acknowledge: it leaves the list.
+	// Any other failure is retried on every write but logged once per file.
+	var retry []crashlog.Finished
+	for _, f := range r.pendingCrashes {
+		_, err := crashlog.MarkReported(f.Path)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			if !r.crashMarkLogged[f.Path] {
+				if r.crashMarkLogged == nil {
+					r.crashMarkLogged = make(map[string]bool)
+				}
+				r.crashMarkLogged[f.Path] = true
+				r.logf("sql: Could not mark the previous crash report.")
+			}
+			retry = append(retry, f)
+			continue
 		}
-	}()
-	if err := tmp.Chmod(0o600); err != nil {
-		return errWriteFailed
+		delete(r.crashMarkLogged, f.Path)
 	}
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		return errWriteFailed
-	}
-	if err := tmp.Close(); err != nil {
-		return errWriteFailed
-	}
-	if err := os.Rename(name, StatusPath(r.Dir)); err != nil {
-		return errWriteFailed
-	}
-	done = true
+	r.pendingCrashes = retry
 	return nil
 }
 
