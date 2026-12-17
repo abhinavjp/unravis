@@ -70,3 +70,68 @@ jobs:
             ${{ runner.temp }}/*.log
           if-no-files-found: warn
           retention-days: 7
+
+  specs:
+    # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot and a trace for every test.
+    name: specs with evidence
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            tools/uiaudit/package-lock.json
+            web/package-lock.json
+      - name: Build the web files
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build the demo app
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
+      - name: Install Playwright and Chromium
+        working-directory: tools/uiaudit
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          ln -s ../uiaudit/node_modules ../e2e/node_modules
+      - name: Run the specs and the journeys
+        working-directory: tools/e2e
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+          UNRAVIS_EXE: ${{ runner.temp }}/unravis-demo
+          E2E_EVIDENCE: '1'
+        run: |
+          mkdir -p report
+          set +e
+          E2E_REPORT="$PWD/report/specs.json" npx playwright test --trace on --output test-results/specs \
+            specs/bb-add.spec.ts specs/bb-change.spec.ts specs/bb-charts-httpqueue.spec.ts specs/bb-charts-iislog.spec.ts \
+            specs/bb-charts-site-names.spec.ts specs/bb-charts.spec.ts specs/bb-doctor.spec.ts specs/bbmx2-blackbox-panel.spec.ts \
+            specs/bbmx2-saved-connections.spec.ts specs/bl-aud-078-blackbox-check.spec.ts specs/bl-aud-080-recorder-connect.spec.ts \
+            specs/bl-aud-081-scheduled-cadence.spec.ts specs/blackbox-status-sql-grant-login.spec.ts specs/case-ui.spec.ts \
+            specs/keeper.spec.ts specs/servers-copy-progress.spec.ts specs/servers-leave-out.spec.ts specs/source-gaps.spec.ts \
+            specs/sources-list.spec.ts specs/sources-steps.spec.ts specs/sources-ui.spec.ts specs/sources.spec.ts specs/ui-tour.spec.ts
+          echo "specs exit $?"
+          E2E_REPORT="$PWD/report/journeys.json" npx playwright test --config playwright.journeys.config.ts --trace on --output test-results/journeys
+          echo "journeys exit $?"
+          exit 0
+      - name: Upload the evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: specs-evidence
+          path: |
+            tools/e2e/report
+            tools/e2e/test-results
+          if-no-files-found: warn
+          retention-days: 7
