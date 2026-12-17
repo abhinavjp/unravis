@@ -28,7 +28,12 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 		// The source was just opened and probed on the 3.4 path, so this build read the server with it.
 		seen.DriverPath, seen.Readable, seen.Warning = mongoversion.PathMongo34, true, ""
 	}
-	decision, err := s.versions.Observe(mongoversion.KeyOf(hosts), shared.versionLabel(), seen, s.holdDriverChange)
+	key, err := s.versions.KeyOf(hosts)
+	if err != nil {
+		slog.Warn("the MongoDB version memory could not be read; the source opens as usual", "error", err)
+		return nil
+	}
+	decision, err := s.versions.Observe(key, shared.versionLabel(), seen, s.holdDriverChange)
 	if err != nil {
 		slog.Warn("the MongoDB version memory could not be updated; the source opens as usual", "error", err)
 	}
@@ -55,7 +60,11 @@ func (s *Store) rememberUnreadable(uri, label string, facts mongoversion.Facts) 
 	if hosts == "" {
 		return
 	}
-	if _, err := s.versions.Observe(mongoversion.KeyOf(hosts), label, facts, s.holdDriverChange); err != nil {
+	key, err := s.versions.KeyOf(hosts)
+	if err == nil {
+		_, err = s.versions.Observe(key, label, facts, s.holdDriverChange)
+	}
+	if err != nil {
 		slog.Warn("the MongoDB version memory could not be updated", "error", err)
 	}
 }

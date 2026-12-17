@@ -288,7 +288,7 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Which MongoDB each audit server ran when a source was last opened on it, the driver path that reads it (modern, mongo-3.4 or none), the plain version note and warning, and a version change that waits for the person. The version is checked when a source opens: at start-up after an install or an update, and at every connect, read-only.",
 		Needs:   []string{"app"},
 		Example: `{}`,
-		Limits:  []string{"at most 256 servers are remembered; the one seen longest ago goes first", "a change that needs another driver path keeps the source closed until the person accepts it"},
+		Limits:  []string{"at most 256 servers are remembered; the one seen longest ago goes first", "in this build a change that needs another driver path does not close the source: it still opens as before, and the change waits for the person's accept"},
 		Refuses: []string{"accepting a change (the person's own command, unravis sources mongo-versions accept --key KEY), addresses, user names and passwords; an AI host with a limited grant"},
 	},
 	"update_status": {
@@ -883,6 +883,7 @@ var cmdDocs = map[string]cmdDoc{
 		Refuses: []string{"addresses, user names and passwords"},
 	},
 	"sources mongo-versions accept": {
+		Changes: "records the accepted driver path of one server in Unravis's own sealed MongoDB version memory; nothing on the MongoDB server",
 		Needs:   []string{"app"},
 		Example: "unravis sources mongo-versions accept --key 0123456789abcdef",
 		Limits:  []string{"one waiting change of one server at a time", "it changes only Unravis's own memory, never the MongoDB server"},

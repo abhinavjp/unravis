@@ -74,6 +74,8 @@
   "sec.spec.ts": 17,
   "security.spec.ts": 2,
   "servers-skip-copied.spec.ts": 10,
+  "servers-copy-progress.spec.ts": 10,
+  "servers-leave-out.spec.ts": 10,
   "slow-call-off.spec.ts": 3,
   "slow-call-screen.spec.ts": 8,
   "source-gaps.spec.ts": 9,
