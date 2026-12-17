@@ -46,8 +46,8 @@ func TestProcessTableMatchesPerProcessQueries(t *testing.T) {
 	if a.Image != b.Image {
 		t.Errorf("image %q vs %q", a.Image, b.Image)
 	}
-	if a.Have != HaveTimes|HaveMemory|HaveHandles {
-		t.Errorf("Have = %b, want all three", a.Have)
+	if a.Have != HaveTimes|HaveMemory|HaveHandles|HaveIO || b.Have != HaveTimes|HaveMemory|HaveHandles {
+		t.Errorf("Have = %b, want every field from the system read and no IO from the fallback", a.Have)
 	}
 	if !a.Start.Equal(b.Start) {
 		t.Errorf("start %v vs %v", a.Start, b.Start)
