@@ -27,7 +27,7 @@ and when it changes so that another driver path is needed, offer the change to t
    prototype is approved).
 6. Install/update time: the start-up reconnect of saved sources runs the same check for every MongoDB source.
 7. Surfaces: GET /api/mongo-versions, POST /api/mongo-versions/accept (parity-routes, entrypoints), `unravis sources mongo-versions list`,
-   `unravis sources mongo-versions accept --key KEY`, MCP tool audit_get_mongo_versions (read only, contract 26), Code mode binding.
+   `unravis sources mongo-versions accept --key KEY`, MCP tool audit_get_mongo_versions (read only, contract 27), Code mode binding.
 
 ## Failure states
 - Version memory unreadable, corrupt or not writable: logged, the source opens as usual (never blocks). Only bytes the sealer says it cannot
@@ -66,7 +66,7 @@ and when it changes so that another driver path is needed, offer the change to t
   Test: TestBookServerNeverReadOnThe34PathIsNotAHeldOffer.
 - MUST 2: the offer, the CLI help, the route note, the MCP description and the user doc say what this build does with the hold off (the source
   opens as before, read with the path the new version needs; the change waits to be accepted). Observe takes held so the offer's words follow
-  the store's hold. Goldens regenerated; contract 26 note added (25 went to BL-1005 on develop). Test: TestBookOfferWordsFollowTheHold.
+  the store's hold. Goldens regenerated; contract 27 note added (25 went to BL-1005 and 26 to BL-1178 on develop). Test: TestBookOfferWordsFollowTheHold.
 - MUST 3: the memory, list, MCP output and offer hold no host: the label is the person's connection label or "connection <public id>";
   Check connection records no label. Offers name no label. MCP marks change.offer and the change versions untrusted.
   Tests: TestVersionMemoryNamesAHostOnlyConnectionWithoutItsHost, TestCheckConnectionNamesAnUnreadableOldMongoPlainly (label empty),
