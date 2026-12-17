@@ -266,9 +266,8 @@ func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Confi
 			if e == nil || len(seeds) == 0 {
 				return
 			}
-			host, _, _ := strings.Cut(e.ConnectionID, "[")
 			failedMu.Lock()
-			failedHosts[strings.ToLower(host)] = true
+			failedHosts[heartbeatHost(e.ConnectionID)] = true
 			all := true
 			for _, h := range seeds {
 				all = all && failedHosts[h]
@@ -317,6 +316,15 @@ func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Confi
 
 // seedHosts is the host list of a mongodb:// address in the driver's spelling (lower case, MongoDB's default port added); none for
 // mongodb+srv, whose hosts are known only once it is resolved.
+// heartbeatHost is the host:port of a heartbeat's connection id, which the driver writes as host:port[-N]. An IPv6 host is
+// [::1]:27017[-3], so only the last "[-" starts the counter.
+func heartbeatHost(connectionID string) string {
+	if i := strings.LastIndex(connectionID, "[-"); i > 0 {
+		connectionID = connectionID[:i]
+	}
+	return strings.ToLower(connectionID)
+}
+
 func seedHosts(uri string) []string {
 	u, err := url.Parse(uri)
 	if err != nil || u.Scheme != "mongodb" {

@@ -603,7 +603,7 @@
             {/each}
             {#if iisRows.length}
               {@const total = iisRows.reduce((n, x) => n + x.rows.length, 0)}
-              <details data-testid="bb-iislog-picker" open={iisGroupOpen || !!search} ontoggle={(e) => { iisGroupOpen = (e.currentTarget as HTMLDetailsElement).open; }}>
+              <details data-testid="bb-iislog-picker" open={iisGroupOpen || !!search} ontoggle={(e) => { if (!search) iisGroupOpen = (e.currentTarget as HTMLDetailsElement).open; }}>
                 <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
                 {#each iisRows as x (x.s.id)}
                   <details class="bbc-iis-site" open={!!search || !!iisSiteOpen[x.s.id]} ontoggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (!search && o !== !!iisSiteOpen[x.s.id]) iisSiteOpen = { ...iisSiteOpen, [x.s.id]: o }; }}>

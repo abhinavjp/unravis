@@ -25,6 +25,12 @@ func TestMongoVersionsAcceptPostsTheOneRouteAndMapsTheAnswer(t *testing.T) {
 	if _, cerr := mongoVersionsAccept(context.Background(), call, json.RawMessage(`{"key":"0123456789abcdef"}`)); cerr == nil || cerr.Code != "NOT_FOUND" {
 		t.Fatalf("404 = %+v", cerr)
 	}
+	saveFailed := func(_ context.Context, _, _ string, _ []byte) (int, []byte, error) {
+		return http.StatusServiceUnavailable, []byte(`{"error":"The change could not be saved. Nothing was changed; try again."}`), nil
+	}
+	if _, cerr := mongoVersionsAccept(context.Background(), saveFailed, json.RawMessage(`{"key":"0123456789abcdef"}`)); cerr == nil || cerr.Code != "ENDPOINT_UNAVAILABLE" || cerr.Message != "The change could not be saved. Nothing was changed; try again." {
+		t.Fatalf("503 save failure = %+v; want the app's own reason", cerr)
+	}
 	calls = nil
 	for _, bad := range []string{`{"key":"../../x"}`, `{"key":"0123456789ABCDEF"}`, `{}`, `{"key":"0123456789abcdef","x":1}`} {
 		if _, cerr := mongoVersionsAccept(context.Background(), call, json.RawMessage(bad)); cerr == nil || cerr.Code != "INVALID_ARGUMENT" {

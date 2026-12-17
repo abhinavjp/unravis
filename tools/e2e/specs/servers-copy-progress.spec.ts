@@ -107,8 +107,10 @@ test('BL-AUD-084: the Servers wizard uses the approved prototype words for the a
   await expect(adminBlock, 'pressing Copy keeps the note open').toHaveAttribute('open', '');
   // The clipboard is granted to the page (as in bb-wave2), so the check reads what was copied instead of a "Copied" label that
   // goes away after 2.5 s.
-  const note = (await adminBlock.locator('pre').innerText()).trim();
-  await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(note);
+  // Line ends are compared as \n: Chromium on Windows puts \r\n on the clipboard.
+  const lf = (t: string) => t.replace(/\r\n/g, '\n').trim();
+  const note = lf(await adminBlock.locator('pre').innerText());
+  await expect.poll(async () => lf(await page.evaluate(() => navigator.clipboard.readText()))).toBe(note);
 
   for (const name of ['Connect to 1 machine', 'See what they have', 'Copy']) {
     await servers.getByRole('button', { name, exact: true }).click();

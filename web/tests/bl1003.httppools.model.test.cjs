@@ -131,7 +131,16 @@ test('BL-AUD-077: a gap is not a zero; flat zero folds; an empty oldest-age line
   assert.equal(m.noReading([def.series.maxQueueItemAge]), true);
   assert.equal(m.ageGapNote(md, ['OrdersPool', 'DefaultAppPool']), 'No line for DefaultAppPool: nothing was waiting.');
   assert.equal(m.ageGapNote(md, ['DefaultAppPool']), null, 'all empty: the caption says it, not the note');
-  assert.equal(m.machineAllZero(md), true);
+  // The fixture reads one machine line only: a line with no reading is not a 0, so the card must not say all three stayed at 0.
+  assert.equal(m.machineAllZero(md), false);
+  assert.equal(m.machineState(md), 'unread');
+  const full = () => { const x = m.httpPoolsModel(demoLike()); const pts = x.machine.applicationQueueRequests; for (const f of m.HTTP_MACHINE) x.machine[f.f] = pts.map((p) => [...p]); return x; };
+  assert.equal(m.machineAllZero(full()), true);
+  assert.equal(m.machineState(full()), 'zero');
+  const empty = full(); empty.machine.blockedAsyncIORequests = [];
+  assert.equal(m.machineState(empty), 'unread', 'an empty line is not a 0 either');
+  const up = full(); up.machine.blockedAsyncIORequests[0] = [up.machine.blockedAsyncIORequests[0][0], 3, 3, 3];
+  assert.equal(m.machineState(up), 'some');
   const st = m.lineStats(md.pools[0].series.currentQueueSize, T0 + 9 * B);
   assert.deepEqual(st, { last: 0, avg: 92, low: 0, high: 400, highAt: T0 + 4 * B });
 });

@@ -43,6 +43,15 @@ func mongoVersionsAccept(ctx context.Context, call InternalCall, args json.RawMe
 		return nil, clicore.NewError(clicore.CodeNotFound, "No MongoDB version change is waiting for that server.", "Run 'unravis sources mongo-versions list' to see the changes.")
 	case status == http.StatusBadRequest:
 		return nil, clicore.NewError(clicore.CodeInvalidArgument, "The app refused the key.", "Run 'unravis sources mongo-versions list' for the keys.")
+	case status == http.StatusServiceUnavailable:
+		// The app's own reason: it keeps no version memory, or it could not save the decision. Both leave everything as it was.
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(resp, &e) == nil && e.Error != "" && len(e.Error) <= 300 {
+			return nil, clicore.NewError(clicore.CodeEndpointUnavailable, e.Error, "")
+		}
+		return nil, clicore.NewError(clicore.CodeEndpointUnavailable, "The app could not take the accept. Nothing was changed; try again.", "")
 	case status != http.StatusOK:
 		return nil, clicore.NewError(clicore.CodeEndpointUnavailable, "The MongoDB version memory is not available in this app. Nothing was changed.", "")
 	}
