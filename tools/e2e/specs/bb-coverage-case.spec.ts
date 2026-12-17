@@ -24,4 +24,5 @@ test('BBCOV-3 Coverage opened with a case starts from the case windows and can g
   await expect(screen.getByRole('columnheader', { name: 'Comparison period' })).toBeVisible();
   await screen.getByRole('button', { name: 'Open the investigation' }).click();
   await expect(page.locator('dialog.cov')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Investigation timeline' })).toBeVisible();
 });
