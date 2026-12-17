@@ -147,6 +147,7 @@ func (b *Book) KeyOf(hosts string) (string, error) {
 				continue
 			}
 			delete(d.Legacy, carried)
+			b.legacyWaiting = len(d.Legacy) > 0 // mutate holds b.mu
 			if i := indexOf(d.Entries, carried); i >= 0 && indexOf(d.Entries, key) < 0 {
 				rekey(&d.Entries[i], carried, key)
 			}
