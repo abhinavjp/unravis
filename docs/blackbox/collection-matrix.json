@@ -646,7 +646,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "hand-asserted: read through the blackbox_get_facts tool (paths, internal/mcp/blackbox_facts.go), not the series tool"
+          "reason": "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"
         },
         "codemode": {
           "state": "yes",

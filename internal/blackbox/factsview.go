@@ -380,3 +380,6 @@ func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
 	}
 	return nil, nil
 }
+
+// FactsReadGroups names the sample groups the server facts read serves (BuildFactsView and BuildPathsView).
+func FactsReadGroups() []string { return []string{"facts", "paths"} }

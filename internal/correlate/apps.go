@@ -278,7 +278,7 @@ func (c *ctx) rowEvidence(s *Suspect, kind string, minMs int64, say string) {
 		if r.Ms > worst {
 			worst, s.Key = r.Ms, r.Key
 		}
-		s.Evidence = append(s.Evidence, Evidence{T: r.T.UTC(), Collection: s.Collections[0], Key: r.Key, Say: fmt.Sprintf(say, seconds(uint64(r.Ms)*1000))})
+		s.Evidence = append(s.Evidence, Evidence{T: r.T.UTC(), Collection: s.Collections[0], Key: r.Key, Say: fmt.Sprintf(say, seconds(uint64(max(r.Ms, 0))*1000))})
 	}
 }
 
