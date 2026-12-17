@@ -637,10 +637,10 @@
     {:else}
       <div class="bb-nutshell"><span class="bb-label">{T.nutshellLabel}</span> {T.nutshell}</div>
       <div class="bb-actions bb-top">
-        <button type="button" class="primary-button" onclick={() => { placeOpen = true; }}>{T.place}</button>
-        <button type="button" class="secondary-button" disabled={scanning} onclick={scan}>{T.scanPc}</button>
-        <button type="button" class="quiet-button" onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
-        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
+        <button type="button" class="primary-button" data-panel-place onclick={() => { placeOpen = true; }}>{T.place}</button>
+        <button type="button" class="secondary-button" data-panel-scan disabled={scanning} onclick={scan}>{T.scanPc}</button>
+        <button type="button" class="quiet-button" data-panel-add-existing onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
+        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" data-panel-tour title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
       </div>
       <p class="bb-note">{T.readOnly}</p>
 
@@ -650,7 +650,7 @@
         {#if thisPc.installed && !thisPc.listed}
           <div class="notice" role="status">
             <p>{thisPc.configUnreadable ? T.thisPcUnreadable : T.thisPcFound}</p>
-            {#if thisPc.folder}<button type="button" class="secondary-button" onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
+            {#if thisPc.folder}<button type="button" class="secondary-button" data-panel-this-pc-add onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
           </div>
         {/if}
       </div>
@@ -660,7 +660,7 @@
         <div class="inline-error" role="alert">{T.loadFailed} {loadError}{#if list} {T.loadStale}{/if}</div>
         <div class="bb-actions">
           {#if reloadHint}<button type="button" class="primary-button" onclick={reload}>{T.reload}</button>{/if}
-          <button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button>
+          <button type="button" class="secondary-button" data-panel-retry onclick={() => load()}>{T.retry}</button>
         </div>
       {/if}
       {#if loading && !list}
