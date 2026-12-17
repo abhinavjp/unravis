@@ -1,4 +1,4 @@
-// schema_sha256: 63b476a0544932478b0c036da9eb4bef80dabc91bcf12ae4be3a4f216e3f883b
+// schema_sha256: 68f236eae221771b18f851c7f464717c35b58e3765d2a0a21a7d21d965fce1e9
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -1982,6 +1982,7 @@ declare namespace unravis {
   };
   type BlackboxCoverageItem = {
     bucketSeconds: number;
+    clockAhead?: boolean;
     dataTypes: BlackboxCoverageType[] | null;
     detailed: boolean;
     gaps: number;
@@ -2011,6 +2012,7 @@ declare namespace unravis {
      * [format date-time]
      */
     windowStart: string | null;
+    windows?: BlackboxCoverageWindows;
   };
   type BlackboxCoverageSQL = {
     code?: string;
@@ -2024,6 +2026,7 @@ declare namespace unravis {
     verdict: string;
   };
   type BlackboxCoverageType = {
+    behindHostSeconds?: number;
     /**
      * [format date-time]
      */
@@ -2044,7 +2047,20 @@ declare namespace unravis {
     stale: boolean;
     state?: string;
     stateReason?: string;
+    status: string;
+    statusSay: string;
     type: string;
+  };
+  type BlackboxCoverageWindows = {
+    comparison?: WindowResult;
+    comparisonMissing?: string;
+    /**
+     * [format date-time]
+     */
+    earliest?: string;
+    investigation?: WindowResult;
+    maxWindowDays: number;
+    problem?: unknown;
   };
   type BlackboxDiagFinding = {
     cause: boolean;
@@ -2290,6 +2306,24 @@ declare namespace unravis {
   };
   type BlackboxGetCoverageInput = {
     /**
+     * Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example
+     * 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo.
+     * [format date-time]
+     */
+    compareFrom?: string;
+    /**
+     * Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example
+     * 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo.
+     * [format date-time]
+     */
+    compareTo?: string;
+    /**
+     * Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example
+     * 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo.
+     * [format date-time]
+     */
+    from?: string;
+    /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that
      * lists the choices.
@@ -2301,6 +2335,12 @@ declare namespace unravis {
      * [pattern ^bb-[0-9a-f]{24}$]
      */
     id?: string;
+    /**
+     * Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example
+     * 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo.
+     * [format date-time]
+     */
+    to?: string;
   };
   type BlackboxGetCoverageOutput = BlackboxGetCoverageOutputFailure | BlackboxGetCoverageOutputSuccess;
   type BlackboxGetCoverageOutputBase = {
@@ -6250,6 +6290,16 @@ declare namespace unravis {
     section: string;
     text: string;
   };
+  type Span = {
+    /**
+     * [format date-time]
+     */
+    from: string;
+    /**
+     * [format date-time]
+     */
+    to: string;
+  };
   type StallMinuteBucket = {
     /**
      * [format date-time]
@@ -6401,6 +6451,29 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type UpdateStatusOutputSuccess = UpdateStatusOutputBase & Required<Pick<UpdateStatusOutputBase, "behind" | "checked" | "current" | "latest" | "note" | "status">> & { error?: never };
+  type WindowKind = {
+    missing?: Span[];
+    missingMore?: number;
+    recordedMinutes: number;
+    say: string;
+    state: string;
+    totalMinutes: number;
+    type: string;
+  };
+  type WindowResult = {
+    beforeRecording?: boolean;
+    clampedToNow?: boolean;
+    /**
+     * [format date-time]
+     */
+    from: string;
+    kinds: WindowKind[] | null;
+    /**
+     * [format date-time]
+     */
+    to: string;
+    totalMinutes: number;
+  };
 
   /**
    * Live query. Inspect recorded API/job activity before, during and after a slow request, across
@@ -6665,15 +6738,27 @@ declare namespace unravis {
   /**
    * Live query. What each Blackbox has recorded, so you can tell nothing happened from nothing was
    * recorded. With no argument: one entry per saved Blackbox from the recorders' own facts (detailed
-   * false). With id or host: one entry with the data types host_metrics, processes, events, sql, redis,
-   * mongo and iis_log (always listed, so Was SQL or Redis recorded for this window can be answered),
-   * read from the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id,
-   * name, state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest,
-   * lagSeconds, gaps, gapsScope (retained or window), stale, dataTypes[] {type, recorded, readable,
-   * first, last, lagSeconds, gaps, stale, reason, state, stateReason, say, serviceState, profile,
-   * kinds}, sql {verdict, state, code, failedAt, say, source}, retention {keepDays, maxGB, bytes,
-   * earliest, targetFrom, limitedBy}}, note. readable is true only when rows for that type were returned
-   * in the window. On sql, state (observed, no_incident, no_data, disabled, service_unavailable,
+   * false). With id or host: one entry with the data types host_metrics, processes, events, sql,
+   * iis_log, queue (the waiting web requests of each IIS pool), services (not recorded yet by any
+   * recorder), redis and mongo (always listed, so Was SQL or Redis recorded can be answered), read from
+   * the last 24 hours. Answer: now, staleAfterSeconds (300), timeZone, items[] {recordId, id, name,
+   * state, detailed, truncated, windowStart, windowEnd, bucketSeconds, retainedFrom, newest, lagSeconds,
+   * gaps, gapsScope (retained or window), stale, clockAhead, windows, dataTypes[] {type, recorded,
+   * readable, first, last, lagSeconds, gaps, stale, status, statusSay, behindHostSeconds, reason, state,
+   * stateReason, say, serviceState, profile, kinds}, sql {verdict, state, code, failedAt, say, source},
+   * retention {keepDays, maxGB, bytes, earliest, targetFrom, limitedBy}}, note. status is one word per
+   * row: recording, behind (programs or queue counters older than 5 minutes while the host records;
+   * behindHostSeconds says by how much), quiet (events, sql, iis_log, redis or mongo with nothing new
+   * lately), stopped (the newest host reading is over 5 minutes old), not-recorded, not-allowed (the SQL
+   * login may not read) or cannot-tell; statusSay is its fixed sentence. clockAhead true means the
+   * recorder's newest reading is later than this PC's clock. With from and to (one Blackbox only;
+   * RFC3339) the item also has windows {earliest, maxWindowDays, investigation, comparison,
+   * comparisonMissing}: for each window and each of the first seven kinds, state (recorded, partly,
+   * not-recorded or cannot-tell), recordedMinutes, totalMinutes, missing[] {from, to} (at most 100,
+   * missingMore counts the rest) and say. compareFrom and compareTo add the comparison period. A window
+   * may be no longer than the recorder's keep days (7 when it does not report them). A missing minute is
+   * never healthy and never zero. readable is true only when rows for that type were returned in the
+   * window. On sql, state (observed, no_incident, no_data, disabled, service_unavailable,
    * insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason, say, serviceState
    * (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard,
    * everything, deep or unknown) are the shared SQL coverage state. kinds[] {kind, state, stateReason,

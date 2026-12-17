@@ -85,3 +85,21 @@ func Judge(in Input) Verdict {
 	}
 	return Verdict{status, status != Recording && status != Quiet, lag, Say(status, in.Type)}
 }
+
+// RowVerdict judges one coverage row for every door. SQL, the IIS request log, Redis and MongoDB write only when there is
+// something to write, so like Windows events they follow the Blackbox's own sign of life (BL-1076); a kind other than events
+// with no record at all is "not recorded", never "quiet".
+func RowVerdict(in Input) Verdict {
+	switch in.Type {
+	case TypeSQL, TypeIISLog, TypeRedis, TypeMongo:
+		in.Class = Sparse
+	}
+	v := Judge(in)
+	if v.Status == Quiet && in.Last == nil && in.Type != TypeEvents {
+		v.Status, v.Stale, v.Say = NotRecorded, true, Say(NotRecorded, in.Type)
+	}
+	if v.Status != Behind {
+		v.BehindHostSeconds = nil
+	}
+	return v
+}
