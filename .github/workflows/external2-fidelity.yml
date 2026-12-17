@@ -89,7 +89,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node external2/ci/collect.mjs gate "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/${{ matrix.gate }}"
+          mkdir -p "$RUNNER_TEMP/ev/${{ matrix.gate }}"
+          node external2/ci/collect.mjs gate "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/${{ matrix.gate }}" || echo "collect found no complete report"
           cp "$RUNNER_TEMP/${{ matrix.gate }}.log" "$RUNNER_TEMP/ev/${{ matrix.gate }}/gate.log" || true
           bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/${{ matrix.gate }}" "${{ matrix.gate }}"
 
