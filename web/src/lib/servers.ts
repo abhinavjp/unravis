@@ -263,8 +263,8 @@ export function rangeChoices(range: CaseRange): RangeChoice[] {
 
 export function rangeLabel(choice: RangeChoice): string {
   switch (choice) {
-    case 'case': return 'Since the comparison period starts';
-    case 'window': return 'Since the incident window starts';
+    case 'case': return 'Case window + reference';
+    case 'window': return 'Case window only';
     case '24': return 'Last 24 hours';
     case '72': return 'Last 3 days';
     default: return 'Last 7 days';
@@ -678,6 +678,13 @@ export function etaText(done = 0, total = 0, rate = 0): string {
   if (!speedText(rate) || !(total > done) || !Number.isFinite(total - done)) return '';
   const minutes = (total - done) / rate / 60;
   return Number.isFinite(minutes) ? 'about ' + Math.max(1, Math.ceil(minutes)) + ' min left' : '';
+}
+
+/** The ETA chip of a copy: the estimate once a speed is known, `estimating` while a running copy has none yet, otherwise nothing. */
+export function etaChipText(done = 0, total = 0, rate = 0, running = false, estimating = ''): string {
+  const eta = etaText(done, total, rate);
+  if (eta || !running) return eta;
+  return total > done && Number.isFinite(total - done) ? estimating : '';
 }
 
 export function activeFiles(progress?: JobProgress, planned: readonly PlanFile[] = []): ActiveFile[] {

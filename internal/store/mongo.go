@@ -8,7 +8,10 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"api-audit-explorer/internal/mongoversion"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/event"
@@ -16,7 +19,30 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-type mongoHandle struct{ client *mongo.Client }
+type mongoHandle struct {
+	client *mongo.Client
+	// wire is the newest maxWireVersion this client's own heartbeats reported (BL-1027): the handshake every MongoDB answers, so the
+	// generation of an old server is known even when the driver refuses to send it a command.
+	wire *wireSeen
+}
+
+// wireSeen holds a maxWireVersion seen in a heartbeat; 0 means none yet.
+type wireSeen struct{ v atomic.Int32 }
+
+func (w *wireSeen) load() int32 {
+	if w == nil {
+		return 0
+	}
+	return w.v.Load()
+}
+
+func (w *wireSeen) serverMonitor() *event.ServerMonitor {
+	return &event.ServerMonitor{ServerHeartbeatSucceeded: func(e *event.ServerHeartbeatSucceededEvent) {
+		if e != nil && e.Reply.MaxWireVersion > 0 {
+			w.v.Store(e.Reply.MaxWireVersion)
+		}
+	}}
+}
 
 func defaultClientFactory(ctx context.Context, uri string, tlsConfig *tls.Config) (clientHandle, error) {
 	if err := ctx.Err(); err != nil {
@@ -34,7 +60,8 @@ func newModernMongoHandleWithMonitor(ctx context.Context, uri string, tlsConfig 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	clientOptions := mongoClientOptions(uri, tlsConfig)
+	wire := &wireSeen{}
+	clientOptions := mongoClientOptions(uri, tlsConfig).SetServerMonitor(wire.serverMonitor())
 	if monitor != nil {
 		clientOptions.SetMonitor(monitor)
 	}
@@ -42,7 +69,7 @@ func newModernMongoHandleWithMonitor(ctx context.Context, uri string, tlsConfig 
 	if err != nil {
 		return nil, mongoClientSetupFailure(err)
 	}
-	return &mongoHandle{client: client}, nil
+	return &mongoHandle{client: client, wire: wire}, nil
 }
 
 // mongoClientOptions applies the URI first so that the app name and the connect
@@ -90,7 +117,7 @@ func (m *mongoHandle) Probe(ctx context.Context, database, collection string) (s
 		return "", "", err
 	}
 	if !supportedMongoVersion(build.Version) {
-		return build.Version, "", errUnsupportedMongoVersion
+		return build.Version, "", unsupportedServer(mongoversion.FromVersion(build.Version, int(m.wire.load())))
 	}
 	readProbe := m.client.Database(database).Collection(collection).FindOne(ctx, bson.D{}, options.FindOne().SetProjection(bson.D{{Key: "_id", Value: 1}}))
 	if err := readProbe.Err(); err != nil {

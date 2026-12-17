@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bl-aud-061",
+  "title": "BL-AUD-061 Mongo server version check and driver-change offer",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:fbc5f48"
+          ],
+          "rev": "fbc5f483202ca6606bc31c56e36ea0330f5bf674",
+          "at": "2026-12-16T21:06:32.672Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fbc5f48"
+          ],
+          "rev": "fbc5f483202ca6606bc31c56e36ea0330f5bf674",
+          "at": "2026-12-16T21:06:44.957Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b44e846"
+          ],
+          "rev": "b44e846d691ace19b0a8f9a82e33052935592801",
+          "at": "2026-12-16T21:25:42.877Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b44e846"
+          ],
+          "rev": "b44e846d691ace19b0a8f9a82e33052935592801",
+          "at": "2026-12-16T21:25:55.511Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3af4dc5"
+          ],
+          "rev": "3af4dc51fd7a54dbe15fd844fdcc54f4e2c4c84b",
+          "at": "2026-12-16T23:59:21.990Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3af4dc5"
+          ],
+          "rev": "3af4dc51fd7a54dbe15fd844fdcc54f4e2c4c84b",
+          "at": "2026-12-16T23:59:26.522Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T23:59:26.522Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:34:16.669Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-061 Mongo server version check and driver-change offer"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:34:16.669Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-061\",\"thread\":null,\"backlog\":[\"BL-AUD-061\"]}"
+    },
+    {
+      "at": "2026-12-16T21:06:32.672Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T21:06:44.957Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T21:25:42.877Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T21:25:55.511Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:59:21.990Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T23:59:26.522Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-061",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-061"
+    ]
+  }
+}
