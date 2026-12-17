@@ -74,6 +74,8 @@ test('BL-AUD-083: a running copy estimates its time and explains a slow or stuck
   // A stuck copy is not estimating: the time chip says nothing beside "Copy may be stuck" (review of BL-AUD-083).
   await expect(servers.getByText('Estimating time', { exact: true })).toHaveCount(0);
   await expect(servers.getByRole('button', { name: 'Resume the copy' })).toBeVisible();
+  // Asked to press Resume, it is not also told that Unravis starts again by itself (that line is for a dropped link only).
+  await expect(servers.getByText('Unravis can start again on its own.', { exact: false })).toHaveCount(0);
   const resumeHelp = servers.getByRole('button', { name: 'Help about trying again' });
   await resumeHelp.click();
   await expect(servers.getByText('Files already copied are kept. Only the unfinished file starts again.')).toBeVisible();
