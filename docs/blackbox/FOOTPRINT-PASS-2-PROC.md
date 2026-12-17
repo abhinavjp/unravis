@@ -1,5 +1,7 @@
 # Footprint pass 2, packet C2: `procIO` and `proc10` read the metric counters of the target processes only
 
+Superseded 17 Dec 2026 (BL-1184): `procscope.go` and the PDH reads of `proc10` and `procIO` are gone. Both now read the watched processes from the system process read (`internal/blackbox/procread.go`). The text below is the history of the earlier pass.
+
 Why: `FOOTPRINT-PASS-2.md` measured `procIO` and `proc10` as 70 % of the recorder's steady CPU. Each formatted five or six counters for every one of about 700 `\Process` instances every round, to follow a handful of target processes.
 
 ## What changed
