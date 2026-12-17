@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "item": "bb-status-15-approved",
+  "title": "BL-1082 BL-1083: status prototype amended for the stopped-recorder chart caption and the Disk space word (Owner-Cite cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo); wording choices go to nachi's wizard, the recommended default is built",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T15:50:06.050Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1082 BL-1083: status prototype amended for the stopped-recorder chart caption and the Disk space word (Owner-Cite cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo); wording choices go to nachi's wizard, the recommended default is built"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T15:50:06.050Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"bb-status-15-approved\",\"thread\":null,\"backlog\":[\"BL-1005\",\"BL-1082\",\"BL-1083\",\"BL-1084\",\"BL-1186\",\"BL-1195\",\"BL-1196\",\"BL-1197\",\"BL-1198\",\"BL-1199\",\"BL-1200\",\"BL-1201\",\"BL-1202\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "bb-status-15-approved",
+    "thread": null,
+    "backlog": [
+      "BL-1005",
+      "BL-1082",
+      "BL-1083",
+      "BL-1084",
+      "BL-1186",
+      "BL-1195",
+      "BL-1196",
+      "BL-1197",
+      "BL-1198",
+      "BL-1199",
+      "BL-1200",
+      "BL-1201",
+      "BL-1202"
+    ]
+  }
+}
