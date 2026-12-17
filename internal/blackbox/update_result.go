@@ -14,8 +14,8 @@ import (
 
 // BL-710: the helper that runs an update records what became of it, so a restart on the old version does not have to guess from the
 // age of the pending marker. The file sits beside pending.json in the update folder, which only administrators and the system may
-// write. It carries the marker's own from and to, one word from a closed list and the time the word was written: no path, no error
-// text, no hash.
+// write. It carries the marker's own from and to, the marker's word (markerToken), one word from a closed list and the time the word
+// was written: no path, no error text, no hash of a program.
 
 // What the helper records. "rolled-back" means the new program was put in place and did not stay: the previous program was put back
 // or could not be put back. In every one of those cases the version must not be offered again. A swap that never happened leaves
@@ -36,8 +36,12 @@ const (
 )
 
 type updateResultDoc struct {
-	From    string    `json:"from"`
-	To      string    `json:"to"`
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Marker is the word of the marker the result was written for (markerToken). From, To and At alone cannot tell two attempts
+	// of the same version apart when a new marker is written between the helper's check and its write. A file without it was
+	// written by an earlier build of this item and is not read as a result.
+	Marker  string    `json:"marker"`
 	Outcome string    `json:"outcome"`
 	At      time.Time `json:"at"`
 }
@@ -65,7 +69,7 @@ func writeUpdateResult(dir string, p pending, outcome string, now time.Time) err
 	if !validUpdateOutcome(outcome) {
 		return errors.New("blackbox: unknown update outcome")
 	}
-	b, err := json.Marshal(updateResultDoc{From: p.From, To: p.To, Outcome: outcome, At: now.UTC()})
+	b, err := json.Marshal(updateResultDoc{From: p.From, To: p.To, Marker: markerToken(p), Outcome: outcome, At: now.UTC()})
 	if err != nil {
 		return err
 	}
@@ -76,8 +80,9 @@ func writeUpdateResult(dir string, p pending, outcome string, now time.Time) err
 }
 
 // readUpdateResult reads the helper's result for this marker. It answers false unless the file is a regular file of at most
-// updateResultMaxBytes that holds exactly the known keys with a word from the closed list, names the marker's own from and to, and was
-// written no earlier than the marker. Anything else is not a result for this attempt, and the caller falls back to the marker's age.
+// updateResultMaxBytes that holds exactly the known keys with a word from the closed list, names the marker's own from and to, carries
+// the marker's own word, and was written no earlier than the marker. Anything else, a file without the word included, is not a result
+// for this attempt, and the caller falls back to the marker's age.
 func readUpdateResult(dir string, p pending) (string, bool) {
 	path := updateResultPath(dir)
 	fi, err := os.Lstat(path)
@@ -100,6 +105,9 @@ func readUpdateResult(dir string, p pending) (string, bool) {
 		return "", false
 	}
 	if !validUpdateOutcome(doc.Outcome) || doc.To == "" || doc.To != p.To || doc.From != p.From {
+		return "", false
+	}
+	if doc.Marker == "" || doc.Marker != markerToken(p) {
 		return "", false
 	}
 	if doc.At.IsZero() || doc.At.Before(p.At) {

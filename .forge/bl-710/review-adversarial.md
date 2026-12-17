@@ -40,3 +40,20 @@ Fresh-context reviewer, read-only. Verdict: **accept with fixes**. Its own run o
 - The gap that a new program which starts, judges itself successful and removes the marker, and is then rolled back by the helper,
   leaves no marker to judge: the helper writes nothing when there is no marker, on purpose. That is the behaviour `develop` has today.
 - `cleanStage` does not remove `result.json.tmp-*` left by a helper killed mid-write (see the security review, note 5).
+
+## Review round 2 (2026-12-17, whole-diff reviewer)
+
+1. **SHOULD — a late result could judge a newer marker of the same version.** `result.json` was tied to its marker only by
+   `from`/`to` and "written no earlier than the marker". `noteOutcome` reads the marker, compares words and then writes; a new marker
+   for the same `from`/`to` written in that gap gave the old helper's result a time after the new marker, so `readUpdateResult`
+   accepted it for the new attempt. **Fixed:** the result now carries `marker` (the `markerToken` of the marker it was written for)
+   and `readUpdateResult` refuses a result whose word is missing or differs from the marker on disk; the from/to, time, closed-word,
+   size, regular-file, unknown-key and trailing-data checks stay. `TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored`
+   (red on `2e7a6bce`, `red-marker-token.log`; green, `green-marker-token.log`).
+2. **Compatibility.** A `result.json` in the first build's shape (no `marker`) is not a result and the age rule decides:
+   `TestBL710AResultWithoutTheMarkerWordIsIgnored` (fails if an empty word is accepted). No older reader exists: `update_result.go`
+   is not on `develop` or `master` and no tag contains it, so `DisallowUnknownFields` in an older build cannot meet the new key.
+   Within unreleased builds, an earlier reader meeting the new key refuses it and falls back to the age rule, which is safe.
+3. Existing tests that write a result for the current marker now give it the marker's word; the "another version/start/older" and
+   "damaged" cases carry the right word too, so each is still refused for its own reason. `TestBL710HelperWritesRolledBack` also
+   checks that the helper writes the word it was started for.
