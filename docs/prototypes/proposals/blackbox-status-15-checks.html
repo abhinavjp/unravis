@@ -141,6 +141,7 @@ ul { padding: 0; list-style: none; }
 .foot-hint { font-size: 12px; color: var(--text-2); }
 .pop-foot .sec { gap: var(--space-1); }
 .pop-foot .notebox { max-height: 112px; overflow: auto; }
+.note-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 
 /* The headline: the one thing to read first. */
 .headline { display: flex; align-items: center; gap: var(--space-4); min-height: 84px; padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-sm); background: var(--surface-2); }
@@ -1496,8 +1497,8 @@ const btn = (label, o) => '<button type="button" class="btn' + (o.cls ? ' ' + o.
 const WHOLE = 'Change the whole connection', WRONGADDR = 'This could also be the wrong address or port.';
 const wholeTo = (id) => id === 'sql' ? 'sql-setup' : 'db-change';
 const wholeBtn = (id, cls) => btn(WHOLE, { act: 'goto', to: wholeTo(id), id, key: 'whole', cls: cls || '' });
-/* The hint names the cause and the way out in one line. Redis is read on this PC only, so there only the port can be wrong. Not shown for rights or permission steps: the address cannot cause those. */
-const wrongText = (id) => id === 'redis' ? 'This could also be the wrong port. Redis is read on this PC, so only the port can change.' : WRONGADDR + ' ' + WHOLE + ' to fix it.';
+/* The hint names the cause and the way out in one line. Not shown for rights or permission steps: the address cannot cause those. */
+const wrongText = (id) => id === 'redis' ? 'This could also be the wrong server name or port.' : WRONGADDR + ' ' + WHOLE + ' to fix it.';
 const wholeHint = (id) => '<p class="hint whole-hint">' + esc(wrongText(id || 'sql')) + '</p>';
 const hintHere = (id, k, n) => (id === 'redis' || id === 'mongo') ? k === 'auth' && n === 1 : id === 'sql' ? k === 'nologin' && n === 1 : false;
 const NOTEBTN = (key) => btn('Copy a note for the server admin', { act: 'admin', key: key || 'admin', cls: 'primary', primary: true });
@@ -1748,7 +1749,6 @@ const REDIS_SAVED = [
   { id: 'r3', label: 'Orders cache', host: '10.0.0.5', port: 6379, username: 'reader', hasPassword: true }
 ];
 /* The recorder reads Redis on this PC only, so a saved Redis on another computer shows greyed out in the Blackbox form. */
-const LOCAL_HOST = /^(127\.0\.0\.1|localhost|::1)$/i;
 const SAVED_NAME = { sql: 'SQL Server', mongo: 'MongoDB', redis: 'Redis' };
 /* Made-up entries are demo data: shown only outside the Real state, and each is marked (example). */
 const isExample = (id) => /^[smr]\d+$/.test(id);
@@ -1780,6 +1780,18 @@ const TLS_WORDS = {
   cabad: 'The CA file could not be read, or it is not a certificate. Check the path of ca.pem and try again.',
   cakey: 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file.'
 };
+/* Owner, 17 Dec 2026: the server is never locked. Another computer gets a plain warning, with the way to TLS. */
+const redisFar = (h) => { const v = String(h).trim().toLowerCase().replace(/^\[|\]$/g, ''); return !!v && !OWN_HOSTS.includes(v) && !(ui.who === 'pc' && OWN_NAMES.includes(v)) && !/^127(\.\d{1,3}){3}$/.test(v); };
+function farHtml(f) {
+  if (!redisFar(f.host)) return '';
+  const here = ui.who === 'pc' ? 'this PC' : 'this server', head = 'This Redis is not on ' + here + '. Your password and the data cross the network. ';
+  const say = f.tls === 'off' ? 'Turn on TLS (encryption).' : f.tls === 'insecure' ? 'TLS is on, but without checking the certificate, so it may be the wrong server.' : 'TLS is on, so they are encrypted on the way.';
+  return '<div class="enc-warn" role="note">' + ICON.warn + '<span>' + esc(head + say) + (f.tls === 'off' || f.tls === 'insecure' ? '<br><button type="button" class="btn" data-act="far-tls" data-key="far-tls">Choose encryption</button>' : '') + '</span></div>';
+}
+function farTls() {
+  const r = document.querySelector('input[name="r-tls"]:checked'), g = r && r.closest('fieldset');
+  if (!r) return; g.scrollIntoView({ block: 'center' }); r.focus({ preventScroll: true }); g.classList.add('flash'); clearTimeout(farTls.t); farTls.t = setTimeout(() => g.classList.remove('flash'), 2000);
+}
 /* Encryption: four radio choices, one helper line, then what the choice needs. */
 function encHtml(k, f) {
   const p = k === 'mongo' ? 'm' : 'r';
@@ -1807,22 +1819,22 @@ ui.fm = fmDef();
 /* One table for every form field: the id, which form it belongs to, and the key in ui.fm. */
 const FMID = { 'f-srv': ['sql', 'srv'], 'f-auth': ['sql', 'auth'], 'f-enc': ['sql', 'enc'], 'f-trust': ['sql', 'trust'], 'f-usr': ['sql', 'usr'], 'f-pw': ['sql', 'pw'], 'f-rem': ['sql', 'rem'], 'f-db': ['sql', 'db'], 'f-name': ['sql', 'name'], 'f-save-sql': ['sql', 'keep'], 'f-save-mongo': ['mongo', 'keep'], 'f-save-redis': ['redis', 'keep'],
   'm-uri': ['mongo', 'uri'], 'm-ca': ['mongo', 'ca'], 'm-tls': ['mongo', 'tls'], 'm-usr': ['mongo', 'usr'], 'm-pw': ['mongo', 'pw'], 'm-auth': ['mongo', 'authSource'],
-  'r-port': ['redis', 'port'], 'r-ca': ['redis', 'ca'], 'r-sn': ['redis', 'sname'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
-const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-usr'];
+  'r-host': ['redis', 'host'], 'r-port': ['redis', 'port'], 'r-ca': ['redis', 'ca'], 'r-sn': ['redis', 'sname'], 'r-usr': ['redis', 'usr'], 'r-pw': ['redis', 'pw'] };
+const CLRPICK = ['f-srv', 'f-usr', 'm-uri', 'm-usr', 'm-auth', 'r-host', 'r-usr'];
 /* Redis: the port is half of its address, so editing it after a saved connection was picked also makes a new connection. */
 const clearsPick = (id, f) => CLRPICK.includes(id) || (id === 'r-port' && !!f.pick);
 const PWID = { sql: 'f-pw', mongo: 'm-pw', redis: 'r-pw' };
 const PICKID = { sql: 'f-pick', mongo: 'm-pick', redis: 'r-pick' };
 const hostOf = (u) => String(u).replace(/^[a-z+]+:\/\//i, '').replace(/^[^@/]*@/, '').split(/[/?]/)[0];
 const savedMongo = () => { const c = run.cred.mongo, v = c && c.vals.find((x) => x[1] === 'srv'); return v ? v[2] : 'mongodb://localhost:27017'; };
-const dbWhere = (id) => ui.who !== 'pc' ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(savedMongo()) || 'localhost:27017');
+const dbWhere = (id) => ui.who !== 'pc' && !(id === 'redis' && redisFar(ui.fm.redis.host)) ? 'this server, port ' + (id === 'redis' ? (ui.fm.redis.port.trim() || '6379') : '27017') : id === 'redis' ? ui.fm.redis.host + ':' + (ui.fm.redis.port.trim() || '6379') : (hostOf(savedMongo()) || 'localhost:27017');
 const sqlBlocked = () => ui.who === 'pc' && (ui.data === 'many' || ui.prob === 'sqlperm') && !(run.sql && !run.sql.noaccess);
 const sel = (id, label, opts, cur, hint) => '<div class="fld"><label for="' + id + '">' + label + '</label><select id="' + id + '"' + (hint ? ' aria-describedby="h-' + id + '"' : '') + '>' + opts.map((o) => '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
 const chk = (id, label, on, hint) => '<div class="fld"><label class="showpw" for="' + id + '"><input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + (hint ? ' aria-describedby="h-' + id + '"' : '') + '> ' + esc(label) + '</label>' + (hint ? '<span class="hint" id="h-' + id + '">' + esc(hint) + '</span>' : '') + '</div>';
 const FRESH = 'This is now a new connection.';
 const pickSel = (k) => {
   const L = savedList(k), f = ui.fm[k], id = PICKID[k];
-  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && !LOCAL_HOST.test(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + (far ? ' disabled' : '') + '>' + esc(s.label + (isExample(s.id) ? ' (example)' : '') + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
+  return '<div class="fld"><label for="' + id + '">Use a saved connection</label><select id="' + id + '" aria-describedby="h-' + id + '"><option value="">Type a new connection</option>' + L.map((s) => { const far = k === 'redis' && redisFar(s.host); return '<option value="' + s.id + '"' + (f.pick === s.id ? ' selected' : '') + '>' + esc(s.label + (isExample(s.id) ? ' (example)' : '') + (far ? ' (not this PC)' : '') + (s.hasPassword || s.hasCredentials ? ' (password saved)' : '')) + '</option>'; }).join('') + '</select><span class="hint" id="h-' + id + '" role="status">' + (f.fresh ? FRESH : f.repl ? 'Replaced what you typed with ' + esc(f.repl) + '.' : L.length ? '' : 'No saved ' + SAVED_NAME[k] + ' connections yet.') + '</span></div>';
 };
 const pwRefused = (id) => { const ar = areas().find((q) => q.id === id); return !!(ar && ar.mode === 'fix' && ar.kind === 'signin' && !ui.fm[id].pick && !ui.fm[id].fresh); };
 const pwFld = (id, label, f, dh) => fld(id, label, f.pw, { type: 'password', ph: f.spw ? 'Saved password kept' : '', hint: f.spw ? 'The saved password is used. It is never shown.' : f.fresh ? 'The saved password is not used. Type one if it is needed.' : (dh || '') });
@@ -1861,7 +1873,7 @@ function dbForm(a) {
     if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', pwRefused('mongo') ? 'Password' : 'Password (optional)', f, pwRefused('mongo') ? 'MongoDB refused the saved login. Type the new password.' : '') + (kh ? approveHtml('mongo') : '') + fld('m-auth', 'Login database (optional)', f.authSource, { hint: 'The database that holds this user. If you are not sure, leave it as admin.' });
   } else {
     if (kind === 'full') h += pickSel('redis');
-    if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + '<p><button type="button" class="btn quiet" data-act="admin" data-note="elsewhere" data-key="redis-elsewhere">Copy a note for that server\u2019s admin</button></p>' + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' }) + encHtml('redis', f);
+    if (kind !== 'signin') h += fld('r-host', 'Server', f.host, { hint: 'The name or address of the computer that runs Redis.' }) + '<div id="r-far" aria-live="polite">' + farHtml(f) + '</div>' + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' }) + encHtml('redis', f);
     if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.') + (kh ? approveHtml('redis') : '');
   }
   if (!h.includes('id="res"')) h += RESBOX;
@@ -1898,6 +1910,7 @@ function fmSet(id, el) {
   if (m[1] === 'keep') { const kh = document.getElementById('h-' + id); if (kh) kh.textContent = keepTxt(f); const rr = document.getElementById('rem-row'); if (rr) rr.hidden = !f.keep && !f.pick; }
   if (id === 'f-srv') { const on = document.getElementById('f-own'); if (on) on.hidden = !(f.auth === 'windows' && isOwnPc(f.srv)); }
   if (ui.warn) paintWarn();
+  if (id === 'r-host') { const far = document.getElementById('r-far'); const h = farHtml(f); if (far && far.dataset.h !== h) { far.dataset.h = h; far.innerHTML = h; } } /* same words: keep the button, or the blur that a press on it causes would swap it away */
   if ((f.pick || f.spw) && clearsPick(id, f)) {
     f.pick = ''; f.spw = false; f.fresh = true;
     /* M9: the name and Remember password belonged to the saved connection. Edited in place so the caret stays put. */
@@ -2018,7 +2031,12 @@ function formFoot(kind, label) {
     + (kind === 'redis' ? '<button type="button" class="btn quiet" data-act="admin" data-key="admin"' + (run.rc >= 2 ? '' : ' hidden') + '>Copy a note for the server admin</button>' : '')
     + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint' + (rstBlock() ? ' rst-why-s' : '') + '"' + (wait || blocked || rstBlock() ? ' disabled' : '') + '>' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span>' + rstWhy('rst-why-s') + '</span>';
 }
-function noteHtml() { return ui.note ? '<section class="sec"><h4 class="sec-title">Note for the server admin</h4><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
+function noteHtml() { return ui.note ? '<section class="sec note-sec"><div class="note-head"><h4 class="sec-title">Note for the server admin</h4><button type="button" class="x" data-act="note-close" data-key="note-close" aria-label="Close note">&times;</button></div><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
+function closeNote() {
+  const from = ui.noteFrom; ui.note = ''; ui.noteFrom = ''; ui.copied = null; ui.msg = null; renderPop(null, true);
+  const b = [from && '[data-key="' + from + '"]', '[data-act="admin"]', '[data-act="g-note"]', '[data-primary]', '[data-act="close"]'].filter(Boolean).map((q) => document.querySelector('#pop ' + q)).find((x) => x && x.offsetParent !== null && !x.disabled);
+  if (b) b.focus({ preventScroll: true });
+}
 function renderPop(focusSel, keepScroll) {
   const c = cur(), pc = ui.who === 'pc';
   const old = document.querySelector('.pop-body');
@@ -2082,10 +2100,11 @@ function openCharts(b) {
 function openCover() {
   const d = document.getElementById('cover'); if (d.open) return;
   d.innerHTML = '<div class="chd-head"><h2 id="cov-t" tabindex="-1">Coverage: web</h2><button type="button" class="x" data-act="close-coverage" aria-label="Close">&times;</button></div>'
-    + '<div class="chd-body"><p class="chd-stand" data-proto-inert>PROTOTYPE: the Coverage screen opens here.</p></div>'
+    + '<div class="chd-body"><p class="chd-stand" data-proto-inert>PROTOTYPE: the Coverage screen opens here. It is not part of this approval: its own prototype was approved on 8 December (BL-1005), in web/prototype/blackbox-coverage-PROTOTYPE.html.</p></div>'
     + '<div class="chd-foot"><button type="button" class="btn" data-act="close-coverage">Close coverage</button></div>';
-  d.showModal(); document.getElementById('cov-t').focus({ preventScroll: true });
+  ui.covFrom = document.activeElement; d.showModal(); document.getElementById('cov-t').focus({ preventScroll: true });
 }
+document.getElementById('cover').addEventListener('close', () => { const o = ui.covFrom; if (o && o.isConnected) o.focus({ preventScroll: true }); });
 document.getElementById('cover').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-coverage"]')) e.currentTarget.close(); });
 function closeCharts() {
   const d = document.getElementById('charts'); if (!d || !d.open) return;
@@ -2190,7 +2209,8 @@ function validForm() {
   }
   if (id === 'mongo') { const u = f.uri.trim(); return checkFields([['m-uri', !u || looksScript(f.uri) || !/^(mongodb(\+srv)?:\/\/)?[\w.\-,:@%]+(\/[^\s]*)?(\?[^\s]*)?$/i.test(u), !u ? 'Type the connection address first.' : looksScript(f.uri) ? 'That looks like a script, not an address.' : 'The address looks like mongodb://host:27017.'], ['m-ca', f.tls === 'ca' && !f.ca.trim(), 'Type the path of ca.pem first.']]); }
   const p = f.port.trim(), n = Number(p);
-  return checkFields([['r-port', !(p && Number.isInteger(n) && n >= 1 && n <= 65535), 'The port is a number from 1 to 65535.'], ['r-ca', f.tls === 'ca' && !f.ca.trim(), 'Type the path of ca.pem first.']]);
+  const h = f.host.trim();
+  return checkFields([['r-host', !h || /\s/.test(h) || looksScript(f.host), !h ? 'Type the server name first.' : 'Type the server name, with no spaces.'], ['r-port', !(p && Number.isInteger(n) && n >= 1 && n <= 65535), 'The port is a number from 1 to 65535.'], ['r-ca', f.tls === 'ca' && !f.ca.trim(), 'Type the path of ca.pem first.']]);
 }
 /* The stand-in connection check. Nothing is sent anywhere.
    Unreachable: a server or address with nosuch, down or a space, or a Redis port of 1 to 1023. Refused: a value with wrong or bad. Rejected: over 120 characters. */
@@ -2569,11 +2589,13 @@ async function act(name, b) {
   else if (name === 'open-folder') setMsg('good', 'Opened.', key === 'r-open' ? SNAP.folder + '\\snapshots' : SNAP.folder, '', false, key === 'r-open' ? snapActs() : null);
   else if (name === 'copy-path') { const pth = b.dataset.path || SNAP.folder, ok = await copyText(pth); ui.copied = ok ? key : null; setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? pth : 'Select the path and copy it by hand.', '', false, key === 'r-copy' ? snapActs() : null); paintCopied(); }
   else if (name === 'g-copy') { const g = gs(id), S = gInfo(id, g), ok = await copyText(S.script); ui.copied = ok ? key : null; if (id === 'sql' && g.step === 1) { g.copied = ok; renderPop('[data-key="' + key + '"]', true); } paintCopied(); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? S.hint : 'Select the script and copy it by hand.'); if (id === 'sql' && g.step === 1) announce(ok ? 'Copied. Next is now available.' : 'Could not copy. Select the script and copy it by hand. Next is now available.'); }
-  else if (name === 'g-note') { ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
+  else if (name === 'g-note') { ui.noteFrom = key; ui.note = guideNote(id); const ok = await copyText(ui.note); ui.copied = ok ? key : null; renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the admin.' : 'Select the note below and copy it by hand.'); const nb = document.getElementById('note'); if (nb) nb.scrollIntoView({ block: 'nearest' }); }
   else if (name === 'g-next') { const g = gs(id); if (id === 'sql' && (g.copied === undefined || g.copied === null)) return; g.step = 2; guideShow(id); }
   else if (name === 'g-check') guideCheck(id);
+  else if (name === 'note-close') closeNote();
+  else if (name === 'far-tls') farTls();
   else if (name === 'admin') {
-    ui.note = b.dataset.note === 'elsewhere' ? ['Hello,', '', 'Please install Unravis on the server where Redis runs, so its Blackbox can record Redis there. It only reads.', '', 'Thank you.'].join('\n') : cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
+    ui.noteFrom = key; ui.note = cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
     renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the server admin.' : 'Select the note below and copy it by hand.');
     const n = document.getElementById('note'); if (n) n.scrollIntoView({ block: 'nearest' });
   }
@@ -2583,7 +2605,7 @@ scrim.addEventListener('mousedown', (e) => { ui.down = e.target === scrim; });
    Rules from the app: the card saves to the Redis list, adds the address to the case, and says whether the port answered (here nothing listens on port 6390, every other address answers).
    "Use it for recording" is offered for Redis on this PC only; a Redis on another computer goes straight back to the list of kinds. */
 const cwErr = (id, msg) => { const el = document.getElementById('e-' + id), inp = document.getElementById(id); if (el) { el.textContent = msg; el.hidden = false; } if (inp) inp.setAttribute('aria-invalid', 'true'); };
-const CW_LOCAL = /^(localhost|127\.0\.0\.1|::1|\[::1\])$/i, CW_CLOSED_PORT = 6390;
+const CW_CLOSED_PORT = 6390;
 const CW_TILES = [['pc', 'Find on this PC', 'Looks for what is here', '', 'Start here'], ['mongo', 'MongoDB', 'API audit logs and app data', 'The data you investigate'], ['sql', 'SQL Server', 'Slow calls, Query Store', 'The data you investigate'], ['redis', 'Redis', 'Cache health', 'The data you investigate'], ['files', 'Files', 'IIS, app logs, exports', ''], ['blackbox', 'Blackbox', 'Machine health over time', 'What the recorder collects']];
 const cwKinds = { mongo: 'MongoDB', sql: 'SQL Server', pc: 'Find on this PC', files: 'Files', blackbox: 'Blackbox' };
 const cwReachText = (a) => run.cwSrc.find((s) => s.addr === a)?.ok === false ? 'Could not reach ' + a + '. The computer answered but is not accepting connections on that port. It stays on your list, marked. Fix the address and check again, or remove it.' : 'Reached ' + a + '.';
@@ -2628,7 +2650,7 @@ function renderCase(keep) {
   }
   if (run.cwAsk) { const d = document.createElement('dialog'); d.className = 'ask'; d.setAttribute('data-confirm-ask', 'leave-form'); d.setAttribute('aria-labelledby', 'cw-at'); d.setAttribute('aria-describedby', 'cw-ax');
     d.innerHTML = '<strong id="cw-at">Leave this form?</strong><p id="cw-ax">You typed or ticked something that is not added yet. If you leave now, it is lost.</p><div class="actions"><button type="button" class="primary-button" data-act="cw-keep" id="cw-keepbtn">Keep editing</button><button type="button" class="secondary-button" data-act="cw-leave">Leave and lose it</button></div>';
-    el.querySelector('.step').appendChild(d); d.showModal(); document.getElementById('cw-keepbtn').focus(); }
+    el.querySelector('.step').appendChild(d); d.addEventListener('cancel', (e) => { e.preventDefault(); d.querySelector('[data-act="cw-keep"]').click(); }); d.showModal(); document.getElementById('cw-keepbtn').focus(); }
 }
 const cwBack = () => { run.cwView = 'tiles'; run.cwAsk = false; cwTouched.clear(); run.cwLine = ''; run.cwHint = ''; run.cwUse = ''; run.cwFailed = false; renderCase(); const h = document.getElementById('cw-rh'); if (h) h.focus(); };
 function cwSave() {
@@ -2646,9 +2668,8 @@ function cwSave() {
   if (!dup) { run.cwSrc.push({ addr, ok: reached }); run.cwNote = 'Added ' + addr + '. Nothing is read until the last button.'; cwTouched.clear(); }
   run.cwLine = 'Saved ' + label + '. ' + (dup ? 'That source is already chosen.' : cwReachText(addr));
   run.cwFailed = !dup && !reached;
-  if (CW_LOCAL.test(host)) run.cwUse = ent.id; else if (dup) run.cwHint = 'The Blackbox reads Redis on this PC only.';
-  if (!run.cwUse && !dup) { cwBack(); return; }
-  document.getElementById('cw-pw').value = ''; renderCase(true);
+  run.cwUse = ent.id;
+    document.getElementById('cw-pw').value = ''; renderCase(true);
   const u = document.querySelector('[data-key="cw-use"]'); if (u) u.focus();
 }
 /* Flow continuity: after the save, one click goes on to using it for recording, with the collector choice after that. */
@@ -2763,7 +2784,7 @@ document.addEventListener('paste', (e) => {
   const txt = (e.clipboardData || window.clipboardData).getData('text') || '';
   if (!/[\r\n]/.test(txt)) return;
   if (['f-usr', 'm-usr', 'r-usr', 'g-usr'].includes(t.id)) { e.preventDefault(); t.setRangeText(txt.replace(/[\r\n]+/g, ' ').trim(), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true })); return; }
-  if (t.id !== 'f-srv' && t.id !== 'm-uri' && t.id !== 'dk-path') return;
+  if (t.id !== 'f-srv' && t.id !== 'm-uri' && t.id !== 'r-host' && t.id !== 'dk-path') return;
   e.preventDefault();
   const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
@@ -2777,6 +2798,8 @@ document.addEventListener('keydown', (e) => {
     else if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
     else if (ui.saveAsk) askKeep();
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
+    else if (ui.warn) warnCancel();
+    else if (ui.note) closeNote();
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();
   } else if (e.key === 'Enter' && e.target.id === 'dk-path') { e.preventDefault(); dkAdd();

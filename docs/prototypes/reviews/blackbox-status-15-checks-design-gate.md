@@ -17,3 +17,17 @@ Self-check (UX-CHECKLIST.md), for the changed parts only: next step, state in pl
 Goldfish round 1: `blackbox-status-15-checks-r1.md`. No change to the proposal came out of it.
 
 Round 2: not run. Round 1 has 2 blockers and more than 3 majors, which by PIPELINE.md step 7 calls for a second round. All of them are on screens this proposal does not change and nothing was fixed, so a second reviewer would read the same file. This is a deviation the owner can overrule.
+
+## Run 2 (17 Dec 2026, owner feedback on the proposal)
+
+Changed: the Redis Server field is editable (it was the only locked server field); a warning with "Choose encryption" shows when the address is not this PC; saved connections on another computer can be picked; the case screen offers any Redis for recording; the "install Unravis on that server" note button is gone; the copied note has a close button and closes on Esc, with focus back on its button; Coverage gives focus back when it closes and says it is not part of this approval; Esc on the MongoDB warning and on "Leave this form?" now closes that box only.
+
+Precheck: FAIL 0, WARN 8 (the same kinds as run 1), 120 words (budget 120).
+
+Scripted check in Chrome: warning shows for 10.0.0.5 and hides for 127.0.0.1; "Choose encryption" moves focus to the Encryption choice; an empty Server is refused; the note closes with X and with Esc and focus returns to "Copy a note for the server admin"; Coverage closes with X and Esc and focus returns to "Coverage"; no page errors. A first pass found that the warning was rewritten on blur and swallowed the button press; fixed.
+
+Impeccable and slop read-through (screenshots, 1440 dark): the warning reuses the existing warning style; no new decoration. No P0 or P1.
+
+Goldfish: not rerun. The changed parts are far under a third of the screen.
+
+Not buildable from this file alone: the app and the recorder read Redis on this PC only today (BL-1191).
