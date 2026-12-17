@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-17T07:59:55.788Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cb1acf8"
+          ],
+          "rev": "cb1acf83a57b026874f3ec669b70970360b7dfb3",
+          "at": "2026-12-17T09:00:49.696Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cb1acf8"
+          ],
+          "rev": "cb1acf83a57b026874f3ec669b70970360b7dfb3",
+          "at": "2026-12-17T09:01:01.296Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T09:01:01.296Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/redis-remote-host\",\"thread\":null,\"backlog\":[\"BL-1195\"]}"
+    },
+    {
+      "at": "2026-12-17T09:00:49.696Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T09:01:01.296Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
