@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-17T00:10:47.883Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4d69942"
+          ],
+          "rev": "4d69942ab6d3d6fcddd7416303b7b6c22358b78f",
+          "at": "2026-12-17T00:19:48.140Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4d69942"
+          ],
+          "rev": "4d69942ab6d3d6fcddd7416303b7b6c22358b78f",
+          "at": "2026-12-17T00:19:58.744Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T00:19:58.744Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bb-status-disk-twin\",\"thread\":null,\"backlog\":[\"BL-1083\"]}"
+    },
+    {
+      "at": "2026-12-17T00:19:48.140Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:19:58.744Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
