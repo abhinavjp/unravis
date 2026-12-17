@@ -263,8 +263,8 @@ export function rangeChoices(range: CaseRange): RangeChoice[] {
 
 export function rangeLabel(choice: RangeChoice): string {
   switch (choice) {
-    case 'case': return 'Since the comparison period starts';
-    case 'window': return 'Since the incident window starts';
+    case 'case': return 'Case window + reference';
+    case 'window': return 'Case window only';
     case '24': return 'Last 24 hours';
     case '72': return 'Last 3 days';
     default: return 'Last 7 days';
