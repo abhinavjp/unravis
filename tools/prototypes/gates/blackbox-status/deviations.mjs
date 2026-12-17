@@ -67,6 +67,14 @@ export const deviations = [
     ].join('|') + ')")$')
   },
   {
+    id: 'DEV-21b', approved: true,
+    note: 'The 390 px height knock-on of the DEV-20 doctor button in the overview headline: with the approved Coverage button the built headline has one more stacked button than the prototype ("Find out why"), so the warning headline is 52 px taller (219 to 271, and 238 to 290 where its text wraps once more). Only those heights of the warning headline, only at 390 px, only on the overview and only after DEV-20 was used in that state; the button row itself is covered by DEV-21. Approved by the owner on 17 Dec 2026 13:54 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCgXbGBgMLsfmANZPTMVupT, "Yes go ahead"), answering whether to accept this 52 px at 390 px (BL-1200) and run the sign-off. Re-baseline under BL-1110 due 19 Dec 2026.',
+    after: ['DEV-20'],
+    scope: (state) => state.screenId === 'overview' && String(state.viewport) === '390',
+    kinds: ['element styles'],
+    pattern: /^"div\.headline\.warn\[0\] size: 358x(219|271|238|290)"$/
+  },
+  {
     id: 'DEV-22', approved: true,
     note: 'Covered as the knock-on layout of DEV-21: the button row in the overview headline (div.hl-act) is now a wrapping row everywhere, because the same change that added the doctor buttons made it one for every screen. On the overview of another server no new button is shown (there is no doctor button there), so DEV-20 never fires and DEV-21 never applies, yet the row’s style still differs (flexWrap and justifyContent). Only those four style entries are covered; sizes, colours and fonts are not. Approved through nachi’s DOC answer of 13 Dec 2026 09:18 UTC (DOC = A); decided by the coordinator session on 13 Dec 2026. Re-baseline under BL-1110 due 19 Dec 2026.',
     scope: (state) => state.fixture?.who === 'other' && /^overview/.test(state.screenId),

@@ -1183,6 +1183,21 @@ test('DEV-21 covers the 148 px Open status button only with a doctor button, and
   assert.equal(other[1].severity, 'FAIL');
 });
 
+// DEV-21b: the 52 px taller warning headline at 390 px beside the approved Coverage button.
+test('DEV-21b covers only the pinned warning headline heights, at 390 px, on the overview, after DEV-20', () => {
+  const state = (viewport = '390', screenId = 'overview') => ({ ...doctorState(), screenId, viewport });
+  const diffs = (from = 219, to = 271, element = 'div.headline.warn') => [fail('controls in order', [], [button('Find out why')]), fail('element styles', [`${element}[0] size: 358x${from}`], [`${element}[0] size: 358x${to}`])];
+  for (const [from, to] of [[219, 271], [238, 290]]) {
+    const ok = diffs(from, to);
+    coverDeviations(doctorGate, state(), ok);
+    assert.equal(ok[1].deviation, 'DEV-21b');
+  }
+  for (const [at, list] of [[state('1440'), diffs()], [state('390', 'redis'), diffs()], [state(), diffs(219, 272)], [state(), diffs(219, 271, 'div.wrap')], [state(), diffs().slice(1)]]) {
+    coverDeviations(doctorGate, at, list);
+    assert.equal(list.at(-1).severity, 'FAIL');
+  }
+});
+
 // DEV-24 and DEV-24b: "(example)" sample connection names on the SQL saved-connection form.
 const exampleState = (screenId = 'sql-server-form-use-a-saved-connection-x', viewport = '1440', picked = 'Billing server (example) (password saved)') => ({ ...doctorState(), screenId, viewport, path: [{ name: 'Open status: web' }, { name: picked }] });
 const exampleDiffs = () => [fail('visible text lines', ['Replaced what you typed with Billing server.'], ['Replaced what you typed with Billing server (example).']), fail('picture', null, null)];
