@@ -663,56 +663,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/sources/ConnectionsPage.svelte::button {KEEPER_TEXT.notNowUndo}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.addSql}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.addMongo}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.refresh}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.retry}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {testing === row.key ? CONN_TEXT.testing : CONN_TEXT.test}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.edit}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.forgetNo}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/ConnectionsPage.svelte::button {CONN_TEXT.forgetYes}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-forget",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/sources/GrantScriptPanel.svelte::button {GRANT_TEXT.v2022}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
@@ -724,41 +674,6 @@
     },
     {
       "hook": "components/sources/GrantScriptPanel.svelte::button {GRANT_TEXT.copy}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/KeeperCard.svelte::button {busy === 'retry' ? KEEPER_TEXT.checking : KEEPER_TEXT.re...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/KeeperCard.svelte::button {busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.move}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/KeeperCard.svelte::button {KEEPER_TEXT.notNow}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-keep",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/KeeperCard.svelte::button {KEEPER_TEXT.removeYes}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-remove-old",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/sources/KeeperCard.svelte::button {busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.moveA...",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
     },
@@ -785,21 +700,6 @@
     {
       "hook": "components/sources/ProfilerGuide.svelte::button {GRANT_TEXT.copy}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-set-aside",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-set-aside-keep",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-set-aside-ask",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
       "backlogId": "BBMX-1"
     },
     {
