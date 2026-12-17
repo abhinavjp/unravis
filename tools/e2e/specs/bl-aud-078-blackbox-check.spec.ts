@@ -5,12 +5,13 @@ import { test, expect, type Page } from '../support/fixtures';
 import { goHome } from '../support/ui';
 import { blackboxDrawer, recorderMore } from '../support/bbStatus';
 
-const WORKS = { ok: true, reasonCode: 'ok', plain: 'SQL Server answered and accepted the sign-in.', nextStep: { label: 'Check again', action: 'retry' } };
+const ANSWERED: Record<string, string> = { sql: 'SQL Server answered and accepted the sign-in.', redis: 'Redis answered.', mongo: 'MongoDB answered and accepted the sign-in.' };
 
 async function stubChecks(page: Page) {
   await page.route('**/api/blackbox/check-connection', async (route) => {
     const body = route.request().postDataJSON();
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ kind: body.kind, tookMs: 120, ...WORKS }) });
+    const works = { ok: true, reasonCode: 'ok', plain: ANSWERED[body.kind] ?? ANSWERED.sql, nextStep: { label: 'Check again', action: 'retry' } };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ kind: body.kind, tookMs: 120, ...works }) });
   });
 }
 
@@ -78,9 +79,12 @@ test('BL-AUD-078: a database with nothing saved explains What was checked: nothi
 test('BL-AUD-078: all three set up and passed says All three work. Nothing to fix.', async ({ page }) => {
   await stubChecks(page);
   // The demo recorder on this PC reports SQL Server only, so the this-PC answer is told that Redis and MongoDB are recorded too.
-  await thisPcIs(page, { sqlInstalled: true, redisState: 'ok', mongoState: 'ok' });
+  // SQL Server is running too: the first browser run left it stopped, so the line under the status said SQL Server needed a fix
+  // right above "All three work".
+  await thisPcIs(page, { sqlInstalled: true, sqlRunning: true, redisState: 'ok', mongoState: 'ok' });
   await goHome(page);
   const more = await recorderMore(page, 'web-a');
   await more.getByRole('button', { name: 'Check all three' }).click();
   await expect(more.locator('[data-check-summary]')).toHaveText('All three work. Nothing to fix.');
+  await expect(page.locator('.blackbox-drawer').getByText(/needs? a fix/), 'no line on the same screen says a database needs a fix').toHaveCount(0);
 });

@@ -8,7 +8,6 @@
 import type { Page, Route } from '@playwright/test';
 import { test, expect } from '../support/fixtures';
 import { openChartsFromRow } from '../support/bbStatus';
-import { openList } from '../support/bbPicker';
 
 test.use({ demoOptions: { cases: false } });
 
@@ -154,10 +153,11 @@ test('BL-AUD-076 IIS request logs: with the logs read but no website, the empty 
   await iis.getByTestId('bb-iislog-open-record').click();
   await expect(page.locator('dialog.bbc[open]')).toHaveCount(0);
   const panel = page.locator('[data-record-pick="recorder"]');
-  await expect(panel).toBeVisible();
-  await panel.locator(':scope > summary').click();
   const picker = panel.locator('[data-record-picker="recorder"]');
-  await openList(picker);
+  // It lands on the IIS row itself (prototype goto-check): What to record and its list open, the keyboard on the IIS tick.
+  await expect(panel).toHaveJSProperty('open', true);
+  await expect(picker.locator('details.cap-list')).toHaveJSProperty('open', true);
+  await expect(picker.locator('[data-tick="iisLog"]')).toBeFocused();
   await expect(picker.locator('[data-row="iisLog"]')).toContainText('IIS request logs (numbers only)');
   await expect(picker.locator('[data-tick="iisLog"]')).toBeChecked();
   await expect(picker.locator('[data-iislog-state="on"]')).toHaveText('On. The recorder reads the logs about every 15 seconds.');
@@ -176,9 +176,10 @@ test('BL-AUD-076 IIS request logs: lines that stop while the recorder goes on re
   });
   const { iis } = await openIisCharts(page);
   const off = iis.getByTestId('bb-iislog-off');
-  await expect(off).toBeVisible();
+  await expect(off).toContainText('The reading is switched off on this server. Turn it on under What to record.');
   await iis.getByTestId('bb-iislog-off-record').click();
-  await expect(page.locator('[data-record-pick="recorder"]')).toBeVisible();
+  await expect(page.locator('[data-record-pick="recorder"]')).toHaveJSProperty('open', true);
+  await expect(page.locator('[data-record-picker="recorder"] [data-tick="iisLog"]')).toBeFocused();
 });
 
 test('BL-AUD-076 IIS request logs: more than three websites fold behind Show more', async ({ page }) => {
