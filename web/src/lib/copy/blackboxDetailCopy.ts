@@ -45,8 +45,9 @@ export const DETAIL = {
   denied: 'Signed in, but may not read the figures.',
   // A name with anything but printable ASCII sits between U+2068 and U+2069 (first-strong isolate): a right-to-left letter or override in a
   // login cannot reorder the sentence (FID-24). Printable ASCII has no right-to-left letter and no bidi control, so it is left as typed,
-  // which keeps the words the same as the approved prototype's.
-  sqlDenied: (user: string) => `The login ${/^[\x20-\x7e]*$/.test(user) ? user : '\u2068' + user + '\u2069'} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
+  // which keeps the words the same as the approved prototype's. An isolate mark inside the name (U+2066 to U+2069) would close or reopen
+  // the isolate and let the rest of the sentence be reordered, so each one shows as U+FFFD; an override inside the isolate ends at its close.
+  sqlDenied: (user: string) => `The login ${/^[\x20-\x7e]*$/.test(user) ? user : '\u2068' + user.replace(/[\u2066-\u2069]/g, '\ufffd') + '\u2069'} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
   noLogin: 'No login',
   noLoginLine: 'SQL Server does not know this login.',
   facts: {
