@@ -88,3 +88,4 @@ Investigation timeline are not built: they would need a prototype first).
 - Built from external2/swp-1129-3 with only BL-700's own changes (the diff external2/fid-24..external2/bl-700, applied whole), so
   BL-700 can be integrated without FID-24. The gate note above about the FID-24 fidelity attestation is about the chained branch;
   this branch carries no FID-24 change.
+- Fix round (whole-diff review): the What's New fragment bl700-program-figures.json is removed. The per-program lanes are not built and there is no CLI or MCP for the case series, so this is a backend-only slice (THREAD-GATE section 4: no What's New note).
