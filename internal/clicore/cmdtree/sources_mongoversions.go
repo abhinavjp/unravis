@@ -14,7 +14,7 @@ import (
 // tool audit_get_mongo_versions (the app's GET /api/mongo-versions, read only). The accept is the person's own decision (the owner: a prompt
 // only, never a silent switch), so it is no tool: it posts to the app's own POST /api/mongo-versions/accept through the internal door.
 
-const mvExits = "\n\nExit codes: 0 done; 3 the Unravis app is not running or not reachable; 2 a bad key; 6 stopped or timed out; 1 an internal error. " +
+const mvExits = "\n\nExit codes: 0 done; 3 the Unravis app is not running or not reachable, or could not save the decision; 2 a bad key; 5 no change waiting for that key; 6 stopped or timed out; 1 an internal error. " +
 	"With -o json a failure prints an envelope whose error.code is the name, and the exit code is the number above."
 
 var mongoVersionsHeader = []string{"KEY", "LABEL", "MONGODB", "DRIVER", "SEEN", "CHANGE"}
@@ -43,7 +43,7 @@ var mongoVersionsAcceptSpec = readSpec{op: "sources.mongoversions.accept", use: 
 		"the memory records the new path as the one you accepted. This build already opens the source with that path, so nothing else changes now; a build that holds " +
 		"the source until you accept opens it with that path from the next connect. When it is a notice, it is acknowledged. " +
 		"It changes only Unravis's own memory, never the MongoDB server. Unravis never accepts by itself, and no AI tool or Code mode function can: it is your decision.\n\n" +
-		"Output: the server as it is now (KEY, LABEL, MONGODB, DRIVER, SEEN, CHANGE). No change waiting for that key exits 2 with NOT_FOUND." + mvExits +
+		"Output: the server as it is now (KEY, LABEL, MONGODB, DRIVER, SEEN, CHANGE). No change waiting for that key exits 5 with NOT_FOUND." + mvExits +
 		"\n\nExamples:\n  unravis sources mongo-versions accept --key 0123456789abcdef\n  unravis sources mongo-versions accept --key 0123456789abcdef -o json",
 	example: "  unravis sources mongo-versions accept --key 0123456789abcdef\n  unravis sources mongo-versions accept --key 0123456789abcdef -o json",
 	flags:   []fieldFlag{{"key", "key", "the server's KEY from 'unravis sources mongo-versions list' (16 hexadecimal characters)", kString, true}},

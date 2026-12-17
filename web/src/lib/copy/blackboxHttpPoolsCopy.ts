@@ -10,6 +10,7 @@ export const HTTP_POOL_TEXT = {
   machineZero: 'All three lines stayed at 0.',
   machineZeroSub: 'Waiting inside ASP.NET, held by bandwidth limits, newly held by bandwidth limits.',
   machineSome: 'Some of these lines went above 0.',
+  machineUnread: 'Not every line was read, so this card cannot say they stayed at 0.',
   notRead: 'Not read.',
   notReadText: 'The recorder could not read these counters on this server.',
   notReadPools: 'Not read: waiting requests.',

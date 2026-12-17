@@ -4,7 +4,7 @@
   import type { SeriesAnswer, SeriesPoint } from '../lib/blackboxSeries';
   import {
     FIRST_POOLS, HTTP_FIELDS, HTTP_MACHINE, MAX_POOLS, POOL_COLORS, POOL_DASHES, ageCaptionHolds, ageGapNote, stripUnit, firstPools, flatZero, httpPoolsModel, lineStats,
-    machineAllZero, noIis, noReading, num, poolStatus, queueingPools, sharesQueue, sitesWords, unitWords, valueAt, type PoolField
+    machineState, noIis, noReading, num, poolStatus, queueingPools, sharesQueue, sitesWords, unitWords, valueAt, type PoolField
   } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT as T } from '../lib/copy/blackboxHttpPoolsCopy';
   import { BBC_TEXT as CT } from '../lib/copy/blackboxChartsCopy';
@@ -217,8 +217,10 @@
       <section class="card" aria-labelledby="hpc-c2t" data-testid="bb-httpq-machine">
         <div class="card-head"><h3 id="hpc-c2t">{T.machineTitle}</h3></div>
         <p class="cap">{T.machineCap}</p>
-        {#if machineAllZero(model)}
+        {#if machineState(model) === 'zero'}
           <div class="status good" role="status"><div><h4>{T.machineZero}</h4><p class="sub">{T.machineZeroSub}</p></div></div>
+        {:else if machineState(model) === 'unread'}
+          <div class="status warn" role="status"><div><h4>{T.machineUnread}</h4></div></div>
         {:else}
           <div class="status warn" role="status"><div><h4>{T.machineSome}</h4></div></div>
         {/if}
