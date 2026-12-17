@@ -26,7 +26,7 @@ func TestManyDisksCardBL1083(t *testing.T) {
 		{"unreadable drive", "running", d + "," + eDown, ToneWarn, "Could not read", "2 drives and paths watched. D: 63% free. Could not read E:.", 10},
 		{"unreadable share, named by its last part", "running", d + "," + share, ToneWarn, "Could not read", `2 drives and paths watched. D: 63% free. Could not read share "backups".`, 10},
 		{"low leads", "running", d + "," + eLow + "," + share, ToneWarn, "Low on space", `3 drives and paths watched. D: 63% free. Drive E: is low on space. Could not read share "backups".`, 10},
-		{"low folder", "running", d + "," + folder, ToneWarn, "Low on space", `2 drives and paths watched. D: 63% free. folder "Archive" on drive E: is low on space.`, 10},
+		{"low folder", "running", d + "," + folder, ToneWarn, "Low on space", `2 drives and paths watched. D: 63% free. Folder "Archive" on drive E: is low on space.`, 10},
 		{"all fine", "running", d + `,{"letter":"C","state":"ok","freePercent":71}`, ToneGood, "All fine", "2 drives and paths watched. D: 63% free.", 10},
 		{"20 is not low", "running", d + "," + e(`"state":"ok","freePercent":20`), ToneGood, "All fine", "2 drives and paths watched. D: 63% free.", 10},
 		{"waiting is not low", "running", d + "," + e(`"state":"waiting","freePercent":43.9`), ToneGood, "All fine", "2 drives and paths watched. D: 63% free. 1 still waiting (last read 43% free).", 10},

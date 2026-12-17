@@ -153,7 +153,8 @@ func manyDisksCard(it Item, floor int) *Card {
 		if len(low) > 1 {
 			verb = " are"
 		}
-		parts = append(parts, listNames(low)+verb+" low on space.")
+		said := listNames(low)
+		parts = append(parts, strings.ToUpper(said[:1])+said[1:]+verb+" low on space.")
 	}
 	if len(unreadable) > 0 {
 		parts = append(parts, "Could not read "+listNames(unreadable)+".")
