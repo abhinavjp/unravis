@@ -65,6 +65,9 @@ func TestSQLPublicNeverHoldsNameServerOrPassword(t *testing.T) {
 	}
 	pub := NewSQLPublisher(folder)
 	pub.Tick(now)
+	// The closed key set of the v:1 sidecar. BL-630 adds crashReport to it: the key is written by this build, and a
+	// DisallowUnknownFields reader of an older build refuses the whole file when it meets a key it does not know.
+	allowedKeys := map[string]bool{"v": true, "state": true, "lastOK": true, "failures": true, "reason": true, "code": true, "failedAt": true, "signIn": true, "loginSavedAt": true, "writtenAt": true, "crashReport": true}
 	for _, b := range [][]byte{readSidecarBytes(t, folder)} {
 		for _, bit := range append([]string{folder}, secretBits...) {
 			if bytes.Contains(b, []byte(bit)) {
@@ -75,12 +78,36 @@ func TestSQLPublicNeverHoldsNameServerOrPassword(t *testing.T) {
 		if err := json.Unmarshal(b, &m); err != nil {
 			t.Fatal(err)
 		}
-		allowed := map[string]bool{"v": true, "state": true, "lastOK": true, "failures": true, "reason": true, "code": true, "failedAt": true, "signIn": true, "loginSavedAt": true, "writtenAt": true}
 		for k := range m {
-			if !allowed[k] {
+			if !allowedKeys[k] {
 				t.Fatalf("unexpected key %q in the public file", k)
 			}
 		}
+	}
+	// BL-630: with a report present the file still holds nothing but the fixed words, a count and a UTC time - no secret bit.
+	putRunStatus(t, folder, `{"enabled":true,"state":"on","failures":0,"crashReport":{"count":2,"newestUTC":"`+now.Add(-time.Hour).Format(time.RFC3339)+`"}}`)
+	NewSQLPublisher(folder).Tick(now)
+	b := readSidecarBytes(t, folder)
+	for _, bit := range append([]string{folder}, secretBits...) {
+		if bytes.Contains(b, []byte(bit)) {
+			t.Fatalf("the public file with a crash report holds %q: %s", bit, b)
+		}
+	}
+	var withReport map[string]any
+	if err := json.Unmarshal(b, &withReport); err != nil {
+		t.Fatal(err)
+	}
+	for k := range withReport {
+		if !allowedKeys[k] {
+			t.Fatalf("unexpected key %q in the public file with a crash report", k)
+		}
+	}
+	crash, ok := withReport["crashReport"].(map[string]any)
+	if !ok || len(crash) != 2 || crash["count"] != float64(2) {
+		t.Fatalf("the sidecar's crash report is not one bounded count/newest pair: %v", withReport["crashReport"])
+	}
+	if _, ok := crash["newestUTC"].(string); !ok {
+		t.Fatalf("the sidecar's crash report has no UTC time: %v", crash)
 	}
 	// built straight from a hostile runner record: nothing outside the closed sets survives
 	p := buildSQLPublic(SQLStatus{State: "denied", Reason: "P@ssw0rd-hunter2", Code: "db.internal.example"}, SQLSignInSQL, saved, now)

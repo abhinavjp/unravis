@@ -851,6 +851,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if w.Note != "" {
 			text += "\nNote: " + w.Note
 		}
+		if p := run.CrashReport; p != nil {
+			text += fmt.Sprintf("\nPrevious SQL crashes: %d; newest UTC: %s.", p.Count, p.NewestUTC.UTC().Format(time.RFC3339))
+		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
@@ -1259,7 +1262,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 // wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
 // are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
 func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
-	if f.SignIn == "" {
+	if f.SignIn == "" && w.Runner.CrashReport == nil {
 		return w
 	}
 	b, err := json.Marshal(w)
@@ -1270,7 +1273,12 @@ func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
 	if json.Unmarshal(b, &obj) != nil || obj == nil {
 		return w
 	}
-	obj["signIn"] = f.SignIn
+	if f.SignIn != "" {
+		obj["signIn"] = f.SignIn
+	}
+	if w.Runner.CrashReport != nil {
+		obj["crashReport"] = w.Runner.CrashReport
+	}
 	if f.LoginSavedAt != nil {
 		obj["loginSavedAt"] = f.LoginSavedAt.UTC()
 	}

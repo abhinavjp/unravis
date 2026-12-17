@@ -602,6 +602,8 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 		return nil, err
 	}
 	var children []string
+	var crashDir string
+	var crashChildren []string
 	for _, e := range entries {
 		child := filepath.Join(dir, e.Name())
 		attrs, err := fileAttributes(child)
@@ -612,7 +614,15 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 			return nil, fmt.Errorf("blackbox: refusing a reparse point inside the SQL data folder")
 		}
 		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
-			return nil, fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
+			if e.Name() != CrashDirName {
+				return nil, fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
+			}
+			crashChildren, err = verifySQLCrashFolder(child, sid)
+			if err != nil {
+				return nil, err
+			}
+			crashDir = child
+			continue
 		}
 		owner, err := ownerSID(child)
 		if err != nil {
@@ -640,6 +650,16 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 	for _, child := range children {
 		if err := setProtectedDACL(child, sid); err != nil {
 			return nil, err
+		}
+	}
+	if crashDir != "" {
+		if err := SecureSQLCrashDir(crashDir); err != nil {
+			return nil, err
+		}
+		for _, child := range crashChildren {
+			if err := SecureSQLCrashFile(child); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return warnings, nil
