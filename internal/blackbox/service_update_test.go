@@ -129,7 +129,7 @@ func TestUpdateSQLService(t *testing.T) {
 					return nil
 				}
 			case "rollback", "rollback start":
-				g.env.aliveFails = 1
+				g.env.aliveFails = answerRounds
 			case "grant":
 				env.grantErr = errors.New(g.root)
 			}
@@ -378,7 +378,7 @@ func TestUpdateStartFailureRollsBack(t *testing.T) {
 
 func TestUpdateStatusProbeFailureRollsBack(t *testing.T) {
 	g := updateRig(t)
-	g.env.aliveFails = 1
+	g.env.aliveFails = answerRounds // it never answers within the window
 	_, err := g.m.Update()
 	var ue *UpdateError
 	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
@@ -394,6 +394,47 @@ func TestUpdateStatusProbeFailureRollsBack(t *testing.T) {
 	if g.svc.did("start") != 3 {
 		t.Fatalf("calls %v", g.svc.calls)
 	}
+}
+
+// A busy server opens the status port later than one probe lasts (this rolled back rc.93 and rc.94 on a real PC).
+func TestUpdateSlowStatusPageIsNotRolledBack(t *testing.T) {
+	g := updateRig(t)
+	g.env.aliveFails = 4
+	res, err := g.m.Update()
+	if err != nil || !res.Updated || !res.Restarted {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if updText(t, g.installedExe()) != "MZ program, newer" || g.env.alive != 5 {
+		t.Fatalf("probes %d", g.env.alive)
+	}
+}
+
+// A new program that stops again is rolled back at once, without using up the window.
+func TestUpdateStoppedWhileWaitingRollsBackAtOnce(t *testing.T) {
+	g := updateRig(t)
+	g.env.aliveFails = answerRounds
+	probe := &stoppingEnv{fakeEnv: g.env, svc: g.svc}
+	m := *g.m
+	m.Env = probe
+	_, err := m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if g.env.alive != 1 {
+		t.Fatalf("probes %d, want 1", g.env.alive)
+	}
+}
+
+// stoppingEnv stops the service during the first probe.
+type stoppingEnv struct {
+	*fakeEnv
+	svc *fakeSvc
+}
+
+func (e *stoppingEnv) ProbeAlive(h string, p int) error {
+	e.svc.state = SvcStopped
+	return e.fakeEnv.ProbeAlive(h, p)
 }
 
 func TestUpdateRollbackThatCannotRestartSaysSo(t *testing.T) {

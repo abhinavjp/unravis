@@ -70,6 +70,8 @@ type bbRecordSelection struct {
 	// ProcessScope is how much of the process list the Recorder area records: top5, top10 (default), top20, top50, top100 or all.
 	// Recorder area only.
 	ProcessScope string `json:"processScope,omitempty"`
+	// LoadWarning is set (SQL Server only) when the Heaviest queries check is on outside the Deep level.
+	LoadWarning string `json:"loadWarning,omitempty"`
 }
 
 // bbRecordState is the answer of GET /api/blackbox/this-pc/record.
@@ -168,6 +170,14 @@ func selectionView(a items.AreaCatalog, sel items.Selection, area string) bbReco
 }
 
 // recordArea reads and checks the area named in a request.
+// withLoadWarning adds the load warning of the settings an SQL view was read from.
+func withLoadWarning(v bbRecordSelection, cfg blackbox.Config, area string) bbRecordSelection {
+	if area == items.AreaSQL && cfg.SQLHeavyOutsideDeep() {
+		v.LoadWarning = blackbox.SQLHeavyWarning
+	}
+	return v
+}
+
 func recordArea(w http.ResponseWriter, area string) (items.AreaCatalog, bool) {
 	a, ok := items.ForArea(area)
 	if !ok {
@@ -217,7 +227,7 @@ func (h *handler) bbRecordGet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, recordAreaWords())
 		return
 	}
-	writeJSON(w, http.StatusOK, bbRecordState{Area: area, bbRecordSelection: selectionView(a, sel, area)}, 16384)
+	writeJSON(w, http.StatusOK, bbRecordState{Area: area, bbRecordSelection: withLoadWarning(selectionView(a, sel, area), *found.Settings, area)}, 16384)
 }
 
 /* --------------------------------------------------------------- the plan */
@@ -367,7 +377,7 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 		return planned{}, false
 	}
 	plan := bbRecordChange{
-		Area: req.Area, Before: selectionView(a, before, req.Area), After: selectionView(a, after, req.Area),
+		Area: req.Area, Before: withLoadWarning(selectionView(a, before, req.Area), *found.Settings, req.Area), After: withLoadWarning(selectionView(a, after, req.Area), cfg, req.Area),
 		Added: []string{}, Removed: []string{}, Settings: patch.Settings(), CustomTicks: patch.NeedsPerItemChecks(),
 	}
 	for _, i := range a.Choosable() {
