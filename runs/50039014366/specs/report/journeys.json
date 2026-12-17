@@ -1,0 +1,1459 @@
+{
+  "config": {
+    "argv": [
+      "/opt/hostedtoolcache/node/22.23.5/x64/bin/node",
+      "/home/runner/work/unravis/unravis/tools/e2e/node_modules/.bin/playwright",
+      "test",
+      "--config",
+      "playwright.journeys.config.ts",
+      "--output",
+      "test-results/journeys"
+    ],
+    "configFile": "/home/runner/work/unravis/unravis/tools/e2e/playwright.journeys.config.ts",
+    "rootDir": "/home/runner/work/unravis/unravis/tools/e2e/journeys",
+    "failOnFlakyTests": false,
+    "forbidOnly": true,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "ci": {
+        "commitHref": "https://github.com/abhinavjp/unravis/commit/38c1bf51562b3ff2beb7335db731915f121cbb28",
+        "commitHash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+        "buildHref": "https://github.com/abhinavjp/unravis/actions/runs/50039014366"
+      },
+      "gitCommit": {
+        "shortHash": "38c1bf5",
+        "hash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+        "subject": "factory: sync gates for external2-fidelity-ci",
+        "body": "factory: sync gates for external2-fidelity-ci\n",
+        "author": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1797505780000
+        },
+        "committer": {
+          "name": "Claude",
+          "email": "noreply@anthropic.com",
+          "time": 1797505780000
+        },
+        "branch": "external2/fidelity-ci"
+      },
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/abhinavjp/unravis/commit/38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "commitHash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "buildHref": "https://github.com/abhinavjp/unravis/actions/runs/50039014366"
+          },
+          "gitCommit": {
+            "shortHash": "38c1bf5",
+            "hash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "subject": "factory: sync gates for external2-fidelity-ci",
+            "body": "factory: sync gates for external2-fidelity-ci\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797505780000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797505780000
+            },
+            "branch": "external2/fidelity-ci"
+          },
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "/home/runner/work/unravis/unravis/tools/e2e/journeys",
+        "testIgnore": [],
+        "testMatch": [
+          "*.spec.ts"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "ci": {
+            "commitHref": "https://github.com/abhinavjp/unravis/commit/38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "commitHash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "buildHref": "https://github.com/abhinavjp/unravis/actions/runs/50039014366"
+          },
+          "gitCommit": {
+            "shortHash": "38c1bf5",
+            "hash": "38c1bf51562b3ff2beb7335db731915f121cbb28",
+            "subject": "factory: sync gates for external2-fidelity-ci",
+            "body": "factory: sync gates for external2-fidelity-ci\n",
+            "author": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797505780000
+            },
+            "committer": {
+              "name": "Claude",
+              "email": "noreply@anthropic.com",
+              "time": 1797505780000
+            },
+            "branch": "external2/fidelity-ci"
+          },
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "/home/runner/work/unravis/unravis/tools/e2e/journeys",
+        "snapshotDir": "/home/runner/work/unravis/unravis/tools/e2e/journeys",
+        "testIgnore": [],
+        "testMatch": "*.spec.ts",
+        "timeout": 60000,
+        "use": {
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          },
+          "deviceScaleFactor": 1,
+          "timezoneId": "UTC",
+          "locale": "en-GB",
+          "reducedMotion": "reduce",
+          "colorScheme": "dark",
+          "acceptDownloads": true,
+          "browserName": "chromium",
+          "trace": "off",
+          "screenshot": "on"
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "/home/runner/work/unravis/unravis/tools/e2e/report/journeys.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "reach-journey-01.spec.ts",
+      "file": "reach-journey-01.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 1, Blackbox > the recorder row > Connections > Check all three gives every database a state and one next step",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1259,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:00.166Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-01-REACH-8-j-b7d8b-e-a-state-and-one-next-step/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "6af8cede3f7ca9d755af-26bf74f5f2f32fcbb3bb",
+          "file": "reach-journey-01.spec.ts",
+          "line": 12,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 1, a real SQL Server, Redis and MongoDB answer with works, login refused or cannot reach, BBCHK-3 (REACH-10): the demo answers every check itself and BBCHK-3 is still open",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-01.spec.ts",
+                    "line": 33,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:01.505Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-01.spec.ts",
+                        "line": 33,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "6af8cede3f7ca9d755af-82bb2f06bd3e0ba2defc",
+          "file": "reach-journey-01.spec.ts",
+          "line": 33,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-02.spec.ts",
+      "file": "reach-journey-02.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 2, Add files > add the computer the file names > Add > the Result lists the file as read with its computer, and the case its rows",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 150000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6253,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:01.510Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-02-REACH-8-j-1a799-puter-and-the-case-its-rows/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "b7d0375f45573d024ce2-e54aff6817a4982b4398",
+          "file": "reach-journey-02.spec.ts",
+          "line": 24,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 2, the owner's live run with a log from another computer of the owner's, IMPZ-5: needs the owner's installed app and files",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-02.spec.ts",
+                    "line": 54,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:07.779Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-02.spec.ts",
+                        "line": 54,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "b7d0375f45573d024ce2-6a93cc762094ee5dcd81",
+          "file": "reach-journey-02.spec.ts",
+          "line": 54,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-03.spec.ts",
+      "file": "reach-journey-03.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 3, Open the Investigation timeline > Sources traced names every source with its state, each one a button",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1020,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:07.782Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-03-REACH-8-j-bf7c6-its-state-each-one-a-button/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "82d2ea9451da55cc409a-75298979ad8d07ea32f2",
+          "file": "reach-journey-03.spec.ts",
+          "line": 10,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-04.spec.ts",
+      "file": "reach-journey-04.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 4, AI access > approve a waiting program: the tools it asks for are shown, then it is listed as approved",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1068,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:08.811Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-04-REACH-8-j-4e138-en-it-is-listed-as-approved/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "69e78c7edfe7ac1cedce-f6602adb382fe376d0e7",
+          "file": "reach-journey-04.spec.ts",
+          "line": 8,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 4, Connect an AI guide with copy buttons for the real install path, BL-CONNAI-3: the in-app guide is not built (prototype first)",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-04.spec.ts",
+                    "line": 27,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:09.886Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-04.spec.ts",
+                        "line": 27,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "69e78c7edfe7ac1cedce-15b3836b68bfc049816a",
+          "file": "reach-journey-04.spec.ts",
+          "line": 27,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-05.spec.ts",
+      "file": "reach-journey-05.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 5, Add files > the Redis card asks for the computer and its zone > Add > the file is read in that zone",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 150000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4932,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:09.888Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-05-REACH-8-j-7b9b7-e-file-is-read-in-that-zone/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "95ae60b7fe1ab160313f-2dd3992ea0eff325797b",
+          "file": "reach-journey-05.spec.ts",
+          "line": 27,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 5, the owner's live run with their own Redis log and the left-out file's Read again, IMPZ-5: needs the owner's installed app and files",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-05.spec.ts",
+                    "line": 62,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:14.829Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-05.spec.ts",
+                        "line": 62,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "95ae60b7fe1ab160313f-e0bc6d4b0c7214b9e08d",
+          "file": "reach-journey-05.spec.ts",
+          "line": 62,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-06.spec.ts",
+      "file": "reach-journey-06.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 6, Blackbox > Place a Blackbox offers this PC, and the recorder on this PC shows as running with what it records",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2648,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:14.831Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-06-REACH-8-j-9ee8d-unning-with-what-it-records/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "315e7124a27287a0723a-159bd3f348324d6068fb",
+          "file": "reach-journey-06.spec.ts",
+          "line": 10,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 6, Place on this PC installs and starts the recorder, REACH-8 live part: the elevated install needs a live Windows run",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-06.spec.ts",
+                    "line": 33,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:17.486Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-06.spec.ts",
+                        "line": 33,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "315e7124a27287a0723a-763680b7e4842592685d",
+          "file": "reach-journey-06.spec.ts",
+          "line": 33,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-07.spec.ts",
+      "file": "reach-journey-07.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 7, Servers opens Get data from a server with every step to the timeline and the connect form",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 963,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:17.489Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-07-REACH-8-j-80b37-meline-and-the-connect-form/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a1c531e80ae1ff8b6ecc-7cd48000918d864d0eb8",
+          "file": "reach-journey-07.spec.ts",
+          "line": 12,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 7, connect to the remote server and copy its recordings into a case, REACH-8 live part: needs a remote server; Servers are off in the demo",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-07.spec.ts",
+                    "line": 24,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:18.459Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-07.spec.ts",
+                        "line": 24,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "a1c531e80ae1ff8b6ecc-cedea23fd579638b2319",
+          "file": "reach-journey-07.spec.ts",
+          "line": 24,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-08.spec.ts",
+      "file": "reach-journey-08.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 8, Updates shows the version and whether it is the newest; What's new shows the notes in words",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1091,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:18.463Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-08-REACH-8-j-1f54a-ew-shows-the-notes-in-words/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "a6eb2ebb48eb673c5301-631ba5d85ec86e406a26",
+          "file": "reach-journey-08.spec.ts",
+          "line": 8,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-09.spec.ts",
+      "file": "reach-journey-09.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 9, Create a new case with a file > Create case > Open the timeline shows the first answer with the sources used",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 150000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3668,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:19.567Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-09-REACH-8-j-214bd-nswer-with-the-sources-used/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "2503e875c2908c9f5bf8-4bd596a607780983d312",
+          "file": "reach-journey-09.spec.ts",
+          "line": 16,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-10.spec.ts",
+      "file": "reach-journey-10.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 10, Investigation timeline > a red diamond opens the Slow call screen with the call split into its parts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1111,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:23.246Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-10-REACH-8-j-3e948-e-call-split-into-its-parts/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "234a6881840611eb067e-8e04dc0807bbdd79f9b9",
+          "file": "reach-journey-10.spec.ts",
+          "line": 10,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-11.spec.ts",
+      "file": "reach-journey-11.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 11, Export > Preview export shows what the file holds and hides > Save file downloads it",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1463,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:24.364Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-11-REACH-8-j-934d5-ides-Save-file-downloads-it/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "62d455b1f1b595278c75-3381e8827e7904c2d083",
+          "file": "reach-journey-11.spec.ts",
+          "line": 11,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-12.spec.ts",
+      "file": "reach-journey-12.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 12, Lock hides the cases, a wrong key says so in words, and the master key brings them back",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1531,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:25.838Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-12-REACH-8-j-17c13-master-key-brings-them-back/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "1ba218158576336e9e18-46a58cb433f53c7e4f46",
+          "file": "reach-journey-12.spec.ts",
+          "line": 12,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-13.spec.ts",
+      "file": "reach-journey-13.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 13, Save case file puts the case away, and Saved cases > Restore puts it back in the list",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "description": "REACH-8 runs on the installed Windows build: the server refuses a Linux folder for the case file",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-13.spec.ts",
+                    "line": 33,
+                    "column": 8
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 726,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:27.377Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "description": "REACH-8 runs on the installed Windows build: the server refuses a Linux folder for the case file",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-13.spec.ts",
+                        "line": 33,
+                        "column": 8
+                      }
+                    }
+                  ],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-13-REACH-8-j-26942-re-puts-it-back-in-the-list/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "cf27a4795f908d482cce-3774b15455e1ff86bac2",
+          "file": "reach-journey-13.spec.ts",
+          "line": 32,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 13, a case put away earlier comes back from Saved cases > Restore with its data",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 907,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:28.111Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-13-REACH-8-j-23778-cases-Restore-with-its-data/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "cf27a4795f908d482cce-a17187a5bfd43fe636bc",
+          "file": "reach-journey-13.spec.ts",
+          "line": 55,
+          "column": 5
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-14.spec.ts",
+      "file": "reach-journey-14.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 14, AI access > Open evidence > paste a reference code opens its record, BL-349 (REACH-11): no Open evidence screen in the app yet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-14.spec.ts",
+                    "line": 7,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": -1,
+                  "parallelIndex": -1,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:29.024Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-14.spec.ts",
+                        "line": 7,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "4ed052d1566c3a2eeba1-dd65c6e592a46e4a80c0",
+          "file": "reach-journey-14.spec.ts",
+          "line": 7,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-15.spec.ts",
+      "file": "reach-journey-15.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 15, Servers > Audit log > Check says intact or broken at entry N, BL-834 (REACH-12): no Audit log screen in the app yet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-15.spec.ts",
+                    "line": 7,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": -1,
+                  "parallelIndex": -1,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:29.024Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-15.spec.ts",
+                        "line": 7,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "69238018876526cb1423-0664e2902f07975d8b1f",
+          "file": "reach-journey-15.spec.ts",
+          "line": 7,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-16.spec.ts",
+      "file": "reach-journey-16.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 16, Blackbox > the remote Blackbox > Settings changes lists who changed what and when, BL-698 (REACH-13): no Settings changes view in the app yet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-16.spec.ts",
+                    "line": 7,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": -1,
+                  "parallelIndex": -1,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:29.024Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-16.spec.ts",
+                        "line": 7,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "6ec1622459d347fd57c7-81b44679d13e2de7a6ad",
+          "file": "reach-journey-16.spec.ts",
+          "line": 7,
+          "column": 6
+        }
+      ]
+    },
+    {
+      "title": "reach-journey-17.spec.ts",
+      "file": "reach-journey-17.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "REACH-8: journey 17, Blackbox > Open status > SQL opens the SQL card with what is recorded now",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2528,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:29.025Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "/home/runner/work/unravis/unravis/tools/e2e/test-results/journeys/reach-journey-17-REACH-8-j-ac974-d-with-what-is-recorded-now/test-finished-1.png"
+                    }
+                  ]
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "49d27572376fe9d7143a-a66629a420fe30bcfedc",
+          "file": "reach-journey-17.spec.ts",
+          "line": 9,
+          "column": 5
+        },
+        {
+          "title": "REACH-8: journey 17, SQL > Set up > Save opens the collector choice by itself, at most 5 clicks after SQL, BBCK-10: prototype only",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [
+                {
+                  "type": "skip",
+                  "location": {
+                    "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-17.spec.ts",
+                    "line": 20,
+                    "column": 6
+                  }
+                }
+              ],
+              "expectedStatus": "skipped",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "skipped",
+                  "duration": 0,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-17T11:18:31.559Z",
+                  "annotations": [
+                    {
+                      "type": "skip",
+                      "location": {
+                        "file": "/home/runner/work/unravis/unravis/tools/e2e/journeys/reach-journey-17.spec.ts",
+                        "line": 20,
+                        "column": 6
+                      }
+                    }
+                  ],
+                  "attachments": []
+                }
+              ],
+              "status": "skipped"
+            }
+          ],
+          "id": "49d27572376fe9d7143a-96548108d687eb8d00f3",
+          "file": "reach-journey-17.spec.ts",
+          "line": 20,
+          "column": 6
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-17T11:17:59.672Z",
+    "duration": 31932.941000000003,
+    "expected": 14,
+    "skipped": 11,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}
