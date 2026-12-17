@@ -4,7 +4,7 @@ import { openStatus } from '../support/bbStatus';
 
 test.use({ demoOptions: { cases: true } });
 
-test('BBCOV-3 Coverage opened with a case starts from the case windows and can go back to them', async ({ page, api }) => {
+test('BBCOV-3 BL-AUD-058 Coverage opened with a case starts from the case windows and can go back to them', async ({ page, api }) => {
   const made = await api('POST', '/api/cases', { title: 'Coverage windows', requestId: 'bbcov-req-0001' });
   const id = made.json.id as string;
   // The demo keeps no workspace, so the case's saved windows are answered here, in the shape the server stores.
