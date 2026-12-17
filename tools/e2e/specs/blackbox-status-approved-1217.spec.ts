@@ -1,4 +1,4 @@
-// Owner approval 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H), prototype web/prototype/blackbox-status-charts-PROTOTYPE.html:
+// BL-1196. Owner approval 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H), prototype web/prototype/blackbox-status-charts-PROTOTYPE.html:
 // BBST-17a the Redis server is typed, never locked; another computer gets the security warning, Choose encryption and Copy a Redis security note;
 //          the save sends that address with the person's yes (acceptRemote) and the encryption choice.
 // BBST-17b a copied note has a close button (and Escape), and focus goes back to the button that copied it.
