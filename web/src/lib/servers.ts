@@ -681,6 +681,15 @@ export function etaText(done = 0, total = 0, rate = 0): string {
 }
 
 /** The ETA chip of a copy: the estimate once a speed is known, `estimating` while a running copy has none yet, otherwise nothing. */
+/** Seconds without news after which a running copy is quiet (and from 180 s, may be stuck). */
+export const COPY_QUIET_AFTER_S = 30;
+
+/** Whether the copy step counts as running for the time chip: a copy is running and has not been quiet for 30 s. A quiet or stuck
+ * copy shows "Copy may be stuck" and its age, never "Estimating time" beside it. */
+export function copyLooksRunning(hasCurrent: boolean, age: number | null): boolean {
+  return hasCurrent && (age === null || age < COPY_QUIET_AFTER_S);
+}
+
 export function etaChipText(done = 0, total = 0, rate = 0, running = false, estimating = ''): string {
   const eta = etaText(done, total, rate);
   if (eta || !running) return eta;

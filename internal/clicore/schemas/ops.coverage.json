@@ -29,6 +29,9 @@
       "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"], "description": "The one shared state word (sql row): observed needs rows with a newest time; zero activity is never observed."},
       "stateReason": {"type": "string", "description": "Closed reason word that goes with state (for example not_installed, stopped, unknown, stale, partial)."},
       "say": {"type": "string", "description": "One plain sentence for the state."},
+      "status": {"enum": ["recording", "behind", "quiet", "stopped", "not-recorded", "not-allowed", "cannot-tell"], "description": "One word for the row, judged at the end of the window; the same words as the MCP tool blackbox_get_coverage."},
+      "statusSay": {"type": "string", "description": "The fixed sentence of status."},
+      "behindHostSeconds": {"type": "integer", "description": "Only when status is behind: seconds behind the newest host sample."},
       "serviceState": {"enum": ["not_installed", "needs_grant", "working", "turned_off", "stopped", "unknown"], "description": "State of the Blackbox SQL service from its status files (sql row); unknown when the files cannot say."},
       "profile": {"enum": ["standard", "everything", "deep", "unknown"], "description": "SQL profile in use (sql row); unknown when the recorder settings cannot be read."},
       "kinds": {"type": "array", "description": "sql row only: per-SQL-kind breakdown (for example blocking, qhash). Omitted when the recorder settings cannot be read, so a kind cannot be told disabled from enabled.", "items": {"type": "object", "required": ["kind", "state", "say"], "properties": {

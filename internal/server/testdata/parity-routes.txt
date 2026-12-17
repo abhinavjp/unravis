@@ -49,6 +49,7 @@ POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
+POST /api/blackbox/{id}/coverage-window	cli	blackbox.coverage
 POST /api/blackbox/{id}/facts	cli	blackbox.facts
 POST /api/breakdown	cli	audit.breakdown
 POST /api/call-trace	cli	call.trace
@@ -174,6 +175,8 @@ GET /api/mcp/profiles	planned	OPS-15
 POST /api/mcp/profiles/{id}/{action}	planned	OPS-15
 POST /api/mcp/resume	planned	OPS-15
 POST /api/mcp/stop	planned	OPS-15
+GET /api/mongo-versions	cli	sources.mongoversions
+POST /api/mongo-versions/accept	cli	sources.mongoversions.accept
 POST /api/patterns	cli	audit.patterns
 POST /api/payload	ui-only	payload
 POST /api/probe/reachable	ui-only	connection credential

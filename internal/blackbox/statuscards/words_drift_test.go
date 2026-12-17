@@ -67,6 +67,11 @@ func TestAreaWordsAreTheWindowsWords(t *testing.T) {
 	}
 }
 
+// "Could not read" joins this list once the window has the word (PR 1161).
+func TestWatchedDriveWordsAreTheWindowsWords(t *testing.T) {
+	wantIn(t, "copy/blackboxDisksCopy.ts", chipOf(wordLowOnSpace), "chip(\""+lowerFirst(wordCantRead)+"\")", chipOf(wordStillWaiting), "' low on space.'", "' still waiting'")
+}
+
 func TestDatabaseWordsAreTheWindowsWords(t *testing.T) {
 	wantIn(t, "copy/blackboxStatusCopy.ts",
 		"sqlTitle: '"+titleSQL+"'", "redisTitle: '"+titleRedis+"'", "mongoTitle: '"+titleMongo+"'", "sitesTitle: '"+titleSites+"'",

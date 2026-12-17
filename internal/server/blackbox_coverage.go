@@ -1,0 +1,152 @@
+// The Coverage window read (BL-1005): which minutes of a chosen window hold a record of each kind of data. It reads the same
+// recording files as the charts, a few hours at a time so only record times are ever held, and judges them with the shared
+// rules of internal/blackbox/coverage. The MCP tool blackbox_get_coverage asks this route, so the screen, the command line and
+// the AI tool cannot disagree. Read only; nothing is collected for it.
+package server
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
+)
+
+// bbCoverageChunk is how much of a window is read at once, so a month of samples is never held in memory.
+const bbCoverageChunk = 6 * time.Hour
+
+type bbCoverageWindowBody struct {
+	From        time.Time  `json:"from"`
+	To          time.Time  `json:"to"`
+	CompareFrom *time.Time `json:"compareFrom,omitempty"`
+	CompareTo   *time.Time `json:"compareTo,omitempty"`
+}
+
+type bbCoverageProblem struct {
+	Code string `json:"code"`
+	Say  string `json:"say"`
+}
+
+type bbCoverageWindowAnswer struct {
+	Earliest          *time.Time             `json:"earliest,omitempty"`
+	MaxWindowDays     int                    `json:"maxWindowDays"`
+	Investigation     *coverage.WindowResult `json:"investigation,omitempty"`
+	Comparison        *coverage.WindowResult `json:"comparison,omitempty"`
+	ComparisonMissing string                 `json:"comparisonMissing,omitempty"`
+	Problem           *bbCoverageProblem     `json:"problem,omitempty"`
+}
+
+func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id string) {
+	if !h.bbReady(w) {
+		return
+	}
+	b := h.bb
+	var body bbCoverageWindowBody
+	if !decodeJSON(w, r, &body) {
+		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	if (body.CompareFrom == nil) != (body.CompareTo == nil) {
+		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	e, err := b.deps.Store.Get(id)
+	if err != nil {
+		bbStoreFailure(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), bbReadTimeout)
+	defer cancel()
+	src, err := b.source(e)
+	var rd blackbox.Reading
+	if err == nil {
+		rd, err = blackbox.ProbeSource(ctx, src, b.now)
+	}
+	if err != nil {
+		failFromLook(w, bbLook{Err: err, State: blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})})
+		return
+	}
+	now := b.now().UTC()
+	var keep *int
+	if rd.Status != nil && rd.Status.KeepDays > 0 {
+		keep = &rd.Status.KeepDays
+	}
+	earliest := rd.Manifest.FirstSample
+	ans := bbCoverageWindowAnswer{Earliest: earliest, MaxWindowDays: coverage.MaxWindowDays(keep, earliest, now)}
+	spans := []coverage.Span{{From: body.From.UTC(), To: body.To.UTC()}}
+	if body.CompareFrom != nil {
+		spans = append(spans, coverage.Span{From: body.CompareFrom.UTC(), To: body.CompareTo.UTC()})
+	}
+	for _, s := range spans {
+		if code, say := coverage.CheckWindow(s.From, s.To, keep, earliest, now); code != "" {
+			ans.Problem = &bbCoverageProblem{Code: code, Say: say}
+			writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+			return
+		}
+	}
+	clockAhead := rd.Manifest.LastSample != nil && coverage.ClockAhead(*rd.Manifest.LastSample, now)
+	for i, s := range spans {
+		times, truncated, unread := bbCoverageTimes(ctx, src, rd.Manifest, s.From, s.To)
+		res := coverage.JudgeWindow(coverage.WindowInput{
+			From: s.From, To: s.To, Now: now, Earliest: earliest, IntervalSeconds: rd.Manifest.CadenceSeconds(),
+			Times: times, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
+		})
+		if i == 0 {
+			ans.Investigation = &res
+			continue
+		}
+		ans.Comparison = &res
+		if coverage.ComparisonMissing(s, earliest) {
+			ans.ComparisonMissing = coverage.ComparisonMissingSentence(*earliest)
+		}
+	}
+	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// bbCoverageTimes collects, for [from, to), the record times of each kind of data. truncated is true when any part of the
+// sample files could not be read and unread names a kind whose own files could not be, so a missing minute there reads
+// "cannot tell" and never "not recorded".
+func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manifest, from, to time.Time) (times map[string][]int64, truncated bool, unread map[string]bool) {
+	times, unread = map[string][]int64{}, map[string]bool{}
+	add := func(kind string, t time.Time) { times[kind] = append(times[kind], t.UnixMilli()) }
+	for start := from; start.Before(to); start = start.Add(bbCoverageChunk) {
+		end := start.Add(bbCoverageChunk)
+		if end.After(to) {
+			end = to
+		}
+		samples, rep, err := blackbox.ReadSamples(ctx, src, m, start, end)
+		if err != nil || rep.Limited || rep.Capped || len(rep.Dropped) > 0 || len(rep.Corrupt) > 0 || rep.Newer {
+			truncated = true
+		}
+		for _, s := range samples {
+			if !s.HostSkipped() {
+				add(coverage.TypeHost, s.T)
+			}
+			if len(s.Procs) > 0 {
+				add(coverage.TypeProcesses, s.T)
+			}
+			if s.Events != nil || s.Dumps != nil {
+				add(coverage.TypeEvents, s.T)
+			}
+			if s.IISLog != nil {
+				add(coverage.TypeIISLog, s.T)
+			}
+			if s.HTTP != nil {
+				add(coverage.TypeQueue, s.T)
+			}
+		}
+		// SQL is what the SQL service read from the server itself. The host's own SQL counters are not a record that SQL was read.
+		sql, sr, err := blackbox.ReadSQLSamplesFor(ctx, src, start, end, nil)
+		if err != nil || sr.Unsupported || sr.Locked || sr.Limited || sr.Dropped > 0 || sr.Corrupt > 0 || sr.Newer {
+			unread[coverage.TypeSQL] = true
+		}
+		for _, s := range sql {
+			add(coverage.TypeSQL, s.T)
+		}
+		if ctx.Err() != nil {
+			return times, true, unread
+		}
+	}
+	return times, truncated, unread
+}

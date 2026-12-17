@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
-  import { fileFailureAction, leftOutCount, stopCopyStatus, type CopyStatus } from '../../lib/servers';
+  import { copyLooksRunning, fileFailureAction, leftOutCount, stopCopyStatus, type CopyStatus } from '../../lib/servers';
   import type { PullState, ServersFlow } from '../../lib/serversFlow.svelte';
   import { visiblePoll } from '../../lib/visibility';
   import StepHeading from './StepHeading.svelte';
@@ -101,7 +101,7 @@
 <section class="sv-block" aria-labelledby="sv-pull-title">
   <StepHeading id="sv-pull-title" {title} purpose={T.copyPurpose} detail={machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''} />
   {#if flow.note === 'attached'}<p class="sv-note">{T.pullAttached}</p>{/if}
-  <CopyProgress {flow} rate={automatic || age !== null && age >= 30 ? undefined : progress?.bytesPerSec} age={automatic ? null : age} running={!!current} />
+  <CopyProgress {flow} rate={automatic || age !== null && age >= 30 ? undefined : progress?.bytesPerSec} age={automatic ? null : age} running={copyLooksRunning(!!current, age)} />
   <div class="copy-notice" class:interrupted aria-live="polite">
     {#if automatic}<p class="sv-note">{T.copyAuto}</p>
     {:else}

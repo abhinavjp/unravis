@@ -217,18 +217,18 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 		op   bbOp
 		id   string
 		want string
-	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}} {
+	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}, {opCoverageWindow, bbTestID, "/api/blackbox/" + bbTestID + "/coverage-window"}} {
 		if got, err := bbPath(tc.op, tc.id); err != nil || got != tc.want {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 7 {
-		t.Errorf("the table has %d operations, want 7", len(bbOps))
+	if len(bbOps) != 8 {
+		t.Errorf("the table has %d operations, want 8", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
 		id string
-	}{{0, ""}, {0, bbTestID}, {4, bbTestID}, {-1, ""}, {opList, bbTestID}, {opCheck, ""}, {opSeries, ""}} {
+	}{{0, ""}, {0, bbTestID}, {5, bbTestID}, {-1, ""}, {opList, bbTestID}, {opCheck, ""}, {opSeries, ""}} {
 		if got, err := bbPath(tc.op, tc.id); err == nil {
 			t.Errorf("op %d id %q built %q", tc.op, tc.id, got)
 		}

@@ -307,5 +307,24 @@
    }
   ],
   "deferrals": []
+ },
+ "rc.95": {
+  "items": [
+   {
+    "id": "BL-AUD-061",
+    "title": "MongoDB server version read from the handshake and remembered per server; a driver path change waits as an offer for the person's accept (CLI list and accept, MCP read, app route)",
+    "owner": "Harden Blackbox recorder reliability",
+    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMS3kYKdtcPmEQW8Jz5kJfw5",
+    "approvedWords": "We still need support of old Mongo servers because some servers still do have that.",
+    "markers": [
+     "mongo-versions",
+     "/api/mongo-versions/accept",
+     "audit_get_mongo_versions",
+     "mongo_driver_change"
+    ],
+    "note": "Built on external2/bl-aud-061: detection, sealed memory, CLI list and accept, MCP read tool (contract 26), Check connection says unsupported_version instead of unreachable. The hold that keeps a source closed until accept is built but off (store.WithMongoDriverHold) until the offer screen prototype is approved. NOT live-verified on a real old MongoDB; the bundled 3.4 driver path cannot read MongoDB 3.4 (needs 3.6), see the item's backlog note."
+   }
+  ],
+  "deferrals": []
  }
 }
