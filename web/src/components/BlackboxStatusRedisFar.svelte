@@ -43,8 +43,7 @@
       <Icon kind="warn" />
       <span>{T.farHead(server ? 'this server' : 'this PC') + say}<br />
         {#if choice === 'off' || choice === 'insecure'}<button type="button" class="btn" data-act="far-tls" data-key="far-tls" onclick={choose}>{T.farChoose}</button>{' '}{/if}
-        <button type="button" class="btn quiet" data-act="admin" data-note="redis-far" data-key="redis-far" onclick={onNote}>{T.farNote}</button>
-        {#if copied}<span class="copied" aria-hidden="true">{A.copied}</span>{/if}
+        <button type="button" class="btn quiet" data-act="admin" data-note="redis-far" data-key="redis-far" onclick={onNote}>{T.farNote}</button>{#if copied}<span class="copied" aria-hidden="true">{A.copied}</span>{/if}
       </span>
     </div>
   {/if}

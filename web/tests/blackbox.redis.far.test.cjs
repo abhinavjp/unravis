@@ -198,3 +198,11 @@ test('BL-1195: a Redis on another computer is not saved without its password; th
   assert.equal(v({ host: 'redis.example.test' }, 'signin'), null, 'the sign-in part has no server');
   assert.match(read('src', 'lib', 'blackboxStatusRun.svelte.ts'), /validateConnection\(kind, draft, partial, refused, host\.pc\(\)\.ownNames \?\? \[\]\)/);
 });
+
+test('the Redis security note carries only the ACL SETUSER command of the recorder script (prototype REDIS_CMD)', () => {
+  const script = ['Run this in redis-cli as an administrator.', 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping', 'To take the user away again:', 'ACL DELUSER unravis-bb'].join('\r\n');
+  const note = actions.redisSecurityNote('web', 'cache01', '6379', script).split('\n');
+  assert.ok(note.includes('ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping'));
+  assert.ok(!note.some((l) => /DELUSER|redis-cli|take the user away/.test(l)));
+  assert.match(read('src', 'components', 'BlackboxStatusRedisFar.svelte'), /\{T\.farNote\}<\/button>\{#if copied\}<span class="copied"/, 'Copied. sits right after the button, as in the prototype');
+});

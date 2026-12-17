@@ -94,7 +94,7 @@ const builtRow = '.bb-row:has(button[aria-label="Open status: web"])';
 
 const containers = {
   proto: [
-    { key: 'status', selector: '#scrim:not([hidden]) #pop', screenTitle: '#dt,#hl', dataSelectors, covers: '#charts[open]',
+    { key: 'status', selector: '#scrim:not([hidden]) #pop', screenTitle: '#dt,#hl', dataSelectors, covers: '#charts[open], #cover[open]',
       actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
     { key: 'case', selector: '#casew:not([hidden]) .step', screenTitle: '.main h3', actionRow: '.cw-foot', covers: 'dialog[open], .cw-foot, footer.bar, .rail',
       regions: { header: '.main h3', body: '.tiles, .cw-card', footer: '.hint.foot' } },
@@ -102,7 +102,7 @@ const containers = {
       actionRow: 'div:has(> button)', regions: { header: '.row-top', body: 'p', footer: 'div:has(> button)' } }
   ],
   built: [
-    { key: 'status', selector: builtDialog, last: true, ignoreClasses: ['in-card'], screenTitle: '[data-area-headline]', dataSelectors: '.facts dd,.card-line,.checked,#hsub,summary .chip,#cap-say,#cap-based,.cap-status', covers: 'dialog.bbc[open]',
+    { key: 'status', selector: builtDialog, last: true, ignoreClasses: ['in-card'], screenTitle: '[data-area-headline]', dataSelectors: '.facts dd,.card-line,.checked,#hsub,summary .chip,#cap-say,#cap-based,.cap-status', covers: 'dialog.bbc[open], dialog.cov[open]',
       actionRow: '.foot-row', regions: { header: '.pop-head', body: '.pop-body', footer: '.pop-foot' } },
     { key: 'list-row', selector: builtRow, drawer: '.blackbox-drawer',
       dataSelectors: '.bb-row > p', actionRow: 'div:has(> button[data-act="open-status"])',

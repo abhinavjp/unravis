@@ -168,7 +168,10 @@ export function adminNote(server: string, cards: readonly { title: string; note:
 
 /** The note for whoever runs a Redis on another server: what the Blackbox wants to read, to allow it from this server only, to use TLS, and the read-only user script. */
 export function redisSecurityNote(server: string, host: string, port: string, script: string): string {
-  return [T.noteGreeting, '', T.redisNoteIntro(server, host.trim(), port.trim() || '6379'), T.redisNoteAsk(server), ...(script ? [script] : []), '', T.noteThanks].join('\n');
+  // The note carries the command only (prototype REDIS_CMD); the how-to lines around it in the recorder's script are for the person who runs it here.
+  const setUser = script.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^ACL SETUSER /i.test(line));
+  const command = setUser.length ? setUser : script.trim() ? [script.trim()] : [];
+  return [T.noteGreeting, '', T.redisNoteIntro(server, host.trim(), port.trim() || '6379'), T.redisNoteAsk(server), ...command, '', T.noteThanks].join('\n');
 }
 
 /** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */
