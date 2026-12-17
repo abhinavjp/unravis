@@ -13,26 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  plan:
-    name: plan
-    runs-on: ubuntu-24.04
-    outputs:
-      capture: ${{ steps.read.outputs.capture }}
-      specs: ${{ steps.read.outputs.specs }}
-      review: ${{ steps.read.outputs.review }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: read
-        run: |
-          echo "capture=$(jq -c '.capture // []' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
-          echo "specs=$(jq -c '.specs // false' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
-          echo "review=$(jq -c '[.review[]? | {slug, sourceRun}]' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
-          cat external2/fidelity-ci.json
-
   gate:
     name: fidelity ${{ matrix.gate }}
-    needs: plan
-    if: ${{ needs.plan.outputs.capture != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     permissions:
@@ -40,13 +22,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gate: ${{ fromJSON(needs.plan.outputs.capture) }}
+        gate: [blackbox-status, blackbox-doctor-journey]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read what this push captures
+        run: echo "run=$(jq -r --arg g "${{ matrix.gate }}" '(.capture // []) | index($g) != null' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ steps.want.outputs.run == 'true' }}
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.want.outputs.run == 'true' }}
         with:
           node-version: '22.23.5'
           cache: npm
@@ -54,15 +41,18 @@ jobs:
             tools/uiaudit/package-lock.json
             web/package-lock.json
       - name: Build the web files
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: web
         run: |
           npm ci
           npm run build
       - name: Build the demo app
+        if: ${{ steps.want.outputs.run == 'true' }}
         env:
           CGO_ENABLED: "0"
         run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
       - name: Install Playwright and Chromium
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: tools/uiaudit
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
@@ -71,6 +61,7 @@ jobs:
           npx playwright install --with-deps chromium
           ln -s ../uiaudit/node_modules ../e2e/node_modules
       - name: Run the fidelity gate
+        if: ${{ steps.want.outputs.run == 'true' }}
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
           GATE_WORKERS: '4'
@@ -83,13 +74,13 @@ jobs:
           echo "gate exit ${PIPESTATUS[0]}"
           exit 0
       - name: Keep the whole run for the review job
-        if: ${{ always() }}
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/out/${{ matrix.gate }}
           key: fidelity-out-${{ matrix.gate }}-${{ github.run_id }}
       - name: Commit the evidence to external2/evidence
-        if: ${{ always() }}
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -98,9 +89,7 @@ jobs:
           bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/${{ matrix.gate }}" "${{ matrix.gate }}"
 
   review:
-    name: review ${{ matrix.r.slug }}
-    needs: plan
-    if: ${{ needs.plan.outputs.review != '[]' }}
+    name: review ${{ matrix.gate }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -108,50 +97,63 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        r: ${{ fromJSON(needs.plan.outputs.review) }}
+        gate: [blackbox-status, blackbox-doctor-journey]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read which capture this push reviews
+        run: |
+          run=$(jq -r --arg g "${{ matrix.gate }}" '[.review[]? | select(.slug == $g)] | length > 0' external2/fidelity-ci.json)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "source=$(jq -r --arg g "${{ matrix.gate }}" '[.review[]? | select(.slug == $g)][0].sourceRun // ""' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.want.outputs.run == 'true' }}
         with:
           node-version: '22.23.5'
           cache: npm
           cache-dependency-path: tools/uiaudit/package-lock.json
       - name: Install the gate's packages
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: tools/uiaudit
         run: |
           npm ci
           ln -s ../uiaudit/node_modules ../e2e/node_modules
       - name: Restore the captured run
+        if: ${{ steps.want.outputs.run == 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/out/${{ matrix.r.slug }}
-          key: fidelity-out-${{ matrix.r.slug }}-${{ matrix.r.sourceRun }}
+          path: ${{ runner.temp }}/out/${{ matrix.gate }}
+          key: fidelity-out-${{ matrix.gate }}-${{ steps.want.outputs.source }}
           fail-on-cache-miss: true
       - name: Record the reviewed verdicts and check readiness
-        run: node external2/ci/review.mjs "${{ matrix.r.slug }}" "$RUNNER_TEMP/out/${{ matrix.r.slug }}" external2/fidelity-ci.json
+        if: ${{ steps.want.outputs.run == 'true' }}
+        run: node external2/ci/review.mjs "${{ matrix.gate }}" "$RUNNER_TEMP/out/${{ matrix.gate }}" external2/fidelity-ci.json
       - name: Commit the verdicts to external2/evidence
-        if: ${{ always() }}
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node external2/ci/collect.mjs verdicts "$RUNNER_TEMP/out/${{ matrix.r.slug }}" "$RUNNER_TEMP/ev/review-${{ matrix.r.slug }}"
-          bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/review-${{ matrix.r.slug }}" "review-${{ matrix.r.slug }}-of-${{ matrix.r.sourceRun }}"
+          node external2/ci/collect.mjs verdicts "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/review-${{ matrix.gate }}"
+          bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/review-${{ matrix.gate }}" "review-${{ matrix.gate }}-of-${{ steps.want.outputs.source }}"
 
   specs:
     # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot and a trace for every test.
     name: specs with evidence
-    needs: plan
-    if: ${{ needs.plan.outputs.specs == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read whether this push runs the specs
+        run: echo "run=$(jq -r '.specs // false' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ steps.want.outputs.run == 'true' }}
         with:
           go-version-file: go.mod
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.want.outputs.run == 'true' }}
         with:
           node-version: '22.23.5'
           cache: npm
@@ -159,15 +161,18 @@ jobs:
             tools/uiaudit/package-lock.json
             web/package-lock.json
       - name: Build the web files
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: web
         run: |
           npm ci
           npm run build
       - name: Build the demo app
+        if: ${{ steps.want.outputs.run == 'true' }}
         env:
           CGO_ENABLED: "0"
         run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
       - name: Install Playwright and Chromium
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: tools/uiaudit
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
@@ -176,6 +181,7 @@ jobs:
           npx playwright install --with-deps chromium
           ln -s ../uiaudit/node_modules ../e2e/node_modules
       - name: Run the specs and the journeys
+        if: ${{ steps.want.outputs.run == 'true' }}
         working-directory: tools/e2e
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
@@ -196,12 +202,12 @@ jobs:
           echo "journeys exit $?"
           exit 0
       - name: Print the page snapshot of every failed test
-        if: ${{ always() }}
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
         working-directory: tools/e2e
         run: |
           find test-results -name error-context.md | sort | while read -r f; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
       - name: Commit the evidence to external2/evidence
-        if: ${{ always() }}
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
