@@ -822,7 +822,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 		types[m["type"].(string)] = m
 		order = append(order, m["type"].(string))
 	}
-	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"}) {
+	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo"}) {
 		t.Fatalf("types %v", order)
 	}
 	host := types["host_metrics"]
@@ -857,7 +857,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 			}
 		}
 	}
-	if n := len(d["dataTypes"].([]any)); n != 7 || d["newest"] != nil || d["stale"] != true {
+	if n := len(d["dataTypes"].([]any)); n != 9 || d["newest"] != nil || d["stale"] != true {
 		t.Errorf("empty window: %v", d)
 	}
 }
