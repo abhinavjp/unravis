@@ -20,7 +20,7 @@ Round 2: not run. Round 1 has 2 blockers and more than 3 majors, which by PIPELI
 
 ## Run 2 (17 Dec 2026, owner feedback on the proposal)
 
-Changed: the Redis Server field is editable (it was the only locked server field); a warning with "Choose encryption" shows when the address is not this PC; saved connections on another computer can be picked; the case screen offers any Redis for recording; the "install Unravis on that server" note button is gone; the copied note has a close button and closes on Esc, with focus back on its button; Coverage gives focus back when it closes and says it is not part of this approval; Esc on the MongoDB warning and on "Leave this form?" now closes that box only.
+Changed: the Redis Server field is editable (it was the only locked server field); a warning with "Choose encryption" shows when the address is not this PC; saved connections on another computer can be picked; the case screen offers any Redis for recording; the "install Unravis on that server" note button is replaced by "Copy a Redis security note" inside the warning (renamed so it differs from "Copy a note for the server admin"); the copied note has a close button and closes on Esc, with focus back on its button; Coverage gives focus back when it closes and says it is not part of this approval; Esc on the MongoDB warning and on "Leave this form?" now closes that box only.
 
 Precheck: FAIL 0, WARN 8 (the same kinds as run 1), 120 words (budget 120).
 

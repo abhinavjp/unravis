@@ -1786,8 +1786,9 @@ function farHtml(f) {
   if (!redisFar(f.host)) return '';
   const here = ui.who === 'pc' ? 'this PC' : 'this server', head = 'This Redis is not on ' + here + '. Your password and the data cross the network. ';
   const say = f.tls === 'off' ? 'Turn on TLS (encryption).' : f.tls === 'insecure' ? 'TLS is on, but without checking the certificate, so it may be the wrong server.' : 'TLS is on, so they are encrypted on the way.';
-  return '<div class="enc-warn" role="note">' + ICON.warn + '<span>' + esc(head + say) + (f.tls === 'off' || f.tls === 'insecure' ? '<br><button type="button" class="btn" data-act="far-tls" data-key="far-tls">Choose encryption</button>' : '') + '</span></div>';
+  return '<div class="enc-warn" role="note">' + ICON.warn + '<span>' + esc(head + say) + '<br>' + (f.tls === 'off' || f.tls === 'insecure' ? '<button type="button" class="btn" data-act="far-tls" data-key="far-tls">Choose encryption</button> ' : '') + '<button type="button" class="btn quiet" data-act="admin" data-note="redis-far" data-key="redis-far">Copy a Redis security note</button></span></div>';
 }
+const redisNote = () => ['Hello,', '', 'Unravis Blackbox on the server "web" wants to read Redis on ' + ui.fm.redis.host.trim() + ', port ' + (ui.fm.redis.port.trim() || '6379') + '. It only reads.', 'Please allow that connection from "web" only, turn on TLS, and give it a read-only user (safe to run twice):', REDIS_CMD, '', 'Thank you.'].join('\n');
 function farTls() {
   const r = document.querySelector('input[name="r-tls"]:checked'), g = r && r.closest('fieldset');
   if (!r) return; g.scrollIntoView({ block: 'center' }); r.focus({ preventScroll: true }); g.classList.add('flash'); clearTimeout(farTls.t); farTls.t = setTimeout(() => g.classList.remove('flash'), 2000);
@@ -2031,7 +2032,7 @@ function formFoot(kind, label) {
     + (kind === 'redis' ? '<button type="button" class="btn quiet" data-act="admin" data-key="admin"' + (run.rc >= 2 ? '' : ' hidden') + '>Copy a note for the server admin</button>' : '')
     + '<span class="bcap"><button type="button" class="btn primary" data-act="save" data-id="' + kind + '" data-key="save" data-primary data-base="' + esc(label) + '" data-label="' + esc(lab) + '" aria-describedby="save-hint' + (rstBlock() ? ' rst-why-s' : '') + '"' + (wait || blocked || rstBlock() ? ' disabled' : '') + '>' + esc(lab) + '</button><span class="foot-hint" id="save-hint"' + (ui.anyway ? '' : ' hidden') + '>' + ANY_HINT + '</span>' + rstWhy('rst-why-s') + '</span>';
 }
-function noteHtml() { return ui.note ? '<section class="sec note-sec"><div class="note-head"><h4 class="sec-title">Note for the server admin</h4><button type="button" class="x" data-act="note-close" data-key="note-close" aria-label="Close note">&times;</button></div><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
+function noteHtml() { return ui.note ? '<section class="sec note-sec"><div class="note-head"><h4 class="sec-title">' + (ui.noteFrom === 'redis-far' ? 'Note for whoever runs Redis' : 'Note for the server admin') + '</h4><button type="button" class="x" data-act="note-close" data-key="note-close" aria-label="Close note">&times;</button></div><pre class="notebox" id="note" tabindex="0">' + esc(ui.note) + '</pre></section>' : ''; }
 function closeNote() {
   const from = ui.noteFrom; ui.note = ''; ui.noteFrom = ''; ui.copied = null; ui.msg = null; renderPop(null, true);
   const b = [from && '[data-key="' + from + '"]', '[data-act="admin"]', '[data-act="g-note"]', '[data-primary]', '[data-act="close"]'].filter(Boolean).map((q) => document.querySelector('#pop ' + q)).find((x) => x && x.offsetParent !== null && !x.disabled);
@@ -2595,8 +2596,8 @@ async function act(name, b) {
   else if (name === 'note-close') closeNote();
   else if (name === 'far-tls') farTls();
   else if (name === 'admin') {
-    ui.noteFrom = key; ui.note = cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
-    renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the server admin.' : 'Select the note below and copy it by hand.');
+    ui.noteFrom = key; ui.note = b.dataset.note === 'redis-far' ? redisNote() : cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
+    renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? (ui.noteFrom === 'redis-far' ? 'Send the note below to whoever runs Redis.' : 'Send the note below to the server admin.') : 'Select the note below and copy it by hand.');
     const n = document.getElementById('note'); if (n) n.scrollIntoView({ block: 'nearest' });
   }
 }
