@@ -10,8 +10,6 @@
     "group:extraCounters:chart",
     "group:mongo:chart",
     "group:mongoOps:chart",
-    "group:paths:codemode",
-    "group:paths:mcp",
     "group:redis:chart"
   ]
 }

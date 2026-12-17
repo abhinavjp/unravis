@@ -6,7 +6,7 @@
     "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
     "start": {"type": "string", "format": "date-time", "description": "RFC 3339 with Z or an offset (a time with no zone is refused); answered in UTC"},
     "end": {"type": "string", "format": "date-time", "description": "RFC 3339 with Z or an offset; after start, at most 24 hours later"}}},
-  "output": {"type": "object", "required": ["id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note"], "properties": {
+  "output": {"type": "object", "required": ["id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "paths", "pathsAt", "state", "read", "note"], "properties": {
     "id": {"type": "string"}, "hostName": {"type": "string"}, "timeZone": {"const": "UTC"},
     "start": {"type": "string", "format": "date-time"}, "end": {"type": "string", "format": "date-time"},
     "readings": {"type": "integer", "description": "How many hourly facts readings the window held"},
@@ -20,6 +20,8 @@
     "changes": {"type": "array", "items": {"type": "object", "properties": {"recordId": {"type": "string"}, "t": {"type": "string", "format": "date-time"},
       "what": {"enum": ["boot-time", "pending-reboot", "os", "iis", "time-zone", "dotnet", "sql-version", "service-state", "service-start", "service-added", "service-removed", "certificate-added", "certificate-removed"]},
       "name": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}}}},
+    "paths": {"type": "array", "description": "The newest hourly reading of where the logs and settings files are; never their content", "items": {"type": "object", "properties": {"name": {"type": "string", "description": "a path of the recorder's fixed list, or 'added path N' for one added in its settings"}, "exists": {"type": "boolean"}, "folder": {"type": "boolean"}, "bytes": {"type": "integer"}, "modified": {"type": "string", "format": "date-time"}, "problem": {"enum": ["unreadable", "link"]}}}},
+    "pathsAt": {"type": ["string", "null"], "format": "date-time"},
     "changesMore": {"type": "integer", "description": "Changes left out because of the 200 limit"},
     "state": {"type": "object", "properties": {"state": {"type": "string"}, "label": {"type": "string"}}},
     "read": {"type": "object", "properties": {"files": {"type": "integer"}, "samples": {"type": "integer"}, "torn": {"type": "integer"}, "droppedCount": {"type": "integer"}, "missingCount": {"type": "integer"}}},
