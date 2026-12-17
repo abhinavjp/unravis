@@ -17,7 +17,7 @@ func TestBuildPathsViewNamesFixedPathsAndNeverRepeatsAnAddedOne(t *testing.T) {
 		{T: t0.Add(time.Hour), Paths: &PathsGroup{Paths: []PathFact{
 			{Path: FixedPaths()[0], Exists: true, Dir: true, ModT: t0.Unix()},
 			{Path: `D:\PLANTED-CLIENT\app.log`, Err: "Access is denied for PLANTED-USER."}, // winok: a recorded string the view never opens
-			{Path: `D:\PLANTED-CLIENT\link`, Err: "link"}, // winok: a recorded string the view never opens
+			{Path: `D:\PLANTED-CLIENT\link`, Err: "link"},                                  // winok: a recorded string the view never opens
 		}}},
 		{T: t0.Add(2 * time.Hour)},
 	})
