@@ -104,3 +104,43 @@ test('BBMX-2d: when the key keeper refuses to remove the old copies, Move them a
   await expect(card.locator('[data-keeper-move-again]')).toHaveCount(0);
   await expect(card.locator('[data-keeper-head]')).toHaveText('Your saved connections are in the key keeper');
 });
+
+test('BBMX-2e: the SQL Server form checks Blackbox access, the grant script copies, and Cancel closes the form with nothing saved', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const SCRIPT = 'GRANT VIEW SERVER STATE TO [qa_reader];';
+  const asked: unknown[] = [];
+  await page.route('**/api/sql-connections/access', (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+      reached: true, version: '16.0', ready: false, verdict: 'needs-grant', script: SCRIPT, writableDatabases: 0,
+      checks: [{ id: 'view-server-state', state: 'failed', label: 'View server state', detail: 'Not granted (test).' }],
+    }) });
+  });
+  const saves: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/sql-connections') saves.push(r.url()); });
+  const block = await savedConnections(page);
+  await block.locator('[data-conn-add-sql]').click();
+  await page.locator('input[id$="-server"]').fill('qa-sql.example.invalid');
+  await page.locator('input[id$="-user"]').fill('qa_reader');
+  await page.locator('input[id$="-pass"]').fill('not-a-real-password');
+
+  const access = page.locator('[data-sqlform-access]');
+  await expect(access).toHaveText('Check Blackbox access');
+  await access.click();
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page.locator('textarea.script')).toHaveValue(SCRIPT);
+
+  const copy = page.locator('[data-access-copy]');
+  await expect(copy).toHaveText('Copy script');
+  await copy.click();
+  await expect(page.getByText('Copied.', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(SCRIPT);
+
+  const cancel = page.locator('[data-sqlform-cancel]');
+  await expect(cancel).toHaveText('Cancel');
+  await cancel.click();
+  await expect(page.locator('input[id$="-server"]')).toHaveCount(0);
+  await expect(block.locator('[data-conn-add-sql]')).toBeVisible();
+  await expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' })).toHaveCount(0);
+  expect(saves).toEqual([]);
+});
