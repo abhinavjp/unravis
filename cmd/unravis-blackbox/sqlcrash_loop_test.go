@@ -402,42 +402,163 @@ func TestSQLCrashPartiallyMarkedBatchKeepsTheDurableReport(t *testing.T) {
 	}
 }
 
-// BL-630 (adversarial review, SHOULD): a capture that could not be prepared must not silence dumps an earlier start already
-// captured and sanitized. The scan and the report run anyway (they read names and modification times only), and the refusal
-// is logged as its own fixed sentence, distinct from any other capture trouble and never carrying a path or an OS error.
-func TestSQLCrashRefusedCaptureStillReportsEarlierDumps(t *testing.T) {
-	dir := bl630SQLDir(t)
+// bl630RefusalFixture is a crash folder holding one finished, unmarked dump and a durable report {2, newest} that an
+// earlier start wrote.
+func bl630RefusalFixture(t *testing.T) (dir, earlier string, newest time.Time) {
+	t.Helper()
+	dir = bl630SQLDir(t)
 	crash := blackbox.CrashDir(dir)
 	if err := os.MkdirAll(crash, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	earlier := filepath.Join(crash, "crash-20261201T120000Z-101-go.txt")
+	newest = time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	if err := bbsql.WriteStatus(dir, bbsql.StatusDoc{State: "on", CrashReport: &bbsql.CrashReport{Count: 2, NewestUTC: newest}}); err != nil {
+		t.Fatal(err)
+	}
+	earlier = filepath.Join(crash, "crash-20261201T120000Z-101-go.txt")
 	if err := os.WriteFile(earlier, []byte("scrubbed"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// What SecureSQLCrashDir does when it refuses a reparse point, a hard link, an untrusted owner or an unexpected child.
+	at := newest.Add(time.Hour) // a genuinely new crash: it WOULD be counted if anything read the folder
+	if err := os.Chtimes(earlier, at, at); err != nil {
+		t.Fatal(err)
+	}
+	return dir, earlier, newest
+}
+
+// BL-630 review round 2 (defect 2, security): when the crash folder is refused (what SecureSQLCrashDir does for a reparse
+// point, a hard link, an untrusted owner or an unexpected child), nothing vouches for what is in it - a junction would
+// lead the scan and MarkReported somewhere else. So this start must not read, count or rename anything there: the file
+// stays as it was, the durable report stays exactly as an earlier start left it, and only the fixed privacy sentence is
+// logged, never a path or an OS error. (This replaces TestSQLCrashRefusedCaptureStillReportsEarlierDumps, which pinned
+// the opposite.)
+func TestSQLCrashRefusedFolderIsNeverReadCountedOrMarked(t *testing.T) {
+	dir, earlier, newest := bl630RefusalFixture(t)
 	hooks := bl630HooksFor(bl630Config(), "", nil)
 	hooks.crashOptions.SecureDir = func(string) error { return errors.New("private refusal of the test") }
+	listed := 0
+	hooks.unreported = func(d string) ([]crashlog.Finished, error) { listed++; return crashlog.Unreported(d) }
 
 	logs := bl630StartHooks(t, bl630Config(), dir, hooks)
 
-	// The dump an earlier start left is reported and acknowledged in spite of the refusal.
+	if listed != 0 {
+		t.Fatalf("a refused crash folder was listed %d time(s)", listed)
+	}
+	if _, err := os.Stat(earlier); err != nil {
+		t.Fatalf("a file in a refused crash folder was renamed or removed: %v", err)
+	}
+	if left, err := crashlog.Unreported(blackbox.CrashDir(dir)); err != nil || len(left) != 1 {
+		t.Fatalf("a file in a refused crash folder was marked: %v %v", left, err)
+	}
 	got := bbsql.ReadCrashReport(dir)
-	if got == nil || got.Count != 1 {
-		t.Fatalf("a refused capture silenced the dumps an earlier start left: %+v", got)
+	if got == nil || got.Count != 2 || !got.NewestUTC.Equal(newest) {
+		t.Fatalf("a refused crash folder changed the durable report: %+v, want {2, %s}", got, newest)
 	}
-	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
-		t.Fatalf("the earlier dump was not acknowledged: %v %v", left, err)
-	}
-
 	joined := strings.Join(logs, "\n")
-	if !strings.Contains(joined, "Crash capture could not be made private.") {
+	if !strings.Contains(joined, "sql: Crash capture could not be made private.") {
 		t.Fatalf("the privacy refusal was not logged as its own fixed sentence: %v", logs)
 	}
-	if strings.Contains(joined, "Could not complete crash capture preparation.") {
-		t.Fatalf("the privacy refusal was logged as a generic capture failure: %v", logs)
+	for _, forbidden := range []string{"Could not complete crash capture preparation.", "Could not read previous crash reports.",
+		"Could not store the previous crash report", "Could not mark the previous crash report."} {
+		if strings.Contains(joined, forbidden) {
+			t.Fatalf("a refused folder logged %q: %v", forbidden, logs)
+		}
 	}
 	if strings.Contains(joined, "private refusal") || strings.Contains(joined, dir) {
 		t.Fatalf("a path or an OS error reached a log line: %v", logs)
+	}
+}
+
+// The other half of the earlier finding still holds: a capture that fails AFTER the folder was proved private (here the
+// pending file cannot be made private, so the runtime's crash output is not installed) must not silence the dumps an
+// earlier start already captured and sanitized. The folder was verified, so they are scanned, counted and marked, and the
+// generic fixed sentence is logged, not the privacy one.
+func TestSQLCrashVerifiedFolderStillReportsWhenCaptureCannotStart(t *testing.T) {
+	dir, earlier, newest := bl630RefusalFixture(t)
+	hooks := bl630HooksFor(bl630Config(), "", nil)
+	hooks.crashOptions.SecureDir = func(string) error { return nil }
+	hooks.crashOptions.SecureFile = func(string) error { return errors.New("private file refusal of the test") }
+	listed := 0
+	hooks.unreported = func(d string) ([]crashlog.Finished, error) { listed++; return crashlog.Unreported(d) }
+
+	logs := bl630StartHooks(t, bl630Config(), dir, hooks)
+
+	if listed != 1 {
+		t.Fatalf("a verified crash folder was listed %d time(s), want once", listed)
+	}
+
+	if _, err := os.Stat(earlier); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the earlier dump in a verified folder was not marked: %v", err)
+	}
+	got := bbsql.ReadCrashReport(dir)
+	if got == nil || got.Count != 3 || !got.NewestUTC.Equal(newest.Add(time.Hour)) {
+		t.Fatalf("a verified folder whose capture could not start = %+v, want {3, %s}", got, newest.Add(time.Hour))
+	}
+	joined := strings.Join(logs, "\n")
+	if !strings.Contains(joined, "sql: Could not complete crash capture preparation.") {
+		t.Fatalf("the capture failure was not logged with the generic fixed sentence: %v", logs)
+	}
+	if strings.Contains(joined, "Crash capture could not be made private.") {
+		t.Fatalf("a capture failure in a verified folder was logged as a privacy refusal: %v", logs)
+	}
+	if strings.Contains(joined, "private file refusal") || strings.Contains(joined, dir) {
+		t.Fatalf("a path or an OS error reached a log line: %v", logs)
+	}
+}
+
+// The decision itself, on every platform: only a folder SecureDir proved private may be listed, counted or marked, and
+// the fixed sentence names a privacy refusal apart from any other capture trouble.
+func TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder(t *testing.T) {
+	other := errors.New("private capture trouble of the test")
+	for _, c := range []struct {
+		name       string
+		folder     sqlCrashFolder
+		captureErr error
+		scan       bool
+		line       string
+	}{
+		{"verified, capture running", sqlCrashFolderVerified, nil, true, ""},
+		{"verified, capture failed later", sqlCrashFolderVerified, other, true, "sql: Could not complete crash capture preparation."},
+		{"refused by the privacy check", sqlCrashFolderRefused, other, false, "sql: Crash capture could not be made private."},
+		{"refused, whatever error came back", sqlCrashFolderRefused, nil, false, "sql: Crash capture could not be made private."},
+		{"never checked (folder not created)", sqlCrashFolderUnchecked, other, false, "sql: Could not complete crash capture preparation."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := sqlCrashMayScan(c.folder); got != c.scan {
+				t.Fatalf("sqlCrashMayScan = %v, want %v", got, c.scan)
+			}
+			if got := sqlCrashPrepLine(c.folder, c.captureErr); got != c.line {
+				t.Fatalf("sqlCrashPrepLine = %q, want %q", got, c.line)
+			}
+		})
+	}
+	// The zero value is the unchecked state, so a start that never reached SecureDir can never scan by default.
+	var zero sqlCrashFolder
+	if sqlCrashMayScan(zero) {
+		t.Fatal("the zero state of the crash folder is trusted")
+	}
+}
+
+// Through the real wiring: a crash folder that cannot be created (a FILE sits where it should be) is never checked, so it
+// is never listed either, and the generic sentence is logged.
+func TestSQLCrashUncreatableFolderIsNeverListed(t *testing.T) {
+	dir := bl630SQLDir(t)
+	if err := os.WriteFile(blackbox.CrashDir(dir), []byte("not a folder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hooks := bl630HooksFor(bl630Config(), "", nil)
+	checked := false
+	hooks.crashOptions.SecureDir = func(string) error { checked = true; return nil }
+	listed := 0
+	hooks.unreported = func(d string) ([]crashlog.Finished, error) { listed++; return crashlog.Unreported(d) }
+
+	logs := bl630StartHooks(t, bl630Config(), dir, hooks)
+
+	if checked || listed != 0 {
+		t.Fatalf("a crash folder that could not be created was checked (%v) or listed (%d)", checked, listed)
+	}
+	if joined := strings.Join(logs, "\n"); !strings.Contains(joined, "sql: Could not complete crash capture preparation.") ||
+		strings.Contains(joined, dir) {
+		t.Fatalf("logs = %v", logs)
 	}
 }

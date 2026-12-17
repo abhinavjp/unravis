@@ -135,8 +135,11 @@ Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
 - **When it cannot be made private.** If the crash folder cannot be proved private (a reparse point, a hard link, an
   untrusted owner, an unexpected child, or a missing right on a folder above it) capture is switched off and the service
   logs the fixed sentence `sql: Crash capture could not be made private.` - a different sentence from any other capture
-  trouble (`sql: Could not complete crash capture preparation.`). Dumps an earlier start already captured and scrubbed
-  are still reported; only new dumps stop being written. SQL sampling is never affected.
+  trouble (`sql: Could not complete crash capture preparation.`). Nothing in a refused folder is then read, counted or
+  renamed (a junction in its place could lead elsewhere, and its files are not vouched for), so the previous summary is
+  kept exactly as it was until the folder is fixed. A capture that fails after the folder WAS proved private still
+  reports the dumps an earlier start captured and scrubbed; only new dumps stop being written. SQL sampling is never
+  affected.
 - **What it is not.** It is not on the recorder's web status (`/status`), not in the recording manifest, and not in the
   app: it is a local diagnostic for whoever runs the host. A failure to capture or to report never stops SQL sampling;
   the service only logs a fixed sentence and starts again.

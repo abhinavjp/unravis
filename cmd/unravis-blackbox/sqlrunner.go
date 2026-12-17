@@ -70,6 +70,39 @@ type sqlLoopHooks struct {
 	crashOptions    *crashlog.Options
 	configureRunner func(*bbsql.Runner)
 	runRunner       func(context.Context, *bbsql.Runner) error
+	// unreported replaces crashlog.Unreported, so a test can prove a refused folder is never even listed.
+	unreported func(string) ([]crashlog.Finished, error)
+}
+
+// sqlCrashFolder is what this start proved about the crash folder before it may touch the files in it.
+type sqlCrashFolder int
+
+const (
+	// sqlCrashFolderUnchecked: the folder could not be created, so SecureDir never ran and nothing vouches for it.
+	sqlCrashFolderUnchecked sqlCrashFolder = iota
+	// sqlCrashFolderRefused: SecureDir refused it - a reparse point, a hard link, an untrusted owner, an unexpected child
+	// or a missing right above it. Its names may lead anywhere, so it is not read.
+	sqlCrashFolderRefused
+	// sqlCrashFolderVerified: SecureDir proved the folder and every file in it private (or no SecureDir is set, which
+	// only a test does). A capture that fails after this point (a sweep, a prune or the pending file) leaves it verified.
+	sqlCrashFolderVerified
+)
+
+// sqlCrashMayScan is the one rule for touching the files: only a verified folder is listed, counted or marked. A refused
+// or unchecked folder is left exactly as it is and the durable report an earlier start wrote stays unchanged.
+func sqlCrashMayScan(f sqlCrashFolder) bool { return f == sqlCrashFolderVerified }
+
+// sqlCrashPrepLine is the fixed sentence this start logs about capture preparation, or "" when nothing went wrong. A
+// privacy refusal has its own sentence (it is the one an operator has to act on); every other trouble shares one. Neither
+// carries a path, a name or an OS error.
+func sqlCrashPrepLine(f sqlCrashFolder, captureErr error) string {
+	switch {
+	case f == sqlCrashFolderRefused:
+		return "sql: Crash capture could not be made private."
+	case captureErr != nil:
+		return "sql: Could not complete crash capture preparation."
+	}
+	return ""
 }
 
 func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHooks) error {
@@ -111,39 +144,49 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 	}
 	// A refusal to make the crash folder private is a DIFFERENT fact from any other capture trouble, and it is the one an
 	// operator has to act on (a stray file, a reparse point, an untrusted owner or a missing right above the folder). The
-	// callback below only records which of the two happened; both sentences stay fixed and carry no path, name or OS error.
-	privacyRefused := false
-	if opts.SecureDir != nil {
-		secureDir := opts.SecureDir
-		opts.SecureDir = func(dir string) error {
-			err := secureDir(dir)
-			if err != nil {
-				privacyRefused = true
+	// callback below records only what SecureDir proved; crashlog.Start calls it once, right after creating the folder, and
+	// never when the folder could not be created (which leaves it unchecked).
+	folder := sqlCrashFolderUnchecked
+	secureDir := opts.SecureDir
+	opts.SecureDir = func(dir string) error {
+		if secureDir != nil {
+			if err := secureDir(dir); err != nil {
+				folder = sqlCrashFolderRefused
+				return err
 			}
-			return err
 		}
+		folder = sqlCrashFolderVerified
+		return nil
 	}
 	capture, captureErr := crashlog.Start(opts)
 	defer capture.CloseUnlessPanic()
-	if privacyRefused {
-		log("sql: Crash capture could not be made private.")
-	} else if captureErr != nil {
-		log("sql: Could not complete crash capture preparation.")
+	if line := sqlCrashPrepLine(folder, captureErr); line != "" {
+		log(line)
 	}
 	r := bbsql.NewRunner(o.Dir, bbsql.ConnConfig{})
 	r.Log = log
 	if hooks.configureRunner != nil {
 		hooks.configureRunner(r)
 	}
-	// The scan and the report run even when the capture could not be prepared (a refused folder, a full disk, an
-	// unwritable pending file). They read file names and modification times only, never a dump's content, and the dumps
-	// they report were already captured and sanitized by an earlier start: a refused capture must not silence them for
-	// ever. Capture being off only means no NEW dump will be written.
-	files, err := crashlog.Unreported(opts.Dir)
-	if err != nil {
-		log("sql: Could not read previous crash reports.")
-	} else if err := r.ReportCrashes(files); err != nil {
-		log("sql: Could not store the previous crash report; it will be retried.")
+	// The scan and the report run only on a folder SecureDir proved private (review round 2). A refused folder is not
+	// read, counted or renamed: a junction in its place would lead crashlog.Unreported and MarkReported to another
+	// folder, and a file nobody vouched for must not become a crash. The durable report an earlier start wrote is then
+	// kept unchanged by the runner's own status writes. When the folder WAS verified but the capture still failed (a
+	// sweep, a prune or the pending file), the dumps an earlier start captured and sanitized are still reported: they
+	// read file names and modification times only, and capture being off only means no NEW dump will be written. The
+	// folder and its files are locked to SYSTEM, Administrators and the service itself, so nobody else can swap them
+	// between the check and the scan.
+	if sqlCrashMayScan(folder) {
+		unreported := hooks.unreported
+		if unreported == nil {
+			unreported = crashlog.Unreported
+		}
+		files, err := unreported(opts.Dir)
+		if err != nil {
+			log("sql: Could not read previous crash reports.")
+		} else if err := r.ReportCrashes(files); err != nil {
+			log("sql: Could not store the previous crash report; it will be retried.")
+		}
 	}
 	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
 	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.
