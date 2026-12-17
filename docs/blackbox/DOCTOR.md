@@ -47,6 +47,7 @@ Each entry is `{class, group, state, reason, say, fix[], action?}`. `state` is t
 | `recording` | observed | none |
 | `off` | disabled | `config set <collector> on` (`sql.extras add <check>` for an SQL check) |
 | `off-chosen-list` | disabled | tick it under Record > SQL Server (`config set` has no verb for `sql.checks`) |
+| `heavy-outside-deep` (`sql:qhash` only: Heaviest queries on outside Deep; a load warning, never changes the verdict) | observed | untick it under Record > SQL Server (optional) |
 | `recorder-down` (service stopped) | stale_or_failed | `unravis-blackbox start` |
 | `recorder-not-installed` | stale_or_failed | `unravis-blackbox install` |
 | `recorder-not-writing` (no recent sample, service not stopped) | stale_or_failed | `unravis-blackbox status`, `doctor --only host-service,recording` |

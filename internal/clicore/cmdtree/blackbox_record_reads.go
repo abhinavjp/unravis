@@ -163,6 +163,7 @@ type bbrSelection struct {
 	Changes       int      `json:"changes"`
 	Selected      []string `json:"selected"`
 	ProcessScope  string   `json:"processScope"`
+	LoadWarning   string   `json:"loadWarning"`
 }
 
 // words says a selection in one line: "standard", or "custom (3 ticks differ from standard)".
@@ -205,6 +206,9 @@ func blackboxRecordGetTable(w io.Writer, data json.RawMessage) error {
 	}
 	if d.ProcessScope != "" {
 		lines = append(lines, "Process scope: "+d.ProcessScope)
+	}
+	if d.LoadWarning != "" {
+		lines = append(lines, d.LoadWarning)
 	}
 	for _, l := range lines {
 		if err := writeLine(w, l); err != nil {
@@ -253,6 +257,9 @@ func blackboxRecordSetTable(w io.Writer, data json.RawMessage) error {
 	lines := []string{"Area: " + p.Area, "Changes: " + p.changes(), "Before: " + p.Before.words(), "After: " + p.After.words()}
 	if p.Before.ProcessScope != "" || p.After.ProcessScope != "" {
 		lines = append(lines, "Process scope: "+p.Before.ProcessScope+" -> "+p.After.ProcessScope)
+	}
+	if p.After.LoadWarning != "" {
+		lines = append(lines, p.After.LoadWarning)
 	}
 	lines = append(lines, "Nothing was written. Make the change in the Blackbox page of the Unravis app.")
 	for _, l := range lines {
@@ -303,6 +310,9 @@ func (st *state) recordSetCmd() *cobra.Command {
 						return err
 					}
 				}
+			}
+			if p.After.LoadWarning != "" {
+				summary += " " + p.After.LoadWarning
 			}
 			return clicore.NewError(clicore.CodeCanceled, clicore.Printable(summary)+" Nothing was written.", "Add --yes to confirm the plan. The change itself is made in the Blackbox page of the Unravis app.")
 		},
