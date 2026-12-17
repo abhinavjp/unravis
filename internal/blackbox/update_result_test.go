@@ -63,7 +63,7 @@ func bl710WriteResult(t *testing.T, dir string, r bl710Result) {
 func bl710ReadResult(t *testing.T, dir string) (bl710Result, bool) {
 	t.Helper()
 	var r bl710Result
-	b, err := os.ReadFile(filepath.Join(dir, bl710ResultName))
+	b, err := os.ReadFile(filepath.Join(dir, bl710ResultName)) // #nosec G304 -- dir is this test's own temporary folder and bl710ResultName is a constant
 	if err != nil {
 		return r, false
 	}

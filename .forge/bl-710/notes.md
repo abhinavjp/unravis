@@ -99,3 +99,12 @@ that settles it, and it is not done yet.
 Not proven: no real update, no killed helper, no test server; the behaviour is proven against the package's fakes and the real files
 only. A new program that starts, judges itself successful, removes the marker and is then rolled back by the helper leaves no marker to
 judge — the same as on `develop`.
+
+## Lint round (gate step 11)
+
+The first complete gate run on the integrated tree failed step 11 with three `gosec` G304 findings: `os.Open(path)` and
+`os.ReadFile(filepath.Join(dir, pendingName))` in `update_result.go`, and the test's own read of its temporary folder. Each path is the
+program's own update folder plus a constant file name, and the read in `readUpdateResult` follows a check that the file is a regular
+file of at most `updateResultMaxBytes`, so each line now carries `// #nosec G304 -- <reason>` in the form the repository already uses
+elsewhere. `gofmt` is clean and `go test ./internal/blackbox/ -count=1` is `ok 79.873 s`. The three lines are the whole change; no
+behaviour moved.

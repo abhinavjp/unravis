@@ -84,7 +84,7 @@ func readUpdateResult(dir string, p pending) (string, bool) {
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > updateResultMaxBytes {
 		return "", false
 	}
-	f, err := os.Open(path)
+	f, err := os.Open(path) // #nosec G304 -- the folder is the program's own update folder and the name is the constant updateResultName; the line above has just checked that it is a regular file of at most updateResultMaxBytes
 	if err != nil {
 		return "", false
 	}
@@ -111,7 +111,7 @@ func readUpdateResult(dir string, p pending) (string, bool) {
 // readPendingMarker reads pending.json the way Reconcile does, for the helper that has to name the marker it was started for.
 func readPendingMarker(dir string) (pending, bool) {
 	var p pending
-	data, err := os.ReadFile(filepath.Join(dir, pendingName))
+	data, err := os.ReadFile(filepath.Join(dir, pendingName)) // #nosec G304 -- the folder is the program's own update folder and pendingName is a constant; nothing a person typed reaches this path
 	if err != nil || len(data) > pendingMaxBytes || json.Unmarshal(data, &p) != nil {
 		return p, false
 	}
