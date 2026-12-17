@@ -7,11 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox/coverage"
 )
 
 // RC requirement R5: the coverage answer shows the SQL rights verdict. For the recorder on this PC the verdict comes from the recorder's own
@@ -279,5 +281,29 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 		if rows.ServiceState != want || rows.State != wantState || !rows.Readable {
 			t.Errorf("verdict %s with fresh rows: serviceState %q state %q readable %v, want state %s", verdict, rows.ServiceState, rows.State, rows.Readable, wantState)
 		}
+	}
+}
+
+// BL-1173: the MCP door has no profile and no per-kind row counts, so its per-kind list says something only about the kinds that are always
+// recorded (and only when the service is not working). It must never call an extra kind such as blocking "disabled": it cannot know that.
+func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
+	last := bbClock.Add(-30 * time.Second)
+	ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
+	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, false, false, 0, false, false, "")
+	if len(got.Kinds) == 0 {
+		t.Fatal("a SQL service that is not installed must give the per-kind states of the always-recorded kinds")
+	}
+	std := coverage.StandardSQLKinds()
+	for _, k := range got.Kinds {
+		if !slices.Contains(std, k.Kind) {
+			t.Errorf("kind %q is not always recorded: this door cannot see the profile and must not list it", k.Kind)
+		}
+		if k.State != got.State {
+			t.Errorf("kind %q state %q, want the sql entry's own state %q while the service is down", k.Kind, k.State, got.State)
+		}
+	}
+	ready := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, true, false, 5, false, false, "")
+	if len(ready.Kinds) != 0 {
+		t.Errorf("a working service gives no per-kind list here (no row counts at this door), got %d", len(ready.Kinds))
 	}
 }

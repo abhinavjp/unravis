@@ -1,0 +1,14 @@
+node:internal/test_runner/harness:99
+      throw err;
+      ^
+
+SyntaxError: Unexpected non-whitespace character after JSON at position 2743 (line 1 column 2744)
+    at JSON.parse (<anonymous>)
+    at extractRound (file:///C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/clean-a0869/tools/decisions/lib/render.mjs:26:15)
+    at file:///C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/clean-a0869/tools/decisions/test-decisions.mjs:112:18
+    at ModuleJob.run (node:internal/modules/esm/module_job:343:25)
+    at async onImport.tracePromise.__proto__ (node:internal/modules/esm/loader:665:26)
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:117:5)
+
+Node.js v22.22.0
+exit=7

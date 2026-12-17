@@ -25,7 +25,9 @@ const (
 	// count as host_metrics, so "was Redis recorded for this window" could not be answered.
 	bbTypeRedis         = "redis"
 	bbTypeMongo         = "mongo"
-	bbTypeIISLog        = "iis_log"
+	bbTypeIISLog        = coverage.TypeIISLog
+	bbTypeQueue         = coverage.TypeQueue
+	bbTypeServices      = coverage.TypeServices
 	bbTypeHostConfig    = "host_config"
 	bbTypePaths         = "paths"
 	bbTypeExtraCounters = "extra_counters"
@@ -33,29 +35,7 @@ const (
 
 // bbTypeOfGroup says which data type a series group belongs to.
 // facts, paths and extraCounters map to host_config, paths and extra_counters so they do not fall to host_metrics.
-func bbTypeOfGroup(group string) string {
-	switch group {
-	case "proc10", "procIO", "processes":
-		return bbTypeProcesses
-	case "events", "dumps":
-		return bbTypeEvents
-	case "sqlHost", "sqlDmv", "sqlLog":
-		return bbTypeSQL
-	case "redis":
-		return bbTypeRedis
-	case "mongo", "mongoOps":
-		return bbTypeMongo
-	case "iisLog":
-		return bbTypeIISLog
-	case "facts":
-		return bbTypeHostConfig
-	case "paths":
-		return bbTypePaths
-	case "extraCounters":
-		return bbTypeExtraCounters
-	}
-	return bbTypeHost
-}
+func bbTypeOfGroup(group string) string { return coverage.TypeOfGroup(group) }
 
 // BlackboxCoverageType is the coverage of one data type of one Blackbox.
 type BlackboxCoverageType struct {
@@ -67,6 +47,11 @@ type BlackboxCoverageType struct {
 	LagSeconds *int       `json:"lagSeconds"`
 	Gaps       int        `json:"gaps"`
 	Stale      bool       `json:"stale"`
+	// Status is the one word the Coverage screen shows (recording, behind, quiet, stopped, not-recorded, not-allowed or
+	// cannot-tell) and StatusSay its sentence; BehindHostSeconds is set only when it is behind.
+	Status            coverage.Status `json:"status"`
+	StatusSay         string          `json:"statusSay"`
+	BehindHostSeconds *int            `json:"behindHostSeconds,omitempty"`
 	// Reason is said only for a data type that was not recorded in the window read: in fixed words, why it may be off (GAP-30).
 	Reason string `json:"reason,omitempty"`
 	// Shared state fields (populated on sql from internal/blackbox/coverage.SQLState).
@@ -75,6 +60,11 @@ type BlackboxCoverageType struct {
 	Say          string `json:"say,omitempty"`
 	ServiceState string `json:"serviceState,omitempty"`
 	Profile      string `json:"profile,omitempty"`
+	// Kinds breaks the sql entry down per SQL kind (BL-1173), populated only when the sql service is not
+	// working: this door reads no per-kind row counts, so it never claims observed or no_data for a kind (those
+	// need rows); a disabled or service-down state does not, and is the same for every kind as the sql entry's
+	// own state, so it is safe to report for the kinds this door knows are always recorded (coverage.StandardSQLKinds()).
+	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
 }
 
 // BlackboxCoverageItem is the coverage of one Blackbox.
@@ -97,6 +87,57 @@ type BlackboxCoverageItem struct {
 	DataTypes     []BlackboxCoverageType `json:"dataTypes"`
 	SQL           *BlackboxCoverageSQL   `json:"sql,omitempty"`       // the SQL rights verdict (additive, optional)
 	Retention     *BlackboxRetention     `json:"retention,omitempty"` // how far back the recording is kept (additive, optional)
+	// ClockAhead is true when the newest host reading is more than 5 minutes later than this PC's clock.
+	ClockAhead bool `json:"clockAhead,omitempty"`
+	// Windows is which minutes of the asked windows hold a record of each kind (only when from and to are given).
+	Windows *BlackboxCoverageWindows `json:"windows,omitempty"`
+}
+
+// BlackboxCoverageWindows is the answer of the coverage-window route, passed on as it is: fixed words, counts and UTC times.
+type BlackboxCoverageWindows struct {
+	Earliest          *time.Time             `json:"earliest,omitempty"`
+	MaxWindowDays     int                    `json:"maxWindowDays"`
+	Investigation     *coverage.WindowResult `json:"investigation,omitempty"`
+	Comparison        *coverage.WindowResult `json:"comparison,omitempty"`
+	ComparisonMissing string                 `json:"comparisonMissing,omitempty"`
+	Problem           *struct {
+		Code string `json:"code"`
+		Say  string `json:"say"`
+	} `json:"problem,omitempty"`
+}
+
+type bbCoverageWindowArgs struct {
+	From        time.Time  `json:"from"`
+	To          time.Time  `json:"to"`
+	CompareFrom *time.Time `json:"compareFrom,omitempty"`
+	CompareTo   *time.Time `json:"compareTo,omitempty"`
+}
+
+// bbParseCoverageWindow checks the four times of a coverage call. nil with no error means no window was asked for.
+func bbParseCoverageWindow(from, to, compareFrom, compareTo string) (*bbCoverageWindowArgs, error) {
+	if from == "" && to == "" && compareFrom == "" && compareTo == "" {
+		return nil, nil
+	}
+	if from == "" || to == "" || (compareFrom == "") != (compareTo == "") {
+		return nil, coded(CodeInvalidArguments, "give from and to together, and compareFrom and compareTo only together and with from and to")
+	}
+	var bad bool
+	at := func(s string) time.Time {
+		t, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			bad = true
+		}
+		return t.UTC()
+	}
+	out := &bbCoverageWindowArgs{From: at(from), To: at(to)}
+	if compareFrom != "" {
+		a, b := at(compareFrom), at(compareTo)
+		out.CompareFrom, out.CompareTo = &a, &b
+	}
+	if bad {
+		return nil, coded(CodeInvalidArguments, "from, to, compareFrom and compareTo are RFC3339 times with Z or an offset, for example 2026-12-01T00:00:00Z")
+	}
+	return out, nil
 }
 
 // bbLag is the age of a record in whole seconds. A time in the future (a clock that runs ahead) counts as 0.
@@ -121,15 +162,26 @@ func bbCoverageType(now time.Time, hostLast *time.Time, t BlackboxCoverageType) 
 
 func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
-		ID   *string `json:"id"`
-		Host *string `json:"host"`
+		ID          *string `json:"id"`
+		Host        *string `json:"host"`
+		From        string  `json:"from"`
+		To          string  `json:"to"`
+		CompareFrom string  `json:"compareFrom"`
+		CompareTo   string  `json:"compareTo"`
 	}
 	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	window, err := bbParseCoverageWindow(args.From, args.To, args.CompareFrom, args.CompareTo)
+	if err != nil {
 		return nil, err
 	}
 	target, err := b.bbResolve(ctx, args.ID, args.Host, false)
 	if err != nil {
 		return nil, err
+	}
+	if window != nil && target.ID == "" {
+		return nil, coded(CodeInvalidArguments, "a window needs one Blackbox: give id or host with from and to")
 	}
 	now := b.now().UTC()
 	var items []BlackboxCoverageItem
@@ -149,6 +201,17 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 		if err != nil {
 			return nil, err
 		}
+		if window != nil {
+			var w BlackboxCoverageWindows
+			// The second read of one tool call: it takes the in-flight slot, not another call of the minute.
+			if err := b.bbRequestCounted(ctx, false, opCoverageWindow, target.ID, window, &w); err != nil {
+				return nil, err
+			}
+			if w.Problem != nil {
+				return nil, coded(CodeInvalidArguments, w.Problem.Say)
+			}
+			item.Windows = &w
+		}
 		items = []BlackboxCoverageItem{item}
 		note += "first and last are the oldest and newest record in the 24 hours read (windowStart to windowEnd); retainedFrom is the oldest record the Blackbox still keeps, and first is never before it. For host_metrics first and last are the recorder's own first and newest sample times. For processes, events and sql they are bucket-accurate: first is the start of the oldest bucket and last the end of the newest bucket (about 5 seconds wide in the last 10 minutes, otherwise bucketSeconds). The Blackbox gaps count is what the recorder itself reports as not recorded in that window, and each data type gaps counts the stretches of at least bucketSeconds seconds, from the start of the recording, in which that type has no record at all. Event id counts carry no time, so a type that only has them is recorded with no first, last or gaps. truncated is true when the read was cut short: a data type with no record may then be hidden by the cut, not unrecorded."
 	}
@@ -165,6 +228,9 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 		out.RetainedFrom, out.Gaps = utcPtr(f.FirstSample), f.Gaps
 	}
 	host = bbCoverageType(now, host.Last, host)
+	hb := host.Last
+	out.ClockAhead = hb != nil && coverage.ClockAhead(*hb, now)
+	bbApplyStatus(now, &host, hb, "", false)
 	out.DataTypes = append(out.DataTypes, host)
 	out.SQL, out.Retention = bbCoverageSQL(&it), bbCoverageRetention(now, it.Facts)
 	// The sql row is always listed, so a stopped, off or absent SQL service says so instead of being left out of the answer.
@@ -174,6 +240,7 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 	}
 	sql = bbCoverageType(now, host.Last, sql)
 	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview")
+	bbApplyStatus(now, &sql, hb, out.SQL.Verdict, false)
 	out.DataTypes = append(out.DataTypes, sql)
 	out.Newest = out.DataTypes[0].Last
 	out.LagSeconds = out.DataTypes[0].LagSeconds
@@ -215,7 +282,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	longTimes, tailTimes := bbTypeTimes(long), bbTypeTimes(tail)
 	sqlRows, sqlHasSvc, sqlHasHostOnly := bbSQLSeriesInfo(long, tail)
 	// Always list sql alongside host_metrics, processes, events, redis, mongo and iis_log so the shared SQL state fields are always present.
-	kinds := []string{bbTypeHost, bbTypeProcesses, bbTypeEvents, bbTypeSQL, bbTypeRedis, bbTypeMongo, bbTypeIISLog}
+	kinds := append(slices.Clone(coverage.Order), bbTypeRedis, bbTypeMongo)
 	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
 	gapStart := ws
 	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
@@ -278,6 +345,19 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		}
 		out.DataTypes = append(out.DataTypes, ct)
 	}
+	// Status needs the host row's newest reading, and the recorder's own last sample when the read holds none.
+	hb := hostLast
+	if hb == nil && t.Item != nil && t.Item.Facts != nil {
+		hb = utcPtr(t.Item.Facts.LastSample)
+	}
+	out.ClockAhead = hb != nil && coverage.ClockAhead(*hb, now)
+	for i := range out.DataTypes {
+		verdict := ""
+		if out.DataTypes[i].Type == bbTypeSQL && out.SQL != nil {
+			verdict = out.SQL.Verdict
+		}
+		bbApplyStatus(now, &out.DataTypes[i], hb, verdict, truncated)
+	}
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
 	// The Blackbox as a whole is as fresh as its freshest data type.
 	for _, d := range out.DataTypes {
@@ -289,6 +369,16 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	out.LagSeconds = bbLag(now, out.Newest)
 	out.Stale = out.Newest == nil || now.Sub(*out.Newest) > bbStaleAfter
 	return out, nil
+}
+
+// bbApplyStatus sets the status words of one row (coverage.RowVerdict). A recorder clock that runs ahead of this PC is not
+// a stopped recorder, so the rows are then judged against its newest reading.
+func bbApplyStatus(now time.Time, ct *BlackboxCoverageType, hb *time.Time, sqlVerdict string, truncated bool) {
+	if hb != nil && coverage.ClockAhead(*hb, now) {
+		now = *hb
+	}
+	v := coverage.RowVerdict(coverage.Input{Type: ct.Type, Last: ct.Last, Heartbeat: hb, Now: now, Truncated: truncated, SQLVerdict: sqlVerdict})
+	ct.Status, ct.StatusSay, ct.BehindHostSeconds = v.Status, v.Say, v.BehindHostSeconds
 }
 
 // bbMsPtr is a UTC time from milliseconds.
@@ -514,6 +604,21 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 	ct.ServiceState = out.ServiceState
 	ct.Profile = out.Profile
 	ct.Readable = out.Readable
+	if svc != coverage.ServiceWorking {
+		// This door has no per-kind row count (it reads no recording), so it can never say a kind is observed
+		// or no_data without inventing evidence. A disabled or service-down state does not depend on rows, and
+		// is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
+		// seven kinds this door knows are always recorded, whatever the profile it cannot see.
+		ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
+			Recorded: coverage.StandardSQLKinds(),
+			Service:  out.ServiceState,
+			Readable: out.Readable,
+			Known:    true,
+		})
+		// Only the kinds this door knows are recorded: for an extra kind it cannot see the profile, so "not recorded" would be a guess.
+		std := coverage.StandardSQLKinds()
+		ct.Kinds = slices.DeleteFunc(ct.Kinds, func(k coverage.SQLKindState) bool { return !slices.Contains(std, k.Kind) })
+	}
 	return ct
 }
 

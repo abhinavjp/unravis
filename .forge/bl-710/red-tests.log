@@ -1,0 +1,22 @@
+--- FAIL: TestBL710RolledBackResultSkipsEvenAnOldMarker (0.02s)
+    update_result_test.go:91: a rolled-back update must not be offered again, however old the marker is
+--- FAIL: TestBL710NeverStartedResultRetriesEvenAFreshMarker (0.02s)
+    update_result_test.go:106: a helper that never reached the swap must not skip the version
+--- FAIL: TestBL710DoneResultOnTheOldVersionSkips (0.02s)
+    update_result_test.go:133: a result that contradicts the running program must not give the version another try
+--- FAIL: TestBL710HelperWritesNeverStartedBeforeAnythingChanges (0.06s)
+    update_result_test.go:198: the helper wrote no result
+--- FAIL: TestBL710HelperWritesNeverStartedWhenNothingWasSwapped (0.05s)
+    update_result_test.go:223: result {From: To: Outcome: At:0001-01-01 00:00:00 +0000 UTC} (present false)
+--- FAIL: TestBL710HelperWritesRolledBack (0.06s)
+    update_result_test.go:238: result {From: To: Outcome: At:0001-01-01 00:00:00 +0000 UTC} (present false)
+--- FAIL: TestBL710HelperWritesDone (0.11s)
+    --- FAIL: TestBL710HelperWritesDone/running (0.05s)
+        update_result_test.go:255: result {From: To: Outcome: At:0001-01-01 00:00:00 +0000 UTC} (present false)
+    --- FAIL: TestBL710HelperWritesDone/stopped (0.06s)
+        update_result_test.go:255: result {From: To: Outcome: At:0001-01-01 00:00:00 +0000 UTC} (present false)
+--- FAIL: TestBL710ANewMarkerClearsAnEarlierResult (0.02s)
+    update_result_test.go:280: a judged result must not stay for the next attempt
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	1.072s
+FAIL

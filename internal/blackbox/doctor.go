@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox/state"
 )
 
 // DoctorState is the outcome of one doctor check.
@@ -141,7 +143,9 @@ const (
 	DoctorReasonUnclassifiedACE      = "unclassified-ace"
 
 	DoctorReasonOrphanSQLService = "orphan-sql-service"
-	DoctorReasonOrphanFiles      = "orphan-files"
+	// DoctorReasonRedisNotSecured: a Redis on another server over a plain or unchecked connection.
+	DoctorReasonRedisNotSecured = "redis-remote-not-secured"
+	DoctorReasonOrphanFiles     = "orphan-files"
 )
 
 // DoctorCheck is one dependency check in a DoctorReport.
@@ -152,6 +156,10 @@ type DoctorCheck struct {
 	Say    string         `json:"say"`
 	Fix    []string       `json:"fix,omitempty"`
 	Facts  map[string]any `json:"facts,omitempty"`
+	// Answer is the shared internal/blackbox/state word for this check, built from the closed doctor reason
+	// registry (see answerForCheck). It is additive: nil for a healthy check and for a reason the mapping does
+	// not know, so an older caller that ignores unknown fields reads exactly as before.
+	Answer *state.Answer `json:"answer,omitempty"`
 }
 
 // DoctorReport is the full read-only health report of `unravis-blackbox doctor`.
@@ -162,6 +170,9 @@ type DoctorReport struct {
 	Elevated bool          `json:"elevated"`
 	Partial  bool          `json:"partial,omitempty"`
 	Checks   []DoctorCheck `json:"checks"`
+	// Collections is one entry per recorded collection with its recovery lines (doctor_collections.go). Only a full run
+	// has it; it never changes Verdict.
+	Collections []DoctorCollection `json:"collections,omitempty"`
 }
 
 // DoctorReasonEntry is one entry in the closed reason registry.
@@ -610,6 +621,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox mongo-status"},
 	},
 	// redis
+	{
+		CheckID: CheckRedis, Reason: DoctorReasonRedisNotSecured,
+		Say: RedisRemoteNotice,
+		Fix: []string{"unravis-blackbox redis-status", "Run as administrator: unravis-blackbox set-redis-password"},
+	},
 	{
 		CheckID: CheckRedis, Reason: DoctorReasonNotConfigured,
 		Say: "Redis recording is not configured.",
@@ -1148,8 +1164,127 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		rep.Checks = append(rep.Checks, evalLeftovers(env, elevated, hostSvc, hostErr, sqlSvc, sqlErr))
 	}
 
+	for i := range rep.Checks {
+		rep.Checks[i].Answer = answerForCheck(rep.Checks[i])
+	}
 	rep.Verdict = computeVerdict(rep.Checks)
+
+	if sampler, ok := env.(collectionSampleReader); ok && !filtered {
+		ensureSettings()
+		ci := collectionInput{cfg: cfgRes.Config, cfgOK: cfgCompleted && cfgOK, unconfigured: map[string]bool{}, absent: map[string]bool{}, now: nowUTC}
+		for _, c := range rep.Checks {
+			notSetUp := c.Reason == DoctorReasonNotConfigured
+			switch {
+			case c.ID == CheckSQLService && notSetUp:
+				ci.unconfigured[ClassSQLService] = true
+			case (c.ID == CheckRedis || c.ID == CheckMongo) && c.Reason == MongoWordNotInstalled:
+				ci.absent[c.ID] = true
+			case c.ID == CheckRedis && notSetUp:
+				ci.unconfigured[CheckRedis] = true
+			case c.ID == CheckMongo && notSetUp:
+				ci.unconfigured[CheckMongo] = true
+			case c.ID == CheckHostService && c.Reason == DoctorReasonNotInstalled:
+				ci.recorderDown = CollectionNotInstalled
+			case c.ID == CheckHostService && (c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson):
+				ci.recorderDown = CollectionRecorderDown
+			case c.ID == CheckRecording && ci.recorderDown == "" && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
+				ci.recorderDown = CollectionNotWriting
+			}
+		}
+		if ci.cfgOK && ci.recorderDown == "" {
+			type sampleRes struct {
+				s   CollectionEvidence
+				err error
+			}
+			sr, done := withDeadline(doctorCallTimeout, func() sampleRes {
+				s, err := sampler.RecentSamples(cfgRes.Config.Folder, nowUTC.Add(-collectionLookback), nowUTC.Add(time.Second))
+				return sampleRes{s, err}
+			})
+			ci.evidence, ci.samplesOK = sr.s, done && sr.err == nil
+		}
+		rep.Collections = evalCollections(ci)
+	}
 	return rep
+}
+
+// answerForCheck is the single place a DoctorCheck gets its shared state.Answer. It only suggests a state from
+// state.FromDoctorCheck, then builds it with that state's evidence-checked constructor; when the constructor
+// refuses for lack of evidence it falls back to state.StaleOrFailed, never to state.Observed. nil means the check
+// is healthy or its reason is not one the mapping knows (see FromDoctorCheck for the closed list).
+func answerForCheck(c DoctorCheck) *state.Answer {
+	s, reason, ok := state.FromDoctorCheck(c.ID, string(c.State), c.Reason)
+	if !ok {
+		return nil
+	}
+	var (
+		ans state.Answer
+		err error
+	)
+	switch s {
+	case state.StateServiceUnavailable:
+		ans, err = state.ServiceUnavailable(reason)
+	case state.StateInsufficientPermissions:
+		// The doctor's own Say/Fix text never names the grant (it points at SSMS or a script to run), so a closed word per
+		// dependency stands in, as the SQL coverage entry does; a refused permission must stay insufficient_permissions.
+		ans, err = state.InsufficientPermissions(doctorGrantName(c))
+	case state.StateDisabled:
+		ans, err = state.Disabled(doctorDisabledSetting(c))
+	case state.StateStaleOrFailed:
+		ans, err = state.StaleOrFailed(doctorAgeSeconds(c), reason)
+	default:
+		return nil
+	}
+	if err != nil {
+		// Lack of evidence for the suggested state: fall back to stale_or_failed, which only needs a reason.
+		ans, err = state.StaleOrFailed(-1, "error")
+		if err != nil {
+			return nil
+		}
+	}
+	return &ans
+}
+
+// doctorGrantName returns the grant name named in this reason's own Say or Fix text, or "" when none is named
+// (never a secret, never a password); no entry names one, so a closed word per dependency stands in for it.
+func doctorGrantName(c DoctorCheck) string {
+	switch c.ID {
+	case CheckMongo:
+		return "mongo_access"
+	case CheckRedis:
+		return "redis_access"
+	}
+	return "sql_grant" // the same closed word the SQL coverage entry uses when it cannot name the grant
+}
+
+// doctorDisabledSetting names the setting or self-latch that is off, for the checks state.FromDoctorCheck
+// suggests the disabled state for.
+func doctorDisabledSetting(c DoctorCheck) string {
+	switch c.ID {
+	case CheckMongo:
+		return "mongo.status"
+	case CheckRedis:
+		return "redis.info"
+	case CheckSQLReader:
+		if c.Reason == DoctorReasonTurnedOff {
+			return "sql.autoOff"
+		}
+	}
+	return "sql"
+}
+
+// doctorAgeSeconds reads the age the check already measured (recording's ageSeconds fact, or the SQL reader's
+// status-stale ageMinutes fact) so stale_or_failed carries real evidence when it has it. -1 means no age is known.
+func doctorAgeSeconds(c DoctorCheck) int64 {
+	if c.Facts == nil {
+		return -1
+	}
+	if v, ok := c.Facts["ageSeconds"].(int); ok {
+		return int64(v)
+	}
+	if v, ok := c.Facts["ageMinutes"].(int); ok {
+		return int64(v) * 60
+	}
+	return -1
 }
 
 func isSQLConfigured(sqlSvc SvcState, rec DoctorSQLInstallRecord, cfgOK bool, cfg Config, sqlRun SQLStatus, sqlFacts SQLFacts, sqlFound bool) bool {
@@ -1790,6 +1925,11 @@ func evalRedis(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 	}
 	switch w.State {
 	case RedisOK, RedisWordNoPasswordNeeded:
+		if w.Encryption == bbredis.TLSModeOff || w.Encryption == bbredis.TLSModeInsecure {
+			c := checkFromRegistry(CheckRedis, DoctorWarn, DoctorReasonRedisNotSecured, nil)
+			c.Say = w.Say // names the server and what is not protected
+			return c
+		}
 		return DoctorCheck{ID: CheckRedis, State: DoctorOK, Say: w.Say}
 	case RedisWordNotInstalled:
 		return checkFromRegistry(CheckRedis, DoctorSkipped, w.State, nil)

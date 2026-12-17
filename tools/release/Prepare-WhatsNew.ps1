@@ -137,6 +137,9 @@ try {
 
         & node tools/whatsnew/compile-notes.mjs --version $Version --date $Date --since-tag $prevTag --consume
         if ($LASTEXITCODE -ne 0) { Stop-Here "Writing the notes failed (exit $LASTEXITCODE)." }
+        # The release gate judges these notes later: ask it now, so a notes pull request it would refuse is never opened.
+        & node tools/completeness/check.mjs --mode release --static --head WORKTREE --root $work
+        if ($LASTEXITCODE -ne 0) { Stop-Here "The notes just written would be refused by the release completeness check (above). Fix the note files or the backlog, then run again." }
 
         # Only the paths this step owns. The build made other files (web/dist, cmd/*/ui); they are never committed here.
         $paths = @('docs/whatsnew/fragments', 'web/public/releases/notes.json', 'web/public/whatsnew')

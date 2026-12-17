@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "item": "parity-1047-1075",
+  "title": "Verify gap audit P1/P3 parity BL-1047 1050 1051 1074 1075",
+  "stage": "discover",
+  "stages": {
+    "discover": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "prototype": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "clarify": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "spec": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "plan": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "implement": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T05:46:04.749Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [
+    {
+      "id": "B1",
+      "text": "Live check needs VPN plus an open audit source (BL-1047/1050/1075) and a recorder with Redis/MongoDB/SQL error log/extra counters (BL-1074/1051)",
+      "since": "2026-12-17T05:47:59.881Z",
+      "resolvedAt": null
+    }
+  ],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T05:46:04.749Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Verify gap audit P1/P3 parity BL-1047 1050 1051 1074 1075"
+    },
+    {
+      "at": "2026-12-17T05:46:04.749Z",
+      "event": "linked",
+      "stage": "discover",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-1047-1075\",\"thread\":null,\"backlog\":[\"BL-1047\",\"BL-1050\",\"BL-1051\",\"BL-1074\",\"BL-1075\"]}"
+    },
+    {
+      "at": "2026-12-17T05:47:59.881Z",
+      "event": "blocked",
+      "stage": "discover",
+      "detail": "B1"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-1047-1075",
+    "thread": null,
+    "backlog": [
+      "BL-1047",
+      "BL-1050",
+      "BL-1051",
+      "BL-1074",
+      "BL-1075"
+    ]
+  }
+}

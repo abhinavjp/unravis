@@ -1,0 +1,71 @@
+TAP version 13
+test-decisions ok
+# Subtest: claude-asks-valid
+ok 1 - claude-asks-valid
+  ---
+  duration_ms: 169.3086
+  type: 'test'
+  ...
+# Subtest: claude-asks-needs-because
+ok 2 - claude-asks-needs-because
+  ---
+  duration_ms: 701.9413
+  type: 'test'
+  ...
+# Subtest: old-rounds-still-valid
+ok 3 - old-rounds-still-valid
+  ---
+  duration_ms: 400.8574
+  type: 'test'
+  ...
+# Subtest: claude-asks-label-visible
+ok 4 - claude-asks-label-visible
+  ---
+  duration_ms: 2.8651
+  type: 'test'
+  ...
+# Subtest: origin rules apply to every reader and publisher
+ok 5 - origin rules apply to every reader and publisher
+  ---
+  duration_ms: 1846.9179
+  type: 'test'
+  ...
+# Subtest: valid planned and Claude rounds are accepted by all round readers
+ok 6 - valid planned and Claude rounds are accepted by all round readers
+  ---
+  duration_ms: 80.65
+  type: 'test'
+  ...
+# Subtest: desk reader validates Claude archived rounds and stale answers
+ok 7 - desk reader validates Claude archived rounds and stale answers
+  ---
+  duration_ms: 42.456
+  type: 'test'
+  ...
+# Subtest: claude-asks render uses visible text for label and markup
+ok 8 - claude-asks render uses visible text for label and markup
+  ---
+  duration_ms: 3.9546
+  type: 'test'
+  ...
+# Subtest: question because rules reach validators, publishers, and readers
+ok 9 - question because rules reach validators, publishers, and readers
+  ---
+  duration_ms: 1825.7391
+  type: 'test'
+  ...
+# Subtest: rendered Claude round displays labels and treats injected markup as text
+ok 10 - rendered Claude round displays labels and treats injected markup as text
+  ---
+  duration_ms: 9.1938
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 8266.0619

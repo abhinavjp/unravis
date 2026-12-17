@@ -110,11 +110,15 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 	lockDB := map[uint64]float64{}
 	queryCPU := map[string]float64{}
 	queryLongest := map[string]float64{}
+	queryPlan := map[string]float64{}
 	for _, s := range in.Samples {
 		for _, q := range s.QHashes {
 			queryCPU[querySeriesKey(q)] += float64(q.CPUUs)
 			if r := blackbox.SQLQueryLongestRank(q); r > queryLongest[querySeriesKey(q)] {
 				queryLongest[querySeriesKey(q)] = r
+			}
+			if r := blackbox.SQLQueryPlanRank(q); r > queryPlan[querySeriesKey(q)] {
+				queryPlan[querySeriesKey(q)] = r
 			}
 		}
 		for _, w := range s.Waiting {
@@ -147,6 +151,12 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 		}
 	}
 	longestKeep := topKeys(queryLongest, blackbox.SQLQueryLongestPairs) // chosen apart from the CPU set: see blackbox.SQLQueryCostPairs
+	for k, r := range queryPlan {
+		if r == 0 {
+			delete(queryPlan, k)
+		}
+	}
+	planKeep := topKeys(queryPlan, blackbox.SQLQueryPlanPairs) // a third set, chosen apart too
 
 	add := func(key string, s blackbox.SQLSample, v float64) { bk.add(bbDmvGroup+"."+key, s.T, v) }
 	defer addSQLExtraSeries(bk, in) // after every other line, so the extras can never push the plain ones out of the key budget
@@ -278,17 +288,17 @@ func addSQLSeries(bk *bbBuckets, cover map[string]*bbSeriesGroupCover, in *bbSQL
 			for _, q := range s.QHashes {
 				key := querySeriesKey(q)
 				if queryKeep[key] {
-					add(key+".qExecs", s, float64(q.Execs))
-					add(key+".qCpuUs", s, float64(q.CPUUs))
-					add(key+".qElapsedUs", s, float64(q.ElapsedUs))
-					add(key+".qReads", s, float64(q.Reads))
-					add(key+".qExecsCum", s, float64(q.ExecsCum))
-					add(key+".qCpuUsCum", s, float64(q.CPUUsCum))
-					add(key+".qElapsedUsCum", s, float64(q.ElapsedUsCum))
-					add(key+".qReadsCum", s, float64(q.ReadsCum))
+					for field, v := range blackbox.SQLQueryCostFigures(q) {
+						add(key+"."+field, s, v)
+					}
 				}
 				if longestKeep[key] {
 					for field, v := range blackbox.SQLQueryLongestFigures(q) {
+						add(key+"."+field, s, v)
+					}
+				}
+				if planKeep[key] {
+					for field, v := range blackbox.SQLQueryPlanFigures(q) {
 						add(key+"."+field, s, v)
 					}
 				}

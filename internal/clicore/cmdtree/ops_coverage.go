@@ -41,6 +41,14 @@ type opsCoverageType struct {
 	Say          string `json:"say,omitempty"`
 	ServiceState string `json:"serviceState,omitempty"`
 	Profile      string `json:"profile,omitempty"`
+	// Kinds breaks the sql entry down per SQL kind (BL-1173): observed, no_data, disabled (this server's SQL
+	// profile does not tick it, with the setting named) or the sql entry's own state when the service is down.
+	// Nil (omitted) when the settings file could not be read, so no kind can be told disabled from enabled.
+	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
+	// Status, StatusSay and BehindHostSeconds are the words of mcp.BlackboxCoverageType, judged at the end of the window.
+	Status            coverage.Status `json:"status"`
+	StatusSay         string          `json:"statusSay"`
+	BehindHostSeconds *int            `json:"behindHostSeconds,omitempty"`
 }
 
 // opsCoverageData is the answer. recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, stale and dataTypes are the fields
@@ -66,7 +74,7 @@ type opsCoverageData struct {
 }
 
 // opsCoverageTypes is the order of the data types in the answer.
-var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL, mcp.BlackboxTypeRedis, mcp.BlackboxTypeMongo, mcp.BlackboxTypeIISLog}
+var opsCoverageTypes = []string{mcp.BlackboxTypeHost, mcp.BlackboxTypeProcesses, mcp.BlackboxTypeEvents, mcp.BlackboxTypeSQL, mcp.BlackboxTypeIISLog, coverage.TypeQueue, coverage.TypeServices, mcp.BlackboxTypeRedis, mcp.BlackboxTypeMongo}
 
 // opsTypeAcc is what one data type has shown so far in the window.
 type opsTypeAcc struct {
@@ -116,7 +124,7 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 	spec := opsSpec{Op: "ops.coverage", Verb: "coverage", NeedsWindow: true, Run: opsCoverageRun}
 	c, _ := st.opsVerb(spec, "coverage",
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
-		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, whether rows were readable in this window (readable), the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql, redis, mongo and iis_log (the IIS request log); all seven are always listed, and redis, mongo or iis_log with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). When only host SQL counters exist and the SQL service wrote no rows, readable is false and say explains it. On sql, state (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason, say, serviceState (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard, everything, deep or unknown) report the SQL service state and config profile. A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
+		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, whether rows were readable in this window (readable), the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (a stretch with no sample longer than twice the recorder interval), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql, redis, mongo and iis_log (the IIS request log); all seven are always listed, and redis, mongo or iis_log with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). When only host SQL counters exist and the SQL service wrote no rows, readable is false and say explains it. On sql, state (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason, say, serviceState (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard, everything, deep or unknown) report the SQL service state and config profile. kinds[] breaks the sql entry down per SQL kind (for example blocking, qhash): observed, no_data, disabled (this server's SQL profile does not tick it, with the setting named) or the sql entry's own state when the service is down; left out when the recorder settings cannot be read. A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
 
 host_metrics, processes and sql are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (host_metrics) is stale. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage.
 
@@ -138,7 +146,12 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	touch := func(kind string, t time.Time) {
 		a := accs[kind]
 		if a == nil {
-			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, interval, start, false)}
+			every := interval
+			if kind == coverage.TypeQueue {
+				// The queue counters are written about once a minute, not every round: a gap is a hole of over 5 minutes.
+				every = max(interval, 150)
+			}
+			a = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, every, start, false)}
 			accs[kind] = a
 		}
 		a.touch(t)
@@ -177,12 +190,14 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	var sqlSvc *opsTypeAcc
 	var sqlRead clioffline.SQLWindowRead
 	sqlRowCount := 0
+	sqlRowsByKind := map[string]int{}
 	if !hostCut {
 		sqlSvc = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, max(interval, int(bbsql.DemotedInterval/time.Second)), start, false)}
 		var serr *clicore.Error
 		sqlRead, serr = clioffline.ReadSQLWindow(ctx, rec.src, clioffline.SQLWindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}, func(samples []blackbox.SQLSample) bool {
 			for i := range samples {
 				sqlRowCount++
+				sqlRowsByKind[samples[i].Kind]++
 				sqlSvc.touch(samples[i].T.UTC())
 			}
 			return true
@@ -200,7 +215,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	sqlCut := sqlRead.BytesCut || sqlRead.Interrupted || sqlRead.Stopped || sqlRead.Report.Limited || sqlRead.Report.Dropped > 0
 	truncated := cutShort || sqlCut || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
 	sqlServiceState, sqlMissingGrant, _ := opsReadSQLServiceStatus(rec.dir, now)
-	sqlProfile := opsReadSQLProfile()
+	sqlProfile, sqlExtras, sqlProfileKnown, sqlChecksExplicit := opsReadSQLProfile()
 	data := opsCoverageData{
 		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
 		Window: opsWindowText(w), TimeZone: "UTC", IntervalSeconds: interval, StaleAfterSeconds: int(mcp.BlackboxStaleAfter / time.Second),
@@ -272,12 +287,26 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			ct.ServiceState = out.ServiceState
 			ct.Profile = out.Profile
 			ct.Readable = out.Readable
+			ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
+				Recorded:       append(append([]string{}, coverage.StandardSQLKinds()...), sqlExtras...),
+				Rows:           sqlRowsByKind,
+				Service:        out.ServiceState,
+				Readable:       out.Readable,
+				Profile:        out.Profile,
+				Known:          sqlProfileKnown,
+				ChecksExplicit: sqlChecksExplicit,
+				WindowEnd:      end,
+				Now:            now,
+			})
 		} else {
 			ct.Readable = ct.Recorded
 		}
 		if !ct.Recorded {
 			ct.Reason = mcp.BlackboxTypeReason(kind, nil, truncated)
 		}
+		verdict := coverage.RowVerdict(coverage.Input{Type: kind, Last: ct.Last, Heartbeat: hostLast, Now: end, Truncated: truncated,
+			SQLVerdict: sqlVerdictOf(kind, sqlServiceState)})
+		ct.Status, ct.StatusSay, ct.BehindHostSeconds = verdict.Status, verdict.Say, verdict.BehindHostSeconds
 		data.DataTypes = append(data.DataTypes, ct)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)
@@ -291,6 +320,14 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		data.Warnings = []string{}
 	}
 	return opsResult{Data: data, BytesRead: b.Read()}, nil
+}
+
+// sqlVerdictOf is the SQL rights word the status of the sql row needs, from the SQL service state the reader found.
+func sqlVerdictOf(kind, service string) string {
+	if kind == mcp.BlackboxTypeSQL && service == coverage.ServiceNeedsGrant {
+		return "needs-grant"
+	}
+	return ""
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -307,20 +344,23 @@ func maxTime(a, b time.Time) time.Time {
 	return a
 }
 
-func opsReadSQLProfile() string {
+// opsReadSQLProfile reads the sql.profile word and the effective SQL extras (Config.SQLEffectiveExtras) from the
+// same settings file. known is false when the file could not be read, so a caller cannot tell a kind this
+// server's profile leaves out from a kind it ticks (BL-1173).
+func opsReadSQLProfile() (profile string, extras []string, known, checksExplicit bool) {
 	p := opsConfigPath()
 	if p == "" {
-		return coverage.ProfileUnknown
+		return coverage.ProfileUnknown, nil, false, false
 	}
 	// A settings file that is not there says nothing about the profile: "standard" would be a guess, not a reading.
 	if st, err := os.Stat(p); err != nil || !st.Mode().IsRegular() {
-		return coverage.ProfileUnknown
+		return coverage.ProfileUnknown, nil, false, false
 	}
 	cfg, err := blackbox.LoadConfigForRead(p)
 	if err != nil {
-		return coverage.ProfileUnknown
+		return coverage.ProfileUnknown, nil, false, false
 	}
-	return coverage.NormalizeProfile(cfg.SQLProfileName())
+	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLEffectiveExtras(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
 }
 
 // opsReadSQLServiceStatus derives the closed serviceState from the SQL status files

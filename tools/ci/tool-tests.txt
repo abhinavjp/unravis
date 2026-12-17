@@ -85,6 +85,7 @@ node tools/factory/test-gate-impact.mjs
 node tools/factory/learn/test-timing.mjs
 node tools/factory/conduct/test-derive.mjs
 node tools/factory/test-closedby.mjs
+node tools/factory/lib/test-derived-done.mjs
 node tools/factory/rounds/test-desk.mjs
 node tools/ci/test-prepush-scoped.mjs
 node tools/factory/conduct/test-planner.mjs
@@ -161,3 +162,6 @@ node tools/factory/test-token-guard.mjs
 node tools/e2e/fixtures/make-fixtures.mjs --check
 node --test tools/ci/test-check-blackbox-matrix.mjs
 node --test tools/ci/test-check-blackbox-expectations.mjs
+node tools/factory/test-reservations.mjs
+node tools/factory/conduct/test-hourly-report.mjs
+node tools/ci/test-instruction-pointers.mjs

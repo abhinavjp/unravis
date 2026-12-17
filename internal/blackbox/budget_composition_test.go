@@ -489,6 +489,7 @@ func newCompRig(t *testing.T, opts compOpts) *compRig {
 	r.gate.view.Store(r.resolver.resolveTick(cfg.Targets, clk.now()))
 	deps := GroupDeps{
 		Source:     r.src,
+		Processes:  r.hostSrc.Processes,
 		Config:     cfg,
 		Cores:      4,
 		Generation: func() uint64 { return r.gate.currentView().gen },
@@ -661,7 +662,7 @@ func buildCompReadings(s *compCounterSource) {
 	s.addRate(`\Processor(_Total)\% Processor Time`, 7, 0)
 	s.add(`\Paging File(_Total)\% Usage Peak`, 20)
 	s.add(`\Windows Time Service\Computed Time Offset`, 1500)
-	s.add(`\Windows Time Service\Clock Frequency Adjustment`, 300)
+	s.add(`\Windows Time Service\Clock Frequency Adjustment (PPB)`, 300)
 	s.add(`\Windows Time Service\NTP Roundtrip Delay`, 900)
 	for _, pool := range []string{"PayrollPool", "OtherPool", "_Total"} {
 		for _, c := range appPoolWASCounters {
@@ -804,8 +805,8 @@ func TestCompositionFootprintGate(t *testing.T) {
 	if len(last.CLR.Targets) == 0 || last.CLR.Targets[0].Target != "pool:PayrollPool" {
 		t.Errorf("CLR target rows = %+v, want pool:PayrollPool", last.CLR.Targets)
 	}
-	if len(last.Proc10.Targets) == 0 || last.Proc10.Targets[0].Target != "svc:EmailSvc" {
-		t.Errorf("proc10 target rows = %+v, want svc:EmailSvc", last.Proc10.Targets)
+	if len(last.Proc10.Targets) != 2 || last.Proc10.Targets[1].Target != "svc:EmailSvc" {
+		t.Errorf("proc10 target rows = %+v, want pool:PayrollPool and svc:EmailSvc", last.Proc10.Targets)
 	}
 
 	// The log catalogue path ran (first tick catalogues; fake log files exist).

@@ -1,0 +1,66 @@
+== red run: the review's five findings, plumbing only (marker word + --for-marker), behaviour not yet fixed ==
+=== RUN   TestBL710RolledBackResultSkipsEvenAnOldMarker
+--- PASS: TestBL710RolledBackResultSkipsEvenAnOldMarker (0.05s)
+=== RUN   TestBL710NeverStartedResultRetriesEvenAFreshMarker
+--- PASS: TestBL710NeverStartedResultRetriesEvenAFreshMarker (0.05s)
+=== RUN   TestBL710DoneResultOnTheOldVersionSkips
+--- PASS: TestBL710DoneResultOnTheOldVersionSkips (0.02s)
+=== RUN   TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored
+=== RUN   TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/another_version
+=== RUN   TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/another_start
+=== RUN   TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/older_than_marker
+--- PASS: TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored (0.08s)
+    --- PASS: TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/another_version (0.03s)
+    --- PASS: TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/another_start (0.03s)
+    --- PASS: TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored/older_than_marker (0.03s)
+=== RUN   TestBL710ADamagedResultIsIgnored
+=== RUN   TestBL710ADamagedResultIsIgnored/unknown_key
+=== RUN   TestBL710ADamagedResultIsIgnored/no_outcome
+=== RUN   TestBL710ADamagedResultIsIgnored/no_time
+=== RUN   TestBL710ADamagedResultIsIgnored/trailing_bytes
+=== RUN   TestBL710ADamagedResultIsIgnored/oversized
+=== RUN   TestBL710ADamagedResultIsIgnored/garbage
+=== RUN   TestBL710ADamagedResultIsIgnored/unknown_word
+--- PASS: TestBL710ADamagedResultIsIgnored (0.22s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/unknown_key (0.03s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/no_outcome (0.03s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/no_time (0.03s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/trailing_bytes (0.02s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/oversized (0.03s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/garbage (0.04s)
+    --- PASS: TestBL710ADamagedResultIsIgnored/unknown_word (0.03s)
+=== RUN   TestBL710HelperWritesNeverStartedBeforeAnythingChanges
+--- PASS: TestBL710HelperWritesNeverStartedBeforeAnythingChanges (0.08s)
+=== RUN   TestBL710HelperWritesNeverStartedWhenNothingWasSwapped
+--- PASS: TestBL710HelperWritesNeverStartedWhenNothingWasSwapped (0.10s)
+=== RUN   TestBL710HelperWritesRolledBack
+--- PASS: TestBL710HelperWritesRolledBack (0.13s)
+=== RUN   TestBL710HelperWritesDone
+=== RUN   TestBL710HelperWritesDone/running
+=== RUN   TestBL710HelperWritesDone/stopped
+--- PASS: TestBL710HelperWritesDone (0.22s)
+    --- PASS: TestBL710HelperWritesDone/running (0.11s)
+    --- PASS: TestBL710HelperWritesDone/stopped (0.11s)
+=== RUN   TestBL710HelperWritesNoResultWithoutAMarker
+--- PASS: TestBL710HelperWritesNoResultWithoutAMarker (0.06s)
+=== RUN   TestBL710ANewMarkerClearsAnEarlierResult
+--- PASS: TestBL710ANewMarkerClearsAnEarlierResult (0.03s)
+=== RUN   TestBL710TheRolledBackWordIsWrittenBeforeTheOldProgramStartsAgain
+    update_result_test.go:313: the restarted program read "never-started"; it must read rolled-back
+--- FAIL: TestBL710TheRolledBackWordIsWrittenBeforeTheOldProgramStartsAgain (0.11s)
+=== RUN   TestBL710ASwapThatNeverHappenedStaysNeverStarted
+    update_result_test.go:329: result {From:1.1.0 To:1.2.0 Outcome:rolled-back At:2026-12-16 21:11:16.2659305 +0000 UTC} (present true): nothing was swapped, so this is not a rollback
+--- FAIL: TestBL710ASwapThatNeverHappenedStaysNeverStarted (0.12s)
+=== RUN   TestBL710AnUpdateNotStartedForAMarkerWritesNoResult
+    update_result_test.go:345: a result for a marker this update was not started for: {From:1.1.0 To:1.2.0 Outcome:done At:2026-12-16 21:11:16.417058 +0000 UTC}
+--- FAIL: TestBL710AnUpdateNotStartedForAMarkerWritesNoResult (0.14s)
+=== RUN   TestBL710AnUpdateStartedForAnotherAttemptWritesNoResult
+    update_result_test.go:359: a result for another attempt than the one on disk: {From:1.1.0 To:1.2.0 Outcome:done At:2026-12-16 21:11:16.5071914 +0000 UTC}
+--- FAIL: TestBL710AnUpdateStartedForAnotherAttemptWritesNoResult (0.10s)
+=== RUN   TestBL710AnEarlierResultGoesBeforeTheNewMarker
+    update_result_test.go:373: an earlier attempt's result survived a marker that could not be written: {From:1.1.0 To:1.2.0 Outcome:rolled-back At:2026-12-16 21:11:16.5375495 +0000 UTC}
+--- FAIL: TestBL710AnEarlierResultGoesBeforeTheNewMarker (0.01s)
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	2.216s
+FAIL
+red exit=1

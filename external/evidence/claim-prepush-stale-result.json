@@ -1,0 +1,105 @@
+{
+  "schema": "1",
+  "head": "56d3fbcf6df54f3438a543a7791258c129456b36",
+  "base": "37c37ff13fb76bfbb75eb08251d29cc09483cb53",
+  "testedHead": "56d3fbcf6df54f3438a543a7791258c129456b36",
+  "startedAt": "2026-12-16T18:58:46Z",
+  "secs": 0,
+  "steps": [
+    {
+      "id": "1",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "2",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "3",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "4",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "5",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "6",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "7",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "8",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "9",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "10",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "11",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "12",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    },
+    {
+      "id": "13",
+      "status": "ended-early",
+      "secs": 0,
+      "logFile": ""
+    }
+  ],
+  "failing": null,
+  "verdict": "running",
+  "required": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "7",
+    "8",
+    "9",
+    "11",
+    "12",
+    "13"
+  ],
+  "dirty": false,
+  "scope": "full",
+  "runId": "259-32439-26498"
+}

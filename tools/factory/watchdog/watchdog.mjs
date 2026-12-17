@@ -9,7 +9,7 @@ import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify
 import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import {
-  checkHub, dockerStatus, filetime, liveness, lookupWindows, readDesktop, readRegistry,
+  checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
 
@@ -32,10 +32,7 @@ async function observe(paths, now, probes) {
   const rows = new Map();
   if (starts === null) { unknown.push('unknown: process start lookup failed'); unknownKinds.add('session'); }
   if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
-  const docker = hub.status === 'unknown'
-    ? await Promise.resolve().then(() => probes.dockerStatus()).catch(() => 'unknown') : null;
-  if (hub.status === 'unknown') { unknown.push('unknown: local Runner Hub unreachable'); unknownKinds.add('job'); }
-  if (docker === 'unknown') unknown.push('unknown: fj-hub container lookup failed');
+  if (hub.status === 'unknown') { unknown.push('unknown: remote Runner Hub unreachable'); unknownKinds.add('job'); }
   const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
   for (const session of sessions) {
     const metadata = desktop.get(session.sessionId);
@@ -49,13 +46,13 @@ async function observe(paths, now, probes) {
     if (!existing || (!dead && (existing.class === 'dead-record' ||
         (row.activityAgeMinutes ?? Infinity) < (existing.activityAgeMinutes ?? Infinity)))) rows.set(row.id, row);
   }
-  for (const row of classifyHub(hub, docker)) rows.set(row.id, row);
+  for (const row of classifyHub(hub)) rows.set(row.id, row);
   for (const row of classifyTasks((tasks ?? []).filter((task) => names.includes(task?.name)), now, probes.housekeeping)) {
     rows.set(row.id, row);
   }
   return {
     rows: [...rows.values()].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)),
-    hub: { status: hub.status, total: hub.total ?? null, docker }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
+    hub: { status: hub.status, total: hub.total ?? null }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
   };
 }
 
@@ -145,7 +142,7 @@ export async function runWatchdog(paths, options = {}) {
   const now = paths.now();
   const generatedAt = iso(now);
   const base = { schema: 1, host: paths.hostDomain, generatedAt };
-  const probes = { lookupWindows, dockerStatus, checkHub, housekeeping: HOUSEKEEPING, ...options };
+  const probes = { lookupWindows, checkHub, housekeeping: HOUSEKEEPING, ...options };
   // A manual dry-run never touches the state or escalation view of the scheduled --act run.
   const suffix = paths.act ? '' : '.dryrun';
   const stateFile = path.join(paths.stateDir, `watchdog${suffix}.json`);
@@ -168,7 +165,7 @@ export async function runWatchdog(paths, options = {}) {
     if (deadRecords) counts['dead-record'] = deadRecords;
     const actions = [];
     for (const { row, entry } of open) {
-      const action = recoveryFor(row, hub.docker);
+      const action = recoveryFor(row);
       if (!action || entry.attempts >= ATTEMPT_DELAYS.length || now < entry.nextAttemptAt) continue;
       const name = action.flat().join(' ');
       if (!paths.act) {

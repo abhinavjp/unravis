@@ -268,6 +268,24 @@ export interface TargetInfo {
   running?: boolean;
   /** Fixed operational code from the server: running, stopped or unknown. */
   state?: 'running' | 'stopped' | 'unknown';
+  /** Up to three IIS sites using this app pool, and how many further sites exist; only app pools carry them. */
+  sites?: { name: string; id: string }[];
+  sitesMore?: number;
+}
+
+/**
+ * The IIS sites that use an app pool (BL-1088), joined by ", ", or '' when none are sent.
+ * Pure: never invents names and never throws on missing fields.
+ */
+export function poolSitesList(t: TargetInfo | null | undefined): string {
+  const sites = t?.sites;
+  if (!Array.isArray(sites) || sites.length === 0) return '';
+  return sites.map((s) => {
+    const id = String(s?.id ?? '').trim().replace(/^0+(?=\d)/, '');
+    const w3 = 'W3SVC' + id;
+    const name = typeof s?.name === 'string' ? s.name.trim() : '';
+    return name ? name + ' (' + w3 + ')' : w3;
+  }).join(', ');
 }
 export interface TargetsAnswer {
   appPools: TargetInfo[]; services: TargetInfo[]; detected: boolean;
@@ -532,7 +550,8 @@ export interface TestAnswer { ok: boolean; name: string; state: StateInfo; facts
 
 async function readRefusal(response: Response): Promise<Refusal> {
   let body: Partial<Refusal> = {};
-  try { body = (await response.json()) as Partial<Refusal>; } catch { /* the status is enough */ }
+  // A body that is not an object (null, a number) keeps the plain sentence: reading a field of null threw a TypeError here.
+  try { const parsed: unknown = await response.json(); if (parsed && typeof parsed === 'object') body = parsed as Partial<Refusal>; } catch { /* the status is enough */ }
   return {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',

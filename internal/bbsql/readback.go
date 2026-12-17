@@ -70,9 +70,15 @@ func WrittenKinds() []string {
 // longest-execution figure to back it, or a plan creation time before the
 // unix epoch, is refused; recordings that predate the longest-execution
 // fields (NewRecord false, MaxElapsedUs and PlanCreated zero) still pass.
+// BL-1172 item 11: PlanChange with no plan hash is refused, and so is Plans
+// of 1 or less (when set) or above CapQHash (the writer keeps at most that many pairs). A PlanChange row is exactly what Decode emits
+// for a flip: no interval figures, not a new record, a known plan creation time.
 func ValidQHash(q QHash) bool {
 	return qHashRe.MatchString(q.Hash) && (q.PlanHash == "" || qHashRe.MatchString(q.PlanHash)) &&
-		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0
+		(!q.NewRecord || q.MaxElapsedUs > 0) && q.PlanCreated >= 0 &&
+		(!q.PlanChange || (q.PlanHash != "" && q.PlanCreated > 0 && !q.NewRecord &&
+			q.Execs == 0 && q.CPUUs == 0 && q.ElapsedUs == 0 && q.Reads == 0)) &&
+		(q.Plans == 0 || (q.Plans >= 2 && q.Plans <= CapQHash))
 }
 
 // ValidHealthEvent says whether e is a bb:health entry the writer could have stored:

@@ -49,7 +49,9 @@ POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
+POST /api/blackbox/{id}/coverage-window	cli	blackbox.coverage
 POST /api/blackbox/{id}/facts	cli	blackbox.facts
+POST /api/blackbox/{id}/suspects	cli	blackbox.suspects
 POST /api/breakdown	cli	audit.breakdown
 POST /api/call-trace	cli	call.trace
 GET /api/cases	cli	cases.list

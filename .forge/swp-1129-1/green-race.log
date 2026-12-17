@@ -1,0 +1,4 @@
+# 2026-12-17T13:30:45Z go version go1.27.5 linux/amd64
+# go test -count=1 -race ./internal/blackbox/
+ok  	api-audit-explorer/internal/blackbox	45.052s
+# rc=0

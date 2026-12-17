@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "item": "executor-rc95-claims",
+  "title": "Delivery executor claims: rc.95 status, coverage, recovery and Salt items",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T17:39:19.309Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Delivery executor claims: rc.95 status, coverage, recovery and Salt items"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T17:39:19.309Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/exec-claims-rc95\",\"thread\":null,\"backlog\":[\"BL-1005\",\"BL-1082\",\"BL-1083\",\"BL-1084\",\"BL-1085\",\"BL-1110\",\"BL-1174\",\"BL-1176\",\"BL-1177\",\"BL-1178\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/exec-claims-rc95",
+    "thread": null,
+    "backlog": [
+      "BL-1005",
+      "BL-1082",
+      "BL-1083",
+      "BL-1084",
+      "BL-1085",
+      "BL-1110",
+      "BL-1174",
+      "BL-1176",
+      "BL-1177",
+      "BL-1178"
+    ]
+  }
+}

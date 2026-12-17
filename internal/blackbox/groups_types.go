@@ -296,7 +296,7 @@ type MemPressureGroup struct {
 // after a gap points at a paused VM.
 type TimeSync struct {
 	OffsetUs      *float64 `json:"offsetUs,omitempty"`      // Computed Time Offset, microseconds
-	FreqAdjustPpb *float64 `json:"freqAdjustPpb,omitempty"` // Clock Frequency Adjustment, parts per billion
+	FreqAdjustPpb *float64 `json:"freqAdjustPpb,omitempty"` // Clock Frequency Adjustment (PPB), parts per billion
 	RoundtripUs   *float64 `json:"roundtripUs,omitempty"`   // NTP Roundtrip Delay, microseconds
 }
 

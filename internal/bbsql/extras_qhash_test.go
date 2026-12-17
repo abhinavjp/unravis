@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // extras_qhash_test.go covers bb:qhash. Rows are keyed by the SQL column names
@@ -705,4 +706,236 @@ func TestXQLongestFieldsAreInTheStoredRow(t *testing.T) {
 	}
 	xsKeysEqual(t, xsJSONKeys(t, rows[0]), []string{"qHash", "qExecs", "qCpuUs", "qElapsedUs", "qReads",
 		"qExecsCum", "qCpuUsCum", "qElapsedUsCum", "qReadsCum", "qMaxElapsedUs", "qMaxCpuUs", "qPlanCreated", "qNewRecord"})
+}
+
+// ---------------------------------------------------------------- 9. plan changes (BL-1172 item 11)
+
+// xqPlanRow is one xqRows row of a query hash with a plan hash.
+func xqPlanRow(hash, plan string, n uint64) Row {
+	r := xqRows(xqEntry{hash, n, n, n, n})[0]
+	r["qplanhash"] = plan
+	r["q_plan_created"] = xsT0.Unix() + 1_000_000 // created after every cycle of these tests: a genuinely new plan
+	return r
+}
+
+// xqCreatedRow is xqPlanRow for a plan created at xsT0 plus the given seconds (the cycle epochs are seconds after xsT0).
+func xqCreatedRow(hash, plan string, n uint64, createdAfterT0 int64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() + createdAfterT0
+	return r
+}
+
+// xqOldPlanRow is xqPlanRow for a plan that was cached long before: a day before the first cycle.
+func xqOldPlanRow(hash, plan string, n uint64) Row {
+	r := xqPlanRow(hash, plan, n)
+	r["q_plan_created"] = xsT0.Unix() - 86400
+	return r
+}
+
+// TestXQPlanChangeScenarios proves the flip (a plan hash with no baseline for a query hash that had another plan last sample) is
+// emitted once with zero deltas, never on a first cycle or after an epoch change, never for a pair that has a baseline, and that
+// Plans counts the plan hashes of a query hash on every emitted row of it, only from 2 up.
+func TestXQPlanChangeScenarios(t *testing.T) {
+	const planA, planB = "0x1111111111111111", "0x2222222222222222"
+	h := xqH(7)
+	tests := []struct {
+		name   string
+		cycles []xqCycle
+		check  func(t *testing.T, got [][]QHash)
+	}{
+		{"flip emitted once with zero deltas", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 16), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 19), xqPlanRow(h, planB, 9)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[0]) != 0 {
+				t.Fatalf("baseline cycle emitted %#v", got[0])
+			}
+			flip := QHash{}
+			for _, q := range got[1] {
+				switch q.PlanHash {
+				case planB:
+					flip = q
+				case planA:
+					if q.PlanChange || q.Plans != 2 || q.CPUUs != 3 {
+						t.Errorf("the old plan row = %#v, want deltas 3, Plans 2, no PlanChange", q)
+					}
+				}
+			}
+			if len(got[1]) != 2 || !flip.PlanChange || flip.Plans != 2 || flip.NewRecord {
+				t.Fatalf("flip cycle = %#v", got[1])
+			}
+			if flip.Hash != h || flip.Execs != 0 || flip.CPUUs != 0 || flip.ElapsedUs != 0 || flip.Reads != 0 ||
+				flip.ExecsCum != 5 || flip.CPUUsCum != 5 || flip.ElapsedUsCum != 5 || flip.ReadsCum != 5 {
+				t.Errorf("flip row = %#v, want zero deltas and the cumulative totals as read", flip)
+			}
+			for i, c := range got[2:] {
+				for _, q := range c {
+					if q.PlanChange {
+						t.Errorf("cycle %d: %#v flagged again though it has a baseline", i+3, q)
+					}
+					if q.PlanHash == planB && q.Execs != uint64(4*i) {
+						t.Errorf("cycle %d: %#v, want the interval delta of a baselined pair", i+3, q)
+					}
+				}
+			}
+		}},
+		{"an old plan entering the top 50 is not a plan change", []xqCycle{
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqOldPlanRow(h, planA, 13), xqOldPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged as a plan change though the plan was cached a day earlier", q)
+				}
+			}
+		}},
+		{"a plan with no creation time is not claimed as a change", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), func() Row { r := xqPlanRow(h, planB, 5); r["q_plan_created"] = int64(0); return r }()}},
+		}, func(t *testing.T, got [][]QHash) {
+			for _, q := range got[1] {
+				if q.PlanChange {
+					t.Errorf("%#v flagged without a creation time", q)
+				}
+			}
+		}},
+		{"first cycle never flips", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[0]) != 0 {
+				t.Errorf("first cycle emitted %#v", got[0])
+			}
+		}},
+		{"epoch change never flips", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 2, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("epoch change emitted %#v", got[1])
+			}
+		}},
+		{"pairs with a baseline never flip", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(h, planB, 5)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13), xqPlanRow(h, planB, 8)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 2 {
+				t.Fatalf("got %#v", got[1])
+			}
+			for _, q := range got[1] {
+				if q.PlanChange || q.Plans != 2 || q.Execs != 3 {
+					t.Errorf("row = %#v, want deltas 3, Plans 2, no PlanChange", q)
+				}
+			}
+		}},
+		{"a first plan hash for a hash seen without one is not a flip", []xqCycle{
+			{epoch: 1, rows: xqRows(xqEntry{h, 10, 10, 10, 10})},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+		{"a plan of another query hash is not a flip", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10), xqPlanRow(xqH(8), planB, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+		{"one plan: Plans absent", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 10)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 13)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 1 || got[1][0].Plans != 0 || got[1][0].PlanChange {
+				t.Errorf("got %#v", got[1])
+			}
+		}},
+		{"counters going backwards stay skipped", []xqCycle{
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 100)}},
+			{epoch: 1, rows: []Row{xqPlanRow(h, planA, 5)}},
+		}, func(t *testing.T, got [][]QHash) {
+			if len(got[1]) != 0 {
+				t.Errorf("emitted %#v", got[1])
+			}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &qhashSampler{}
+			var got [][]QHash
+			for i, c := range tc.cycles {
+				payload, _, err := xsStep(s, c.epoch, c.rows)
+				if err != nil {
+					t.Fatalf("cycle %d: %v", i+1, err)
+				}
+				q, _ := payload.([]QHash)
+				got = append(got, q)
+			}
+			tc.check(t, got)
+		})
+	}
+}
+
+// TestXQPlanChangeFreshnessWindow proves the edges of the "plan created recently" rule: the second cycle runs at a fixed time and the
+// new plan's creation time is placed around planFreshWindow before the first cycle, and after it.
+func TestXQPlanChangeFreshnessWindow(t *testing.T) {
+	const planA, planB = "0x1111111111111111", "0x2222222222222222"
+	h := xqH(7)
+	first := xsT0.Add(time.Hour) // the previous cycle's time
+	for _, tc := range []struct {
+		name    string
+		created int64
+		want    bool
+	}{
+		{"after the previous cycle", first.Unix() + 1, true},
+		{"at the previous cycle", first.Unix(), true},
+		{"exactly the window before", first.Add(-planFreshWindow).Unix(), true},
+		{"one second outside the window", first.Add(-planFreshWindow).Unix() - 1, false},
+		{"a day before", first.Add(-24 * time.Hour).Unix(), false},
+		{"no creation time", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &qhashSampler{}
+			s.Observe(Observation{Time: first, Epoch: 1})
+			if _, _, err := s.Decode([]Row{xqPlanRow(h, planA, 10)}); err != nil {
+				t.Fatal(err)
+			}
+			s.Observe(Observation{Time: first.Add(5 * time.Minute), Epoch: 1})
+			b := xqPlanRow(h, planB, 5)
+			b["q_plan_created"] = tc.created
+			payload, _, err := s.Decode([]Row{xqPlanRow(h, planA, 13), b})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := false
+			for _, q := range payload.([]QHash) {
+				got = got || (q.PlanHash == planB && q.PlanChange)
+			}
+			if got != tc.want {
+				t.Errorf("plan change = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestXQPlanFieldsJSONKeys proves qPlanChange and qPlans are written only when set.
+func TestXQPlanFieldsJSONKeys(t *testing.T) {
+	keys := xsJSONKeys(t, QHash{Hash: xqH(1), PlanHash: xqH(2), PlanChange: true, Plans: 2})
+	for _, want := range []string{"qPlanChange", "qPlans"} {
+		found := false
+		for _, k := range keys {
+			found = found || k == want
+		}
+		if !found {
+			t.Errorf("key %s missing from %v", want, keys)
+		}
+	}
+	for _, k := range xsJSONKeys(t, QHash{Hash: xqH(1)}) {
+		if k == "qPlanChange" || k == "qPlans" {
+			t.Errorf("key %s written for a row without plan figures", k)
+		}
+	}
 }

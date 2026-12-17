@@ -3,7 +3,7 @@
   One-pass deterministic pre-flight for a release (Q19).
 
 .DESCRIPTION
-  Runs all 13 release-readiness checks WITHOUT stopping at the first failure, never builds anything,
+  Runs all release-readiness checks WITHOUT stopping at the first failure, never builds anything,
   never starts Playwright or a test run, never writes outside a temp directory, and finishes in under 60s.
   Prints ONE summary table (GATE | OK/FAIL/INFO | what is wrong | exact action).
   Exit 0 when no check is FAIL; exit 1 when any check is FAIL; exit 2 when preflight itself could not run.
@@ -33,6 +33,7 @@ function New-GateResult([string]$Name, [string]$Status, [string]$Detail = '', [s
     }
 }
 
+# ReleaseLib.ps1 (loaded before any gate runs) owns the bounded run: a program, or a child of it that keeps the output open, cannot hang preflight.
 function Invoke-ExternalWithTimeout {
     param(
         [string]$FilePath,
@@ -40,38 +41,11 @@ function Invoke-ExternalWithTimeout {
         [string]$WorkingDirectory = '',
         [int]$TimeoutSec = 120
     )
-    $psi = [System.Diagnostics.ProcessStartInfo]::new()
-    $psi.FileName = $FilePath
-    foreach ($a in $Arguments) { $psi.ArgumentList.Add([string]$a) }
-    if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-
-    $proc = [System.Diagnostics.Process]::new()
-    $proc.StartInfo = $psi
-    $null = $proc.Start()
-    $outTask = $proc.StandardOutput.ReadToEndAsync()
-    $errTask = $proc.StandardError.ReadToEndAsync()
-    $exited = $proc.WaitForExit($TimeoutSec * 1000)
-    if (-not $exited) {
-        try { $proc.Kill($true) } catch {}
-        return [pscustomobject]@{
-            ExitCode = 124
-            StdOut   = ''
-            StdErr   = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"
-            TimedOut = $true
-        }
+    $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSec
+    if ($r.TimedOut) {
+        return [pscustomobject]@{ ExitCode = 124; StdOut = ''; StdErr = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"; TimedOut = $true }
     }
-    $stdout = $outTask.GetAwaiter().GetResult()
-    $stderr = $errTask.GetAwaiter().GetResult()
-    return [pscustomobject]@{
-        ExitCode = $proc.ExitCode
-        StdOut   = $stdout
-        StdErr   = $stderr
-        TimedOut = $false
-    }
+    return [pscustomobject]@{ ExitCode = $r.ExitCode; StdOut = $r.StdOut; StdErr = $r.StdErr; TimedOut = $false }
 }
 
 function Read-FileAtRef {
@@ -118,7 +92,7 @@ function Test-PreflightTools {
     $problems = @()
     $actions = @()
 
-    # 1. Node on PATH
+    # 1. Node: a full version must be exactly that one (found anywhere Find-PinnedNode looks); a major-only .nvmrc checks PATH.
     $nodeCmd = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $wantNode = $ExpectedNodeVersion
     $nvmrcPath = Join-Path $RepoRoot '.nvmrc'
@@ -132,7 +106,13 @@ function Test-PreflightTools {
             if ($nvmVal) { $wantNode = $nvmVal }
         }
     }
-    if (-not $nodeCmd) {
+    if ($wantNode -match '^\d+\.\d+\.\d+$') {
+        if (-not (Find-PinnedNode $wantNode)) {
+            $onPath = if ($nodeCmd) { (Invoke-ExternalWithTimeout -FilePath $nodeCmd.Source -Arguments @('--version') -TimeoutSec $TimeoutSec).StdOut.Trim() } else { 'none' }
+            $problems += "Node $wantNode not found (PATH has $onPath)"
+            $actions += "Install Node $wantNode or set UNRAVIS_NODE_DIR to its folder"
+        }
+    } elseif (-not $nodeCmd) {
         $problems += 'node is not on PATH'
         $actions += "Install Node $wantNode and put it on PATH"
     } else {
@@ -146,13 +126,9 @@ function Test-PreflightTools {
                 $problems += "node is $actualNode (expected major $wantNode)"
                 $actions += "Switch Node to $wantNode (nvm use $wantNode)"
             }
-        } elseif ($actualNode -ne $wantNode) {
-            $wantParts = $wantNode -split '\.'
-            $actParts = $actualNode -split '\.'
-            if ($wantParts[0] -ne $actParts[0]) {
-                $problems += "node is $actualNode (expected $wantNode)"
-                $actions += "Switch Node to $wantNode (nvm use $wantNode)"
-            }
+        } else {
+            $problems += "node is $actualNode (expected $wantNode)"
+            $actions += "Switch Node to $wantNode (nvm use $wantNode)"
         }
     }
 
@@ -448,6 +424,19 @@ function Test-PreflightCachedTreeGate {
     return New-GateResult $GateName 'INFO' $WillRunDetail $ManualCmd
 }
 
+# The completeness rules that need no test run (backlog ids in the release notes, partly merged groups, ticked items without proof):
+# seconds here instead of half an hour into the promotion.
+function Test-PreflightCompletenessStatic {
+    param([string]$RepoRoot, [string]$Sha, [int]$TimeoutSec)
+    $script = Join-Path $RepoRoot 'tools/completeness/check.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return New-GateResult 'Completeness static' 'FAIL' 'tools/completeness/check.mjs not found' 'Restore tools/completeness/check.mjs' }
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($script, '--mode', 'release', '--static', '--head', $Sha, '--root', $RepoRoot) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    if ($r.ExitCode -eq 0) { return New-GateResult 'Completeness static' 'OK' 'no open static completeness question' '' }
+    $msg = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+    if ($msg.Length -gt 600) { $msg = $msg.Substring(0, 600) + '...' }
+    return New-GateResult 'Completeness static' 'FAIL' $msg "node tools/completeness/check.mjs --mode release --static --head $Sha"
+}
+
 function Test-PreflightReliability {
     param([string]$RepoRoot, [string]$Sha, [string]$RefBranch, [string]$RepoName)
     $bb = Get-BlackboxReliabilityVerdict $RepoRoot $Sha $RefBranch $RepoName -NoDispatch
@@ -565,39 +554,15 @@ function Test-PreflightOwnerWords {
         }
     }
 
-    # Moved Must/owner-ask items for this rc need Owner-ack with a cmsg_ id
-    if ($TargetVersion -match 'rc\.(\d+)$' -and $BacklogFile -and (Test-Path -LiteralPath $BacklogFile -PathType Leaf)) {
-        $rcN = $Matches[1]
-        $lines = Get-Content -LiteralPath $BacklogFile
-        $cur = $null
-        $items = @()
-        foreach ($line in $lines) {
-            if ($line -match '^\s*- \[([ xX~])\] \*{0,2}([A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+?)\*{0,2}(?=[\s:.)]|$)(.*)$') {
-                $cur = [pscustomobject]@{ Id = $Matches[2]; Body = $Matches[3] }
-                $items += $cur
-            } elseif ($cur -and $line -match '^\s+\S') {
-                $cur.Body += ' ' + $line.Trim()
-            } else {
-                $cur = $null
-            }
-        }
-        foreach ($it in $items) {
-            if ($it.Body -notmatch "Moved:[^\n]*\brc\.$rcN\b") { continue }
-            $tagBlock = if ($it.Body -match '^\s*\[([^\]]*)\]') { $Matches[1].ToLowerInvariant() } else { '' }
-            $isMandatory = ($tagBlock -match '\bmust\b') -or ($tagBlock -match 'owner ask')
-            if (-not $isMandatory) { continue }
-            if ($it.Body -notmatch 'Owner-ack:\s*[^\n]*\bcmsg_[A-Za-z0-9]+') {
-                $problems += "$($it.Id) moved in rc.$rcN (Must/owner ask) without Owner-ack cmsg_ id"
-            }
-        }
-    }
+    # Who may move an item between rcs is decided in ONE place, the "Release scope" gate
+    # (check-release-scope.mjs: standing delegation, blockers, drops). Do not repeat that rule here.
 
     if ($problems.Count -gt 0) {
         $detail = ($problems -join '; ')
         if ($detail.Length -gt 220) { $detail = $detail.Substring(0, 220) + '...' }
-        return New-GateResult 'Owner words' 'FAIL' $detail 'Add Owner-ack: cmsg_... (or Owner-Cite: cmsg_... for contract/prototype edits)'
+        return New-GateResult 'Owner words' 'FAIL' $detail 'Add Owner-Cite: cmsg_... for contract/prototype edits'
     }
-    return New-GateResult 'Owner words' 'OK' 'moved items and prototype/contract edits properly cited' ''
+    return New-GateResult 'Owner words' 'OK' 'prototype/contract edits properly cited' ''
 }
 
 function Test-PreflightPassphraseLogging {
@@ -655,6 +620,8 @@ if (-not (Test-Path -LiteralPath $libPath -PathType Leaf)) {
     exit 2
 }
 . $libPath
+# Before the cached-pass keys are computed: the pinned node first, so preflight asks the cache the same question the gates will.
+$null = Use-PinnedNode $DistNodeVersion
 
 $repoRoot = if ($Root) { (Resolve-Path -LiteralPath $Root).Path } else { (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path }
 $gitCmd = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -751,6 +718,7 @@ try {
         (Invoke-PreflightGate 'Markers in sources' { Test-PreflightMarkersInSources $repoRoot $targetVersion $scopeFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Untagged commitments' { Test-PreflightUntaggedCommitments $repoRoot $targetVersion $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Feature groups' { Test-PreflightFeatureGroups $repoRoot $sha $backlogFile $allowFile $notesFile $newestTag $fragmentFiles $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Completeness static' { Test-PreflightCompletenessStatic $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness' { Test-PreflightCachedTreeGate $repoRoot 'completeness-release' 'Completeness' 'will run, about 30 minutes, on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check.mjs --mode release --run-tests' } $CheckOverrides),
         (Invoke-PreflightGate 'Click matrix' { Test-PreflightCachedTreeGate $repoRoot 'click-matrix' 'Click matrix' 'will run on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check-click-matrix.mjs' } $CheckOverrides),
         (Invoke-PreflightGate 'Blackbox reliability' { Test-PreflightReliability $repoRoot $sha $refBranch $Repo } $CheckOverrides),

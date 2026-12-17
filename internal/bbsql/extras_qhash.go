@@ -27,6 +27,13 @@
 //     the cumulative totals (BL-816).
 //   - A plan that leaves the cache takes its counters with it, so a hash total
 //     can go DOWN. That hash is re-baselined, never reported as a negative.
+//   - Plan changes (BL-1172 item 11) are read from the same top-50 rows, so
+//     only pairs inside the TOP 50 by cumulative CPU are seen: a flip to a new
+//     plan is seen only once the new plan climbs into the top 50, and the
+//     interval in which a plan appears is the first sample that holds it. A
+//     flip needs the new plan's creation_time to be later than the previous
+//     cycle (a plan only now entering the top 50 is not a plan change); a plan
+//     evicted from the cache and recompiled looks like a flip.
 package bbsql
 
 import (
@@ -96,6 +103,18 @@ type qhashRaw struct {
 // since the previous cycle AND PlanCreated stayed the same: this interval's
 // execution is the longest the cached plan has ever run. Older recordings
 // carry none of these fields, which decode as zero/false.
+//
+// PlanChange and Plans (BL-1172 item 11) are numbers about plan hashes, never
+// plan text. PlanChange is true on a pair whose plan hash has no baseline from
+// the previous sample while the previous sample held a different plan hash of
+// the same query hash (a flip); its interval deltas are zero (there is no
+// baseline), its totals and maxima are the cumulative figures as read. It is
+// never set on the first cycle, after an epoch change, or on a pair that has a
+// baseline. Plans is how many distinct plan hashes the query hash has in this
+// sample, set on every emitted row of that hash and only when it is 2 or more.
+// Both are seen only for pairs inside the top 50 by cumulative CPU, so a flip
+// shows once the new plan is in that set; a plan evicted and recompiled looks
+// like a flip. Older recordings carry neither, which decode as false/zero.
 type QHash struct {
 	Hash         string `json:"qHash"`
 	PlanHash     string `json:"qPlanHash,omitempty"`
@@ -111,6 +130,8 @@ type QHash struct {
 	MaxCPUUs     uint64 `json:"qMaxCpuUs,omitempty"`
 	PlanCreated  int64  `json:"qPlanCreated,omitempty"`
 	NewRecord    bool   `json:"qNewRecord,omitempty"`
+	PlanChange   bool   `json:"qPlanChange,omitempty"`
+	Plans        int    `json:"qPlans,omitempty"`
 }
 
 type qhashPair struct{ query, plan string }
@@ -119,6 +140,8 @@ type qhashSampler struct {
 	prev          map[qhashPair]qhashRaw
 	obs           Observation
 	baselineEpoch uint64
+	// prevTime is the observation time of the previous cycle: a plan counts as a new plan only when it was created since then.
+	prevTime time.Time
 }
 
 func (qhashSampler) ID() string              { return "bb:qhash" }
@@ -141,6 +164,12 @@ func (s *qhashSampler) Observe(o Observation) { s.obs = o }
 // maxima like every other field. A pair whose plan was recompiled (PlanCreated
 // changed) is simply re-baselined at its new maxima; the engine reset them, so
 // a lower maximum is never reported as a regression.
+//
+// PlanChange and Plans (BL-1172 item 11) need no new column: a pair with a
+// plan hash and no baseline, on a cycle that is not the first, whose query hash
+// had another non-empty plan hash in the previous sample, is emitted with zero
+// deltas and PlanChange instead of being skipped. Plans counts the pairs with a
+// non-empty plan hash per query hash in this cycle's rows.
 func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	var cur []qhashRaw
 	truncated, err := decodeRows(rows, &cur, CapQHash)
@@ -150,6 +179,17 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	next := make(map[qhashPair]qhashRaw, len(cur))
 	first := s.prev == nil || s.baselineEpoch != s.obs.Epoch
 	out := make([]QHash, 0, len(cur))
+	// Query hashes that had a non-empty plan hash in the previous sample, and how many plan hashes each has in this one.
+	var hadPlan map[string]bool
+	if !first {
+		hadPlan = make(map[string]bool, len(s.prev))
+		for k := range s.prev {
+			if k.plan != "" {
+				hadPlan[k.query] = true
+			}
+		}
+	}
+	plans := make(map[string]int, len(cur))
 	for _, r := range cur {
 		if !qHashRe.MatchString(r.Hash) {
 			return nil, false, errQHash
@@ -166,10 +206,25 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 			return nil, false, errQHashPair
 		}
 		next[key] = r
+		if plan != "" {
+			plans[r.Hash]++
+		}
 		if first {
 			continue
 		}
 		p, ok := s.prev[key]
+		// A plan that is only now climbing into the top 50 was not "changed to": it must have been created since the previous cycle
+		// (creation_time within planFreshWindow of the previous cycle), else the query did not change plan, the row is only new to this list.
+		if !ok && plan != "" && hadPlan[r.Hash] && freshPlan(r.PlanCreated, s.prevTime) {
+			// A flip: the query hash ran a different plan last sample. No baseline, so no interval figures.
+			out = append(out, QHash{
+				Hash: r.Hash, PlanHash: plan,
+				ExecsCum: r.ExecsCum, CPUUsCum: r.CPUCum, ElapsedUsCum: r.ElapCum, ReadsCum: r.ReadsCum,
+				MaxElapsedUs: r.MaxElapsedUs, MaxCPUUs: r.MaxCPUUs, PlanCreated: r.PlanCreated,
+				PlanChange: true,
+			})
+			continue
+		}
 		if !ok || r.ExecsCum < p.ExecsCum || r.CPUCum < p.CPUCum || r.ElapCum < p.ElapCum || r.ReadsCum < p.ReadsCum {
 			continue
 		}
@@ -189,6 +244,12 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	s.prev = next
 	s.baselineEpoch = s.obs.Epoch
+	s.prevTime = s.obs.Time
+	for i := range out {
+		if n := plans[out[i].Hash]; n >= 2 {
+			out[i].Plans = n
+		}
+	}
 	if len(out) == 0 {
 		return nil, truncated, nil
 	}
@@ -196,7 +257,24 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 	return out, truncated, nil
 }
 
+// planFreshWindow is how long before the previous cycle a plan may have been created and still count as a change. The sampler only
+// sees the top 50 pairs by cumulative CPU, and a new plan starts at zero, so it can take several cycles to appear; 30 minutes covers
+// that climb and also absorbs a clock difference between this host and the SQL Server. The answer's row time is when the sampler first
+// saw the plan, never earlier than the real change; the plan's creation time is carried in the row.
+const planFreshWindow = 30 * time.Minute
+
+// freshPlan reports whether a plan created at planCreated (unix seconds) was created within planFreshWindow of prev, the previous
+// cycle's time (or later). Unknown on either side (no creation time, no previous cycle time) is not fresh: a flip is never claimed
+// without the evidence.
+func freshPlan(planCreated int64, prev time.Time) bool {
+	return planCreated > 0 && !prev.IsZero() && planCreated >= prev.Add(-planFreshWindow).Unix()
+}
+
 func init() {
+	// BL-1172 item 11: qPlanChange and qPlans are computed by Decode from the baseline map, not read from SQL, so no column is added
+	// below and the statement is unchanged. The reader (internal/blackbox decodeSQLLine, strictJSON into QHash) accepts them because
+	// they are QHash fields; an OLDER reader refuses a line carrying them as sqlLineBad, the same cross-version limit the BL-1172
+	// longest-execution fields had.
 	registerExtraStatementFrags("bb:qhash", stmtQHash, CapQHash, "sys.dm_exec_query_stats", []string{qPlanProjection, qPlanGroup})
 	registerExtraColumns(map[string]string{
 		"qhash": "qHash", "qplanhash": "qPlanHash", "q_execs": "qExecsCum", "q_cpu_us": "qCpuUsCum",

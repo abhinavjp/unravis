@@ -1,0 +1,61 @@
+
+== step 1/13 branch is current with develop
+FAIL: branch is 2 commit(s) behind origin/develop: merge or rebase it first (git merge origin/develop), then run this again. The fast gate judges the merge with develop.
+step 1/13 branch is current with develop ... FAILED
+
+== step 2/13 generated web files are not part of the change
+ok
+step 2/13 generated web files are not part of the change ... ok
+
+== step 3/13 scope
+go: downloading github.com/microsoft/go-mssqldb v1.12.0
+go: downloading github.com/tetratelabs/wazero v1.12.0
+go: downloading go.mongodb.org/mongo-driver/v2 v2.10.1
+go: downloading github.com/ncruces/go-sqlite3 v0.38.2
+go: downloading github.com/spf13/cobra v1.10.2
+go: downloading github.com/spf13/pflag v1.0.9
+go: downloading github.com/klauspost/compress v1.20.5
+go: downloading github.com/evanw/esbuild v0.28.2
+go: downloading golang.org/x/sys v0.51.0
+go: downloading golang.org/x/text v0.44.0
+go: downloading golang.org/x/crypto v0.60.0
+go: downloading github.com/modelcontextprotocol/go-sdk v1.8.0
+step 3/13 scope ... ok
+
+== step 13/13 completeness: does a person reach this?
+ok: pr check
+ok: baseline did not grow
+ok: every watched button is clicked or on the allow list
+ok: button allow list did not grow
+no approved-prototype screen touched
+ok: parity note
+  auto-start: skipped (no product code changed)
+routing: no product code changed
+step 13/13 completeness: does a person reach this? ... ok
+
+step 5/13 gofmt of the changed Go files ... SKIPPED (no Go file changed)
+
+step 6/13 Windows-risk scan of the added Go lines ... SKIPPED (no Go file changed)
+
+prepush: a cheap check failed, so the slow steps (tool tests, vet, Go tests, lint, web) are not run yet. Fix the failures above and run again. (PREPUSH_FAILFAST=0 runs them anyway.)
+
+========================================
+
+Steps:
+  step  1/13 branch is current with develop ... FAILED
+  step  2/13 generated web files are not part of the change ... ok
+  step  3/13 scope ... ok
+  step  4/13 tests of the CI tools ... SKIPPED (a cheap check failed: fix it first)
+  step  5/13 gofmt of the changed Go files ... SKIPPED (no Go file changed)
+  step  6/13 Windows-risk scan of the added Go lines ... SKIPPED (no Go file changed)
+  step  7/13 go vet, and cross-vet for Windows and Linux ... SKIPPED (a cheap check failed: fix it first)
+  step  8/13 tauri_sidecar build and test (takes the desktop-first-instance lock) ... SKIPPED (a cheap check failed: fix it first)
+  step  9/13 tests of the affected packages, compared with the baseline ... SKIPPED (a cheap check failed: fix it first)
+  step 10/13 go.mod and go.sum are tidy ... SKIPPED (a cheap check failed: fix it first)
+  step 11/13 lint of the new code ... SKIPPED (a cheap check failed: fix it first)
+  step 12/13 web: type check and tests ... SKIPPED (a cheap check failed: fix it first)
+  step 13/13 completeness: does a person reach this? ... ok
+
+FAIL  branch is 2 commit(s) behind origin/develop: merge or rebase it first (git merge origin/develop), then run this again. The fast gate judges the merge with develop.
+prepush: NOT ready to push (1 problem(s)).
+prepush: gate result: C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/unravis/.git/factory/gate-result.json

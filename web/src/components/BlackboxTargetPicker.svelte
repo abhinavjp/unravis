@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { TARGETS_MAX, blackboxApi, pickedTargetState, targetListState, targetsProblem, toggleTarget, type SettingsProblem, type TargetInfo, type TargetKind, type TargetRef, targetRunState } from '../lib/blackbox';
+  import { TARGETS_MAX, blackboxApi, pickedTargetState, poolSitesList, targetListState, targetsProblem, toggleTarget, type SettingsProblem, type TargetInfo, type TargetKind, type TargetRef, targetRunState } from '../lib/blackbox';
   import { BB_TEXT as T } from '../lib/copy/blackboxCopy';
 
   // The target picker of a Blackbox, shared by Apply settings on this PC (through BlackboxSettings) and the
@@ -228,7 +228,7 @@
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="bb-scroll" tabindex="0" role="group" aria-label={T.targetsAppPools}>
           {#each shownTargets('appPool') as t (t.name)}
-            <label class="bb-check"><input type="checkbox" checked={isSelected('appPool', t.name)} onchange={(e) => pick('appPool', t.name, e.currentTarget)} /><span>{t.name}{#if !allUnknown('appPool')}{@render rowNote(t)}{/if}</span></label>
+            <label class="bb-check"><input type="checkbox" checked={isSelected('appPool', t.name)} onchange={(e) => pick('appPool', t.name, e.currentTarget)} /><span>{t.name}{#if !allUnknown('appPool')}{@render rowNote(t)}{/if}{#if poolSitesList(t)}<span class="bb-note bb-sites">{T.targetsPoolSitesLine(poolSitesList(t), typeof t.sitesMore === 'number' ? t.sitesMore : 0)}</span>{/if}</span></label>
           {/each}
         </div>
       </fieldset>
@@ -287,6 +287,7 @@
   .bb-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
   .bb-check input { flex: 0 0 auto; margin: 3px 0 0; }
   .bb-check span { min-width: 0; overflow-wrap: anywhere; }
+  .bb-sites { display: block; font-size: 12px; color: var(--text-2); }
   /* UX-6: a long detected list scrolls inside a bounded region instead of stretching the page. */
   .bb-scroll { display: grid; gap: 6px; max-height: 240px; overflow: auto; min-width: 0; }
   .bb-filter { max-width: 240px; }

@@ -1,0 +1,1237 @@
+== web tests touched by the review fixes (full output) ==
+Thu Dec 17 02:00:32 AST 2026
+TAP version 13
+# Subtest: the real deck passes the copy lint
+ok 1 - the real deck passes the copy lint
+  ---
+  duration_ms: 39.4915
+  type: 'test'
+  ...
+# Subtest: wordings output passes the copy lint
+ok 2 - wordings output passes the copy lint
+  ---
+  duration_ms: 2.0204
+  type: 'test'
+  ...
+# Subtest: exports used by the UI exist
+ok 3 - exports used by the UI exist
+  ---
+  duration_ms: 0.7524
+  type: 'test'
+  ...
+# Subtest: the real deck passes lintTerms, which also lints each term name
+ok 4 - the real deck passes lintTerms, which also lints each term name
+  ---
+  duration_ms: 134.3933
+  type: 'test'
+  ...
+# Subtest: positive fixtures pass the copy lint
+ok 5 - positive fixtures pass the copy lint
+  ---
+  duration_ms: 25.0126
+  type: 'test'
+  ...
+# Subtest: the section 8.14 plain example passes on its own
+ok 6 - the section 8.14 plain example passes on its own
+  ---
+  duration_ms: 0.6438
+  type: 'test'
+  ...
+# Subtest: each causal phrase with each weak label fails
+ok 7 - each causal phrase with each weak label fails
+  ---
+  duration_ms: 15.0107
+  type: 'test'
+  ...
+# Subtest: causal phrases fail with no label, and with only the strong label
+ok 8 - causal phrases fail with no label, and with only the strong label
+  ---
+  duration_ms: 1.542
+  type: 'test'
+  ...
+# Subtest: "Strong correlation" alone is not a weak label, but the weak label next to it still is
+ok 9 - "Strong correlation" alone is not a weak label, but the weak label next to it still is
+  ---
+  duration_ms: 0.8991
+  type: 'test'
+  ...
+# Subtest: "proven" claims fail; a negated "prove" or "proof" passes
+ok 10 - "proven" claims fail; a negated "prove" or "proof" passes
+  ---
+  duration_ms: 0.8308
+  type: 'test'
+  ...
+# Subtest: paraphrased section 6.6 wordings fail
+ok 11 - paraphrased section 6.6 wordings fail
+  ---
+  duration_ms: 1.4851
+  type: 'test'
+  ...
+# Subtest: wordings are matched from the same templates for any argument
+ok 12 - wordings are matched from the same templates for any argument
+  ---
+  duration_ms: 0.4666
+  type: 'test'
+  ...
+# Subtest: a hard-to-read paragraph fails the reading level
+ok 13 - a hard-to-read paragraph fails the reading level
+  ---
+  duration_ms: 1.0381
+  type: 'test'
+  ...
+# Subtest: reading level helper behaves on plain and empty text
+ok 14 - reading level helper behaves on plain and empty text
+  ---
+  duration_ms: 0.878
+  type: 'test'
+  ...
+# Subtest: short entries skip the reading-level check
+ok 15 - short entries skip the reading-level check
+  ---
+  duration_ms: 0.57
+  type: 'test'
+  ...
+# Subtest: an undefined jargon word fails; a glossary term or alias passes
+ok 16 - an undefined jargon word fails; a glossary term or alias passes
+  ---
+  duration_ms: 1.3848
+  type: 'test'
+  ...
+# Subtest: every JARGON word is flagged when the glossary is empty
+ok 17 - every JARGON word is flagged when the glossary is empty
+  ---
+  duration_ms: 1.1179
+  type: 'test'
+  ...
+# Subtest: findings carry the entry id
+ok 18 - findings carry the entry id
+  ---
+  duration_ms: 0.6502
+  type: 'test'
+  ...
+# Subtest: a negation exempts a causal word only inside its own clause
+ok 19 - a negation exempts a causal word only inside its own clause
+  ---
+  duration_ms: 2.4904
+  type: 'test'
+  ...
+# Subtest: contractions count as negation for "prove" and "proof"
+ok 20 - contractions count as negation for "prove" and "proof"
+  ---
+  duration_ms: 1.2227
+  type: 'test'
+  ...
+# Subtest: more causal phrases fail alone, and pass when negated
+ok 21 - more causal phrases fail alone, and pass when negated
+  ---
+  duration_ms: 1.7598
+  type: 'test'
+  ...
+# Subtest: a permitted wording may be a whole sentence inside longer text
+ok 22 - a permitted wording may be a whole sentence inside longer text
+  ---
+  duration_ms: 0.8674
+  type: 'test'
+  ...
+# Subtest: a paraphrased wording inside longer text still fails
+ok 23 - a paraphrased wording inside longer text still fails
+  ---
+  duration_ms: 0.7914
+  type: 'test'
+  ...
+# Subtest: reading level scores the remainder without the exact permitted sentences
+ok 24 - reading level scores the remainder without the exact permitted sentences
+  ---
+  duration_ms: 0.7739
+  type: 'test'
+  ...
+# Subtest: lintTerms passes plain terms and exempts the bare label from the wording rule only
+ok 25 - lintTerms passes plain terms and exempts the bare label from the wording rule only
+  ---
+  duration_ms: 2.2971
+  type: 'test'
+  ...
+# Subtest: lintTerms checks the hint, definition and notMeaning fields
+ok 26 - lintTerms checks the hint, definition and notMeaning fields
+  ---
+  duration_ms: 4.3035
+  type: 'test'
+  ...
+# Subtest: lintTerms also lints the name, except a bare wording label
+ok 27 - lintTerms also lints the name, except a bare wording label
+  ---
+  duration_ms: 1.2191
+  type: 'test'
+  ...
+# Subtest: lintScreenStrings is the entry point for fixed UI strings and matches lintCopy
+ok 28 - lintScreenStrings is the entry point for fixed UI strings and matches lintCopy
+  ---
+  duration_ms: 0.8293
+  type: 'test'
+  ...
+# Subtest: every string and sample of the discover copy passes the copy lint
+ok 29 - every string and sample of the discover copy passes the copy lint
+  ---
+  duration_ms: 71.9369
+  type: 'test'
+  ...
+# Subtest: the copy holds the exact strings the spec names
+ok 30 - the copy holds the exact strings the spec names
+  ---
+  duration_ms: 0.6889
+  type: 'test'
+  ...
+# Subtest: a wording key the build does not know never shows as a raw key
+ok 31 - a wording key the build does not know never shows as a raw key
+  ---
+  duration_ms: 0.5662
+  type: 'test'
+  ...
+# Subtest: a reason or a state nobody named still gets a plain line
+ok 32 - a reason or a state nobody named still gets a plain line
+  ---
+  duration_ms: 0.5485
+  type: 'test'
+  ...
+# Subtest: counts read as plain English
+ok 33 - counts read as plain English
+  ---
+  duration_ms: 0.8537
+  type: 'test'
+  ...
+# Subtest: capabilities that say unsupported give the Windows-only state
+ok 34 - capabilities that say unsupported give the Windows-only state
+  ---
+  duration_ms: 0.9757
+  type: 'test'
+  ...
+# Subtest: capabilities that say supported give a ready state that carries the privilege
+ok 35 - capabilities that say supported give a ready state that carries the privilege
+  ---
+  duration_ms: 0.4252
+  type: 'test'
+  ...
+# Subtest: a 404 on the route means "not in this build"; any other failure hides the entry quietly
+ok 36 - a 404 on the route means "not in this build"; any other failure hides the entry quietly
+  ---
+  duration_ms: 1.1845
+  type: 'test'
+  ...
+# Subtest: the real client reads capabilities from the server and sends the session token
+ok 37 - the real client reads capabilities from the server and sends the session token
+  ---
+  duration_ms: 52.99
+  type: 'test'
+  ...
+# Subtest: the real client treats a missing route as "not in this build"
+ok 38 - the real client treats a missing route as "not in this build"
+  ---
+  duration_ms: 2.1901
+  type: 'test'
+  ...
+# Subtest: a capabilities answer that does not fit the shape is not trusted
+ok 39 - a capabilities answer that does not fit the shape is not trusted
+  ---
+  duration_ms: 1.4961
+  type: 'test'
+  ...
+# Subtest: the entry state is asked once per client, and a quiet failure is asked again
+ok 40 - the entry state is asked once per client, and a quiet failure is asked again
+  ---
+  duration_ms: 1.3151
+  type: 'test'
+  ...
+# Subtest: a large source is never ticked for you, whatever the server said about its cost
+ok 41 - a large source is never ticked for you, whatever the server said about its cost
+  ---
+  duration_ms: 1.7727
+  type: 'test'
+  ...
+# Subtest: "tick all except large" never adds a large source and keeps what was already ticked
+ok 42 - "tick all except large" never adds a large source and keeps what was already ticked
+  ---
+  duration_ms: 0.8402
+  type: 'test'
+  ...
+# Subtest: a large source can be ticked one at a time
+ok 43 - a large source can be ticked one at a time
+  ---
+  duration_ms: 0.4074
+  type: 'test'
+  ...
+# Subtest: a source that needs administrator rights is not ticked for a standard user
+ok 44 - a source that needs administrator rights is not ticked for a standard user
+  ---
+  duration_ms: 0.3823
+  type: 'test'
+  ...
+# Subtest: export-needed, remote-only and live rows can never be ticked or imported
+ok 45 - export-needed, remote-only and live rows can never be ticked or imported
+  ---
+  duration_ms: 0.5833
+  type: 'test'
+  ...
+# Subtest: rows fall into the five groups the spec names
+ok 46 - rows fall into the five groups the spec names
+  ---
+  duration_ms: 1.138
+  type: 'test'
+  ...
+# Subtest: a path the server sends by mistake is dropped when a finding is read
+ok 47 - a path the server sends by mistake is dropped when a finding is read
+  ---
+  duration_ms: 1.8136
+  type: 'test'
+  ...
+# Subtest: a finding with a bad id or kind is refused, and numbers are kept in range
+ok 48 - a finding with a bad id or kind is refused, and numbers are kept in range
+  ---
+  duration_ms: 0.5016
+  type: 'test'
+  ...
+# Subtest: a scan answer that does not fit the shape is refused; an unknown gap reason is kept as empty
+ok 49 - a scan answer that does not fit the shape is refused; an unknown gap reason is kept as empty
+  ---
+  duration_ms: 0.5185
+  type: 'test'
+  ...
+# Subtest: the sampler answer is read, and an unknown state is treated as idle
+ok 50 - the sampler answer is read, and an unknown state is treated as idle
+  ---
+  duration_ms: 0.4148
+  type: 'test'
+  ...
+# Subtest: the estimate sums each ticked source by the share of its own time span the window covers
+ok 51 - the estimate sums each ticked source by the share of its own time span the window covers
+  ---
+  duration_ms: 0.4808
+  type: 'test'
+  ...
+# Subtest: a source outside the window adds nothing; a source with no span counts whole
+ok 52 - a source outside the window adds nothing; a source with no span counts whole
+  ---
+  duration_ms: 0.7351
+  type: 'test'
+  ...
+# Subtest: a wider window never reads less
+ok 53 - a wider window never reads less
+  ---
+  duration_ms: 0.5396
+  type: 'test'
+  ...
+# Subtest: the fixed choices make a window ending now, and the incident choice needs a real period
+ok 54 - the fixed choices make a window ending now, and the incident choice needs a real period
+  ---
+  duration_ms: 2.3299
+  type: 'test'
+  ...
+# Subtest: custom times are read as UTC and a date that does not exist is refused
+ok 55 - custom times are read as UTC and a date that does not exist is refused
+  ---
+  duration_ms: 7.8145
+  type: 'test'
+  ...
+# Subtest: a window must exist, run forward, and be 31 days or less
+ok 56 - a window must exist, run forward, and be 31 days or less
+  ---
+  duration_ms: 0.4609
+  type: 'test'
+  ...
+# Subtest: age in minutes is never negative and a scan older than an hour is expired
+ok 57 - age in minutes is never negative and a scan older than an hour is expired
+  ---
+  duration_ms: 0.7258
+  type: 'test'
+  ...
+# Subtest: errors are sorted into the cases the panel words differently
+ok 58 - errors are sorted into the cases the panel words differently
+  ---
+  duration_ms: 0.6906
+  type: 'test'
+  ...
+# Subtest: a refusal on one import becomes that row's own result
+ok 59 - a refusal on one import becomes that row's own result
+  ---
+  duration_ms: 0.6091
+  type: 'test'
+  ...
+# Subtest: waiting on a scan returns when it stops running, with updates along the way
+ok 60 - waiting on a scan returns when it stops running, with updates along the way
+  ---
+  duration_ms: 1.4244
+  type: 'test'
+  ...
+# Subtest: a scan that ends cancelled or failed is returned as that, not thrown
+ok 61 - a scan that ends cancelled or failed is returned as that, not thrown
+  ---
+  duration_ms: 0.6143
+  type: 'test'
+  ...
+# Subtest: a few lost answers are tolerated; a refusal or too many lost answers end the wait
+ok 62 - a few lost answers are tolerated; a refusal or too many lost answers end the wait
+  ---
+  duration_ms: 2.2741
+  type: 'test'
+  ...
+# Subtest: aborting the wait stops it
+ok 63 - aborting the wait stops it
+  ---
+  duration_ms: 0.8806
+  type: 'test'
+  ...
+# Subtest: watching an import follows queued, running and done, and reports rows added
+ok 64 - watching an import follows queued, running and done, and reports rows added
+  ---
+  duration_ms: 3.8743
+  type: 'test'
+  ...
+# Subtest: one source failing does not stop the others, and each failure is its own result
+ok 65 - one source failing does not stop the others, and each failure is its own result
+  ---
+  duration_ms: 1.511
+  type: 'test'
+  ...
+# Subtest: watching a job that cannot be reached ends as a failed row, and an abort is passed on
+ok 66 - watching a job that cannot be reached ends as a failed row, and an abort is passed on
+  ---
+  duration_ms: 0.9408
+  type: 'test'
+  ...
+# Subtest: the real client starts a scan and rejects an id that is not a scan id
+ok 67 - the real client starts a scan and rejects an id that is not a scan id
+  ---
+  duration_ms: 2.1632
+  type: 'test'
+  ...
+# Subtest: a scan that is busy comes back as busy
+ok 68 - a scan that is busy comes back as busy
+  ---
+  duration_ms: 1.242
+  type: 'test'
+  ...
+# Subtest: an import request holds ids, a window and the notice text, and never a path
+ok 69 - an import request holds ids, a window and the notice text, and never a path
+  ---
+  duration_ms: 1.8022
+  type: 'test'
+  ...
+# Subtest: an import request with no sources, too many, or an unsafe id is refused before it is sent
+ok 70 - an import request with no sources, too many, or an unsafe id is refused before it is sent
+  ---
+  duration_ms: 1.601
+  type: 'test'
+  ...
+# Subtest: a busy import and an answer with no jobs are told apart
+ok 71 - a busy import and an answer with no jobs are told apart
+  ---
+  duration_ms: 2.711
+  type: 'test'
+  ...
+# Subtest: the sampler request carries the interval and the notice text, and the status is read back
+ok 72 - the sampler request carries the interval and the notice text, and the status is read back
+  ---
+  duration_ms: 4.8156
+  type: 'test'
+  ...
+# Subtest: another case is already recording
+ok 73 - another case is already recording
+  ---
+  duration_ms: 1.184
+  type: 'test'
+  ...
+# Subtest: the fake sampler records, counts and stops
+ok 74 - the fake sampler records, counts and stops
+  ---
+  duration_ms: 0.9577
+  type: 'test'
+  ...
+# Subtest: the discover request is taken once
+ok 75 - the discover request is taken once
+  ---
+  duration_ms: 0.3491
+  type: 'test'
+  ...
+# Subtest: the entry shows a button only when scanning works, and one plain line otherwise
+ok 76 - the entry shows a button only when scanning works, and one plain line otherwise
+  ---
+  duration_ms: 1.0031
+  type: 'test'
+  ...
+# Subtest: the copy has no wording that names a cause
+ok 77 - the copy has no wording that names a cause
+  ---
+  duration_ms: 1.1153
+  type: 'test'
+  ...
+# Subtest: a cancel control ignores clicks for a short moment after it appears (a double-click must not cancel)
+ok 78 - a cancel control ignores clicks for a short moment after it appears (a double-click must not cancel)
+  ---
+  duration_ms: 0.4282
+  type: 'test'
+  ...
+# Subtest: a day count says "1 day ago" and "2 days ago"
+ok 79 - a day count says "1 day ago" and "2 days ago"
+  ---
+  duration_ms: 0.3879
+  type: 'test'
+  ...
+# Subtest: a source that needs an export is not called one Unravis can read
+ok 80 - a source that needs an export is not called one Unravis can read
+  ---
+  duration_ms: 0.6712
+  type: 'test'
+  ...
+# Subtest: the size line has no file count for a live series and no empty size for an export step
+ok 81 - the size line has no file count for a live series and no empty size for an export step
+  ---
+  duration_ms: 0.3397
+  type: 'test'
+  ...
+# Subtest: the confirmation does not say "this file", and points to the one notice at the top
+ok 82 - the confirmation does not say "this file", and points to the one notice at the top
+  ---
+  duration_ms: 0.3023
+  type: 'test'
+  ...
+# Subtest: a 500 with no known reason says the server had a problem, not that it refused the request
+ok 83 - a 500 with no known reason says the server had a problem, not that it refused the request
+  ---
+  duration_ms: 0.3732
+  type: 'test'
+  ...
+# Subtest: each custom time is named and checked on its own: zone, seconds and an impossible date
+ok 84 - each custom time is named and checked on its own: zone, seconds and an impossible date
+  ---
+  duration_ms: 1.0802
+  type: 'test'
+  ...
+# Subtest: the secondary text colour used for a gap reason clears 4.5:1 on the surface in dark and light
+ok 85 - the secondary text colour used for a gap reason clears 4.5:1 on the surface in dark and light
+  ---
+  duration_ms: 10.7313
+  type: 'test'
+  ...
+# Subtest: the resource panel shows a loading line, not "No counters were read", while a read is going
+ok 86 - the resource panel shows a loading line, not "No counters were read", while a read is going
+  ---
+  duration_ms: 4.5075
+  type: 'test'
+  ...
+# Subtest: the strip chart starts only once its box has a size
+ok 87 - the strip chart starts only once its box has a size
+  ---
+  duration_ms: 5.2021
+  type: 'test'
+  ...
+# Subtest: the real client lists a proposed host once and does not list it twice
+ok 88 - the real client lists a proposed host once and does not list it twice
+  ---
+  duration_ms: 4.6581
+  type: 'test'
+  ...
+# Subtest: a scan that proposes a name a listed computer already answers to adds nothing
+ok 89 - a scan that proposes a name a listed computer already answers to adds nothing
+  ---
+  duration_ms: 2.5959
+  type: 'test'
+  ...
+# Subtest: a scan that loses a race re-reads and keeps what the other writer added
+ok 90 - a scan that loses a race re-reads and keeps what the other writer added
+  ---
+  duration_ms: 3.8507
+  type: 'test'
+  ...
+# Subtest: an unverified log-file finding is not selectable, ticked or imported
+ok 91 - an unverified log-file finding is not selectable, ticked or imported
+  ---
+  duration_ms: 0.6317
+  type: 'test'
+  ...
+# Subtest: demo and fake findings are verified, so they stay selectable
+ok 92 - demo and fake findings are verified, so they stay selectable
+  ---
+  duration_ms: 0.2676
+  type: 'test'
+  ...
+# Subtest: a finding is read with its verified, unreadable and suggest fields
+ok 93 - a finding is read with its verified, unreadable and suggest fields
+  ---
+  duration_ms: 3.1281
+  type: 'test'
+  ...
+# Subtest: readinessLabel gives the plain reason for a file that is not ready, and nothing otherwise
+ok 94 - readinessLabel gives the plain reason for a file that is not ready, and nothing otherwise
+  ---
+  duration_ms: 0.4882
+  type: 'test'
+  ...
+# Subtest: every reason the server can send has plain, linted copy
+ok 95 - every reason the server can send has plain, linted copy
+  ---
+  duration_ms: 1.466
+  type: 'test'
+  ...
+# Subtest: locateFinding sends the token and puts the path only in the body
+ok 96 - locateFinding sends the token and puts the path only in the body
+  ---
+  duration_ms: 1.4898
+  type: 'test'
+  ...
+# Subtest: locateFinding turns a failed check or a refused path into a result, and throws on real faults
+ok 97 - locateFinding turns a failed check or a refused path into a result, and throws on real faults
+  ---
+  duration_ms: 4.1814
+  type: 'test'
+  ...
+# Subtest: locateFinding refuses an empty path, a huge path and a bad id without any call
+ok 98 - locateFinding refuses an empty path, a huge path and a bad id without any call
+  ---
+  duration_ms: 0.5725
+  type: 'test'
+  ...
+# Subtest: probeReachable sends the token and the host and port in the body
+ok 99 - probeReachable sends the token and the host and port in the body
+  ---
+  duration_ms: 1.0951
+  type: 'test'
+  ...
+# Subtest: probeReachable maps each reason, and refuses a bad host or port without a call
+ok 100 - probeReachable maps each reason, and refuses a bad host or port without a call
+  ---
+  duration_ms: 3.1578
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 wizard retries stale CAS with fresh revision and reapplies add without dropping aliases or zones
+ok 101 - BL-CF-05 wizard retries stale CAS with fresh revision and reapplies add without dropping aliases or zones
+  ---
+  duration_ms: 34.5842
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 retry rechecks ownership and never duplicates a concurrently added name or alias
+ok 102 - BL-CF-05 retry rechecks ownership and never duplicates a concurrently added name or alias
+  ---
+  duration_ms: 0.9897
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 batch recomputes missing names on retry and preserves concurrent edits
+ok 103 - BL-CF-05 batch recomputes missing names on retry and preserves concurrent edits
+  ---
+  duration_ms: 1.5945
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 zone retry refuses a conflicting concurrent edit instead of overwriting it
+ok 104 - BL-CF-05 zone retry refuses a conflicting concurrent edit instead of overwriting it
+  ---
+  duration_ms: 1.6432
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 shared intent helper retries only named stale preconditions and caps total work
+ok 105 - BL-CF-05 shared intent helper retries only named stale preconditions and caps total work
+  ---
+  duration_ms: 1.8597
+  type: 'test'
+  ...
+# Subtest: sniffW3cComputer reads s-computername from the first row under \#Fields
+ok 106 - sniffW3cComputer reads s-computername from the first row under \#Fields
+  ---
+  duration_ms: 0.8548
+  type: 'test'
+  ...
+# Subtest: cleanHostLabel and listedLabel
+ok 107 - cleanHostLabel and listedLabel
+  ---
+  duration_ms: 0.3467
+  type: 'test'
+  ...
+# Subtest: chooseHostLabel: the file, then the only entry, then this PC, then this-pc
+ok 108 - chooseHostLabel: the file, then the only entry, then this PC, then this-pc
+  ---
+  duration_ms: 0.4157
+  type: 'test'
+  ...
+# Subtest: saveHosts adds the missing names in one write and skips names already there (any case)
+ok 109 - saveHosts adds the missing names in one write and skips names already there (any case)
+  ---
+  duration_ms: 1.3105
+  type: 'test'
+  ...
+# Subtest: saveHosts refuses a bad name before any call, and reports a locked key
+ok 110 - saveHosts refuses a bad name before any call, and reports a locked key
+  ---
+  duration_ms: 1.1264
+  type: 'test'
+  ...
+# Subtest: autoPickHosts: an IIS log that names its computer goes under that computer, added to the list
+ok 111 - autoPickHosts: an IIS log that names its computer goes under that computer, added to the list
+  ---
+  duration_ms: 3.8378
+  type: 'test'
+  ...
+# Subtest: autoPickHosts: a nameless IIS log gets the only computer, else this PC, else this-pc
+ok 112 - autoPickHosts: a nameless IIS log gets the only computer, else this PC, else this-pc
+  ---
+  duration_ms: 2.0519
+  type: 'test'
+  ...
+# Subtest: autoPickHosts: many files, one write, and each file keeps its own computer
+ok 113 - autoPickHosts: many files, one write, and each file keeps its own computer
+  ---
+  duration_ms: 2.9344
+  type: 'test'
+  ...
+# Subtest: autoPickHosts keeps a computer the person already picked
+ok 114 - autoPickHosts keeps a computer the person already picked
+  ---
+  duration_ms: 0.752
+  type: 'test'
+  ...
+# Subtest: autoPickHosts: a list that cannot be read picks nothing and says so; the file still blocks until a pick
+ok 115 - autoPickHosts: a list that cannot be read picks nothing and says so; the file still blocks until a pick
+  ---
+  duration_ms: 0.6865
+  type: 'test'
+  ...
+# Subtest: autoPickHosts: a list that cannot be saved picks nothing
+ok 116 - autoPickHosts: a list that cannot be saved picks nothing
+  ---
+  duration_ms: 2.6873
+  type: 'test'
+  ...
+# Subtest: a pick in progress blocks Create case; a failed list counts the held file as missing
+ok 117 - a pick in progress blocks Create case; a failed list counts the held file as missing
+  ---
+  duration_ms: 13.7901
+  type: 'test'
+  ...
+# Subtest: a reset while the pick runs drops its late result
+ok 118 - a reset while the pick runs drops its late result
+  ---
+  duration_ms: 1.4954
+  type: 'test'
+  ...
+# Subtest: a log that names its computer but cannot be added is left to the server, not to a picker that could not change it
+ok 119 - a log that names its computer but cannot be added is left to the server, not to a picker that could not change it
+  ---
+  duration_ms: 1.2742
+  type: 'test'
+  ...
+# Subtest: pickHostForAll sets one computer on every held file that uses one
+ok 120 - pickHostForAll sets one computer on every held file that uses one
+  ---
+  duration_ms: 0.5116
+  type: 'test'
+  ...
+# Subtest: createNow mends a file refused for its computer once, without asking, and reads it again
+ok 121 - createNow mends a file refused for its computer once, without asking, and reads it again
+  ---
+  duration_ms: 5.8328
+  type: 'test'
+  ...
+# Subtest: createNow does not loop on a file that is refused again
+ok 122 - createNow does not loop on a file that is refused again
+  ---
+  duration_ms: 1.242
+  type: 'test'
+  ...
+# Subtest: sniffKind: an IIS web log, an HTTP.sys log and a log4net block log are recognised without their names
+ok 123 - sniffKind: an IIS web log, an HTTP.sys log and a log4net block log are recognised without their names
+  ---
+  duration_ms: 0.8892
+  type: 'test'
+  ...
+# Subtest: sniffKind: prose, CSV and an empty head are left unrecognised
+ok 124 - sniffKind: prose, CSV and an empty head are left unrecognised
+  ---
+  duration_ms: 0.2223
+  type: 'test'
+  ...
+# Subtest: a source with no environment, portal or API reads as one plain line, not three "not named"
+ok 125 - a source with no environment, portal or API reads as one plain line, not three "not named"
+  ---
+  duration_ms: 0.2358
+  type: 'test'
+  ...
+# Subtest: BL-CF-05 a screen that only shows the list reads it without a revision
+ok 126 - BL-CF-05 a screen that only shows the list reads it without a revision
+  ---
+  duration_ms: 0.2923
+  type: 'test'
+  ...
+# Subtest: hubfixE size: counts read in plain short form
+ok 127 - hubfixE size: counts read in plain short form
+  ---
+  duration_ms: 2.4754
+  type: 'test'
+  ...
+# Subtest: hubfixE size: age reads as just now, minutes, hours or days; a future time is just now
+ok 128 - hubfixE size: age reads as just now, minutes, hours or days; a future time is just now
+  ---
+  duration_ms: 0.4517
+  type: 'test'
+  ...
+# Subtest: hubfixE size: the line joins count and age and leaves out what is unknown
+ok 129 - hubfixE size: the line joins count and age and leaves out what is unknown
+  ---
+  duration_ms: 2.3518
+  type: 'test'
+  ...
+# Subtest: hubfixE size: sources of one database are found by name and their stats add up
+ok 130 - hubfixE size: sources of one database are found by name and their stats add up
+  ---
+  duration_ms: 2.6046
+  type: 'test'
+  ...
+# Subtest: hubfixE size: one failed collection read makes the database total unknown, never the good count alone
+ok 131 - hubfixE size: one failed collection read makes the database total unknown, never the good count alone
+  ---
+  duration_ms: 0.7046
+  type: 'test'
+  ...
+# Subtest: hubfixE list: a row carries what an edit needs, and a file with no tag gets one made from the file
+ok 132 - hubfixE list: a row carries what an edit needs, and a file with no tag gets one made from the file
+  ---
+  duration_ms: 3.8088
+  type: 'test'
+  ...
+# Subtest: hubfixE api: the tag edit is a PUT to the one tag and the size line reads the stats route
+ok 133 - hubfixE api: the tag edit is a PUT to the one tag and the size line reads the stats route
+  ---
+  duration_ms: 3.3882
+  type: 'test'
+  ...
+# Subtest: hubfixE component: the list shows the size line and hands each row an editor; read only hides the editor
+ok 134 - hubfixE component: the list shows the size line and hands each row an editor; read only hides the editor
+  ---
+  duration_ms: 2.8798
+  type: 'test'
+  ...
+# Subtest: hubfixE list: the size lines sit in a Map, so a database named "constructor" reads no inherited property
+ok 135 - hubfixE list: the size lines sit in a Map, so a database named "constructor" reads no inherited property
+  ---
+  duration_ms: 2.7839
+  type: 'test'
+  ...
+# Subtest: hubfixE edit: opening the label editor focuses the first field, closing it returns focus to the Edit button
+ok 136 - hubfixE edit: opening the label editor focuses the first field, closing it returns focus to the Edit button
+  ---
+  duration_ms: 1.5629
+  type: 'test'
+  ...
+# Subtest: hubfixE edit: the environment field matches the server limit of 60 characters; portal and api keep 80
+ok 137 - hubfixE edit: the environment field matches the server limit of 60 characters; portal and api keep 80
+  ---
+  duration_ms: 1.2188
+  type: 'test'
+  ...
+# Subtest: hubfixE copy: the new words are registered and pass the copy lint
+ok 138 - hubfixE copy: the new words are registered and pass the copy lint
+  ---
+  duration_ms: 13.1876
+  type: 'test'
+  ...
+# Subtest: hubfixE picks: the ids of the file sources are formed as the server forms them
+ok 139 - hubfixE picks: the ids of the file sources are formed as the server forms them
+  ---
+  duration_ms: 0.4854
+  type: 'test'
+  ...
+# Subtest: hubfixE picks: a hand-picked list switches on a new source; all and none stay as they are
+ok 140 - hubfixE picks: a hand-picked list switches on a new source; all and none stay as they are
+  ---
+  duration_ms: 0.5334
+  type: 'test'
+  ...
+# Subtest: hubfixE picks: past 8 nothing is added and the refusal is reported
+ok 141 - hubfixE picks: past 8 nothing is added and the refusal is reported
+  ---
+  duration_ms: 2.3389
+  type: 'test'
+  ...
+# Subtest: hubfixE picks: the timeline reads the case after the drawer closes and says the cap in the region
+ok 142 - hubfixE picks: the timeline reads the case after the drawer closes and says the cap in the region
+  ---
+  duration_ms: 1.5066
+  type: 'test'
+  ...
+# Subtest: the gating notice is the card text, word for word
+ok 143 - the gating notice is the card text, word for word
+  ---
+  duration_ms: 2.5493
+  type: 'test'
+  ...
+# Subtest: the erase sentence is the storage decision sentence, and nothing says "securely wiped"
+ok 144 - the erase sentence is the storage decision sentence, and nothing says "securely wiped"
+  ---
+  duration_ms: 0.9086
+  type: 'test'
+  ...
+# Subtest: all import copy passes the copy lint (reading grade 8.5 or lower, no cause words)
+ok 145 - all import copy passes the copy lint (reading grade 8.5 or lower, no cause words)
+  ---
+  duration_ms: 53.6614
+  type: 'test'
+  ...
+# Subtest: every refusal reason in the plan has plain words, and the lint list holds them
+ok 146 - every refusal reason in the plan has plain words, and the lint list holds them
+  ---
+  duration_ms: 3.7521
+  type: 'test'
+  ...
+# Subtest: import copy names no cause and does not call imported rows proof
+ok 147 - import copy names no cause and does not call imported rows proof
+  ---
+  duration_ms: 3.7447
+  type: 'test'
+  ...
+# Subtest: errorText names a duplicate import, a refused column header, and shows a missing session message
+ok 148 - errorText names a duplicate import, a refused column header, and shows a missing session message
+  ---
+  duration_ms: 1.0054
+  type: 'test'
+  ...
+# Subtest: small text helpers
+ok 149 - small text helpers
+  ---
+  duration_ms: 38.2022
+  type: 'test'
+  ...
+# Subtest: case routes: list, create, close, erase send the contract and the session token
+ok 150 - case routes: list, create, close, erase send the contract and the session token
+  ---
+  duration_ms: 45.9126
+  type: 'test'
+  ...
+# Subtest: a bad case id never reaches the network
+ok 151 - a bad case id never reaches the network
+  ---
+  duration_ms: 2.7226
+  type: 'test'
+  ...
+# Subtest: no session token means no request
+ok 152 - no session token means no request
+  ---
+  duration_ms: 0.9558
+  type: 'test'
+  ...
+# Subtest: hosts: labels only, sorted
+ok 153 - hosts: labels only, sorted
+  ---
+  duration_ms: 2.4678
+  type: 'test'
+  ...
+# Subtest: preview: multipart file, preview=1, importer and host in the query, no acknowledgement, file name never in the URL
+ok 154 - preview: multipart file, preview=1, importer and host in the query, no acknowledgement, file name never in the URL
+  ---
+  duration_ms: 3.5281
+  type: 'test'
+  ...
+# Subtest: preview with an importer picked sends it; a tie comes back as names and no report
+ok 155 - preview with an importer picked sends it; a tie comes back as names and no report
+  ---
+  duration_ms: 2.127
+  type: 'test'
+  ...
+# Subtest: commit sends ackGating=true and the exact notice as ackText, with no preview flag
+ok 156 - commit sends ackGating=true and the exact notice as ackText, with no preview flag
+  ---
+  duration_ms: 1.733
+  type: 'test'
+  ...
+# Subtest: refusals carry the reason, a refused column header and the earlier import number
+ok 157 - refusals carry the reason, a refused column header and the earlier import number
+  ---
+  duration_ms: 4.9735
+  type: 'test'
+  ...
+# Subtest: an unreachable server becomes a refusal with a plain reason, and an abort passes through
+ok 158 - an unreachable server becomes a refusal with a plain reason, and an abort passes through
+  ---
+  duration_ms: 0.8307
+  type: 'test'
+  ...
+# Subtest: a thin server answer is normalised, never trusted
+ok 159 - a thin server answer is normalised, never trusted
+  ---
+  duration_ms: 1.5975
+  type: 'test'
+  ...
+# Subtest: erase needs the case code typed
+ok 160 - erase needs the case code typed
+  ---
+  duration_ms: 0.3952
+  type: 'test'
+  ...
+# Subtest: size is checked against the importer cap, or the largest cap before the type is known
+ok 161 - size is checked against the importer cap, or the largest cap before the type is known
+  ---
+  duration_ms: 0.4387
+  type: 'test'
+  ...
+# Subtest: commit stays blocked until a current preview, no unknown host, rows to keep, and the box is ticked
+ok 162 - commit stays blocked until a current preview, no unknown host, rows to keep, and the box is ticked
+  ---
+  duration_ms: 0.7367
+  type: 'test'
+  ...
+# Subtest: a preview holds only for the same file, importer and host
+ok 163 - a preview holds only for the same file, importer and host
+  ---
+  duration_ms: 0.4111
+  type: 'test'
+  ...
+# Subtest: reason counts are most common first
+ok 164 - reason counts are most common first
+  ---
+  duration_ms: 0.425
+  type: 'test'
+  ...
+# Subtest: local only: none of the six files names an outside address
+ok 165 - local only: none of the six files names an outside address
+  ---
+  duration_ms: 2.2044
+  type: 'test'
+  ...
+# Subtest: the screen reaches the shell through one side panel and one header button
+ok 166 - the screen reaches the shell through one side panel and one header button
+  ---
+  duration_ms: 2.6648
+  type: 'test'
+  ...
+# Subtest: the importer names and caps are the ones the server registers
+ok 167 - the importer names and caps are the ones the server registers
+  ---
+  duration_ms: 0.9762
+  type: 'test'
+  ...
+# Subtest: commit sends the acknowledgement fields before the file
+ok 168 - commit sends the acknowledgement fields before the file
+  ---
+  duration_ms: 2.84
+  type: 'test'
+  ...
+# Subtest: every limit-* refusal reads the same, and the new server reasons have words
+ok 169 - every limit-* refusal reads the same, and the new server reasons have words
+  ---
+  duration_ms: 0.4201
+  type: 'test'
+  ...
+# Subtest: the host body leaves blank optional fields out and trims what stays
+ok 170 - the host body leaves blank optional fields out and trims what stays
+  ---
+  duration_ms: 1.2073
+  type: 'test'
+  ...
+# Subtest: hosts: read the whole entry, save with PUT, and the picker gets the saved labels
+ok 171 - hosts: read the whole entry, save with PUT, and the picker gets the saved labels
+  ---
+  duration_ms: 3.7474
+  type: 'test'
+  ...
+# Subtest: hosts: a read for a screen that only shows the list does not need the revision header
+ok 172 - hosts: a read for a screen that only shows the list does not need the revision header
+  ---
+  duration_ms: 1.5905
+  type: 'test'
+  ...
+# Subtest: a refused host list carries its reason
+ok 173 - a refused host list carries its reason
+  ---
+  duration_ms: 1.1626
+  type: 'test'
+  ...
+# Subtest: a save with no revision, or one that is not a strong tag, never reaches the server
+ok 174 - a save with no revision, or one that is not a strong tag, never reaches the server
+  ---
+  duration_ms: 0.971
+  type: 'test'
+  ...
+# Subtest: timeline: the audit window goes in the body, and an unreadable answer is refused
+ok 175 - timeline: the audit window goes in the body, and an unreadable answer is refused
+  ---
+  duration_ms: 5.1825
+  type: 'test'
+  ...
+# Subtest: case export summary: counts, hash, masking statements, and empty means nothing to save
+ok 176 - case export summary: counts, hash, masking statements, and empty means nothing to save
+  ---
+  duration_ms: 0.8457
+  type: 'test'
+  ...
+# Subtest: case export: preview posts the case id, confirm posts the preview id, and the answers are checked
+ok 177 - case export: preview posts the case id, confirm posts the preview id, and the answers are checked
+  ---
+  duration_ms: 3.5024
+  type: 'test'
+  ...
+# Subtest: host roles have words, and an unknown role is shown as sent
+ok 178 - host roles have words, and an unknown role is shown as sent
+  ---
+  duration_ms: 0.6374
+  type: 'test'
+  ...
+# Subtest: each binary family has its own plain sentence with the exact conversion step
+ok 179 - each binary family has its own plain sentence with the exact conversion step
+  ---
+  duration_ms: 1.1092
+  type: 'test'
+  ...
+# Subtest: the binary sentences are linted: short words, no cause words, in the lint list
+ok 180 - the binary sentences are linted: short words, no cause words, in the lint list
+  ---
+  duration_ms: 2.2697
+  type: 'test'
+  ...
+# Subtest: every binary reason the server can send has words here
+ok 181 - every binary reason the server can send has words here
+  ---
+  duration_ms: 1.2258
+  type: 'test'
+  ...
+# Subtest: a binary refusal from the server reaches the screen as its own sentence
+ok 182 - a binary refusal from the server reaches the screen as its own sentence
+  ---
+  duration_ms: 1.2038
+  type: 'test'
+  ...
+# Subtest: an unknown-host refusal calls out the computer name, and a file that named no computer gets the plain ask
+ok 183 - an unknown-host refusal calls out the computer name, and a file that named no computer gets the plain ask
+  ---
+  duration_ms: 0.658
+  type: 'test'
+  ...
+# Subtest: the host note under the select follows the importer: self-naming files offer, the rest require
+ok 184 - the host note under the select follows the importer: self-naming files offer, the rest require
+  ---
+  duration_ms: 0.5934
+  type: 'test'
+  ...
+# Subtest: each answer of the server becomes its own reason, with the server code and status kept
+ok 185 - each answer of the server becomes its own reason, with the server code and status kept
+  ---
+  duration_ms: 53.9063
+  type: 'test'
+  ...
+# Subtest: BL-CF-05: a list that changed under the person is its own reason, and its sentence is shown whole
+ok 186 - BL-CF-05: a list that changed under the person is its own reason, and its sentence is shown whole
+  ---
+  duration_ms: 7.3248
+  type: 'test'
+  ...
+# Subtest: the invalid reason carries the server rule text into the sentence, and an unknown failure shows its status in small text
+ok 187 - the invalid reason carries the server rule text into the sentence, and an unknown failure shows its status in small text
+  ---
+  duration_ms: 1.2566
+  type: 'test'
+  ...
+# Subtest: names with dashes, dots, digits and capitals are accepted by the same rule the server uses
+ok 188 - names with dashes, dots, digits and capitals are accepted by the same rule the server uses
+  ---
+  duration_ms: 0.3615
+  type: 'test'
+  ...
+# Subtest: suggestZone: the zone saved for the computer, else the case zone, else none (never a guess)
+ok 189 - suggestZone: the zone saved for the computer, else the case zone, else none (never a guess)
+  ---
+  duration_ms: 3.2571
+  type: 'test'
+  ...
+# Subtest: the screens are wired: the Check card asks for the zone, the Result step holds the fix and Read again
+ok 190 - the screens are wired: the Check card asks for the zone, the Result step holds the fix and Read again
+  ---
+  duration_ms: 4.2261
+  type: 'test'
+  ...
+# Subtest: tz state: the three self-describing rules are known
+ok 191 - tz state: the three self-describing rules are known
+  ---
+  duration_ms: 3.6848
+  type: 'test'
+  ...
+# Subtest: tz state: UTC taken for a type that writes local time is assumed, not known
+ok 192 - tz state: UTC taken for a type that writes local time is assumed, not known
+  ---
+  duration_ms: 0.4054
+  type: 'test'
+  ...
+# Subtest: tz state: a missing or unknown rule needs a check, as the server leaves the file out
+ok 193 - tz state: a missing or unknown rule needs a check, as the server leaves the file out
+  ---
+  duration_ms: 0.3017
+  type: 'test'
+  ...
+# Subtest: tz state: host-local needs a computer that is in the list and has a zone
+ok 194 - tz state: host-local needs a computer that is in the list and has a zone
+  ---
+  duration_ms: 0.6839
+  type: 'test'
+  ...
+# Subtest: tz state: a MongoDB database is UTC, other tags carry no state
+ok 195 - tz state: a MongoDB database is UTC, other tags carry no state
+  ---
+  duration_ms: 0.4457
+  type: 'test'
+  ...
+# Subtest: stickers name the lane a source feeds
+ok 196 - stickers name the lane a source feeds
+  ---
+  duration_ms: 0.3771
+  type: 'test'
+  ...
+# Subtest: list: a tag that names an import folds into that file and gives it its tags
+ok 197 - list: a tag that names an import folds into that file and gives it its tags
+  ---
+  duration_ms: 1.1602
+  type: 'test'
+  ...
+# Subtest: list: a loose tag folds into the one unclaimed file of its type, and only then
+ok 198 - list: a loose tag folds into the one unclaimed file of its type, and only then
+  ---
+  duration_ms: 2.3213
+  type: 'test'
+  ...
+# Subtest: list: files not kept are left out, tags with no file keep a row, rows are ordered by lane
+ok 199 - list: files not kept are left out, tags with no file keep a row, rows are ordered by lane
+  ---
+  duration_ms: 1.2064
+  type: 'test'
+  ...
+# Subtest: environment filter: names in order of appearance, one at a time, empty clears
+ok 200 - environment filter: names in order of appearance, one at a time, empty clears
+  ---
+  duration_ms: 1.9356
+  type: 'test'
+  ...
+# Subtest: counts add up per state and ignore stateless rows
+ok 201 - counts add up per state and ignore stateless rows
+  ---
+  duration_ms: 1.7943
+  type: 'test'
+  ...
+# Subtest: copy: every sentence is registered and passes the copy lint
+ok 202 - copy: every sentence is registered and passes the copy lint
+  ---
+  duration_ms: 13.1868
+  type: 'test'
+  ...
+# Subtest: wiring: the hub lists the Sources tab and opens it on request; the list is read only
+ok 203 - wiring: the hub lists the Sources tab and opens it on request; the list is read only
+  ---
+  duration_ms: 2.3196
+  type: 'test'
+  ...
+# Subtest: wiring: the timeline shows a notice for a lane left out for its time zone and links to the Sources tab
+ok 204 - wiring: the timeline shows a notice for a lane left out for its time zone and links to the Sources tab
+  ---
+  duration_ms: 3.8968
+  type: 'test'
+  ...
+1..204
+# tests 204
+# suites 0
+# pass 204
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3813.9906
+node exit=0

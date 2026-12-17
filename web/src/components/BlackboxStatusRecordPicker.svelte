@@ -5,7 +5,7 @@
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
   import Rows from './BlackboxStatusRecordRows.svelte';
-  import { capList } from '../lib/blackboxListFolds.svelte';
+  import { capList, listFold } from '../lib/blackboxListFolds.svelte';
 
   let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '', tail }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[];
@@ -77,7 +77,7 @@
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
   <p class="cap-one" id="cap-one">{custom ? T.ownList : T.goodStart(view.label)}</p>
   {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGlossShort}</p>{/if}
-  <details id="cap-list" class="cap-list" data-cl={area} open={!!capList[area] || custom} ontoggle={(e) => { if (!!capList[area] !== e.currentTarget.open) capList[area] = e.currentTarget.open; }}>
+  <details id="cap-list" class="cap-list" data-cl={area} use:listFold={{ key: area, initial: !!capList[area] || custom }}>
     <summary>{T.pickOneByOne}</summary>
     <div class="cap-in">
       <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />

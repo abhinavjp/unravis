@@ -1,0 +1,112 @@
+150-session fixture run: 102 ms (injected process and task probes)
+test-watchdog ok
+TAP version 13
+# Subtest: read-tail-keeps-first-line-when-file-fits
+ok 1 - read-tail-keeps-first-line-when-file-fits
+  ---
+  duration_ms: 7.1494
+  type: 'test'
+  ...
+# Subtest: sweep-import-closure-and-installed-layout
+not ok 2 - sweep-import-closure-and-installed-layout
+  ---
+  duration_ms: 270.3545
+  type: 'test'
+  location: 'C:\\Users\\nachi\\AppData\\Roaming\\com.qoder.app.stable\\remote-control\\sessions\\8f8183cd44f737a995503de38f4c97bb\\0576f73fb8d1335bb03496e9\\clean-develop\\tools\\factory\\watchdog\\test-watchdog.mjs:512:1'
+  failureType: 'testCodeFailure'
+  error: 'installer must compute the sweep import closure'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (file:///C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/clean-develop/tools/factory/watchdog/test-watchdog.mjs:516:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+    Test.postRun (node:internal/test_runner/test:1173:19)
+    Test.run (node:internal/test_runner/test:1101:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:105:5)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+# Subtest: installer-copies-and-hashes-sweep-closure
+ok 3 - installer-copies-and-hashes-sweep-closure
+  ---
+  duration_ms: 5476.8829
+  type: 'test'
+  ...
+# Subtest: hash-drift-changed-content
+ok 4 - hash-drift-changed-content
+  ---
+  duration_ms: 753.0728
+  type: 'test'
+  ...
+# Subtest: hash-drift-missing-runtime-source
+ok 5 - hash-drift-missing-runtime-source
+  ---
+  duration_ms: 477.8938
+  type: 'test'
+  ...
+# Subtest: hash-drift-missing-installed
+ok 6 - hash-drift-missing-installed
+  ---
+  duration_ms: 50.1708
+  type: 'test'
+  ...
+# Subtest: hash-drift-unreadable-files
+ok 7 - hash-drift-unreadable-files
+  ---
+  duration_ms: 635.2273
+  type: 'test'
+  ...
+# Subtest: hash-drift-missing-manifest
+ok 8 - hash-drift-missing-manifest
+  ---
+  duration_ms: 55.3487
+  type: 'test'
+  ...
+# Subtest: hash-drift-invalid-manifest
+ok 9 - hash-drift-invalid-manifest
+  ---
+  duration_ms: 143.1785
+  type: 'test'
+  ...
+# Subtest: runtime-is-authoritative-and-head-is-informational
+ok 10 - runtime-is-authoritative-and-head-is-informational
+  ---
+  duration_ms: 691.7316
+  type: 'test'
+  ...
+# Subtest: legacy-manifest-uses-runtime-relative-source
+ok 11 - legacy-manifest-uses-runtime-relative-source
+  ---
+  duration_ms: 623.5827
+  type: 'test'
+  ...
+# Subtest: hash-match-ok
+ok 12 - hash-match-ok
+  ---
+  duration_ms: 1166.9582
+  type: 'test'
+  ...
+# Subtest: over-budget-finding
+ok 13 - over-budget-finding
+  ---
+  duration_ms: 297.0969
+  type: 'test'
+  ...
+# Subtest: the installed task has a fifteen minute limit, longer than the watchdog and conductor steps together
+ok 14 - the installed task has a fifteen minute limit, longer than the watchdog and conductor steps together
+  ---
+  duration_ms: 1.0374
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 13
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 10693.9026

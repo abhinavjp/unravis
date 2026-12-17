@@ -3,6 +3,7 @@ package matrix
 import (
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 
 	"api-audit-explorer/internal/blackbox"
@@ -55,6 +56,9 @@ func Build(src Sources) (Matrix, error) {
 	}
 	for _, sel := range src.SQLSelectors() {
 		rows = append(rows, buildSQLSelectorRow(sel, doors, src.CoverageHasGroup))
+	}
+	for _, p := range src.Planned() {
+		rows = append(rows, buildPlannedRow(p))
 	}
 
 	for i := range rows {
@@ -188,8 +192,14 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // groupDoorOverrides are the cells a door list cannot show because the door reads the group through another route than the list.
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
-	"facts":  {"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}},
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
+}
+
+// The groups the facts read serves are listed once, beside that read (blackbox.FactsReadGroups).
+func init() {
+	for _, g := range blackbox.FactsReadGroups() {
+		groupDoorOverrides[g] = map[string]DoorState{"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}}
+	}
 }
 
 func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn func(string) bool, doors doorLists, hasGroup func(string) bool, legacyDoc string) Row {
@@ -309,6 +319,23 @@ func buildSQLSelectorRow(name string, doors doorLists, hasGroup func(string) boo
 		Doors:       d,
 		StateWords:  stateWordsPlaceholder(),
 		Gaps:        []string{}, // a selector is not itself "recorded"; its underlying sqlkinds carry the gap
+	}
+}
+
+// buildPlannedRow is a collection nothing records yet: not implemented, no door can read it, no gap is claimed (nothing is recorded to
+// be missed). It exists so the matrix lists every collection the status table plans.
+func buildPlannedRow(p PlannedInfo) Row {
+	na := DoorState{State: "not_applicable", Reason: "not built: nothing records this yet, so no door has anything to read"}
+	return Row{
+		ID:          "planned:" + strconv.Itoa(p.Row),
+		Kind:        "planned",
+		Title:       p.Title,
+		Implemented: false,
+		Registry:    "docs/blackbox/COLLECTIONS-STATUS.md row " + strconv.Itoa(p.Row) + " (not built)",
+		LegacyIds:   []string{},
+		Doors:       Doors{Chart: na, MCP: na, CodeMode: na, CLI: na, OpsReader: na, Coverage: na, Salt: na},
+		StateWords:  stateWordsPlaceholder(),
+		Gaps:        []string{},
 	}
 }
 

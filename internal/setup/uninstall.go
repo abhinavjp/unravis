@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/keeper"
@@ -207,7 +208,7 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 	}
 	if !keepHostFiles {
 		for _, f := range []string{keyPath, cfgPath, cfgPath + ".bak", cfgPath + blackbox.LastKnownGoodSuffix, exe, filepath.Join(p.Layout.BlackboxDir, blackbox.ManagedMarkerName), filepath.Join(p.Layout.BlackboxDir, blackbox.StoppedByUserMarkerName)} {
-			if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := p.removeInUse(f); err != nil {
 				if t != nil {
 					t.log("could not remove " + f + ": " + err.Error())
 				}
@@ -234,6 +235,23 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 		}
 	}
 	return nil
+}
+
+// removeInUse removes a program file; a file that is already gone is fine. Windows reports a service as stopped before its process has
+// exited, and a program cannot be deleted until it has (security software can hold it for a moment too), so a refused delete is tried
+// again for a while before it is listed as left behind.
+func (p *Plan) removeInUse(f string) error {
+	const step, within = 250 * time.Millisecond, 15 * time.Second
+	for waited := time.Duration(0); ; waited += step {
+		err := os.Remove(f)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if waited >= within {
+			return err
+		}
+		p.r.Sys.sleep(step)
+	}
 }
 
 // sqlCleanupLeftover returns the fixed user-facing leftover sentence for a
@@ -370,7 +388,7 @@ func (p *Plan) removeProgramFiles(ctx context.Context, t *Txn) error {
 		if f == "" {
 			return
 		}
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := p.removeInUse(f); err != nil {
 			p.leftf("File %s (%v)", f, err)
 		}
 	}
