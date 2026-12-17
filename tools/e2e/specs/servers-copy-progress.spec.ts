@@ -71,6 +71,8 @@ test('BL-AUD-083: a running copy estimates its time and explains a slow or stuck
   // The notice and the source's row both carry the status tag, so each is checked in its own place (strict mode).
   await expect(servers.locator('.copy-notice').getByText('Copy may be stuck')).toBeVisible();
   await expect(servers.locator('tbody.copy-source').getByText('Copy may be stuck')).toBeVisible();
+  // A stuck copy is not estimating: the time chip says nothing beside "Copy may be stuck" (review of BL-AUD-083).
+  await expect(servers.getByText('Estimating time', { exact: true })).toHaveCount(0);
   await expect(servers.getByRole('button', { name: 'Resume the copy' })).toBeVisible();
   const resumeHelp = servers.getByRole('button', { name: 'Help about trying again' });
   await resumeHelp.click();

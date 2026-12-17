@@ -568,6 +568,18 @@ test('BL-AUD-083: a running copy with no speed yet says Estimating time, a stopp
   assert.equal(sv.etaChipText(0, 0, undefined, true, estimating), '', 'no planned size yet gives no chip');
 });
 
+test('BL-AUD-083 review: a quiet or stuck copy no longer says Estimating time beside Copy may be stuck', () => {
+  const estimating = SV_TEXT.copyEstimating;
+  assert.equal(sv.copyLooksRunning(true, null), true, 'a copy with no age yet is running');
+  assert.equal(sv.copyLooksRunning(true, 29), true, 'under 30 s without news it is still running');
+  assert.equal(sv.copyLooksRunning(true, 30), false, 'quiet from 30 s');
+  assert.equal(sv.copyLooksRunning(true, 200), false, 'stuck');
+  assert.equal(sv.copyLooksRunning(false, null), false, 'no running copy');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 45), estimating), '', 'quiet: no estimate chip');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 200), estimating), '', 'stuck: no estimate chip');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 5), estimating), estimating);
+});
+
 test('BL-AUD-083: the copy step has the help the approved copy-progress prototype shows', () => {
   assert.equal(SV_TEXT.copySlowHelp, 'Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.');
   assert.equal(SV_TEXT.copyResumeHelp, 'Files already copied are kept. Only the unfinished file starts again.');
@@ -575,7 +587,7 @@ test('BL-AUD-083: the copy step has the help the approved copy-progress prototyp
   assert.match(pull, /text=\{T\.copySlowHelp\}/, 'the slow note has its help');
   assert.match(pull, /text=\{T\.copyResumeHelp\}/, 'the resume button has its help when the copy looks stuck');
   assert.match(read('src/components/servers/CopyProgress.svelte'), /etaChipText\(/, 'the ETA chip uses the shared rule');
-  assert.match(pull, /<CopyProgress\b[^\n]*\brunning=\{!!current\}/, 'the copy step tells the progress bar a copy is running, or Estimating time never shows');
+  assert.match(pull, /<CopyProgress\b[^\n]*\brunning=\{copyLooksRunning\(!!current, age\)\}/, 'the copy step tells the progress bar a copy is running and not quiet, or Estimating time shows wrongly or never');
 });
 
 test('the active file list is capped and supports older progress', () => {
