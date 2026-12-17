@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "bl-1174-doctor-recovery",
+  "title": "Doctor state and copy-paste recovery per collection class (CLI, MCP, Code mode)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Doctor state and copy-paste recovery per collection class (CLI, MCP, Code mode)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1174-doctor-recovery\",\"thread\":null,\"backlog\":[\"BL-1174\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1174-doctor-recovery",
+    "thread": null,
+    "backlog": [
+      "BL-1174"
+    ]
+  }
+}
