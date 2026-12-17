@@ -43,7 +43,7 @@ type procFound struct {
 	prev    sampler.ProcSample
 	hasPrev bool
 	at      time.Time // when the process was read
-	secs    float64 // since prev; above 0 when hasPrev
+	secs    float64   // since prev; above 0 when hasPrev
 }
 
 func newProcTargetReader(d GroupDeps) (procTargetReader, error) {
