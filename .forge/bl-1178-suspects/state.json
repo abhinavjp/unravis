@@ -159,10 +159,16 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T03:45:46.972Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1170,\"branch\":\"claude/bl-1178-correlate-suspects\",\"thread\":null,\"backlog\":[\"BL-1178\"]}"
     }
   ],
   "links": {
-    "pr": null,
+    "pr": 1170,
     "branch": "claude/bl-1178-correlate-suspects",
     "thread": null,
     "backlog": [
