@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Your computer list can no longer be overwritten",
+  "highlights": [
+    {
+      "label": "Computers",
+      "text": "Two open tabs can no longer overwrite each other's saved computers. If another tab or a scan saved first, your save is refused and what you typed stays on your screen, so nothing you added is lost. Reload the page, review the computers and save again."
+    }
+  ]
+}

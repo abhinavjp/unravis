@@ -90,6 +90,8 @@ type SQLStatus struct {
 	// Note is the fixed rights warning (a bbsql.RightsWarning sentence) while the login is wider than the recorder needs; recording
 	// goes on. Read for `sql-status` and `status` only, like Reason, and kept only when it is one of the fixed sentences.
 	Note string `json:"-"`
+	// LOCAL diagnostic only: never part of fixed public HTTP /status.
+	CrashReport *bbsql.CrashReport `json:"-"`
 }
 
 // ServerOptions wire the status server.
@@ -332,13 +334,30 @@ const sqlStatusMaxBytes = 4096
 // BEFORE any allocation: Stat refuses an oversized file up front and the read
 // itself is capped at sqlStatusMaxBytes+1, so a corrupt/oversized status file
 // can never make /status allocate the whole file (W12-04). The document is
-// validated in full: required fields present, no unknown fields, exactly one
-// JSON value (trailing data or delimiters refused), nonnegative failures, a
-// whitelisted state, enabled agreeing with state, and a non-zero lastOK when
-// present. No instance name, version or error text can leak through the file.
+// validated in full: required fields present, exactly one JSON value
+// (trailing data or delimiters refused), nonnegative failures, a whitelisted
+// state, enabled agreeing with state, and a non-zero lastOK when present. No
+// instance name, version or error text can leak through the file: only the
+// fields named below are ever copied out.
+// A key this reader does not know is IGNORED, never copied and never a reason
+// to blank the record (BL-630 review round 3). The runner adds keys to this
+// file as it grows (slowReads and lastSlowAt for BL-812, crashReport for
+// BL-630), and a reader that refused the whole file for each one reported a
+// working SQL service as off - which the CLI turns into "unknown". A known
+// key with a value of the wrong type still blanks the record.
+// slowReads and lastSlowAt (BL-812) are parsed and range-checked, not blanking
+// the record: the runner writes them, so a strict parser that did not know them
+// would report the whole SQL status off. An out-of-range value (a negative
+// count, a zero or a future time - the last one is what a clock step back after
+// a statement timeout leaves) is DROPPED and the record is kept, exactly as the
+// optional fields below are. The optional crashReport (BL-630) is dropped when
+// it fails bbsql.ValidCrashReport; it never blanks the record.
 func readSQLStatus(folder string, now time.Time) SQLStatus {
 	off := SQLStatus{State: "off"}
 	path := filepath.Join(SQLDataDir(folder), "status.json")
+	if fi, err := os.Lstat(path); err != nil || !fi.Mode().IsRegular() {
+		return off
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return off
@@ -358,17 +377,19 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	// Pointer fields make a MISSING required field detectable; json.Unmarshal
 	// into the value struct would silently default it.
 	var p struct {
-		Enabled  *bool      `json:"enabled"`
-		State    *string    `json:"state"`
-		LastOK   *time.Time `json:"lastOK"`
-		Failures *int       `json:"failures"`
-		Reason   *string    `json:"reason"` // BL-811, optional; an old file has none
-		Code     *string    `json:"code"`
-		FailedAt *time.Time `json:"failedAt"`
-		Note     *string    `json:"note"` // optional: rights warning, additive
+		Enabled     *bool              `json:"enabled"`
+		State       *string            `json:"state"`
+		LastOK      *time.Time         `json:"lastOK"`
+		Failures    *int               `json:"failures"`
+		Reason      *string            `json:"reason"` // BL-811, optional; an old file has none
+		Code        *string            `json:"code"`
+		FailedAt    *time.Time         `json:"failedAt"`
+		Note        *string            `json:"note"` // optional: rights warning, additive
+		SlowReads   *int               `json:"slowReads"`
+		LastSlowAt  *time.Time         `json:"lastSlowAt"`
+		CrashReport *bbsql.CrashReport `json:"crashReport"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
 	if err := dec.Decode(&p); err != nil {
 		return off
 	}
@@ -380,7 +401,26 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	if p.Enabled == nil || p.State == nil || p.Failures == nil {
 		return off
 	}
-	st := SQLStatus{Enabled: *p.Enabled, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures}
+	// The crash report is an OPTIONAL local diagnostic, like the note and the reason below: one that fails its own
+	// validation is dropped and the rest of the record is kept. Blanking the whole SQL status because of a local
+	// diagnostic would let a clock that stepped back (or a damaged report) turn the recording status off - the
+	// mirror of "any inability to prove privacy disables capture, not SQL recording". Nothing from the dropped
+	// report reaches a reader: ValidCrashReport is still the only gate that lets one through at all.
+	var crash *bbsql.CrashReport
+	if bbsql.ValidCrashReport(p.CrashReport, now) {
+		crash = p.CrashReport
+	}
+	// slowReads and lastSlowAt are never published (they are not fields of SQLStatus); the strict parser only has to KNOW
+	// the keys the runner writes, or the recorder's own file would blank its own SQL section. An out-of-range value is
+	// therefore dropped here and the record survives - a clock that stepped back after a statement timeout must not turn
+	// the recorder's own SQL section to "off", the same rule the optional fields above follow.
+	if p.SlowReads != nil && *p.SlowReads < 0 {
+		p.SlowReads = nil
+	}
+	if p.LastSlowAt != nil && (p.LastSlowAt.IsZero() || p.LastSlowAt.After(now.Add(time.Minute))) {
+		p.LastSlowAt = nil
+	}
+	st := SQLStatus{Enabled: *p.Enabled, State: *p.State, LastOK: p.LastOK, Failures: *p.Failures, CrashReport: crash}
 	if st.Failures < 0 {
 		return off
 	}

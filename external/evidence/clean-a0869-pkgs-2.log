@@ -1,0 +1,6 @@
+fork/exec C:\Users\nachi\AppData\Local\Temp\go-build115487142\b001\pipesec.test.exe: Access is denied.
+FAIL	api-audit-explorer/internal/pipesec	0.310s
+fork/exec C:\Users\nachi\AppData\Local\Temp\go-build115487142\b149\sshdirect.test.exe: Access is denied.
+FAIL	api-audit-explorer/internal/remote/sshdirect	0.436s
+ok  	api-audit-explorer/internal/setup	381.884s
+FAIL

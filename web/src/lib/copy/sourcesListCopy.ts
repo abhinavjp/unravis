@@ -1,5 +1,6 @@
 import type { LintEntry } from './copylint';
 import type { TzCounts, TzState, TzView } from '../sourcesList';
+import { HOST_CONFLICT_GUIDANCE } from './zoneChoiceCopy';
 
 /**
  * The words of the Sources list (packet P11) and of the time-zone notice on the Investigation timeline. Pure.
@@ -43,6 +44,8 @@ export const SOURCES_LIST_TEXT = {
   zoneSave: 'Save time zone',
   zoneSaved: 'Saved.',
   zoneFailed: 'The time zone could not be saved. Try again.',
+  // BL-CF-05: the same sentence the wizard shows, so one place owns it.
+  zoneChanged: HOST_CONFLICT_GUIDANCE,
   zoneLocked: 'The master key is locked. Unlock it, then save again.',
   sizeLabel: 'Size'
 } as const;

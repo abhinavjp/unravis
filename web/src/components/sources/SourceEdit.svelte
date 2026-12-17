@@ -82,7 +82,7 @@
     const result = row.tz.why === 'host-gone' ? await saveHost(row.host, zone, false) : await saveHostZone(row.host, zone);
     zoneBusy = false;
     if (result.ok) { zoneNote = T.zoneSaved; zoneBad = false; zone = ''; }
-    else { zoneNote = result.reason === 'locked' ? T.zoneLocked : result.reason === 'zone' ? zoneProblemText('unknown') : T.zoneFailed; zoneBad = true; }
+    else { zoneNote = result.reason === 'locked' ? T.zoneLocked : result.reason === 'zone' ? zoneProblemText('unknown') : result.reason === 'conflict' ? T.zoneChanged : T.zoneFailed; zoneBad = true; }
   }
 </script>
 

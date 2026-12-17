@@ -38,6 +38,8 @@ type ExclusiveOptions struct {
 	KeepStale bool
 	// OnWait is called when the resource is found busy and then every ProgressEvery. now is read at the call.
 	OnWait func(WaitInfo)
+	// OnRelease is called when KeepStale released the lock of a holder that was killed (its process and everything it started are gone).
+	OnRelease func(Holder)
 }
 
 // Holder is what the lock file says about the process that holds a resource.
@@ -131,6 +133,9 @@ func readHolder(path string) Holder {
 	}
 	return h
 }
+
+// holderTreeAlive reports whether a lock holder's process, or a program it started after taking the lock, still runs. A test seam.
+var holderTreeAlive = processTreeAlive
 
 // exclusiveNow and exclusiveAfter are test seams for deterministic clock/wait testing.
 var (
@@ -304,6 +309,20 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 					_ = os.Remove(path)
 					continue
 				}
+				// KeepStale never removes a lock that may still be in use, but a holder that was killed (a cancelled run, a closed job)
+				// takes its lock file with it only if it can release it. When the holder's process and everything it started are gone,
+				// nobody uses the resource any more: release it, so a person's run is not stopped by a dead pid. If a program the holder
+				// started still runs, the wait goes on (the program ends or the wait limit does).
+				if h := info().Holder; h.Known && !h.Alive {
+					if !holderTreeAlive(h.PID, h.Since) {
+						if o.OnRelease != nil {
+							o.OnRelease(h)
+						}
+						_ = os.Remove(path)
+						continue
+					}
+					goto wait
+				}
 				w := info()
 				now := exclusiveNow()
 				w.Waited, w.Limit, w.Now = now.Sub(rep.start), o.MaxWait, now
@@ -314,6 +333,7 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 				return nil, &StaleLockError{WaitInfo: w, Reason: reason}
 			}
 		}
+	wait:
 		removeWaiter = registerWaiter(path) // stands in line; the file is refreshed on every look
 		rep.report(info)
 		now := exclusiveNow()

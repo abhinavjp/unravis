@@ -269,7 +269,7 @@ PP_LOCK_BUSY=75
 pp_lock_hint() {
   cat <<HINT
     The desktop-first-instance lock is used by the CI agent's jobs and by other threads' pre-push runs, one at a time. This run waited
-    ${PP_LOCK_WAIT_SECS}s for it (0 means no limit) and did not run the test. Nothing was removed.
+    ${PP_LOCK_WAIT_SECS}s for it (0 means no limit) and did not run the test. Nothing was removed (a lock whose holder was killed and left nothing running is released on its own).
     To go on: wait for the holder named above and run this again, or raise the limit:  PREPUSH_LOCK_WAIT_SECS=1800 bash tools/ci/prepush.sh
     If the message above says the lock looks stale, remove that one file with the command it printed, then run this again.
 HINT

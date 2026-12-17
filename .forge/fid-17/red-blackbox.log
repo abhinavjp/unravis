@@ -1,0 +1,7 @@
+# api-audit-explorer/internal/blackbox [api-audit-explorer/internal/blackbox.test]
+internal\blackbox\sqlchecks_test.go:378:12: undefined: KnownCapabilityWords
+internal\blackbox\sqlchecks_test.go:381:12: undefined: KnownCapabilityWords
+internal\blackbox\sqlchecks_test.go:390:13: undefined: KnownCapabilityWords
+internal\blackbox\sqlchecks_test.go:396:2: undefined: KnownCapabilityWords
+FAIL	api-audit-explorer/internal/blackbox [build failed]
+FAIL

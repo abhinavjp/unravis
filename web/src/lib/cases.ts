@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { reportError } from './clientLog';
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
+import { HOST_CONFLICT_GUIDANCE } from './copy/zoneChoiceCopy';
 import { WRONG_CASE_KEY_REASON, signalIfAppLocked } from './lockSignal';
 import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage } from './requestTimeout';
 import { pacedSleep } from './visibility';
@@ -471,10 +472,40 @@ function toHostEntry(raw: Partial<Record<keyof HostEntry, unknown>> | null | und
   return { label: asString(raw?.label), aliases: asStrings(raw?.aliases), role: asString(raw?.role), tz: asString(raw?.tz), logicalCores: cores, runtime: asString(raw?.runtime) };
 }
 
-/** The whole host map, for the editor. */
+/** Entries and the opaque strong revision of exactly this response, never a global last-read tag. */
+export interface HostSnapshot { entries: HostEntry[]; etag: string }
+
+/** PUT must use the revision belonging to the snapshot the caller modified. */
+export interface HostsApi {
+  get(): Promise<HostSnapshot>;
+  put(entries: HostEntry[], expectedTag: string): Promise<HostSnapshot>;
+  /** The list without a revision, for a screen that only shows it. When it is absent the caller reads the snapshot. */
+  getEntries?(): Promise<HostEntry[]>;
+}
+
+const strongHostTag = (tag: string): boolean => /^"[0-9a-f]{64}"$/.test(tag);
+
+async function readHostSnapshot(response: Response): Promise<HostSnapshot> {
+  const body = await json<{ hosts?: Partial<Record<keyof HostEntry, unknown>>[] }>(response);
+  const etag = response.headers.get('ETag') ?? '';
+  if (!strongHostTag(etag) || !Array.isArray(body.hosts)) throw new CaseApiError('The computer list could not be read. Reload the page, then try again.', response.status, 'unreadable');
+  return { entries: body.hosts.map(toHostEntry), etag };
+}
+
+/** A full snapshot for writers: the revision of exactly this response comes with it. */
+export async function getHostSnapshot(signal?: AbortSignal): Promise<HostSnapshot> {
+  return readHostSnapshot(await send('/hosts', {}, signal));
+}
+
+/**
+ * The list for a screen that only shows it. The body is enough here, so a response that lost its `ETag` header on the way (a proxy or a
+ * scanner that normalises headers) still reads: only a writer needs the revision, and it asks for the snapshot.
+ */
 export async function getHostEntries(signal?: AbortSignal): Promise<HostEntry[]> {
-  const body = await json<{ hosts?: Partial<Record<keyof HostEntry, unknown>>[] }>(await send('/hosts', {}, signal));
-  return (body.hosts ?? []).map(toHostEntry);
+  const response = await send('/hosts', {}, signal);
+  const body = await json<{ hosts?: Partial<Record<keyof HostEntry, unknown>>[] }>(response);
+  if (!Array.isArray(body.hosts)) throw new CaseApiError('The computer list could not be read. Reload the page, then try again.', response.status, 'unreadable');
+  return body.hosts.map(toHostEntry);
 }
 
 /** The JSON the server reads: empty optional fields are left out so they are never saved as blanks. */
@@ -494,10 +525,30 @@ export function hostsBody(entries: HostEntry[]): { version: 1; hosts: Record<str
   };
 }
 
-/** Replaces the whole host map. The server checks it and answers with what it kept. */
-export async function putHostEntries(entries: HostEntry[], signal?: AbortSignal): Promise<HostEntry[]> {
-  const body = await json<{ hosts?: Partial<Record<keyof HostEntry, unknown>>[] }>(await send('/hosts', { method: 'PUT', body: JSON.stringify(hostsBody(entries)) }, signal));
-  return (body.hosts ?? []).map(toHostEntry);
+/** Conditional replacement. The expected tag is required and must belong to the snapshot modified. Never retries a whole list. */
+export async function putHostEntries(entries: HostEntry[], expectedTag: string, signal?: AbortSignal): Promise<HostSnapshot> {
+  if (!strongHostTag(expectedTag)) throw new CaseApiError('Read the computer list before saving it. Reload the page, then save again.', 428, 'hosts-precondition-required');
+  return readHostSnapshot(await send('/hosts', { method: 'PUT', headers: { 'If-Match': expectedTag }, body: JSON.stringify(hostsBody(entries)) }, signal));
+}
+
+export const HOST_CAS_ATTEMPTS = 3;
+
+export function hostConflict(): CaseApiError { return new CaseApiError(HOST_CONFLICT_GUIDANCE, 412, 'hosts-conflict'); }
+
+/** Re-read and reapply intent, never replay an old replacement. Null entries mean no write is needed. */
+export async function modifyHosts<T>(apply: (entries: HostEntry[]) => { entries: HostEntry[] | null; result: T }, api: HostsApi = { get: () => getHostSnapshot(), put: (entries, tag) => putHostEntries(entries, tag) }): Promise<{ snapshot: HostSnapshot; result: T }> {
+  for (let attempt = 0; attempt < HOST_CAS_ATTEMPTS; attempt++) {
+    const fresh = await api.get();
+    const intent = apply(fresh.entries);
+    if (intent.entries === null) return { snapshot: fresh, result: intent.result };
+    try {
+      return { snapshot: await api.put(intent.entries, fresh.etag), result: intent.result };
+    } catch (error) {
+      // A network/save failure is ambiguous; only a named stale refusal is safe to retry.
+      if (!(error instanceof CaseApiError) || error.status !== 412 || error.reason !== 'hosts-stale') throw error;
+    }
+  }
+  throw new CaseApiError(HOST_CONFLICT_GUIDANCE, 412, 'hosts-stale');
 }
 
 export interface ImportRequest {

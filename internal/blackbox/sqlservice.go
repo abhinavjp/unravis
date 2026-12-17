@@ -1335,36 +1335,7 @@ func (m *SQLManager) ConfirmLoginDir(cfg Config, configPath string, warnings ...
 // The runner-side worker calls the same contract on a clean Run exit.
 func PublishSQLStopped(folder string) error {
 	dir := SQLDataDir(folder)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	data, err := json.Marshal(bbsql.StatusDoc{Enabled: false, State: "off", Failures: 0})
-	if err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, "status-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(name, filepath.Join(dir, "status.json")); err != nil {
-		return err
-	}
-	done = true
-	return nil
+	return bbsql.WriteStatus(dir, bbsql.StatusDoc{State: "off", CrashReport: bbsql.ReadCrashReport(dir)})
 }
 
 // RemoveSQL stops and deletes the SQL service and prints the owner-run revoke
