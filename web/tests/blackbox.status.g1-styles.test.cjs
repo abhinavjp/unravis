@@ -20,9 +20,10 @@ test('G1-1: cards grow with their text and nothing is clamped (prototype .card, 
   assert.doesNotMatch(overview, /overflow: hidden/);
 });
 
-test('G1-2: the header actions do not wrap and keep the default justification (prototype .hl-act)', () => {
+test('G1-2: the header actions do not wrap on a desktop, wrap on a phone, and keep the default justification (prototype .hl-act)', () => {
   assert.match(overview, /\.hl-act \{ position: relative; flex: none; margin-left: auto; display: flex; gap: var\(--space-2\); align-items: center; \}/);
-  assert.doesNotMatch(overview, /\.hl-act \{[^}]*(flex-wrap|justify-content)/);
+  assert.doesNotMatch(overview, /\.hl-act \{ position: relative[^}]*(flex-wrap|justify-content)/);
+  assert.match(overview, /@media \(max-width: 600px\) \{[\s\S]*\.hl-act \{ grid-column: 1 \/ -1; margin-left: 0; flex-wrap: wrap; \}/, 'on a phone the row wraps (prototype line 502)');
 });
 
 test('G1-3: the result in #res has the prototype padding, size and tone backgrounds (prototype line 239)', () => {

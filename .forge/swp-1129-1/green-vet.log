@@ -1,0 +1,17 @@
+# 2026-12-17T13:29:28Z go version go1.27.5 linux/amd64
+# gofmt -l on every .go file this branch changes:
+internal/blackbox/logs.go
+internal/blackbox/logs_test.go
+internal/blackbox/logs_walk.go
+internal/blackbox/logs_walk_test.go
+internal/blackbox/recorder.go
+internal/blackbox/recorder_test.go
+internal/blackbox/sources_logroots_test.go
+# output (empty = clean):
+# gofmt rc=0
+# go vet ./internal/blackbox/
+# rc=0
+# GOOS=windows go vet ./internal/blackbox/
+# rc=0
+# go build ./... rc=0
+# GOOS=windows go build ./... rc=0

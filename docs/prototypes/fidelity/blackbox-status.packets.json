@@ -8,6 +8,12 @@
     { "id": "P-drives-routes", "what": "FID-22 routes + CLI + MCP + Code Mode", "hubJob": 104765 },
     { "id": "P-sql-proto-sync", "what": "prototype SQL check list synced with develop (deadlock event times BL-810, plan fingerprints BL-822)", "hubJob": 105034 },
     { "id": "P-gate-covers", "what": "gate picture covers, case scroll reset, per-screen baselines (edited directly by the factory session, then reviewed by a hub job)", "lapse": "D-2026-12-06-1", "hubReviewJob": 105062 },
-    { "id": "P-record-levels-ui", "what": "Recorder level picker screen under Process list (BL-1018 UI): hub patch 106398 rejected, built in the session, independent hub review", "lapse": "D-2026-12-10-1", "hubReviewJob": 106406 }
+    { "id": "P-record-levels-ui", "what": "Recorder level picker screen under Process list (BL-1018 UI): hub patch 106398 rejected, built in the session, independent hub review", "lapse": "D-2026-12-10-1", "hubReviewJob": 106406 },
+    { "id": "P-words-rc95-ui", "what": "BL-1082 BL-1083 built to the amended prototype (PR 1161)", "hubJob": 107881 },
+    { "id": "P-words-rc95-disk-tests", "what": "BL-1083 FID-22 disk tests to the Low on space / Could not read rule (PR 1161)", "hubJob": 107908 },
+    { "id": "P-1217-ui", "what": "owner approval 17 Dec 2026: Redis server unlocked with the other-server warning, closable notes, Coverage in the charts head", "hubJob": 109215 },
+    { "id": "P-1217-session", "what": "owner approval 17 Dec 2026: prototype update, merges, redisRemoteAddress, screen data check, gate DEV-25 and form script, e2e spec (edited in the session, then reviewed by hub jobs)", "lapse": "D-2026-12-17-2", "hubReviewJob": 109248 },
+    { "id": "P-1217-far-password", "what": "a Redis on another computer asks for its password before saving (BL-1195 route refuses one without; BL-1198), edited in the session", "lapse": "D-2026-12-17-2", "hubReviewJob": 109249 },
+    { "id": "P-1217-gate-fixes", "what": "fixes found by the full fidelity run: Redis security note carries the command only, Copied. by its button, blocking chain one-query note, gate covers the Coverage window (edited in the session)", "lapse": "D-2026-12-17-2", "hubReviewJob": 109360 }
   ]
 }

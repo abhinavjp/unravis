@@ -82,7 +82,7 @@
     "owner": "Blackbox build-out",
     "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
     "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
-    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "note": "Live-verified on Windows 11 (2026-12-17, BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer)",
     "markers": [
      "memCommitLimit",
      "pageFileUsagePeakPct"
@@ -304,6 +304,87 @@
      "stateReason"
     ],
     "note": "Built part only (PR 1136); NOT live-verified. The open rest is BL-1177 in rc.95."
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.95": {
+  "cutAt": "2026-12-18T18:00:00Z",
+  "items": [
+   {
+    "id": "BL-1196",
+    "title": "Redis on another server is allowed with a security warning; the stored password goes only to the address it was typed for",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2gHqJwM4n4gfeVmj97PATF",
+    "approvedWords": "It should never be locked",
+    "markers": [
+     "redis-address",
+     "redis-remote-warning"
+    ],
+    "note": "Built in the recorder, helper CLI and app route; NOT live-verified against a real remote Redis."
+   },
+   {
+    "id": "BL-1005",
+    "title": "Blackbox Coverage screen and its Coverage buttons",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H",
+    "approvedWords": "D1-status: Approve (covers the Coverage button)",
+    "markers": [
+     "Coverage is not available in this run of Unravis."
+    ],
+    "note": "Not live-verified on a recording."
+   },
+   {
+    "id": "BL-1082",
+    "title": "Status screen says why charts are empty while the recorder is stopped",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H",
+    "approvedWords": "D1-status: Approve",
+    "markers": [
+     "Recording is stopped, so there are no new readings"
+    ]
+   },
+   {
+    "id": "BL-1083",
+    "title": "Disk space says Low or Could not read for a watched drive",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H",
+    "approvedWords": "D1-status: Approve",
+    "markers": [
+     "Could not read "
+    ]
+   },
+   {
+    "id": "BL-1110",
+    "title": "Blackbox status screen matches the re-approved prototype",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H",
+    "approvedWords": "D1-status: Approve (re-baseline for PR 1161 and 1167)",
+    "markers": [
+     "Full blocking chain"
+    ]
+   },
+   {
+    "id": "BL-1190",
+    "title": "A recorder update waits for a late status port instead of rolling back",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcVJxZuzatTxNk7BTxQ6xJRN",
+    "approvedWords": "publish RC releases within the established project scope",
+    "markers": [
+     "waitAnswer"
+    ],
+    "note": "Not proven by a real update."
+   },
+   {
+    "id": "BL-AUD-048",
+    "title": "Large machine lists work end to end",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H",
+    "approvedWords": "D4: no machine limit, batches of 20",
+    "markers": [
+     "The saved server list would be too big."
+    ],
+    "note": "Tested with fakes only."
    }
   ],
   "deferrals": []

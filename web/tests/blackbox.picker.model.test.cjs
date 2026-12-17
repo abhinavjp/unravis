@@ -156,10 +156,10 @@ test('BBCK-1 no password or token travels in a record request or a saved block',
 });
 
 // BL-1089 (BBC-12, BBC-03): the saved-connection picker of the status forms (not the What to record picker above).
-test('BBC-12 the saved-connection picker greys out a Redis entry only when its host is not this PC (own names included)', () => {
+test('BBC-12 the saved-connection picker marks a Redis entry "(not this PC)" only when its host is not this PC (own names included); owner 17 Dec 2026: it can be picked', () => {
   const fs2 = require('node:fs');
   const src = fs2.readFileSync(path.resolve(__dirname, '..', 'src', 'lib', 'blackboxStatusConnection.ts'), 'utf8');
-  assert.match(src, /disabled: !localRedis\(r\.host, ownNames\)/);
+  assert.match(src, /remote: !localRedis\(r\.host, ownNames\)/);
   const { localRedis } = loadTypeScript('src/lib/blackboxStatusConnection.ts');
   const names = ['web-a', 'web-a.corp.example.test'];
   const rows = ['127.0.0.1', 'localhost', 'web-a', 'WEB-A.corp.example.test', 'redis.example.test', '10.0.0.5'];

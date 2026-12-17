@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { BlackboxItem } from '../lib/blackbox';
-  import { statusRow, type AreaCard } from '../lib/blackboxAreas';
+  import { chartsCaption, statusRow, type AreaCard } from '../lib/blackboxAreas';
   import { BBA_TEXT as T } from '../lib/copy/blackboxAreasCopy';
   import { BB_TEXT } from '../lib/copy/blackboxCopy';
   import Chip from './BlackboxStatusChip.svelte';
@@ -18,7 +18,7 @@
   });
   const why = $derived(restartReason(restart));
   const noReading = $derived(!item.facts?.lastSample);
-  const wait = $derived(T.chartsWait(item.facts?.intervalSeconds));
+  const wait = $derived(chartsCaption(item, cards[0]));
 </script>
 
 <div class="row-top">

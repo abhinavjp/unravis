@@ -12,7 +12,7 @@ import type { RedisEncryption } from './blackboxRedis';
 export type WholeKind = 'sql' | 'redis' | 'mongo';
 
 export interface SqlWhole { server: string; windows: boolean; user: string; password: string; hasSavedPassword: boolean; /** BBC-03: the "Save this connection" tick. Absent: the form has no such tick (nothing is listed). */ keep?: boolean }
-export interface RedisWhole { port: string; user: string; password: string; hasSavedPassword: boolean; /** The Encryption choice. Absent: the form sends none (a saved id). */ enc?: RedisEncryption; /** BBC-03: the tick, and what is saved when it is on. Absent: no tick. */ keep?: boolean; entry?: RedisConnectionInput }
+export interface RedisWhole { /** The typed server. Absent: this PC (127.0.0.1). */ host?: string; /** host:port of a Redis on another server, empty for the one on this PC. */ address?: string; port: string; user: string; password: string; hasSavedPassword: boolean; /** The Encryption choice. Absent: the form sends none (a saved id). */ enc?: RedisEncryption; /** BBC-03: the tick, and what is saved when it is on. Absent: no tick. */ keep?: boolean; entry?: RedisConnectionInput }
 export interface MongoWhole { address: string; user: string; password: string; authDb?: string; /** The Encryption choice, and the token that answers the other-server warning. */ enc?: MongoEncryption; /** BBC-03: the tick, whether a saved connection is already in use, and what is saved when the tick is on. Absent: no tick. */ keep?: boolean; picked?: boolean; entry?: RememberConnectionInput }
 /** Where the form stands: a failed card that was refused (sign-in rejected) needs a typed password; a saved connection may keep its own. */
 export interface WholeContext { refused: boolean; picked: boolean }
@@ -164,6 +164,14 @@ export function offersWhole(c: TechCard): c is TechCard & { id: WholeKind } {
 /** The note a person can send to the admin of another server: names the server and what is wrong, never a password or localhost. */
 export function adminNote(server: string, cards: readonly { title: string; note: string }[]): string {
   return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
+}
+
+/** The note for whoever runs a Redis on another server: what the Blackbox wants to read, to allow it from this server only, to use TLS, and the read-only user script. */
+export function redisSecurityNote(server: string, host: string, port: string, script: string): string {
+  // The note carries the command only (prototype REDIS_CMD); the how-to lines around it in the recorder's script are for the person who runs it here.
+  const setUser = script.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^ACL SETUSER /i.test(line));
+  const command = setUser.length ? setUser : script.trim() ? [script.trim()] : [];
+  return [T.noteGreeting, '', T.redisNoteIntro(server, host.trim(), port.trim() || '6379'), T.redisNoteAsk(server), ...command, '', T.noteThanks].join('\n');
 }
 
 /** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */

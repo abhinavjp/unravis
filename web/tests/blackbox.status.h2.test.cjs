@@ -34,7 +34,7 @@ test('Find out why and Not sure why it stopped are not offered when the disk pau
 
 test('a saved Redis connection says where it reads, also when a saved one was picked', () => {
   assert.ok(!/draft\.pick && !draft\.password\)\) \{/.test(run));
-  assert.ok(run.includes("FORM.savedRedis('127.0.0.1:' + draft.port.trim(), encryptionWords(draft))"));
+  assert.ok(run.includes("FORM.savedRedis(redisAt(draft), encryptionWords(draft))"));
 });
 
 test('a SQL form on an existing connection starts on the server the card uses; a new one stays empty', () => {

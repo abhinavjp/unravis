@@ -801,7 +801,7 @@ func TestBBCoverageDetailPerDataType(t *testing.T) {
 		byType[m["type"].(string)] = m
 		order = append(order, m["type"].(string))
 	}
-	if strings.Join(order, ",") != "host_metrics,processes,events,sql,redis,mongo,iis_log" {
+	if strings.Join(order, ",") != "host_metrics,processes,events,sql,iis_log,queue,services,redis,mongo" {
 		t.Fatalf("types: %v", order)
 	}
 	host := byType["host_metrics"]
@@ -849,7 +849,7 @@ func TestBBCoverageDetailDropsSQLWhenItIsNotRecorded(t *testing.T) {
 	for _, d := range out["items"].([]any)[0].(map[string]any)["dataTypes"].([]any) {
 		names = append(names, d.(map[string]any)["type"].(string))
 	}
-	if strings.Join(names, ",") != "host_metrics,processes,events,sql,redis,mongo,iis_log" {
+	if strings.Join(names, ",") != "host_metrics,processes,events,sql,iis_log,queue,services,redis,mongo" {
 		t.Errorf("types %v", names)
 	}
 	// A recorder that has SQL points in the window shows the type even when the list says nothing about it.
@@ -887,13 +887,14 @@ func TestBBCoverageDetailWithNothingRecordedIsStaleNotFresh(t *testing.T) {
 func TestBBCoverageSharesTheRateCounter(t *testing.T) {
 	f := newBBFake(t)
 	b := bbCoverageBridge(f)
-	// A detail by id is two calls; three of them use the six of the minute.
+	// A detail by id is two counted calls; three of them use the six of the minute. The list read for the saved entry is not counted
+	// and is cached, so it adds one request.
 	for i := 0; i < 3; i++ {
 		if _, err := b.call(context.Background(), "blackbox_get_coverage", bbArgsOf(map[string]any{"id": bbTestID})); err != nil {
 			t.Fatalf("detail %d: %v", i+1, err)
 		}
 	}
-	if f.count() != 6 {
+	if f.count() != 7 {
 		t.Fatalf("%d requests", f.count())
 	}
 	for _, tool := range []string{"blackbox_get_coverage", "blackbox_get_events", "blackbox_get_status"} {
@@ -905,7 +906,7 @@ func TestBBCoverageSharesTheRateCounter(t *testing.T) {
 			t.Errorf("%s over the limit: %v", tool, err)
 		}
 	}
-	if f.count() != 6 {
+	if f.count() != 7 {
 		t.Errorf("the limit let %d requests through", f.count())
 	}
 }

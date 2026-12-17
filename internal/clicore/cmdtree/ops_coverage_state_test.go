@@ -175,6 +175,28 @@ func TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd(t *testing.T) {
 		}
 	})
 
+	// BL-630 review round 3 (finding 1b): a key the reader does not know (crashReport, or whatever a newer SQL service
+	// adds next) must not make this CLI report a working SQL service as unknown.
+	t.Run("status file with a newer runner's keys is still working", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(blackbox.SQLDataDir(dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(blackbox.SQLDataDir(dir), "status.json")
+		lastOK := opsFixNow.Add(-time.Minute).Format(time.RFC3339)
+		body := `{"enabled":true,"state":"on","failures":0,"lastOK":"` + lastOK + `","crashReport":{"count":1,"newestUTC":"2026-12-01T12:00:00Z"},"futureKey":1}`
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, opsFixNow, opsFixNow); err != nil {
+			t.Fatal(err)
+		}
+		svc, _, got := opsReadSQLServiceStatus(dir, opsFixNow)
+		if svc != coverage.ServiceWorking || got == nil {
+			t.Errorf("got %q %v, want %q", svc, got, coverage.ServiceWorking)
+		}
+	})
+
 	t.Run("corrupt status file is unknown, never not_installed", func(t *testing.T) {
 		dir := t.TempDir()
 		if err := os.MkdirAll(blackbox.SQLDataDir(dir), 0o700); err != nil {

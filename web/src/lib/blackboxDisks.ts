@@ -103,6 +103,7 @@ export interface Place {
   unreadable: boolean;
   waiting: boolean;
   skipped: boolean;
+  isPath?: boolean;
 }
 
 export interface PlaceContext { floor?: number; now: number }
@@ -124,7 +125,8 @@ export function placeOf(row: DiskRow, ctx: PlaceContext): Place {
   const pct = percentOf(row);
   const base = {
     key: name.toLowerCase(), name, label, recording, state: row.state, pct, freeBytes: row.freeBytes, totalBytes: row.totalBytes,
-    age: ageText(row.lastGoodAt, ctx.now), why: '', low: false, unreadable: false, waiting: false, skipped: false
+    age: ageText(row.lastGoodAt, ctx.now), why: '', low: false, unreadable: false, waiting: false, skipped: false,
+    isPath: !row.letter
   };
   if (row.state === 'unreachable') return { ...base, tone: 'warn', word: T.cantRead, why: whyWords(row.reason), unreadable: true };
   if (row.state === 'waiting') return { ...base, tone: 'idle', word: T.stillWaiting, waiting: true };
@@ -182,14 +184,17 @@ export function diskSummary(status: DisksStatus | undefined, ctx: SummaryContext
   const floor = ctx.floor;
   const low = places.filter((p) => p.low), unreadable = places.filter((p) => p.unreadable && p !== rec), waiting = places.filter((p) => p.waiting && p !== rec);
   const stopped = ctx.stopped || rec?.tone === 'bad' || (!rec && floor !== undefined && recPct !== undefined && recPct < floor);
-  const baseTone: Tone = rec ? rec.tone : recPct !== undefined && recPct < DISK_WARN_PERCENT ? 'warn' : 'good';
-  const tone: Tone = stopped ? 'bad' : baseTone;
-  const word = tone === 'bad' ? T.tooFull : rec ? (tone === rec.tone ? rec.word : T.gettingFull) : tone === 'warn' ? T.gettingFull : T.allFine;
+  const recTone: Tone = stopped ? 'bad' : rec ? rec.tone : recPct !== undefined && recPct < DISK_WARN_PERCENT ? 'warn' : 'good';
+  const recWord = stopped ? T.tooFull : rec ? rec.word : recTone === 'warn' ? T.gettingFull : T.allFine;
+  const tone: Tone = recTone !== 'good' ? recTone : (low.length || unreadable.length) ? 'warn' : 'good';
+  const word = recTone !== 'good' ? recWord : low.length ? T.lowOnSpace : unreadable.length ? T.couldNotRead : T.allFine;
   const attn = tone === 'bad' || tone === 'warn';
-  const lowText = low.length ? T.lowText(names(low.map((p) => p.name)), plural(low.length)) : '';
+  const drvName = (p: Place): string => p.isPath || !/^[A-Z]:$/i.test(p.name) ? p.name : 'Drive ' + p.name;
+  const lowText = low.length ? T.lowText(names(low.map(drvName)), plural(low.length)) : '';
+  const unText = unreadable.length ? T.unreadableText(names(unreadable.map((p) => p.name))) : '';
   const waitLine = waiting.length ? T.waitingLine(waiting.length, waiting[0].pct, waiting[0].age) : '';
-  const line = T.line(places.length, letter, recPct, stopped, lowText, unreadable.length, waitLine);
-  const driveSay = stopped ? T.stoppedSay(floor, letter) : tone === 'warn' && recPct !== undefined && !rec?.unreadable ? T.gettingFullSay(letter, recPct, floor) : '';
+  const line = T.line(places.length, letter, recPct, stopped, lowText, unText, waitLine);
+  const driveSay = stopped ? T.stoppedSay(floor, letter) : recTone === 'warn' && recPct !== undefined && !rec?.unreadable ? T.gettingFullSay(letter, recPct, floor) : '';
   const others = [lowText, unreadable.map((p) => T.cantReadSay(p.name, p.why)).join(' '), waiting.length ? T.slowSay(names(waiting.map((p) => p.name)), plural(waiting.length)) : ''].filter(Boolean).join(' ');
   const say = [driveSay, others && others + (stopped ? T.onlyCanStop(letter) : T.notAffected)].filter(Boolean).join(' ');
   const rows = places.map((p) => p.unreadable ? T.noteCantRead(p.name, p.why)
@@ -199,7 +204,7 @@ export function diskSummary(status: DisksStatus | undefined, ctx: SummaryContext
   const note = [T.noteTitle(places.length), ...rows, T.noteFloor(letter, floor)].join('\n');
   const parts: string[] = [];
   if (stopped) parts.push(T.adminStopped(floor, letter));
-  else if (tone === 'warn' && recPct !== undefined && !rec?.unreadable) parts.push(T.adminGettingFull(letter, recPct));
+  else if (recTone === 'warn' && recPct !== undefined && !rec?.unreadable) parts.push(T.adminGettingFull(letter, recPct));
   if (low.length) parts.push(low.map((p) => T.adminLow(p.name, p.pct ?? 0)).join(' ') + T.adminLowTail);
   if (unreadable.length) parts.push(unreadable.map((p) => T.adminCantRead(p.name, p.why)).join(' and ') + T.adminCantReadTail);
   return { tone, word, attn, quiet: !!(low.length || unreadable.length || waiting.length), line, say, admin: (parts.length ? parts.join(' ') + '\n' : '') + note, places, floor, letter, stopped };

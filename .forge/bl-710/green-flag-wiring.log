@@ -1,0 +1,14 @@
+BL-710 flag wiring: green run after restoring (2026-12-17T13:26:26Z)
+$ go test -count=1 -v -run 'TestApplyPasses|TestUpdateParsesForMarker|TestUpdateHelperArgsReach' ./internal/blackbox/ ./cmd/unravis-blackbox/
+=== RUN   TestApplyPassesForMarkerWithTheMarkerWord
+--- PASS: TestApplyPassesForMarkerWithTheMarkerWord (0.00s)
+=== RUN   TestApplyPassesNoForMarkerWithoutAReadableMarker
+--- PASS: TestApplyPassesNoForMarkerWithoutAReadableMarker (0.00s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	0.043s
+=== RUN   TestUpdateParsesForMarkerIntoTheManager
+--- PASS: TestUpdateParsesForMarkerIntoTheManager (0.00s)
+=== RUN   TestUpdateHelperArgsReachForMarker
+--- PASS: TestUpdateHelperArgsReachForMarker (0.00s)
+PASS
+ok  	api-audit-explorer/cmd/unravis-blackbox	0.029s

@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "item": "bl-1174-doctor-recovery",
+  "title": "Doctor state and copy-paste recovery per collection class (CLI, MCP, Code mode)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ac23698"
+          ],
+          "rev": "ac23698d0a4074d882a96a44aa234f67cc194b91",
+          "at": "2026-12-17T04:37:15.039Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ac23698"
+          ],
+          "rev": "ac23698d0a4074d882a96a44aa234f67cc194b91",
+          "at": "2026-12-17T04:37:23.503Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3f031c6"
+          ],
+          "rev": "3f031c6761e1536e137948566867ea06f7e0e3d3",
+          "at": "2026-12-17T04:46:36.464Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3f031c6"
+          ],
+          "rev": "3f031c6761e1536e137948566867ea06f7e0e3d3",
+          "at": "2026-12-17T04:46:50.389Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e193de2"
+          ],
+          "rev": "e193de23c044a87330c26c84511f12b1d993ab0f",
+          "at": "2026-12-17T04:58:10.491Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e193de2"
+          ],
+          "rev": "e193de23c044a87330c26c84511f12b1d993ab0f",
+          "at": "2026-12-17T04:58:23.495Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:bce0d35"
+          ],
+          "rev": "bce0d354fda93a16b87426406865bc6374572d7b",
+          "at": "2026-12-17T05:38:47.940Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bce0d35"
+          ],
+          "rev": "bce0d354fda93a16b87426406865bc6374572d7b",
+          "at": "2026-12-17T05:38:57.016Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5bc36e0"
+          ],
+          "rev": "5bc36e0395e70775365638d448e5cacab940d45d",
+          "at": "2026-12-17T06:11:12.633Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5bc36e0"
+          ],
+          "rev": "5bc36e0395e70775365638d448e5cacab940d45d",
+          "at": "2026-12-17T06:11:24.431Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:04110d6"
+          ],
+          "rev": "04110d6927d66974f082b2f8de72b48f9cac1178",
+          "at": "2026-12-17T06:28:03.679Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:04110d6"
+          ],
+          "rev": "04110d6927d66974f082b2f8de72b48f9cac1178",
+          "at": "2026-12-17T06:28:12.521Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T06:28:12.521Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T04:18:29.559Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Doctor state and copy-paste recovery per collection class (CLI, MCP, Code mode)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T04:18:29.559Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1174-doctor-recovery\",\"thread\":null,\"backlog\":[\"BL-1174\"]}"
+    },
+    {
+      "at": "2026-12-17T04:37:15.039Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T04:37:23.503Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T04:46:36.464Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T04:46:50.389Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T04:58:10.491Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T04:58:23.495Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T05:38:47.940Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T05:38:57.016Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T06:11:12.633Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T06:11:24.431Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T06:28:03.679Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T06:28:12.521Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1174-doctor-recovery",
+    "thread": null,
+    "backlog": [
+      "BL-1174"
+    ]
+  }
+}

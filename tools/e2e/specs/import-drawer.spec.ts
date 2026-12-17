@@ -14,7 +14,7 @@
 //   IMPORT-10  a computer that left the list after the check sends the person back to its card, and adding it finishes the import
 import { test, expect, type Page } from '../support/fixtures';
 import { goHome, openCase } from '../support/ui';
-import { createCase, ensureHost, importFile, type ApiFn } from '../support/api';
+import { createCase, ensureHost, importFile, putHostList, type ApiFn } from '../support/api';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { join } from 'node:path';
@@ -385,7 +385,7 @@ test('IMPORT-10: a computer that left the list after the check sends the person 
   await ack(page).check();
 
   // The list changes between the check and the import: web-a is gone, so the server refuses the file for its computer.
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   await dlg.getByRole('button', { name: 'Add 1 file', exact: true }).click();
 
   // Back on the Check step, on the card of that server, which is open and focused.

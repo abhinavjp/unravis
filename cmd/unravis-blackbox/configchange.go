@@ -221,6 +221,10 @@ func sqlShowText(cfg blackbox.Config) string {
 	if on, _ := cfg.SQLQueryText(); on {
 		text = "on"
 	}
+	warning := ""
+	if cfg.SQLHeavyOutsideDeep() {
+		warning = "  " + blackbox.SQLHeavyWarning + "\n"
+	}
 	port, instance := "default", "default"
 	if cfg.Probe.Port > 0 {
 		port = strconv.Itoa(cfg.Probe.Port)
@@ -228,7 +232,7 @@ func sqlShowText(cfg blackbox.Config) string {
 	if cfg.Probe.Instance != "" {
 		instance = cfg.Probe.Instance
 	}
-	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters +
+	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters + warning +
 		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
 			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
 }

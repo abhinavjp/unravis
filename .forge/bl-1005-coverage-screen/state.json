@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1005-coverage-screen",
   "title": "Blackbox coverage screen (R7, R5)",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:12:28.134Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -61,12 +61,233 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T12:36:16.019Z"
+      "updatedAt": "2026-12-16T22:49:27.785Z"
     },
     "implement": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:57:59.898Z"
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:02def25"
+          ],
+          "rev": "02def2568261a9abfeedb04cf11c05793071c5b8",
+          "at": "2026-12-16T23:00:19.157Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:02def25"
+          ],
+          "rev": "02def2568261a9abfeedb04cf11c05793071c5b8",
+          "at": "2026-12-16T23:00:33.791Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5f703c9"
+          ],
+          "rev": "5f703c933a88066700a9b4c3dd97c8d999b7a932",
+          "at": "2026-12-16T23:11:49.885Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5f703c9"
+          ],
+          "rev": "5f703c933a88066700a9b4c3dd97c8d999b7a932",
+          "at": "2026-12-16T23:12:01.910Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:4aa598e"
+          ],
+          "rev": "4aa598e5d4ffa0c2f17842820210e5f6022eaba6",
+          "at": "2026-12-16T23:25:38.439Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4aa598e"
+          ],
+          "rev": "4aa598e5d4ffa0c2f17842820210e5f6022eaba6",
+          "at": "2026-12-16T23:25:51.159Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b7ebffd"
+          ],
+          "rev": "b7ebffd0e8c6310f67a24042c8638b28a4096e29",
+          "at": "2026-12-16T23:56:30.488Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b7ebffd"
+          ],
+          "rev": "b7ebffd0e8c6310f67a24042c8638b28a4096e29",
+          "at": "2026-12-16T23:56:39.116Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e53d963"
+          ],
+          "rev": "e53d963a0bded3b0c616360f7681608be4307195",
+          "at": "2026-12-17T00:05:00.546Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:e53d963"
+          ],
+          "rev": "e53d963a0bded3b0c616360f7681608be4307195",
+          "at": "2026-12-17T00:05:08.898Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bcd750d"
+          ],
+          "rev": "bcd750d14f3d2eef915e8a8f4dd67e3ee1bef1f4",
+          "at": "2026-12-17T00:14:07.071Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bcd750d"
+          ],
+          "rev": "bcd750d14f3d2eef915e8a8f4dd67e3ee1bef1f4",
+          "at": "2026-12-17T00:14:20.933Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e39a799"
+          ],
+          "rev": "e39a799cf8560c2ca0e78f6a1f2266eb3e11659a",
+          "at": "2026-12-17T00:29:11.709Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e39a799"
+          ],
+          "rev": "e39a799cf8560c2ca0e78f6a1f2266eb3e11659a",
+          "at": "2026-12-17T00:29:20.317Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b81705d"
+          ],
+          "rev": "b81705d789b1c559fece43ea16f7913b7001c0ca",
+          "at": "2026-12-17T00:54:25.766Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b81705d"
+          ],
+          "rev": "b81705d789b1c559fece43ea16f7913b7001c0ca",
+          "at": "2026-12-17T00:54:37.468Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:49b05c0"
+          ],
+          "rev": "49b05c01bbd584dfc7c2d5b7742740625cdaeee6",
+          "at": "2026-12-17T01:24:24.416Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:49b05c0"
+          ],
+          "rev": "49b05c01bbd584dfc7c2d5b7742740625cdaeee6",
+          "at": "2026-12-17T01:24:37.300Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a13581e"
+          ],
+          "rev": "a13581e7e98f3f9ebc7b081bcb3e32e387336fa2",
+          "at": "2026-12-17T01:51:06.119Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a13581e"
+          ],
+          "rev": "a13581e7e98f3f9ebc7b081bcb3e32e387336fa2",
+          "at": "2026-12-17T01:51:16.200Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T01:51:16.200Z"
     },
     "review": {
       "status": "pending",
@@ -79,13 +300,17 @@
       "updatedAt": "2026-12-08T11:05:59.746Z"
     }
   },
-  "handoff": null,
+  "handoff": {
+    "summary": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both). PR 1165 has the shared reading and CLI, MCP, Code mode; draft PR 1167 has the screen. The blackbox-status fidelity check fails on 1167 and no fidelity gate has compared the coverage screen with its prototype.",
+    "next": "Owner: review both PRs; decide the fidelity route (BL-1186). Then a packaged-build check before ticking BL-1005 and BL-AUD-055..058.",
+    "updatedAt": "2026-12-17T00:30:52.440Z"
+  },
   "blockers": [
     {
       "id": "B1",
       "text": "Preparation only, nothing built. Waits for: the owner answers D-1 and D-2 before P-02, P-03 and P-04 merge (decisions.md); the BL-1011 prototype approval (P-08 to P-10); the owner go to implement. Reopen path at BL-1011: factory.mjs invalidate bl-1005-coverage-screen --from prototype, record goldfish-review, fidelity-gate and owner-approved, then re-record spec-complete and plan-complete.",
       "since": "2026-12-08T11:17:30.322Z",
-      "resolvedAt": null
+      "resolvedAt": "2026-12-16T22:49:27.701Z"
     }
   ],
   "decisions": [],
@@ -167,11 +392,167 @@
       "event": "regroomed",
       "stage": "plan",
       "detail": "R2 triage B-1005-1006-1007 (R2A-21): the R1 edit left prototype pending and plan passed while plan was the current stage, which factory.mjs validate refuses (lib/state.mjs:52-54). Prototype is marked not-needed here because the prototype is packet P-07, shown in the BL-1011 round; plan stays active with its plan-complete gate; implement stays pending."
+    },
+    {
+      "at": "2026-12-16T22:49:27.701Z",
+      "event": "unblocked",
+      "stage": "plan",
+      "detail": "B1"
+    },
+    {
+      "at": "2026-12-16T22:49:27.785Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-16T22:49:27.865Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"bl1005-coverage-doors\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
+    },
+    {
+      "at": "2026-12-16T23:00:19.157Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:00:33.791Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:11:49.885Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:12:01.910Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:25:38.439Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T23:25:51.159Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:37:39.167Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1165,\"branch\":\"bl1005-coverage-screen\",\"thread\":null,\"backlog\":[\"BL-1005\"]}"
+    },
+    {
+      "at": "2026-12-16T23:37:39.268Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both), and no fidelity gate was run for the coverage screen. PR 1165 has the shared reading and CLI, MCP, Code mode; the screen is in the second PR. packets-verified is not recorded."
+    },
+    {
+      "at": "2026-12-16T23:56:30.488Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:56:39.116Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:05:00.546Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:05:08.898Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    },
+    {
+      "at": "2026-12-17T00:14:07.071Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:14:20.933Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:29:11.709Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T00:29:20.317Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:30:52.440Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Built from the launch task assignment to build BL-1005 to the prototype approved in #814; blocker B1 was lifted on that basis. No separate owner answer to D-1 or D-2 is on file (the build follows the recommended A for both). PR 1165 has the shared reading and CLI, MCP, Code mode; draft PR 1167 has the screen. The blackbox-status fidelity check fails on 1167 and no fidelity gate has compared the coverage screen with its prototype."
+    },
+    {
+      "at": "2026-12-17T00:54:25.766Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:54:37.468Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T01:24:24.416Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T01:24:37.300Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T01:51:06.119Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T01:51:16.200Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
-    "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "pr": 1165,
+    "branch": "bl1005-coverage-screen",
     "thread": null,
     "backlog": [
       "BL-1005"

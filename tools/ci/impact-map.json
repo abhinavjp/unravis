@@ -216,6 +216,16 @@
   },
   {
    "paths": [
+    "docs/blackbox/collection-expectations.json"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "web": false,
+   "why": "internal/blackbox/doctor_collections_test.go holds each catalogue group's class to the classes of docs/blackbox/collection-expectations.json (BL-1174)"
+  },
+  {
+   "paths": [
     "internal/importer/wincounters/testdata/**",
     "internal/importer/dotnetcounters/testdata/**",
     "internal/importer/accesslog/testdata/**"
@@ -987,7 +997,10 @@
    "blackbox-picker-sites.spec.ts": [
     "blackbox"
    ],
-   "blackbox-status-redis.spec.ts": [
+   "blackbox-status-approved-1217.spec.ts": [
+    "blackbox"
+  ],
+  "blackbox-status-redis.spec.ts": [
     "blackbox"
    ],
    "blackbox-status-consistency.spec.ts": [
@@ -1044,6 +1057,8 @@
     "sources",
     "timeline"
    ],
+   "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
+   "bb-coverage-case.spec.ts": ["blackbox"],
    "bb-open-charts.spec.ts": [
     "blackbox",
     "blackbox-charts"

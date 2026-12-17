@@ -79,7 +79,7 @@ test('a saved id sends none of the three Encryption fields', async () => {
   await run.runRedis(form({ hasSavedPassword: true, enc: undefined }), { redis: { port: 6379 } }, false, f.deps, false, 'sv1');
   assert.deepEqual(f.bodies[f.calls.indexOf('redisCredential')], { savedId: 'sv1' });
   const d = draft({ pick: 'sv1', savedPassword: true, tls: 'system', serverName: 'n' });
-  assert.match(read('src', 'lib', 'blackboxStatusConnection.ts'), /partial === 'signin' \|\| f\.pick && !f\.password \? undefined/);
+  assert.match(read('src', 'lib', 'blackboxStatusConnection.ts'), /partial === 'signin' \|\| f\.pick && !f\.password && !redisIsFar\(f, ownNames\) \? undefined/);
   assert.equal(conn.chooseConnection('redis', d, { id: 'sv1', name: 'x', values: { port: '6379', tls: 'off', caPath: '', serverName: '' } }).tls, 'off');
 });
 
@@ -104,5 +104,7 @@ test('the form: one Encryption component for both databases, under the port, wit
   const enc = read('src', 'components', 'BlackboxStatusEncryption.svelte');
   assert.match(enc, /id="r-sn"/);
   assert.doesNotMatch(enc, /Another server/);
-  assert.match(read('src', 'lib', 'copy', 'blackboxConnectionCopy.ts'), /redisServerHint: 'Redis is read on this PC/, 'the dead-end hint stays');
+  assert.equal(FORM.redisServer, 'Server');
+  assert.equal(FORM.redisServerHint, 'The name or address of the computer that runs Redis.');
+  assert.doesNotMatch(read('src', 'lib', 'copy', 'blackboxConnectionCopy.ts'), /Redis is read on this PC/, 'the dead-end hint is gone');
 });

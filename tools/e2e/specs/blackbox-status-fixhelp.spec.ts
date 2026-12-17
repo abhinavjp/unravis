@@ -7,7 +7,7 @@ for (const size of SIZES) {
     test.use({ viewport: { width: size.width, height: size.height } });
 
     for (const kind of KINDS) {
-      test(`BBST-7 ${kind}: the help walks one step at a time, the script holds no password, and check again clears the card (${size.name})`, async ({ page }) => {
+      test(`BBST-7${kind === 'sql' ? ' BL-1084' : ''} ${kind}: the help walks one step at a time, the script holds no password, and check again clears the card (${size.name})`, async ({ page }) => {
         const world = await stubWorld(page, kind, { ok: true, reasonCode: 'ok', plain: 'It works.' });
         let checks = 0;
         if (kind !== 'sql') {

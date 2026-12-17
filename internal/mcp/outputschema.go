@@ -99,7 +99,7 @@ var stableTypes = map[string]map[string]any{
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
 		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
-		"sqlPort": jsonType("object"), "text": jsonType("string"),
+		"collections": jsonType("array"), "sqlPort": jsonType("object"), "text": jsonType("string"),
 	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
@@ -124,11 +124,16 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
 		"readings": jsonType("integer"), "latest": jsonType("object", "null"), "changes": jsonType("array"), "changesMore": jsonType("integer"),
 		"state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+		"paths": jsonType("array"), "pathsAt": jsonType("string", "null"),
+	},
+	"blackbox_get_suspects": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
+		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
 		"area": jsonType("string"), "startingPoint": jsonType("string"), "basedOn": jsonType("string"), "custom": jsonType("boolean"), "changes": jsonType("integer"),
-		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "processScope": jsonType("string", "null"), "note": jsonType("string"),
+		"selected": jsonType("array"), "counters": jsonType("object", "null"), "textSize": jsonType("integer", "null"), "processScope": jsonType("string", "null"), "loadWarning": jsonType("string", "null"), "note": jsonType("string"),
 	},
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),

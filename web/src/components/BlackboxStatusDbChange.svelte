@@ -8,11 +8,12 @@
   import Saved from './BlackboxStatusSavedConnection.svelte';
   import Approval from './BlackboxStatusApproval.svelte';
   import Encryption from './BlackboxStatusEncryption.svelte';
+  import RedisFar from './BlackboxStatusRedisFar.svelte';
   import type { Snippet } from 'svelte';
   import { addressHasLogin } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
 
-  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, ownNames = [], listVersion = 0, results, onEdit, onPick, onProblem, onWhole }: {
+  let { kind, partial, draft, problem, refused, initial, locked = false, local = true, server = false, ownNames = [], listVersion = 0, results, copied = false, onEdit, onPick, onProblem, onWhole, onNote }: {
     kind: 'redis' | 'mongo'; partial: PartialConnection; draft: ConnectionDraft; problem?: WholeProblem; refused: boolean; initial?: string;
     /** Windows is being asked: the boxes are locked. */
     locked?: boolean;
@@ -24,8 +25,12 @@
     ownNames?: readonly string[]; listVersion?: number;
     /** The other-server warning and the result lines. They sit under Encryption, inside the scrolled form. */
     results?: Snippet;
+    /** "Copy a Redis security note" was just copied (Redis on another server). */
+    copied?: boolean;
     onEdit: <K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) => void;
     onPick: (value: ConnectionDraft) => void; onProblem: (p: WholeProblem) => void; onWhole: () => void;
+    /** "Copy a Redis security note": copies the note and shows it. */
+    onNote?: () => void;
   } = $props();
 
   // A saved connection that is picked or typed over is not about the refusal any more, so neither the label nor the hint speaks of it.
@@ -33,10 +38,13 @@
   const password = $derived(words.label);
   const pwHint = $derived(words.hint);
   const addressError = $derived(addressHasLogin(draft.address) ? APPROVAL.addressHasLogin : problem?.field === 'm-uri' ? problem.message : '');
-  function paste(e: ClipboardEvent) {
-    if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
-    e.preventDefault();
-    onProblem({ field: 'm-uri', message: T.mongoScript });
+  // A pasted script is refused before it lands in the box: the address and the Redis server take one line only.
+  function paste(field: 'm-uri' | 'r-host', message: string) {
+    return (e: ClipboardEvent) => {
+      if (!/[\r\n]/.test(e.clipboardData?.getData('text') || '')) return;
+      e.preventDefault();
+      onProblem({ field, message });
+    };
   }
 </script>
 
@@ -44,7 +52,7 @@
   {#if partial === 'full'}<Saved {kind} id={kind === 'redis' ? 'r-pick' : 'm-pick'} title={kind === 'redis' ? 'Redis' : 'MongoDB'} {draft} {initial} disabled={locked} {ownNames} refresh={listVersion} {onPick} />{/if}
   {#if kind === 'mongo'}
     {#if partial !== 'signin'}
-      <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={addressError} disabled={locked} onpaste={paste} onchange={(v) => onEdit('address', v)} />
+      <Field id="m-uri" label={T.address} value={draft.address} hint={T.addressHint} error={addressError} disabled={locked} onpaste={paste('m-uri', T.mongoScript)} onchange={(v) => onEdit('address', v)} />
       <Encryption {draft} {problem} {locked} {onEdit} />
       {@render results?.()}
     {/if}
@@ -57,7 +65,8 @@
     {/if}
   {:else}
     {#if partial !== 'signin'}
-      <Field id="r-host" label={T.redisServer} value="127.0.0.1" readonly hint={T.redisServerHint} disabled={locked} />
+      <Field id="r-host" label={T.redisServer} value={draft.host} hint={T.redisServerHint} error={problem?.field === 'r-host' ? problem.message : ''} disabled={locked} onpaste={paste('r-host', T.redisHostScript)} onchange={(v) => onEdit('host', v)} />
+      <RedisFar {draft} {ownNames} {server} {copied} onNote={() => onNote?.()} />
       <Field id="r-port" label={T.port} value={draft.port} hint={T.portHint} error={problem?.field === 'r-port' ? problem.message : ''} disabled={locked} onchange={(v) => onEdit('port', v)} />
       <Encryption kind="redis" {draft} {problem} {locked} {onEdit} />
       {@render results?.()}
