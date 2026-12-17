@@ -133,3 +133,14 @@ The owner wants Redis and Mongo to look and behave the same when a person adds t
 What is only in the recorder flow (new, nothing to reuse): the read-only user script and its "where to run it" lines, the "Give the recorder access" step (seal on this PC, or the one command on another server), the status chips, and the done step that links to where the readings appear. SQL keeps its own pattern ("Turn on with the recorder's Windows login", `blackboxSqlCopy.ts`: `turnOnWindows`, `windowsScriptIntro`, `windowsRan`, `copy`/`copied`) and has no connection fields because the recorder signs in with its own Windows login.
 
 Build note: the Mongo field block moves into one shared form component used by `MongoClassify` and the Connect modal; Redis gets User name and Password in the same component style. Only the test route differs (the case wizard tests from the app's PC; the recorder checks on the server it lives on).
+
+## 10. Redis on another server (BL-1195, owner 2026-12-17)
+
+The recorder is not locked to its own machine: `set-redis-password --redis-address host:port --accept-remote --redis-tls <mode>` saves a Redis on another server, with a security warning.
+
+- Address, pinned IPv4 (off and insecure), encryption, user and password are one sealed document in the locked `redis` folder. `blackbox.json` holds no host, so `config set`, remote change requests, MCP and Code mode cannot redirect the password. A different address needs the password again. `clear-redis-password` removes both.
+- A typed password handed over by the app is bound to the address it was typed for; the helper refuses it for any other.
+- A plain connection needs `--redis-tls off` typed on purpose. Plain and insecure are flagged by `redis-status` and `doctor`.
+- The listener-process trust check applies to this machine's Redis only. The command allowlist is the same for both.
+- A server with no password: add `--no-password`.
+

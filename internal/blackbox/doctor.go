@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox/state"
 )
@@ -1917,6 +1918,10 @@ func evalRedis(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 	}
 	switch w.State {
 	case RedisOK, RedisWordNoPasswordNeeded:
+		if w.Encryption == bbredis.TLSModeOff || w.Encryption == bbredis.TLSModeInsecure {
+			return DoctorCheck{ID: CheckRedis, State: DoctorWarn, Reason: "redis-remote-not-secured", Say: w.Say,
+				Fix: []string{"Run as administrator: unravis-blackbox set-redis-password --redis-address " + w.RemoteAddress + " --accept-remote --redis-tls system"}}
+		}
 		return DoctorCheck{ID: CheckRedis, State: DoctorOK, Say: w.Say}
 	case RedisWordNotInstalled:
 		return checkFromRegistry(CheckRedis, DoctorSkipped, w.State, nil)

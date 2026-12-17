@@ -31,12 +31,13 @@ var plantedBody = `{"user":"` + plantedUser + `","password":"` + plantedSecret +
 
 // fakeSecretKeeper records what it was handed and the ids it was asked to forget.
 type fakeSecretKeeper struct {
-	mu         sync.Mutex
-	handed     [][3]string // kind, user, password
-	revoked    []string
-	revokeLive []bool // the context of each revoke was not cancelled
-	err        error
-	mongo      []fakeMongoHandover
+	redisAddress []string
+	mu           sync.Mutex
+	handed       [][3]string // kind, user, password
+	revoked      []string
+	revokeLive   []bool // the context of each revoke was not cancelled
+	err          error
+	mongo        []fakeMongoHandover
 }
 
 type fakeMongoHandover struct {
@@ -48,6 +49,13 @@ func (k *fakeSecretKeeper) HandoverSecret(_ context.Context, kind, user, passwor
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	return k.handover(kind, user, password)
+}
+
+func (k *fakeSecretKeeper) HandoverRedisSecret(_ context.Context, address, user, password string) (keeper.SecretHandover, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.redisAddress = append(k.redisAddress, address)
+	return k.handover("redis", user, password)
 }
 
 func (k *fakeSecretKeeper) handover(kind, user, password string) (keeper.SecretHandover, error) {
@@ -438,5 +446,43 @@ func TestRouteWalkPlantedSecret(t *testing.T) {
 	}
 	if walked < 5 {
 		t.Errorf("only %d routes walked", walked)
+	}
+}
+
+// BL-1195: a Redis on another server is allowed, after the warning is accepted and an encryption chosen. The password is
+// handed over for that address only.
+func TestRedisCredentialRouteForAnotherServer(t *testing.T) {
+	body := `{"user":"","password":"` + plantedSecret + `","address":"Cache-01.Example:6380","tlsMode":"system","acceptRemote":true}`
+	r := newRedisEnv(t, `{"ok":true}`)
+	for _, bad := range []string{
+		strings.Replace(body, `,"acceptRemote":true`, "", 1),
+		strings.Replace(body, `,"tlsMode":"system"`, "", 1),
+		strings.Replace(body, "Cache-01.Example:6380", "u:p@cache:6379", 1),
+		strings.Replace(body, "Cache-01.Example:6380", "169.254.169.254:6379", 1),
+		`{"savedId":"x","address":"cache:6379","acceptRemote":true,"tlsMode":"off"}`,
+	} {
+		res := r.post(redisCredPath, bad)
+		if res.Code == http.StatusOK || strings.Contains(res.Body.String(), plantedSecret) {
+			t.Fatalf("%d %s", res.Code, res.Body)
+		}
+	}
+	if r.keeper.handoverCount() != 0 || len(r.elev.calls()) != 0 {
+		t.Fatal("a refused request reached the keeper or the helper")
+	}
+	res := r.post(redisCredPath, body)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), "another server") || strings.Contains(res.Body.String(), plantedSecret) {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	if len(r.keeper.redisAddress) != 1 || r.keeper.redisAddress[0] != "cache-01.example:6380" {
+		t.Fatalf("handed over for %q", r.keeper.redisAddress)
+	}
+	argv := fmt.Sprint(r.elev.calls())
+	for _, w := range []string{"--redis-address cache-01.example:6380", "--accept-remote", "--redis-server-name cache-01.example"} {
+		if !strings.Contains(argv, w) {
+			t.Errorf("argv lacks %q: %s", w, argv)
+		}
+	}
+	if strings.Contains(argv+r.log.String(), plantedSecret) {
+		t.Error("the password reached the command line or the log")
 	}
 }

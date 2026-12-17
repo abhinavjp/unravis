@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"api-audit-explorer/internal/bbredis"
@@ -38,6 +40,9 @@ type RedisStatus struct {
 	VersionMajor  int        `json:"redisVersionMajor"`
 	HasCredential bool       `json:"hasCredential"`
 	WrittenAt     time.Time  `json:"writtenAt"`
+	// RemoteAddress and Encryption are written only for a Redis on another server.
+	RemoteAddress string `json:"remoteAddress,omitempty"`
+	Encryption    string `json:"encryption,omitempty"`
 }
 
 func validRedisState(s string) bool {
@@ -53,6 +58,8 @@ type redisPublished struct {
 	state string
 	major int
 	cred  bool
+
+	remote, encryption string
 }
 
 // redisMajorOf reads the major number of a "redis_version" value such as "3.0.504". 0 means it could not be read.
@@ -82,21 +89,31 @@ func (g *redisGroup) publish(now time.Time, out *RedisGroup) {
 			g.major = m
 		}
 	}
-	changed := out.State != g.pub.state || g.major != g.pub.major
+	addr, enc := "", ""
+	if g.remote != nil {
+		addr, enc = g.remote.Address(), redisEncryption(g.remote.TLS.Mode)
+	}
+	changed := out.State != g.pub.state || g.major != g.pub.major || addr != g.pub.remote || enc != g.pub.encryption
 	if changed || g.credAt.IsZero() || now.Sub(g.credAt) >= redisCredCheckEvery || now.Before(g.credAt) {
 		g.cred, g.credAt = bbredis.HasCredential(g.dir), now
+		if g.remote != nil && g.cred {
+			if prot, err := redisProtector(); err == nil {
+				s, _, err := bbredis.LoadSaved(g.dir, prot)
+				g.cred = err == nil && s.Password != "" // a remote Redis may be saved with no password
+			}
+		}
 	}
 	if !changed && g.cred == g.pub.cred && !g.pubAt.IsZero() && now.Sub(g.pubAt) < redisStatusRewrite && !now.Before(g.pubAt) {
 		return
 	}
-	st := RedisStatus{State: out.State, VersionMajor: g.major, HasCredential: g.cred, WrittenAt: now.UTC()}
+	st := RedisStatus{State: out.State, VersionMajor: g.major, HasCredential: g.cred, WrittenAt: now.UTC(), RemoteAddress: addr, Encryption: enc}
 	if !g.lastOK.IsZero() {
 		t := g.lastOK.UTC()
 		st.LastOK = &t
 	}
 	// Only a write that worked counts as published, so a failed one is tried again on the next sample.
 	if writeRedisStatus(g.cfg.Folder, st) == nil {
-		g.pub = redisPublished{state: out.State, major: g.major, cred: g.cred}
+		g.pub = redisPublished{state: out.State, major: g.major, cred: g.cred, remote: addr, encryption: enc}
 		g.pubAt = now
 	}
 }
@@ -159,6 +176,8 @@ func ReadRedisStatus(folder string, now time.Time) RedisStatus {
 		VersionMajor  *int       `json:"redisVersionMajor"`
 		HasCredential *bool      `json:"hasCredential"`
 		WrittenAt     *time.Time `json:"writtenAt"`
+		RemoteAddress string     `json:"remoteAddress"`
+		Encryption    string     `json:"encryption"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -177,5 +196,25 @@ func ReadRedisStatus(folder string, now time.Time) RedisStatus {
 	if p.LastOK != nil && (p.LastOK.IsZero() || p.LastOK.After(now)) {
 		return unknown
 	}
-	return RedisStatus{State: *p.State, LastOK: p.LastOK, VersionMajor: *p.VersionMajor, HasCredential: *p.HasCredential, WrittenAt: *p.WrittenAt}
+	if (p.RemoteAddress == "") != (p.Encryption == "") || p.RemoteAddress != "" && (!validRedisRemote(p.RemoteAddress) || redisEncryption(p.Encryption) != p.Encryption) {
+		return unknown
+	}
+	return RedisStatus{State: *p.State, LastOK: p.LastOK, VersionMajor: *p.VersionMajor, HasCredential: *p.HasCredential, WrittenAt: *p.WrittenAt,
+		RemoteAddress: p.RemoteAddress, Encryption: p.Encryption}
+}
+
+// redisEncryption is the published word of a TLS mode: off, system, custom or insecure.
+func redisEncryption(mode string) string {
+	switch mode {
+	case bbredis.TLSModeSystem, bbredis.TLSModeCustom, bbredis.TLSModeInsecure:
+		return mode
+	}
+	return bbredis.TLSModeOff
+}
+
+// validRedisRemote accepts only a canonical host:port, so the status file cannot put other text into an answer.
+func validRedisRemote(s string) bool {
+	host, port, err := net.SplitHostPort(s)
+	n, nerr := strconv.Atoi(port)
+	return err == nil && nerr == nil && bbredis.Endpoint{Host: host, Port: n}.Address() == s && bbredis.ValidRemoteHost(host) && n >= 1 && n <= 65535
 }
