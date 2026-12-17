@@ -1857,7 +1857,7 @@ function dbForm(a) {
     if (kind !== 'address') h += fld('m-usr', 'User name (optional)', f.usr) + pwFld('m-pw', pwRefused('mongo') ? 'Password' : 'Password (optional)', f, pwRefused('mongo') ? 'MongoDB refused the saved login. Type the new password.' : '') + (kh ? approveHtml('mongo') : '') + fld('m-auth', 'Login database (optional)', f.authSource, { hint: 'The database that holds this user. If you are not sure, leave it as admin.' });
   } else {
     if (kind === 'full') h += pickSel('redis');
-    if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' }) + encHtml('redis', f);
+    if (kind !== 'signin') h += fld('r-host', 'Server (locked: this PC only)', f.host, { ro: true, hint: 'Redis is read on this PC, so the server name cannot change. To read Redis on another server, install Unravis on that server.' }) + '<p><button type="button" class="btn quiet" data-act="admin" data-note="elsewhere" data-key="redis-elsewhere">Copy a note for that server\u2019s admin</button></p>' + fld('r-port', 'Port', f.port, { hint: 'Redis usually listens on port 6379.' }) + encHtml('redis', f);
     if (kind !== 'address') h += fld('r-usr', 'User name (optional)', f.usr, { ph: 'unravis-bb', hint: 'Leave it empty to use the default user. Needs Redis 6 or newer.' }) + pwFld('r-pw', pwRefused('redis') ? 'Password' : 'Password (optional)', f, pwRefused('redis') ? 'Redis refused the saved password. Type the new password. Ask whoever runs Redis if you are not sure.' : 'Leave it empty if Redis has no password. Ask whoever runs Redis if you are not sure.') + (kh ? approveHtml('redis') : '');
   }
   if (!h.includes('id="res"')) h += RESBOX;
@@ -1966,7 +1966,6 @@ function renderDetail(c) {
       body = lead({ ...a, tone: 'idle', word, help: a.help.replace(' Nothing to do if you do not use it.', '') + ' ' + KH.help },
         '<p>A Blackbox on another server does not report ' + esc(a.name) + '. Unravis cannot tell if it is set up.</p>')
         + offFacts({ offFact: word }) + OTHER_NOTE;
-      if (id === 'redis') right = btn('Copy a note for the server admin', { act: 'admin', key: 'admin', cls: 'primary', primary: true });
       return { body: '<div class="detail-wrap">' + body + '</div>', left: back, right, foot, res };
     }
     const G = pc && guideId(a) ? guideParts(id) : null;
@@ -2491,7 +2490,6 @@ const formNote = (id) => ['Hello,', '', 'Unravis Blackbox on the server "web" ca
 function cardNote(id) {
   const a = areas().find((x) => x.id === id);
   if (!a) return noteText();
-  if (ui.who !== 'pc' && id === 'redis') return ['Hello,', '', 'Unravis Blackbox on the server "web" does not report Redis to me, so I cannot tell if it is set up.', 'If Redis runs there and should be recorded, please open Unravis on that server and set it up. It only reads.', '', 'Thank you.'].join('\n');
   if (isOff(a) && a.offAsk) return ['Hello,', '', 'Unravis Blackbox on the server "web" is not recording ' + a.offAsk + '. It is turned off. Nothing is broken.', 'If you want it recorded, please turn it on. If you do not use it, ignore this note.', '', 'Thank you.'].join(String.fromCharCode(10));
   if (a.attn) return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.admin, '', 'Thank you.'].join('\n');
   return ['Hello,', '', 'Unravis Blackbox on the server "web" needs help with:', '- ' + a.name + ': ' + a.line + (a.note ? '\n' + a.note : ''), '', 'Thank you.'].join('\n');
@@ -2562,7 +2560,7 @@ async function act(name, b) {
   else if (name === 'g-next') { const g = gs(id); if (id === 'sql' && (g.copied === undefined || g.copied === null)) return; g.step = 2; guideShow(id); }
   else if (name === 'g-check') guideCheck(id);
   else if (name === 'admin') {
-    ui.note = cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
+    ui.note = b.dataset.note === 'elsewhere' ? ['Hello,', '', 'Please install Unravis on the server where Redis runs, so its Blackbox can record Redis there. It only reads.', '', 'Thank you.'].join('\n') : cur() && cur().to === 'db-change' ? formNote(cur().id) : cur() && cur().to === 'detail' ? cardNote(cur().id) : noteText(); const ok = await copyText(ui.note); ui.copied = ok ? key : null;
     renderPop(fsel, true); setMsg(ok ? 'good' : 'bad', ok ? 'Copied.' : 'Could not copy.', ok ? 'Send the note below to the server admin.' : 'Select the note below and copy it by hand.');
     const n = document.getElementById('note'); if (n) n.scrollIntoView({ block: 'nearest' });
   }
