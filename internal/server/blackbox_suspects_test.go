@@ -90,11 +90,24 @@ func TestBlackboxSuspectsRouteNamesTheHeadBlockerFromTheRecordedSQLFiles(t *test
 			bb.sqlFiles[name] = append(bb.sqlFiles[name], []byte(`{"v":1,"t":"`+at.Format(time.RFC3339)+`","kind":"`+kind+`","rows":`+rows+"}\n")...)
 		}
 	}
+	// The deadlock reader is hourly: the report of a deadlock inside the incident is read after its end.
+	late := invT0.Add(139 * time.Minute)
+	bb.sqlFiles[blackbox.SQLFileNameFor(late)] = append(bb.sqlFiles[blackbox.SQLFileNameFor(late)],
+		[]byte(`{"v":1,"t":"`+late.Format(time.RFC3339)+`","kind":"deadlocks","rows":[{"kind":"deadlock","t":"`+invT0.Add(100*time.Minute).Format(time.RFC3339)+`","ms":0}]}`+"\n")...)
 	b.world.put(share, bb)
 	it := b.mustAdd(share, "")
 	res := b.post("/api/blackbox/"+it.ID+"/suspects", `{"start":"`+invT0.Add(80*time.Minute).Format(time.RFC3339)+`","end":"`+invT0.Add(119*time.Minute).Format(time.RFC3339)+`"}`)
 	var ans bbSuspectsAnswer
 	decodeBody(t, res, &ans)
+	deadlock := ""
+	for _, s := range ans.Suspects {
+		if s.ID == "sqlDeadlock" {
+			deadlock = s.Verdict
+		}
+	}
+	if deadlock != correlate.Named {
+		t.Errorf("sqlDeadlock = %q: the reading after the incident end was not used", deadlock)
+	}
 	for _, s := range ans.Suspects {
 		if s.ID != "sqlBlocking" {
 			continue
@@ -109,4 +122,37 @@ func TestBlackboxSuspectsRouteNamesTheHeadBlockerFromTheRecordedSQLFiles(t *test
 		return
 	}
 	t.Fatalf("no sqlBlocking suspect: %s", res.Body)
+}
+
+// A file whose last line is cut was not read in full: the route says so and rules nothing out from it.
+func TestBlackboxSuspectsRouteRulesNothingOutFromATornFile(t *testing.T) {
+	ask := func(torn bool) bbSuspectsAnswer {
+		b := newBBEnv(t, nil)
+		bb := bbRec("web-t", nil)
+		if torn {
+			for name, data := range bb.files {
+				bb.files[name] = data[:len(data)-10]
+			}
+		}
+		b.world.put(share, bb)
+		it := b.mustAdd(share, "")
+		res := b.post("/api/blackbox/"+it.ID+"/suspects", `{"start":"`+invT0.Add(30*time.Minute).Format(time.RFC3339)+`","end":"`+invT0.Add(50*time.Minute).Format(time.RFC3339)+`"}`)
+		var ans bbSuspectsAnswer
+		decodeBody(t, res, &ans)
+		return ans
+	}
+	ruledOut := func(a bbSuspectsAnswer) (n int) {
+		for _, s := range a.Suspects {
+			if s.Verdict == correlate.RuledOut {
+				n++
+			}
+		}
+		return n
+	}
+	if whole := ask(false); whole.Read.Torn != 0 || ruledOut(whole) == 0 {
+		t.Fatalf("the whole recording: torn %d, ruled out %d", whole.Read.Torn, ruledOut(whole))
+	}
+	if cut := ask(true); cut.Read.Torn == 0 || ruledOut(cut) != 0 {
+		t.Errorf("the torn recording: torn %d, ruled out %d", cut.Read.Torn, ruledOut(cut))
+	}
 }
