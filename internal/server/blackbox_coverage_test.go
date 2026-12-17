@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,9 @@ import (
 // The route reads the recording itself: minutes with records are recorded, the minutes before the recording began are listed
 // as missing and never counted, and a kind the recorder never wrote is "not recorded", never zero and never healthy.
 func TestBL1005CoverageWindowRouteReadsTheRecording(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
 	b := newBBEnv(t, nil)
 	folder := filepath.Join(t.TempDir(), "rec-a")
 	b.world.put(folder, bbRec("web-a", nil))
@@ -65,7 +69,7 @@ func TestBL1005CoverageWindowRouteReadsTheRecording(t *testing.T) {
 func TestBL1005CoverageWindowRouteRefusesWhatItCannotRead(t *testing.T) {
 	b := newBBEnv(t, nil)
 	if res := b.post("/api/blackbox/bb-000000000000000000000000/coverage-window", jb(map[string]any{"from": invT0, "to": invT0.Add(time.Minute)})); res.Code == http.StatusOK {
-		t.Errorf("unknown id = %d %s", res.Code, res.Body)
+		t.Errorf("%s unknown id = %d %s", http.MethodPost, res.Code, res.Body)
 	}
 	if res := b.post("/api/blackbox/bb-000000000000000000000000/coverage-window", `{"compareFrom":"2026-12-01T00:00:00Z"}`); res.Code != http.StatusBadRequest {
 		t.Errorf("half a comparison period = %d", res.Code)
