@@ -398,7 +398,7 @@ type paddedProtector struct{}
 
 func (paddedProtector) Protect(plain []byte) ([]byte, error) {
 	out := make([]byte, maxFileSize+1024)
-	binary.BigEndian.PutUint32(out, uint32(len(plain)))
+	binary.BigEndian.PutUint32(out, uint32(len(plain))) //nolint:gosec // a test list of a few hundred bytes
 	copy(out[4:], plain)
 	return out, nil
 }
