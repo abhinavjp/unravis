@@ -4,9 +4,9 @@
 
 2026-12-16: the user explicitly instructed: "create all patch and keep commit we will sort access later start and finish the work". Local implementation, task commits and integration now proceed without a published claim. **Local implementation proceeds.** A later PAT validated as colleague `abhinavjp`; its Git push dry-run passed and gh stored it in the Windows keyring. The user explicitly confirmed using that account. Publication followed on 2026-12-17: `external/integration` was pushed and draft pull request #1178 was opened. No develop/master merge, force push, tag, release, live-server/database write or GitHub settings change is authorized.
 
-Local integration: `external/integration`, pushed at `d9191c18a`; draft pull request #1178 into `develop`
-(https://github.com/abhinavjp/unravis/pull/1178). Current merged upstream: `origin/develop` `2b99a1fbf`. All 14 original IDs remain
-reserved to `external` through 2026-12-30. The new `external-2` reservations are NOT ours. Authentication evidence:
+Local integration: `external/integration`, pushed with the gated tree `0564bf77a` and evidence-only commits after it; draft pull request
+#1178 into `develop` (https://github.com/abhinavjp/unravis/pull/1178). Current merged upstream: `origin/develop` `683a5e397`. All 14
+original IDs remain reserved to `external` through 2026-12-30. The new `external-2` reservations are NOT ours. Authentication evidence:
 `external/evidence/authentication.txt`; no token is stored in project files or memory (the user-authorized token is in gh's Windows
 keyring). A push needs `-c credential.helper= -c credential.helper='!gh auth git-credential'`: the machine's Git Credential Manager
 holds a credential for `shahnachiketdipak-coder`, which this repository refuses with 403.
@@ -14,7 +14,7 @@ holds a credential for `shahnachiketdipak-coder`, which this repository refuses 
 2026-12-17: the three delegated agents (BL-630, BL-CF-05, BL-806) stopped on the remote inference allowance before reporting; the user
 instructed to continue with the session's own credits and to stop when they run out. Their uncommitted work was reviewed and finished
 here, not assumed. Five items are integrated and published in the draft pull request: SWP-1126-5, BL-806, FID-17, BL-710 and BL-CF-05.
-The complete gate was run three times on the integrated tree (`external/evidence/gate-integration-runs.md`); the run the pull request
+The complete gate was run four times on the integrated tree (`external/evidence/gate-integration-runs.md`); the run the pull request
 reports ended `NOT ready to push` with step 9 failing in two packages this workstream does not touch. No gate is recorded as passed.
 
 ## Items
