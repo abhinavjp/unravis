@@ -44,8 +44,13 @@ const (
 	CollectionStale        = "stale"
 	CollectionNoData       = "no-data"
 	CollectionPartial      = "partial"
-	CollectionUnreadable   = "state-unreadable"   // the settings could not be read
-	CollectionNoSamples    = "samples-unreadable" // the recent samples could not be read, or not all of them
+	CollectionSourceFailed = "source-failed" // the newest Redis or MongoDB sample says the server could not be read
+	CollectionNotInstalled = "recorder-not-installed"
+	CollectionNotWriting   = "recorder-not-writing" // the service is there but no recent sample arrives
+	CollectionAbsent       = "absent"               // there is no such server on this PC
+	CollectionNotSetUp     = "not-set-up"           // none seen and none configured
+	CollectionUnreadable   = "state-unreadable"     // the settings could not be read
+	CollectionNoSamples    = "samples-unreadable"   // the recent samples could not be read, or not all of them
 )
 
 // Class ids, the ones of docs/blackbox/collection-expectations.json (a test holds the two together).
@@ -75,7 +80,7 @@ const collectionMinFresh = 10 * time.Minute
 // ok is false for a group or reason outside the closed sets.
 func CollectionGuidance(group, reason string) (class, say string, fix []string, st state.State, ok bool) {
 	if kind, isSQL := strings.CutPrefix(group, sqlExtraPrefix); isSQL {
-		if !slices.Contains(bbsql.ExtrasForProfile(bbsql.ProfileDeep), kind) || (reason != CollectionOff && reason != CollectionNotChosen) {
+		if !slices.Contains(offeredSQLExtras(), kind) || (reason != CollectionOff && reason != CollectionNotChosen) {
 			return "", "", nil, "", false
 		}
 		if reason == CollectionNotChosen {
@@ -100,6 +105,28 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 				[]string{`Optional. Run as administrator: unravis-blackbox config set counters.extra add "<\Object(Instance)\Counter>"`}, state.StateDisabled, true
 		}
 		return class, "This collection is switched off or not set up in the settings.", []string{on}, state.StateDisabled, true
+	case CollectionNotInstalled:
+		return class, "Nothing is recorded because the recorder is not installed.",
+			[]string{"Run as administrator: unravis-blackbox install"}, state.StateStaleOrFailed, true
+	case CollectionNotWriting:
+		return class, "Nothing recent is recorded: the recorder is not writing samples, and starting it again may not be enough.",
+			[]string{"unravis-blackbox status", "unravis-blackbox doctor --only host-service,recording"}, state.StateStaleOrFailed, true
+	case CollectionSourceFailed:
+		if f := collectionService(col); f != CheckRedis && f != CheckMongo {
+			return "", "", nil, "", false
+		}
+		return class, "The newest sample says the server could not be read: it is not answering, or its sign-in or permission is refused.",
+			collectionLookFix(col), state.StateStaleOrFailed, true
+	case CollectionAbsent, CollectionNotSetUp:
+		f := collectionService(col)
+		if f != CheckRedis && f != CheckMongo {
+			return "", "", nil, "", false
+		}
+		if reason == CollectionAbsent {
+			return class, "There is no such server on this PC, so there is nothing to record.", nil, state.StateNoData, true
+		}
+		return class, "None has been seen or set up on this PC, so nothing is recorded.",
+			[]string{"Only if the server runs on this PC: unravis-blackbox " + f + "-status"}, state.StateNoData, true
 	case CollectionRecorderDown:
 		return class, "Nothing recent is recorded because the recorder is not writing samples.",
 			[]string{"Run as administrator: unravis-blackbox start", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
@@ -115,6 +142,9 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 		return class, "Switched on, but the newest samples hold nothing of it: there may be nothing of this kind on this PC, or nothing has happened.",
 			collectionLookFix(col), state.StateNoData, true
 	case CollectionPartial:
+		if col.ID != "web.iislog" {
+			return class, "Recorded, but part of it could not be read, so figures or entries are missing.", collectionLookFix(col), state.StateStaleOrFailed, true
+		}
 		return class, "Recorded, but at least one IIS log folder could not be read or has no time-taken column, so figures are missing.",
 			[]string{"In IIS Manager, open Logging for the site, keep one log file per day, and select the time-taken field.",
 				"Give the recorder's service account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
@@ -141,6 +171,10 @@ func collectionLookFix(col CollectorInfo) []string {
 	}
 	return []string{"unravis-blackbox status", "unravis blackbox diagnostics"}
 }
+
+// offeredSQLExtras are the optional SQL checks the doctor offers to turn on. The deep tier is left out: it stays off
+// until its overhead is measured (BL-1175), so no copy-paste line turns one on.
+func offeredSQLExtras() []string { return bbsql.ExtrasForProfile(bbsql.ProfileEverything) }
 
 // newCollection builds one entry, or ok false for something outside the closed sets.
 func newCollection(group, reason string) (DoctorCollection, bool) {
@@ -228,9 +262,12 @@ func (e *OSDoctorEnv) RecentSamples(folder string, from, to time.Time) (Collecti
 
 // collectionInput is what evalCollections judges, all already read.
 type collectionInput struct {
-	cfg          Config
-	cfgOK        bool
-	recorderDown bool
+	cfg   Config
+	cfgOK bool
+	// recorderDown is the reason every collection gets while the recorder is not writing, "" while it is.
+	recorderDown string
+	// absent names the doctor checks (Redis, MongoDB) that say there is no such server on this PC.
+	absent map[string]bool
 	// unconfigured names the doctor checks that say recording is not set up (Redis, MongoDB), and ClassSQLService.
 	unconfigured map[string]bool
 	evidence     CollectionEvidence
@@ -253,11 +290,15 @@ func evalCollections(in collectionInput) []DoctorCollection {
 		switch {
 		case !in.cfgOK:
 			add(col.Group, CollectionUnreadable)
-		case !col.Always && !in.cfg.CollectorOn(col.ID), in.unconfigured[collectionService(col)],
+		case !col.Always && !in.cfg.CollectorOn(col.ID),
 			col.ID == "counters.extra" && (in.cfg.Counters == nil || len(in.cfg.Counters.Extra) == 0):
 			add(col.Group, CollectionOff)
-		case in.recorderDown:
-			add(col.Group, CollectionRecorderDown)
+		case in.absent[collectionService(col)]:
+			add(col.Group, CollectionAbsent)
+		case in.unconfigured[collectionService(col)]:
+			add(col.Group, CollectionNotSetUp)
+		case in.recorderDown != "":
+			add(col.Group, in.recorderDown)
 		case !in.samplesOK:
 			add(col.Group, CollectionNoSamples)
 		default:
@@ -271,7 +312,7 @@ func evalCollections(in collectionInput) []DoctorCollection {
 		if in.cfg.SQL != nil && in.cfg.SQL.Checks != nil {
 			reason = CollectionNotChosen
 		}
-		for _, kind := range bbsql.ExtrasForProfile(bbsql.ProfileDeep) {
+		for _, kind := range offeredSQLExtras() {
 			if !slices.Contains(on, kind) {
 				add(sqlExtraPrefix+kind, reason)
 			}
@@ -283,13 +324,11 @@ func evalCollections(in collectionInput) []DoctorCollection {
 func judgeGroup(in collectionInput, col CollectorInfo) string {
 	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery(col.ID)+time.Minute)
 	var seen, missed time.Time
-	partial := false
+	held := holdsFigures
 	for i := range in.evidence.Samples {
 		s := &in.evidence.Samples[i]
-		if present, degraded := sampleHolds(s, col.Group); present {
-			if s.T.After(seen) {
-				seen, partial = s.T, degraded
-			}
+		if h := sampleHolds(s, col.Group); h != holdsNothing && s.T.After(seen) {
+			seen, held = s.T, h
 		}
 		if s.T.After(missed) && slices.ContainsFunc(s.Missing, func(m string) bool { return m == col.Group || strings.HasPrefix(m, col.Group+":") }) {
 			missed = s.T
@@ -297,12 +336,17 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 	}
 	switch {
 	case !seen.IsZero() && in.now.Sub(seen) <= fresh:
-		if partial {
+		switch held {
+		case holdsPart:
 			return CollectionPartial
+		case holdsFailure:
+			return CollectionSourceFailed
 		}
 		return CollectionRecording
 	case in.evidence.Failed[col.Group].After(seen):
 		return CollectionNotRead
+	case held == holdsFailure:
+		return CollectionSourceFailed
 	case in.evidence.Incomplete:
 		return CollectionNoSamples
 	case !seen.IsZero() && !missed.After(seen):
@@ -325,23 +369,70 @@ var sampleFields = sync.OnceValue(func() map[string]int {
 	return out
 })
 
-// sampleHolds says whether a sample carries a group's figures, and for the IIS log whether a site could not be read.
-func sampleHolds(s *Sample, group string) (present, degraded bool) {
+// What one sample says about a group.
+type sampleHold int
+
+const (
+	holdsNothing sampleHold = iota // no figures and no failure word
+	holdsFigures
+	holdsPart    // figures, with something that could not be read
+	holdsFailure // the group says its source could not be read
+)
+
+// sampleHolds reads what a sample carries for a group. A block being there is not enough: Redis and MongoDB write a
+// block that only holds a failure word, and other groups count what they could not read.
+func sampleHolds(s *Sample, group string) sampleHold {
 	i, ok := sampleFields()[group]
 	if !ok {
-		return false, false
+		return holdsNothing
 	}
 	v := reflect.ValueOf(s).Elem().Field(i)
 	if v.IsNil() {
-		return false, false
+		return holdsNothing
 	}
-	if g, isLog := v.Interface().(*IISLogGroup); isLog {
-		degraded = slices.ContainsFunc(g.Sites, func(x IISLogSite) bool {
+	part := func(p bool) sampleHold {
+		if p {
+			return holdsPart
+		}
+		return holdsFigures
+	}
+	switch g := v.Interface().(type) {
+	case *RedisGroup:
+		if g.State != RedisOK {
+			return holdsFailure
+		}
+		return part(len(g.Denied) > 0)
+	case *MongoGroup:
+		switch {
+		case g.State != MongoOK:
+			return holdsFailure
+		case g.Skipped != "" && g.Status == nil: // nothing was read this round; it says neither way
+			return holdsNothing
+		}
+		return part(len(g.Denied) > 0)
+	case *MongoOpsGroup:
+		if g.State != MongoOK {
+			return holdsFailure
+		}
+		return part(len(g.Denied) > 0 || g.Skipped != "")
+	case *IISLogGroup:
+		return part(slices.ContainsFunc(g.Sites, func(x IISLogSite) bool {
 			return slices.Contains(x.Flags, IISLogFlagUnreadable) || slices.Contains(x.Flags, IISLogFlagNoTime)
-		})
+		}))
+	case *SQLLogGroup:
+		return part(g.Unreadable > 0 || g.HealthUnavailable)
+	case *FactsGroup:
+		return part(len(g.Unread) > 0)
+	case *EventsGroup:
+		return part(g.Unreadable > 0)
+	case *DumpsGroup:
+		return part(g.Unreadable > 0)
 	}
-	return true, degraded
+	return holdsFigures
 }
+
+// collectionHeading keeps the verdict and the lines below it apart, and covers a run with --config without printing the path.
+const collectionHeading = "Collections (not counted in the verdict; if you ran the doctor with --config, add the same --config to these commands):"
 
 // CollectionLines is the one text form of the collections for every door: a recorded one is left out, and one that is
 // off with a single line is one line, so optional checks do not bury a failure.
@@ -358,6 +449,9 @@ func CollectionLines(list []DoctorCollection) []string {
 				out = append(out, fmt.Sprintf("  %d. %s", i+1, step))
 			}
 		}
+	}
+	if len(out) > 0 {
+		out = append([]string{collectionHeading}, out...)
 	}
 	return out
 }

@@ -53,8 +53,11 @@ func TestCollectionClassesCoverTheCatalogueAndMatchExpectations(t *testing.T) {
 			t.Errorf("group %q has no class", col.Group)
 		}
 		s := sampleOfGroup(t, time.Now(), col.Group, `{}`)
-		if present, _ := sampleHolds(&s, col.Group); !present {
-			t.Errorf("sampleHolds does not know group %q", col.Group)
+		if _, ok := sampleFields()[col.Group]; !ok {
+			t.Errorf("Sample has no field for group %q", col.Group)
+		}
+		if f := collectionService(col); f != CheckRedis && f != CheckMongo && sampleHolds(&s, col.Group) != holdsFigures {
+			t.Errorf("sampleHolds does not read group %q", col.Group)
 		}
 	}
 	raw, err := os.ReadFile("../../docs/blackbox/collection-expectations.json")
@@ -168,8 +171,61 @@ func TestFailedGroupsKeepsOnlyUnrecoveredErrors(t *testing.T) {
 	}
 }
 
+func TestDoctorCollectionsBlockThatHoldsOnlyAFailureIsNotRecording(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ group, body, want string }{
+		{"redis", `{"state":"down"}`, CollectionSourceFailed},
+		{"redis", `{"state":"password-refused"}`, CollectionSourceFailed},
+		{"redis", `{"state":"ok"}`, CollectionRecording},
+		{"mongo", `{"state":"password-needed"}`, CollectionSourceFailed},
+		{"mongo", `{"state":"denied"}`, CollectionSourceFailed},
+		{"mongoOps", `{"state":"ok","denied":["currentOp"]}`, CollectionPartial},
+		{"sqlLog", `{"unreadable":2}`, CollectionPartial},
+		{"facts", `{"unread":["services"]}`, CollectionPartial},
+		{"events", `{"unreadable":1}`, CollectionPartial},
+		{"dumps", `{"unreadable":1}`, CollectionPartial},
+	} {
+		env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now), samples: []Sample{sampleOfGroup(t, now.Add(-time.Second), tc.group, tc.body)}}
+		env.redisStatus = RedisStatus{State: RedisOK, HasCredential: true, WrittenAt: now}
+		env.mongoStatus = MongoStatus{State: MongoOK, HasCredential: true, WrittenAt: now}
+		c := collectionsByGroup(RunDoctor(env, now))[tc.group]
+		if c.Reason != tc.want || (tc.want != CollectionRecording && c.State == state.StateObserved) {
+			t.Errorf("%s %s: %q %q, want %q", tc.group, tc.body, c.Reason, c.State, tc.want)
+		}
+	}
+}
+
+func TestDoctorCollectionsRecorderCasesAndAbsentServers(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	run := func(change func(*fakeDoctorEnv)) map[string]DoctorCollection {
+		env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now)}
+		change(env.fakeDoctorEnv)
+		return collectionsByGroup(RunDoctor(env, now))
+	}
+	gone := run(func(e *fakeDoctorEnv) { e.svcState[ServiceName] = SvcNotInstalled })["diskCpu"]
+	if gone.Reason != CollectionNotInstalled || gone.Action == FixStartRecorder {
+		t.Errorf("not installed: %+v", gone)
+	}
+	folder := run(func(e *fakeDoctorEnv) { e.recording = DoctorRecordingFacts{} })["diskCpu"]
+	if folder.Reason != CollectionNotWriting || folder.Action != "" {
+		t.Errorf("running service, no folder: %+v", folder)
+	}
+	none := run(func(e *fakeDoctorEnv) {
+		e.redisStatus = RedisStatus{State: RedisWordNotInstalled}
+		on := true
+		e.settings.Config.Collectors = map[string]CollectorSetting{"redis.info": {On: &on}}
+		e.mongoStatus = MongoStatus{State: MongoWordUnknown}
+	})
+	if c := none["redis"]; c.Reason != CollectionAbsent || c.State == state.StateDisabled || len(c.Fix) != 0 {
+		t.Errorf("no Redis: %+v", c)
+	}
+	if c := none["mongo"]; c.Reason != CollectionNotSetUp || c.State == state.StateDisabled {
+		t.Errorf("Mongo never seen: %+v", c)
+	}
+}
+
 func TestDoctorCollectionGuidanceIsClosed(t *testing.T) {
-	reasons := []string{CollectionRecording, CollectionOff, CollectionRecorderDown, CollectionNotRead, CollectionStale, CollectionNoData, CollectionPartial, CollectionUnreadable, CollectionNoSamples}
+	reasons := []string{CollectionRecording, CollectionOff, CollectionRecorderDown, CollectionNotRead, CollectionStale, CollectionNoData, CollectionPartial, CollectionUnreadable, CollectionNoSamples, CollectionNotInstalled, CollectionNotWriting}
 	for _, col := range Catalogue() {
 		group := col.Group
 		if group == "" {
@@ -177,12 +233,12 @@ func TestDoctorCollectionGuidanceIsClosed(t *testing.T) {
 		}
 		for _, r := range reasons {
 			c, ok := RebuildCollection(group, r)
-			if !ok || c.Say == "" || (r != CollectionRecording && len(c.Fix) == 0) || !slices.Contains(state.All, c.State) {
+			if !ok || c.Say == "" || (r != CollectionRecording && len(c.Fix) == 0) || slices.ContainsFunc(c.Fix, func(l string) bool { return strings.Contains(l, "sql.extras") }) || !slices.Contains(state.All, c.State) {
 				t.Errorf("%s/%s: %+v %v", group, r, c, ok)
 			}
 		}
 	}
-	for _, bad := range [][2]string{{"nope", CollectionOff}, {"vm", "nope"}, {"sql:qtext", CollectionOff}, {"sql:blocking", CollectionStale}} {
+	for _, bad := range [][2]string{{"nope", CollectionOff}, {"vm", "nope"}, {"sql:qtext", CollectionOff}, {"sql:blocking", CollectionStale}, {"vm", CollectionAbsent}, {"vm", CollectionSourceFailed}} {
 		if _, ok := RebuildCollection(bad[0], bad[1]); ok {
 			t.Errorf("%v was accepted", bad)
 		}

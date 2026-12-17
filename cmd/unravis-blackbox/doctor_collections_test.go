@@ -17,7 +17,7 @@ func TestDoctorCollectionSettingLinesAreRealCommands(t *testing.T) {
 			groups = append(groups, col.Group)
 		}
 	}
-	for _, kind := range bbsql.ExtrasForProfile(bbsql.ProfileDeep) {
+	for _, kind := range bbsql.ExtrasForProfile(bbsql.ProfileEverything) {
 		groups = append(groups, "sql:"+kind)
 	}
 	for _, group := range groups {
@@ -35,7 +35,7 @@ func TestDoctorCollectionSettingLinesAreRealCommands(t *testing.T) {
 			continue
 		}
 		cfg := blackbox.Default()
-		cfg.Name, cfg.Folder = "prod-box", `D:\UnravisBlackbox`
+		cfg.Name, cfg.Folder = "prod-box", t.TempDir()
 		if _, err := op.Apply(cfg); err != nil {
 			t.Errorf("%s: %q is refused: %v (%v)", group, c.Fix[0], err, errors.Unwrap(err))
 		}

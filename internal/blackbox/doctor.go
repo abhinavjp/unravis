@@ -1163,22 +1163,27 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 
 	if sampler, ok := env.(collectionSampleReader); ok && !filtered {
 		ensureSettings()
-		ci := collectionInput{cfg: cfgRes.Config, cfgOK: cfgCompleted && cfgOK, unconfigured: map[string]bool{}, now: nowUTC}
+		ci := collectionInput{cfg: cfgRes.Config, cfgOK: cfgCompleted && cfgOK, unconfigured: map[string]bool{}, absent: map[string]bool{}, now: nowUTC}
 		for _, c := range rep.Checks {
-			notSetUp := c.Reason == DoctorReasonNotConfigured || c.Reason == MongoWordNotInstalled
+			notSetUp := c.Reason == DoctorReasonNotConfigured
 			switch {
 			case c.ID == CheckSQLService && notSetUp:
 				ci.unconfigured[ClassSQLService] = true
+			case (c.ID == CheckRedis || c.ID == CheckMongo) && c.Reason == MongoWordNotInstalled:
+				ci.absent[c.ID] = true
 			case c.ID == CheckRedis && notSetUp:
 				ci.unconfigured[CheckRedis] = true
 			case c.ID == CheckMongo && notSetUp:
 				ci.unconfigured[CheckMongo] = true
-			case c.ID == CheckHostService && (c.Reason == DoctorReasonNotInstalled || c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson),
-				c.ID == CheckRecording && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
-				ci.recorderDown = true
+			case c.ID == CheckHostService && c.Reason == DoctorReasonNotInstalled:
+				ci.recorderDown = CollectionNotInstalled
+			case c.ID == CheckHostService && (c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson):
+				ci.recorderDown = CollectionRecorderDown
+			case c.ID == CheckRecording && ci.recorderDown == "" && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
+				ci.recorderDown = CollectionNotWriting
 			}
 		}
-		if ci.cfgOK && !ci.recorderDown {
+		if ci.cfgOK && ci.recorderDown == "" {
 			type sampleRes struct {
 				s   CollectionEvidence
 				err error
