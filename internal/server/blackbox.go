@@ -476,6 +476,9 @@ type bbHelpScripts struct {
 	SQL   string `json:"sql"`
 	Redis string `json:"redis"`
 	Mongo string `json:"mongo"`
+	// SQLLogin is the grant for a recorder that signs in with a SQL login (FID-24): blackbox.SQLLoginPlaceholder marks where the window
+	// writes the login, as a bracketed identifier with the same rule as blackbox.SQLGrantScriptFor.
+	SQLLogin string `json:"sqlLogin"`
 }
 
 type bbListAnswer struct {
@@ -754,7 +757,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 		pc.Restarting, _ = b.restart.snapshot()
 	}
 	b.markUpdate(&pc, items)
-	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript()}}, maxResponseBytes)
+	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript(), SQLLogin: blackbox.SQLLoginGrantTemplate}}, maxResponseBytes)
 }
 
 // markUpdate fills the update fields of the this-PC block from the version the

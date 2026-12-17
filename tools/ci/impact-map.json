@@ -942,6 +942,9 @@
    "blackbox-status-flows.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-sql-grant-login.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-card-help.spec.ts": [
     "blackbox"
    ],

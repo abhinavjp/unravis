@@ -149,3 +149,40 @@ export function sqlScriptFor(source: string, version: '2022' | '2019'): string {
   const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
   return version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
 }
+
+/** Where the login goes in the recorder's grant template for a SQL login (blackbox.SQLLoginPlaceholder). */
+export const SQL_LOGIN_PLACEHOLDER = '{{login}}';
+
+/** A character that does not print: control, format, private use, unassigned, surrogate, or any space but the plain one (Go's unicode.IsPrint is false). */
+const NOT_PRINTED = /[\p{C}\p{Z}]/u;
+
+/** SQL syntax a look-alike may not turn into under NFKC (a fullwidth bracket, a small hyphen). */
+const SQL_SYNTAX = /[[\]';\-/*]/;
+
+/**
+ * FID-24: a SQL login written into a script as a bracketed identifier, with `]` doubled, or undefined for a name that cannot be written safely.
+ * The rule is the recorder's (blackbox.SQLGrantScriptFor): no leading space (SQL Server keeps it), trailing spaces dropped, 1 to 128 UTF-16 units
+ * (sysname), no semicolon, no `--`, `/*` or `*` + `/`, no U+FFFD, every character printable, and no character whose NFKC form is SQL syntax,
+ * so the script an admin reads is the script SSMS runs. Both sides are checked against internal/blackbox/testdata/sql-login-ident.json.
+ */
+export function sqlLoginIdent(login: string): string | undefined {
+  if (/^\p{White_Space}/u.test(login)) return undefined;
+  const name = login.replace(/\p{White_Space}+$/u, '');
+  if (name.length === 0 || name.length > 128) return undefined;
+  if (name.includes(';') || name.includes('--') || name.includes('/*') || name.includes('*/')) return undefined;
+  const bad = (c: string) => c === '\uFFFD' || (c !== ' ' && NOT_PRINTED.test(c)) || (!SQL_SYNTAX.test(c) && SQL_SYNTAX.test(c.normalize('NFKC')));
+  if ([...name].some(bad)) return undefined;
+  return '[' + name.split(']').join(']]') + ']';
+}
+
+/**
+ * FID-24: the grant for the SQL login the recorder signs in with, from the recorder's own template (the Blackbox list answer's `helpScripts.sqlLogin`).
+ * Undefined when there is no template, no login, or a login `sqlLoginIdent` refuses: the caller then shows the Windows-login script with the
+ * "give these same rights to that login" line, as before. Split and join, never replaceAll: a replace string reads `$&`, `$$` and the like as
+ * patterns, and a login may contain them.
+ */
+export function sqlGrantForLogin(template: string | undefined, login: string | undefined): string | undefined {
+  if (!template || !login || !template.includes(SQL_LOGIN_PLACEHOLDER)) return undefined;
+  const ident = sqlLoginIdent(login);
+  return ident ? template.split(SQL_LOGIN_PLACEHOLDER).join(ident) : undefined;
+}
