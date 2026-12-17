@@ -96,7 +96,8 @@ type RecorderOptions struct {
 	// Diag is the diagnostics log. Optional: nil writes nothing.
 	Diag *DiagLog
 	// ExtraLogRoots names more folders for the logs catalogue, for example the IIS site folders the sources manifest
-	// found. Optional: nil uses only the configured folders.
+	// found. Optional: nil uses only the configured folders. It is called on the logs walk's own goroutine
+	// (SWP-1129-1), never on the tick, so it must be safe for concurrent use; SourcesKeeper.LogRoots is.
 	ExtraLogRoots func() []string
 }
 
@@ -226,7 +227,8 @@ func (r *Recorder) limits() Limits {
 }
 
 // Run samples until ctx is done, then closes the run cleanly. The first sample
-// is taken at once.
+// is taken at once. A Recorder runs once: the stop at the end closes its store,
+// its collector and its logs walk, so a new run needs a new Recorder.
 func (r *Recorder) Run(ctx context.Context) error {
 	r.diagStart()
 	// The collector's waits end early when the recorder stops. A read already
