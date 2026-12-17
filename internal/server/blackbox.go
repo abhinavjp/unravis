@@ -437,6 +437,9 @@ type bbThisPC struct {
 	RedisAclPossible   bool       `json:"redisAclPossible"`
 	RedisHasCredential bool       `json:"redisHasCredential"`
 	RedisLastOK        *time.Time `json:"redisLastOK,omitempty"`
+	// RedisRemoteAddress is the canonical host:port of a Redis on another server that the recorder reads (BL-1195), empty for this PC's
+	// own Redis. The status screen opens its Redis form on it.
+	RedisRemoteAddress string `json:"redisRemoteAddress,omitempty"`
 
 	// The recorder's own Mongo state, from its mongo-status, the same way: a state word from a fixed list, our own sentence, whether the
 	// read-only user script is to be shown (and the script), the Mongo major version, and what the recorder knows about its sign-in.
