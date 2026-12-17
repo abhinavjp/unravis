@@ -28,13 +28,14 @@ var memPressurePaths = []string{
 	`\Paging File(_Total)\% Usage Peak`,
 	// PK-COUNTERS C05: Windows Time service (Server 2016 and later). Counter names and units from Microsoft Learn
 	// https://learn.microsoft.com/windows-server/networking/windows-time-service/windows-server-2016-improvements
-	// (Computed Time Offset and NTP Roundtrip Delay in microseconds, Clock Frequency Adjustment in parts per billion, all
-	// absolute values). The object name "Windows Time Service" is from a typeperf listing, not from Microsoft Learn:
-	// UNVERIFIED on a live server (typeperf -qx "Windows Time Service"). The tolerant open leaves the three out where the
+	// (Computed Time Offset and NTP Roundtrip Delay in microseconds, Clock Frequency Adjustment (PPB) in parts per billion,
+	// all absolute values). The plain "Clock Frequency Adjustment" counter is in nominal clock units, not parts per billion
+	// (its own PDH help text, read on Windows 11, 2026-12-17), so the (PPB) one is read; a Windows without it leaves only
+	// this value absent. The object and the three names were listed on Windows 11; the values are UNVERIFIED against w32tm. The tolerant open leaves the three out where the
 	// object does not exist (older Windows, W32Time not registered): they are then absent, never 0. They ride in this
 	// group's existing query so no new PDH query is opened.
 	`\Windows Time Service\Computed Time Offset`,
-	`\Windows Time Service\Clock Frequency Adjustment`,
+	`\Windows Time Service\Clock Frequency Adjustment (PPB)`,
 	`\Windows Time Service\NTP Roundtrip Delay`,
 }
 
@@ -57,7 +58,7 @@ func memPressureSpecs() []CounterSpec {
 		{Path: `\Memory\Free & Zero Page List Bytes`, Field: "freeBytes", Kind: KindGauge},
 		{Path: `\Paging File(_Total)\% Usage Peak`, Field: "pageFileUsagePeakPct", Kind: KindGauge},
 		{Path: `\Windows Time Service\Computed Time Offset`, Field: "timeOffsetUs", Kind: KindGauge},
-		{Path: `\Windows Time Service\Clock Frequency Adjustment`, Field: "timeFreqAdjustPpb", Kind: KindGauge},
+		{Path: `\Windows Time Service\Clock Frequency Adjustment (PPB)`, Field: "timeFreqAdjustPpb", Kind: KindGauge},
 		{Path: `\Windows Time Service\NTP Roundtrip Delay`, Field: "timeRoundtripUs", Kind: KindGauge},
 	}
 }

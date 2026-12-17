@@ -85,7 +85,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               connects to nothing. Example: unravis-blackbox sql-revoke-script --json`,
 
 	"set-redis-password": `  set-redis-password    Read the password from standard input, test it against
-              Redis on this machine, and save it sealed for this machine. Never printed.
+              Redis (this machine's, or the server given with --redis-address), and
+              save it sealed for this machine. Never printed.
               Administrator only. Prompts for the password at the console when
               run without a credential source.
               --credential-stdin  standard input is JSON {"user","password"}
@@ -102,11 +103,19 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               --redis-ca-file (-c) <path>  full path of the CA certificate (ca.pem) for
                   custom; never the server's key file
               --redis-server-name (-n) <name>  required with system and custom: the name on
-                  Redis's certificate (not localhost). The connection itself is
-                  always to this machine (127.0.0.1)
+                  Redis's certificate (not localhost). Without --redis-address
+                  the connection is to this machine (127.0.0.1)
+              --redis-address (-a) <host:port>  a Redis on another server. Needs
+                  --accept-remote and --redis-tls (off only when typed on purpose);
+                  the server name defaults to the host. The address, encryption and
+                  password are sealed together, so a different address needs the
+                  password again. Off and insecure also pin the IPv4 address.
+              --accept-remote  accept the security warning for that server
+              --no-password  that server asks for no password
               The password is never sent before the certificate was checked (unless
               insecure) and the program on the Redis port was checked.`,
-	"clear-redis-password": `  clear-redis-password  Remove the saved password.`,
+	"clear-redis-password": `  clear-redis-password  Remove the saved password, and with it the address of a
+              Redis on another server.`,
 	"set-redis-tls": `  set-redis-tls  Save how the Blackbox connects to Redis on this machine when
               Redis needs TLS (tls-port), with or without a password. Tests it with
               one PING first (no password is sent), then saves it sealed.
@@ -114,6 +123,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               set-redis-tls --redis-tls custom --redis-ca-file C:\certs\ca.pem --redis-server-name uk-01-redis.example.co.uk
               --redis-tls off|system|custom|insecure  required (see set-redis-password)
               --redis-ca-file <path>, --redis-server-name <name>  as in set-redis-password
+              A Redis on another server saves its encryption with its password:
+              use set-redis-password for it, not this command.
               --skip-test  save without the PING test
               --clear  remove the saved setting (Redis is then reached without TLS)
               Short names for typing by hand: -t is --redis-tls, -c is --redis-ca-file,
@@ -201,7 +212,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"doctor": `  doctor      Read-only: check every dependency of the recorder on this machine
               (elevation, services, recording, settings, SQL service/reader/port/record,
               Mongo, Redis, program folder rights, leftovers) and print the real
-              reason and ordered fix steps for anything not ok.
+              reason and ordered fix steps for anything not ok. Then, for each recorded
+              collection that is off or not arriving, the lines to copy that recover it
+              (nothing is run for you).
               Usage: unravis-blackbox doctor [--config <file>] [--json]
               Options: --config <file> --json
               Example: unravis-blackbox doctor --json`,

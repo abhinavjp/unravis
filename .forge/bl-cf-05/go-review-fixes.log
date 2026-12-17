@@ -1,0 +1,43 @@
+== go: the hosts CAS tests after the review fixes ==
+Thu Dec 17 02:00:48 AST 2026
+=== RUN   TestPutHostsRefusals
+--- PASS: TestPutHostsRefusals (0.15s)
+=== RUN   TestPutHostsNeedsASaver
+--- PASS: TestPutHostsNeedsASaver (0.00s)
+=== RUN   TestPutHostsKeepsTheOldMapWhenSavingFails
+--- PASS: TestPutHostsKeepsTheOldMapWhenSavingFails (0.00s)
+=== RUN   TestHostsCASRefusesTwoTabLostUpdate
+--- PASS: TestHostsCASRefusesTwoTabLostUpdate (0.00s)
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/missing
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/empty
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/wildcard
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/weak
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/malformed
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/right_length,_wrong_bytes
+=== RUN   TestHostsCASPreconditionPrecedenceAndNoBypass/oversized
+--- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/missing (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/empty (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/wildcard (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/weak (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/malformed (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/right_length,_wrong_bytes (0.00s)
+    --- PASS: TestHostsCASPreconditionPrecedenceAndNoBypass/oversized (0.00s)
+=== RUN   TestHostsCASConcurrentSingleWinner
+--- PASS: TestHostsCASConcurrentSingleWinner (0.03s)
+=== RUN   TestHostsCASBoundsAndSaveFailure
+--- PASS: TestHostsCASBoundsAndSaveFailure (0.05s)
+=== RUN   TestPutHostsAcceptsRealComputerNames
+--- PASS: TestPutHostsAcceptsRealComputerNames (0.01s)
+=== RUN   TestPutHostsRefusalsSayWhy
+--- PASS: TestPutHostsRefusalsSayWhy (0.01s)
+=== RUN   TestPutHostsRealSealedFile
+--- PASS: TestPutHostsRealSealedFile (2.17s)
+=== RUN   TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost
+--- PASS: TestPutHostsMinionIdSavedAsAnAliasOfAnotherHost (0.17s)
+=== RUN   TestUnlistedHostsRefusalSaysWhatIsWrong
+--- PASS: TestUnlistedHostsRefusalSaysWhatIsWrong (0.00s)
+PASS
+ok  	api-audit-explorer/internal/server	3.171s
+go exit=0

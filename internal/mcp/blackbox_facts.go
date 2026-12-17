@@ -16,6 +16,7 @@ const (
 	bbFactsMaxSQL      = 16
 	bbFactsMaxUnread   = 16
 	bbFactsMaxChanges  = 200
+	bbFactsMaxPaths    = 64
 )
 
 // BlackboxFactsService is one service of the stack.
@@ -82,6 +83,18 @@ type bbFactsIn struct {
 		Changes     []BlackboxFactsChange `json:"changes"`
 		ChangesMore int                   `json:"changesMore"`
 	} `json:"facts"`
+	Paths   []BlackboxPath `json:"paths"`
+	PathsAt *time.Time     `json:"pathsAt"`
+}
+
+// BlackboxPath is one watched path: a path of the recorder's fixed list, or "added path N" for one added in the settings.
+type BlackboxPath struct {
+	Name     string     `json:"name"`
+	Exists   bool       `json:"exists"`
+	Folder   bool       `json:"folder"`
+	Bytes    int64      `json:"bytes"`
+	Modified *time.Time `json:"modified,omitempty"`
+	Problem  string     `json:"problem,omitempty"`
 }
 
 type bbFactsBody struct {
@@ -121,11 +134,16 @@ func (b *Bridge) blackboxFacts(ctx context.Context, raw json.RawMessage) (any, e
 		c.RecordID = bbRecID(id, "fact", c.T, c.What+"|"+c.Name)
 		out = append(out, c)
 	}
+	paths := append([]BlackboxPath{}, capSlice(in.Paths, bbFactsMaxPaths)...)
+	for i := range paths {
+		paths[i].Name, paths[i].Problem = cleanText(paths[i].Name), cleanText(paths[i].Problem)
+	}
 	res := map[string]any{
+		"paths": paths, "pathsAt": in.PathsAt,
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "timeZone": "UTC", "readings": in.Facts.Readings,
 		"latest": latest, "changes": out, "changesMore": max(in.Facts.ChangesMore, 0), "state": bbCleanState(in.State),
 		"read": BlackboxRead{Files: in.Read.Files, Samples: in.Read.Samples, Torn: in.Read.Torn, DroppedCount: len(in.Read.Dropped), MissingCount: len(in.Read.Missing)},
-		"note": "Times are RFC3339 UTC. The recorder reads the server facts once an hour, so latest is the newest reading in the window (null when there is none: ask for a longer window) and changes compares each reading with the one before it. A certificate is shown by the first 8 characters of its fingerprint (id), its end date, the days left and a state (ok, ends-soon within 30 days, expired); its subject is never given. Service states are running, stopped, start-pending, stop-pending or other; start modes are auto, manual, disabled or other. A boot time that moves is a restart of the server. Version text, instance and service names come from the monitored host.",
+		"note": "Times are RFC3339 UTC. The recorder reads the server facts once an hour, so latest is the newest reading in the window (null when there is none: ask for a longer window) and changes compares each reading with the one before it. A certificate is shown by the first 8 characters of its fingerprint (id), its end date, the days left and a state (ok, ends-soon within 30 days, expired); its subject is never given. Service states are running, stopped, start-pending, stop-pending or other; start modes are auto, manual, disabled or other. A boot time that moves is a restart of the server. Version text, instance and service names come from the monitored host. paths is the newest reading of where the logs and settings files are (size and last write only, never content; pathsAt is its time): the recorder's fixed list by path, and added path N for a path added in its settings; problem unreadable or link means it could not be looked at, which is not the same as missing.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		res["hostName"] = name

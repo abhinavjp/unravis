@@ -2,6 +2,12 @@ import type { LintEntry } from './copylint';
 import type { HostProblem, LabelProblem, ZoneProblem } from '../zoneChoice';
 
 /**
+ * What a person is told when the list of computers changed under them (BL-CF-05). This is the one place the sentence lives: the client
+ * throws it when its retries run out, and the screens show it as it is, never wrapped in a "refused this, change it" frame.
+ */
+export const HOST_CONFLICT_GUIDANCE = 'The computer list changed. Reload the page, review the computers, then save again. Your changes were not saved.';
+
+/**
  * The words of the "Which computer wrote it?" choice (packet P4), used in the file list, on the review step and in the result table.
  * Pure. Plain words; say what the choice is for and what happens if it is left alone. "Computer" is the word for a host.
  */
@@ -100,6 +106,8 @@ export const saveFailText = (reason: string, detail: SaveFailDetail = {}): strin
     case 'zone': return 'Give the time zone of its clock, such as Europe/London or UTC.';
     // The server names the field and the rule that was broken, never the value. It is shown as it came.
     case 'invalid': return (detail.message ? 'The list of computers refused this. ' + detail.message.replace(/\.?\s*$/, '.') + ' ' : 'The list of computers refused this. ') + 'Change it and try again.';
+    // Another tab or the scan saved in between: this is not a value to change, so the sentence is shown whole and never framed as a refusal.
+    case 'conflict': return detail.message ?? HOST_CONFLICT_GUIDANCE;
     case 'readonly': return 'This session cannot change the list of computers. Open Unravis again from its usual shortcut, then try again.';
     case 'not-saved': return 'The list of computers could not be written to disk. Your list is unchanged. Check that the folder is not locked or full, then try again.';
     case 'session': return 'Unravis lost its session. Reload the page, then try again.';
@@ -125,6 +133,7 @@ export const optionalHelpText = (kind: string): string => (kind === 'sql-xe' ? Z
 
 export const zoneChoiceCopyEntries = (): LintEntry[] => [
   ...Object.entries(ZONE_CHOICE_TEXT).map(([id, text]) => ({ id: 'zone.' + id, text })),
+  { id: 'zone.conflict', text: HOST_CONFLICT_GUIDANCE },
   { id: 'zone.fix.title', text: COMPUTER_FIX_TEXT.title('WEB01') },
   { id: 'zone.fix.help', text: COMPUTER_FIX_TEXT.help },
   { id: 'zone.fix.helpZone', text: COMPUTER_FIX_TEXT.helpZone },

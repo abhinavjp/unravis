@@ -1,0 +1,33 @@
+{
+  "result": "PASS",
+  "errors": [],
+  "numbered": {
+    "YES": 21,
+    "PARTLY": 45,
+    "MISSING": 34
+  },
+  "grouped": {
+    "YES": 0,
+    "PARTLY": 5,
+    "MISSING": 2,
+    "NA": 1
+  },
+  "areas": {
+    "recorded": 5,
+    "partly": 10,
+    "missing": 6
+  }
+}
+PASS rejection: duplicate row
+PASS rejection: mismatched total
+PASS rejection: unpinned source
+PASS rejection: live claim
+PASS rejection: duplicate group
+PASS rejection: out-of-scope matrix edit
+PRIMARY SHA256 primary-README.md d10c8ef3b9a10bc4249efea674f9d7c4aabd5f86e9ef854cb4c4057205055c4f
+PRIMARY SHA256 primary-sources.md 5baddcc912aa04c4c7791da4096216d938bcfef21d3e556d6ee3367a35f22ace
+PRIMARY SHA256 primary-sp_Blitz.sql c2973f45287375fec321a4873d6d29c16e0adb74c31f2c7c499e82ec3ba234de
+PRIMARY SHA256 primary-sp_BlitzFirst.sql 10d7e6f756f18b1538a9f72f27e117c47470cd0322a527487cf8e9fbdef85021
+PRIMARY SHA256 primary-sp_BlitzFirst_Checks_by_Priority.md 4f2278907dd123c699aeabdea41793185d57d8b1b8ae33f8cf98f7eaa2255bf3
+PRIMARY SHA256 primary-sp_BlitzIndex.sql 765abde7ee9a7d4378b2122858a56a2c1e62b4ca1c5d9266f241118349dda97a
+PRIMARY SHA256 primary-sp_Blitz_Checks_by_Priority.md 2f2bd4559ce9287d520180b94c767a3dfc58f0f64d5490187332e11183b73197

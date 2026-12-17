@@ -59,7 +59,7 @@ var bbSeriesLabels = map[string]string{
 	"diskCpu.cpu.maxCoreInterruptPct":    "Busiest single processor for hardware interrupts: highest % Interrupt Time of any one core",
 	"memPressure.pageFileUsagePeakPct":   "Page file used, highest since start (% Usage Peak)",
 	"memPressure.timeSync.offsetUs":      "Clock offset from its time source, microseconds, no sign (Windows Time Service: Computed Time Offset)",
-	"memPressure.timeSync.freqAdjustPpb": "Clock speed correction, parts per billion, no sign (Windows Time Service: Clock Frequency Adjustment)",
+	"memPressure.timeSync.freqAdjustPpb": "Clock speed correction, parts per billion, no sign (Windows Time Service: Clock Frequency Adjustment (PPB))",
 	"memPressure.timeSync.roundtripUs":   "Time to reach the time server and back, microseconds (Windows Time Service: NTP Roundtrip Delay)",
 	"diskCpu.cpu.perfPct":                "Processor speed as a percent of its normal speed; under 100 means it ran slower than normal (power saving or heat), over 100 means it boosted (% Processor Performance)",
 }

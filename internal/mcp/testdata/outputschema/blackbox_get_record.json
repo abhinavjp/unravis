@@ -74,6 +74,12 @@
       ],
       "type": "object"
     },
+    "loadWarning": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "note": {
       "type": "string"
     },
