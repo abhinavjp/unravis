@@ -35,7 +35,7 @@ export function goEmbeds(text) {
 /** The data files a web source imports (relative specifiers only), as repository paths. */
 export function webDataImports(rel, text) {
   const out = [];
-  for (const m of String(text).matchAll(/(?:import\s[^'"]*?from\s*|import\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
+  for (const m of String(text).matchAll(/(?:import\s[^'"]*?from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g)) {
     const spec = m[1].replace(/\?.*$/, '');
     if (DATA.test(spec)) out.push(path.posix.normalize(path.posix.join(path.posix.dirname(rel), spec)));
   }
@@ -51,7 +51,7 @@ export function checkScreen(screen, { files, read, module }) {
   const inBuilt = (p) => built.some((g) => matches(p, g));
   const exempt = new Map();
   for (const e of screen.dataExempt || []) {
-    if (!e || typeof e.path !== 'string' || typeof e.reason !== 'string' || !e.reason.trim()) { problems.push(`${slug}: every dataExempt entry needs a path and a reason`); continue; }
+    if (!e || typeof e.path !== 'string' || !e.path.trim() || typeof e.reason !== 'string' || !e.reason.trim()) { problems.push(`${slug}: every dataExempt entry needs a path and a reason`); continue; }
     exempt.set(e.path, e.reason);
   }
   const webBuilt = files.filter((f) => inBuilt(f) && /\.(svelte|ts|js|mjs)$/.test(f));

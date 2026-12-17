@@ -132,7 +132,8 @@ async function expectForm(pop: Locator, kind: Kind, addressOnly: boolean) {
   } else {
     if (kind === 'redis') {
       await expect(form.locator('#r-host')).toHaveValue('127.0.0.1');
-      await expect(form.locator('#r-host')).toHaveAttribute('readonly', '');
+      // Owner 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the Redis server is never locked.
+      await expect(form.locator('#r-host')).toBeEditable();
     }
     const password = form.locator(kind === 'redis' ? '#r-pw' : '#m-pw');
     if (addressOnly) {

@@ -317,7 +317,7 @@ for (const size of SIZES) {
       await expect(saved.getByRole('option', { name: 'Redis for this case (password saved)', exact: true })).toHaveAttribute('value', 'case-redis');
       await saved.selectOption('case-redis');
       await expect(saved).toHaveValue('case-redis');
-      await expect(editor.getByLabel('Server (locked: this PC only)', { exact: true })).toHaveValue('127.0.0.1');
+      await expect(editor.getByLabel('Server', { exact: true })).toHaveValue('127.0.0.1');
       await expect(editor.getByLabel('Port')).toHaveValue('6380');
       await expect(editor.getByLabel('User name (optional)')).toHaveValue('case-reader');
       await expect(editor.getByLabel(/^Password/)).toHaveValue('');

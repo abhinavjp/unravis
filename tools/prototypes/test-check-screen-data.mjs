@@ -25,6 +25,7 @@ test('parsers', () => {
   assert.deepEqual(goImports('import x "example.com/app/a/b"\n', M), ['a/b']);
   assert.deepEqual(goEmbeds('//go:embed a.json all:ui\n//go:embed "b.txt"\n'), ['a.json', 'ui', 'b.txt']);
   assert.deepEqual(webDataImports('web/src/lib/x.ts', "import w from '../copy/w.json?raw';"), ['web/src/copy/w.json']);
+  assert.deepEqual(webDataImports('web/src/lib/x.ts', "const a = await import('./a.json'); const b = require('./b.json');"), ['web/src/lib/a.json', 'web/src/lib/b.json']);
 });
 
 test('a complete entry passes', () => assert.deepEqual(checkScreen(screen(), deps), []));
@@ -46,6 +47,7 @@ test('exemptions need a reason and must still be read', () => {
   const base = { builtGlobs: ['web/src/lib/blackbox*.ts', 'web/src/lib/words.json'] };
   assert.deepEqual(checkScreen(screen({ ...base, dataExempt: [{ path: 'internal/items/catalog.json', reason: 'never shown' }] }), deps), []);
   assert.match(checkScreen(screen({ ...base, dataExempt: [{ path: 'internal/items/catalog.json', reason: ' ' }] }), deps).join('\n'), /needs a path and a reason/);
+  assert.match(checkScreen(screen({ ...base, dataExempt: [{ path: ' ', reason: 'r' }] }), deps).join('\n'), /needs a path and a reason/);
   assert.match(checkScreen(screen({ dataExempt: [{ path: 'gone.json', reason: 'r' }] }), deps).join('\n'), /no longer reads/);
 });
 
