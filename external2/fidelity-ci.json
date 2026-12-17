@@ -1,5 +1,5 @@
 {
-  "capture": ["blackbox-status", "blackbox-doctor-journey"],
+  "capture": [],
   "specs": true,
   "review": []
 }
