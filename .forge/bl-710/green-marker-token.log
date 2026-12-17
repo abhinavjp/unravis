@@ -1,0 +1,9 @@
+# green after the fix (working tree on 2e7a6bce + marker word): go test -count=1 -v -run 'TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored|TestBL710AResultWithoutTheMarkerWordIsIgnored' ./internal/blackbox/
+=== RUN   TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored
+--- PASS: TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored (0.00s)
+=== RUN   TestBL710AResultWithoutTheMarkerWordIsIgnored
+--- PASS: TestBL710AResultWithoutTheMarkerWordIsIgnored (0.00s)
+PASS
+ok  	api-audit-explorer/internal/blackbox	0.043s
+# all BL710: go test -count=1 -run BL710 ./internal/blackbox/
+ok  	api-audit-explorer/internal/blackbox	0.074s

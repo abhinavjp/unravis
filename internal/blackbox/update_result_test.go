@@ -20,6 +20,7 @@ const bl710ResultName = "result.json"
 type bl710Result struct {
 	From    string    `json:"from"`
 	To      string    `json:"to"`
+	Marker  string    `json:"marker,omitempty"` // the marker's word; left out, the file has the shape of the first build of BL-710
 	Outcome string    `json:"outcome"`
 	At      time.Time `json:"at"`
 }
@@ -91,7 +92,7 @@ func TestBL710RolledBackResultSkipsEvenAnOldMarker(t *testing.T) {
 	r := newSURig(t, UpdateInstall)
 	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	p := bl710Marker(t, r, clock)
-	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "rolled-back", At: p.At.Add(time.Minute)})
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Marker: markerToken(p), Outcome: "rolled-back", At: p.At.Add(time.Minute)})
 	clock = clock.Add(3 * time.Hour)
 	r.u.Now = func() time.Time { return clock }
 	r.u.Reconcile(context.Background())
@@ -106,7 +107,7 @@ func TestBL710NeverStartedResultRetriesEvenAFreshMarker(t *testing.T) {
 	r := newSURig(t, UpdateInstall)
 	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	p := bl710Marker(t, r, clock)
-	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "never-started", At: p.At.Add(time.Second)})
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Marker: markerToken(p), Outcome: "never-started", At: p.At.Add(time.Second)})
 	clock = clock.Add(2 * time.Minute) // well inside the 30-minute stand-in
 	r.u.Now = func() time.Time { return clock }
 	r.u.Reconcile(context.Background())
@@ -119,7 +120,7 @@ func TestBL710NeverStartedResultRetriesEvenAFreshMarker(t *testing.T) {
 	// The second try ends the same way: now it is skipped.
 	r.stages, r.applies = 0, 0
 	p = bl710Marker(t, r, clock)
-	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "never-started", At: p.At.Add(time.Second)})
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Marker: markerToken(p), Outcome: "never-started", At: p.At.Add(time.Second)})
 	clock = clock.Add(2 * time.Minute)
 	r.u.Now = func() time.Time { return clock }
 	r.u.Reconcile(context.Background())
@@ -133,7 +134,7 @@ func TestBL710DoneResultOnTheOldVersionSkips(t *testing.T) {
 	r := newSURig(t, UpdateInstall)
 	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	p := bl710Marker(t, r, clock)
-	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "done", At: p.At.Add(time.Minute)})
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Marker: markerToken(p), Outcome: "done", At: p.At.Add(time.Minute)})
 	clock = clock.Add(3 * time.Hour)
 	r.u.Now = func() time.Time { return clock }
 	r.u.Reconcile(context.Background())
@@ -153,7 +154,7 @@ func TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored(t *testing.T
 			// An old marker: by age alone the version is offered once more, and that must not change.
 			r := newSURig(t, UpdateInstall)
 			clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
-			bl710Marker(t, r, clock)
+			res.Marker = markerToken(bl710Marker(t, r, clock)) // the marker's own word, so only the field under test differs
 			bl710WriteResult(t, r.u.Dir, res)
 			clock = clock.Add(3 * time.Hour)
 			r.u.Now = func() time.Time { return clock }
@@ -179,7 +180,8 @@ func TestBL710ADamagedResultIsIgnored(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newSURig(t, UpdateInstall)
 			clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
-			bl710Marker(t, r, clock)
+			// The marker's own word goes in, so each case is refused for its own damage and not for a missing word.
+			content = strings.Replace(content, `{"from"`, `{"marker":"`+markerToken(bl710Marker(t, r, clock))+`","from"`, 1)
 			if err := os.WriteFile(filepath.Join(r.u.Dir, bl710ResultName), []byte(content), 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -245,6 +247,9 @@ func TestBL710HelperWritesRolledBack(t *testing.T) {
 	if !ok || res.Outcome != "rolled-back" {
 		t.Fatalf("result %+v (present %v)", res, ok)
 	}
+	if res.Marker != g.m.ForMarker {
+		t.Fatalf("the result carries the word %q; it must carry the word of the marker it was started for, %q", res.Marker, g.m.ForMarker)
+	}
 }
 
 func TestBL710HelperWritesDone(t *testing.T) {
@@ -282,7 +287,7 @@ func TestBL710ANewMarkerClearsAnEarlierResult(t *testing.T) {
 	r := newSURig(t, UpdateInstall)
 	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 	p := bl710Marker(t, r, clock)
-	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "rolled-back", At: p.At.Add(time.Minute)})
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Marker: markerToken(p), Outcome: "rolled-back", At: p.At.Add(time.Minute)})
 	r.u.Reconcile(context.Background()) // the version is skipped after this rollback
 	if _, ok := bl710ReadResult(t, r.u.Dir); ok {
 		t.Fatal("a judged result must not stay for the next attempt")
@@ -371,5 +376,61 @@ func TestBL710AnEarlierResultGoesBeforeTheNewMarker(t *testing.T) {
 	r.u.CheckOnce(context.Background())
 	if res, ok := bl710ReadResult(t, r.u.Dir); ok {
 		t.Fatalf("an earlier attempt's result survived a marker that could not be written: %+v", res)
+	}
+}
+
+// Review round 2: a helper checks the marker's word and then writes, so a new marker for the same from and to can land in between.
+// The late result then names the same versions and carries a time after the new marker; it belongs to the earlier attempt and must
+// not judge the new one. The result carries the marker's word, and the reader compares it with the marker on disk.
+func TestBL710AResultForAnEarlierMarkerOfTheSameVersionIsIgnored(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	earlier := bl710Marker(t, r, clock)
+	// The service writes a new marker for the same versions while the earlier helper is between its check and its write.
+	later := pending{From: earlier.From, To: earlier.To, At: earlier.At.Add(5 * time.Minute)}
+	b, err := json.Marshal(later)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r.u.Dir, pendingName), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The earlier helper's write, through the real writer, after the new marker.
+	if err := writeUpdateResult(r.u.Dir, earlier, UpdateRolledBack, later.At.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if outcome, ok := readUpdateResult(r.u.Dir, later); ok {
+		t.Fatalf("the earlier attempt's %q judged the new marker", outcome)
+	}
+	// Through Reconcile: the new marker is old by the time the service restarts, so the age rule gives it its one extra try.
+	clock = later.At.Add(3 * time.Hour)
+	r.u.Now = func() time.Time { return clock }
+	r.u.Reconcile(context.Background())
+	if r.u.tracker().Skipped("1.2.0") {
+		t.Fatal("an earlier attempt's rollback skipped the version for a later attempt")
+	}
+}
+
+// A result.json in the shape of the first build of BL-710 has no marker word. It cannot say which attempt it belongs to, so it is not
+// a result: the age rule decides, and an old marker keeps its one extra try.
+func TestBL710AResultWithoutTheMarkerWordIsIgnored(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	clock := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	p := bl710Marker(t, r, clock)
+	bl710WriteResult(t, r.u.Dir, bl710Result{From: p.From, To: p.To, Outcome: "rolled-back", At: p.At.Add(time.Minute)})
+	if b, err := os.ReadFile(filepath.Join(r.u.Dir, bl710ResultName)); err != nil || strings.Contains(string(b), `"marker"`) { // #nosec G304 -- the test's own folder and a constant name
+		t.Fatalf("the file under test must have no marker key: %s (%v)", b, err)
+	}
+	if outcome, ok := readUpdateResult(r.u.Dir, p); ok {
+		t.Fatalf("a result without the marker word was read as %q", outcome)
+	}
+	clock = clock.Add(3 * time.Hour)
+	r.u.Now = func() time.Time { return clock }
+	r.u.Reconcile(context.Background())
+	if r.u.tracker().Skipped("1.2.0") {
+		t.Fatal("a result without the marker word skipped the version; the age rule gives an old marker one more try")
+	}
+	if _, err := os.Stat(r.u.retryPath()); err != nil {
+		t.Fatal("the age rule's one extra try was not noted")
 	}
 }
