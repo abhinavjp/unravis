@@ -83,6 +83,8 @@ operation sources.aireadable.unmark | Take the AI-readable mark away from one sa
 operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
 operation sources.list | Cached, no query.
+operation sources.mongoversions | Which MongoDB each audit server ran when a source was last opened on it, the driver path that reads it (mod...
+operation sources.mongoversions.accept | Accept the waiting MongoDB version change of one server: an offer switches the driver path Unravis reads it...
 operation sources.scan | Live query.
 operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation update.check | Ask the signed release feed now whether a newer Unravis exists, as the Check for updates button does: one r...
@@ -148,6 +150,8 @@ native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
 native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
+native sources.mongoversions | e39e7e5854185f34b4b7b525b0c0363066210b7273cffed768252d0701c3cf53
+native sources.mongoversions.accept | 4f17df16c17bee7ae86cadba14bed9822bc1c1bd55af0d6340ac644a399c3c66
 native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 native update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
 native update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
@@ -237,6 +241,8 @@ schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd
 schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
 schema sources.list | e5bbabbdb5308b8c92efae70ec5b2a77d8c8c3acebde9fc293d038ce96a787b1
+schema sources.mongoversions | e39e7e5854185f34b4b7b525b0c0363066210b7273cffed768252d0701c3cf53
+schema sources.mongoversions.accept | 4f17df16c17bee7ae86cadba14bed9822bc1c1bd55af0d6340ac644a399c3c66
 schema sources.scan | d051a514bc389606d6c7f4778751a5282fb8851f115bc1878182072253bcc4df
 schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
@@ -291,6 +297,8 @@ matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool
 matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix update.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix update.check | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.mongoversions | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix sources.mongoversions.accept | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix app.status | gui=n/a human=allow auto=allow mcp=deny sandbox=deny tool=
 matrix app.start | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -455,6 +463,8 @@ command sources.aireadable.unmark | unravis sources ai-readable unmark
 command sources.coverage | unravis sources coverage
 command sources.import | unravis sources import-list
 command sources.list | unravis sources list
+command sources.mongoversions | unravis sources mongo-versions list
+command sources.mongoversions.accept | unravis sources mongo-versions accept
 command sources.scan | unravis sources scan
 command sources.show | unravis sources show
 command update.check | unravis update check
