@@ -409,3 +409,51 @@ func TestLogsWalkCloseRacingStartLeavesNoWalkRunning(t *testing.T) {
 		w.close() // a second close is a no-op, never a double close of stop
 	}
 }
+
+// SWP-1129-1 review finding S2: the walk's panic handling writes one diagnostics line, and that write may itself
+// panic. Here the scan panics and the log's clock panics while the line is written. The process must survive, nothing
+// may be published, the in-flight mark must be cleared and done closed (idle returns), and the next start must run a
+// walk again. The write is contained twice: note recovers, and run's state-clearing defer is registered first so it
+// runs even if a panic got past the recovering one. This test fails (the process dies) if the write is not contained.
+func TestLogsWalkPanicInsideTheDiagWriteStillClearsTheState(t *testing.T) {
+	var clockPanics atomic.Bool
+	diag := OpenDiagLog(t.TempDir(), func() time.Time {
+		if clockPanics.Load() {
+			panic("diag clock boom")
+		}
+		return t0
+	})
+	t.Cleanup(func() { diag.Close() })
+	w := newLogsWalk(diag)
+	t.Cleanup(w.close)
+	var scans atomic.Int64
+	w.scan = func(_ []string, _ <-chan struct{}) ([]LogEntry, LogScanStatus, bool) {
+		if scans.Add(1) == 1 {
+			panic("walk boom")
+		}
+		return []LogEntry{{Path: "a.log"}}, LogScanStatus{Visited: 1}, true
+	}
+	noRoots := func() []string { return nil }
+
+	clockPanics.Store(true)
+	if !w.start(noRoots) {
+		t.Fatal("the first walk did not start")
+	}
+	if !w.idle(10 * time.Second) {
+		t.Fatal("a walk whose panic line panicked was left marked in flight")
+	}
+	if _, _, seq := w.snapshot(); seq != 0 {
+		t.Fatalf("a panicking walk published a result (completed walks %d)", seq)
+	}
+
+	clockPanics.Store(false)
+	if !w.start(noRoots) {
+		t.Fatal("the walk could not start again after a panic inside its panic line")
+	}
+	if !w.idle(10 * time.Second) {
+		t.Fatal("the second walk never ended")
+	}
+	if e, _, seq := w.snapshot(); seq != 1 || len(e) != 1 {
+		t.Fatalf("completed walks %d with %d entries, want 1 and 1", seq, len(e))
+	}
+}
