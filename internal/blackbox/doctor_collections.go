@@ -36,9 +36,11 @@ const MaxDoctorCollections = 64
 
 // Closed reasons of a DoctorCollection.
 const (
-	CollectionRecording    = "recording"
-	CollectionOff          = "off"
-	CollectionNotChosen    = "off-chosen-list" // an SQL kind left out of an explicit sql.checks list
+	CollectionRecording = "recording"
+	CollectionOff       = "off"
+	CollectionNotChosen = "off-chosen-list" // an SQL kind left out of an explicit sql.checks list
+	// CollectionHeavy is a setting warning, not a failure: Heaviest queries is on outside the Deep level (only "sql:qhash").
+	CollectionHeavy        = "heavy-outside-deep"
 	CollectionRecorderDown = "recorder-down"
 	CollectionNotRead      = "not-read"
 	CollectionStale        = "stale"
@@ -80,6 +82,10 @@ const collectionMinFresh = 10 * time.Minute
 // ok is false for a group or reason outside the closed sets.
 func CollectionGuidance(group, reason string) (class, say string, fix []string, st state.State, ok bool) {
 	if kind, isSQL := strings.CutPrefix(group, sqlExtraPrefix); isSQL {
+		if kind == "qhash" && reason == CollectionHeavy {
+			return ClassSQLService, SQLHeavyWarning,
+				[]string{"Optional, to lower the load: in the Unravis app, untick Heaviest queries under Record > SQL Server."}, state.StateObserved, true
+		}
 		if !slices.Contains(offeredSQLExtras(), kind) || (reason != CollectionOff && reason != CollectionNotChosen) {
 			return "", "", nil, "", false
 		}
@@ -317,6 +323,9 @@ func evalCollections(in collectionInput) []DoctorCollection {
 				add(sqlExtraPrefix+kind, reason)
 			}
 		}
+		if in.cfg.SQLHeavyOutsideDeep() {
+			add(sqlExtraPrefix+"qhash", CollectionHeavy)
+		}
 	}
 	return out
 }
@@ -440,6 +449,11 @@ func CollectionLines(list []DoctorCollection) []string {
 	var out []string
 	for _, c := range list {
 		switch {
+		case c.Reason == CollectionHeavy:
+			out = append(out, fmt.Sprintf("[load] %s %s: %s", c.Class, c.Group, c.Say))
+			for i, step := range c.Fix {
+				out = append(out, fmt.Sprintf("  %d. %s", i+1, step))
+			}
 		case c.State == state.StateObserved:
 		case c.State == state.StateDisabled && len(c.Fix) == 1:
 			out = append(out, fmt.Sprintf("[off] %s %s: %s", c.Class, c.Group, c.Fix[0]))

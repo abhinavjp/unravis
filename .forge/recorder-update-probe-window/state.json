@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "recorder-update-probe-window",
+  "title": "BL-1190: give a slow-starting recorder time before rolling an update back",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:96abd7d"
+          ],
+          "rev": "96abd7d53cd927c3716b5745fbcd11f51bfaf0ec",
+          "at": "2026-12-17T07:47:02.714Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:96abd7d"
+          ],
+          "rev": "96abd7d53cd927c3716b5745fbcd11f51bfaf0ec",
+          "at": "2026-12-17T07:47:14.652Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0f63507"
+          ],
+          "rev": "0f6350719737085200bedd99f683a44ee93fc028",
+          "at": "2026-12-17T08:30:18.734Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0f63507"
+          ],
+          "rev": "0f6350719737085200bedd99f683a44ee93fc028",
+          "at": "2026-12-17T08:30:32.668Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T08:30:32.668Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T07:26:36.556Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1190: give a slow-starting recorder time before rolling an update back"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T07:26:36.556Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/recorder-update-probe-window\",\"thread\":null,\"backlog\":[\"BL-1190\"]}"
+    },
+    {
+      "at": "2026-12-17T07:47:02.714Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T07:47:14.652Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T08:30:18.734Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T08:30:32.668Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/recorder-update-probe-window",
+    "thread": null,
+    "backlog": [
+      "BL-1190"
+    ]
+  }
+}
