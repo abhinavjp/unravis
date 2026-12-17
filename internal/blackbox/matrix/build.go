@@ -193,6 +193,7 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
 	"facts":  {"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}},
+	"paths":  {"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (paths, internal/mcp/blackbox_facts.go), not the series tool"}},
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
 }
 

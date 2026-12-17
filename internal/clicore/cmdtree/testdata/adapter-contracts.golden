@@ -31,6 +31,7 @@ operation blackbox.record.get | What the Blackbox on this PC records now for one
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
+operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.health | Live query.
@@ -106,6 +107,7 @@ native blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb75
 native blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
 native blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
 native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+native blackbox.suspects | 622b79ff6fda0c9e5b2bf0fd1166f4083c2436f12e856ddcd273e8c5d7b25f1e
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
@@ -185,6 +187,7 @@ schema blackbox.record.get | 62e9decf8ad3c4ae62f4cb8a220a1f91b2927f8799fd85efb75
 schema blackbox.record.plan | 654628130307ae6d633679ccbdffd9987905ad47ceb416b6ba53097c6389afa4
 schema blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+schema blackbox.suspects | 622b79ff6fda0c9e5b2bf0fd1166f4083c2436f12e856ddcd273e8c5d7b25f1e
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.health | f1531d90048f477acc99322b6a07f1a9984e9fcd250a37307989be5f5d1b225d
@@ -323,6 +326,7 @@ matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny t
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.diagnostics | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.facts | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -403,6 +407,7 @@ command blackbox.record.get | unravis blackbox record get
 command blackbox.record.plan | unravis blackbox record set
 command blackbox.series | unravis blackbox series
 command blackbox.status | unravis blackbox status
+command blackbox.suspects | unravis blackbox suspects
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
 command cases.health | unravis cases health

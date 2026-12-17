@@ -1,0 +1,219 @@
+package correlate
+
+import (
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/investigate"
+)
+
+var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+func at(min int) time.Time { return t0.Add(time.Duration(min) * time.Minute) }
+
+func f(v float64) *float64 { return &v }
+
+// input is an hour of minute samples; the comparison window is 10:00 to 10:30 and the incident 10:30 to 11:00. edit changes a sample.
+func input(edit func(min int, s *blackbox.Sample)) Input {
+	in := Input{Incident: investigate.Window{Start: at(30), End: at(60)}, Reference: investigate.Window{Start: at(0), End: at(30)}}
+	in.Host.IntervalSeconds = 60
+	for m := 0; m <= 60; m++ {
+		s := blackbox.Sample{T: at(m), CPU: f(10)}
+		if edit != nil {
+			edit(m, &s)
+		}
+		in.Samples = append(in.Samples, s)
+		in.Host.Samples = append(in.Host.Samples, investigate.HostSample{T: s.T, CPU: s.CPU})
+	}
+	return in
+}
+
+func suspect(t *testing.T, r Result, id string) Suspect {
+	t.Helper()
+	for _, s := range r.Suspects {
+		if s.ID == id {
+			return s
+		}
+	}
+	t.Fatalf("no suspect %s", id)
+	return Suspect{}
+}
+
+func want(t *testing.T, r Result, id, verdict, key string) Suspect {
+	t.Helper()
+	s := suspect(t, r, id)
+	if s.Verdict != verdict || s.Key != key {
+		t.Errorf("%s: verdict %q key %q (%s), want %q key %q", id, s.Verdict, s.Key, s.Why, verdict, key)
+	}
+	return s
+}
+
+func TestACollectionThatWasNotRecordedIsNeverRuledOut(t *testing.T) {
+	r := Run(input(nil))
+	want(t, r, "hostCpu", RuledOut, "")
+	for _, id := range []string{"hostMemory", "hostDisk", "network", "appPool", "crashDump", "serverChange", "sqlBlocking", "sqlPlanChange",
+		"sqlQueryCost", "sqlDeadlock", "sqlLogin", "sqlErrors", "redis", "mongo"} {
+		want(t, r, id, CannotTell, "")
+	}
+}
+
+func TestQuietReadingsRuleOut(t *testing.T) {
+	in := input(func(_ int, s *blackbox.Sample) {
+		s.MemCommitPct, s.DiskMs = f(40), f(2)
+		s.TCP = &blackbox.TCPGroup{RetransmitsPerSec: f(0)}
+		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3)}}}
+		s.Dumps = &blackbox.DumpsGroup{}
+		s.SQLLog = &blackbox.SQLLogGroup{}
+		s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
+		s.MongoOps = &blackbox.MongoOpsGroup{State: blackbox.MongoOK}
+		s.Facts = &blackbox.FactsGroup{OS: "Windows"}
+	})
+	// A reading after the incident, so the facts stand on both sides.
+	in.Samples = append(in.Samples, blackbox.Sample{T: at(70), Facts: &blackbox.FactsGroup{OS: "Windows"}})
+	for m := 0; m <= 60; m++ {
+		for _, k := range []string{"blocking", "qhash", "deadlocks"} {
+			in.SQL = append(in.SQL, blackbox.SQLSample{T: at(m), Kind: k})
+		}
+	}
+	r := Run(in)
+	for _, s := range r.Suspects {
+		if s.Verdict != RuledOut {
+			t.Errorf("%s: %s (%s), want ruled out", s.ID, s.Verdict, s.Why)
+		}
+	}
+	// The same quiet recording with a part that could not be read rules nothing out.
+	in.Partial, in.PartialSQL = true, true
+	for _, s := range Run(in).Suspects {
+		if s.Verdict != CannotTell {
+			t.Errorf("partial %s: %s, want cannot_tell", s.ID, s.Verdict)
+		}
+	}
+}
+
+func TestAHoleInTheReadingsStopsARuleOut(t *testing.T) {
+	r := Run(input(func(m int, s *blackbox.Sample) {
+		if m < 40 || m > 50 {
+			s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
+		}
+	}))
+	want(t, r, "redis", CannotTell, "")
+}
+
+func TestHostSuspectsAreNamedWithTheirKey(t *testing.T) {
+	in := input(func(m int, s *blackbox.Sample) {
+		s.MemCommitPct, s.DiskMs = f(50), f(3)
+		priv := uint64(1 << 20)
+		cpu := 5.0
+		if m >= 40 {
+			s.CPU, s.MemCommitPct, s.DiskMs = f(97), f(95), f(80)
+			priv, cpu = uint64(1<<20)*uint64(m), 90
+		}
+		s.Procs = []blackbox.ProcRow{{Name: "w3wp.exe", CPUPct: &cpu, Private: &priv}}
+		rec := 1.0
+		if m >= 45 {
+			rec = 2
+		}
+		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "API", Recycles: &rec}}}
+		if m >= 42 {
+			s.Dumps = &blackbox.DumpsGroup{Dumps: []blackbox.DumpEntry{{Name: "w3wp.1.dmp", Target: "w3wp.exe", MTime: at(42)}}}
+		}
+	})
+	for i := range in.Host.Samples {
+		in.Host.Samples[i].Procs = []investigate.HostProc{{Name: "w3wp.exe", CPUPct: in.Samples[i].Procs[0].CPUPct}}
+	}
+	r := Run(in)
+	cpu := want(t, r, "hostCpu", Named, "w3wp.exe")
+	if r.Onset == nil || !r.Onset.Equal(at(40)) || cpu.AfterOnsetSeconds == nil || *cpu.AfterOnsetSeconds != 0 {
+		t.Errorf("onset %v, after %v", r.Onset, cpu.AfterOnsetSeconds)
+	}
+	want(t, r, "hostMemory", Named, "w3wp.exe")
+	want(t, r, "hostDisk", Named, "")
+	pool := want(t, r, "appPool", Named, "api")
+	if pool.AfterOnsetSeconds == nil || *pool.AfterOnsetSeconds != 300 {
+		t.Errorf("pool after onset %v, want 300", pool.AfterOnsetSeconds)
+	}
+	want(t, r, "crashDump", Named, "w3wp.exe")
+}
+
+func TestBlockingIsNamedByTheHeadQueryAndLinkedToItsStatistics(t *testing.T) {
+	in := input(nil)
+	head := "0x00AABBCCDDEEFF11"
+	for m := 30; m <= 60; m++ {
+		s := blackbox.SQLSample{T: at(m), Kind: "blocking"}
+		if m >= 35 {
+			s.Blocking = bbsql.ChainDepth([]bbsql.Blocking{
+				{SPID: 60, Blocker: 55, WaitMs: 40000, BlockerQHash: &head},
+				{SPID: 70, Blocker: 60, WaitMs: 39000},
+			})
+		}
+		in.SQL = append(in.SQL, s, blackbox.SQLSample{T: at(m), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: head, MaxElapsedUs: 41_000_000, PlanChange: m == 34, Plans: 2}}})
+	}
+	r := Run(in)
+	s := want(t, r, "sqlBlocking", Named, head)
+	var linked int
+	for _, e := range s.Evidence {
+		if e.Collection == "qhash" {
+			linked++
+		}
+	}
+	if linked != 2 || len(s.Evidence) > MaxEvidence {
+		t.Errorf("linked %d of %d: %+v", linked, len(s.Evidence), s.Evidence)
+	}
+	want(t, r, "sqlPlanChange", Named, head)
+}
+
+func TestQueryCostNeedsARiseAgainstAReadComparisonWindow(t *testing.T) {
+	hot, steady := "0x0000000000000001", "0x0000000000000002"
+	in := input(nil)
+	for m := 0; m <= 60; m++ {
+		cpu := uint64(100_000)
+		if m >= 30 {
+			cpu = 30_000_000
+		}
+		in.SQL = append(in.SQL, blackbox.SQLSample{T: at(m), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: hot, CPUUs: cpu, Execs: 4}, {Hash: steady, CPUUs: 20_000_000, Execs: 4}}})
+	}
+	want(t, Run(in), "sqlQueryCost", Named, hot)
+	noRef := in
+	noRef.SQL = nil
+	for _, s := range in.SQL {
+		if !s.T.Before(at(30)) {
+			noRef.SQL = append(noRef.SQL, s)
+		}
+	}
+	want(t, Run(noRef), "sqlQueryCost", CannotTell, "")
+}
+
+func TestErrorLogRedisAndMongo(t *testing.T) {
+	in := input(func(m int, s *blackbox.Sample) {
+		s.SQLLog = &blackbox.SQLLogGroup{}
+		if m == 41 {
+			s.SQLLog.Errors = []blackbox.SQLLogEvent{
+				{Kind: "error", Number: 18456, Severity: 14, State: 8, Count: 30, T: at(41)},
+				{Kind: "error", Number: 1205, Severity: 13, Count: 1, T: at(41)},
+				{Kind: "error", Number: 824, Severity: 24, Count: 1, T: at(41)},
+			}
+		}
+	})
+	in.Rows = []RowEvent{{T: at(44), Kind: "redisSlow", Key: "KEYS", Ms: 900}, {T: at(45), Kind: "mongoOp", Key: "query COLLSCAN", Ms: 12000}, {T: at(5), Kind: "redisSlow", Key: "GET", Ms: 5000}}
+	r := Run(in)
+	want(t, r, "sqlLogin", Named, "18456")
+	want(t, r, "sqlDeadlock", Named, "1205")
+	want(t, r, "sqlErrors", Named, "824")
+	want(t, r, "redis", Named, "KEYS")
+	want(t, r, "mongo", Named, "query COLLSCAN")
+}
+
+func TestAServerChangeAroundTheIncidentIsNamed(t *testing.T) {
+	r := Run(input(func(m int, s *blackbox.Sample) {
+		state := "running"
+		if m >= 45 {
+			state = "stopped"
+		}
+		if m%15 == 0 {
+			s.Facts = &blackbox.FactsGroup{Services: []blackbox.ServiceFact{{Name: "W3SVC", State: state, Start: "auto"}}}
+		}
+	}))
+	want(t, r, "serverChange", Named, "service-state W3SVC")
+}

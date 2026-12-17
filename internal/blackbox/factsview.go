@@ -326,3 +326,57 @@ func itoaFacts(n int) string {
 	}
 	return strconv.Itoa(n)
 }
+
+// PathView is one watched path as the facts read says it (BL-1178). Name is the fixed path of the recorder's own list; a path added in
+// the settings is a number only, because it is text of the monitored host.
+type PathView struct {
+	Name    string     `json:"name"`
+	Exists  bool       `json:"exists"`
+	Folder  bool       `json:"folder"`
+	Bytes   int64      `json:"bytes"`
+	ModTime *time.Time `json:"modified,omitempty"`
+	// Problem is "unreadable" or "link" when the path could not be looked at, so it is never read as missing.
+	Problem string `json:"problem,omitempty"`
+}
+
+// maxPathViews bounds the list.
+const maxPathViews = 64
+
+// BuildPathsView is the newest watched-paths reading of the samples and its time; nil when the window holds none.
+func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
+	for i := len(samples) - 1; i >= 0; i-- {
+		if samples[i].Paths == nil {
+			continue
+		}
+		fixed := map[string]bool{}
+		for _, p := range FixedPaths() {
+			fixed[strings.ToLower(p)] = true
+		}
+		out, added := []PathView{}, 0
+		for _, p := range samples[i].Paths.Paths {
+			if len(out) == maxPathViews {
+				break
+			}
+			v := PathView{Name: p.Path, Exists: p.Exists, Folder: p.Dir, Bytes: p.Size}
+			if !fixed[strings.ToLower(p.Path)] {
+				added++
+				v.Name = "added path " + strconv.Itoa(added)
+			}
+			if p.ModT > 0 {
+				t := time.Unix(p.ModT, 0).UTC()
+				v.ModTime = &t
+			}
+			switch p.Err {
+			case "":
+			case "link":
+				v.Problem = "link"
+			default:
+				v.Problem = "unreadable"
+			}
+			out = append(out, v)
+		}
+		t := samples[i].T.UTC()
+		return out, &t
+	}
+	return nil, nil
+}

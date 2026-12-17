@@ -124,6 +124,11 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
 		"readings": jsonType("integer"), "latest": jsonType("object", "null"), "changes": jsonType("array"), "changesMore": jsonType("integer"),
 		"state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+		"paths": jsonType("array"), "pathsAt": jsonType("string", "null"),
+	},
+	"blackbox_get_suspects": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
+		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {
