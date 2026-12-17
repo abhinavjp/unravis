@@ -216,8 +216,13 @@ export function poolStatus(m: HttpModel, when: (ms: number) => string, range: st
   return { tone: 'good', head: T.nothingWaited(range), lines: [] };
 }
 
-/** The second card: all three machine-wide lines at 0, or not. */
-export const machineAllZero = (m: HttpModel): boolean => HTTP_MACHINE.every((x) => (m.machine[x.f] ?? []).every((p) => p[3] === 0));
+/** The second card: all three machine-wide lines at 0, or not. A line with no reading is not a 0, so "all at 0" needs all three read. */
+export const machineAllZero = (m: HttpModel): boolean => machineState(m) === 'zero';
+/** zero: all three read and never above 0. some: a line went above 0. unread: nothing above 0, but a line has no reading. */
+export function machineState(m: HttpModel): 'zero' | 'some' | 'unread' {
+  if (HTTP_MACHINE.some((x) => (m.machine[x.f] ?? []).some((p) => p[3] !== 0))) return 'some';
+  return HTTP_MACHINE.every((x) => (m.machine[x.f] ?? []).length > 0) ? 'zero' : 'unread';
+}
 /** Whether the server has IIS queues to chart at all: no http lines and the group read with nothing in it. */
 export function noIis(a: SeriesAnswer | null, m: HttpModel): boolean {
   if (!a || m.present) return false;
