@@ -2,6 +2,8 @@
 
 ## Current authority and state
 
+2026-12-17 (later, Claude cloud session): nachi asked to fix every issue the review found, then open and merge the PR. BL-630 (count cumulative capped at 10; refused crash folder never read; setup warning instead of failure; readers ignore unknown keys; crash report out of the v:1 sidecar) and SWP-1129-1 (review written down, deterministic M1 test) are fixed and integrated. BL-710 gained flag-wiring tests and the marker token in result.json; BL-806's G4 citation is corrected. develop `d08fa3b2e` is merged in. A fresh reviewer read the whole diff: no MUST, its five SHOULDs fixed. Linux build, vet, Windows cross build and vet, tests and race pass; Windows-only tests not run here. Backlog lines say "Merged: PR #1178" and what still needs a live check. Review: see the PR description.
+
 2026-12-16: the user explicitly instructed: "create all patch and keep commit we will sort access later start and finish the work". Local implementation, task commits and integration now proceed without a published claim. **Local implementation proceeds.** A later PAT validated as colleague `abhinavjp`; its Git push dry-run passed and gh stored it in the Windows keyring. The user explicitly confirmed using that account. Publication followed on 2026-12-17: `external/integration` was pushed and draft pull request #1178 was opened. No develop/master merge, force push, tag, release, live-server/database write or GitHub settings change is authorized.
 
 Local integration: `external/integration`, pushed with the gated tree `0564bf77a` and evidence-only commits after it; draft pull request
