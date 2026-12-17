@@ -134,7 +134,7 @@ What is only in the recorder flow (new, nothing to reuse): the read-only user sc
 
 Build note: the Mongo field block moves into one shared form component used by `MongoClassify` and the Connect modal; Redis gets User name and Password in the same component style. Only the test route differs (the case wizard tests from the app's PC; the recorder checks on the server it lives on).
 
-## 10. Redis on another server (BL-1195, owner 2026-12-17)
+## 10. Redis on another server (BL-1196, owner 2026-12-17)
 
 The recorder is not locked to its own machine: `set-redis-password --redis-address host:port --accept-remote --redis-tls <mode>` saves a Redis on another server, with a security warning.
 

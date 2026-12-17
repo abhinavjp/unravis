@@ -13,7 +13,7 @@ import (
 	"api-audit-explorer/internal/bbredis"
 )
 
-// BL-1195: the recorder reads a Redis on another server from the sealed address, sends the password only there, and drops
+// BL-1196: the recorder reads a Redis on another server from the sealed address, sends the password only there, and drops
 // the connection when the address changes.
 func TestRedisRecorderReadsAnotherServerAndFollowsItsSealedAddress(t *testing.T) {
 	cfg := redisTestConfig(t, "")

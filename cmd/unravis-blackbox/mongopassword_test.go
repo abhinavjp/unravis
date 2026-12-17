@@ -146,7 +146,7 @@ func TestBL1040MongoCLIWarnsChecksAndAuditsAcceptance(t *testing.T) {
 	}
 }
 
-// BL-1040: the acceptance switch is scoped to set-mongo-credentials (and, since BL-1195, set-redis-password).
+// BL-1040: the acceptance switch is scoped to set-mongo-credentials (and, since BL-1196, set-redis-password).
 func TestBL1040MongoAcceptRemoteFlagScope(t *testing.T) {
 	r, _, _ := redisRig(t, "")
 	for _, verb := range []string{"clear-mongo-credentials", "mongo-status", "set-redis-tls", "setup-sql", "start", "help", "version", "vm-probe", "diag-probe"} {

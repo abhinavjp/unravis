@@ -33,7 +33,7 @@ type RedisWords struct {
 	AclPossible   bool       `json:"aclPossible"`
 	HasCredential bool       `json:"hasCredential"`
 	LastOK        *time.Time `json:"lastOK,omitempty"`
-	// RemoteAddress, Encryption and Warning are set only for a Redis on another server (BL-1195).
+	// RemoteAddress, Encryption and Warning are set only for a Redis on another server (BL-1196).
 	RemoteAddress string `json:"remoteAddress,omitempty"`
 	Encryption    string `json:"encryption,omitempty"`
 	Warning       string `json:"warning,omitempty"`
@@ -136,7 +136,7 @@ const redisRemoteDownSay = "The Redis on the other server is not answering right
 const (
 	RedisRemoteNotice   = "This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption)."
 	RedisRemotePlain    = "The connection is NOT encrypted: the password and the figures cross the network as plain text."
-	RedisRemoteInsecure = "The certificate is NOT checked, so Unravis cannot tell whether it reached the right server."
+	RedisRemoteInsecure = "The certificate is NOT checked, so Unravis cannot tell whether it reached the right server. Anyone on the network path can read the password."
 )
 
 // RedisRemoteWarning is the warning for a remote connection with the given encryption mode.

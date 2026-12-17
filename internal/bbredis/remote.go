@@ -15,7 +15,7 @@ import (
 	"api-audit-explorer/internal/sealedfile"
 )
 
-// BL-1195: a Redis on another server. The owner's decision (2026-12-17): the server is never locked to this PC; a remote
+// BL-1196: a Redis on another server. The owner's decision (2026-12-17): the server is never locked to this PC; a remote
 // one gets a security warning instead.
 //
 // Everything about a remote connection (address, pinned IP, encryption, user and password) is ONE sealed document in the
