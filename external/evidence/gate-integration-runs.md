@@ -1,0 +1,22 @@
+# The gate runs on the integrated tree
+
+Three complete runs of `bash tools/ci/prepush.sh` were made on `external/integration`, each in a detached LF worktree at the committed
+HEAD (`git -c core.autocrlf=false worktree add`; no git configuration was stored). Go 1.27.5 and golangci-lint 2.15.0 throughout; the Node
+version is named per run.
+
+| Tree | Node | Result | Committed log |
+| --- | --- | --- | --- |
+| `d44fba779` | v22.22.0 | step 9 **ok**; step 11 **FAILED** (three `gosec` G304 findings in `internal/blackbox/update_result.go` and its test); step 12 skipped (`web/node_modules` missing — the dependency link in that worktree pointed at a relative path that did not resolve) | `gate-integration-d44fba779.log` (the whole log, 12 kB) |
+| `d9191c18a` | v22.22.0 | steps 1–11 and 13–16 ok; step 12 **FAILED** (six web tests, `GMT` against `GMT+0`) | `gate-integration-d9191c18a-node2222-steps.log` |
+| `d9191c18a` | v22.23.5 (the version CI pins) | steps 1–8 and 11–16 ok; step 10 skipped; step 9 **FAILED** (3 failing, 39 in baseline, 2 new: `internal/pipesec`, `internal/remote/sshdirect`) | `gate-integration-d9191c18a-steps.log` |
+
+- The step 11 findings were fixed on `external/bl-710` (`f0571a15c`) and integrated; the two lines now carry `// #nosec G304 -- <reason>`,
+  and `go test ./internal/blackbox/ -count=1` is `ok` after the change.
+- The step 12 failure follows the Node build, not the tree: `gate-step12-node-version.md`.
+- The step 9 failure is in two packages this workstream does not touch; the whole-repository run on an untouched checkout of develop is in
+  `gate-step9-reproduced-on-clean-develop.md`.
+
+The two long logs (about 1.1 MB each, almost all of it the web suite's own output) are kept outside the repository. The committed files
+hold every step line, every `::notice::`, every `FAIL` and `WARN`, and for the second run every failing test name.
+
+No baseline entry was added, no check was weakened and no test was changed to make any of these runs look better.
