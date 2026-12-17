@@ -16,11 +16,13 @@ type sampledDoctorEnv struct {
 	samples []Sample
 	err     error
 	reads   int
+	partial bool
+	failed  map[string]time.Time
 }
 
-func (e *sampledDoctorEnv) RecentSamples(string, time.Time, time.Time) ([]Sample, error) {
+func (e *sampledDoctorEnv) RecentSamples(string, time.Time, time.Time) (CollectionEvidence, error) {
 	e.reads++
-	return e.samples, e.err
+	return CollectionEvidence{Samples: e.samples, Incomplete: e.partial, Failed: e.failed}, e.err
 }
 
 func collectionsByGroup(rep DoctorReport) map[string]DoctorCollection {
@@ -47,7 +49,7 @@ func TestCollectionClassesCoverTheCatalogueAndMatchExpectations(t *testing.T) {
 		if col.Group == "" {
 			continue
 		}
-		if classOfGroup[col.Group] == "" {
+		if col.Class == "" {
 			t.Errorf("group %q has no class", col.Group)
 		}
 		s := sampleOfGroup(t, time.Now(), col.Group, `{}`)
@@ -78,9 +80,9 @@ func TestCollectionClassesCoverTheCatalogueAndMatchExpectations(t *testing.T) {
 			}
 		}
 	}
-	for g, class := range classOfGroup {
-		if want[g] != class {
-			t.Errorf("group %q is in class %q here and %q in the expectations file", g, class, want[g])
+	for _, col := range Catalogue() {
+		if col.Group != "" && want[col.Group] != col.Class {
+			t.Errorf("group %q is in class %q here and %q in the expectations file", col.Group, col.Class, want[col.Group])
 		}
 	}
 }
@@ -92,8 +94,9 @@ func TestDoctorCollectionStates(t *testing.T) {
 		sampleOfGroup(t, now.Add(-time.Hour), "tcp", `{}`),
 		sampleOfGroup(t, recent, "diskCpu", `{}`),
 		sampleOfGroup(t, recent, "iisLog", `{"sites":[{"name":"W3SVC1","flags":["unreadable"]}]}`),
-		{T: recent, Missing: []string{"events", "clr: busy"}},
-	}}
+		sampleOfGroup(t, now.Add(-time.Hour), "events", `{}`),
+		{T: recent, Missing: []string{"events", "clr: busy", "iis"}},
+	}, failed: map[string]time.Time{"iis": recent}}
 	off := false
 	env.settings.Config.Collectors = map[string]CollectorSetting{"host.vm": {On: &off}}
 
@@ -103,7 +106,9 @@ func TestDoctorCollectionStates(t *testing.T) {
 	}
 	got := collectionsByGroup(rep)
 	for group, reason := range map[string]string{
-		"diskCpu": CollectionRecording, "tcp": CollectionStale, "events": CollectionNotRead, "clr": CollectionNotRead,
+		"diskCpu": CollectionRecording, "tcp": CollectionStale, "iis": CollectionNotRead,
+		// An empty read is named as missing too: no failure without the diagnostics log saying so.
+		"events": CollectionNoData, "clr": CollectionNoData,
 		"iisLog": CollectionPartial, "vm": CollectionOff, "http": CollectionNoData, "extraCounters": CollectionOff,
 		"sql:blocking": CollectionOff,
 	} {
@@ -139,9 +144,37 @@ func TestDoctorCollectionsRecorderDownReadsNothing(t *testing.T) {
 	}
 }
 
+func TestDoctorCollectionsIncompleteReadGivesNoVerdict(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now), partial: true,
+		samples: []Sample{sampleOfGroup(t, now.Add(-time.Hour), "tcp", `{}`)}}
+	got := collectionsByGroup(RunDoctor(env, now))
+	for _, g := range []string{"tcp", "http"} {
+		if got[g].Reason != CollectionNoSamples {
+			t.Errorf("%s: %q", g, got[g].Reason)
+		}
+	}
+}
+
+func TestFailedGroupsKeepsOnlyUnrecoveredErrors(t *testing.T) {
+	from := time.Date(2026, 12, 17, 2, 0, 0, 0, time.UTC)
+	log := "2026-12-17T01:00:00Z round seq=1 groups=vm:1:error err=-\n" +
+		"2026-12-17T03:00:00Z round seq=2 groups=iis:157:error,tcp:2:error,clr:0:empty(no-process) err=- paused=false\n" +
+		"2026-12-17T03:01:00Z round seq=3 groups=tcp:2:ok,iis:0:skipped err=-\n" +
+		"2026-12-17T03:02:00Z beat rounds=21 slow=x\n"
+	got := failedGroups(log, from)
+	if len(got) != 1 || got["iis"].IsZero() {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func TestDoctorCollectionGuidanceIsClosed(t *testing.T) {
-	reasons := []string{CollectionRecording, CollectionOff, CollectionRecorderDown, CollectionNotRead, CollectionStale, CollectionNoData, CollectionPartial, CollectionUnreadable}
-	for group := range classOfGroup {
+	reasons := []string{CollectionRecording, CollectionOff, CollectionRecorderDown, CollectionNotRead, CollectionStale, CollectionNoData, CollectionPartial, CollectionUnreadable, CollectionNoSamples}
+	for _, col := range Catalogue() {
+		group := col.Group
+		if group == "" {
+			continue
+		}
 		for _, r := range reasons {
 			c, ok := RebuildCollection(group, r)
 			if !ok || c.Say == "" || (r != CollectionRecording && len(c.Fix) == 0) || !slices.Contains(state.All, c.State) {

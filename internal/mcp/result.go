@@ -204,8 +204,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]"},
-		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
+		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "collections", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},
 	"blackbox_get_disks": {

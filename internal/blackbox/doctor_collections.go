@@ -2,8 +2,11 @@ package blackbox
 
 import (
 	"context"
+	"fmt"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -41,7 +44,8 @@ const (
 	CollectionStale        = "stale"
 	CollectionNoData       = "no-data"
 	CollectionPartial      = "partial"
-	CollectionUnreadable   = "state-unreadable"
+	CollectionUnreadable   = "state-unreadable"   // the settings could not be read
+	CollectionNoSamples    = "samples-unreadable" // the recent samples could not be read, or not all of them
 )
 
 // Class ids, the ones of docs/blackbox/collection-expectations.json (a test holds the two together).
@@ -56,18 +60,6 @@ const (
 	ClassHostFiles     = "host-files-config"
 	ClassSQLService    = "sql-service"
 )
-
-// classOfGroup places each catalogue group in its class. A group added to the catalogue and not here fails a test.
-var classOfGroup = map[string]string{
-	"diskCpu": ClassHostCounters, "memPressure": ClassHostCounters, "tcp": ClassHostCounters, "vm": ClassHostCounters, "extraCounters": ClassHostCounters,
-	"proc10": ClassProcess, "procIO": ClassProcess,
-	"events": ClassWindowsEvents,
-	"iis":    ClassIISWeb, "iisLog": ClassIISWeb, "aspnet": ClassIISWeb, "clr": ClassIISWeb, "http": ClassIISWeb,
-	"sqlHost": ClassSQLHost, "sqlLog": ClassSQLHost,
-	"redis": ClassRedis,
-	"mongo": ClassMongo, "mongoOps": ClassMongo,
-	"facts": ClassHostFiles, "paths": ClassHostFiles, "dumps": ClassHostFiles,
-}
 
 // sqlExtraPrefix marks the entry of one optional SQL kind that this server does not record.
 const sqlExtraPrefix = "sql:"
@@ -94,8 +86,8 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 			[]string{"Optional. Run as administrator: unravis-blackbox config set sql.extras add " + kind}, state.StateDisabled, true
 	}
 	col, found := CollectorOfGroup(group)
-	class = classOfGroup[group]
-	if !found || class == "" {
+	class = col.Class
+	if !found || col.Class == "" {
 		return "", "", nil, "", false
 	}
 	switch reason {
@@ -112,34 +104,40 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 		return class, "Nothing recent is recorded because the recorder is not writing samples.",
 			[]string{"Run as administrator: unravis-blackbox start", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
 	case CollectionNotRead:
-		say = "The recorder tried to read this collection and got nothing: either it cannot read it, or there is nothing of this kind on this PC."
+		say = "The recorder's last logged read of this collection failed."
 		if col.Needs != "" {
 			say += " It needs " + col.Needs + "."
 		}
-		return class, say, collectionLookFix(group), state.StateStaleOrFailed, true
+		return class, say, collectionLookFix(col), state.StateStaleOrFailed, true
 	case CollectionStale:
-		return class, "This collection was read earlier and not since.", collectionLookFix(group), state.StateStaleOrFailed, true
+		return class, "This collection was read earlier and not since.", collectionLookFix(col), state.StateStaleOrFailed, true
 	case CollectionNoData:
-		return class, "Switched on, and the recorder reported no error, but no sample of the last two hours holds it. The thing it reads may not exist on this PC.",
-			collectionLookFix(group), state.StateNoData, true
+		return class, "Switched on, but the newest samples hold nothing of it: there may be nothing of this kind on this PC, or nothing has happened.",
+			collectionLookFix(col), state.StateNoData, true
 	case CollectionPartial:
 		return class, "Recorded, but at least one IIS log folder could not be read or has no time-taken column, so figures are missing.",
 			[]string{"In IIS Manager, open Logging for the site, keep one log file per day, and select the time-taken field.",
 				"Give the recorder's service account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
 	case CollectionUnreadable:
-		return class, "Whether this is recorded could not be checked: the settings or the recent samples could not be read.",
+		return class, "Whether this is recorded could not be checked: the settings could not be read.",
 			[]string{"Run this command from an elevated (Run as administrator) prompt: unravis-blackbox doctor"}, state.StateStaleOrFailed, true
+	case CollectionNoSamples:
+		return class, "Whether this is recorded could not be checked: not all of the recent samples could be read.",
+			[]string{"unravis-blackbox doctor (check again)", "unravis-blackbox status"}, state.StateStaleOrFailed, true
 	}
 	return "", "", nil, "", false
 }
 
+// collectionService is the collector's family ("redis" of "redis.info"); for Redis and MongoDB it is their doctor check id.
+func collectionService(col CollectorInfo) string {
+	family, _, _ := strings.Cut(col.ID, ".")
+	return family
+}
+
 // collectionLookFix is the read-only next step for a collection that is on but not arriving.
-func collectionLookFix(group string) []string {
-	switch group {
-	case "redis":
-		return []string{"unravis-blackbox redis-status", "unravis-blackbox doctor --only redis"}
-	case "mongo", "mongoOps":
-		return []string{"unravis-blackbox mongo-status", "unravis-blackbox doctor --only mongo"}
+func collectionLookFix(col CollectorInfo) []string {
+	if f := collectionService(col); f == CheckRedis || f == CheckMongo {
+		return []string{"unravis-blackbox " + f + "-status", "unravis-blackbox doctor --only " + f}
 	}
 	return []string{"unravis-blackbox status", "unravis blackbox diagnostics"}
 }
@@ -168,20 +166,64 @@ func RebuildCollection(group, reason string) (DoctorCollection, bool) {
 // collectionSampleReader is the optional part of DoctorEnv that reads the newest samples. An environment without it
 // yields no collections.
 type collectionSampleReader interface {
-	RecentSamples(folder string, from, to time.Time) ([]Sample, error)
+	RecentSamples(folder string, from, to time.Time) (CollectionEvidence, error)
 }
 
-// RecentSamples reads the samples of [from, to) from the recordings folder. It only reads.
-func (e *OSDoctorEnv) RecentSamples(folder string, from, to time.Time) ([]Sample, error) {
+// CollectionEvidence is what the recordings folder says about the last while.
+type CollectionEvidence struct {
+	Samples []Sample
+	// Incomplete says a read limit left samples out, so an absent group proves nothing.
+	Incomplete bool
+	// Failed is, per group, when the diagnostics log last recorded a failed read of it with no good read after.
+	Failed map[string]time.Time
+}
+
+// collectionDiagTail bounds the diagnostics log read (the log itself is capped by the recorder).
+const collectionDiagTail = 128 << 10
+
+// failedGroups reads the round lines of the diagnostics log ("groups=name:ms:outcome,...") and keeps each group whose
+// newest ok, empty or error outcome since from is error. The log names only slow or failed reads, so no entry is not
+// proof of success; it is only used to tell a failure apart from an empty read.
+func failedGroups(log string, from time.Time) map[string]time.Time {
+	out := map[string]time.Time{}
+	for _, line := range strings.Split(log, "\n") {
+		stamp, rest, _ := strings.Cut(line, " ")
+		at, err := time.Parse(time.RFC3339Nano, stamp)
+		if err != nil || at.Before(from) || !strings.HasPrefix(rest, "round ") {
+			continue
+		}
+		_, list, found := strings.Cut(rest, " groups=")
+		if !found {
+			continue
+		}
+		list, _, _ = strings.Cut(list, " ")
+		for _, item := range strings.Split(list, ",") {
+			p := strings.SplitN(item, ":", 3)
+			if len(p) != 3 {
+				continue
+			}
+			switch outcome, _, _ := strings.Cut(p[2], "("); outcome {
+			case "error":
+				out[p[0]] = at
+			case "ok", "empty":
+				delete(out, p[0])
+			}
+		}
+	}
+	return out
+}
+
+// RecentSamples reads the samples of [from, to) and the diagnostics log from the recordings folder. It only reads.
+func (e *OSDoctorEnv) RecentSamples(folder string, from, to time.Time) (CollectionEvidence, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), e.callTimeout())
 	defer cancel()
 	src := NewFolderSource(Location{Kind: LocFolder, Path: folder})
 	mr, err := src.Manifest(ctx)
 	if err != nil {
-		return nil, err
+		return CollectionEvidence{}, err
 	}
-	samples, _, err := ReadSamples(ctx, src, mr.Manifest, from, to)
-	return samples, err
+	samples, rep, err := ReadSamples(ctx, src, mr.Manifest, from, to)
+	return CollectionEvidence{Samples: samples, Incomplete: rep.CoverageIncomplete(), Failed: failedGroups(string(ReadDiagTail(folder, collectionDiagTail)), from)}, err
 }
 
 // collectionInput is what evalCollections judges, all already read.
@@ -189,9 +231,9 @@ type collectionInput struct {
 	cfg          Config
 	cfgOK        bool
 	recorderDown bool
-	// unconfigured names the groups whose own doctor check says recording is not set up (redis, mongo).
+	// unconfigured names the doctor checks that say recording is not set up (Redis, MongoDB), and ClassSQLService.
 	unconfigured map[string]bool
-	samples      []Sample
+	evidence     CollectionEvidence
 	samplesOK    bool
 	now          time.Time
 }
@@ -211,13 +253,13 @@ func evalCollections(in collectionInput) []DoctorCollection {
 		switch {
 		case !in.cfgOK:
 			add(col.Group, CollectionUnreadable)
-		case !col.Always && !in.cfg.CollectorOn(col.ID), in.unconfigured[col.Group],
+		case !col.Always && !in.cfg.CollectorOn(col.ID), in.unconfigured[collectionService(col)],
 			col.ID == "counters.extra" && (in.cfg.Counters == nil || len(in.cfg.Counters.Extra) == 0):
 			add(col.Group, CollectionOff)
 		case in.recorderDown:
 			add(col.Group, CollectionRecorderDown)
 		case !in.samplesOK:
-			add(col.Group, CollectionUnreadable)
+			add(col.Group, CollectionNoSamples)
 		default:
 			add(col.Group, judgeGroup(in, col))
 		}
@@ -242,8 +284,8 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery(col.ID)+time.Minute)
 	var seen, missed time.Time
 	partial := false
-	for i := range in.samples {
-		s := &in.samples[i]
+	for i := range in.evidence.Samples {
+		s := &in.evidence.Samples[i]
 		if present, degraded := sampleHolds(s, col.Group); present {
 			if s.T.After(seen) {
 				seen, partial = s.T, degraded
@@ -259,64 +301,63 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 			return CollectionPartial
 		}
 		return CollectionRecording
-	case !missed.IsZero() && missed.After(seen):
+	case in.evidence.Failed[col.Group].After(seen):
 		return CollectionNotRead
-	case !seen.IsZero():
+	case in.evidence.Incomplete:
+		return CollectionNoSamples
+	case !seen.IsZero() && !missed.After(seen):
 		return CollectionStale
 	}
+	// Named as missing is also what an empty read looks like (no events, no such program), so it is no failure by itself.
 	return CollectionNoData
 }
 
+// sampleFields finds a group's field in Sample: the group name is the field's JSON name.
+var sampleFields = sync.OnceValue(func() map[string]int {
+	t := reflect.TypeFor[Sample]()
+	out := map[string]int{}
+	for i := range t.NumField() {
+		name, _, _ := strings.Cut(t.Field(i).Tag.Get("json"), ",")
+		if t.Field(i).Type.Kind() == reflect.Pointer {
+			out[name] = i
+		}
+	}
+	return out
+})
+
 // sampleHolds says whether a sample carries a group's figures, and for the IIS log whether a site could not be read.
 func sampleHolds(s *Sample, group string) (present, degraded bool) {
-	switch group {
-	case "diskCpu":
-		return s.DiskCPU != nil, false
-	case "memPressure":
-		return s.MemPressure != nil, false
-	case "tcp":
-		return s.TCP != nil, false
-	case "vm":
-		return s.VM != nil, false
-	case "extraCounters":
-		return s.ExtraCounters != nil, false
-	case "proc10":
-		return s.Proc10 != nil, false
-	case "procIO":
-		return s.ProcIO != nil, false
-	case "events":
-		return s.Events != nil, false
-	case "iis":
-		return s.IIS != nil, false
-	case "iisLog":
-		if s.IISLog == nil {
-			return false, false
-		}
-		return true, slices.ContainsFunc(s.IISLog.Sites, func(x IISLogSite) bool {
+	i, ok := sampleFields()[group]
+	if !ok {
+		return false, false
+	}
+	v := reflect.ValueOf(s).Elem().Field(i)
+	if v.IsNil() {
+		return false, false
+	}
+	if g, isLog := v.Interface().(*IISLogGroup); isLog {
+		degraded = slices.ContainsFunc(g.Sites, func(x IISLogSite) bool {
 			return slices.Contains(x.Flags, IISLogFlagUnreadable) || slices.Contains(x.Flags, IISLogFlagNoTime)
 		})
-	case "aspnet":
-		return s.ASPNET != nil, false
-	case "clr":
-		return s.CLR != nil, false
-	case "http":
-		return s.HTTP != nil, false
-	case "sqlHost":
-		return s.SQLHost != nil, false
-	case "sqlLog":
-		return s.SQLLog != nil, false
-	case "redis":
-		return s.Redis != nil, false
-	case "mongo":
-		return s.Mongo != nil, false
-	case "mongoOps":
-		return s.MongoOps != nil, false
-	case "facts":
-		return s.Facts != nil, false
-	case "paths":
-		return s.Paths != nil, false
-	case "dumps":
-		return s.Dumps != nil, false
 	}
-	return false, false
+	return true, degraded
+}
+
+// CollectionLines is the one text form of the collections for every door: a recorded one is left out, and one that is
+// off with a single line is one line, so optional checks do not bury a failure.
+func CollectionLines(list []DoctorCollection) []string {
+	var out []string
+	for _, c := range list {
+		switch {
+		case c.State == state.StateObserved:
+		case c.State == state.StateDisabled && len(c.Fix) == 1:
+			out = append(out, fmt.Sprintf("[off] %s %s: %s", c.Class, c.Group, c.Fix[0]))
+		default:
+			out = append(out, fmt.Sprintf("[%s] %s %s: %s", c.State, c.Class, c.Group, c.Say))
+			for i, step := range c.Fix {
+				out = append(out, fmt.Sprintf("  %d. %s", i+1, step))
+			}
+		}
+	}
+	return out
 }

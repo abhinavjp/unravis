@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"api-audit-explorer/internal/blackbox"
-	bbstate "api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/clicore"
 	"github.com/spf13/cobra"
 )
@@ -184,17 +183,8 @@ func formatBlackboxDoctorText(checks []bbDoctorCheck, collections []blackbox.Doc
 			fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
 		}
 	}
-	for _, c := range collections {
-		switch {
-		case c.State == bbstate.StateObserved:
-		case c.State == bbstate.StateDisabled && len(c.Fix) == 1:
-			fmt.Fprintf(&b, "[off] %s %s: %s\n", c.Class, c.Group, c.Fix[0])
-		default:
-			fmt.Fprintf(&b, "[%s] %s %s: %s\n", c.State, c.Class, c.Group, c.Say)
-			for i, step := range c.Fix {
-				fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
-			}
-		}
+	for _, line := range blackbox.CollectionLines(collections) {
+		b.WriteString(line + "\n")
 	}
 	if len(plan) > 0 {
 		titles := make([]string, len(plan))

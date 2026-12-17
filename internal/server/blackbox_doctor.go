@@ -230,6 +230,7 @@ func filterBBDoctorAnswer(ans bbDoctorAnswer, only []string) bbDoctorAnswer {
 		}
 	}
 	ans.Checks = filtered
+	ans.Collections = nil // a re-check of named checks has no collections, as the recorder itself answers
 	ans.Partial = true
 	ans.Only = append([]string(nil), only...)
 	ans.Truncated = false

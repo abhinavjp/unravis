@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
-	"api-audit-explorer/internal/blackbox/state"
 )
 
 const doctorMaxOnlyIDs = 12
@@ -122,21 +121,6 @@ func runDoctorOnly(configPath string, d deps, ans answer, only []string) int {
 	return exitFail
 }
 
-// writeDoctorCollection prints one collection that is not arriving, with the lines that recover it. A recorded one is
-// left out; one that is off is one line, so optional checks do not bury a failure.
-func writeDoctorCollection(b *strings.Builder, st state.State, class, group, say string, fix []string) {
-	switch {
-	case st == state.StateObserved:
-	case st == state.StateDisabled && len(fix) == 1:
-		fmt.Fprintf(b, "[off] %s %s: %s\n", class, group, fix[0])
-	default:
-		fmt.Fprintf(b, "[%s] %s %s: %s\n", st, class, group, say)
-		for i, step := range fix {
-			fmt.Fprintf(b, "  %d. %s\n", i+1, step)
-		}
-	}
-}
-
 func formatDoctorText(rep blackbox.DoctorReport) string {
 	var b strings.Builder
 	for _, c := range rep.Checks {
@@ -158,8 +142,8 @@ func formatDoctorText(rep blackbox.DoctorReport) string {
 			fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
 		}
 	}
-	for _, c := range rep.Collections {
-		writeDoctorCollection(&b, c.State, c.Class, c.Group, c.Say, c.Fix)
+	for _, line := range blackbox.CollectionLines(rep.Collections) {
+		b.WriteString(line + "\n")
 	}
 	fmt.Fprintf(&b, "Verdict: %s", rep.Verdict)
 	return b.String()

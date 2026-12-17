@@ -48,11 +48,12 @@ Each entry is `{class, group, state, reason, say, fix[], action?}`. `state` is t
 | `off` | disabled | `config set <collector> on` (`sql.extras add <check>` for an SQL check) |
 | `off-chosen-list` | disabled | tick it under Record > SQL Server (`config set` has no verb for `sql.checks`) |
 | `recorder-down` | stale_or_failed | `unravis-blackbox start` |
-| `not-read` | stale_or_failed | `unravis-blackbox status`, `unravis blackbox diagnostics` (`redis-status`, `mongo-status` for those) |
+| `not-read` (only when `diagnostics.log` recorded the last read as an error) | stale_or_failed | `unravis-blackbox status`, `unravis blackbox diagnostics` (`redis-status`, `mongo-status` for those) |
 | `stale` | stale_or_failed | same |
-| `no-data` | no_data | same |
+| `no-data` (also an empty read: no events, no such program) | no_data | same |
 | `partial` | stale_or_failed | IIS log: one file per day with `time-taken`, read access to the folder |
 | `state-unreadable` | stale_or_failed | run the doctor elevated |
+| `samples-unreadable` (read failed, timed out or was cut short) | stale_or_failed | run the doctor again |
 
 A door believes only `group` and `reason` and writes the rest itself (`blackbox.RebuildCollection`). No path, site name or file name is in an entry.
 

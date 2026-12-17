@@ -1170,9 +1170,9 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 			case c.ID == CheckSQLService && notSetUp:
 				ci.unconfigured[ClassSQLService] = true
 			case c.ID == CheckRedis && notSetUp:
-				ci.unconfigured["redis"] = true
+				ci.unconfigured[CheckRedis] = true
 			case c.ID == CheckMongo && notSetUp:
-				ci.unconfigured["mongo"], ci.unconfigured["mongoOps"] = true, true
+				ci.unconfigured[CheckMongo] = true
 			case c.ID == CheckHostService && (c.Reason == DoctorReasonNotInstalled || c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson),
 				c.ID == CheckRecording && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
 				ci.recorderDown = true
@@ -1180,14 +1180,14 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		}
 		if ci.cfgOK && !ci.recorderDown {
 			type sampleRes struct {
-				s   []Sample
+				s   CollectionEvidence
 				err error
 			}
 			sr, done := withDeadline(doctorCallTimeout, func() sampleRes {
 				s, err := sampler.RecentSamples(cfgRes.Config.Folder, nowUTC.Add(-collectionLookback), nowUTC.Add(time.Second))
 				return sampleRes{s, err}
 			})
-			ci.samples, ci.samplesOK = sr.s, done && sr.err == nil
+			ci.evidence, ci.samplesOK = sr.s, done && sr.err == nil
 		}
 		rep.Collections = evalCollections(ci)
 	}

@@ -229,15 +229,7 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
 		}
 	}
-	for _, c := range res.Collections {
-		if c.State == state.StateObserved {
-			continue
-		}
-		lines = append(lines, fmt.Sprintf("%s %s (%s): %s", c.Class, c.Group, c.State, c.Say))
-		for i, step := range c.Fix {
-			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
-		}
-	}
+	lines = append(lines, blackbox.CollectionLines(res.Collections)...)
 	if len(res.Plan) > 0 {
 		titles := make([]string, len(res.Plan))
 		for i, p := range res.Plan {
