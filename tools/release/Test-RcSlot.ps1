@@ -76,7 +76,7 @@ try {
     Check ($d.Reason -eq 'reason 2') 'decision: with several "no" the first one wins'
     $d = Get-SlotDecision -Steps (New-FakeSteps) -Ctx @{}
     Check ($d.Go -and $calls.Count -ge 7) 'decision: all seven yes gives go'
-    Check ((Get-SlotSteps).Count -eq 7) 'the real decision has seven steps'
+    Check ((Get-SlotSteps).Count -eq 8) 'the real decision has eight steps'
 
     # ---- the real steps against a fake world (git/gh/node/tool wrappers replaced)
     $script:W = $null
@@ -85,13 +85,13 @@ try {
             Tools = @('git', 'gh', 'pwsh'); AuthCode = 0; Node = 'v22.23.5'; FetchCode = 0
             Tags = @('v0.1.0-rc.9', 'v0.1.0-rc.10'); OnDevelop = 0; OnMaster = 1
             Runs = (@(@{ databaseId = 3; headSha = $sha; conclusion = 'failure' }, @{ databaseId = 2; headSha = $sha2; conclusion = 'success' }, @{ databaseId = 1; headSha = $sha; conclusion = 'success' }) | ConvertTo-Json -Compress)
-            RunsCode = 0; TagHas = 1; Diff = @('internal/x/a.go', 'docs/a.md'); Prs = '[]'; Lock = (New-LockApi '{"state":"free"}')
+            ScopeCode = 0; ScopeLines = @('Blockers without a commit: none'); Calls = [System.Collections.Generic.List[string]]::new(); RunsCode = 0; TagHas = 1; Diff = @('internal/x/a.go', 'docs/a.md'); Prs = '[]'; Lock = (New-LockApi '{"state":"free"}')
         }
         $script:W.Runs = (@(@{ databaseId = 3; headSha = $sha; conclusion = 'failure' }, @{ databaseId = 7; headSha = $sha2; conclusion = 'success' }, @{ databaseId = 1; headSha = $sha; conclusion = 'success' }) | ConvertTo-Json -Compress)
     }
     function Test-RcCommand { param([string]$Name) return ($script:W.Tools -contains $Name) }
     function Set-NodePath { }
-    function Invoke-RcNode { param([string[]]$NodeArgs) if ($script:W.Node) { return (Ok @($script:W.Node)) } return (Bad @('not found') 127) }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') if ($NodeArgs[0] -eq '--version') { if ($script:W.Node) { return (Ok @($script:W.Node)) }; return (Bad @('not found') 127) }; $script:W.Calls.Add($NodeArgs[0]); if ($NodeArgs[0] -like '*rc-status.mjs') { return [pscustomobject]@{ Code = $script:W.ScopeCode; Lines = $script:W.ScopeLines } }; return (Ok @()) }
     function Invoke-RcGh {
         param([string[]]$GhArgs)
         $j = $GhArgs -join ' '
@@ -124,6 +124,17 @@ try {
     Reset-World
     $r = Get-Decision
     Check ($r.D.Go -and $r.Ctx.Tag -eq 'v0.1.0-rc.10' -and $r.Ctx.GSha -eq $sha2) 'world: all seven pass, newest green run (by id) and newest rc tag are picked'
+
+    Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('Blockers without a commit: BL-1, BL-2'); $script:W.Diff = @()
+    Expect-No (Get-Decision) 'skipped' 'BL-1, BL-2' 'scope: missing blockers refuse before product'
+    Check ($script:W.Calls.Count -eq 1) 'scope refusal stops later checks'
+    Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('## Preflight approvals', '1. BL-1: Owner-ack', '2. BL-2: Owner-ack') + @(4..12 | ForEach-Object { "line $_" })
+    $r = Get-Decision
+    Check ($r.D.Reason -match '1\. BL-1: Owner-ack' -and $r.D.Reason -match 'RC-STATUS.md' -and $r.D.Reason -notmatch 'line 12') 'scope: refusal contains preflight and report path, limited to ten lines'
+    Reset-World; $script:W.ScopeCode = 2; $script:W.ScopeLines = @('unreadable ref')
+    Expect-No (Get-Decision) 'failed' 'unreadable ref' 'scope: cannot judge fails closed'
+    Reset-World; $r = Get-Decision
+    Check ($r.D.Go -and $script:W.Calls.Count -eq 2) 'scope and release scope gate pass'
 
     Reset-World; $held = Enter-SlotLock ($d1 = New-StateDir)
     try { $r = Get-Decision -Dir $d1; Expect-No $r 'busy' 'another rc slot is running' '1 busy: the lock is held' } finally { $held.Dispose() }

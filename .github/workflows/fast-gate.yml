@@ -437,6 +437,14 @@ jobs:
         with:
           node-version: '22.23.5'
 
+      - name: RC status (advisory)
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+        continue-on-error: true
+        run: |
+          git fetch --unshallow
+          target="$(node -e "const s=require('./docs/requirements/rc-scope.json'); console.log(Math.max(...Object.keys(s).filter(k=>/^rc\.\d+$/.test(k)).map(k=>+k.slice(3))))")"
+          node tools/release/rc-status.mjs --target "$target" --ref HEAD --summary >> "$GITHUB_STEP_SUMMARY"
+
       - name: Completeness (pull requests)
         # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
         # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.

@@ -369,3 +369,32 @@ func TestBBCK3ChangeOpsKeepThePerItemLists(t *testing.T) {
 		t.Fatalf("an old snapshot must clear the lists: %v %+v", err, back.SQL)
 	}
 }
+
+// FID-17: only the words this build knows are kept, in the order they were reported. A word from a newer recorder, a typo or a
+// different spelling of a known word is not evidence of anything this build can do.
+func TestKnownCapabilityWordsKeepsOnlyThisBuildsWords(t *testing.T) {
+	reported := []string{"sql.madeUpWord", CapSQLSignInFacts, "", "another.unknown", CapSQLPerItemChecks, "SQL.SIGNINFACTS", " sql.signInFacts ", "sql.signInFacts "}
+	want := []string{CapSQLSignInFacts, CapSQLPerItemChecks}
+	if got := KnownCapabilityWords(reported); !slices.Equal(got, want) {
+		t.Fatalf("KnownCapabilityWords = %q, want %q", got, want)
+	}
+	if got := KnownCapabilityWords(RecorderCapabilities()); !slices.Equal(got, RecorderCapabilities()) {
+		t.Fatalf("every known word must pass: %q", got)
+	}
+	for name, in := range map[string][]string{
+		"nil":            nil,
+		"empty":          {},
+		"only unknown":   {"sql.madeUpWord", "future.thing"},
+		"only lookalike": {"SQL.SIGNINFACTS", " sql.signInFacts"},
+	} {
+		if got := KnownCapabilityWords(in); len(got) != 0 {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	// The reported list is not changed by the filter.
+	before := slices.Clone(reported)
+	KnownCapabilityWords(reported)
+	if !slices.Equal(reported, before) {
+		t.Fatalf("the reported list was changed: %q", reported)
+	}
+}

@@ -6,6 +6,7 @@
 // The same file in the Import files popup of an open case is covered by IMPORT-09 and IMPORT-10 (import-drawer.spec.ts): a fix card adds the computer.
 import { test, expect, type Page } from '../support/fixtures';
 import { goHome, filesTile } from '../support/ui';
+import { putHostList } from '../support/api';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -25,7 +26,7 @@ async function holdFile(page: Page, title: string) {
 }
 
 test('UNLISTED-01: an IIS log from a server that is not in the host list is read, and its server is added to the list without asking', async ({ page, api }) => {
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   const title = 'QA Unlisted Server Auto';
   await holdFile(page, title);
 
@@ -58,7 +59,7 @@ test('UNLISTED-01: an IIS log from a server that is not in the host list is read
 
 test('UNLISTED-02: when the host list cannot be saved, the same log is refused as needing a computer, and the row says what to do', async ({ page, api, allow }) => {
   allow(/422|409|500/, 'a file the server refuses on purpose, and a host list that cannot be saved');
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   await page.route('**/api/hosts', (route) => (route.request().method() === 'PUT' ? route.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"blocked for the test"}' }) : route.continue()));
   await holdFile(page, 'QA Unlisted Server Not Saved');
 
@@ -76,7 +77,7 @@ test('UNLISTED-02: when the host list cannot be saved, the same log is refused a
 });
 
 test('UNLISTED-03: a log that names its own computer stays under that name, and the last step offers no pick for it', async ({ page, api }) => {
-  expect((await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }] })).status).toBe(200);
+  expect((await putHostList(api, [{ label: 'WEB-B', role: 'iis', tz: 'UTC' }])).status).toBe(200);
   const title = 'QA Unlisted Server Stays';
   await holdFile(page, title);
   await page.getByRole('button', { name: 'Add 1 file' }).click();

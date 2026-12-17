@@ -66,15 +66,24 @@ export async function createCase(api: ApiFn, title: string): Promise<string> {
   return r.json.id as string;
 }
 
+/**
+ * Replaces the whole computer list. The route answers a save only when it carries the revision of the list it read (If-Match), so a
+ * fixture write reads first and sends that tag. The answer is returned as it is: the caller checks the status it expects.
+ */
+export async function putHostList(api: ApiFn, hosts: Array<Record<string, unknown>>): Promise<ApiResult> {
+  const read = await api('GET', '/api/hosts');
+  return api('PUT', '/api/hosts', { version: 1, hosts }, undefined, { headers: { 'If-Match': read.headers.get('ETag') ?? '' } });
+}
+
 /** Make sure the demo host map knows the host label the access-log imports use. */
 export async function ensureHost(api: ApiFn): Promise<void> {
-  const r = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label: HOST, role: 'iis', tz: 'UTC' }] });
+  const r = await putHostList(api, [{ label: HOST, role: 'iis', tz: 'UTC' }]);
   if (r.status !== 200) throw new Error('host map failed: ' + r.status + ' ' + r.text);
 }
 
 /** The same for any host label (a long one, to see how a name wraps). The demo host map is replaced, as ensureHost does. */
 export async function ensureHostLabel(api: ApiFn, label: string): Promise<void> {
-  const r = await api('PUT', '/api/hosts', { version: 1, hosts: [{ label, role: 'iis', tz: 'UTC' }] });
+  const r = await putHostList(api, [{ label, role: 'iis', tz: 'UTC' }]);
   if (r.status !== 200) throw new Error('host map failed: ' + r.status + ' ' + r.text);
 }
 

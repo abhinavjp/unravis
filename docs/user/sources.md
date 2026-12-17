@@ -188,6 +188,8 @@ The Sources tab lists every source in the case. Each row shows the file or datab
 
 **Details** opens a row. **Edit labels** changes its Environment, Portal and API, and the first save makes the labels when the file had none. For a file that writes the clock of its computer, such as an application log, the row also has a field for that computer's time zone. It applies to every file from that computer. A file whose time rule was fixed when it was read is corrected by adding it again.
 
+The list of computers is one list, shared by every case and every browser tab. Each time a computer is added or its time zone is changed, Unravis checks that the list is still the one the page read. If another tab, or a scan, saved first, the save is refused and nothing is written: the screen says the list changed and asks you to reload the page, review the computers and save again. What you typed stays on your screen, and the computers the other tab saved are kept.
+
 ![The Sources list with one row open, dark](screenshots/P7/p7-sources-list-dark.png)
 ![The Sources list with one row open, light](screenshots/P7/p7-sources-list-light.png)
 

@@ -1,0 +1,30 @@
+Windows host: comparing with docs/desktop/baseline-go-tests.windows.txt
+::notice::quarantined failure (BL-722, until 2026-12-24): api-audit-explorer/internal/localci.TestAgentPublishesItselfAndShowsTheOthers
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEventsTimeBudgetAndCancel
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyWrongReadKeyIsRefusedEveryWay
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartExit12AttachesToTheOtherOwner
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyEveryRouteIsGuardedAndRepeatedWrongKeysAreTurnedAway
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestBucketCountsTimeoutIsPartial
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/dotnetdiag.TestWindowsDialRejectsForeignOwner
+::notice::quarantined test passes now (BL-586, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestTwoPCsRunAnItemOnce
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyReadersCannotChangeOrEscapeTheFolder
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEachTimeBudgetIsReportedAsABudget
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyFullDrivePausesThenResumesAndSaysSoOnTheStatusPage
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestRunHostWithSelectedTargetsRecordsCleanly
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/evidence.TestScrubSecretsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast/json_arrays
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoClaimsNeverCallsTheHost
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeClaimsRunsAndPublishes
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeRunsAPullRequestEndToEnd
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostsShadowStatusesAndNeverTheRequiredNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoStatusPostsNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostRequiredIsLoudAndPostsTheRealNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPostsTheLifeOfARequestAndAPostingFailureNeverFailsTheRun
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunKeepNegativeRemovesNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunnerErrorPostsErrorAndSupersededPostsNothing
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_ExportRestoreKeepsEventsAndTags
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_NewRoutesRefuseWithoutTokenAndWithForeignOrigin
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartStartsAndWaitsForHello
+::notice::baseline entry now passes, trim it from docs/desktop/baseline-go-tests.windows.txt: api-audit-explorer/internal/blackbox.TestCompositionFootprintGate
+1 failing, 39 in baseline, 0 new
