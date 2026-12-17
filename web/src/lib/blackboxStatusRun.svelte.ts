@@ -267,8 +267,8 @@ export function statusRun(host: StatusHost, session: SessionState) {
     }
   }
 
-  /** The SQL login the recorder signs in with, when known (never the Windows account): the grant of a "No access" card names it (FID-24). */
-  const sqlLoginNow = (): string | undefined => sqlSignInView(host.pc(), host.item().thisPc, session).login;
+  /** The SQL login the recorder signs in with, when known (never the Windows account), untrimmed: the grant of a "No access" card names it (FID-24). */
+  const sqlLoginNow = (): string | undefined => sqlSignInView(host.pc(), host.item().thisPc, session).grantLogin;
 
   /** Prototype `srvPerm`: a refused read on the card's SQL connection names the login, in the guide's "Still not fixed." and in the card's "Failed." */
   function permWhy(kind: WholeKind, o: { r: string; why: string; code?: string }): string {

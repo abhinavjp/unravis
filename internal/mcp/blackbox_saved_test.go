@@ -505,3 +505,22 @@ func TestFID24FixScriptGrantsToTheGivenSQLLogin(t *testing.T) {
 		t.Errorf("a fix script needs no request: %s", f.hitList())
 	}
 }
+
+// FID-24: the schema's maxLength counts code points and the rule counts UTF-16 units (sysname), so the description says which one binds.
+func TestFID24LoginDescriptionSaysTheLimitCountsUTF16Units(t *testing.T) {
+	for _, d := range connectionTools() {
+		if d["name"] != "blackbox_get_fix_script" {
+			continue
+		}
+		login := d["inputSchema"].(map[string]any)["properties"].(map[string]any)["login"].(map[string]any)
+		desc := login["description"].(string)
+		if !strings.Contains(desc, "128 UTF-16 units") || !strings.Contains(desc, "counts twice") {
+			t.Fatalf("the login description does not say the 128 limit counts UTF-16 units: %s", desc)
+		}
+		if login["maxLength"] != 128 {
+			t.Fatalf("maxLength changed: %v", login["maxLength"])
+		}
+		return
+	}
+	t.Fatal("blackbox_get_fix_script is not in the catalog")
+}

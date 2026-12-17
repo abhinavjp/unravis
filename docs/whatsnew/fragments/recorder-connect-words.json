@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "When a MongoDB user can write, the Connect pop-up now says so plainly and asks the recorder to have its own read-only user."
+      "text": "When a MongoDB user can do more than read, the Connect pop-up now says so plainly and asks the recorder to have its own read-only user."
     }
   ],
   "changes": [

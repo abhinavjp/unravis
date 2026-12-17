@@ -363,6 +363,9 @@ type bbItem struct {
 	// "key", "wait", "busy", "newer-format", "share-dropped" or "timeout".
 	StateReason string   `json:"stateReason,omitempty"`
 	Facts       *bbFacts `json:"facts,omitempty"`
+	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
+	// tools follow the same rule as the window (BL-1083).
+	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
 }
 
 // localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
@@ -664,7 +667,11 @@ func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
 }
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
-	return bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	if l.Reading != nil && l.Reading.Status != nil {
+		it.Disks = l.Reading.Status.Disks
+	}
+	return it
 }
 
 /* --------------------------------------------------------- unavailable */

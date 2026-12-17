@@ -43,7 +43,8 @@ export const DETAIL = {
   queryRead: 'Reads everything, with query details.',
   customRead: 'Reads the figures you picked.',
   denied: 'Signed in, but may not read the figures.',
-  sqlDenied: (user: string) => `The login ${user} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
+  // The name sits between U+2068 and U+2069 (first-strong isolate): a right-to-left override in a login cannot reorder the sentence (FID-24).
+  sqlDenied: (user: string) => `The login \u2068${user}\u2069 can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
   noLogin: 'No login',
   noLoginLine: 'SQL Server does not know this login.',
   facts: {
