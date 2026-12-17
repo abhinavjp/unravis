@@ -35,7 +35,7 @@ func TestDoctorCollectionSettingLinesAreRealCommands(t *testing.T) {
 			continue
 		}
 		cfg := blackbox.Default()
-		cfg.Name, cfg.Folder = "prod-box", t.TempDir()
+		cfg.Name, cfg.Folder, cfg.LogPaths = "prod-box", t.TempDir(), []string{t.TempDir()} // the defaults are Windows paths
 		if _, err := op.Apply(cfg); err != nil {
 			t.Errorf("%s: %q is refused: %v (%v)", group, c.Fix[0], err, errors.Unwrap(err))
 		}
