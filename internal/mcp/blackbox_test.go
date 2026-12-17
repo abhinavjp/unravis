@@ -217,13 +217,13 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 		op   bbOp
 		id   string
 		want string
-	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}, {opCoverageWindow, bbTestID, "/api/blackbox/" + bbTestID + "/coverage-window"}} {
+	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}, {opCoverageWindow, bbTestID, "/api/blackbox/" + bbTestID + "/coverage-window"}, {opSuspects, bbTestID, "/api/blackbox/" + bbTestID + "/suspects"}} {
 		if got, err := bbPath(tc.op, tc.id); err != nil || got != tc.want {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 8 {
-		t.Errorf("the table has %d operations, want 8", len(bbOps))
+	if len(bbOps) != 9 {
+		t.Errorf("the table has %d operations, want 9", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -252,10 +252,11 @@ func TestBBIDFuzzIsRefusedWithZeroRequests(t *testing.T) {
 			}
 		}
 		for name, args := range map[string]json.RawMessage{
-			"blackbox_get_status": bbArgsOf(map[string]any{"id": id}),
-			"blackbox_get_series": bbSeriesArgs(map[string]any{"id": id}),
-			"blackbox_get_events": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
-			"blackbox_get_facts":  bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_status":   bbArgsOf(map[string]any{"id": id}),
+			"blackbox_get_series":   bbSeriesArgs(map[string]any{"id": id}),
+			"blackbox_get_events":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_facts":    bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_suspects": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 		} {
 			if _, err := b.call(context.Background(), name, args); err == nil {
 				t.Errorf("%s accepted id %q", name, id)
@@ -341,10 +342,11 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 	f := newBBFake(t)
 	for name, b := range map[string]*Bridge{"granted sources": f.bridge(WithSources([]string{"s1"})), "empty grant": f.bridge(WithSources(nil))} {
 		for tool, args := range map[string]json.RawMessage{
-			"blackbox_get_status": bbArgsOf(map[string]any{"id": bbTestID}),
-			"blackbox_get_series": bbSeriesArgs(nil),
-			"blackbox_get_events": bbEventsArgs(),
-			"blackbox_get_facts":  bbEventsArgs(),
+			"blackbox_get_status":   bbArgsOf(map[string]any{"id": bbTestID}),
+			"blackbox_get_series":   bbSeriesArgs(nil),
+			"blackbox_get_events":   bbEventsArgs(),
+			"blackbox_get_facts":    bbEventsArgs(),
+			"blackbox_get_suspects": bbEventsArgs(),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
 				_, err := b.call(context.Background(), tool, a)
@@ -701,7 +703,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 6 || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 7 || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.
