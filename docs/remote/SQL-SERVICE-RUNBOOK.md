@@ -146,6 +146,12 @@ Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
   kept exactly as it was until the folder is fixed. A capture that fails after the folder WAS proved private still
   reports the dumps an earlier start captured and scrubbed; only new dumps stop being written. SQL sampling is never
   affected.
+  Setup follows the same rule: when `install-sql` or `enable-sql` finds an existing `sql\crash` folder it cannot prove
+  private (an unexpected child such as `desktop.ini`, an owner it does not trust, a folder it cannot open), it no longer
+  fails the whole SQL setup with "unsafe SQL crash storage". It finishes the SQL setup, leaves that folder as it is (not
+  adopted, not locked), and returns the setup warning `sql-crash-folder-left`; crash capture stays off until the folder
+  is fixed (remove the stray file, or the folder, from an elevated prompt) and the service restarts. A reparse point
+  (junction) in the crash folder's place still refuses the setup.
 - **What it is not.** It is not on the recorder's web status (`/status`), not in the recording manifest, and not in the
   app: it is a local diagnostic for whoever runs the host. A failure to capture or to report never stops SQL sampling;
   the service only logs a fixed sentence and starts again.
