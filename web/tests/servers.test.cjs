@@ -976,8 +976,9 @@ test('many machines: tests and folder lookups wait out the per-minute limit and 
     inFlight--;
     return answer;
   };
+  const order = [];
   const { ServersFlow } = loadTypeScript('src/lib/serversFlow.svelte.ts', { './serversApi': { serversApi: {
-    test: () => limited(result), sources: () => limited({ found: false })
+    test: (_id, m) => { order.push('t' + m); return limited(result); }, sources: (_id, m) => { order.push('s' + m); return limited({ found: false }); }
   } }, './servers': sv });
   const flow = new ServersFlow({ windows: () => null, now: () => NOW, sleep: async () => { if (++waits % 12 === 0) calls = 0; } });
   const ids = Array.from({ length: 45 }, (_, i) => 'm' + i);
@@ -986,6 +987,8 @@ test('many machines: tests and folder lookups wait out the per-minute limit and 
   await flow.testAll();
   assert.ok(waits > 0);
   assert.equal(most, 1);
+  // Twenty are checked, then their folders found, before the twenty-first is asked.
+  assert.ok(order.indexOf('sm19') < order.indexOf('tm20') && order.indexOf('tm19') < order.indexOf('sm0'));
   assert.deepEqual(ids.filter((m) => flow.tests[m]?.state !== 'done' || flow.discoveries[m]?.state !== 'done'), []);
 });
 

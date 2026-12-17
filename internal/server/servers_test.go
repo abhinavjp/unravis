@@ -765,10 +765,10 @@ func TestServersWithThousandsOfMachinesSaveAndList(t *testing.T) {
 	s := newSrvEnv(t, false)
 	ids := make([]string, 2000)
 	for i := range ids {
-		ids[i] = fmt.Sprintf("minion-%04d.example.invalid", i)
+		ids[i] = fmt.Sprintf("minion-%04d%s", i, strings.Repeat("x", 100))
 	}
 	body := jb(map[string]any{"name": "master", "host": "master.example.test", "port": 22, "user": "audit", "os": "linux", "auth": "password",
-		"secret": srvSecretSentinel, "transports": []string{"salt"}})
+		"secret": srvSecretSentinel, "transports": []string{"salt"}, "minionIds": ids[:1000]})
 	res := s.e.json(http.MethodPost, "/api/servers", body)
 	if res.Code != http.StatusCreated {
 		t.Fatalf("add = %d %s", res.Code, res.Body)

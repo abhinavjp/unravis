@@ -32,7 +32,11 @@ func TestServersListWithThousandsOfMachinesFitsAFrame(t *testing.T) {
 		}
 	}
 	out, err := encodeResult("servers_list", map[string]any{"items": got, "note": "n"})
-	if err != nil || len(got) != 3 || strings.Contains(string(out), "frame_budget") {
+	if err != nil || costOf(out) > FrameBudget {
 		t.Fatalf("does not fit: %d bytes, %v", len(out), err)
+	}
+	// No server's row was dropped to make it fit, and each still says its total.
+	if n := strings.Count(string(out), `"minionTotal":2000`); n != 3 || strings.Contains(string(out), "frame_budget") {
+		t.Fatalf("%d of 3 servers in the answer", n)
 	}
 }

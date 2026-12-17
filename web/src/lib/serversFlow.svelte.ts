@@ -32,7 +32,7 @@ interface Env { activeCaseId?: () => string; windows: () => WindowFields | null;
 
 const POLL_MS = 1000;
 const MAX_AUTO_RESUMES = 6;
-/** How many machines testAll takes at a time (owner decision D4, 17 Dec 2026). Calls inside a batch still go one by one. */
+/** testAll checks this many machines, then finds their folders, before the next group (owner decision D4, 17 Dec 2026). Calls go one by one. */
 const MACHINE_BATCH = 20;
 /** The app's own limit on connections is per minute, so a refused call waits this long and asks again, for a little over a minute. */
 const RATE_WAIT_MS = 5000;
@@ -510,11 +510,15 @@ export class ServersFlow {
     try {
       const machines = this.server?.minionIds ?? [];
       for (let from = 0; from < machines.length; from += MACHINE_BATCH) {
-        for (const machine of machines.slice(from, from + MACHINE_BATCH)) {
-          if (this.disposed || this.step !== 'reach' || this.tests !== tests) return;
-          if (tests[machine]) continue;
+        const stopped = () => this.disposed || this.step !== 'reach' || this.tests !== tests;
+        const batch = machines.slice(from, from + MACHINE_BATCH).filter((m) => !tests[m]);
+        for (const machine of batch) {
+          if (stopped()) return;
           await this.testMachine(machine, false);
-          if (this.tests === tests && this.tests[machine]?.state === 'done' && !this.discoveries[machine]) await this.discover(machine);
+        }
+        for (const machine of batch) {
+          if (stopped()) return;
+          if (this.tests[machine]?.state === 'done' && !this.discoveries[machine]) await this.discover(machine);
         }
       }
     } finally {
@@ -696,7 +700,8 @@ export class ServersFlow {
       let job = first;
       while (!this.disposed) {
         p.state = 'running'; p.stopping = false;
-        job ??= await serversApi.startPull(server.id, body);
+        // A refusal for too many tries started nothing, so asking again is safe.
+        job ??= await this.paced(() => serversApi.startPull(server.id, body), () => !this.stopAsked);
         p.continuing = false;
         this.observe(key, job);
         if (this.stopAsked && job.state === 'running') await this.stop();

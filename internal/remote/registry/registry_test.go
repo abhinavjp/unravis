@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -389,5 +390,32 @@ func TestAListThatWouldNotFitTheFileIsRefusedAndStaysReadable(t *testing.T) {
 	}
 	if list, err := s.List(); err != nil || saved == 0 || saved == 10 || len(list) != saved {
 		t.Fatalf("saved %d, read %d, %v", saved, len(list), err)
+	}
+}
+
+// paddedProtector seals to more than the plain size limit, as a real seal of a nearly full list does.
+type paddedProtector struct{}
+
+func (paddedProtector) Protect(plain []byte) ([]byte, error) {
+	out := make([]byte, maxFileSize+1024)
+	binary.BigEndian.PutUint32(out, uint32(len(plain)))
+	copy(out[4:], plain)
+	return out, nil
+}
+
+func (paddedProtector) Unprotect(b []byte) ([]byte, error) {
+	return b[4 : 4+binary.BigEndian.Uint32(b)], nil
+}
+
+func TestASealedListLargerThanThePlainLimitReadsBack(t *testing.T) {
+	s, err := New(filepath.Join(t.TempDir(), "servers.dat"), paddedProtector{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Add(good()); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := s.List(); err != nil || len(list) != 1 {
+		t.Fatalf("read %d, %v", len(list), err)
 	}
 }
