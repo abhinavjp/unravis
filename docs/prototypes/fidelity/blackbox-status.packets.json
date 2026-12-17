@@ -12,6 +12,7 @@
     { "id": "P-words-rc95-ui", "what": "BL-1082 BL-1083 built to the amended prototype (PR 1161)", "hubJob": 107881 },
     { "id": "P-words-rc95-disk-tests", "what": "BL-1083 FID-22 disk tests to the Low on space / Could not read rule (PR 1161)", "hubJob": 107908 },
     { "id": "P-1217-ui", "what": "owner approval 17 Dec 2026: Redis server unlocked with the other-server warning, closable notes, Coverage in the charts head", "hubJob": 109215 },
-    { "id": "P-1217-session", "what": "owner approval 17 Dec 2026: prototype update, merges, redisRemoteAddress, screen data check, gate DEV-25 and form script, e2e spec (edited in the session, then reviewed by hub jobs)", "lapse": "D-2026-12-17-2", "hubReviewJob": 109248 }
+    { "id": "P-1217-session", "what": "owner approval 17 Dec 2026: prototype update, merges, redisRemoteAddress, screen data check, gate DEV-25 and form script, e2e spec (edited in the session, then reviewed by hub jobs)", "lapse": "D-2026-12-17-2", "hubReviewJob": 109248 },
+    { "id": "P-1217-far-password", "what": "a Redis on another computer asks for its password before saving (BL-1195 route refuses one without; BL-1198), edited in the session", "lapse": "D-2026-12-17-2", "hubReviewJob": 109249 }
   ]
 }
