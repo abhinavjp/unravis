@@ -43,7 +43,7 @@ func TestSQLCrashLocalReaderAndStoppedPreserveReport(t *testing.T) {
 
 // BL-630: the crash report is an optional LOCAL diagnostic. One that fails bbsql.ValidCrashReport (a clock that stepped
 // back, a damaged or oversized record) is dropped from the answer, never printed, and never a reason to blank the SQL
-// status - the local reader and the sidecar reader both keep the rest of the record.
+// status - the local reader, and the door that reads the sidecar first, both keep the rest of the record.
 func TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives(t *testing.T) {
 	folder := sqlTestFolder(t)
 	now := time.Now().UTC()
@@ -67,14 +67,12 @@ func TestSQLCrashInvalidReportIsDroppedAndTheStatusSurvives(t *testing.T) {
 			if st.CrashReport != nil {
 				t.Fatalf("the invalid report was kept: %+v", st.CrashReport)
 			}
-			// The same record through the sidecar the recorder writes for the unelevated local reader.
-			m := validSidecar(now)
-			m["state"] = "on"
-			m["crashReport"] = json.RawMessage(report)
-			writeSidecar(t, folder, m)
-			p, ok := ReadSQLPublic(folder, now)
-			if !ok || p.State != "on" || p.CrashReport != nil {
-				t.Fatalf("the sidecar reader: %+v %v", p, ok)
+			// The same record through the door `sql-status` uses with a sidecar present: the sidecar never carries the
+			// report (review round 3), and the invalid one in the runner's file is still dropped there.
+			writeSidecar(t, folder, validSidecar(now))
+			st, facts := ReadSQLStatusFacts(folder, now)
+			if facts.SignIn != SQLSignInWindows || st.State != "on" || st.CrashReport != nil {
+				t.Fatalf("ReadSQLStatusFacts: %+v %+v", st, facts)
 			}
 		})
 	}
