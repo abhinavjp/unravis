@@ -54,6 +54,6 @@ only shrink. This item shrinks it.
 
 ## Left (158 entries)
 BlackboxCharts (29), BlackboxRedisConnect (15), BlackboxMongoConnect (14), ConnectionsDrawer (11), ImportFilesPanel (10),
-CreateProgress (9), BlackboxPanel status/snapshot/settings parts (9), SourceGallery (8), BlackboxSqlCollect (5), the rest of wizard/,
+CreateProgress (9), BlackboxPanel status, snapshot, settings and reload parts (13), SourceGallery (8), BlackboxSqlCollect (5), the rest of wizard/,
 BlackboxPlaceWizard (4), BlackboxLanes (4), BlackboxReadKey (3), the hook-only entries data-open-for (BlackboxStatusRow),
 data-remove-row and data-cancel-files (ImportFilesPanel).
