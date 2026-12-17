@@ -32,7 +32,7 @@ export function stillLead(before: string | undefined, now: string | undefined): 
 }
 
 /**
- * `sqlLogin` is the SQL login the recorder signs in with, when it is known (sqlSignInView's `login`; never the Windows account). For a login that
+ * `sqlLogin` is the SQL login the recorder signs in with, when it is known (sqlSignInView's untrimmed `grantLogin`; never the Windows account). For a login that
  * may not read (FID-24) the script then grants to that login, and the "give these same rights to that login" line goes, because it is true already.
  */
 export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc, scripts?: HelpScripts, user = '', who: string = FORM.recorderLogin, sqlLogin?: string) {

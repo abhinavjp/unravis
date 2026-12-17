@@ -39,7 +39,8 @@ GRANT VIEW ANY DATABASE TO ` + SQLLoginPlaceholder + `;`
 // (dbhealth.QuoteIdent: ] doubled; empty, control characters, a semicolon or a comment marker refused). This rule is stricter than an
 // identifier needs, so the script an admin reads is the script SSMS runs, for exactly that login:
 //   - not valid UTF-8, or U+FFFD: the admin would read a replacement mark SQL Server never sees;
-//   - a leading space: SQL Server keeps it, so trimming it would name another login (trailing spaces are dropped, SQL Server ignores them);
+//   - a leading space: SQL Server keeps it, so trimming it would name another login (trailing U+0020 spaces are dropped: SQL Server ignores
+//     only those, so a trailing tab, no-break space, newline or U+3000 stays and is refused as not printable);
 //   - over 128 UTF-16 units (sysname is nvarchar(128); a character outside the BMP counts twice);
 //   - a character that does not print (a right-to-left mark, a zero-width space, a line separator);
 //   - a look-alike of SQL syntax: a character whose NFKC form holds [ ] ' ; - / * (a fullwidth bracket, a small hyphen).
@@ -54,7 +55,7 @@ func SQLGrantScriptFor(login string) (script string, ok bool) {
 	if r, _ := utf8.DecodeRuneInString(login); unicode.IsSpace(r) {
 		return "", false
 	}
-	name := strings.TrimRightFunc(login, unicode.IsSpace)
+	name := strings.TrimRight(login, " ")
 	if len(utf16.Encode([]rune(name))) > sqlNameUnits {
 		return "", false
 	}
