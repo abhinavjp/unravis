@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up shows one headline and one fixed grid of eight identical cards that never move; a problem card turns red, never colour alone. Round 3: save runs the check first; capture settings per card are a PROPOSAL. Open charts is one outlined button with a chart icon plus words, in the list row and in the headline banner only, never on the cards; it stays visible and disabled with a one-line reason when nothing is recorded yet. BL-999: the Redis and MongoDB "Set up ... recording" dialogs carry the approved keeper-handover states (Windows note and How is it handled, waiting with Cancel and counter, cancelled, no admin, program changed, timed out, login refused, recording started). Wording is the built app's (blackboxApprovalCopy.ts); the Windows answer is a stand-in driven by the typed password (see About this prototype). -->
+<!-- Visual style: the Unravis app shell as it is (same tokens, fonts, outlined buttons, chips); the Open status pop-up shows one headline and one fixed grid of eight identical cards that never move; a problem card turns red, never colour alone. Round 3: save runs the check first; capture settings per card are a PROPOSAL. Open charts is one outlined button with a chart icon plus words, in the list row and in the headline banner; Coverage sits beside it in the banner and in the charts head, never on the cards; it stays visible and disabled with a one-line reason when nothing is recorded yet. BL-999: the Redis and MongoDB "Set up ... recording" dialogs carry the approved keeper-handover states (Windows note and How is it handled, waiting with Cancel and counter, cancelled, no admin, program changed, timed out, login refused, recording started). Wording is the built app's (blackboxApprovalCopy.ts); the Windows answer is a stand-in driven by the typed password (see About this prototype). -->
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
@@ -483,6 +483,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .chd::backdrop { background: var(--scrim, rgb(2 5 9 / 62%)); }
 .chd-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
 .chd-head h2 { font-size: 18px; }
+.chd-acts { display: flex; align-items: center; gap: var(--space-3); }
 .chd-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-4); align-content: start; }
 .chd-range { font-size: 13px; color: var(--text-2); }
 .chd-stand { font-size: 12px; font-weight: 600; background: #f2c94c; color: #1a1400; border-radius: var(--radius-sm); padding: var(--space-2) var(--space-3); }
@@ -497,7 +498,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 @media (max-width: 600px) {
   .pop-body:has(> .headline) { grid-auto-rows: max-content; } /* an overflowing body would otherwise hold the banner row at its min-height and clip the wrapped button */
   .headline { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  .hl-act { grid-column: 1 / -1; margin-left: 0; }
+  .hl-act { grid-column: 1 / -1; margin-left: 0; flex-wrap: wrap; }
   .hl-act .btn { width: 100%; justify-content: center; min-height: 44px; }
   .hl-act .cc-note { position: static; display: block; width: auto; max-width: none; min-height: 16px; margin-top: 4px; text-align: left; }
   .row-btns .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
@@ -679,6 +680,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
   </section>
   <section class="casew" id="casew" aria-labelledby="cwh" hidden></section></div>
   <dialog class="chd" id="charts" aria-labelledby="chd-t"></dialog>
+  <dialog class="chd" id="cover" aria-labelledby="cov-t"></dialog>
   <div class="scrim" id="scrim" hidden><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="pt" tabindex="-1"></div></div>
 </div>
 <script>
@@ -1526,10 +1528,12 @@ const card = (a) => '<li><button type="button" class="card' + (a.tone === 'bad' 
 const CHART_ICON = '<svg class="ci" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="m7.5 15 3.5-4.5 3 2.5 4.5-6"/></svg>';
 const CHART_CAP = 'Charts appear after the first reading, within about 15 s.';
 const noReadings = () => ui.readings === 'none';
+/* PR 1167: Coverage sits beside Open charts in the headline banner and in the head of the charts pop-up. */
+const coverBtn = () => '<button type="button" class="btn" data-act="open-coverage" title="See which data this Blackbox recorded, and in which minutes nothing was recorded.">Coverage</button>';
 const chartsBtn = (where) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() || (where === 'row' && rstBlock()) ? ' disabled title="' + (noReadings() ? CHART_CAP : rstReason()) + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
-  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + (rstView() && H.sub2 ? '<p class="hint">' + esc(H.sub2) + '</p>' : '') + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : H.again ? againBtn() + ' ' : '') + chartsBtn('banner') + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
+  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + (rstView() && H.sub2 ? '<p class="hint">' + esc(H.sub2) + '</p>' : '') + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : H.again ? againBtn() + ' ' : '') + chartsBtn('banner') + coverBtn() + '<span class="cc-note" id="cc-banner">' + (noReadings() ? CHART_CAP : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
   return { body: h, left: btn('Close', { act: 'close', key: 'close' }), right: !pc && need.length ? NOTEBTN('admin') : '' };
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
@@ -2068,12 +2072,21 @@ function openCharts(b) {
   const cpu = [], free = parseFloat(SNAP.freeGB) || 300, disk = [];
   for (let i = 0; i <= 24; i++) { cpu.push(Math.round(Math.min(95, Math.max(4, 22 + 9 * Math.sin(i / 3.1) + 5 * Math.sin(i * 1.9))))); disk.push(+(free + (24 - i) / 24 * (3.6 + 0.5 * Math.sin(i * 1.3))).toFixed(1)); }
   const dlo = Math.floor(Math.min.apply(null, disk) - 1), dhi = Math.ceil(Math.max.apply(null, disk) + 1), dmid = (dlo + dhi) / 2;
-  d.innerHTML = '<div class="chd-head"><h2 id="chd-t" tabindex="-1">Charts: web</h2><button type="button" class="x" data-act="close-charts" aria-label="Close">&times;</button></div>'
+  d.innerHTML = '<div class="chd-head"><h2 id="chd-t" tabindex="-1">Charts: web</h2><span class="chd-acts">' + coverBtn() + '<button type="button" class="x" data-act="close-charts" aria-label="Close">&times;</button></span></div>'
     + '<div class="chd-body"><p class="chd-range" data-proto-inert>Last 24 hours</p><p class="chd-stand" data-proto-inert>PROTOTYPE: sample curves. The real charts open here.</p>'
     + chartSvg('Processor busy (%)', '%', cpu, 0, 100, [0, 50, 100], (v) => v + '%') + chartSvg('Free space on D: (GB)', 'GB', disk, dlo, dhi, [dlo, dmid, dhi], (v) => Number.isInteger(v) ? String(v) : v.toFixed(1)) + '</div>'
     + '<div class="chd-foot"><button type="button" class="btn" data-act="close-charts">Close charts</button></div>';
   d.showModal(); document.getElementById('chd-t').focus({ preventScroll: true });
 }
+/* Stand-in only: the Coverage screen has its own prototype (blackbox-coverage-PROTOTYPE.html). */
+function openCover() {
+  const d = document.getElementById('cover'); if (d.open) return;
+  d.innerHTML = '<div class="chd-head"><h2 id="cov-t" tabindex="-1">Coverage: web</h2><button type="button" class="x" data-act="close-coverage" aria-label="Close">&times;</button></div>'
+    + '<div class="chd-body"><p class="chd-stand" data-proto-inert>PROTOTYPE: the Coverage screen opens here.</p></div>'
+    + '<div class="chd-foot"><button type="button" class="btn" data-act="close-coverage">Close coverage</button></div>';
+  d.showModal(); document.getElementById('cov-t').focus({ preventScroll: true });
+}
+document.getElementById('cover').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-coverage"]')) e.currentTarget.close(); });
 function closeCharts() {
   const d = document.getElementById('charts'); if (!d || !d.open) return;
   d.close();
@@ -2096,7 +2109,7 @@ function closeCharts() {
   });
   const outside = (e) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
   d.addEventListener('mousedown', (e) => { ui.chDown = outside(e); });
-  d.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-act="close-charts"]'); if (b) closeCharts(); else if (ui.chDown && outside(e)) closeCharts(); ui.chDown = false; });
+  d.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-act="close-charts"]'); if (e.target.closest('[data-act="open-coverage"]')) openCover(); else if (b) closeCharts(); else if (ui.chDown && outside(e)) closeCharts(); ui.chDown = false; });
 })();
 /* M15: one date format everywhere, "3 Dec, 16:14". The day is the stand-in day of the snapshot, so shots stay the same on any date. */
 const clock = () => '3 Dec, ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -2685,6 +2698,7 @@ document.addEventListener('click', (e) => {
   const name = b.dataset.act, id = b.dataset.id;
   if (name === 'open-status') openPop(b);
   else if (name === 'open-charts') openCharts(b);
+  else if (name === 'open-coverage') openCover();
   else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
   else if (name === 'close') { if (ui.next && ui.next.kh) return; if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
@@ -2754,7 +2768,7 @@ document.addEventListener('paste', (e) => {
   const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
-  if (chartsOpen() || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
+  if (chartsOpen() || document.getElementById('cover').open || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
   const pop = document.getElementById('pop');
   if (e.key === 'Escape') {
     e.preventDefault();
