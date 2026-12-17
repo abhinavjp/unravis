@@ -2,6 +2,7 @@ package bbsql
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,7 +159,8 @@ func TestSQLCrashReportNeverStepsBackFromAPartiallyMarkedBatch(t *testing.T) {
 	}
 }
 
-// A genuinely new batch still counts: the summary moves forward, never back.
+// A genuinely new batch still counts: the summary moves forward, never back. The count is cumulative (review round 2), so
+// the three new crashes are added to the one already reported.
 func TestSQLCrashReportCountsANewBatchForward(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
@@ -181,8 +183,8 @@ func TestSQLCrashReportCountsANewBatchForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := ReadCrashReport(dir)
-	if got == nil || got.Count != 3 || !got.NewestUTC.Equal(now) {
-		t.Fatalf("a new batch was not counted forward: %+v", got)
+	if got == nil || got.Count != 4 || !got.NewestUTC.Equal(now) {
+		t.Fatalf("a new batch was not counted forward: %+v, want {4, %s}", got, now)
 	}
 }
 
@@ -238,5 +240,120 @@ func TestReadCrashReportKeepsADurableReportAheadOfTheClock(t *testing.T) {
 	bl630Durable(t, dir, &CrashReport{Count: 99, NewestUTC: ahead})
 	if ReadCrashReport(dir) != nil {
 		t.Fatal("a durable report with a count outside the retention was kept")
+	}
+}
+
+// bl630NewCrash makes one finished, unmarked crash file whose crash time is at.
+func bl630NewCrash(t *testing.T, crash, name string, at time.Time) crashlog.Finished {
+	t.Helper()
+	if err := os.MkdirAll(crash, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(crash, name)
+	if err := os.WriteFile(p, []byte("scrubbed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(p, at, at); err != nil {
+		t.Fatal(err)
+	}
+	return crashlog.Finished{Path: p, Time: at.UTC()}
+}
+
+// BL-630 review round 2 (defect 1): the count is cumulative - how many crashes this service has reported, never fewer.
+// A durable {3, T-3h} and exactly ONE genuinely new crash must become {4, time of that crash}; max() kept it at 3.
+func TestSQLCrashReportCountsOneNewCrashAfterALargerDurableReport(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	crash := filepath.Join(dir, "crash")
+	bl630Durable(t, dir, &CrashReport{Count: 3, NewestUTC: now.Add(-3 * time.Hour)})
+	at := now.Add(-time.Minute)
+	files := []crashlog.Finished{bl630NewCrash(t, crash, "crash-20261201T115900Z-201-go.txt", at)}
+
+	r := NewRunner(dir, ConnConfig{})
+	r.Now = func() time.Time { return now }
+	if err := r.ReportCrashes(files); err != nil {
+		t.Fatal(err)
+	}
+	got := ReadCrashReport(dir)
+	if got == nil || got.Count != 4 || !got.NewestUTC.Equal(at) {
+		t.Fatalf("one new crash after a durable {3, T-3h} = %+v, want {4, %s}", got, at)
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("the new crash was not acknowledged: %v %v", left, err)
+	}
+}
+
+// A start can find both a leftover of the batch the durable report already counted (its time is not after the durable
+// newest time) and a genuinely new crash. Only the new one is added; both are acknowledged.
+func TestSQLCrashReportCountsOnlyTheNewFilesOfAMixedBatch(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	durableNewest := now.Add(-2 * time.Hour)
+	dir := t.TempDir()
+	crash := filepath.Join(dir, "crash")
+	bl630Durable(t, dir, &CrashReport{Count: 3, NewestUTC: durableNewest})
+	leftover := bl630NewCrash(t, crash, "crash-20261201T090000Z-101-go.txt", durableNewest.Add(-time.Hour))
+	same := bl630NewCrash(t, crash, "crash-20261201T100000Z-102-go.txt", durableNewest) // the durable newest itself: already counted
+	fresh := bl630NewCrash(t, crash, "crash-20261201T115000Z-202-go.txt", now.Add(-10*time.Minute))
+
+	r := NewRunner(dir, ConnConfig{})
+	r.Now = func() time.Time { return now }
+	if err := r.ReportCrashes([]crashlog.Finished{leftover, same, fresh}); err != nil {
+		t.Fatal(err)
+	}
+	got := ReadCrashReport(dir)
+	if got == nil || got.Count != 4 || !got.NewestUTC.Equal(fresh.Time) {
+		t.Fatalf("mixed batch = %+v, want {4, %s}: the leftovers were counted twice or the new crash was lost", got, fresh.Time)
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("a file of the mixed batch was not acknowledged: %v %v", left, err)
+	}
+}
+
+// A crash loop: every restart finds exactly the one dump the previous run left. Each start must count forward, so the
+// operator sees 1, 2, 3 - not 1 for ever.
+func TestSQLCrashReportCountsEveryRestartOfACrashLoop(t *testing.T) {
+	base := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	crash := filepath.Join(dir, "crash")
+	for i := 1; i <= 3; i++ {
+		at := base.Add(time.Duration(i) * time.Minute)
+		f := bl630NewCrash(t, crash, fmt.Sprintf("crash-20261201T12%02d00Z-30%d-go.txt", i, i), at)
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return at.Add(time.Second) }
+		if err := r.ReportCrashes([]crashlog.Finished{f}); err != nil {
+			t.Fatal(err)
+		}
+		got := ReadCrashReport(dir)
+		if got == nil || got.Count != i || !got.NewestUTC.Equal(at) {
+			t.Fatalf("restart %d of a crash loop = %+v, want {%d, %s}", i, got, i, at)
+		}
+	}
+}
+
+// The count stays inside the retention bound every reader enforces (crashReportShape): it saturates at
+// crashlog.DefaultMaxFiles instead of being refused, so a long crash loop still reports and still marks its files.
+func TestSQLCrashReportSaturatesAtTheRetentionBound(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, durable := range []int{crashlog.DefaultMaxFiles - 1, crashlog.DefaultMaxFiles} {
+		dir := t.TempDir()
+		crash := filepath.Join(dir, "crash")
+		bl630Durable(t, dir, &CrashReport{Count: durable, NewestUTC: now.Add(-time.Hour)})
+		files := []crashlog.Finished{
+			bl630NewCrash(t, crash, "crash-20261201T115000Z-401-go.txt", now.Add(-10*time.Minute)),
+			bl630NewCrash(t, crash, "crash-20261201T115500Z-402-go.txt", now.Add(-5*time.Minute)),
+			bl630NewCrash(t, crash, "crash-20261201T115800Z-403-go.txt", now.Add(-2*time.Minute)),
+		}
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return now }
+		if err := r.ReportCrashes(files); err != nil {
+			t.Fatalf("durable %d: a report past the retention bound was refused: %v", durable, err)
+		}
+		got := ReadCrashReport(dir)
+		if got == nil || got.Count != crashlog.DefaultMaxFiles || !got.NewestUTC.Equal(now.Add(-2*time.Minute)) {
+			t.Fatalf("durable %d plus 3 new = %+v, want {%d, %s}", durable, got, crashlog.DefaultMaxFiles, now.Add(-2*time.Minute))
+		}
+		if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+			t.Fatalf("durable %d: the files were not acknowledged: %v %v", durable, left, err)
+		}
 	}
 }

@@ -77,17 +77,31 @@ func ReadCrashReport(dir string) *CrashReport {
 // acknowledges them. A failed durable write leaves the files unmarked;
 // subsequent status writes retry.
 //
-// The summary can only ever move forward. The durable report is read first and
-// is never replaced by a smaller count or an older time: a process that died
-// after the durable write but after only some MarkReported calls leaves leftover
-// files behind, and rebuilding the summary from those alone would step the count
-// and the newest time BACK and lose crashes that were already reported. The
-// leftovers are still marked (they were counted in the durable report), they are
-// simply not counted a second time.
+// What the summary means (review round 2): Count is CUMULATIVE - how many crashes
+// of this service have been reported so far - and NewestUTC is the time of the
+// newest of them. It is bounded by the retention every reader enforces
+// (crashReportShape: at most crashlog.DefaultMaxFiles), so it saturates there:
+// a count of DefaultMaxFiles means "at least that many".
+//
+// The summary can only ever move forward, and no crash is counted twice. The
+// durable report is read first and the files are split by its newest time:
+//   - a file whose crash time is not after the durable newest time is a leftover
+//     of a batch the durable report already counted (a start that died after the
+//     durable write but before every MarkReported call). It is acknowledged
+//     again but never counted a second time, and it never steps the report back;
+//   - a file whose crash time is after it is a genuinely new crash: a crash
+//     always happens after the start that reported the previous ones, so its
+//     time is later than every time that start counted. It is added to the count.
+//
+// Files already marked reported are never passed in (crashlog.Unreported skips
+// them), so they are never counted again either.
 //
 // A dump whose modification time is ahead of the clock (the clock stepped back
-// after the crash) is clamped to now before it is validated, so the report is
-// written instead of failing on every start forever.
+// after the crash) is clamped to now before it is used as the newest time, so the
+// report is written and readers can answer it. Residual limit of the time rule,
+// only after a clock step back: a leftover of such a clamped batch can be counted
+// once more, and a new crash dated before the durable time is acknowledged but
+// not counted. The count still never goes down and never leaves its bound.
 func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	if len(files) == 0 {
 		return nil
@@ -96,24 +110,27 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 		return errWriteFailed
 	}
 	now := r.now()
-	newest := files[0].Time.UTC()
+	p := ReadCrashReport(r.Dir)
+	if p == nil {
+		p = &CrashReport{}
+	} else {
+		p = &CrashReport{Count: p.Count, NewestUTC: p.NewestUTC}
+	}
+	durableNewest := p.NewestUTC
 	for _, f := range files {
-		if f.Time.After(newest) {
-			newest = f.Time.UTC()
+		t := f.Time.UTC()
+		if p.Count > 0 && !t.After(durableNewest) {
+			continue // a leftover the durable report already counted
+		}
+		p.Count++
+		if t.After(now) {
+			t = now.UTC()
+		}
+		if t.After(p.NewestUTC) {
+			p.NewestUTC = t
 		}
 	}
-	if newest.After(now) {
-		newest = now.UTC()
-	}
-	p := &CrashReport{Count: len(files), NewestUTC: newest}
-	if durable := ReadCrashReport(r.Dir); durable != nil {
-		if durable.Count > p.Count {
-			p.Count = durable.Count
-		}
-		if durable.NewestUTC.After(p.NewestUTC) {
-			p.NewestUTC = durable.NewestUTC
-		}
-	}
+	p.Count = min(p.Count, crashlog.DefaultMaxFiles)
 	if !crashReportShape(p) {
 		return errWriteFailed
 	}

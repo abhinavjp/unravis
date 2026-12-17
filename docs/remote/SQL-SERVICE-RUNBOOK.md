@@ -101,11 +101,14 @@ summary of what it found, and nothing more. The summary is a single line of the 
 Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
 ```
 
-- **What the number means.** It is how many finished crash files the last start found not yet reported; the time is the
-  newest of them, in UTC. One line is written per start that finds any: the service does not keep an event list, and an
-  immediate restart that finds nothing new reports nothing and keeps the old line. The summary can only move forward: a
-  start that died after the durable write but before it had marked every file leaves leftovers behind, and the next start
-  keeps the larger count and the newer time rather than rebuilding a smaller report from them.
+- **What the number means.** It is how many crashes of the SQL service have been reported so far, counted once each, and
+  the time is the newest of them, in UTC. Each start that finds crash files not yet reported adds the genuinely new ones
+  (a crash later than the newest time already reported) to the count; the service does not keep an event list, and an
+  immediate restart that finds nothing new reports nothing and keeps the old line. The count is capped at 10 (the number
+  of crash files kept), so `10` means "10 or more". The summary can only move forward: a start that died after the
+  durable write but before it had marked every file leaves leftovers behind, and the next start marks them without
+  counting them a second time. Only after the clock steps back can a leftover be counted once more, or a new crash dated
+  before the newest reported time be marked without being counted.
 - **Where it is stored.** `<recordings folder>\sql\crash`, next to the samples and the status file. Raw dumps are written
   there by the crashed process and are turned into a scrubbed copy at the next start. The summary itself is one field of
   `<recordings folder>\sql\status.json` (the locked local status) and, when the recorder writes it, of the sidecar
