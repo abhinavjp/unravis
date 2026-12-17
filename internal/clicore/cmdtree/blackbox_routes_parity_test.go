@@ -24,6 +24,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/validate":               "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
 	"POST /api/blackbox/{id}/check":             "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
 	"GET /api/blackbox/{id}/diagnostics":        "gap 1: recorder diagnostics; no status verb or tool yet",
+	"POST /api/blackbox/{id}/coverage":          "blackbox.coverage", // the dashboard's Coverage screen: the same tool code
 	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage", // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
 	"POST /api/blackbox/{id}/series":            "blackbox.series",   // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
 	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects", // 'unravis blackbox suspects' (blackbox_get_suspects)

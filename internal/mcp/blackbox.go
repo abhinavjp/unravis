@@ -1,12 +1,14 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -112,6 +114,7 @@ type bbState struct {
 	list      []BlackboxItem
 	listPC    statuscards.ThisPC // the this-PC block of the same answer, kept so one checked item can have its cards built
 	listAt    time.Time
+	perMin    int    // calls a minute; 0 is bbCallsPerMin
 	listToken string // the session token the cached list was read with: a new token (dashboard restart) drops the cache
 }
 
@@ -242,8 +245,9 @@ func (b *Bridge) bbAcquire(counted bool) (func(), error) {
 	if s.busy {
 		return nil, coded(CodeBusy, "a Blackbox call is already running in this MCP session; wait for it to finish")
 	}
-	if counted && len(s.calls) >= bbCallsPerMin {
-		return nil, coded(CodeBusy, "too many Blackbox calls this minute (at most 6); wait and retry")
+	limit := cmp.Or(s.perMin, bbCallsPerMin)
+	if counted && len(s.calls) >= limit {
+		return nil, coded(CodeBusy, "too many Blackbox calls this minute (at most "+strconv.Itoa(limit)+"); wait and retry")
 	}
 	s.busy = true
 	if counted {

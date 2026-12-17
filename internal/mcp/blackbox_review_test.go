@@ -121,10 +121,11 @@ func TestBBCoverageStaleUsesTheBucketEndForBucketAccurateTypes(t *testing.T) {
 	}
 }
 
-// A long read that the recorder cut short may hide a data type, so the answer says it was cut short; and a coverage read of an id that was
-// never listed has no name to give, so the name is left out and not an empty string.
+// A long read that the recorder cut short may hide a data type, so the answer says it was cut short; and a coverage read of an id that the
+// saved list does not hold has no name to give, so the name is left out and not an empty string.
 func TestBBCoverageSaysWhenCutShortAndLeavesAnUnknownNameOut(t *testing.T) {
 	f := newBBFake(t)
+	f.emptyList = true
 	f.seriesFn = func(req map[string]any) map[string]any {
 		s := bbSeriesAt(f, []time.Duration{5 * time.Hour}, []time.Duration{time.Minute})(req)
 		start, _ := time.Parse(time.RFC3339, req["start"].(string))
@@ -138,7 +139,7 @@ func TestBBCoverageSaysWhenCutShortAndLeavesAnUnknownNameOut(t *testing.T) {
 		t.Errorf("truncated: %v", it["truncated"])
 	}
 	if name, has := it["name"]; has {
-		t.Errorf("a cold cache gave the name %q; it should be left out", name)
+		t.Errorf("an unlisted id gave the name %q; it should be left out", name)
 	}
 	if !strings.Contains(out["note"].(string), "truncated") {
 		t.Errorf("the note does not explain truncated: %v", out["note"])
