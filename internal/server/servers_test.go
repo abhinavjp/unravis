@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -756,5 +757,30 @@ func TestServerConfigHistoryRoute(t *testing.T) {
 	srvFailed(t, res, http.StatusUnprocessableEntity, "folder-not-allowed")
 	if !strings.Contains(res.Body.String(), service.ErrConfigHistoryFolder.Error()) {
 		t.Fatalf("missing folder guidance = %s", res.Body)
+	}
+}
+
+// A save that was made is never answered with 413, however many machines it holds (owner decision D4).
+func TestServersWithThousandsOfMachinesSaveAndList(t *testing.T) {
+	s := newSrvEnv(t, false)
+	ids := make([]string, 2000)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("minion-%04d%s", i, strings.Repeat("x", 100))
+	}
+	body := jb(map[string]any{"name": "master", "host": "master.example.test", "port": 22, "user": "audit", "os": "linux", "auth": "password",
+		"secret": srvSecretSentinel, "transports": []string{"salt"}, "minionIds": ids[:1000]})
+	res := s.e.json(http.MethodPost, "/api/servers", body)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("add = %d %s", res.Code, res.Body)
+	}
+	var e registry.Entry
+	decodeBody(t, res, &e)
+	if res := s.e.json(http.MethodPatch, "/api/servers/"+e.ID, jb(map[string]any{"minionIds": ids})); res.Code != http.StatusOK {
+		t.Fatalf("patch = %d", res.Code)
+	}
+	var l srvListAnswer
+	decodeBody(t, s.e.get("/api/servers"), &l)
+	if len(l.Items) != 1 || len(l.Items[0].MinionIDs) != len(ids) {
+		t.Fatal("not all machines listed")
 	}
 }

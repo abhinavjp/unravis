@@ -138,7 +138,6 @@ export const SV_TEXT = {
   pickSudo: 'Run the commands on the Salt master with sudo',
   pickSudoHelp: 'Tick this if your user needs sudo on a Linux master.',
   pickSudoSwitched: 'The plain command was refused, so Unravis turned on sudo.',
-  pickLimit: 'You can choose up to 20 machines.',
   pickGo: 'Reach these machines',
   pickNone: 'Choose at least one machine.',
   pickSearch: 'Find a machine',
@@ -151,7 +150,6 @@ export const SV_TEXT = {
   pickAll: 'Choose all shown',
   pickClear: 'Clear shown',
   pickShown: (shown: number, total: number, chosen: number) => shown + ' of ' + total + ' shown. ' + chosen + ' chosen.',
-  pickLeftOut: (n: number) => n === 1 ? '1 machine was left out. The most is 20.' : n + ' machines were left out. The most is 20.',
   pickNoMatch: 'No machine matches. Change the words or the filter.',
   pickNever: '–',
   pickBlackbox: 'Has Blackbox',
@@ -451,7 +449,7 @@ export function serversCopyEntries(): LintEntry[] {
       else if (key === 'helpLabel') add(key, fn('Address'));
       else if (key === 'pickCount') add(key, fn(5, 3, 1, 2));
       else if (key === 'pickShown') add(key, fn(4, 27, 2));
-      else if (key === 'pickLeftOut' || key === 'reachAddAll' || key === 'reachFolderFiles') { add(key + '.1', fn(1)); add(key + '.2', fn(3)); }
+      else if (key === 'reachAddAll' || key === 'reachFolderFiles') { add(key + '.1', fn(1)); add(key + '.2', fn(3)); }
       else if (key === 'hasFiles') { add(key + '.1', fn(1, '2 MB')); add(key + '.2', fn(12, '48 MB')); }
       else if (key === 'hasSkipped' || key === 'landVerified' || key === 'landNotChecked' || key === 'landChanged' || key === 'landHidden' || key === 'landDropped') { add(key + '.1', fn(1)); add(key + '.2', fn(4)); }
       else if (key === 'hasTotals') { add(key + '.1', fn(1, 1, '2 MB')); add(key + '.2', fn(3, 40, '2.1 GB')); }
