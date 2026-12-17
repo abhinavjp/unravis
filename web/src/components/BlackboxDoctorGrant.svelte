@@ -16,8 +16,10 @@
   let noteBox = $state<HTMLTextAreaElement>();
   async function copyNote() {
     const text = T.grantNote(script);
-    try { await navigator.clipboard.writeText(text); noteCopied = true; manual = false; said = T.copiedSay; } catch {
-      manual = true; noteCopied = false; said = T.copyFailed;
+    // The line is emptied first, so a second press with the same answer is read out again.
+    said = '';
+    try { await navigator.clipboard.writeText(text); noteCopied = true; manual = false; setTimeout(() => { said = T.copiedSay; }, 40); } catch {
+      manual = true; noteCopied = false; setTimeout(() => { said = T.copyFailed; }, 40);
       queueMicrotask(() => { noteBox?.focus(); noteBox?.select(); });
     }
   }

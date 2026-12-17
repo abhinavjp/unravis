@@ -23,7 +23,9 @@
     }
     copied = ok;
     manual = !ok;
-    said = ok ? T.copiedSay : T.copyFailed;
+    // Emptied first, so a second press with the same answer is read out again.
+    said = '';
+    setTimeout(() => { said = ok ? T.copiedSay : T.copyFailed; }, 40);
     if (!ok) queueMicrotask(() => { box?.focus(); box?.select(); });
   }
 </script>
