@@ -167,6 +167,9 @@ type DoctorReport struct {
 	Elevated bool          `json:"elevated"`
 	Partial  bool          `json:"partial,omitempty"`
 	Checks   []DoctorCheck `json:"checks"`
+	// Collections is one entry per recorded collection with its recovery lines (doctor_collections.go). Only a full run
+	// has it; it never changes Verdict.
+	Collections []DoctorCollection `json:"collections,omitempty"`
 }
 
 // DoctorReasonEntry is one entry in the closed reason registry.
@@ -1157,6 +1160,37 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		rep.Checks[i].Answer = answerForCheck(rep.Checks[i])
 	}
 	rep.Verdict = computeVerdict(rep.Checks)
+
+	if sampler, ok := env.(collectionSampleReader); ok && !filtered {
+		ensureSettings()
+		ci := collectionInput{cfg: cfgRes.Config, cfgOK: cfgCompleted && cfgOK, unconfigured: map[string]bool{}, now: nowUTC}
+		for _, c := range rep.Checks {
+			notSetUp := c.Reason == DoctorReasonNotConfigured || c.Reason == MongoWordNotInstalled
+			switch {
+			case c.ID == CheckSQLService && notSetUp:
+				ci.unconfigured[ClassSQLService] = true
+			case c.ID == CheckRedis && notSetUp:
+				ci.unconfigured["redis"] = true
+			case c.ID == CheckMongo && notSetUp:
+				ci.unconfigured["mongo"], ci.unconfigured["mongoOps"] = true, true
+			case c.ID == CheckHostService && (c.Reason == DoctorReasonNotInstalled || c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson),
+				c.ID == CheckRecording && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
+				ci.recorderDown = true
+			}
+		}
+		if ci.cfgOK && !ci.recorderDown {
+			type sampleRes struct {
+				s   []Sample
+				err error
+			}
+			sr, done := withDeadline(doctorCallTimeout, func() sampleRes {
+				s, err := sampler.RecentSamples(cfgRes.Config.Folder, nowUTC.Add(-collectionLookback), nowUTC.Add(time.Second))
+				return sampleRes{s, err}
+			})
+			ci.samples, ci.samplesOK = sr.s, done && sr.err == nil
+		}
+		rep.Collections = evalCollections(ci)
+	}
 	return rep
 }
 

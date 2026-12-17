@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"api-audit-explorer/internal/blackbox"
+	bbstate "api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/clicore"
 	"github.com/spf13/cobra"
 )
@@ -48,9 +49,9 @@ func (st *state) blackboxDoctorCmd() *cobra.Command {
 			"When a plan item needs a SQL Server port, an uncounted read fetches sqlPort candidates (port, source, listening, dynamic; never instance names or server say text). " +
 			"It never starts, stops, installs or changes anything. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time.\n\n" +
-			"Output: optional Re-checked: line when --only is used, one line per check ([ok] id, or [WARN|FAIL|SKIP|?] id: reason - say followed by numbered fix steps), then when plan is non-empty a line naming the fixes the Unravis app (Check this PC) could run for you after you approve the Windows prompt (read-only here), then when sqlPort is present a SQL port candidates line, then a final Verdict: line (healthy, degraded, failing or unknown). " +
+			"Output: optional Re-checked: line when --only is used, one line per check ([ok] id, or [WARN|FAIL|SKIP|?] id: reason - say followed by numbered fix steps), then when plan is non-empty a line naming the fixes the Unravis app (Check this PC) could run for you after you approve the Windows prompt (read-only here), then when sqlPort is present a SQL port candidates line, then, on a full run, one line per collection that is off or not arriving with the commands to copy that recover it (nothing is run for you), then a final Verdict: line (healthy, degraded, failing or unknown). " +
 			"When Blackbox doctor is not supported on this host, it prints the explanation line only. " +
-			"With -o json it prints the same data as the MCP tool blackbox_doctor (supported, version, at, verdict, say when unsupported or partial, partial and only when re-checking a subset, checks[] with id, state, reason, say, fix and answer (the one shared internal/blackbox/state word and its evidence, when this check's state and reason map to one; left out for a healthy check), plan: the fixes the Unravis app could run for you after you approve the Windows prompt, read-only here, and optional sqlPort: {found, candidates[] {port, source, listening, dynamic}}).\n\n" +
+			"With -o json it prints the same data as the MCP tool blackbox_doctor (supported, version, at, verdict, say when unsupported or partial, partial and only when re-checking a subset, checks[] with id, state, reason, say, fix and answer (the one shared internal/blackbox/state word and its evidence, when this check's state and reason map to one; left out for a healthy check), plan: the fixes the Unravis app could run for you after you approve the Windows prompt, read-only here, collections[] on a full run with class, group, state, reason, say, fix and optional action (the app's approval fix that does the same), and optional sqlPort: {found, candidates[] {port, source, listening, dynamic}}).\n\n" +
 			"Exit codes: 0 when the check finishes (including for a degraded or failing verdict: read the Verdict line, or verdict in the JSON); " +
 			"2 an unexpected argument or invalid request; 3 the Unravis app is not running or not reachable, or the call limit was hit (OWNER_BUSY: wait a minute and run it again); " +
 			"4 not allowed; 6 stopped or timed out; 1 an internal error. With -o json a failure prints an envelope whose error.code is the name and the exit code is the number above.\n\n" +
@@ -133,6 +134,8 @@ func blackboxDoctorTable(w io.Writer, data json.RawMessage) error {
 		Checks    []bbDoctorCheck    `json:"checks"`
 		Plan      []bbDoctorPlanItem `json:"plan"`
 		SQLPort   *bbDoctorSQLPort   `json:"sqlPort"`
+		// Collections is the per-collection recovery list of a full run.
+		Collections []blackbox.DoctorCollection `json:"collections"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || (!d.Supported && d.Say == "") || (d.Supported && d.Verdict == "") {
 		return pretty(w, data)
@@ -145,7 +148,7 @@ func blackboxDoctorTable(w io.Writer, data json.RawMessage) error {
 			return err
 		}
 	}
-	lines := strings.Split(formatBlackboxDoctorText(d.Checks, d.Plan, d.Verdict), "\n")
+	lines := strings.Split(formatBlackboxDoctorText(d.Checks, d.Collections, d.Plan, d.Verdict), "\n")
 	if d.SQLPort != nil && len(lines) > 0 {
 		portLine := formatBBDoctorSQLPortLine(d.SQLPort)
 		lines = append(lines[:len(lines)-1], portLine, lines[len(lines)-1])
@@ -160,7 +163,7 @@ func blackboxDoctorTable(w io.Writer, data json.RawMessage) error {
 
 // formatBlackboxDoctorText formats checks and verdict identically to formatDoctorText in cmd/unravis-blackbox/doctorcmd.go when plan is empty;
 // when plan is non-empty, it differs by inserting the Unravis app plan sentence before the Verdict line.
-func formatBlackboxDoctorText(checks []bbDoctorCheck, plan []bbDoctorPlanItem, verdict string) string {
+func formatBlackboxDoctorText(checks []bbDoctorCheck, collections []blackbox.DoctorCollection, plan []bbDoctorPlanItem, verdict string) string {
 	var b strings.Builder
 	for _, c := range checks {
 		if c.State == "ok" {
@@ -179,6 +182,18 @@ func formatBlackboxDoctorText(checks []bbDoctorCheck, plan []bbDoctorPlanItem, v
 		fmt.Fprintf(&b, "%s %s: %s - %s\n", tag, c.ID, c.Reason, c.Say)
 		for i, step := range c.Fix {
 			fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
+		}
+	}
+	for _, c := range collections {
+		switch {
+		case c.State == bbstate.StateObserved:
+		case c.State == bbstate.StateDisabled && len(c.Fix) == 1:
+			fmt.Fprintf(&b, "[off] %s %s: %s\n", c.Class, c.Group, c.Fix[0])
+		default:
+			fmt.Fprintf(&b, "[%s] %s %s: %s\n", c.State, c.Class, c.Group, c.Say)
+			for i, step := range c.Fix {
+				fmt.Fprintf(&b, "  %d. %s\n", i+1, step)
+			}
 		}
 	}
 	if len(plan) > 0 {

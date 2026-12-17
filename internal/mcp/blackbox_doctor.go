@@ -93,7 +93,9 @@ type BlackboxDoctorResult struct {
 	DroppedChecks int                    `json:"droppedChecks,omitempty"`
 	Plan          []blackbox.PlanItem    `json:"plan"`
 	SQLPort       *BlackboxDoctorSQLPort `json:"sqlPort,omitempty"`
-	Text          string                 `json:"text"`
+	// Collections is one entry per recorded collection: its state, why, and the lines to copy to recover it. Text only.
+	Collections []blackbox.DoctorCollection `json:"collections,omitempty"`
+	Text        string                      `json:"text"`
 }
 
 // bbDoctorIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor.
@@ -106,6 +108,8 @@ type bbDoctorIn struct {
 	Partial   bool                  `json:"partial"`
 	Only      []string              `json:"only"`
 	Checks    []BlackboxDoctorCheck `json:"checks"`
+	// Collections is believed for (group, reason) only; blackbox.RebuildCollection writes every text.
+	Collections []blackbox.DoctorCollection `json:"collections"`
 }
 
 // bbSQLPortIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor/sql-port.
@@ -221,6 +225,15 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 			continue
 		}
 		lines = append(lines, fmt.Sprintf("%s: %s", c.ID, c.Say))
+		for i, step := range c.Fix {
+			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
+		}
+	}
+	for _, c := range res.Collections {
+		if c.State == state.StateObserved {
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("%s %s (%s): %s", c.Class, c.Group, c.State, c.Say))
 		for i, step := range c.Fix {
 			lines = append(lines, fmt.Sprintf("  %d. %s", i+1, step))
 		}
@@ -433,6 +446,14 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 		DroppedChecks: dropped,
 		Plan:          plan,
 		SQLPort:       sqlPort,
+	}
+	// A re-check of named checks carries no collections, whatever the app sent.
+	if len(only) == 0 {
+		for _, c := range capSlice(in.Collections, blackbox.MaxDoctorCollections) {
+			if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {
+				res.Collections = append(res.Collections, col)
+			}
+		}
 	}
 	res.Text = bbDocFormatText(res)
 	return res, nil
