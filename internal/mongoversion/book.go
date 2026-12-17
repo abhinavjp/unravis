@@ -513,7 +513,7 @@ func (b *Book) mutate(change func(*document) bool) error {
 
 // write seals and saves the document. The caller holds b.mu and the file lock.
 func (b *Book) write(d document) error {
-	plain, err := json.Marshal(d)
+	plain, err := json.Marshal(d) //nolint:gosec // G117: the key secret goes only into this document, which is sealed before it is written
 	if err != nil || len(plain) > maxFileSize {
 		return ErrUnavailable
 	}

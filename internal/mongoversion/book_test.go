@@ -491,7 +491,7 @@ func TestBookUpgradesAVersion1BookWithoutLosingAWaitingOffer(t *testing.T) {
 			NeedsAccept: true, Offer: "... unravis sources mongo-versions accept --key " + oldWaiting}},
 		{Key: oldOther, Label: "other", Current: FromVersion("7.0.1", 21), SeenAt: at},
 	}}
-	plain, _ := json.Marshal(v1)
+	plain, _ := json.Marshal(v1) //nolint:gosec // G117: a version 1 book has no secret; the field is empty in this test
 	sealed, _ := flipProtector{}.Protect(plain)
 	if err := os.WriteFile(path, sealed, 0o600); err != nil {
 		t.Fatal(err)
