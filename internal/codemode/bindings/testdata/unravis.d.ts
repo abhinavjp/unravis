@@ -1,4 +1,4 @@
-// schema_sha256: cda98d45bd780a1eb9ed7c9073824e536c2a26ab5a173b3ed890108941756b75
+// schema_sha256: f728b503c59be88c40b181f1b0b268f322b559b0d45c7e89e8a97adaeed9c24e
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2138,7 +2138,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxDoctorOutputSuccess = BlackboxDoctorOutputBase & Required<Pick<BlackboxDoctorOutputBase, "at" | "checks" | "collections" | "plan" | "say" | "supported" | "text" | "verdict" | "version">> & { error?: never };
+  type BlackboxDoctorOutputSuccess = BlackboxDoctorOutputBase & Required<Pick<BlackboxDoctorOutputBase, "at" | "checks" | "plan" | "say" | "supported" | "text" | "verdict" | "version">> & { error?: never };
   type BlackboxDoctorSQLPort = {
     candidates: BlackboxDoctorSQLPortCandidate[] | null;
     found: boolean;
