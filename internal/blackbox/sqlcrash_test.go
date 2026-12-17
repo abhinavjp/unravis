@@ -32,7 +32,7 @@ func TestSQLCrashLocalReaderAndStoppedPreserveReport(t *testing.T) {
 	if err := PublishSQLStopped(folder); err != nil {
 		t.Fatal(err)
 	}
-	b, err = os.ReadFile(path)
+	b, err = os.ReadFile(path) //nolint:gosec // the test's own temp folder
 	if err != nil {
 		t.Fatal(err)
 	}

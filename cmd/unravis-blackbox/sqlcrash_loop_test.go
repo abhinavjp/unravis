@@ -111,7 +111,7 @@ func bl630StartHooks(t *testing.T, cfg blackbox.Config, dir string, hooks sqlLoo
 // bl630SpawnCrash runs one crashing child process against dir.
 func bl630SpawnCrash(t *testing.T, dir, where string) {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], "-test.run=^TestSQLCrashChildProcess$", "-test.count=1")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSQLCrashChildProcess$", "-test.count=1") //nolint:gosec // re-runs this test binary with fixed arguments
 	cmd.Env = append(os.Environ(), bl630ChildDirEnv+"="+dir, bl630ChildWhereEnv+"="+where)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
@@ -168,7 +168,7 @@ func bl630List(t *testing.T, dir string) bl630CrashFiles {
 
 func bl630StatusText(t *testing.T, dir string) string {
 	t.Helper()
-	b, err := os.ReadFile(bbsql.StatusPath(dir)) //nolint:gosec // the test's own temp folder
+	b, err := os.ReadFile(bbsql.StatusPath(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
