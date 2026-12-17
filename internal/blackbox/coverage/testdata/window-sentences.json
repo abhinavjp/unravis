@@ -1,0 +1,13 @@
+{
+  "empty": "Each window needs a start and an end, in UTC.",
+  "order": "Each window needs an end after its start.",
+  "tooLong": "Each window needs an end after its start, and no window may be longer than N days.",
+  "comparisonMissing": "Recording started on <date>, so there is no earlier time to compare with. Choose the comparison period yourself.",
+  "states": {
+    "recorded": "Recorded for the whole window.",
+    "partly": "Recorded for part of the window. The missing stretches are listed.",
+    "not-recorded": "No data of this kind was recorded in this window.",
+    "cannot-tell": "Cannot tell whether this data was recorded. The read was cut short or the clock looks wrong."
+  },
+  "eventsCannotTell": "No Windows events were read. There may have been none, or they may have been missed."
+}

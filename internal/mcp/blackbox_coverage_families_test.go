@@ -53,7 +53,7 @@ func TestBBCoverageDetailListsRedisMongoAndIISLogWithAReasonWhenOff(t *testing.T
 	for g, want := range map[string]string{
 		"redis": "redis", "mongo": "mongo", "mongoOps": "mongo", "iisLog": "iis_log",
 		"facts": "host_config", "paths": "paths", "extraCounters": "extra_counters",
-		"iis": "host_metrics", "http": "host_metrics",
+		"iis": "host_metrics", "http": "queue", "services": "services",
 	} {
 		if got := bbTypeOfGroup(g); got != want {
 			t.Errorf("group %s is %s, want %s", g, got, want)

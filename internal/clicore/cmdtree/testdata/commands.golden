@@ -21,7 +21,7 @@ unravis audit timelines compare | --api-key stringArray, --result-id string
 unravis audit timelines | 
 unravis audit | 
 unravis blackbox check | --connection string
-unravis blackbox coverage | --host string, --id string
+unravis blackbox coverage | --compare-from string, --compare-to string, --from string, --host string, --id string, --to string
 unravis blackbox diagnostics | --host string, --id string
 unravis blackbox disks get | 
 unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
