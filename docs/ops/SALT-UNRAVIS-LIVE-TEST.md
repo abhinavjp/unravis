@@ -105,7 +105,7 @@ Steps:
 Concurrency test:
 - Start 5 calls to `unravis.blackbox` at the same time on the same minion.
 - While the first call holds `run.lock` during the binary trust check or reader run, competing reader calls return `ok=false` and `error.code=busy` before starting their own signature check.
-- Run `unravis.health` during a reader call to confirm it can report health without taking `run.lock`.
+- Run `unravis.health` during a reader call to confirm it answers `busy` (it takes `run.lock` and waits up to 2 seconds).
 - The recorder must not fail. After the calls, recorder CPU returns to normal.
 
 Fill in:

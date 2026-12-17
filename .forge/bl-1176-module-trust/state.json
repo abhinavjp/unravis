@@ -1,0 +1,178 @@
+{
+  "schema": 1,
+  "item": "bl-1176-module-trust",
+  "title": "Salt module trust: held handle, pillar trust, path rule (method B)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:7d00229"
+          ],
+          "rev": "7d0022992680d83034df6c430cf0acd00cc5400e",
+          "at": "2026-12-16T20:59:19.792Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7d00229"
+          ],
+          "rev": "7d0022992680d83034df6c430cf0acd00cc5400e",
+          "at": "2026-12-16T20:59:29.685Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:b67b2cd"
+          ],
+          "rev": "b67b2cd18bc766b45ae94f38d5a819173e1b4377",
+          "at": "2026-12-16T21:52:50.288Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b67b2cd"
+          ],
+          "rev": "b67b2cd18bc766b45ae94f38d5a819173e1b4377",
+          "at": "2026-12-16T21:53:01.746Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T21:53:01.746Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:22:12.747Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Salt module trust: held handle, pillar trust, path rule (method B)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:22:12.747Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl-1176-salt-module-trust\",\"thread\":null,\"backlog\":[\"BL-1176\"]}"
+    },
+    {
+      "at": "2026-12-16T20:59:19.792Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T20:59:29.685Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T21:46:21.148Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1162,\"branch\":\"claude/bl-1176-salt-module-trust\",\"thread\":null,\"backlog\":[\"BL-1176\"]}"
+    },
+    {
+      "at": "2026-12-16T21:52:50.288Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T21:53:01.746Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": 1162,
+    "branch": "claude/bl-1176-salt-module-trust",
+    "thread": null,
+    "backlog": [
+      "BL-1176"
+    ]
+  }
+}

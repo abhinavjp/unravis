@@ -1,5 +1,6 @@
 import ctypes
 import datetime
+import hashlib
 import hmac
 import importlib.util
 import inspect
@@ -25,6 +26,18 @@ DATA = {"rows": [{"count": 2}]}
 _LIVE = dict(WINDOW, source="Source.1_2-3")
 SCRIPT = "import sys; print(" + repr(json.dumps(DATA)) + ")\n"
 ADMIN_SDDL = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+EMPTY_SHA = hashlib.sha256(b"").hexdigest()
+
+
+def _policy(sha=EMPTY_SHA, **changes):
+    """A valid pillar unravis_trust for a test binary with this hash."""
+    entry = {"sha256": sha, "version": "0.0.0-rc.1", "execSeq": 10, "role": "reader",
+             "signature_status": "unsigned", "channel": "rc", "keyId": "rc-1"}
+    policy = {"schema": 1, "generation": 3, "issuedAt": "2026-12-01T00:00:00Z", "expiresAt": "2027-01-01T00:00:00Z",
+              "syncedAt": "2026-12-06T09:00:00Z", "max_age": 14 * 86400, "channel": "rc", "exec_floor": {"rc": 5},
+              "allow_unsigned_until": "2027-06-01T00:00:00Z", "blocked_sha256": [], "entries": [entry]}
+    policy.update(changes)
+    return policy
 
 
 @pytest.fixture
@@ -39,13 +52,18 @@ def reader(tmp_path, monkeypatch):
     script.write_text(SCRIPT, encoding="utf-8")
     log = directory / "logs" / "audit.log"
     config = {"binary": str(binary), "log_path": str(log),
-              "allow_non_windows": True, "signer_thumbprints": ["A" * 40]}
+              "allow_non_windows": True}
     mod.__opts__ = {"unravis": config}
     mod.__salt__ = {}
     mod.__context__ = {}
+    mod.__pillar__ = {"unravis_trust": _policy()}
     monkeypatch.setattr(mod, "_now", lambda: NOW)
     monkeypatch.setattr(mod, "_path_is_machine_wide", lambda path, env: True)
-    monkeypatch.setattr(mod, "_verify_signature", lambda path, pins: (True, ""))
+    monkeypatch.setattr(mod, "_signature_state", lambda path, file, handle: "unsigned")
+    # The argv tests cover every verb; the unsigned-build verb gate has its own test with the real list.
+    monkeypatch.setattr(mod, "_UNSIGNED_VERBS", ("version", "health", "coverage", "blackbox", "audit", "case", "live",
+                                                 "logs_list", "logs_tail", "logs_search", "diag_status",
+                                                 "diag_bundle"))
     monkeypatch.setattr(mod, "_windows_mkdir", lambda path: Path(path).mkdir(mode=0o700))
     monkeypatch.setattr(mod, "_windows_dir_sddl", lambda path: ADMIN_SDDL)
     calls, processes = [], []
@@ -139,7 +157,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
     assert result["ok"] is True, result
     assert set(result) == {"ok", "schema", "fn", "table_rev", "untrusted", "notice",
                            "exit_code", "truncated", "duration_ms", "window", "limits",
-                           "limits_applied", "untrusted_data", "partial"}
+                           "limits_applied", "untrusted_data", "partial"} | ({"trust"} if name == "version" else set())
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
     assert result["table_rev"] == "2026-12-15.1"
@@ -158,8 +176,12 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
     assert options["shell"] is False
     assert options["stdin"] == subprocess.DEVNULL
     assert options["stdout"] == options["stderr"] == subprocess.PIPE
-    assert options["cwd"] == str(reader.binary.parent)
-    assert set(options["env"]) <= set(reader.mod._ENV_KEEP) | {"PATH"}
+    # The working folder is a fresh run folder beside the audit log, never the program folder, and it is removed.
+    run_folder = Path(options["cwd"])
+    assert run_folder.parent == reader.log.parent and run_folder.name.startswith("run-") and not run_folder.exists()
+    assert options["env"]["TEMP"] == options["env"]["TMP"] == options["cwd"]
+    assert set(options["env"]) <= set(reader.mod._ENV_KEEP) | {"PATH", "TEMP", "TMP"}
+    assert "PATHEXT" not in options["env"] and "COMSPEC" not in options["env"]
     if os.name == "nt":
         assert options["creationflags"] == 0x4000 | 0x08000000 | 0x200
         assert options["env"]["PATH"] == os.path.join(os.environ["SystemRoot"], "System32")
@@ -259,7 +281,7 @@ def test_coverage_window_limits(reader):
 @pytest.mark.parametrize("setting", [{}, {"allow_live": False}, {"allow_live": "true"}])
 def test_live_requires_explicit_opt_in(reader, monkeypatch, setting):
     reader.config.update(setting)
-    monkeypatch.setattr(reader.mod, "_binary", lambda config: pytest.fail("Binary check ran"))
+    monkeypatch.setattr(reader.mod, "_trusted_binary", lambda *args: pytest.fail("Binary check ran"))
     result = reader.mod.live(op="coverage", **_LIVE)
     _error(result, "live_disabled")
     assert result["error"]["message"] == "Live reads are not enabled on this minion."
@@ -515,87 +537,6 @@ def test_binary_links(reader, parent_link):
     reader.config["binary"] = str(link / "unravis.exe" if parent_link else link)
     _error(reader.mod.version(), "binary_untrusted")
     assert reader.calls == []
-
-
-def test_signature_failures_and_health(reader, monkeypatch):
-    reader.config.update(require_signature=True, signer_thumbprints=["not-a-hash"])
-    _error(reader.mod.version(), "binary_untrusted")
-    reader.config["signer_thumbprints"] = ["B" * 40]
-    monkeypatch.setattr(reader.mod, "_verify_signature", lambda path, pins: (False, "Unsigned."))
-    _error(reader.mod.version(), "binary_untrusted")
-    pins = []
-
-    def verify(path, thumbprints):
-        pins.append((path, thumbprints))
-        return "a" * 40 in thumbprints, "The signing certificate is not pinned."
-
-    monkeypatch.setattr(reader.mod, "_verify_signature", verify)
-    result = reader.mod.health()
-    _error(result, "binary_untrusted")
-    assert pins == [(str(reader.binary), {"b" * 40})]
-    assert result["reasons"] == ["The signing certificate is not pinned."]
-    assert result["binary_checks"] == dict(exists=True, path_ok=True, no_reparse=True,
-                                           signature_ok=False)
-    assert result["log_writable"] is True
-    assert reader.calls == []
-
-
-def test_positive_signature_cache_keys(reader, monkeypatch):
-    reader.config.update(require_signature=True, signer_thumbprints=["A" * 40])
-    calls = []
-    tick = [100]
-
-    def verify(path, pins):
-        calls.append((path, pins))
-        return True, ""
-
-    monkeypatch.setattr(reader.mod, "_verify_signature", verify)
-    monkeypatch.setattr(reader.mod._time, "monotonic", lambda: tick[0])
-    assert reader.mod.health()["binary_checks"]["signature_ok"] is True
-    assert reader.mod.health()["ok"]
-    assert len(calls) == 1
-    tick[0] += 60
-    assert reader.mod.health()["ok"]
-    assert len(calls) == 2
-    reader.binary.write_bytes(b"changed")
-    assert reader.mod.health()["ok"]
-    assert len(calls) == 3
-    reader.config["signer_thumbprints"] = ["B" * 40]
-    assert reader.mod.health()["ok"]
-    assert calls[-1] == (str(reader.binary), {"b" * 40})
-    assert len(calls) == 4
-    assert reader.calls == []
-
-
-def test_signature_opt_out_requires_dev_opt_in(reader, monkeypatch):
-    reader.config.update(allow_non_windows=False, require_signature=False)
-    if os.name != "nt":
-        assert reader.mod.__virtual__()[0] is False
-        _error(reader.mod.version(), "not_supported")
-    monkeypatch.setattr(reader.mod, "_verify_signature", lambda path, pins: (False, "Unsigned."))
-    path, checks, reason = reader.mod._binary(reader.config)
-    assert path is None and checks["signature_ok"] is False and reason == "Unsigned."
-    if os.name == "nt":
-        assert reader.mod.__virtual__() == "unravis"
-        _error(reader.mod.version(), "binary_untrusted")
-    else:
-        reader.config["allow_non_windows"] = True
-        path, checks, reason = reader.mod._binary(reader.config)
-        assert path == str(reader.binary) and checks["signature_ok"] is None and reason == ""
-    assert reader.calls == []
-
-
-def test_windows_ignores_signature_opt_out(reader, monkeypatch):
-    monkeypatch.setattr(reader.mod, "_WINDOWS", True)
-    reader.config["require_signature"] = False
-    pins = reader.config.pop("signer_thumbprints")
-    path, checks, reason = reader.mod._binary(reader.config)
-    assert path is None and checks["signature_ok"] is False
-    assert reason == "Signing certificate pins are missing or invalid."
-    reader.config["signer_thumbprints"] = pins
-    monkeypatch.setattr(reader.mod, "_verify_signature", lambda path, pins: (False, "Unsigned."))
-    path, checks, reason = reader.mod._binary(reader.config)
-    assert path is None and checks["signature_ok"] is False and reason == "Unsigned."
 
 
 def test_health_missing_and_unwritable(reader):
@@ -905,22 +846,22 @@ def test_reader_busy(reader, output):
     assert reader.mod.__context__["retcode"] == 1
 
 
-def test_run_lock_is_nonblocking_and_precedes_signature(reader, monkeypatch):
+def test_run_lock_covers_every_verb_and_precedes_the_trust_check(reader, monkeypatch):
     reader.log.parent.mkdir(mode=0o700)
     signatures = []
 
-    def verify(path, pins):
+    def verify(path, file, handle):
         signatures.append(path)
-        return True, ""
+        return "unsigned"
 
-    monkeypatch.setattr(reader.mod, "_verify_signature", verify)
+    monkeypatch.setattr(reader.mod, "_signature_state", verify)
     with reader.mod._file_lock(reader.log.parent / "run.lock") as locked:
         assert locked
         _error(reader.mod.version(), "busy")
         assert signatures == []
         assert _log(reader)[-1]["result"] == "busy"
-        assert reader.mod.health()["ok"]
-        assert signatures == [str(reader.binary)]
+        _error(reader.mod.health(), "busy")
+        assert signatures == []
     assert reader.calls == []
     assert reader.mod.version()["ok"]
 
@@ -938,7 +879,8 @@ def test_audit_records_hmacs_and_metadata(reader):
     assert [row["result"] for row in (start, end, denied_args, start_failure, end_failure)] == [
         "start", "ok", "bad_value", "start", "denied"]
     assert set(end) == {"ts", "fn", "user", "jid", "args_hmac", "result", "exit_code",
-                        "duration_ms", "bytes_out"}
+                        "duration_ms", "bytes_out", "sha256", "generation", "method", "seq"}
+    assert end["sha256"] == EMPTY_SHA and end["generation"] == 3
     assert start["exit_code"] is None and start["bytes_out"] == 0
     assert end["exit_code"] == 0 and end["bytes_out"] > 0
     assert end["user"] == "salt-test" and end["jid"] == "42"
@@ -995,7 +937,7 @@ def test_hmac_key_is_exclusively_created_and_reused(reader, monkeypatch):
     for thread in threads:
         thread.join(timeout=10)
     assert outcomes == [True, True]
-    assert opens == ["rb", "xb", "rb"]
+    assert opens.count("xb") == 1
     assert len({row["args_hmac"] for row in _log(reader)}) == 1
 
 
@@ -1026,7 +968,7 @@ def test_audit_rotation(reader):
     assert [path.read_bytes() for path in backups[1:]] == [str(i).encode() for i in range(1, 10)]
     assert [row["result"] for row in _log(reader)] == ["start", "ok"]
     assert {path.name for path in reader.log.parent.iterdir()} == {
-        "audit.log", "run.lock", "audit.lock", "hmac.key", *(path.name for path in backups)}
+        "audit.log", "run.lock", "audit.lock", "hmac.key", "clock.state", *(path.name for path in backups)}
 
 
 def test_public_surface(reader):
