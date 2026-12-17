@@ -370,3 +370,42 @@ func TestLogsWalkEndsWhenTheRecorderStops(t *testing.T) {
 		t.Fatalf("a cancelled walk left %d entries in the recorder", n)
 	}
 }
+
+// SWP-1129-1 review finding S5: no walk may outlive close, whichever of start and close wins the race. Start and close
+// are released together many times on a fresh walk whose scan only ends when stop closes. Afterwards no walk is in
+// flight (so no goroutine is left behind), a walk that did start ran its scan once and was cancelled, nothing was
+// published, and no later start begins a walk. Run it under -race: start and close share the walk's lock.
+func TestLogsWalkCloseRacingStartLeavesNoWalkRunning(t *testing.T) {
+	noRoots := func() []string { return nil }
+	for i := 0; i < 200; i++ {
+		w := newLogsWalk(nil)
+		var scans atomic.Int64
+		w.scan = func(_ []string, stop <-chan struct{}) ([]LogEntry, LogScanStatus, bool) {
+			scans.Add(1)
+			<-stop // a walk that close never reaches stays here and fails the idle check below
+			return nil, LogScanStatus{}, false
+		}
+		gate := make(chan struct{})
+		started := make(chan bool, 1)
+		closed := make(chan struct{})
+		go func() { <-gate; started <- w.start(noRoots) }()
+		go func() { <-gate; w.close(); close(closed) }()
+		close(gate)
+		won := <-started
+		<-closed
+
+		if !w.idle(10 * time.Second) {
+			t.Fatalf("round %d: a walk was still running 10 s after close (start won: %v)", i, won)
+		}
+		if want := map[bool]int64{true: 1, false: 0}[won]; scans.Load() != want {
+			t.Fatalf("round %d: the scan ran %d times, want %d (start won: %v)", i, scans.Load(), want, won)
+		}
+		if _, _, seq := w.snapshot(); seq != 0 {
+			t.Fatalf("round %d: a cancelled walk published a result", i)
+		}
+		if w.start(noRoots) {
+			t.Fatalf("round %d: a walk started after close", i)
+		}
+		w.close() // a second close is a no-op, never a double close of stop
+	}
+}
