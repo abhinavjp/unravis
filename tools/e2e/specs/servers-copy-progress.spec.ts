@@ -97,11 +97,13 @@ test('BL-AUD-084: the Servers wizard uses the approved prototype words for the a
   await servers.getByText('Commands to check the list yourself').click();
   await expect(servers.getByLabel('Commands to run', { exact: true })).toBeVisible();
   await servers.getByText('Message for your server admin').click();
-  const adminCopy = servers.getByRole('button', { name: 'Copy a note for your IT admin' });
-  await adminCopy.click();
+  const adminBlock = servers.locator('details.sv-cmd').filter({ has: page.locator('summary', { hasText: 'Message for your server admin' }) });
+  await adminBlock.getByRole('button', { name: 'Copy a note for your IT admin' }).click();
+  // The first browser run found the block folding shut as Copy was pressed (its button then reads Copied): it stays open.
+  await expect(adminBlock, 'pressing Copy keeps the note open').toHaveAttribute('open', '');
   // The clipboard is granted to the page (as in bb-wave2), so the check reads what was copied instead of a "Copied" label that
   // goes away after 2.5 s.
-  const note = (await adminCopy.locator('xpath=ancestor::details[1]').locator('pre').innerText()).trim();
+  const note = (await adminBlock.locator('pre').innerText()).trim();
   await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(note);
 
   for (const name of ['Connect to 1 machine', 'See what they have', 'Copy']) {

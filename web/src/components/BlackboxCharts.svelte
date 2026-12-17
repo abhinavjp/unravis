@@ -209,6 +209,8 @@
     return iis.sites.map((s) => ({ s, rows: IIS_STRIPS.flatMap((st) => st.keys).map((k) => IIS_FIELD[k]).filter((f) => s.series[f.k] && (!q || (f.name + ' ' + s.title + ' ' + s.id + ' ' + f.k + ' ' + IT.group).toLowerCase().includes(q))) }))
       .filter((x) => !q || x.rows.length);
   });
+  // Which site folds the person opened: kept here so a new answer (it redraws the rows) does not fold them shut again.
+  let iisSiteOpen = $state<Record<string, boolean>>({});
   function iisToggle(site: string, k: string) {
     const cur = iisPicks[site] ?? [];
     iisPicks = { ...iisPicks, [site]: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] };
@@ -604,7 +606,7 @@
               <details data-testid="bb-iislog-picker" open={iisGroupOpen || !!search} ontoggle={(e) => { iisGroupOpen = (e.currentTarget as HTMLDetailsElement).open; }}>
                 <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
                 {#each iisRows as x (x.s.id)}
-                  <details class="bbc-iis-site" open={!!search}>
+                  <details class="bbc-iis-site" open={!!search || !!iisSiteOpen[x.s.id]} ontoggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (!search && o !== !!iisSiteOpen[x.s.id]) iisSiteOpen = { ...iisSiteOpen, [x.s.id]: o }; }}>
                     <summary><span title={siteFullLabel(x.s)}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
                     {#each x.rows as f (f.k)}
                       <label class="bbc-pick" title={f.mean}>
