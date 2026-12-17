@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-17T00:56:29.090Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6a5a2d9"
+          ],
+          "rev": "6a5a2d97cd38c6ba94990a92de4af36561150b36",
+          "at": "2026-12-17T01:05:45.243Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6a5a2d9"
+          ],
+          "rev": "6a5a2d97cd38c6ba94990a92de4af36561150b36",
+          "at": "2026-12-17T01:05:50.412Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T01:05:50.412Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"external2/bl-700-standalone\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-17T01:05:45.243Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T01:05:50.412Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
