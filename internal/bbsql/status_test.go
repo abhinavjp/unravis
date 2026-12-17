@@ -384,3 +384,92 @@ func TestReadCrashReportIgnoresAKeyANewerRunnerAdds(t *testing.T) {
 		}
 	}
 }
+
+// BL-630 review round 3 (finding 3): a crash file acknowledged in the durable report and then deleted (by hand, or by a
+// prune) can never be renamed. MarkReported's "not there" is an acknowledgement, not a failure: the file leaves the
+// pending list and nothing is logged on later status writes. Any other failure stays pending and is retried on every
+// write, but its sentence is logged once per file, not on every write for ever.
+func TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	const sentence = "sql: Could not mark the previous crash report."
+	countLogs := func(logs []string) int {
+		n := 0
+		for _, l := range logs {
+			if l == sentence {
+				n++
+			}
+		}
+		return n
+	}
+
+	t.Run("deleted file", func(t *testing.T) {
+		dir := t.TempDir()
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return now }
+		var logs []string
+		r.Log = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		gone := crashlog.Finished{Path: filepath.Join(dir, "crash", "crash-20261201T110000Z-101-go.txt"), Time: now.Add(-time.Hour)}
+		if err := r.ReportCrashes([]crashlog.Finished{gone}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 5; i++ {
+			if err := r.writeStatus(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(r.pendingCrashes) != 0 {
+			t.Fatalf("a deleted file stays pending for ever: %+v", r.pendingCrashes)
+		}
+		if n := countLogs(logs); n != 0 {
+			t.Fatalf("a deleted file was logged %d times: %q", n, logs)
+		}
+		if p := ReadCrashReport(dir); p == nil || p.Count != 1 {
+			t.Fatalf("the report of the deleted file = %+v", p)
+		}
+	})
+
+	t.Run("other failure", func(t *testing.T) {
+		dir := t.TempDir()
+		r := NewRunner(dir, ConnConfig{})
+		r.Now = func() time.Time { return now }
+		var logs []string
+		r.Log = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		crash := filepath.Join(dir, "crash")
+		f := bl630NewCrash(t, crash, "crash-20261201T110000Z-101-go.txt", now.Add(-time.Hour))
+		// The rename target is taken by a non-empty folder: the rename fails on every platform, and not with "not there".
+		blocker := strings.TrimSuffix(f.Path, ".txt") + ".reported.txt"
+		if err := os.MkdirAll(filepath.Join(blocker, "x"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.ReportCrashes([]crashlog.Finished{f}); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 5; i++ {
+			if err := r.writeStatus(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(r.pendingCrashes) != 1 {
+			t.Fatalf("a file that could not be marked was dropped: %+v", r.pendingCrashes)
+		}
+		if n := countLogs(logs); n != 1 {
+			t.Fatalf("the failure was logged %d times over 6 writes, want once: %q", n, logs)
+		}
+		// Once the obstacle is gone the retry marks it, and nothing more is logged.
+		if err := os.RemoveAll(blocker); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.writeStatus(); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.pendingCrashes) != 0 {
+			t.Fatalf("the retry did not mark the file: %+v", r.pendingCrashes)
+		}
+		if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+			t.Fatalf("still unreported: %v %v", left, err)
+		}
+		if n := countLogs(logs); n != 1 {
+			t.Fatalf("logged %d times, want once: %q", n, logs)
+		}
+	})
+}
