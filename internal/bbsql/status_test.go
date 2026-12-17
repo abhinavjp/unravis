@@ -473,3 +473,47 @@ func TestSQLCrashMarkOfADeletedFileIsAcknowledgedAndOtherFailuresLogOnce(t *test
 		}
 	})
 }
+
+// BL-630 review round 3 (finding 4): when more finished, unreported files exist than are kept (a prune failed, or a crash
+// loop outran it), the report used to be refused outright - nothing was written and nothing was marked, so every start
+// found the same pile and the crashes were never reported. Now the newest crashlog.DefaultMaxFiles are reported (the
+// count saturates there anyway) and every file is acknowledged.
+func TestSQLCrashReportMoreFilesThanKeptStillReportsAndAcknowledgesAll(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	crash := filepath.Join(dir, "crash")
+	var files []crashlog.Finished
+	total := crashlog.DefaultMaxFiles + 3
+	for i := 0; i < total; i++ {
+		at := now.Add(-time.Duration(total-i) * time.Minute)
+		files = append(files, bl630NewCrash(t, crash, fmt.Sprintf("crash-20261201T11%02d00Z-%d-go.txt", i, 500+i), at))
+	}
+	r := NewRunner(dir, ConnConfig{})
+	r.Now = func() time.Time { return now }
+	if err := r.ReportCrashes(files); err != nil {
+		t.Fatalf("%d files were refused: %v", total, err)
+	}
+	got := ReadCrashReport(dir)
+	if got == nil || got.Count != crashlog.DefaultMaxFiles || !got.NewestUTC.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("report = %+v, want {%d, %s}", got, crashlog.DefaultMaxFiles, now.Add(-time.Minute))
+	}
+	if left, err := crashlog.Unreported(crash); err != nil || len(left) != 0 {
+		t.Fatalf("not every file was acknowledged: %d left, %v", len(left), err)
+	}
+	// The input order does not matter: the newest are chosen by time, not by position.
+	dir2 := t.TempDir()
+	crash2 := filepath.Join(dir2, "crash")
+	var rev []crashlog.Finished
+	for i := total - 1; i >= 0; i-- {
+		at := now.Add(-time.Duration(total-i) * time.Minute)
+		rev = append(rev, bl630NewCrash(t, crash2, fmt.Sprintf("crash-20261201T11%02d00Z-%d-go.txt", i, 500+i), at))
+	}
+	r2 := NewRunner(dir2, ConnConfig{})
+	r2.Now = func() time.Time { return now }
+	if err := r2.ReportCrashes(rev); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadCrashReport(dir2); got == nil || got.Count != crashlog.DefaultMaxFiles || !got.NewestUTC.Equal(now.Add(-time.Minute)) {
+		t.Fatalf("reverse order report = %+v", got)
+	}
+}

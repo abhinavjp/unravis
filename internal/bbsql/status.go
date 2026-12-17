@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"api-audit-explorer/internal/crashlog"
@@ -107,8 +108,17 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	if len(files) == 0 {
 		return nil
 	}
+	// More unreported files than are kept (a prune failed, or a crash loop
+	// outran it): the newest DefaultMaxFiles are counted - the count saturates
+	// there anyway, and every new crash is newer than every leftover, so no
+	// new crash is lost from the count - and ALL of them are acknowledged
+	// below. Refusing the batch instead wrote and marked nothing, so every
+	// start met the same pile and the crashes were never reported.
+	all := files
 	if len(files) > crashlog.DefaultMaxFiles {
-		return errWriteFailed
+		files = slices.Clone(files)
+		slices.SortStableFunc(files, func(a, b crashlog.Finished) int { return a.Time.Compare(b.Time) })
+		files = files[len(files)-crashlog.DefaultMaxFiles:]
 	}
 	now := r.now()
 	p := ReadCrashReport(r.Dir)
@@ -137,7 +147,7 @@ func (r *Runner) ReportCrashes(files []crashlog.Finished) error {
 	}
 	r.crashReport = p
 	r.crashLoaded = true
-	r.pendingCrashes = append([]crashlog.Finished(nil), files...)
+	r.pendingCrashes = append([]crashlog.Finished(nil), all...)
 	return r.writeStatus()
 }
 

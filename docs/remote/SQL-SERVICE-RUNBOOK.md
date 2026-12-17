@@ -105,7 +105,8 @@ Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
   the time is the newest of them, in UTC. Each start that finds crash files not yet reported adds the genuinely new ones
   (a crash later than the newest time already reported) to the count; the service does not keep an event list, and an
   immediate restart that finds nothing new reports nothing and keeps the old line. The count is capped at 10 (the number
-  of crash files kept), so `10` means "10 or more". The summary can only move forward: a start that died after the
+  of crash files kept), so `10` means "10 or more". If a start finds more than 10 crash files not yet reported (a prune
+  failed, or a crash loop outran it), it counts the newest 10 and marks every one of them reported. The summary can only move forward: a start that died after the
   durable write but before it had marked every file leaves leftovers behind, and the next start marks them without
   counting them a second time. Only after the clock steps back can a leftover be counted once more, or a new crash dated
   before the newest reported time be marked without being counted.
