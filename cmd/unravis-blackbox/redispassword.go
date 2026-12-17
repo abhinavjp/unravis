@@ -53,7 +53,7 @@ const (
 	reasonRedisTLSMode      = "redis-tls-mode"
 	reasonRedisTLSSave      = "redis-tls-save"
 
-	// BL-1195: a Redis on another server.
+	// BL-1196: a Redis on another server.
 	reasonRedisAddress          = "redis-address-invalid"
 	reasonRedisAddressPort      = "redis-address-port"
 	reasonRedisRemote           = "redis-remote-warning"
@@ -417,6 +417,8 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 			return d.setRemoteRedis(dir, ans, src, tf, host, port, ip)
 		case port != cfg.RedisPort():
 			return ans.failRedis(reasonRedisAddressPort)
+		case (tf.Mode == bbredis.TLSModeSystem || tf.Mode == bbredis.TLSModeCustom) && tf.ServerName == "":
+			tf.ServerName = strings.ToLower(host) // the same default as for another server, and as the app gives
 		}
 	}
 	if tf.NoPassword {

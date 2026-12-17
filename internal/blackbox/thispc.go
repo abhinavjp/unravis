@@ -699,7 +699,7 @@ func (t *ThisPC) SetRedisPassword(ctx context.Context, handoverID, keeperPipe st
 // RedisTLS is the Redis encryption setting handed to the helper: Mode is "", off, system, custom or insecure; CAFile is the absolute path
 // of a CA certificate file, only with custom; ServerName is the name on Redis's certificate (required with system and custom). The helper
 // reads the file itself (an administrator action); the text never travels here. Address is empty for the Redis on this machine (dialled on
-// 127.0.0.1), or the canonical host:port of another server, with AcceptRemote when the person accepted its warning (BL-1195).
+// 127.0.0.1), or the canonical host:port of another server, with AcceptRemote when the person accepted its warning (BL-1196).
 type RedisTLS struct {
 	Mode         string
 	CAFile       string

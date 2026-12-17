@@ -187,6 +187,14 @@ func (h *handler) readRedisCredential(w http.ResponseWriter, r *http.Request, re
 // the warning, an encryption choice (off only when chosen), and the server name, which defaults to the host.
 func (r *bbRedisCredentialReq) remoteTarget(w http.ResponseWriter) bool {
 	host, port, err := bbmongo.ParseAddress(r.Address)
+	if err == nil && !strings.Contains(r.Address, "://") && redisHostIsThisPC(host) {
+		// The helper's rule: this machine's own name or address is this PC's Redis, read on 127.0.0.1 on the recorder's port.
+		r.Address, r.AcceptRemote, r.savedPort = "", false, port
+		if (r.TLSMode == bbredis.TLSModeSystem || r.TLSMode == bbredis.TLSModeCustom) && r.ServerName == "" {
+			r.ServerName = strings.ToLower(host)
+		}
+		return true
+	}
 	if err != nil || !bbredis.ValidRemoteHost(host) || strings.Contains(r.Address, "://") {
 		writeRedisFailure(w, http.StatusBadRequest, "redis-address-invalid")
 		return false
@@ -257,7 +265,7 @@ func (h *handler) bbRedisCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.bb.pcMu.Unlock()
-	if req.SavedID != "" && req.Address == "" && !h.demo {
+	if req.savedPort != 0 && req.Address == "" && !h.demo {
 		found, err := h.bb.scan()
 		if err != nil || found == nil || found.Settings == nil || found.Settings.RedisPort() != req.savedPort {
 			writeError(w, http.StatusConflict, "The recorder uses a different Redis port. Save the port first and try again.")

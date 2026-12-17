@@ -1,4 +1,4 @@
-import { MAX_MACHINES, machineChoice, type MachineView } from './servers';
+import { machineChoice, type MachineView } from './servers';
 import { machineMemory, type Memory, type MachineMemory } from './serversMemory';
 
 /**
@@ -51,16 +51,11 @@ export function filterCounts(machines: readonly MachineView[], memory: Memory, s
   return out;
 }
 
-/** Add every shown machine that may be ticked, up to the limit. Machines already ticked stay ticked. */
-export function selectShown(picks: readonly string[], shown: readonly PickRow[]): { picks: string[]; leftOut: number } {
-  const next = [...picks];
-  let leftOut = 0;
-  for (const row of shown) {
-    if (!row.eligible || next.includes(row.machine.id)) continue;
-    if (next.length >= MAX_MACHINES) { leftOut++; continue; }
-    next.push(row.machine.id);
-  }
-  return { picks: next, leftOut };
+/** Add every shown machine that may be ticked. Machines already ticked stay ticked. */
+export function selectShown(picks: readonly string[], shown: readonly PickRow[]): string[] {
+  const next = new Set(picks);
+  for (const row of shown) if (row.eligible) next.add(row.machine.id);
+  return [...next];
 }
 
 /** Untick only the shown machines, so a search can be used to remove a group. */

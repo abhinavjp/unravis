@@ -6,7 +6,7 @@
     "items": {"type": "array", "items": {"type": "object", "required": ["id", "name", "host", "port", "os", "route", "transports", "minionIds", "saltSudo", "folders", "signInSaved", "hostKeyPinned", "addedAt", "pullRunning"], "properties": {
       "id": {"type": "string", "pattern": "^srv-[0-9a-f]{24}$"}, "name": {"type": "string"}, "host": {"type": "string"}, "port": {"type": "integer"}, "os": {"type": "string"},
       "route": {"type": "string", "description": "How the server is read, in plain words"},
-      "transports": {"type": "array", "items": {"type": "string"}}, "minionIds": {"type": "array", "items": {"type": "string"}, "description": "Salt machines; machine takes one of them"},
+      "transports": {"type": "array", "items": {"type": "string"}}, "minionIds": {"type": "array", "items": {"type": "string"}, "description": "Salt machines; machine takes one of them. A very long list is cut here"}, "minionTotal": {"type": "integer", "description": "how many machines are saved for this server"},
       "saltSudo": {"type": "boolean"},
       "folders": {"type": "array", "items": {"type": "object", "properties": {"kind": {"type": "string"}, "dirs": {"type": "array", "items": {"type": "string"}}}}},
       "signInSaved": {"type": "boolean"}, "hostKeyPinned": {"type": "boolean"}, "hostKeyPinnedAt": {"type": "string", "format": "date-time"},

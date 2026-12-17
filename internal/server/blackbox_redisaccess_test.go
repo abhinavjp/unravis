@@ -449,7 +449,7 @@ func TestRouteWalkPlantedSecret(t *testing.T) {
 	}
 }
 
-// BL-1195: a Redis on another server is allowed, after the warning is accepted and an encryption chosen. The password is
+// BL-1196: a Redis on another server is allowed, after the warning is accepted and an encryption chosen. The password is
 // handed over for that address only.
 func TestRedisCredentialRouteForAnotherServer(t *testing.T) {
 	body := `{"user":"","password":"` + plantedSecret + `","address":"Cache-01.Example:6380","tlsMode":"system","acceptRemote":true}`
@@ -484,5 +484,20 @@ func TestRedisCredentialRouteForAnotherServer(t *testing.T) {
 	}
 	if strings.Contains(argv+r.log.String(), plantedSecret) {
 		t.Error("the password reached the command line or the log")
+	}
+}
+
+// BL-1196: this machine's own name or address is this PC's Redis for the app, as it is for the helper: no address is
+// handed over, whatever was accepted.
+func TestRedisCredentialRouteOwnAddressIsThisPC(t *testing.T) {
+	old := redisThisPC
+	defer func() { redisThisPC = old }()
+	redisThisPC = func(h string) bool { return h == "192.168.7.7" }
+	for _, host := range []string{"192.168.7.7", "127.0.0.1", "localhost"} {
+		req := bbRedisCredentialReq{Address: host + ":6379", TLSMode: "system", AcceptRemote: true}
+		w := httptest.NewRecorder()
+		if !req.remoteTarget(w) || req.Address != "" || req.AcceptRemote || req.savedPort != 6379 || req.ServerName != host {
+			t.Fatalf("%s: %+v %s", host, req, w.Body)
+		}
 	}
 }

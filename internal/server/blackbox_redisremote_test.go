@@ -10,7 +10,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// BL-1195: the card's sentence keeps the other server and its warning from the recorder's answer.
+// BL-1196: the card's sentence keeps the other server and its warning from the recorder's answer.
 func TestRedisCardKeepsTheRemoteWarning(t *testing.T) {
 	words := blackbox.DescribeRedis(blackbox.RedisStatus{State: blackbox.RedisOK, HasCredential: true,
 		RemoteAddress: "cache.example:6379", Encryption: "off"}, time.Now())

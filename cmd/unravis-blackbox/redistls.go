@@ -26,7 +26,7 @@ type redisTLSFlags struct {
 	Mode       string // --redis-tls; "" when it was not given (the flag's default, off, is only what the help says)
 	CAFile     string // --redis-ca-file
 	ServerName string // --redis-server-name
-	// --redis-address, --accept-remote and --no-password (set-redis-password, BL-1195).
+	// --redis-address, --accept-remote and --no-password (set-redis-password, BL-1196).
 	Address      string
 	AcceptRemote bool
 	NoPassword   bool

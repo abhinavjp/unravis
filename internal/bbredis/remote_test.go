@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// BL-1195: the real remote dial refuses this machine, and a plain connection goes to the pinned address, not the name.
+// BL-1196: the real remote dial refuses this machine, and a plain connection goes to the pinned address, not the name.
 func TestDialRemoteUsesThePinnedAddressAndRefusesThisMachine(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

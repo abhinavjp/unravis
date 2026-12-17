@@ -11,7 +11,7 @@ import (
 )
 
 // B4: the Redis collector. It runs inside the host recorder, talks to 127.0.0.1 on the Redis port, or to the other server
-// sealed with its password (BL-1195), sends only the
+// sealed with its password (BL-1196), sends only the
 // commands in bbredis.Allowed, and keeps numbers and fixed names (never a key, a value or a client address). A
 // password, when the server wants one, is read from a sealed file in the Blackbox's locked redis folder; it never
 // appears in blackbox.json, a pack, a log line or the sample.
@@ -135,7 +135,7 @@ var redisDial = bbredis.Dial
 // tls.sealed file exists; without one the recorder dials exactly as before.
 var redisDialTLS = bbredis.DialTLS
 
-// redisDialRemote opens the connection to another server (BL-1195). It refuses any address of this machine on the address
+// redisDialRemote opens the connection to another server (BL-1196). It refuses any address of this machine on the address
 // it actually reaches. A variable for tests.
 var redisDialRemote = bbredis.DialRemote
 

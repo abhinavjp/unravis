@@ -1,6 +1,6 @@
 package blackbox
 
-// BL-1195: the administrator history line of a Redis saved on another server, like Mongo's (mongoaudit.go).
+// BL-1196: the administrator history line of a Redis saved on another server, like Mongo's (mongoaudit.go).
 
 const (
 	redisRemoteAuditEvent = "other-server warning accepted"

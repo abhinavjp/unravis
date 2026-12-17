@@ -8,7 +8,7 @@ import (
 	"api-audit-explorer/internal/bbredis"
 )
 
-// BL-1195: set-redis-password for a Redis on another server.
+// BL-1196: set-redis-password for a Redis on another server.
 func remoteRig(t *testing.T, input string) (*rig, string, string, *[]bbredis.Endpoint) {
 	t.Helper()
 	r, path, dir := redisRig(t, input)
