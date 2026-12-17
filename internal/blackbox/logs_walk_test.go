@@ -3,6 +3,7 @@ package blackbox
 import (
 	"io/fs"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -40,6 +41,34 @@ func heldWalk(t *testing.T, g *rig) (entered <-chan struct{}, reads *atomic.Int6
 		logReadDir = old
 	})
 	return in, count, let
+}
+
+// tickWithin is g.tick with a guard: the tick runs on its own goroutine and the test fails if it does not come back
+// within five seconds. A regression that puts the walk back on the tick goroutine then fails here, where the reason is
+// plain, instead of blocking in the held seam until the go test timeout.
+func tickWithin(t *testing.T, g *rig, d time.Duration) {
+	t.Helper()
+	g.clk.t = g.clk.t.Add(d)
+	g.mono += d
+	at := g.clk.t
+	done := make(chan struct{})
+	go func() { g.r.Tick(at); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the tick did not return within 5 s: it must never wait for the logs catalogue walk")
+	}
+}
+
+// countDiag counts the diagnostics lines that carry want.
+func countDiag(d *DiagLog, want string) int {
+	n := 0
+	for _, line := range strings.Split(string(d.Tail(DiagTailBytes)), "\n") {
+		if strings.Contains(line, want) {
+			n++
+		}
+	}
+	return n
 }
 
 // SWP-1129-1: the logs catalogue walk must not run on the tick goroutine. The walk is held inside the logReadDir seam;
@@ -145,22 +174,135 @@ func TestLogsWalkPanicDoesNotStopTheRecorder(t *testing.T) {
 	}
 }
 
-// SWP-1129-1: at most one walk is in flight. While one runs, the next due round is skipped and never queued.
+// SWP-1129-1: the one line a panicking walk writes. Every other rig passes no Diag, so this is the only test that runs
+// that line — and it also proves the in-flight state is cleared, so the next due round starts a walk again.
+func TestLogsWalkPanicWritesOneDiagLineAndClearsTheState(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "a.log")
+	g := newRigDiag(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
+
+	var armed atomic.Bool
+	var reads atomic.Int64
+	old := logReadDir
+	logReadDir = func(f *os.File, n int) ([]fs.DirEntry, error) {
+		reads.Add(1)
+		if armed.CompareAndSwap(true, false) {
+			panic("walk boom")
+		}
+		return old(f, n)
+	}
+	t.Cleanup(func() {
+		g.r.walk.close()
+		if !g.r.walk.idle(30 * time.Second) {
+			t.Error("a logs walk was left running")
+		}
+		logReadDir = old
+	})
+
+	armed.Store(true)
+	tickWithin(t, g, 0) // the walk panics inside the seam
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the panicking walk never ended")
+	}
+	if n := countDiag(g.diag, " logs walk=panic"); n != 1 {
+		t.Fatalf("the panic line was written %d times, want 1:\n%s", n, g.diag.Tail(DiagTailBytes))
+	}
+	if _, _, seq := g.r.walk.snapshot(); seq != 0 {
+		t.Fatalf("a panicking walk published a result (completed walks %d)", seq)
+	}
+
+	// The state was cleared: the next due round starts a walk again, and that one completes.
+	tickWithin(t, g, 5*time.Minute)
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the second walk never ended")
+	}
+	if got := reads.Load(); got < 2 {
+		t.Fatalf("the seam was read %d times: a panicking walk must leave the walk startable", got)
+	}
+	if _, _, seq := g.r.walk.snapshot(); seq != 1 {
+		t.Fatalf("completed walks %d, want 1", seq)
+	}
+}
+
+// SWP-1129-1: a walk Windows never answers freezes the catalogue for the life of the process, and the walk itself
+// cannot say so. The tick says it, in fixed words, once a walk has been in flight for longer than twice logsEvery and
+// then at most once every logsEvery while the same walk stays in flight.
+func TestLogsWalkInFlightTooLongIsReportedRateLimited(t *testing.T) {
+	dir := t.TempDir()
+	writeLog(t, dir, "a.log")
+	g := newRigDiag(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
+	entered, _, releaseWalk := heldWalk(t, g)
+
+	// The walk's own clock only measures how long a walk has been in flight; it is read by the tick, never by the
+	// walk goroutine, and only ever changed between two ticks.
+	var walkClock atomic.Int64
+	g.r.walk.now = func() time.Time { return t0.Add(time.Duration(walkClock.Load())) }
+
+	tickWithin(t, g, 0) // starts the walk, held in the seam
+	select {
+	case <-entered:
+	case <-time.After(30 * time.Second):
+		releaseWalk()
+		t.Fatal("the walk never started")
+	}
+
+	// One minute in flight: nothing to say.
+	walkClock.Add(int64(time.Minute))
+	tickWithin(t, g, time.Minute)
+	if n := countDiag(g.diag, " logs walk=slow"); n != 0 {
+		t.Fatalf("the slow line was written %d times while the walk had been in flight for a minute", n)
+	}
+
+	// Past twice logsEvery: said once.
+	walkClock.Add(int64(2 * logsEvery))
+	tickWithin(t, g, time.Minute)
+	if n := countDiag(g.diag, " logs walk=slow"); n != 1 {
+		t.Fatalf("the slow line was written %d times, want 1 once the walk passed twice logsEvery", n)
+	}
+
+	// Still in flight, less than logsEvery later: nothing more.
+	tickWithin(t, g, time.Minute)
+	if n := countDiag(g.diag, " logs walk=slow"); n != 1 {
+		t.Fatalf("the slow line was written %d times inside one logsEvery, want 1", n)
+	}
+
+	// A whole logsEvery later: one more line, and no more than that.
+	walkClock.Add(int64(logsEvery))
+	tickWithin(t, g, time.Minute)
+	if n := countDiag(g.diag, " logs walk=slow"); n != 2 {
+		t.Fatalf("the slow line was written %d times, want 2", n)
+	}
+
+	// The walk ends: a walk that is not in flight is never reported, however far the clock moves.
+	releaseWalk()
+	if !g.r.walk.idle(30 * time.Second) {
+		t.Fatal("the held walk never finished")
+	}
+	walkClock.Add(int64(2 * logsEvery))
+	tickWithin(t, g, time.Minute)
+	if n := countDiag(g.diag, " logs walk=slow"); n != 2 {
+		t.Fatalf("the slow line was written %d times for a walk that had already ended, want 2", n)
+	}
+}
+
+// SWP-1129-1: at most one walk is in flight. While one runs, the next due round is skipped and never queued. Every
+// tick here runs behind the guard, so a walk put back on the tick goroutine fails the test instead of hanging it.
 func TestLogsWalkInFlightIsSkippedNotQueued(t *testing.T) {
 	dir := t.TempDir()
 	writeLog(t, dir, "a.log")
 	g := newRig(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
 	entered, reads, releaseWalk := heldWalk(t, g)
 
-	g.r.Tick(g.clk.t) // starts the first walk, held in the seam
+	tickWithin(t, g, 0) // starts the first walk, held in the seam
 	select {
 	case <-entered:
 	case <-time.After(30 * time.Second):
+		releaseWalk()
 		t.Fatal("the first walk never started")
 	}
 
-	g.tick(5 * time.Minute) // due, but the walk is still running: skipped
-	g.tick(5 * time.Minute) // due again: still skipped
+	tickWithin(t, g, 5*time.Minute) // due, but the walk is still running: skipped
+	tickWithin(t, g, 5*time.Minute) // due again: still skipped
 	if got := reads.Load(); got != 1 {
 		t.Fatalf("the seam was read %d times: a walk in flight must be skipped, not queued", got)
 	}
@@ -175,29 +317,42 @@ func TestLogsWalkInFlightIsSkippedNotQueued(t *testing.T) {
 	if !g.r.walk.idle(30 * time.Second) {
 		t.Fatal("the held walk never finished")
 	}
-	g.tick(15 * time.Second)
+	tickWithin(t, g, 15*time.Second)
 	if n := len(g.r.logs); n != 1 {
 		t.Fatalf("the completed walk kept %d entries, want 1", n)
 	}
 }
 
 // SWP-1129-1: a recorder stop ends the walk and never waits for it, so a hung system call cannot deadlock the stop. A
-// cancelled walk publishes nothing.
+// cancelled walk publishes nothing. This drives Recorder.stop, the only production caller of the walk's close.
 func TestLogsWalkEndsWhenTheRecorderStops(t *testing.T) {
 	dir := t.TempDir()
 	writeLog(t, dir, "a.log")
 	g := newRig(t, func(c *Config) { c.Record.LogsCatalogue = true; c.LogPaths = []string{dir} })
 	entered, _, releaseWalk := heldWalk(t, g)
 
-	g.r.Tick(g.clk.t)
+	tickWithin(t, g, 0)
 	select {
 	case <-entered:
 	case <-time.After(30 * time.Second):
+		releaseWalk()
 		t.Fatal("the walk never started")
 	}
 
-	g.r.walk.close() // the recorder stops: it must not wait for the walk
-	releaseWalk()    // the system call finally answers
+	// The recorder stops while the system call is still out: it must signal the walk and come back.
+	stopped := make(chan error, 1)
+	go func() { stopped <- g.r.stop("stopped") }()
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatalf("stop: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		releaseWalk()
+		t.Fatal("the recorder stop waited for the walk: it must signal it and return")
+	}
+
+	releaseWalk() // the system call finally answers
 	if !g.r.walk.idle(30 * time.Second) {
 		t.Fatal("the walk did not end after the recorder stopped")
 	}
@@ -207,7 +362,7 @@ func TestLogsWalkEndsWhenTheRecorderStops(t *testing.T) {
 	if g.r.walk.start(g.r.logRoots) {
 		t.Fatal("a walk started after the recorder stopped")
 	}
-	g.tick(15 * time.Second)
+	tickWithin(t, g, 15*time.Second)
 	if got := g.s.Manifest().SampleCount(); got != 2 {
 		t.Fatalf("samples %d, want 2", got)
 	}

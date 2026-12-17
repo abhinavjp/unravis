@@ -153,7 +153,8 @@ type Recorder struct {
 	lastFreeMem   time.Time
 	self          selfTracker // this run's own cost; tick goroutine only
 
-	// Diagnostics (tick goroutine only): where the rounds went, kept cheap.
+	// Diagnostics of the rounds, kept cheap: these fields are the tick goroutine's alone. The logs catalogue walk
+	// writes its own two fixed lines (a panic, a walk in flight too long) from its own goroutine.
 	sched         schedInfo // set by Run just before each Tick
 	agg           diagAgg
 	lastBeat      time.Time
@@ -451,6 +452,10 @@ func (r *Recorder) Tick(now time.Time) {
 		r.shares.poll(now) // starts the due reads on their own goroutines; never waits for one
 	}
 	if r.o.Config.Record.LogsCatalogue {
+		// The last COMPLETED walk is read BEFORE a new one is started, so a walk this tick starts can never land on
+		// this tick: the sample that starts a walk never carries the catalogue that walk produced. The order is the
+		// guarantee — reading it after the start would make it a coin flip.
+		entries, st, seq := r.walk.snapshot()
 		if r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs) {
 			// The catalogue walk runs on its own goroutine (SWP-1129-1): a slow share or a huge folder can never
 			// delay this tick. A walk that is still running is skipped, never queued, and the next round tries again.
@@ -458,9 +463,9 @@ func (r *Recorder) Tick(now time.Time) {
 				r.lastLogs = now
 			}
 		}
-		// The tick only reads the last COMPLETED walk, and carries it in this sample when it is new. A walk that
-		// panics or is cancelled publishes nothing, so the previous catalogue stays.
-		if entries, st, seq := r.walk.snapshot(); seq != r.logsSeq {
+		// The tick only carries the last completed walk, and only when it is new. A walk that panics or is cancelled
+		// publishes nothing, so the previous catalogue stays.
+		if seq != r.logsSeq {
 			r.logsSeq, r.logs = seq, entries
 			if st.Truncated != r.logsTruncated {
 				// A very large log folder was only partly read: say so once, and again when that changes.
@@ -469,6 +474,9 @@ func (r *Recorder) Tick(now time.Time) {
 			}
 			s.Logs = r.logs
 		}
+		// A walk Windows never answers freezes the catalogue for the life of the process and cannot say so itself:
+		// the tick says it, rate limited and in fixed words.
+		r.walk.slowNote(logsEvery)
 	}
 	hint := ""
 	if r.resumedFlag {
