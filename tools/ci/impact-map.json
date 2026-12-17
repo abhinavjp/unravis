@@ -1097,6 +1097,13 @@
    "bb-check-connection.spec.ts": [
     "blackbox"
    ],
+   "bbmx2-blackbox-panel.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-saved-connections.spec.ts": [
+    "sources",
+    "keeper"
+   ],
    "bl-aud-078-blackbox-check.spec.ts": [
     "blackbox"
    ],

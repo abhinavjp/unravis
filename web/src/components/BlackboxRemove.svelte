@@ -70,7 +70,7 @@
       <h4>{T.removedTitle}</h4>
       <p role="status">{phase.text}</p>
     </section>
-    <div class="bb-actions"><button type="button" class="primary-button" data-remove-back onclick={onChanged}>{T.back}</button></div>
+    <div class="bb-actions"><button type="button" data-remove-back class="primary-button" onclick={onChanged}>{T.back}</button></div>
   {:else if here}
     <p class="bb-note">{recording ? T.removeStopsLive : T.removeStops}</p>
     <fieldset class="bb-block bb-choice">
@@ -92,7 +92,7 @@
       {#if phase.kind === 'failed'}<div class="inline-error" role="alert">{phase.text} {T.removeFailedHint}</div>{/if}
     </div>
     <div class="bb-actions">
-      <button type="button" class="secondary-button" data-remove-confirm disabled={busy || !ready} onclick={removeHere}>{deleteRecordings ? T.removeButtonDelete : T.removeButton}</button>
+      <button type="button" class="secondary-button" disabled={busy || !ready} onclick={removeHere} data-remove-confirm>{deleteRecordings ? T.removeButtonDelete : T.removeButton}</button>
       <button type="button" class="primary-button" data-remove-cancel disabled={busy} onclick={onCancel}>{T.cancel}</button>
     </div>
   {:else if gone}
@@ -102,7 +102,7 @@
     </div>
     <div class="bb-actions">
       {#if phase.kind === 'failed' && phase.missing}
-        <button type="button" class="primary-button" data-forget-missing-back onclick={onChanged}>{T.back}</button>
+        <button type="button" data-forget-missing-back class="primary-button" onclick={onChanged}>{T.back}</button>
       {:else}
         <button type="button" class="secondary-button" data-forget-place disabled={busy} onclick={forget}>{T.removeForget}</button>
         <button type="button" class="primary-button" data-forget-cancel disabled={busy} onclick={onCancel}>{T.cancel}</button>
@@ -122,7 +122,7 @@
     </div>
     <div class="bb-actions">
       {#if phase.kind === 'failed' && phase.missing}
-        <button type="button" class="primary-button" data-forget-missing-back onclick={onChanged}>{T.back}</button>
+        <button type="button" data-forget-missing-back class="primary-button" onclick={onChanged}>{T.back}</button>
       {:else}
         <button type="button" class="secondary-button" data-forget-place disabled={busy} onclick={forget}>{T.removeForget}</button>
         <button type="button" class="primary-button" data-forget-cancel disabled={busy} onclick={onCancel}>{T.cancel}</button>
