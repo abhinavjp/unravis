@@ -61,7 +61,8 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
   await plot.press('End');
   await expect(plot.locator('.tip')).toBeVisible();
 
-  // More lines: the exact error codes join the card, then leave it.
+  // More lines (a fold under the strips): the exact error codes join the card, then leave it.
+  await iis.locator('article[data-site="W3SVC1"] details.more > summary').click();
   const codes = iis.locator('article[data-site="W3SVC1"] [data-testid="bb-iislog-more"][data-more="codes"]');
   await codes.click();
   await expect(codes).toHaveAttribute('aria-pressed', 'true');
