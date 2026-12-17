@@ -32,11 +32,7 @@ func recordFolder(t *testing.T, n int) *rig {
 
 func folderSource(t *testing.T, dir string) *FolderSource {
 	t.Helper()
-	loc, err := ParseLocation(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return NewFolderSource(loc)
+	return NewFolderSource(folderLocation(t, dir))
 }
 
 func TestFolderReadsManifestAndSamples(t *testing.T) {
@@ -1246,11 +1242,7 @@ func TestFolderTrustedRootAllowsLinks(t *testing.T) {
 	if err := os.Symlink(private, filepath.Join(dir, name)); err != nil {
 		t.Skipf("symlink not creatable here: %v", err)
 	}
-	loc, err := ParseLocation(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := &FolderSource{Loc: loc, Access: DirAccess{Dir: dir, Trusted: true}}
+	src := &FolderSource{Loc: folderLocation(t, dir), Access: DirAccess{Dir: dir, Trusted: true}}
 	rc, err := src.OpenFile(context.Background(), name)
 	if err != nil {
 		t.Fatalf("trusted root refused a link: %v", err)

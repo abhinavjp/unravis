@@ -1,0 +1,385 @@
+package blackbox
+
+import (
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// The server facts of a window as a reader sees them (GAP-17, BL-1055): the latest facts reading in the window and what changed between
+// the readings. Everything is re-checked on the way out, because the samples may come from a recorder on another machine: text must have the
+// plain shape of the value it names, a service must be one of the fixed stack services, a certificate is shown by a short fingerprint and
+// its end date only (never the subject), and anything else is dropped. Nothing is collected here.
+
+const (
+	// FactsMaxChanges bounds the list of changes in one answer.
+	FactsMaxChanges = 200
+	// factsBootJitter: the boot time is worked out from the uptime, so two readings of one boot differ by seconds.
+	factsBootJitter = time.Minute
+	// FactsCertSoonDays: a certificate that ends within this many days is "ends-soon".
+	FactsCertSoonDays = 30
+)
+
+var (
+	factsTextShape     = regexp.MustCompile(`^[A-Za-z0-9 .,:()_+/\-]{1,128}$`)
+	factsInstanceShape = regexp.MustCompile(`^[A-Za-z0-9_$]{1,64}$`)
+	factsServiceShape  = regexp.MustCompile(`^[A-Za-z0-9_$.\-]{1,64}$`)
+	factsThumbShape    = regexp.MustCompile(`^[0-9A-Fa-f]{40}$`)
+	factsUnreadShape   = regexp.MustCompile(`^[a-z0-9 :_.\-]{1,64}$`)
+)
+
+// FactsService is one service of the stack, in closed words.
+type FactsService struct {
+	Name  string `json:"name"`
+	State string `json:"state"` // running, stopped, start-pending, stop-pending, other
+	Start string `json:"start"` // auto, manual, disabled, other
+}
+
+// FactsSQLInstance is one SQL Server instance and its build text.
+type FactsSQLInstance struct {
+	Instance string `json:"instance"`
+	Version  string `json:"version"`
+}
+
+// FactsCert is one certificate by the first 8 characters of its fingerprint and its end date. No subject, no full fingerprint.
+type FactsCert struct {
+	ID       string `json:"id"`
+	NotAfter string `json:"notAfter"`
+	DaysLeft int    `json:"daysLeft"` // from the time of the reading; negative when it ended
+	State    string `json:"state"`    // ok, ends-soon, expired
+}
+
+// FactsLatest is the newest facts reading of the window.
+type FactsLatest struct {
+	T             time.Time          `json:"t"`
+	OS            string             `json:"os,omitempty"`
+	IIS           string             `json:"iis,omitempty"`
+	Zone          string             `json:"zone,omitempty"`
+	DotNetRelease int                `json:"dotNetRelease,omitempty"`
+	PendingReboot bool               `json:"pendingReboot"`
+	BootTime      string             `json:"bootTime,omitempty"`
+	SQL           []FactsSQLInstance `json:"sql"`
+	Services      []FactsService     `json:"services"`
+	Certificates  []FactsCert        `json:"certificates"`
+	Unread        []string           `json:"unread"`
+}
+
+// FactsChange is one difference between two readings, in fixed words. What is one of: boot-time, pending-reboot, os, iis, time-zone,
+// dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed.
+type FactsChange struct {
+	T    time.Time `json:"t"`
+	What string    `json:"what"`
+	Name string    `json:"name,omitempty"` // the service, SQL instance or certificate id
+	From string    `json:"from,omitempty"`
+	To   string    `json:"to,omitempty"`
+}
+
+// FactsView is the answer of the facts read.
+type FactsView struct {
+	Readings    int           `json:"readings"` // facts readings inside the window
+	Latest      *FactsLatest  `json:"latest"`
+	Changes     []FactsChange `json:"changes"`
+	ChangesMore int           `json:"changesMore"` // changes left out because of the cap
+}
+
+func factsText(s string) string {
+	if factsTextShape.MatchString(s) {
+		return s
+	}
+	return ""
+}
+
+func factsWord(s string, allowed ...string) string {
+	for _, a := range allowed {
+		if s == a {
+			return s
+		}
+	}
+	return "other"
+}
+
+type factsNorm struct {
+	t             time.Time
+	os, iis, zone string
+	dotnet        int
+	pending       bool
+	boot          time.Time
+	hasBoot       bool
+	sql           map[string]string
+	services      map[string]FactsService
+	certs         map[string]FactsCert
+	unread        []string
+}
+
+func normFacts(t time.Time, f *FactsGroup) factsNorm {
+	n := factsNorm{t: t.UTC(), os: factsText(f.OS), iis: factsText(f.IIS), zone: factsText(f.TimeZone), pending: f.PendingReboot,
+		sql: map[string]string{}, services: map[string]FactsService{}, certs: map[string]FactsCert{}}
+	if f.DotNetRelease > 0 && f.DotNetRelease < 10_000_000 {
+		n.dotnet = f.DotNetRelease
+	}
+	if bt, err := time.Parse(time.RFC3339, f.BootTime); err == nil {
+		n.boot, n.hasBoot = bt.UTC(), true
+	}
+	for k, v := range f.SQL {
+		if factsInstanceShape.MatchString(k) {
+			n.sql[k] = factsText(v)
+		}
+	}
+	for _, s := range f.Services {
+		if !factServiceWanted(s.Name) || !factsServiceShape.MatchString(s.Name) {
+			continue
+		}
+		n.services[strings.ToLower(s.Name)] = FactsService{Name: s.Name,
+			State: factsWord(s.State, "running", "stopped", "start-pending", "stop-pending"),
+			Start: factsWord(s.Start, "auto", "manual", "disabled")}
+	}
+	for _, c := range f.Certs {
+		if !factsThumbShape.MatchString(c.Thumbprint) {
+			continue
+		}
+		na, err := time.Parse(time.RFC3339, c.NotAfter)
+		if err != nil {
+			continue
+		}
+		days := int(na.UTC().Sub(n.t) / (24 * time.Hour))
+		if na.UTC().Before(n.t) {
+			days = -int((n.t.Sub(na.UTC()) + 24*time.Hour - 1) / (24 * time.Hour))
+		}
+		state := "ok"
+		switch {
+		case na.UTC().Before(n.t):
+			state = "expired"
+		case days <= FactsCertSoonDays:
+			state = "ends-soon"
+		}
+		id := strings.ToLower(c.Thumbprint[:8])
+		n.certs[id] = FactsCert{ID: id, NotAfter: na.UTC().Format(time.RFC3339), DaysLeft: days, State: state}
+	}
+	for _, u := range f.Unread {
+		if factsUnreadShape.MatchString(u) && len(n.unread) < 16 {
+			n.unread = append(n.unread, u)
+		}
+	}
+	return n
+}
+
+// BuildFactsView reads the facts out of samples (in time order) of one window.
+func BuildFactsView(samples []Sample) FactsView {
+	out := FactsView{Changes: []FactsChange{}}
+	var prev *factsNorm
+	var all []FactsChange
+	for i := range samples {
+		if samples[i].Facts == nil {
+			continue
+		}
+		cur := normFacts(samples[i].T, samples[i].Facts)
+		out.Readings++
+		if prev != nil {
+			all = append(all, diffFacts(prev, &cur)...)
+		}
+		c := cur
+		prev = &c
+	}
+	if prev == nil {
+		return out
+	}
+	l := &FactsLatest{T: prev.t, OS: prev.os, IIS: prev.iis, Zone: prev.zone, DotNetRelease: prev.dotnet, PendingReboot: prev.pending,
+		SQL: []FactsSQLInstance{}, Services: []FactsService{}, Certificates: []FactsCert{}, Unread: []string{}}
+	if prev.hasBoot {
+		l.BootTime = prev.boot.Format(time.RFC3339)
+	}
+	for k, v := range prev.sql {
+		l.SQL = append(l.SQL, FactsSQLInstance{Instance: k, Version: v})
+	}
+	sort.Slice(l.SQL, func(i, j int) bool { return l.SQL[i].Instance < l.SQL[j].Instance })
+	for _, s := range prev.services {
+		l.Services = append(l.Services, s)
+	}
+	sort.Slice(l.Services, func(i, j int) bool { return strings.ToLower(l.Services[i].Name) < strings.ToLower(l.Services[j].Name) })
+	for _, c := range prev.certs {
+		l.Certificates = append(l.Certificates, c)
+	}
+	sort.Slice(l.Certificates, func(i, j int) bool {
+		if l.Certificates[i].NotAfter != l.Certificates[j].NotAfter {
+			return l.Certificates[i].NotAfter < l.Certificates[j].NotAfter
+		}
+		return l.Certificates[i].ID < l.Certificates[j].ID
+	})
+	l.Unread = append(l.Unread, prev.unread...)
+	out.Latest = l
+	if len(all) > FactsMaxChanges {
+		out.ChangesMore = len(all) - FactsMaxChanges
+		all = all[:FactsMaxChanges]
+	}
+	if all != nil {
+		out.Changes = all
+	}
+	return out
+}
+
+func diffFacts(a, b *factsNorm) []FactsChange {
+	var out []FactsChange
+	add := func(what, name, from, to string) {
+		out = append(out, FactsChange{T: b.t, What: what, Name: name, From: from, To: to})
+	}
+	if a.hasBoot && b.hasBoot {
+		if d := b.boot.Sub(a.boot); d > factsBootJitter || d < -factsBootJitter {
+			add("boot-time", "", a.boot.Format(time.RFC3339), b.boot.Format(time.RFC3339))
+		}
+	}
+	if a.pending != b.pending {
+		add("pending-reboot", "", factsYesNo(a.pending), factsYesNo(b.pending))
+	}
+	if a.os != b.os {
+		add("os", "", a.os, b.os)
+	}
+	if a.iis != b.iis {
+		add("iis", "", a.iis, b.iis)
+	}
+	if a.zone != b.zone {
+		add("time-zone", "", a.zone, b.zone)
+	}
+	if a.dotnet != b.dotnet {
+		add("dotnet", "", itoaFacts(a.dotnet), itoaFacts(b.dotnet))
+	}
+	for _, k := range factsSortedKeys(factsUnionKeys(a.sql, b.sql)) {
+		if a.sql[k] != b.sql[k] {
+			add("sql-version", k, a.sql[k], b.sql[k])
+		}
+	}
+	svcKeys := map[string]bool{}
+	for k := range a.services {
+		svcKeys[k] = true
+	}
+	for k := range b.services {
+		svcKeys[k] = true
+	}
+	for _, k := range factsSortedKeys(svcKeys) {
+		x, hadA := a.services[k]
+		y, hasB := b.services[k]
+		switch {
+		case !hadA:
+			add("service-added", y.Name, "", y.State)
+		case !hasB:
+			add("service-removed", x.Name, x.State, "")
+		default:
+			if x.State != y.State {
+				add("service-state", y.Name, x.State, y.State)
+			}
+			if x.Start != y.Start {
+				add("service-start", y.Name, x.Start, y.Start)
+			}
+		}
+	}
+	certKeys := map[string]bool{}
+	for k := range a.certs {
+		certKeys[k] = true
+	}
+	for k := range b.certs {
+		certKeys[k] = true
+	}
+	for _, k := range factsSortedKeys(certKeys) {
+		_, hadA := a.certs[k]
+		y, hasB := b.certs[k]
+		switch {
+		case !hadA:
+			add("certificate-added", k, "", y.NotAfter)
+		case !hasB:
+			add("certificate-removed", k, a.certs[k].NotAfter, "")
+		}
+	}
+	return out
+}
+
+func factsUnionKeys(a, b map[string]string) map[string]bool {
+	out := map[string]bool{}
+	for k := range a {
+		out[k] = true
+	}
+	for k := range b {
+		out[k] = true
+	}
+	return out
+}
+
+func factsSortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func factsYesNo(b bool) string {
+	if b {
+		return "yes"
+	}
+	return "no"
+}
+
+func itoaFacts(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return strconv.Itoa(n)
+}
+
+// PathView is one watched path as the facts read says it (BL-1178). Name is the fixed path of the recorder's own list; a path added in
+// the settings is a number only, because it is text of the monitored host.
+type PathView struct {
+	Name    string     `json:"name"`
+	Exists  bool       `json:"exists"`
+	Folder  bool       `json:"folder"`
+	Bytes   int64      `json:"bytes"`
+	ModTime *time.Time `json:"modified,omitempty"`
+	// Problem is "unreadable" or "link" when the path could not be looked at, so it is never read as missing.
+	Problem string `json:"problem,omitempty"`
+}
+
+// maxPathViews bounds the list.
+const maxPathViews = 64
+
+// BuildPathsView is the newest watched-paths reading of the samples and its time; nil when the window holds none.
+func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
+	for i := len(samples) - 1; i >= 0; i-- {
+		if samples[i].Paths == nil {
+			continue
+		}
+		fixed := map[string]bool{}
+		for _, p := range FixedPaths() {
+			fixed[strings.ToLower(p)] = true
+		}
+		out, added := []PathView{}, 0
+		for _, p := range samples[i].Paths.Paths {
+			if len(out) == maxPathViews {
+				break
+			}
+			v := PathView{Name: p.Path, Exists: p.Exists, Folder: p.Dir, Bytes: p.Size}
+			if !fixed[strings.ToLower(p.Path)] {
+				added++
+				v.Name = "added path " + strconv.Itoa(added)
+			}
+			if p.ModT > 0 {
+				t := time.Unix(p.ModT, 0).UTC()
+				v.ModTime = &t
+			}
+			switch p.Err {
+			case "":
+			case "link":
+				v.Problem = "link"
+			default:
+				v.Problem = "unreadable"
+			}
+			out = append(out, v)
+		}
+		t := samples[i].T.UTC()
+		return out, &t
+	}
+	return nil, nil
+}
+
+// FactsReadGroups names the sample groups the server facts read serves (BuildFactsView and BuildPathsView).
+func FactsReadGroups() []string { return []string{"facts", "paths"} }

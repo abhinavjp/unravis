@@ -1,0 +1,9 @@
+{
+  "operation": "servers.audit.verify",
+  "description": "Check the hash chain of the Servers audit log on this PC: every connect, list, browse, plan, pull and refusal is one record sealed to the one before it, so an edited, cut or damaged log is found. Read-only, and it asks no server. It runs the tool servers_check (check audit) of the MCP bridge. A broken chain is an answer, not an error: ok is false and firstBadLine says where it breaks.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["check", "ok", "records", "firstBadLine", "note"], "properties": {
+    "check": {"type": "string"}, "ok": {"type": "boolean"}, "records": {"type": "integer"}, "firstBadLine": {"type": "integer", "description": "The line of the first record that does not fit, 1 is the first line; 0 when the chain is intact"}, "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis servers audit-verify"}, {"command": "unravis servers audit-verify -o json"}]
+}

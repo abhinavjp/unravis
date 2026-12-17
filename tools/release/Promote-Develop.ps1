@@ -68,13 +68,22 @@ $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
 function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
+if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
+# One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
+$preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
+    $pfArgs = @{ Repo = $Repo }
+    if ($UpTo) { $pfArgs.Ref = $UpTo }
+    if ($NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
+    & $preflightScript @pfArgs
+    if ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
+}
 # Refuse before any promotion action if drift is open or cannot be checked.
 $driftRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
 if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) { Stop-Here 'Promote refused: node is required to check prototype drift.' }
 Push-Location $driftRoot
 try { & node tools/release/drift-gate.mjs; $driftExit = $LASTEXITCODE } finally { Pop-Location }
 if ($driftExit -ne 0) { Stop-Here 'Promote refused: prototype drift gate failed. Resolve the strikes and their checks before promoting.' }
-if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
 
@@ -180,9 +189,11 @@ if ($allowMerge -ne 'true') { Stop-Here 'This repository does not allow merge co
 
 # The web files are rebuilt on this PC (step 4b): Node must be the pinned version and git and npm must be there. Checked now, before
 # anything is created on GitHub, so a missing tool never leaves a half-made promotion.
-$nodeNow = ''
-try { $nodeNow = ((& node --version 2>$null) | Out-String).Trim() } catch { $nodeNow = '' }
-if ($nodeNow -ne "v$DistNodeVersion") { Stop-Here "Node $DistNodeVersion is needed to rebuild the web files for the promotion (found: '$nodeNow'). Install it (nvm, fnm, or the installer) and run again." }
+$pin = Use-PinnedNode $DistNodeVersion
+if (-not $pin.Ok) { Stop-Here $pin.Message }
+Write-Host $pin.Message -ForegroundColor Gray
+$goProblem = Get-GoForModuleProblem (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+if ($goProblem) { Stop-Here $goProblem }
 foreach ($tool in 'git', 'npm') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { Stop-Here "$tool is needed to rebuild the web files for the promotion and was not found." } }
 Write-Host "Web files: will be rebuilt with Node $DistNodeVersion and committed to the promote branch when they differ (docs/pipeline/dist-on-promotion.md)."
 # What's new check: note files that nobody turned into the release's entry yet. Read only; a missing folder is just "none waiting".
@@ -282,7 +293,7 @@ try {
         $nextRc = Get-NextVersion @($releaseTags) 'rc'
         $scopeNow = ''; $scopeBase = ''
         try { $scopeNow = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md to check the release scope: $($_.Exception.Message)" }
-        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at $newestTag to check the release scope: $($_.Exception.Message)" }
+        try { $scopeBase = Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=v$newestTag" -H 'Accept: application/vnd.github.raw' } catch { Stop-Here "Could not read docs/BACKLOG.md at v$newestTag to check the release scope: $($_.Exception.Message)" }
         Set-Content -LiteralPath (Join-Path $scopeDir 'now.md') -Value $scopeNow -Encoding utf8
         Set-Content -LiteralPath (Join-Path $scopeDir 'base.md') -Value $scopeBase -Encoding utf8
         $ErrorActionPreference = 'Continue'
@@ -293,6 +304,52 @@ try {
         Write-Host $scopeOut -ForegroundColor Gray
     }
 } finally { Remove-Item -LiteralPath $scopeDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Requirements chain (owner rule 2026-12-13, docs/requirements/README.md): judged from what SHOULD exist, not from what was built. Every item tagged for
+# the next rc is in docs/requirements/rc-scope.json or deferred with the owner's message id (S1), has an implementing commit that names it (S2), cites the
+# owner (S4), and nothing ticked done lacks markers or still carries a forbidden default (S7). The scope file and the backlog are read at $sha, the commits
+# locally. The artifact rules (S3 markers in the built exe, S5 prototype text) run in Invoke-VerifyRelease.ps1 on the installed app. Fails closed.
+$chainDir = Join-Path ([System.IO.Path]::GetTempPath()) ("unravis-chain-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Force -Path $chainDir
+try {
+    $chainRc = Get-NextVersion @($releaseTags) 'rc'
+    if ($chainRc -match 'rc\.(\d+)$') {
+        $chainN = $Matches[1]
+        try {
+            Set-Content -LiteralPath (Join-Path $chainDir 'BACKLOG.md') -Value (Invoke-Gh api "repos/$Repo/contents/docs/BACKLOG.md?ref=$sha" -H 'Accept: application/vnd.github.raw') -Encoding utf8
+            Set-Content -LiteralPath (Join-Path $chainDir 'rc-scope.json') -Value (Invoke-Gh api "repos/$Repo/contents/docs/requirements/rc-scope.json?ref=$sha" -H 'Accept: application/vnd.github.raw') -Encoding utf8
+        } catch { Stop-Here "Could not read the backlog or docs/requirements/rc-scope.json at $($sha.Substring(0, 7)) for the requirements check: $($_.Exception.Message)" }
+        $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+        $chainOut = ''; $chainExit = 2; $haveSha = $false
+        Push-Location $repoRoot
+        try {
+            $ErrorActionPreference = 'Continue'
+            & git fetch -q origin develop 2>$null
+            & git cat-file -e "$sha^{commit}" 2>$null
+            $haveSha = ($LASTEXITCODE -eq 0)
+            if ($haveSha) {
+                $chainOut = (& node (Join-Path $repoRoot 'tools/requirements/check.mjs') --rc $chainN --scope (Join-Path $chainDir 'rc-scope.json') --backlog (Join-Path $chainDir 'BACKLOG.md') --ref $sha --only S0,S1,S2,S4,S7 2>&1 | Out-String).Trim(); $chainExit = $LASTEXITCODE
+            }
+            $ErrorActionPreference = 'Stop'
+        } finally { Pop-Location }
+        if (-not $haveSha) { Stop-Here "Promote stopped: commit $($sha.Substring(0, 7)) is not in this clone, so the requirements check cannot read its history (git fetch origin develop)." }
+        if ($chainExit -eq 1) { Stop-Here "Promote refused: the requirements chain is broken for rc.$chainN.`n$chainOut`nEach item is implemented (a commit that names it and changes code) or deferred in docs/requirements/rc-scope.json with the owner's message id. See docs/requirements/README.md." }
+        if ($chainExit -ne 0) { Stop-Here "Promote stopped: the requirements check could not judge.`n$chainOut" }
+        Write-Host $chainOut -ForegroundColor Gray
+    }
+} finally { Remove-Item -LiteralPath $chainDir -Recurse -Force -ErrorAction SilentlyContinue }
+# Blackbox collection matrix (docs/blackbox/COLLECTION-MATRIX-CHECK.md): judges the whole tree at $sha through git (no network). Rules whose input does not exist
+# yet report pending and pass, so this changes nothing until the matrix lands. Same fail-closed handling as the requirements check above.
+$bbmRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$bbmOut = ''; $bbmExit = 2
+Push-Location $bbmRoot
+try {
+    $ErrorActionPreference = 'Continue'
+    $bbmOut = (& node (Join-Path $bbmRoot 'tools/ci/check-blackbox-matrix.mjs') --full --ref $sha 2>&1 | Out-String).Trim(); $bbmExit = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+} finally { Pop-Location }
+if ($bbmExit -eq 1) { Stop-Here "Promote refused: the blackbox collection matrix check failed at $($sha.Substring(0, 7)).`n$bbmOut`nSee docs/blackbox/COLLECTION-MATRIX-CHECK.md." }
+if ($bbmExit -ne 0) { Stop-Here "Promote stopped: the blackbox collection matrix check could not judge.`n$bbmOut" }
+Write-Host $bbmOut -ForegroundColor Gray
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
@@ -382,8 +439,11 @@ if ($cmp.behind -gt 0) {
 # rebuilt files gets no new commit. A failure here stops the promotion (nothing is merged; the branch is left for the next run).
 # The script's own output is shown as it comes and also read: it must end with DIST_COMMIT=none or DIST_COMMIT=<sha>. Without that line
 # (Node exited 0 without doing the work) the promotion stops here instead of opening a pull request that check-dist would fail.
-$distLines = @(& node (Join-Path $PSScriptRoot 'promote-dist.mjs') --repo $Repo --branch $branch --node-version $DistNodeVersion | ForEach-Object { Write-Host $_; $_ })
-$distExit = $LASTEXITCODE
+$dist = Invoke-BoundedProcess -Step 'web files rebuild' -FilePath (Join-Path $pin.Dir $(if ($IsWindows) { 'node.exe' } else { 'node' })) -Arguments @((Join-Path $PSScriptRoot 'promote-dist.mjs'), '--repo', $Repo, '--branch', $branch, '--node-version', $DistNodeVersion) -Echo
+if ($dist.StdErr.Trim()) { Write-Host $dist.StdErr.TrimEnd() }
+if ($dist.TimedOut) { Stop-Here "$($dist.Message) Nothing was merged; the branch $branch is reused." }
+$distLines = @($dist.StdOut -split "`r?`n")
+$distExit = $dist.ExitCode
 if ($distExit -ne 0) { Stop-Here "Rebuilding the web files for $branch failed (see above). Nothing was merged. Fix the cause and run again; the branch $branch is reused." }
 $distDone = @($distLines | Where-Object { "$_" -match '^DIST_COMMIT=(none|[0-9a-f]{40})\s*$' })
 if ($distDone.Count -ne 1) { Stop-Here "promote-dist.mjs did not report DIST_COMMIT=none or DIST_COMMIT=<sha>, so it is not known that the web files were rebuilt. Nothing was merged. Run it again, or ask for help; the branch $branch is reused." }

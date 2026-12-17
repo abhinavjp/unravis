@@ -1,0 +1,77 @@
+package server
+
+import (
+	"net/http"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/blackbox/coverage"
+)
+
+// The route reads the recording itself: minutes with records are recorded, the minutes before the recording began are listed
+// as missing and never counted, and a kind the recorder never wrote is "not recorded", never zero and never healthy.
+func TestBL1005CoverageWindowRouteReadsTheRecording(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
+	}
+	b := newBBEnv(t, nil)
+	folder := filepath.Join(t.TempDir(), "rec-a")
+	b.world.put(folder, bbRec("web-a", nil))
+	res := b.add(folder, "")
+	if res.Code != http.StatusOK && res.Code != http.StatusCreated {
+		t.Fatalf("add = %d %s", res.Code, res.Body)
+	}
+	id := b.list().Items[0].ID
+	read := func(body string) (bbCoverageWindowAnswer, string) {
+		t.Helper()
+		res := b.post("/api/blackbox/"+id+"/coverage-window", body)
+		if res.Code != http.StatusOK {
+			t.Fatalf("%d %s", res.Code, res.Body)
+		}
+		var out bbCoverageWindowAnswer
+		text := res.Body.String()
+		decodeBody(t, res, &out)
+		return out, text
+	}
+	from, to := invT0.Add(-time.Hour), invT0.Add(time.Hour) // the recording starts at invT0 - 30 min
+	out, text := read(jb(map[string]any{"from": from, "to": to, "compareFrom": from.Add(-time.Hour), "compareTo": from}))
+	if out.Problem != nil || out.Investigation == nil || out.Comparison == nil {
+		t.Fatalf("%s", text)
+	}
+	kinds := map[string]coverage.WindowKind{}
+	for _, k := range out.Investigation.Kinds {
+		kinds[k.Type] = k
+	}
+	host := kinds[coverage.TypeHost]
+	if host.State != coverage.WindowPartly || host.RecordedMinutes < 89 || host.RecordedMinutes > 90 || len(host.Missing) == 0 || !host.Missing[0].From.Equal(from) {
+		t.Errorf("host %+v", host)
+	}
+	if s := kinds[coverage.TypeServices]; s.State != coverage.WindowNotRecorded || s.RecordedMinutes != 0 {
+		t.Errorf("services %+v", s)
+	}
+	if !strings.Contains(out.ComparisonMissing, "no earlier time to compare with") {
+		t.Errorf("comparison: %q", out.ComparisonMissing)
+	}
+	for _, secret := range []string{"rec-a", bbKeyB, "w3wp"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("the answer holds %q", secret)
+		}
+	}
+	long, _ := read(jb(map[string]any{"from": to.Add(-40 * 24 * time.Hour), "to": to}))
+	if long.Problem == nil || long.Problem.Code != coverage.WindowTooLong || long.Investigation != nil {
+		t.Errorf("too long: %+v", long)
+	}
+}
+
+func TestBL1005CoverageWindowRouteRefusesWhatItCannotRead(t *testing.T) {
+	b := newBBEnv(t, nil)
+	if res := b.post("/api/blackbox/bb-000000000000000000000000/coverage-window", jb(map[string]any{"from": invT0, "to": invT0.Add(time.Minute)})); res.Code == http.StatusOK {
+		t.Errorf("%s unknown id = %d %s", http.MethodPost, res.Code, res.Body)
+	}
+	if res := b.post("/api/blackbox/bb-000000000000000000000000/coverage-window", `{"compareFrom":"2026-12-01T00:00:00Z"}`); res.Code != http.StatusBadRequest {
+		t.Errorf("half a comparison period = %d", res.Code)
+	}
+}

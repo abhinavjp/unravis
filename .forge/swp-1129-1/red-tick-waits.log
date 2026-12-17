@@ -1,0 +1,5 @@
+--- FAIL: TestTickDoesNotWaitForTheLogsWalk (5.03s)
+    logs_walk_test.go:61: the tick waited for the logs catalogue walk: it must only read the last completed result
+FAIL
+FAIL	api-audit-explorer/internal/blackbox	5.511s
+FAIL

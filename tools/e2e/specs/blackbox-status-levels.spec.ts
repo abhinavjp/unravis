@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { SIZES, openStatus, stubWorld, openArea } from '../support/bbStatus';
-import { SECRET_WORDS, stubRecord } from '../support/bbPicker';
+import { SECRET_WORDS, stubRecord, openList } from '../support/bbPicker';
 
 // BL-1018: the "How many programs to record" level picker under Process list on the Recorder card. The record route is a stand-in,
 // so no real recorder setting is written. Desktop is the layout that is drawn and approved; the phone width is checked for fit only.
@@ -25,6 +25,7 @@ for (const size of SIZES) {
       const panel = pop.locator('[data-record-pick="recorder"]');
       await expect(panel).toBeVisible();
       await panel.locator(':scope > summary').click();
+      await openList(panel);
       const levels = panel.locator('[data-levels]');
       await expect(levels).toBeVisible();
       return { rec, panel, levels };
@@ -125,6 +126,7 @@ test.describe('1440 px review follow-ups', () => {
     await openArea(pop, 'recorder');
     const panel = pop.locator('[data-record-pick="recorder"]');
     await panel.locator(':scope > summary').click();
+    await openList(panel);
     const levels = panel.locator('[data-levels]');
     await expect(levels).toBeVisible();
     return { rec, panel, levels };

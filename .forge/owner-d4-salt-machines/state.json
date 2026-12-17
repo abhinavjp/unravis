@@ -1,0 +1,280 @@
+{
+  "schema": 1,
+  "item": "owner-d4-salt-machines",
+  "title": "No limit on machines per Salt master (owner D4)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9932749"
+          ],
+          "rev": "9932749850051a9b03c3d8eedfd7b8e9da033da2",
+          "at": "2026-12-17T09:13:41.408Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9932749"
+          ],
+          "rev": "9932749850051a9b03c3d8eedfd7b8e9da033da2",
+          "at": "2026-12-17T09:14:15.062Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:03ee4cc"
+          ],
+          "rev": "03ee4ccd58dd93daa2c5c343705ef95d49415c2a",
+          "at": "2026-12-17T09:48:01.127Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:03ee4cc"
+          ],
+          "rev": "03ee4ccd58dd93daa2c5c343705ef95d49415c2a",
+          "at": "2026-12-17T09:48:22.434Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:04bb55a"
+          ],
+          "rev": "04bb55a2dc860c12fa81f5c8fad123ea88654793",
+          "at": "2026-12-17T10:28:58.684Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:04bb55a"
+          ],
+          "rev": "04bb55a2dc860c12fa81f5c8fad123ea88654793",
+          "at": "2026-12-17T10:29:15.188Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ccb995e"
+          ],
+          "rev": "ccb995e004b8f78839ca164283e314a2873cd076",
+          "at": "2026-12-17T10:49:14.450Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ccb995e"
+          ],
+          "rev": "ccb995e004b8f78839ca164283e314a2873cd076",
+          "at": "2026-12-17T10:49:53.793Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:dc15fc6"
+          ],
+          "rev": "dc15fc68d372fd50588b09789821b57497988283",
+          "at": "2026-12-17T11:08:52.864Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:dc15fc6"
+          ],
+          "rev": "dc15fc68d372fd50588b09789821b57497988283",
+          "at": "2026-12-17T11:09:15.834Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T11:09:15.834Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T09:01:30.395Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "No limit on machines per Salt master (owner D4)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T09:01:30.395Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/owner-d4-salt-machines\",\"thread\":null,\"backlog\":[\"BL-AUD-048\"]}"
+    },
+    {
+      "at": "2026-12-17T09:13:41.408Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T09:14:15.062Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T09:17:57.925Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1177,\"branch\":\"claude/owner-d4-salt-machines\",\"thread\":null,\"backlog\":[\"BL-AUD-048\"]}"
+    },
+    {
+      "at": "2026-12-17T09:48:01.127Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T09:48:22.434Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T10:28:58.684Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T10:29:15.188Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T10:49:14.450Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T10:49:53.793Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T11:08:52.864Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T11:09:15.834Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": 1177,
+    "branch": "claude/owner-d4-salt-machines",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-048"
+    ]
+  }
+}

@@ -1,0 +1,115 @@
+{
+ "BL-021": {
+  "moscow": "Could",
+  "title": "Inline fixes still owed from earlier rounds",
+  "flag": "Too vague to build: needs the owed fixes listed, or drop it."
+ },
+ "BL-022": {
+  "moscow": "Could",
+  "title": "Define what \"Other work\" means in the breakdown"
+ },
+ "BL-024": {
+  "moscow": "Should",
+  "title": "SQL packets S1 to S5",
+  "flag": "Umbrella line: check the S1-S5 state and split or close."
+ },
+ "BL-584c": {
+  "moscow": "Should"
+ },
+ "BL-585d": {
+  "moscow": "Should"
+ },
+ "BL-586a": {
+  "moscow": "Should"
+ },
+ "BL-586b": {
+  "moscow": "Should"
+ },
+ "BL-586c": {
+  "moscow": "Should"
+ },
+ "BL-586e": {
+  "moscow": "Could"
+ },
+ "BL-586f": {
+  "moscow": "Could"
+ },
+ "BL-586g": {
+  "moscow": "Could"
+ },
+ "BL-586h": {
+  "moscow": "Won't"
+ },
+ "BL-829": {
+  "moscow": "Must"
+ },
+ "BL-1141": {
+  "moscow": "Should"
+ },
+ "BL-1081": {
+  "moscow": "Could"
+ },
+ "BL-AUD-040+BL-AUD-041": {
+  "verdict": "duplicate: one ruling recorded three times"
+ },
+ "BL-AUD-040+BL-AUD-042": {
+  "verdict": "duplicate: one ruling recorded three times"
+ },
+ "BL-AUD-041+BL-AUD-042": {
+  "verdict": "duplicate: one ruling recorded three times"
+ },
+ "BL-416+BL-435": {
+  "verdict": "duplicate: merge into one footprint gate"
+ },
+ "BL-301+BL-330": {
+  "verdict": "overlap: build together"
+ },
+ "BL-330+BL-331": {
+  "verdict": "distinct"
+ },
+ "BL-384+BL-386": {
+  "verdict": "distinct"
+ },
+ "BL-386+BL-387": {
+  "verdict": "distinct"
+ },
+ "BL-AUD-082+BL-AUD-084": {
+  "verdict": "distinct"
+ },
+ "BL-AUD-053+BL-AUD-054": {
+  "verdict": "distinct"
+ },
+ "BL-AUD-056+BL-AUD-057": {
+  "verdict": "distinct"
+ },
+ "BL-AUD-068+BL-AUD-069": {
+  "verdict": "distinct"
+ },
+ "BL-1059+BL-1060": {
+  "verdict": "distinct"
+ },
+ "BBFLOW-1+BBFLOW-3": {
+  "verdict": "distinct"
+ },
+ "BL-1172+BL-1178": {
+  "verdict": "distinct"
+ },
+ "BL-109+BL-116": {
+  "verdict": "distinct"
+ },
+ "BL-115+BL-116": {
+  "verdict": "distinct"
+ },
+ "BL-005": {
+  "flag": "Probably obsolete: layout variant A was frozen on 29 Oct. Confirm and drop."
+ },
+ "BL-1018": {
+  "flag": "Owner ruled: off by default, confirm with cost (RC87-RECORD-ALL)."
+ },
+ "REACH-10": {
+  "flag": "Same work as BBCHK-3. Build once."
+ },
+ "BL-026": {
+  "flag": "Only the owner can do this (database password)."
+ }
+}

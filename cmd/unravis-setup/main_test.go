@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -216,6 +217,7 @@ func TestBrokenConfigSaysWhatAndChangesNothing(t *testing.T) {
 }
 
 func TestSilentUserInstallThenSecondRunRepairs(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	rg.f.Mach.Admin = false
 	cfg := rg.config(`{"scope":"user","startAtSignIn":false}`)
@@ -244,6 +246,7 @@ func TestSilentUserInstallThenSecondRunRepairs(t *testing.T) {
 }
 
 func TestSilentMachineInstallAsksWindowsAndCancelAtUACChangesNothing(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	rg.f.Mach.Admin = false
 	rg.uacNo = true
@@ -268,6 +271,7 @@ func TestSilentMachineInstallAsksWindowsAndCancelAtUACChangesNothing(t *testing.
 }
 
 func TestSilentNeverPrintsTheReadKey(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	keyFile := filepath.Join(rg.root, "keys", "read key.txt")
 	cfg := rg.config(`{"scope":"machine","blackbox":{"name":"web-01","folder":` + jsonString(filepath.Join(rg.root, "D", "UnravisBlackbox")) +
@@ -292,6 +296,7 @@ func TestSilentNeverPrintsTheReadKey(t *testing.T) {
 }
 
 func TestSilentUninstallWithoutConfigKeepsData(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	rg := newRig(t)
 	if got := run([]string{"--silent", "--config", rg.config(`{"scope":"user"}`)}, rg.env); got != 0 {
 		t.Fatalf("install: exit %d\n%s", got, rg.out)
@@ -319,6 +324,7 @@ func TestSilentUninstallWithoutConfigKeepsData(t *testing.T) {
 // The silent uninstall's config, end to end through run(): null, false and an empty object keep the cases and saved connections;
 // only an explicit true removes them (D-C-14; the owner ruled that null counts as keep).
 func TestSilentUninstallConfigKeepsOrRemovesData(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	for _, c := range []struct {
 		name, body string
 		gone       bool
@@ -356,6 +362,7 @@ func TestSilentUninstallConfigKeepsOrRemovesData(t *testing.T) {
 
 // A silent uninstall config that cannot be used stops with exit 2, says which key, and changes nothing (INST-14 to INST-16, INST-20).
 func TestSilentUninstallBadConfigExitsTwoAndChangesNothing(t *testing.T) {
+	requireWindows(t, "a full install needs Windows drive letters, the usual Windows profile folders and .lnk shortcuts")
 	for _, c := range []struct {
 		name, body string
 		args       []string
@@ -427,6 +434,7 @@ func TestWorkerRefusesWithoutAdminOrWithoutItsWindow(t *testing.T) {
 }
 
 func TestWorkerServesOneRequestOverItsPipe(t *testing.T) {
+	requireWindows(t, "the worker takes only the usual Windows profile folders (Users\\<name>\\AppData\\Local and the rest)")
 	rg := newRig(t)
 	a, b := net.Pipe()
 	rg.env.dialWorker = func(string, uint32) (*setup.WorkerPipe, error) {
@@ -655,5 +663,13 @@ func TestHelpTextHasTheLineTheRecoveryLooksFor(t *testing.T) {
 	_, _ = parseFlags([]string{"--help"}, osEnv(), &out)
 	if !strings.Contains(out.String(), update.RecoverMarker) {
 		t.Fatalf("the --recover help line changed; update RecoverMarker in internal/update/recover.go with it:\n%s", out.String())
+	}
+}
+
+// requireWindows skips a test of Windows-only behaviour off Windows; reason names that behaviour.
+func requireWindows(t *testing.T, reason string) {
+	t.Helper()
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only: " + reason)
 	}
 }

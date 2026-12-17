@@ -1,0 +1,393 @@
+ci lint cache: ok
+ci package split: ok
+refresh-go-weights: ok
+ci gating: ok
+ci gating: no job-level env reads the runner context
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Windows job removed: the edit changed nothing, so it proves nothing (update the mutant)
+    at file:///C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/clean-a0869/tools/ci/test-fast-gate-jobs.mjs:177:12 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'name: Fast gate\r\n' +
+    '\r\n' +
+    '# The check for pull requests into `develop` (the release train, see docs/ci/RELEASE-TRAIN.md).\r\n' +
+    '# Full CI (ci.yml: Windows tests, race, exe build, screenshots, docs) does NOT run per pull request any more:\r\n' +
+    '# it runs on every push to develop (the newest one wins) and on the pull request that promotes develop to master.\r\n' +
+    '#\r\n' +
+    '# The required status check on develop is the job named `fast-build`. It is NOT called `build`: the promotion pull request into\r\n' +
+    "# master runs ci.yml's `build`, and two checks with one name on one commit could be mixed up (review of PR 126). One list per job (they start\r\n" +
+    '# together; the pull request waits for the slowest one, see docs/ci/CI-SPEED.md):\r\n' +
+    '#   go        scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed files,\r\n' +
+    '#             go vet on Linux and cross-vet for Windows, the tauri_sidecar build, go mod tidy when go.mod or go.sum changed.\r\n' +
+    '#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Four shards.\r\n' +
+    '#   go-tests-windows  the same affected packages on Windows; any test failure fails the job, like full CI. Four shards.\r\n' +
+    '#   go-cover  the diff-coverage report (report only, not in the gate).\r\n' +
+    '#   ci-tools  the self-tests of the CI tools and the action-pin check.\r\n' +
+    '#   web       only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed\r\n' +
+    '#             files: pull requests into develop do not commit web/dist, cmd/unravis-setup/ui or cmd/unravis-lite/ui (they would conflict on\r\n' +
+    '#             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).\r\n' +
+    "#             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.\r\n" +
+    "#   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.\r\n" +
+    '#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows and web passed.\r\n' +
+    '# Not in this gate (it is in the full run on develop and on promotion): the race run, the exe build,\r\n' +
+    '# screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.\r\n' +
+    '# A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.\r\n' +
+    'on:\r\n' +
+    '  pull_request:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  push:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  # Cutover (docs/ci/CUTOVER.md), step 1 of 2: "Run workflow" (or `unravis-ci fallback <pr>`) runs the same gate by hand, on the branch of\r\n' +
+    "  # a pull request, for the day the local pipeline's PC is away. A manual run checks the branch merged into develop, the same shape as the\r\n" +
+    '  # merge commit of a pull request (see the "Merge develop into the checkout" step), so the gate is as strict as for a pull request.\r\n' +
+    '  # Nothing else changes in this step: GitHub still starts the gate by itself. Step 2 removes the two triggers above.\r\n' +
+    '  workflow_dispatch:\r\n' +
+    '\r\n' +
+    'permissions:\r\n' +
+    '  contents: read\r\n' +
+    '\r\n' +
+    'concurrency:\r\n' +
+    '  group: fast-gate-${{ github.ref }}\r\n' +
+    '  cancel-in-progress: true\r\n' +
+    '\r\n' +
+    'jobs:\r\n' +
+    '  # CI-SPEED (docs/ci/CI-SPEED.md): the Go work of the gate used to be one long job (self-tests, vet, tests, coverage, tidy). It is now\r\n' +
+    '  # parallel jobs that start together, so the pull request waits for the slowest one and not for the sum:\r\n' +
+    '  #   go        scope, gofmt of changed files, vet + cross-vet, tauri_sidecar build, go mod tidy (and, on a push, the cache warm-up)\r\n' +
+    '  #   go-tests  the affected packages, in four shards when many packages are affected (tools/ci/shard-go-packages.mjs --solo-up-to)\r\n' +
+    '  #   go-tests-windows  the affected packages on Windows, with the same scope and four-shard split\r\n' +
+    "  #   go-cover  report only: joins the shards' coverage profiles and judges the changed lines\r\n" +
+    '  #   ci-tools  the self-tests of the CI tools and the action-pin check\r\n' +
+    '  # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.\r\n' +
+    '  go:\r\n' +
+    '    runs-on: ubuntu-24.04\r\n' +
+    '    timeout-minutes: 5\r\n' +
+    '    steps:\r\n' +
+    '      # Third-party actions are pinned to a full commit SHA (see ci.yml for how to update one).\r\n' +
+    '      - name: Check out the code\r\n' +
+    '        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\r\n' +
+    '        with:\r\n' +
+    '          # The checked-out commit of a pull request is the merge with develop; its first parent is the develop tip.\r\n' +
+    '          fetch-depth: 2\r\n' +
+    '\r\n' +
+    '      - name: Merge develop into the checkout (manual runs only)\r\n' +
+    '        # See tools/ci/fast-gate-merge-develop.sh: a manual run checks the same merge commit a pull request has (HEAD^1 = the develop tip).\r\n' +
+    "        if: ${{ github.event_name == 'workflow_dispatch' }}\r\n" +
+    '        run: bash tools/ci/fast-gate-merge-develop.sh\r\n' +
+    '\r\n' +
+    '      - name: Set up Go\r\n' +
+    '        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\r\n' +
+    '        with:\r\n' +
+    '          go-version-file: go.mod\r\n' +
+    '          cache: false\r\n' +
+    '\r\n' +
+    '      - name: Set up Node\r\n' +
+    '        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\r\n' +
+    '        with:\r\n' +
+    "          node-version: '22.23.5'\r\n" +
+    '\r\n' +
+    '      - name: Go build cache - where and which week\r\n' +
+    '        id: cachekey\r\n' +
+    '        run: |\r\n' +
+    '          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"\r\n' +
+    '          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"\r\n' +
+    '\r\n' +
+    '      - name: Go build cache - restore\r\n' +
+    '        id: gocache\r\n' +
+    '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\r\n' +
+    '        with:\r\n' +
+    '          path: |\r\n' +
+    '            ${{ steps.cachekey.outputs.dir }}\r\n' +
+    '            ~/go/pkg/mod\r\n' +
+    "          key: fast-go-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}\r\n" +
+    '          restore-keys: |\r\n' +
+    "            fast-go-${{ hashFiles('go.sum') }}-\r\n" +
+    '            fast-go-\r\n' +
+    '\r\n' +
+    '      - name: Scope - what does this change affect?\r\n' +
+    '        id: scope\r\n' +
+    "        if: ${{ github.event_name != 'push' }}\r\n" +
+    '        run: node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD\r\n' +
+    '\r\n' +
+    '      - name: Go - formatting of changed files\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.gofiles != '' }}\r\n" +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          # Judged on the committed text, like ci.yml. Older files on master that are not gofmt-clean are a separate pass (BL-032).\r\n' +
+    '          # The list is read line by line from git (a name with a space is one name); deleted files are left out.\r\n' +
+    '          unformatted=()\r\n' +
+    '          while IFS= read -r f; do\r\n' +
+    '            [ -n "$f" ] || continue\r\n' +
+    '            out="$(git show "HEAD:$f" | gofmt -l)"\r\n' +
+    '            [ -z "$out" ] || unformatted+=("$f")\r\n' +
+    "          done < <(git diff --no-renames --diff-filter=d --name-only HEAD^1 HEAD -- '*.go')\r\n" +
+    '          if [ "${#unformatted[@]}" -gt 0 ]; then\r\n' +
+    '            echo "::error::These Go files changed by this pull request are not gofmt-clean:"\r\n' +
+    '            printf \'  %s\\n\' "${unformatted[@]}"\r\n' +
+    '            echo "Run gofmt -w on them and commit."\r\n' +
+    '            exit 1\r\n' +
+    '          fi\r\n' +
+    '          echo "All changed Go files are gofmt-clean."\r\n' +
+    '\r\n' +
+    '      - name: Go - vet (Linux) and cross-vet (Windows) of the affected packages\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        env:\r\n' +
+    '          PACKAGES: ${{ steps.scope.outputs.packages }}\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          # shellcheck disable=SC2086\r\n' +
+    '          go vet $PACKAGES &\r\n' +
+    '          linux_pid=$!\r\n' +
+    '          # Compiles the Windows-only files too (a Windows test cannot run here, but a Windows compile error is caught).\r\n' +
+    '          # shellcheck disable=SC2086\r\n' +
+    '          GOOS=windows go vet $PACKAGES &\r\n' +
+    '          windows_pid=$!\r\n' +
+    '          # Wait for both even when one fails; a bare wait would hide failures.\r\n' +
+    '          status=0\r\n' +
+    '          wait "$linux_pid" || status=1\r\n' +
+    '          wait "$windows_pid" || status=1\r\n' +
+    '          exit "$status"\r\n' +
+    '\r\n' +
+    '      # BL-422: the sidecar tag (no embedded dashboard) must keep compiling. Only the root package differs between the two builds.\r\n' +
+    '      - name: Go - build with the tauri_sidecar tag\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        env:\r\n' +
+    '          CGO_ENABLED: "0"\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          go build -tags tauri_sidecar ./...\r\n' +
+    '          go test -count=1 -tags tauri_sidecar .\r\n' +
+    '\r\n' +
+    '      - name: Go - modules are tidy\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"\r\n' +
+    `          if grep -Eq '^go\\.(mod|sum)$' "$RUNNER_TEMP/changed.txt"; then\r\n` +
+    '            go mod tidy\r\n' +
+    '            git diff --exit-code go.mod go.sum\r\n' +
+    '          else\r\n' +
+    '            echo "go.mod and go.sum are not changed by this pull request."\r\n' +
+    '          fi\r\n' +
+    '\r\n' +
+    '      - name: Go - compile everything and warm the cache (push to develop only)\r\n' +
+    "        if: ${{ github.event_name == 'push' }}\r\n" +
+    '        env:\r\n' +
+    '          CGO_ENABLED: "0"\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          go vet ./... &\r\n' +
+    '          linux_pid=$!\r\n' +
+    '          GOOS=windows go vet ./... &\r\n' +
+    '          windows_pid=$!\r\n' +
+    '          status=0\r\n' +
+    '          wait "$linux_pid" || status=1\r\n' +
+    '          wait "$windows_pid" || status=1\r\n' +
+    '          [ "$status" = 0 ] || exit "$status"\r\n' +
+    '          # Compiles every test binary without running a test, so a pull request that tests a few packages finds them built.\r\n' +
+    "          go test -count=1 -cover -run '^$' ./...\r\n" +
+    '\r\n' +
+    '      - name: Go build cache - save (push to develop only)\r\n' +
+    "        if: ${{ success() && github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true' }}\r\n" +
+    '        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\r\n' +
+    '        with:\r\n' +
+    '          path: |\r\n' +
+    '            ${{ steps.cachekey.outputs.dir }}\r\n' +
+    '            ~/go/pkg/mod\r\n' +
+    '          key: fast-go-${{ hashFil'... 27925 more characters,
+  expected: 'name: Fast gate\r\n' +
+    '\r\n' +
+    '# The check for pull requests into `develop` (the release train, see docs/ci/RELEASE-TRAIN.md).\r\n' +
+    '# Full CI (ci.yml: Windows tests, race, exe build, screenshots, docs) does NOT run per pull request any more:\r\n' +
+    '# it runs on every push to develop (the newest one wins) and on the pull request that promotes develop to master.\r\n' +
+    '#\r\n' +
+    '# The required status check on develop is the job named `fast-build`. It is NOT called `build`: the promotion pull request into\r\n' +
+    "# master runs ci.yml's `build`, and two checks with one name on one commit could be mixed up (review of PR 126). One list per job (they start\r\n" +
+    '# together; the pull request waits for the slowest one, see docs/ci/CI-SPEED.md):\r\n' +
+    '#   go        scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed files,\r\n' +
+    '#             go vet on Linux and cross-vet for Windows, the tauri_sidecar build, go mod tidy when go.mod or go.sum changed.\r\n' +
+    '#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Four shards.\r\n' +
+    '#   go-tests-windows  the same affected packages on Windows; any test failure fails the job, like full CI. Four shards.\r\n' +
+    '#   go-cover  the diff-coverage report (report only, not in the gate).\r\n' +
+    '#   ci-tools  the self-tests of the CI tools and the action-pin check.\r\n' +
+    '#   web       only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed\r\n' +
+    '#             files: pull requests into develop do not commit web/dist, cmd/unravis-setup/ui or cmd/unravis-lite/ui (they would conflict on\r\n' +
+    '#             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).\r\n' +
+    "#             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.\r\n" +
+    "#   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.\r\n" +
+    '#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows and web passed.\r\n' +
+    '# Not in this gate (it is in the full run on develop and on promotion): the race run, the exe build,\r\n' +
+    '# screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.\r\n' +
+    '# A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.\r\n' +
+    'on:\r\n' +
+    '  pull_request:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  push:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  # Cutover (docs/ci/CUTOVER.md), step 1 of 2: "Run workflow" (or `unravis-ci fallback <pr>`) runs the same gate by hand, on the branch of\r\n' +
+    "  # a pull request, for the day the local pipeline's PC is away. A manual run checks the branch merged into develop, the same shape as the\r\n" +
+    '  # merge commit of a pull request (see the "Merge develop into the checkout" step), so the gate is as strict as for a pull request.\r\n' +
+    '  # Nothing else changes in this step: GitHub still starts the gate by itself. Step 2 removes the two triggers above.\r\n' +
+    '  workflow_dispatch:\r\n' +
+    '\r\n' +
+    'permissions:\r\n' +
+    '  contents: read\r\n' +
+    '\r\n' +
+    'concurrency:\r\n' +
+    '  group: fast-gate-${{ github.ref }}\r\n' +
+    '  cancel-in-progress: true\r\n' +
+    '\r\n' +
+    'jobs:\r\n' +
+    '  # CI-SPEED (docs/ci/CI-SPEED.md): the Go work of the gate used to be one long job (self-tests, vet, tests, coverage, tidy). It is now\r\n' +
+    '  # parallel jobs that start together, so the pull request waits for the slowest one and not for the sum:\r\n' +
+    '  #   go        scope, gofmt of changed files, vet + cross-vet, tauri_sidecar build, go mod tidy (and, on a push, the cache warm-up)\r\n' +
+    '  #   go-tests  the affected packages, in four shards when many packages are affected (tools/ci/shard-go-packages.mjs --solo-up-to)\r\n' +
+    '  #   go-tests-windows  the affected packages on Windows, with the same scope and four-shard split\r\n' +
+    "  #   go-cover  report only: joins the shards' coverage profiles and judges the changed lines\r\n" +
+    '  #   ci-tools  the self-tests of the CI tools and the action-pin check\r\n' +
+    '  # Each Go job works out the scope itself (a few seconds): `needs` outputs would tie them together for nothing.\r\n' +
+    '  go:\r\n' +
+    '    runs-on: ubuntu-24.04\r\n' +
+    '    timeout-minutes: 5\r\n' +
+    '    steps:\r\n' +
+    '      # Third-party actions are pinned to a full commit SHA (see ci.yml for how to update one).\r\n' +
+    '      - name: Check out the code\r\n' +
+    '        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\r\n' +
+    '        with:\r\n' +
+    '          # The checked-out commit of a pull request is the merge with develop; its first parent is the develop tip.\r\n' +
+    '          fetch-depth: 2\r\n' +
+    '\r\n' +
+    '      - name: Merge develop into the checkout (manual runs only)\r\n' +
+    '        # See tools/ci/fast-gate-merge-develop.sh: a manual run checks the same merge commit a pull request has (HEAD^1 = the develop tip).\r\n' +
+    "        if: ${{ github.event_name == 'workflow_dispatch' }}\r\n" +
+    '        run: bash tools/ci/fast-gate-merge-develop.sh\r\n' +
+    '\r\n' +
+    '      - name: Set up Go\r\n' +
+    '        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0\r\n' +
+    '        with:\r\n' +
+    '          go-version-file: go.mod\r\n' +
+    '          cache: false\r\n' +
+    '\r\n' +
+    '      - name: Set up Node\r\n' +
+    '        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0\r\n' +
+    '        with:\r\n' +
+    "          node-version: '22.23.5'\r\n" +
+    '\r\n' +
+    '      - name: Go build cache - where and which week\r\n' +
+    '        id: cachekey\r\n' +
+    '        run: |\r\n' +
+    '          echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"\r\n' +
+    '          echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"\r\n' +
+    '\r\n' +
+    '      - name: Go build cache - restore\r\n' +
+    '        id: gocache\r\n' +
+    '        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\r\n' +
+    '        with:\r\n' +
+    '          path: |\r\n' +
+    '            ${{ steps.cachekey.outputs.dir }}\r\n' +
+    '            ~/go/pkg/mod\r\n' +
+    "          key: fast-go-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}\r\n" +
+    '          restore-keys: |\r\n' +
+    "            fast-go-${{ hashFiles('go.sum') }}-\r\n" +
+    '            fast-go-\r\n' +
+    '\r\n' +
+    '      - name: Scope - what does this change affect?\r\n' +
+    '        id: scope\r\n' +
+    "        if: ${{ github.event_name != 'push' }}\r\n" +
+    '        run: node tools/ci/fast-scope.mjs --base HEAD^1 --head HEAD\r\n' +
+    '\r\n' +
+    '      - name: Go - formatting of changed files\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.gofiles != '' }}\r\n" +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          # Judged on the committed text, like ci.yml. Older files on master that are not gofmt-clean are a separate pass (BL-032).\r\n' +
+    '          # The list is read line by line from git (a name with a space is one name); deleted files are left out.\r\n' +
+    '          unformatted=()\r\n' +
+    '          while IFS= read -r f; do\r\n' +
+    '            [ -n "$f" ] || continue\r\n' +
+    '            out="$(git show "HEAD:$f" | gofmt -l)"\r\n' +
+    '            [ -z "$out" ] || unformatted+=("$f")\r\n' +
+    "          done < <(git diff --no-renames --diff-filter=d --name-only HEAD^1 HEAD -- '*.go')\r\n" +
+    '          if [ "${#unformatted[@]}" -gt 0 ]; then\r\n' +
+    '            echo "::error::These Go files changed by this pull request are not gofmt-clean:"\r\n' +
+    '            printf \'  %s\\n\' "${unformatted[@]}"\r\n' +
+    '            echo "Run gofmt -w on them and commit."\r\n' +
+    '            exit 1\r\n' +
+    '          fi\r\n' +
+    '          echo "All changed Go files are gofmt-clean."\r\n' +
+    '\r\n' +
+    '      - name: Go - vet (Linux) and cross-vet (Windows) of the affected packages\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        env:\r\n' +
+    '          PACKAGES: ${{ steps.scope.outputs.packages }}\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          # shellcheck disable=SC2086\r\n' +
+    '          go vet $PACKAGES &\r\n' +
+    '          linux_pid=$!\r\n' +
+    '          # Compiles the Windows-only files too (a Windows test cannot run here, but a Windows compile error is caught).\r\n' +
+    '          # shellcheck disable=SC2086\r\n' +
+    '          GOOS=windows go vet $PACKAGES &\r\n' +
+    '          windows_pid=$!\r\n' +
+    '          # Wait for both even when one fails; a bare wait would hide failures.\r\n' +
+    '          status=0\r\n' +
+    '          wait "$linux_pid" || status=1\r\n' +
+    '          wait "$windows_pid" || status=1\r\n' +
+    '          exit "$status"\r\n' +
+    '\r\n' +
+    '      # BL-422: the sidecar tag (no embedded dashboard) must keep compiling. Only the root package differs between the two builds.\r\n' +
+    '      - name: Go - build with the tauri_sidecar tag\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        env:\r\n' +
+    '          CGO_ENABLED: "0"\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          go build -tags tauri_sidecar ./...\r\n' +
+    '          go test -count=1 -tags tauri_sidecar .\r\n' +
+    '\r\n' +
+    '      - name: Go - modules are tidy\r\n' +
+    "        if: ${{ github.event_name != 'push' && steps.scope.outputs.go == 'true' }}\r\n" +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"\r\n' +
+    `          if grep -Eq '^go\\.(mod|sum)$' "$RUNNER_TEMP/changed.txt"; then\r\n` +
+    '            go mod tidy\r\n' +
+    '            git diff --exit-code go.mod go.sum\r\n' +
+    '          else\r\n' +
+    '            echo "go.mod and go.sum are not changed by this pull request."\r\n' +
+    '          fi\r\n' +
+    '\r\n' +
+    '      - name: Go - compile everything and warm the cache (push to develop only)\r\n' +
+    "        if: ${{ github.event_name == 'push' }}\r\n" +
+    '        env:\r\n' +
+    '          CGO_ENABLED: "0"\r\n' +
+    '        run: |\r\n' +
+    '          set -euo pipefail\r\n' +
+    '          go vet ./... &\r\n' +
+    '          linux_pid=$!\r\n' +
+    '          GOOS=windows go vet ./... &\r\n' +
+    '          windows_pid=$!\r\n' +
+    '          status=0\r\n' +
+    '          wait "$linux_pid" || status=1\r\n' +
+    '          wait "$windows_pid" || status=1\r\n' +
+    '          [ "$status" = 0 ] || exit "$status"\r\n' +
+    '          # Compiles every test binary without running a test, so a pull request that tests a few packages finds them built.\r\n' +
+    "          go test -count=1 -cover -run '^$' ./...\r\n" +
+    '\r\n' +
+    '      - name: Go build cache - save (push to develop only)\r\n' +
+    "        if: ${{ success() && github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true' }}\r\n" +
+    '        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0\r\n' +
+    '        with:\r\n' +
+    '          path: |\r\n' +
+    '            ${{ steps.cachekey.outputs.dir }}\r\n' +
+    '            ~/go/pkg/mod\r\n' +
+    '          key: fast-go-${{ hashFil'... 27925 more characters,
+  operator: 'notStrictEqual',
+  diff: 'simple'
+}
+
+Node.js v22.22.0
+exit=1

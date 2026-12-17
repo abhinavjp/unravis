@@ -96,7 +96,7 @@
   </div>
   <div class="field">
     <label for="{uid}-pass">{labels.password}</label>
-    <div class="secret">
+    <div class="cred-row">
       <input id="{uid}-pass" type={shown ? 'text' : 'password'} bind:value={password} oninput={onpassword} placeholder={passwordPlaceholder} autocomplete="new-password" spellcheck="false" maxlength="500" onkeydown={onkey} />
       {#if reveal}<button type="button" class="quiet-button" aria-pressed={shown} onclick={() => { shown = !shown; }}>{shown ? SOURCES_TEXT.mongoHidePassword : SOURCES_TEXT.mongoShowPassword}</button>{/if}
     </div>
@@ -118,7 +118,7 @@
   .field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   .field input[aria-invalid='true'] { border-color: var(--bad); }
   .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); overflow-wrap: anywhere; }
-  .secret { display: flex; gap: var(--space-2); align-items: center; }
+  .cred-row { display: flex; gap: var(--space-2); align-items: center; }
   .more[open] { display: grid; gap: var(--space-2); }
   .more summary { cursor: pointer; font-size: var(--fs-3); font-weight: 600; min-height: 36px; }
 </style>

@@ -266,6 +266,11 @@ func TestRemoveOwnPlaceholderLeavesOtherFilesAlone(t *testing.T) {
 	}
 	// Someone else's finished case under the same name.
 	mine = mk()
+	// Keep the placeholder's file alive under a second name, so the file system cannot hand its number (inode) to the files made
+	// below: a reused number made them look like the save's own placeholder, and the test failed now and then on Linux.
+	if err := os.Link(dst, filepath.Join(dir, "keep")); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Remove(dst); err != nil {
 		t.Fatal(err)
 	}

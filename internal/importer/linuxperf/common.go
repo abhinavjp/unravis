@@ -46,10 +46,11 @@
 //
 // Host: the file is for one host. The user must pick it (no host refuses the
 // file, unknown-host). A host name in the file (the sadf hostname column, the
-// pidstat banner) is mapped as win-counters maps a counter path: with a host
-// map it is the only mapping and an unknown name refuses the file; without one
-// the picked host stands for exactly one name (any letter case) and a second name
-// refuses the file. Names go to Report.ObservedHosts only. vmstat has none.
+// pidstat banner) is mapped through importer.HostFiler: a listed name, or a full
+// name whose first label is listed, maps to that host; on the explicit import an
+// unlisted name goes under the picked host, for one machine only (a second name
+// refuses the file); discovery refuses an unlisted name. Names go to
+// Report.ObservedHosts only. vmstat has none.
 //
 // Privacy: events carry a metric word from a fixed list, numbers and, for
 // pidstat, a process label and a process id. A process label is the executable
@@ -234,17 +235,19 @@ func epochTime(s string) (time.Time, bool) {
 	return t, true
 }
 
-// hostMap maps the host names of a file to hosts, as win-counters does.
+// hostMap maps the host names of a file to hosts by the importer rule
+// (importer.HostFiler): a listed name takes its listed hint; an unlisted name is
+// filed under the picked host only on the explicit import (or with no host map
+// wired), and for one machine only.
 type hostMap struct {
-	opts     importer.Options
-	acc      *wincsv.Acc
-	cache    map[string]importer.HostHint
-	onlyName string
-	haveOnly bool
+	opts  importer.Options
+	acc   *wincsv.Acc
+	cache map[string]importer.HostHint
+	filer *importer.HostFiler
 }
 
 func newHostMap(opts importer.Options, acc *wincsv.Acc) *hostMap {
-	return &hostMap{opts: opts, acc: acc, cache: map[string]importer.HostHint{}}
+	return &hostMap{opts: opts, acc: acc, cache: map[string]importer.HostHint{}, filer: importer.NewHostFiler(opts)}
 }
 
 // picked returns the host the user chose; a file for which it is the only source
@@ -268,28 +271,9 @@ func (m *hostMap) resolve(name string) (importer.HostHint, error) {
 	if err := m.acc.Observe(name); err != nil {
 		return importer.HostHint{}, err
 	}
-	var (
-		h  importer.HostHint
-		ok bool
-	)
-	switch {
-	case m.opts.Hosts != nil:
-		// The host map is the only mapping. An unknown name is never filed
-		// under the picked host.
-		h, ok = m.opts.Hosts(name)
-	case m.opts.Host != nil:
-		// No host map: the picked host stands for exactly one machine name (any
-		// letter case); a second name would put two machines under one label.
-		key := strings.ToLower(name)
-		if !m.haveOnly {
-			m.onlyName, m.haveOnly = key, true
-		}
-		if key == m.onlyName {
-			h, ok = *m.opts.Host, true
-		}
-	}
-	if !ok || h.Label == "" {
-		return importer.HostHint{}, importer.ErrUnknownHost
+	h, err := m.filer.File(name)
+	if err != nil {
+		return importer.HostHint{}, err
 	}
 	m.cache[name] = h
 	return h, nil
@@ -305,11 +289,17 @@ func parseValue(cell string) (v float64, present, ok bool) {
 		return 0, false, true
 	}
 	f, err := strconv.ParseFloat(cell, 64)
-	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 {
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f < 0 || f > maxValue {
 		return 0, false, false
 	}
 	return f, true, true
 }
+
+// maxValue is the largest cell read as a number. No column these tools print
+// comes near it (1e15 KiB is about an exabyte), and it keeps the KiB-to-bytes
+// conversion finite, so a damaged cell rejects its row instead of producing a
+// value no event can carry.
+const maxValue = 1e15
 
 // overPercent reports whether v is too large to be a percentage of a whole
 // (a little slack for rounding). It catches a row read under the wrong header.

@@ -6,6 +6,8 @@
       "query",
       "group",
       "points",
+      "loadCorrelation",
+      "loadReading",
       "note"
     ]
   },
@@ -53,6 +55,21 @@
     },
     "group": {
       "type": "object"
+    },
+    "loadCorrelation": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "loadReading": {
+      "enum": [
+        "slows_under_load",
+        "faster_under_load",
+        "no_clear_link",
+        "not_enough_data"
+      ],
+      "type": "string"
     },
     "note": {
       "type": "string"

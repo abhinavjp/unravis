@@ -55,6 +55,8 @@
     else problem = caseKeyErrorText(failure, has ? 'current' : 'new');
     if (failure.kind === 'throttled') {
       held = true;
+      // A second refusal starts the wait again: the old timer must not end the new wait early.
+      if (waitTimer) clearTimeout(waitTimer);
       waitTimer = setTimeout(() => { held = false; }, (failure.retryAfterSeconds ?? 1) * 1000);
     }
   }

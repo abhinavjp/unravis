@@ -47,14 +47,21 @@ test('C-5: BUCKET_SELECTOR_LABEL does not mention "red diamond"', () => {
 });
 
 // Render check: reuse the fix32 harness pattern if typescript is available.
-// If the module is missing (pre-existing environment gap) the test is skipped.
+// Only a missing typescript or svelte (an environment without node_modules) skips the test: a component that no longer
+// compiles or loads must fail here, not turn the render check into a silent skip.
 
 let chartModule = null;
 let Chart = null;
+let ts = null;
+let compile = null;
 try {
+  ts = require('typescript');
+  ({ compile } = require('svelte/compiler'));
+} catch (error) {
+  if (error.code !== 'MODULE_NOT_FOUND') throw error;
+}
+if (ts && compile) {
   const { createRequire } = require('node:module');
-  const ts = require('typescript');
-  const { compile } = require('svelte/compiler');
   const cache = new Map();
   function loadModule(relativePath) {
     const filename = path.join(root, relativePath);
@@ -81,8 +88,6 @@ try {
   }
   chartModule = loadModule('src/components/TracingChart.svelte');
   Chart = chartModule.default;
-} catch (_) {
-  // typescript or svelte/compiler not available in this environment; render tests are skipped.
 }
 
 test('C-5: rendered selector names the key in action words, and the hint rule is keyed on opensCall', { skip: !Chart }, () => {

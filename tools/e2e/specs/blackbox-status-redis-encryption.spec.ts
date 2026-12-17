@@ -44,7 +44,7 @@ for (const size of SIZES) {
       await dlg.getByLabel(/^Password/).fill(TYPED);
       // The CA file is needed first: nothing is sent without it.
       await dlg.locator('[data-key="save"]').click();
-      await expect(dlg.locator('.pop-body #res .result.bad')).toContainText('Type the path of the CA file (ca.pem) on this PC.');
+      await expect(dlg.locator('.pop-foot #res .result.bad')).toContainText('Type the path of the CA file (ca.pem) on this PC.');
       expect(sent).toHaveLength(0);
 
       await dlg.getByLabel('Path of ca.pem on this PC').fill('C:\\certs\\ca.pem');
@@ -77,7 +77,7 @@ for (const size of SIZES) {
       await dlg.getByRole('group', { name: 'Encryption' }).getByRole('radio', { name: /^On, checked with this PC/ }).check();
       await dlg.getByLabel(/^Password/).fill(TYPED);
       await dlg.locator('[data-key="save"]').click();
-      const res = dlg.locator('.pop-body #res .result.bad');
+      const res = dlg.locator('.pop-foot #res .result.bad');
       await expect(res).toContainText('Not saved.');
       await expect(res).toContainText(sentence);
       await expect(res).toContainText('Recording continues with the connection you had (127.0.0.1:6379).');

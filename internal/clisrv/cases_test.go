@@ -79,6 +79,31 @@ func TestCasesOverTheRealDashboardHandler(t *testing.T) {
 			t.Errorf("show has no %s: %s", k, s.Raw)
 		}
 	}
+	// GAP-32: the sections come from the real routes of the real handler and store; nothing was imported or tagged yet
+	if secs, _ := s.Data["sections"].([]any); len(secs) != 4 || s.Data["sectionsTruncated"] != false {
+		t.Errorf("sections: %s", s.Raw)
+	}
+	if errs, _ := s.Data["sectionErrors"].([]any); len(errs) != 0 {
+		t.Errorf("section errors on a plain case: %s", s.Raw)
+	}
+	if tags, ok := s.Data["sourceTags"].([]any); !ok || len(tags) != 0 {
+		t.Errorf("sourceTags: %s", s.Raw)
+	}
+	if files, ok := s.Data["importList"].([]any); !ok || len(files) != 0 {
+		t.Errorf("importList: %s", s.Raw)
+	}
+	if smp, _ := s.Data["sampler"].(map[string]any); smp["state"] != "idle" {
+		t.Errorf("sampler: %s", s.Raw)
+	}
+	if n := op(t, h, "cases.show", `{"id":"`+string(a.ID)+`","sections":[]}`); !n.OK || n.Data["sourceTags"] != nil || len(n.Data["sections"].([]any)) != 0 {
+		t.Errorf("no sections: %s", n.Raw)
+	}
+	if n := op(t, h, "cases.show", `{"id":"`+string(a.ID)+`","sections":["imports"]}`); !n.OK || n.Data["importList"] == nil || n.Data["sourceTags"] != nil {
+		t.Errorf("one section: %s", n.Raw)
+	}
+	if r := op(t, h, "cases.show", `{"id":"`+string(a.ID)+`","sections":["paths"]}`); r.OK || r.Error.Code != "INVALID_ARGUMENT" {
+		t.Errorf("an unknown section: %s", r.Raw)
+	}
 	// an id of the right shape that does not exist, and ids that are not ids
 	if r := op(t, h, "cases.show", `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaaa"}`); r.OK || r.Error.Code != "NOT_FOUND" {
 		t.Errorf("missing: %s", r.Raw)
@@ -305,7 +330,7 @@ func TestCasesProjectionKeys(t *testing.T) {
 		t.Errorf("the dashboard saw agent %q and token %q", ua, token)
 	}
 	s := op(t, h, "cases.show", `{"id":"`+id+`"}`)
-	if got := keys(s.Data); got != "archived,bytes,closed,created,envs,history,id,imports,keyLocked,missing,ownKey,sources,title,untrusted" {
+	if got := keys(s.Data); got != "archived,bytes,closed,created,environmentNames,envs,history,id,imports,keyLocked,missing,ownKey,sampler,sectionErrors,sections,sectionsTruncated,sources,title,untrusted" {
 		t.Errorf("show keys: %s", got)
 	}
 	if hh := s.Data["history"].([]any)[0].(map[string]any); keys(hh) != "at,kind" || hh["at"] != "2026-11-20T08:00:00Z" {

@@ -202,6 +202,7 @@ type state struct {
 	startCount     int
 	slowSeen       bool
 	hostLabel      string
+	filer          *importer.HostFiler // the picked-host rule; made on first use
 	timeSeen       bool
 	// markerAt is the time of the last marker emitted per kind; a repeated line with the same
 	// time (one "Waiting for connections" per listening socket) is emitted once.
@@ -422,20 +423,33 @@ func handleLine(line []byte, no int64, st *state, opts importer.Options, rep *im
 // observeHost records the server's own host name. A raw name is reported only when the
 // user did not pick the host; the service maps or refuses it and the name is never stored.
 // When the user picked a host, a name in the file that the host map knows under another
-// label refuses the file (the same rule as the SQL Server XE importer); a name the map does
-// not know leaves the pick in force. A file whose start-up line is missing (a rotated
-// piece) names no host: without a pick it is refused as an unknown host.
+// label refuses the file (the same rule as the SQL Server XE importer). A name the map
+// does not know is filed under the pick through importer.HostFiler, for one machine only:
+// a second distinct unlisted name, or an unlisted name next to the picked host's own
+// listed name, refuses the file, so start-up lines of several servers are never merged
+// under the pick. Without a pick, every listed name must carry one label; a second label
+// refuses the file. A file whose start-up line is missing (a rotated piece) names no
+// host: without a pick it is refused as an unknown host.
 func observeHost(name string, st *state, opts importer.Options, rep *importer.Report) error {
 	if name == "" || len(name) > 253 || !utf8.ValidString(name) || strings.ContainsAny(name, "\x00\r\n\t") {
 		return nil
 	}
 	if opts.Host != nil {
-		if opts.Hosts != nil {
-			if hh, ok := opts.Hosts(name); ok && hh.Label != "" && hh.Label != opts.Host.Label {
-				return importer.ErrUnknownHost
-			}
+		if hh, ok := opts.LookupHost(name); ok && hh.Label != opts.Host.Label {
+			return importer.ErrUnknownHost
 		}
-		return nil
+		if opts.Host.Label == "" {
+			return nil
+		}
+		if st.filer == nil {
+			// One unlisted name stays accepted on discovery too, as before: it is
+			// the server's own name in its own log.
+			o := opts
+			o.AllowUnlistedHost = true
+			st.filer = importer.NewHostFiler(o)
+		}
+		_, err := st.filer.File(name)
+		return err
 	}
 	if err := rep.Observe(name); err != nil {
 		return err
@@ -443,13 +457,14 @@ func observeHost(name string, st *state, opts importer.Options, rep *importer.Re
 	if opts.Hosts == nil {
 		return nil
 	}
-	hh, ok := opts.Hosts(name)
-	if !ok || hh.Label == "" {
+	hh, ok := opts.LookupHost(name)
+	if !ok {
 		return importer.ErrUnknownHost
 	}
-	if st.hostLabel == "" {
-		st.hostLabel = hh.Label
+	if st.hostLabel != "" && st.hostLabel != hh.Label {
+		return importer.ErrUnknownHost
 	}
+	st.hostLabel = hh.Label
 	return nil
 }
 

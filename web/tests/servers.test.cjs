@@ -136,7 +136,7 @@ test('only an accepted machine that is not known to be off may be ticked', () =>
   assert.equal(sv.machineChoice({ state: 'rejected' }).selectable, false);
 });
 
-test('ticking follows the pick rules and stops at 20 machines', () => {
+test('ticking follows the pick rules and has no machine limit', () => {
   const machines = [
     { id: 'a', state: 'accepted', online: true, chosen: true },
     { id: 'b', state: 'accepted', online: false },
@@ -153,8 +153,8 @@ test('ticking follows the pick rules and stops at 20 machines', () => {
   assert.deepEqual(sv.togglePick(['a', 'd'], machines, 'a', false), ['d']);
   const many = Array.from({ length: 25 }, (_, i) => ({ id: 'm' + i, state: 'accepted', online: true }));
   const full = many.slice(0, 20).map((m) => m.id);
-  assert.deepEqual(sv.togglePick(full, many, 'm21', true), full);
-  assert.equal(sv.initialPicks(many.map((m) => ({ ...m, chosen: true }))).length, 20);
+  assert.deepEqual(sv.togglePick(full, many, 'm21', true), [...full, 'm21']);
+  assert.equal(sv.initialPicks(many.map((m) => ({ ...m, chosen: true }))).length, 25);
 });
 
 test('the machine counts split accepted, online, off, waiting and refused', () => {
@@ -925,13 +925,11 @@ test('the machine list searches, filters, orders and selects in bulk', () => {
   const rows = pick.pickRows(machines, memory, 's', '', 'all');
   assert.deepEqual(rows.map((r) => r.eligible), [true, true, false, false]);
   const sel = pick.selectShown(['db-1'], rows);
-  assert.deepEqual(sel.picks, ['db-1', 'web-1']);
-  assert.equal(sel.leftOut, 0);
+  assert.deepEqual(sel, ['db-1', 'web-1']);
   assert.deepEqual(pick.clearShown(['db-1', 'web-1', 'zzz'], rows.slice(0, 2)), ['zzz']);
   const many = Array.from({ length: 30 }, (_, i) => machine('m' + i));
   const big = pick.selectShown([], pick.pickRows(many, {}, 's', '', 'all'));
-  assert.equal(big.picks.length, sv.MAX_MACHINES);
-  assert.equal(big.leftOut, 30 - sv.MAX_MACHINES);
+  assert.equal(big.length, 30);
 });
 
 test('how long ago reads in plain words', () => {
@@ -967,6 +965,33 @@ test('the reach step runs the real check for each machine once until folders cha
   assert.equal(checked.length, 4);
 });
 
+test('many machines: tests and folder lookups wait out the per-minute limit and every machine is checked', async () => {
+  let calls = 0, waits = 0, inFlight = 0, most = 0;
+  const result = { host: { os: 'linux', description: 'Linux', clockOffset: 0 }, folders: [] };
+  // Like the app: 60 connections a minute, then refused until the wait is over.
+  const limited = async (answer) => {
+    if (calls >= 60) throw new sv.ServersError({ status: 429, reason: 'rate', error: 'Too many tries in a minute.' });
+    calls++; most = Math.max(most, ++inFlight);
+    await Promise.resolve();
+    inFlight--;
+    return answer;
+  };
+  const order = [];
+  const { ServersFlow } = loadTypeScript('src/lib/serversFlow.svelte.ts', { './serversApi': { serversApi: {
+    test: (_id, m) => { order.push('t' + m); return limited(result); }, sources: (_id, m) => { order.push('s' + m); return limited({ found: false }); }
+  } }, './servers': sv });
+  const flow = new ServersFlow({ windows: () => null, now: () => NOW, sleep: async () => { if (++waits % 12 === 0) calls = 0; } });
+  const ids = Array.from({ length: 45 }, (_, i) => 'm' + i);
+  flow.server = savedServer({ minionIds: ids });
+  flow.step = 'reach';
+  await flow.testAll();
+  assert.ok(waits > 0);
+  assert.equal(most, 1);
+  // Twenty are checked, then their folders found, before the twenty-first is asked.
+  assert.ok(order.indexOf('sm19') < order.indexOf('tm20') && order.indexOf('tm19') < order.indexOf('sm0'));
+  assert.deepEqual(ids.filter((m) => flow.tests[m]?.state !== 'done' || flow.discoveries[m]?.state !== 'done'), []);
+});
+
 test('case purpose replans each item using its case windows or the ordinary default', async () => {
   const planned = [];
   const open = fields(NOW - 6 * HOUR, NOW - 3 * HOUR, NOW - 8 * HOUR, NOW - 7 * HOUR);
@@ -995,4 +1020,60 @@ test('a check that found no folders (the server sends null) reads as empty, neve
   assert.deepEqual(sv.readableTargets('M-1', none), []);
   assert.equal(sv.testVerdict(none), 'none');
   assert.doesNotThrow(() => sv.testChecks(none, 0));
+});
+
+test('a plan answer that comes back after a newer range was chosen is dropped (WO32-F02)', async () => {
+  const pending = [];
+  const flow = makeFlow({ plan: (_id, body) => new Promise((resolve) => pending.push({ body, resolve })) });
+  flow.server = savedServer();
+  const key = 'web-1|iis|D:\\Logs';
+  flow.targets = [{ key, machine: 'web-1', kind: 'iis', pullKind: 'iis', label: 'IIS logs', dir: 'D:\\Logs' }];
+  flow.rows[key] = { on: true, range: '72', state: 'idle', plan: null };
+  const older = flow.setRange(key, '24');
+  const newer = flow.setRange(key, '168');
+  assert.equal(pending.length, 2);
+  assert.deepEqual(pending.map((p) => p.body.sinceHours), [24, 168]);
+  const weekPlan = { kind: 'iis', dir: 'D:\\Logs', files: [{ name: 'week.log', size: 7, mtime: '' }], skipped: [], bytes: 7 };
+  const dayPlan = { kind: 'iis', dir: 'D:\\Logs', files: [], skipped: [], bytes: 0 };
+  pending[1].resolve(weekPlan);
+  await newer;
+  pending[0].resolve(dayPlan);
+  await older;
+  assert.equal(flow.rows[key].range, '168');
+  assert.equal(flow.rows[key].plan, weekPlan);
+  assert.equal(flow.rows[key].state, 'ok');
+  assert.equal(flow.rows[key].on, true);
+});
+
+test('one range for all servers drops a single-row plan read still running (WO32 review)', async () => {
+  const pending = [];
+  const tick = () => new Promise((r) => setImmediate(r));
+  const flow = makeFlow({ plan: (_id, body) => new Promise((resolve) => pending.push({ body, resolve })) });
+  flow.server = savedServer();
+  const a = 'web-1|iis|D:\\Logs', b = 'db-1|iis|D:\\Logs';
+  flow.targets = [
+    { key: a, machine: 'web-1', kind: 'iis', pullKind: 'iis', label: 'IIS logs', dir: 'D:\\Logs' },
+    { key: b, machine: 'db-1', kind: 'iis', pullKind: 'iis', label: 'IIS logs', dir: 'D:\\Logs' }
+  ];
+  flow.rows[a] = { on: true, range: '72', state: 'ok', plan: null };
+  flow.rows[b] = { on: true, range: '72', state: 'ok', plan: null };
+  flow.step = 'has';
+  const plan = (name) => ({ kind: 'iis', dir: 'D:\\Logs', files: [{ name, size: 1, mtime: '' }], skipped: [], bytes: 1 });
+  const single = flow.setRange(b, '24');
+  const all = flow.setAllRanges('168');
+  assert.deepEqual(pending.map((p) => [p.body.sinceHours]), [[24], [168]]);
+  const dayPlan = plan('day.log');
+  pending[0].resolve(dayPlan);
+  await single;
+  await tick();
+  pending[1].resolve(plan('a-week.log'));
+  await tick();
+  assert.equal(pending.length, 3, 'a 168-hour read is made for B');
+  assert.equal(pending[2].body.sinceHours, 168);
+  const weekPlan = plan('b-week.log');
+  pending[2].resolve(weekPlan);
+  await all;
+  assert.equal(flow.rows[b].range, '168');
+  assert.equal(flow.rows[b].plan, weekPlan);
+  assert.equal(flow.rows[b].state, 'ok');
 });

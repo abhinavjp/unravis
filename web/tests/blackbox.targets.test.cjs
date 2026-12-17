@@ -1068,3 +1068,33 @@ test('the stale "added" words are cleared when the name or the kind changes, and
   assert.match(BB_TEXT.targetsAddNeedsName, /Type a name/);
   assert.match(BB_TEXT.targetsAddAlready, /already on the list/);
 });
+
+/* ------------------------------------------------------------------ BL-1088: app pool sites line */
+
+test('poolSitesList formats the IIS sites using an app pool, or returns empty when none are sent', () => {
+  const f = bb.poolSitesList;
+  assert.equal(typeof f, 'function');
+  assert.equal(f({ name: 'DefaultAppPool' }), '');
+  assert.equal(f({ name: 'DefaultAppPool', sites: [] }), '');
+  assert.equal(f({ name: 'ShopPool', sites: [{ name: 'Shop', id: '12' }, { name: 'API', id: '2' }] }), 'Shop (W3SVC12), API (W3SVC2)');
+  assert.equal(f({ name: 'Site5Pool', sites: [{ name: '', id: '5' }] }), 'W3SVC5');
+  assert.equal(f({ name: 'ZeroPool', sites: [{ name: 'Root', id: '0' }] }), 'Root (W3SVC0)');
+  assert.equal(f({ name: 'BondPool', sites: [{ name: 'MI6', id: '007' }] }), 'MI6 (W3SVC7)');
+  assert.equal(f(undefined), '');
+  assert.equal(BB_TEXT.targetsPoolSitesLine('A (W3SVC1)', 0), 'Used by A (W3SVC1)');
+  assert.equal(BB_TEXT.targetsPoolSitesLine('A (W3SVC1)', 4), 'Used by A (W3SVC1) and 4 more');
+});
+
+test('the picker renders poolSitesList(t) with T.targetsPoolSitesLine only in the app pool rows, and the sites copy passes lint', () => {
+  const comp = read('src/components/BlackboxTargetPicker.svelte');
+  const poolBlock = comp.match(/\{#each shownTargets\('appPool'\)[\s\S]*?\{\/each\}/);
+  const serviceBlock = comp.match(/\{#each shownTargets\('service'\)[\s\S]*?\{\/each\}/);
+  assert.ok(poolBlock && serviceBlock);
+  assert.match(poolBlock[0], /\{#if poolSitesList\(t\)\}<span class="bb-note bb-sites">\{T\.targetsPoolSitesLine\(poolSitesList\(t\), typeof t\.sitesMore === 'number' \? t\.sitesMore : 0\)\}<\/span>\{\/if\}/);
+  assert.doesNotMatch(serviceBlock[0], /poolSitesList|targetsPoolSitesLine/);
+  const entries = blackboxCopyEntries();
+  assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
+  for (const id of ['blackbox.targetsPoolSitesLine.one', 'blackbox.targetsPoolSitesLine.more']) {
+    assert.ok(entries.some((e) => e.id === id), id + ' is linted');
+  }
+});

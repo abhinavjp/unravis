@@ -911,3 +911,77 @@ func TestBL1117DoctorOnlyDropsChecksTheAppDidNotFilter(t *testing.T) {
 		t.Fatalf("wrong check kept: %#v", checks[0])
 	}
 }
+
+// BL-1173: a failing sql-reader check's shared-state answer (built by the app from
+// state.FromDoctorCheck) survives blackboxDoctor's allow-list untouched: unlike reason/say/fix,
+// which are re-derived from this build's own registry, answer is decoded and passed through as-is.
+func TestBlackboxDoctorAnswerSurvivesSQLReaderFailure(t *testing.T) {
+	f, _ := newDoctorFake(t, 0, map[string]any{
+		"supported": true,
+		"version":   "1.2.3",
+		"at":        "2026-12-13T10:00:00Z",
+		"verdict":   "failing",
+		"checks": []any{
+			map[string]any{
+				"id":     "sql-reader",
+				"state":  "fail",
+				"reason": "connect",
+				"say":    "The SQL reader could not connect.",
+				"fix":    []string{"unravis-blackbox sql-status"},
+				"answer": map[string]any{
+					"state":  "service_unavailable",
+					"reason": "cannot_connect",
+					"say":    "The service that records this data is not available.",
+				},
+			},
+			map[string]any{"id": "elevation", "state": "ok"},
+		},
+	})
+	got := bbcCall(t, f.bridge(), "blackbox_doctor", `{}`)
+	checks, _ := got["checks"].([]any)
+	var sqlReader map[string]any
+	for _, raw := range checks {
+		c, _ := raw.(map[string]any)
+		if c["id"] == "sql-reader" {
+			sqlReader = c
+		}
+	}
+	if sqlReader == nil {
+		t.Fatalf("sql-reader check missing from %#v", checks)
+	}
+	answer, _ := sqlReader["answer"].(map[string]any)
+	if answer == nil {
+		t.Fatalf("sql-reader check has no answer: %#v", sqlReader)
+	}
+	if answer["state"] != "service_unavailable" || answer["reason"] != "cannot_connect" {
+		t.Fatalf("answer = %#v, want state service_unavailable reason cannot_connect", answer)
+	}
+	for _, raw := range checks {
+		c, _ := raw.(map[string]any)
+		if c["id"] == "elevation" {
+			if _, has := c["answer"]; has {
+				t.Fatalf("a healthy (ok) check must carry no answer, got %#v", c)
+			}
+		}
+	}
+}
+
+// BL-1174: the tool believes only (group, reason) of a collection and writes every text itself.
+func TestBlackboxDoctorCollectionsAreRebuilt(t *testing.T) {
+	f, _ := newDoctorFake(t, 0, map[string]any{
+		"supported": true, "verdict": "healthy", "checks": []any{},
+		"collections": []any{
+			map[string]any{"group": "vm", "reason": "off", "say": "PLANTED", "fix": []string{"format c:"}, "class": "PLANTED", "state": "observed"},
+			map[string]any{"group": "PLANTED", "reason": "off"},
+		},
+	})
+	got := bbcCall(t, f.bridge(), "blackbox_doctor", `{}`)
+	raw, _ := json.Marshal(got)
+	if strings.Contains(string(raw), "PLANTED") || strings.Contains(string(raw), "format c") {
+		t.Fatalf("upstream text reached the answer: %s", raw)
+	}
+	list, _ := got["collections"].([]any)
+	if len(list) != 1 || !strings.Contains(got["text"].(string), "config set host.vm on") {
+		t.Fatalf("collections: %s", raw)
+	}
+}

@@ -230,10 +230,17 @@ func checkCasePath(p string) (string, bool) {
 	return clean, true
 }
 
-// insideRoot reports whether p is the cases folder or below it.
+// insideRoot reports whether p is the cases folder or below it. A root that ends
+// in a separator (a drive root such as `C:\`, which Clean keeps) gets no second one.
 func insideRoot(p, root string) bool {
 	p, root = strings.ToLower(filepath.Clean(p)), strings.ToLower(filepath.Clean(root))
-	return p == root || strings.HasPrefix(p, root+`\`)
+	if p == root {
+		return true
+	}
+	if !strings.HasSuffix(root, `\`) {
+		root += `\`
+	}
+	return strings.HasPrefix(p, root)
 }
 
 /* --------------------------------------------------------------- export */

@@ -119,7 +119,7 @@ func TestGroupCPUProfile(t *testing.T) {
 	}
 
 	// Experiment (measurement only, no change to the recorder): how much of a PDH group's cost is the one PdhCollectQueryData
-	// call, and does reading the same object through ONE query cost less than through two? Each source is opened and read
+	// call and how much does each counter cost? Each source is opened and read
 	// like a group's own, one at a time.
 	union := func(lists ...[]string) []string {
 		var out []string
@@ -133,9 +133,6 @@ func TestGroupCPUProfile(t *testing.T) {
 		name  string
 		paths []string
 	}{
-		{"proc10 alone", proc10Paths},
-		{"procIO alone", procIOPaths()},
-		{"proc10+procIO in one query", union(proc10Paths, procIOPaths())},
 		{`\Process(*) one counter`, []string{`\Process(*)\ID Process`}},
 		{"diskCpu alone", diskCPUPaths()},
 		{`\PhysicalDisk(*) x5`, diskCPUPaths()[:5]},

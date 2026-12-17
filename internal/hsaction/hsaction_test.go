@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	_ "time/tzdata" // America/New_York for the summer-time test on any machine
 
 	"api-audit-explorer/internal/activitylog"
 	"api-audit-explorer/internal/localci"
@@ -364,6 +365,7 @@ func TestMachinesV11Actions(t *testing.T) {
 }
 
 func TestStartOfflineWithFakeSpawner(t *testing.T) {
+	forgetStarts(t)
 	dir, _ := store(t, "m1")
 	hb := localci.Heartbeat{Name: "m1", LastSeen: time.Now().Add(-time.Hour)}
 	b, _ := json.Marshal(hb)
@@ -455,5 +457,24 @@ func TestMachineResumeOutcomesAndSlots(t *testing.T) {
 	}
 	if len(entries(t, dir)) != 14 {
 		t.Fatalf("activity: %+v", entries(t, dir))
+	}
+}
+
+// WO10-F03: in a zone with summer time, 3650 days ahead measured on the calendar can be an hour shorter than 3650 * 24h,
+// so the longest hold ParseWhen accepts was refused on some days of the year.
+func TestLongestHoldIsAcceptedAcrossSummerTime(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 2027-03-13 is standard time; 3650 days later (2037-03-10) is summer time, which began on 2037-03-08.
+	now := time.Date(2027, 3, 13, 12, 0, 0, 0, ny)
+	dir, _ := store(t, "m1")
+	env := Env{Dir: dir, Actor: "cli", Person: "pat", Now: func() time.Time { return now }}
+	if res := Run(env, "hold.add", &HoldAddArgs{Project: "unravis", Until: "3650d", Reason: "r"}); !res.OK {
+		t.Fatalf("3650d hold across summer time: %+v", res)
+	}
+	if res := Run(env, "hold.add", &HoldAddArgs{Project: "unravis", Until: "87601h", Reason: "r"}); res.OK {
+		t.Fatalf("a hold past %d days must still be refused: %+v", MaxHoldDays, res)
 	}
 }

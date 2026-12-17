@@ -4,6 +4,7 @@ package audit
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +21,9 @@ import (
 )
 
 var ErrNoAudit = errors.New("servers audit log is unavailable")
+
+// errShortened refuses an append to a log that lost lines since this process last read or wrote it.
+var errShortened = errors.New("servers audit log was shortened")
 
 const (
 	OK      = "ok"
@@ -44,6 +48,59 @@ type Record struct {
 	Reason    string `json:"reason"`
 	Prev      string `json:"prev"`
 	Hash      string `json:"hash,omitempty"`
+	// Actor says who asked for the operation (ActorUI, ActorCLI and so on). It is the last field and omitted when empty, so a line
+	// written before it existed re-encodes to the same bytes and still verifies. It is inside the hashed line: editing it later breaks
+	// the chain. Reads that go through the MCP bridge leave it empty (the dashboard cannot tell who asked); the writes always name it.
+	Actor string `json:"actor,omitempty"`
+}
+
+// Actors that may be named on a line. The actor is chosen by the code that carries the request out (WithActor), never by a client header.
+const (
+	ActorUI       = "ui"
+	ActorCLI      = "cli"
+	ActorSchedule = "schedule"
+	ActorMCP      = "mcp"
+	ActorCode     = "code"
+	// ActorHTTP is a request that reached the dashboard over HTTP and was not proven to come from the app's own page (no in-process door
+	// set an actor, and the browser's same-origin marker was missing). Any local program that holds the session token looks like this.
+	ActorHTTP = "http"
+)
+
+// ErrInvalidActor: the actor is not one of the six above, or a write line has none.
+var ErrInvalidActor = errors.New("servers audit line has no valid actor")
+
+func validActor(a string) bool {
+	switch a {
+	case ActorUI, ActorCLI, ActorSchedule, ActorMCP, ActorCode, ActorHTTP:
+		return true
+	}
+	return false
+}
+
+// writeVerbs are the lines that change something on this PC or in the saved list; they must name their actor.
+var writeVerbs = map[string]bool{"pull-start": true, "pull-finish": true, "pull-cancel": true, "pin": true, "replace-key": true}
+
+type actorKey struct{}
+
+// WithActor returns a context that carries the actor of a request. Only code in this process can set it: an HTTP client cannot, because
+// the value lives in the Go context and is never read from a header.
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+// ActorIn is the actor a context carries, and whether it carries a valid one.
+func ActorIn(ctx context.Context) (string, bool) {
+	a, ok := ctx.Value(actorKey{}).(string)
+	return a, ok && validActor(a)
+}
+
+// ActorFrom is the actor a context carries; ActorHTTP when it carries none: a request that came in over HTTP is not proven to be the
+// person's own window, so it is never named "ui" here. The Servers routes name "ui" themselves, from the browser's same-origin marker.
+func ActorFrom(ctx context.Context) string {
+	if a, ok := ActorIn(ctx); ok {
+		return a
+	}
+	return ActorHTTP
 }
 
 type tail struct {
@@ -91,6 +148,9 @@ func (l *Log) Append(r Record) error {
 	if l == nil {
 		return ErrNoAudit
 	}
+	if (r.Actor != "" || writeVerbs[r.Verb]) && !validActor(r.Actor) {
+		return ErrInvalidActor
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.unusable {
@@ -125,6 +185,10 @@ func (l *Log) Append(r Record) error {
 		return os.ErrPermission
 	}
 	t := l.tail
+	if info.Size() < t.size {
+		// Checked before the last line is read back: a read past the end would only say "EOF".
+		return errShortened
+	}
 	if t.length != 0 {
 		last := make([]byte, t.length)
 		if _, err := f.ReadAt(last, t.size-int64(t.length)); err != nil {
@@ -141,7 +205,7 @@ func (l *Log) Append(r Record) error {
 			return err
 		}
 		if t.seq <= l.tail.seq {
-			return errors.New("servers audit log was shortened")
+			return errShortened
 		}
 	}
 	r.Seq, r.Prev = t.seq+1, t.hash

@@ -96,7 +96,8 @@ type RecorderOptions struct {
 	// Diag is the diagnostics log. Optional: nil writes nothing.
 	Diag *DiagLog
 	// ExtraLogRoots names more folders for the logs catalogue, for example the IIS site folders the sources manifest
-	// found. Optional: nil uses only the configured folders.
+	// found. Optional: nil uses only the configured folders. It is called on the logs walk's own goroutine
+	// (SWP-1129-1), never on the tick, so it must be safe for concurrent use; SourcesKeeper.LogRoots is.
 	ExtraLogRoots func() []string
 }
 
@@ -138,8 +139,10 @@ type Recorder struct {
 	haveTick      bool
 	lastHK        time.Time
 	lastLogs      time.Time
-	logsTruncated bool // the last logs scan stopped at its entry budget
-	logs          []LogEntry
+	logsSeq       uint64      // completed catalogue walks already carried by a sample
+	logsTruncated bool        // the last logs scan stopped at its entry budget
+	logs          []LogEntry  // the last completed walk; tick goroutine only
+	walk          *logsWalk   // the catalogue walk, on its own goroutine
 	vols          volumeCache // tick goroutine only (its rows have their own lock)
 	sel           diskSel     // what Config.DiskDrives selects; fixed at start
 	shares        *shareWatch // nil without shares to read
@@ -151,7 +154,8 @@ type Recorder struct {
 	lastFreeMem   time.Time
 	self          selfTracker // this run's own cost; tick goroutine only
 
-	// Diagnostics (tick goroutine only): where the rounds went, kept cheap.
+	// Diagnostics of the rounds, kept cheap: these fields are the tick goroutine's alone. The logs catalogue walk
+	// writes its own two fixed lines (a panic, a walk in flight too long) from its own goroutine.
 	sched         schedInfo // set by Run just before each Tick
 	agg           diagAgg
 	lastBeat      time.Time
@@ -179,6 +183,7 @@ func NewRecorder(o RecorderOptions) *Recorder {
 		o.Mono = func() time.Duration { return time.Since(start) }
 	}
 	r := &Recorder{o: o, now: o.Now, started: o.Now().UTC(), writeOK: true, collectOK: true}
+	r.walk = newLogsWalk(o.Diag)
 	r.vols.lister = o.Volumes
 	r.sel = o.Config.diskSelection()
 	r.vols.sel = r.sel
@@ -222,7 +227,8 @@ func (r *Recorder) limits() Limits {
 }
 
 // Run samples until ctx is done, then closes the run cleanly. The first sample
-// is taken at once.
+// is taken at once. A Recorder runs once: the stop at the end closes its store,
+// its collector and its logs walk, so a new run needs a new Recorder.
 func (r *Recorder) Run(ctx context.Context) error {
 	r.diagStart()
 	// The collector's waits end early when the recorder stops. A read already
@@ -290,6 +296,10 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 }
 
 func (r *Recorder) stop(reason string) error {
+	if r.walk != nil {
+		// Ends the catalogue walk at its next batch or folder boundary; it never waits for it.
+		r.walk.close()
+	}
 	if r.o.Diag != nil {
 		r.diagBeat(r.now().UTC())
 		r.o.Diag.Line("stop", "reason", reason)
@@ -443,20 +453,32 @@ func (r *Recorder) Tick(now time.Time) {
 	if r.shares != nil {
 		r.shares.poll(now) // starts the due reads on their own goroutines; never waits for one
 	}
-	if r.o.Config.Record.LogsCatalogue && (r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs)) {
-		roots := r.o.Config.LogPaths
-		if r.o.ExtraLogRoots != nil {
-			roots = MergeLogRoots(roots, r.o.ExtraLogRoots())
+	if r.o.Config.Record.LogsCatalogue {
+		// The last COMPLETED walk is read BEFORE a new one is started, so a walk this tick starts can never land on
+		// this tick: the sample that starts a walk never carries the catalogue that walk produced. The order is the
+		// guarantee — reading it after the start would make it a coin flip.
+		entries, st, seq := r.walk.snapshot()
+		if r.lastLogs.IsZero() || now.Sub(r.lastLogs) >= logsEvery || now.Before(r.lastLogs) {
+			// The catalogue walk runs on its own goroutine (SWP-1129-1): a slow share or a huge folder can never
+			// delay this tick. A walk that is still running is skipped, never queued, and the next round tries again.
+			if r.walk.start(r.logRoots) {
+				r.lastLogs = now
+			}
 		}
-		var st LogScanStatus
-		r.logs, st = CatalogueLogsStatus(roots)
-		if st.Truncated != r.logsTruncated {
-			// A very large log folder was only partly read: say so once, and again when that changes.
-			r.logsTruncated = st.Truncated
-			r.o.Diag.Line("logs", "truncated", st.Truncated, "visited", st.Visited)
+		// The tick only carries the last completed walk, and only when it is new. A walk that panics or is cancelled
+		// publishes nothing, so the previous catalogue stays.
+		if seq != r.logsSeq {
+			r.logsSeq, r.logs = seq, entries
+			if st.Truncated != r.logsTruncated {
+				// A very large log folder was only partly read: say so once, and again when that changes.
+				r.logsTruncated = st.Truncated
+				r.o.Diag.Line("logs", "truncated", st.Truncated, "visited", st.Visited)
+			}
+			s.Logs = r.logs
 		}
-		r.lastLogs = now
-		s.Logs = r.logs
+		// A walk Windows never answers freezes the catalogue for the life of the process and cannot say so itself:
+		// the tick says it, rate limited and in fixed words.
+		r.walk.slowNote(logsEvery)
 	}
 	hint := ""
 	if r.resumedFlag {
@@ -488,6 +510,16 @@ func (r *Recorder) Tick(now time.Time) {
 	r.lastSample = now
 	r.mu.Unlock()
 	r.recoveredEvent(&r.writeF, now, EventWriteRecovered)
+}
+
+// logRoots are the folders the next catalogue walk reads: the configured ones plus the folders the sources manifest
+// found (BL-764). It runs on the walk goroutine, never on the tick.
+func (r *Recorder) logRoots() []string {
+	roots := r.o.Config.LogPaths
+	if r.o.ExtraLogRoots != nil {
+		roots = MergeLogRoots(roots, r.o.ExtraLogRoots())
+	}
+	return roots
 }
 
 // failureTrack follows one kind of failure (collect or write) across rounds:

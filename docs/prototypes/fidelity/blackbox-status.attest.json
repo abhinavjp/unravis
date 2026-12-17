@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "92c56ff8838f5bd9c70db9c1c05831c490f2ed650560540f0b80d6ee73e6f42e",
-  "builtTreeHash": "3bfe529a49ef5bfa2c6a5477b45a78c0d0d6806aeecb314e20c8c2ee1456d627",
-  "generatedAt": "2026-12-13T13:24:35.217Z",
+  "prototypeSha256": "1c8f22bddaa44c9a196dac702f90cfc1b8e2ae53b6834f4cfcdc0456974fb820",
+  "builtTreeHash": "58e352d6419863b83b7d955c5a8e200da2659686e23dbc702ae0d0d2eb2afa24",
+  "generatedAt": "2026-12-16T10:25:02.194Z",
   "gate": {
-    "states": 10964,
-    "pass": 10964,
+    "states": 10522,
+    "pass": 10522,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 72,
-    "verdictsStructural": 10892,
-    "verdictsTotal": 10964,
+    "verdictsMatches": 0,
+    "verdictsStructural": 10522,
+    "verdictsTotal": 10522,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -39,25 +39,25 @@
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 2332
+      "states": 550
     },
     {
       "id": "DEV-21",
-      "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026.",
+      "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 2332
+      "states": 550
     },
     {
       "id": "DEV-22",
       "note": "Covered as the knock-on layout of DEV-21: the button row in the overview headline (div.hl-act) is now a wrapping row everywhere, because the same change that added the doctor buttons made it one for every screen. On the overview of another server no new button is shown (there is no doctor button there), so DEV-20 never fires and DEV-21 never applies, yet the row’s style still differs (flexWrap and justifyContent). Only those four style entries are covered; sizes, colours and fonts are not. Approved through nachi’s DOC answer of 13 Dec 2026 09:18 UTC (DOC = A); decided by the coordinator session on 13 Dec 2026. Re-baseline under BL-1110 due 19 Dec 2026.",
       "approved": true,
-      "states": 52
+      "states": 0
     },
     {
       "id": "DEV-22b",
       "note": "The size part of DEV-22, on a phone only (390 px): the same wrapping row changes the size of the row (div.hl-act), the headline box (div.good.headline) and the width of the Open status button (303 or 311 px wide, 44 px tall) by a few pixels, because the empty chart note used to share the row with the button and now wraps. At 1440 these sizes stay a FAIL. It covers the sizes seen now and those after the separate app fix for the blank row. Same approval and re-baseline as DEV-22 (DOC = A, 13 Dec 2026 09:18 UTC; BL-1110 due 19 Dec 2026).",
       "approved": true,
-      "states": 26
+      "states": 0
     },
     {
       "id": "DEV-18",
@@ -78,6 +78,18 @@
       "states": 0
     },
     {
+      "id": "DEV-24",
+      "note": "The built demo data names the sample saved connections \"Billing server (example)\" and \"This PC (SQL Express) (example)\", where the prototype's sample has no \"(example)\" suffix. It shows in the notice \"Replaced what you typed with <name>.\" on the SQL Server saved-connection form, in the saved-connection select (picture) and, at 390 px, one extra wrapped notice line (see DEV-24b). Only that label and its picture/size consequences on that screen are covered. Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv, \"Approved man. Go ahead\", option B in the rc.91 release decision, as relayed by the coordinator). Re-baseline under BL-1110 due 19 Dec 2026.",
+      "approved": true,
+      "states": 12
+    },
+    {
+      "id": "DEV-24b",
+      "note": "The 390 px size consequence of the \"(example)\" label in DEV-24: the longer notice wraps one more line, so the detail box, field list, field and hint grow. Only those four sizes, only at 390 px, only on the SQL Server saved-connection form and only after DEV-24 was used in that state. At 1440 these sizes stay a FAIL. Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv, \"Approved man. Go ahead\", option B in the rc.91 release decision, as relayed by the coordinator). Re-baseline under BL-1110 due 19 Dec 2026.",
+      "approved": true,
+      "states": 2
+    },
+    {
       "id": "LIM-2",
       "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
       "approved": true,
@@ -87,10 +99,10 @@
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 823
+      "states": 837
     }
   ],
-  "reportDir": "D:/Scratch/gate-out/screen14",
+  "reportDir": "D:/Scratch/rc109-gate-out/run95",
   "packets": {
     "count": 8,
     "withHubJob": 2,

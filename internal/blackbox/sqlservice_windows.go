@@ -596,12 +596,16 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 	// 2. Enumerate and verify every existing child BEFORE mutating anything:
 	// only regular files with trusted owners are adopted; a subfolder, a
 	// reparse point or an unowned file refuses the whole operation (safe
-	// rollback: nothing has been changed yet).
+	// rollback: nothing has been changed yet). The one exception is the crash
+	// folder: one that fails its own verification is left as it is with a
+	// warning (sqlCrashFolderSetup); a reparse point in its place still refuses.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
 	var children []string
+	var crashDir string
+	var crashChildren []string
 	for _, e := range entries {
 		child := filepath.Join(dir, e.Name())
 		attrs, err := fileAttributes(child)
@@ -612,7 +616,18 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 			return nil, fmt.Errorf("blackbox: refusing a reparse point inside the SQL data folder")
 		}
 		if attrs&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
-			return nil, fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
+			if e.Name() != CrashDirName {
+				return nil, fmt.Errorf("blackbox: the SQL data folder holds an unexpected subfolder")
+			}
+			// BL-630 review round 3: a crash folder that fails verification is a warning, not a failed setup. It
+			// is left as it is and never adopted; capture stays off (sqlCrashFolderSetup).
+			kids, verr := verifySQLCrashFolder(child, sid)
+			var left *SetupWarning
+			crashDir, crashChildren, left = sqlCrashFolderSetup(child, kids, verr)
+			if left != nil && !slices.Contains(warnings, *left) {
+				warnings = append(warnings, *left)
+			}
+			continue
 		}
 		owner, err := ownerSID(child)
 		if err != nil {
@@ -640,6 +655,16 @@ func secureSQLDirWithWarnings(dir, sid string) ([]SetupWarning, error) {
 	for _, child := range children {
 		if err := setProtectedDACL(child, sid); err != nil {
 			return nil, err
+		}
+	}
+	if crashDir != "" {
+		if err := SecureSQLCrashDir(crashDir); err != nil {
+			return nil, err
+		}
+		for _, child := range crashChildren {
+			if err := SecureSQLCrashFile(child); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return warnings, nil

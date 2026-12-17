@@ -8,21 +8,31 @@ import "time"
 
 // The data types of a coverage answer.
 const (
-	BlackboxTypeHost      = bbTypeHost
-	BlackboxTypeProcesses = bbTypeProcesses
-	BlackboxTypeEvents    = bbTypeEvents
-	BlackboxTypeSQL       = bbTypeSQL
+	BlackboxTypeHost          = bbTypeHost
+	BlackboxTypeProcesses     = bbTypeProcesses
+	BlackboxTypeEvents        = bbTypeEvents
+	BlackboxTypeSQL           = bbTypeSQL
+	BlackboxTypeRedis         = bbTypeRedis
+	BlackboxTypeMongo         = bbTypeMongo
+	BlackboxTypeIISLog        = bbTypeIISLog
+	BlackboxTypeHostConfig    = bbTypeHostConfig
+	BlackboxTypePaths         = bbTypePaths
+	BlackboxTypeExtraCounters = bbTypeExtraCounters
 )
 
 // BlackboxStaleAfter is how old the newest record of a data type may be before the type is stale.
 const BlackboxStaleAfter = bbStaleAfter
 
 // BlackboxTypeStale reports whether one coverage data type is stale at now.
-// host_metrics and processes are stale when their newest record is older than BlackboxStaleAfter (or missing).
-// events and sql are sparse, so they are stale only when the host heartbeat (hostLast) is stale.
+// host_metrics, processes and the config-like types (host_config, paths, extra_counters) are stale when their newest record is older than BlackboxStaleAfter (or missing).
+// events, sql, redis, mongo and iis_log are sparse, so they are stale only when the host heartbeat (hostLast) is stale.
 func BlackboxTypeStale(kind string, last, hostLast *time.Time, now time.Time) bool {
 	ref := last
-	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL {
+	// A queue or service reading that was never there is not stale by itself (a server with no IIS): only the host's age says so.
+	if (kind == bbTypeQueue || kind == bbTypeServices) && last == nil {
+		ref = hostLast
+	}
+	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL || kind == BlackboxTypeRedis || kind == BlackboxTypeMongo || kind == BlackboxTypeIISLog {
 		ref = hostLast
 	}
 	return ref == nil || now.Sub(*ref) > bbStaleAfter

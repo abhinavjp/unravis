@@ -1,0 +1,86 @@
+== step 1/13 branch is current with develop
+step 1/13 branch is current with develop ... ok
+== step 2/13 generated web files are not part of the change
+step 2/13 generated web files are not part of the change ... ok
+== step 3/13 scope
+step 3/13 scope ... ok
+== step 13/13 completeness: does a person reach this?
+step 13/13 completeness: does a person reach this? ... ok
+== step 5/13 gofmt of the changed Go files
+step 5/13 gofmt of the changed Go files ... ok
+== step 6/13 Windows-risk scan of the added Go lines
+step 6/13 Windows-risk scan of the added Go lines ... ok (no risky lines)
+== step 4/13 tests of the CI tools
+WARN: [flaky] node tools/ci/test-run-tool-tests.mjs failed, then passed on retry
+WARN: [flaky] node tools/ci/test-prepush-result.mjs failed, then passed on retry
+step 4/13 tests of the CI tools ... ok
+== step 7/13 go vet, and cross-vet for Windows and Linux
+step 7/13 go vet, and cross-vet for Windows and Linux ... ok
+== step 8/13 tauri_sidecar build and test (takes the desktop-first-instance lock)
+prepush: taking the machine-wide lock desktop-first-instance (the CI agent and other pre-push runs use it one at a time).
+prepush: if it is busy this says who holds it every 30s and gives up after 600s (PREPUSH_LOCK_WAIT_SECS, 0 = no limit).
+step 8/13 tauri_sidecar build and test (takes the desktop-first-instance lock) ... ok
+== step 9/13 tests of the affected packages, compared with the baseline
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEventsTimeBudgetAndCancel
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyWrongReadKeyIsRefusedEveryWay
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartExit12AttachesToTheOtherOwner
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyEveryRouteIsGuardedAndRepeatedWrongKeysAreTurnedAway
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestBucketCountsTimeoutIsPartial
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/dotnetdiag.TestWindowsDialRejectsForeignOwner
+::notice::quarantined test passes now (BL-586, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestTwoPCsRunAnItemOnce
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyReadersCannotChangeOrEscapeTheFolder
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEachTimeBudgetIsReportedAsABudget
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyFullDrivePausesThenResumesAndSaysSoOnTheStatusPage
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestRunHostWithSelectedTargetsRecordsCleanly
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/evidence.TestScrubSecretsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast/json_arrays
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoClaimsNeverCallsTheHost
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeClaimsRunsAndPublishes
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeRunsAPullRequestEndToEnd
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostsShadowStatusesAndNeverTheRequiredNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoStatusPostsNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostRequiredIsLoudAndPostsTheRealNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPublishesItselfAndShowsTheOthers
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPostsTheLifeOfARequestAndAPostingFailureNeverFailsTheRun
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunKeepNegativeRemovesNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunnerErrorPostsErrorAndSupersededPostsNothing
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_ExportRestoreKeepsEventsAndTags
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_NewRoutesRefuseWithoutTokenAndWithForeignOrigin
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartStartsAndWaitsForHello
+::notice::baseline entry now passes, trim it from docs/desktop/baseline-go-tests.windows.txt: api-audit-explorer/internal/blackbox.TestCompositionFootprintGate
+NEW FAILURE pkg.api-audit-explorer/internal/pipesec
+NEW FAILURE pkg.api-audit-explorer/internal/remote/sshdirect
+2 failing, 39 in baseline, 2 new
+FAIL: new Go test failures (compared with the baseline)
+step 9/13 tests of the affected packages, compared with the baseline ... FAILED
+step 10/13 go.mod and go.sum are tidy ... SKIPPED (go.mod and go.sum did not change)
+== step 11/13 lint of the new code
+step 11/13 lint of the new code ... ok
+== step 12/13 web: type check and tests
+step 12/13 web: type check and tests ... ok
+== step 14/16 post/10-impact.sh
+step 14/16 post/10-impact.sh ... ok
+== step 15/16 post/20-blackbox-matrix.sh
+step 15/16 post/20-blackbox-matrix.sh ... ok
+== step 16/16 post/21-blackbox-expectations.sh
+step 16/16 post/21-blackbox-expectations.sh ... ok
+  step  1/16 branch is current with develop ... ok
+  step  2/16 generated web files are not part of the change ... ok
+  step  3/16 scope ... ok
+  step  4/16 tests of the CI tools ... ok
+  step  5/16 gofmt of the changed Go files ... ok
+  step  6/16 Windows-risk scan of the added Go lines ... ok (no risky lines)
+  step  7/16 go vet, and cross-vet for Windows and Linux ... ok
+  step  8/16 tauri_sidecar build and test (takes the desktop-first-instance lock) ... ok
+  step  9/16 tests of the affected packages, compared with the baseline ... FAILED
+  step 10/16 go.mod and go.sum are tidy ... SKIPPED (go.mod and go.sum did not change)
+  step 11/16 lint of the new code ... ok
+  step 12/16 web: type check and tests ... ok
+  step 13/16 completeness: does a person reach this? ... ok
+  step 14/16 post/10-impact.sh ... ok
+  step 15/16 post/20-blackbox-matrix.sh ... ok
+  step 16/16 post/21-blackbox-expectations.sh ... ok
+FAIL  new Go test failures (compared with the baseline)
+prepush: NOT ready to push (1 problem(s)).
+prepush: gate result: C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/unravis/.git/worktrees/lf-integration2/factory/gate-result.json

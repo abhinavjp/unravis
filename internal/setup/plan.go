@@ -1102,7 +1102,7 @@ func (p *Plan) shortcuts(ctx context.Context, t *Txn) error {
 				return nil
 			}
 		}
-		data, err := s.Bytes()
+		data, err := shortcutBytes(s)
 		if err != nil {
 			return err
 		}

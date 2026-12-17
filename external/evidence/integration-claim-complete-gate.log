@@ -1,0 +1,213 @@
+
+== step 1/13 branch is current with develop
+ok: branch contains origin/develop
+step 1/13 branch is current with develop ... ok
+
+== step 2/13 generated web files are not part of the change
+ok
+step 2/13 generated web files are not part of the change ... ok
+
+== step 3/13 scope
+docs/factory/ledger.jsonl: notes
+external/PROGRESS.md: unknown path, so every package
+external/evidence/authentication.txt: unknown path, so every package
+external/evidence/baseline-develop.log: unknown path, so every package
+external/evidence/checkpoint-review.txt: unknown path, so every package
+external/evidence/claim-prepush-ended-early.log: unknown path, so every package
+external/evidence/claim-prepush-stale-result.json: unknown path, so every package
+external/evidence/claim-prepush.log: unknown path, so every package
+external/evidence/clean-decisions-1.log: unknown path, so every package
+external/evidence/clean-decisions-2.log: unknown path, so every package
+external/evidence/clean-decisions-3.log: unknown path, so every package
+external/evidence/clean-fastgate-1.log: unknown path, so every package
+step 3/13 scope ... ok
+
+== step 13/13 completeness: does a person reach this?
+ok: pr check
+ok: baseline did not grow
+ok: every watched button is clicked or on the allow list
+ok: button allow list did not grow
+no approved-prototype screen touched
+ok: parity note
+  auto-start: skipped (no product code changed)
+routing: no product code changed
+step 13/13 completeness: does a person reach this? ... ok
+
+step 5/13 gofmt of the changed Go files ... SKIPPED (no Go file changed)
+
+step 6/13 Windows-risk scan of the added Go lines ... SKIPPED (no Go file changed)
+
+== step 4/13 tests of the CI tools
+FAIL: tool tests (the failed commands first, then their output)
+Failed commands:
+  node tools/ci/test-fast-gate-jobs.mjs (exit 1, signal none)
+  node tools/decisions/test-decisions.mjs (exit 7, signal none)
+  node tools/factory/watchdog/test-watchdog.mjs (exit 1, signal none)
+slowest: tools/ci/test-impact.mjs 166 s, tools/factory/test-sync-prepush.mjs 162 s, tools/ci/test-promote-dist.mjs 138 s, tools/ci/test-prepush-scoped.mjs 110 s
+tool tests: 76 ok (48 skipped: identical inputs to a recorded pass), 3 failed, wall 351.85 s (sequential would be 1061.01 s)
+[FAILED] node tools/ci/test-fast-gate-jobs.mjs (14.20 s)
+ci lint cache: ok
+ci package split: ok
+refresh-go-weights: ok
+ci gating: ok
+ci gating: no job-level env reads the runner context
+node:internal/modules/run_main:123
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Windows job removed: the edit changed nothing, so it proves nothing (update the mutant)
+    at file:///C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/unravis/tools/ci/test-fast-gate-jobs.mjs:177:12 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 'name: Fast gate\r\n' +
+    '\r\n' +
+    '# The check for pull requests into `develop` (the release train, see docs/ci/RELEASE-TRAIN.md).\r\n' +
+    '# Full CI (ci.yml: Windows tests, race, exe build, screenshots, docs) does NOT run per pull request any more:\r\n' +
+    '# it runs on every push to develop (the newest one wins) and on the pull request that promotes develop to master.\r\n' +
+    '#\r\n' +
+    '# The required status check on develop is the job named `fast-build`. It is NOT called `build`: the promotion pull request into\r\n' +
+    "# master runs ci.yml's `build`, and two checks with one name on one commit could be mixed up (review of PR 126). One list per job (they start\r\n" +
+    '# together; the pull request waits for the slowest one, see docs/ci/CI-SPEED.md):\r\n' +
+    '#   go        scope (tools/ci/fast-scope.mjs: the changed packages plus every package that imports them), gofmt of changed files,\r\n' +
+    '#             go vet on Linux and cross-vet for Windows, the tauri_sidecar build, go mod tidy when go.mod or go.sum changed.\r\n' +
+    '#   go-tests  tests of the affected packages on Linux, compared with the Linux failure baseline. Four shards.\r\n' +
+    '#   go-tests-windows  the same affected packages on Windows; any test failure fails the job, like full CI. Four shards.\r\n' +
+    '#   go-cover  the diff-coverage report (report only, not in the gate).\r\n' +
+    '#   ci-tools  the self-tests of the CI tools and the action-pin check.\r\n' +
+    '#   web       only when web/ changed: type check, tests and build (the build must succeed). It does NOT compare the build with committed\r\n' +
+    '#             files: pull requests into develop do not commit web/dist, cmd/unravis-setup/ui or cmd/unravis-lite/ui (they would conflict on\r\n' +
+    '#             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).\r\n' +
+    "#             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.\r\n" +
+    "#   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.\r\n" +
+    '#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows and web passed.\r\n' +
+    '# Not in this gate (it is in the full run on develop and on promotion): the race run, the exe build,\r\n' +
+    '# screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.\r\n' +
+    '# A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.\r\n' +
+    'on:\r\n' +
+    '  pull_request:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  push:\r\n' +
+    '    branches: [develop]\r\n' +
+    '  # Cutover (docs/ci/CUTOVER.md), step 1 of 2: "Run workflow" (or `unravis-ci fallback <pr>`) runs the same gate by hand, on the branch of\r\n' +
+    "  # a pull request, for the day the local pipeline's PC is away. A manual run checks the branch merged into develop, the same shape as the\r\n" +
+    '  # merge commit of a pull request (see the "Merge develop into the checkout" step), so the gate is as strict as for a pull request.\r\n' +
+    '  # Nothing else changes in this step: GitHub still starts the gate by itself. Step 2 removes the two triggers above.\r\n' +
+    '  workflow_dispatch:\r\n' +
+    '\r\n' +
+    'permissions:\r\n' +
+    '  contents: read\r\n' +
+    '\r\n' +
+    'concurrency:\r\n' +
+    '  group: fast-gate-${{ github.ref }}\r\n' +
+    '  cancel-in-progress: true\r\n' +
+    '\r\n' +
+    'jobs:\r\n' +
+    '  # CI-SPEED (docs/ci/CI-SPEED.md): the Go work of the gate used to be one long job (self-tests, vet, tests, coverage, tidy). It is now\r\n' +
+    '  # parallel jobs that start together, so the pull request waits for the slowest one and not for the sum:\r\n' +
+    '  #   go        scope, gofmt of changed files, vet + cross-vet, tauri_sidecar build, go mod tidy (and, on a push, the cache warm-up)\r\n' +
+step 4/13 tests of the CI tools ... FAILED
+
+== step 7/13 go vet, and cross-vet for Windows and Linux
+step 7/13 go vet, and cross-vet for Windows and Linux ... ok
+
+== step 8/13 tauri_sidecar build and test (takes the desktop-first-instance lock)
+prepush: taking the machine-wide lock desktop-first-instance (the CI agent and other pre-push runs use it one at a time).
+prepush: if it is busy this says who holds it every 30s and gives up after 600s (PREPUSH_LOCK_WAIT_SECS, 0 = no limit).
+ok  	api-audit-explorer	0.292s
+step 8/13 tauri_sidecar build and test (takes the desktop-first-instance lock) ... ok
+
+== step 9/13 tests of the affected packages, compared with the baseline
+(the fast gate's step)
+Windows host: comparing with docs/desktop/baseline-go-tests.windows.txt
+::notice::quarantined failure (BL-593, until 2026-12-24): api-audit-explorer/internal/blackbox.TestClumsyWrongReadKeyIsRefusedEveryWay
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEventsTimeBudgetAndCancel
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartExit12AttachesToTheOtherOwner
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyEveryRouteIsGuardedAndRepeatedWrongKeysAreTurnedAway
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestBucketCountsTimeoutIsPartial
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/dotnetdiag.TestWindowsDialRejectsForeignOwner
+::notice::quarantined test passes now (BL-586, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestTwoPCsRunAnItemOnce
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyReadersCannotChangeOrEscapeTheFolder
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/casestore/sqlite.TestEachTimeBudgetIsReportedAsABudget
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestClumsyFullDrivePausesThenResumesAndSaysSoOnTheStatusPage
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/blackbox.TestRunHostWithSelectedTargetsRecordsCleanly
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/evidence.TestScrubSecretsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast
+::notice::quarantined test passes now (BL-593, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/secretscrub.TestMaskFlagsHostileInputIsFast/json_arrays
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoClaimsNeverCallsTheHost
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeClaimsRunsAndPublishes
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeRunsAPullRequestEndToEnd
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostsShadowStatusesAndNeverTheRequiredNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServeNoStatusPostsNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/cicli.TestServePostRequiredIsLoudAndPostsTheRealNames
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPublishesItselfAndShowsTheOthers
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentPostsTheLifeOfARequestAndAPostingFailureNeverFailsTheRun
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunKeepNegativeRemovesNothing
+::notice::quarantined test passes now (BL-722, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/localci.TestAgentRunnerErrorPostsErrorAndSupersededPostsNothing
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_ExportRestoreKeepsEventsAndTags
+::notice::quarantined test passes now (BL-747, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/server.TestE2E_NewRoutesRefuseWithoutTokenAndWithForeignOrigin
+::notice::quarantined test passes now (BL-766, until 2026-12-24), drop its line if it stays green: api-audit-explorer/internal/clicore/cmdtree.TestAppStartStartsAndWaitsForHello
+::notice::baseline entry now passes, trim it from docs/desktop/baseline-go-tests.windows.txt: api-audit-explorer/internal/blackbox.TestCompositionFootprintGate
+NEW FAILURE api-audit-explorer/cmd/audit-explorer.TestKillDuringWriteReopens
+    | === RUN   TestKillDuringWriteReopens
+    |     shutdown_windows_test.go:452: killed after 20 reported saves; left behind: [C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2791066096\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2791066096\001\data\cases\demoopenaaaaaaaaaaaaaaaaaa\case.db-wal C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2791066096\001\data\mcp\mcp.db-shm C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2791066096\001\data\mcp\mcp.db-wal]
+    |     shutdown_windows_test.go:462: open C:\Users\nachi\AppData\Local\Temp\TestKillDuringWriteReopens2791066096\001\unravis-desktop.exe: The requested operation cannot be performed on a file with a user-mapped section open.
+    | --- FAIL: TestKillDuringWriteReopens (13.56s)
+NEW FAILURE pkg.api-audit-explorer/internal/pipesec
+NEW FAILURE pkg.api-audit-explorer/internal/remote/sshdirect
+NEW FAILURE pkg.api-audit-explorer/internal/setup
+5 failing, 39 in baseline, 4 new
+FAIL: new Go test failures (compared with the baseline)
+If a failure looks unrelated: run that test again twice on a clean develop. A test that fails there too is flaky (docs/ci/THREAD-GATE.md, flaky policy): do not 'fix' it in this change.
+step 9/13 tests of the affected packages, compared with the baseline ... FAILED
+
+step 10/13 go.mod and go.sum are tidy ... SKIPPED (go.mod and go.sum did not change)
+
+== step 11/13 lint of the new code
+(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)
+0 issues.
+step 11/13 lint of the new code ... ok
+
+step 12/13 web: type check and tests ... SKIPPED (web is not affected by this change)
+
+== step 14/16 post/10-impact.sh
+step 14/16 post/10-impact.sh ... ok
+
+== step 15/16 post/20-blackbox-matrix.sh
+R1: skipped (no relevant change)
+R2: skipped (no relevant change)
+R3: skipped (no relevant change)
+R4: pending (sentinel.test is null (no sentinel test yet))
+R5: skipped (no relevant change)
+R6: skipped (no relevant change)
+coverage: R1 no literal name lists=skipped | R2 state words only in the state package=skipped | R3 matrix moves with the code=skipped | R4 sentinel covers every writer=pending | R5 reuse map in the pull request=skipped | R6 inventory crosswalk=skipped
+step 15/16 post/20-blackbox-matrix.sh ... ok
+
+== step 16/16 post/21-blackbox-expectations.sh
+X: skipped (no relevant change)
+step 16/16 post/21-blackbox-expectations.sh ... ok
+  sync: no work item linked to this branch
+
+========================================
+
+Steps:
+  step  1/16 branch is current with develop ... ok
+  step  2/16 generated web files are not part of the change ... ok
+  step  3/16 scope ... ok
+  step  4/16 tests of the CI tools ... FAILED
+  step  5/16 gofmt of the changed Go files ... SKIPPED (no Go file changed)
+  step  6/16 Windows-risk scan of the added Go lines ... SKIPPED (no Go file changed)
+  step  7/16 go vet, and cross-vet for Windows and Linux ... ok
+  step  8/16 tauri_sidecar build and test (takes the desktop-first-instance lock) ... ok
+  step  9/16 tests of the affected packages, compared with the baseline ... FAILED
+  step 10/16 go.mod and go.sum are tidy ... SKIPPED (go.mod and go.sum did not change)
+  step 11/16 lint of the new code ... ok
+  step 12/16 web: type check and tests ... SKIPPED (web is not affected by this change)
+  step 13/16 completeness: does a person reach this? ... ok
+  step 14/16 post/10-impact.sh ... ok
+  step 15/16 post/20-blackbox-matrix.sh ... ok
+  step 16/16 post/21-blackbox-expectations.sh ... ok
+
+FAIL  tool tests (the failed commands first, then their output)
+FAIL  new Go test failures (compared with the baseline)
+prepush: NOT ready to push (2 problem(s)).
+prepush: gate result: C:/Users/nachi/AppData/Roaming/com.qoder.app.stable/remote-control/sessions/8f8183cd44f737a995503de38f4c97bb/0576f73fb8d1335bb03496e9/unravis/.git/factory/gate-result.json

@@ -86,7 +86,7 @@
   <StepHeading id="sv-connect-title" title={flow.needSecret ? flow.server?.name || T.connectTitle : T.connectTitle} purpose={flow.needSecret ? T.secretNeeded : T.connectLead} />
 
   {#if flow.needSecret && flow.server}
-    <form id="sv-secret-form" class="sv-form" onsubmit={submitSecret} autocomplete="off">
+    <form id="sv-cred-form" class="sv-form" onsubmit={submitSecret} autocomplete="off">
       {#if secretAuth === 'password'}
         <div class="sv-field"><label for="field-password">{T.fieldPassword}</label>
           <input id="field-password" type="password" bind:this={passwordEl} autocomplete="off" oninput={() => { hasSecret = !!passwordEl?.value; }} />
@@ -101,7 +101,7 @@
       {/if}
 
     </form>
-    <StepFooter back={() => flow.reset()} primary={{ label: T.secretSave, form: "sv-secret-form", disabled: !hasSecret || connectionBusy, busyLabel: connectionBusy ? T.working : undefined }} />
+    <StepFooter back={() => flow.reset()} primary={{ label: T.secretSave, form: "sv-cred-form", disabled: !hasSecret || connectionBusy, busyLabel: connectionBusy ? T.working : undefined }} />
   {:else}
     <RouteCards bind:os={form.os} />
     <div class="sv-columns">

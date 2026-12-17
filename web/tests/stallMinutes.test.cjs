@@ -81,6 +81,14 @@ test('bucketMinutes counts a row with no finish as running to the end and report
   assert.deepEqual(counts.buckets.map((x) => x.completed), [0, 0, 0, 0, 0]);
 });
 
+test('a row with no finish that starts after the view is left out, not reported as counted (WO32-F03)', () => {
+  const window = { startMs: t0, endMs: t0 + 5 * M, minutes: 5 };
+  const counts = sm.bucketMinutes([row('late', 9, null)], window, 2 * M);
+  assert.equal(counts.rows, 0);
+  assert.equal(counts.noFinish, 0);
+  assert.equal(sm.unplacedLine(counts), '');
+});
+
 test('bucketMinutes counts a repeated request once and keeps sources apart', () => {
   const window = { startMs: t0, endMs: t0 + 5 * M, minutes: 5 };
   const other = { ...row('a', 1, 2), sourceId: 's2' };

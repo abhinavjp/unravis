@@ -5,7 +5,7 @@
 //
 // The desktop window runs the UI under  default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; ...  (desktop/src-tauri/tauri.conf.json):
 // no inline script, no inline style, no eval, no data: pictures. This script reads web/src and web/index.html and fails when the source could break
-// that policy. The policy itself is proved in a real browser by tools/uiaudit/csp (Playwright, fails on any `securitypolicyviolation`); this gate keeps
+// that policy (and the same for web/lite and web/lite/index.html: Unravis Lite is served under the same header). The policy itself is proved in a real browser by tools/uiaudit/csp (Playwright, fails on any `securitypolicyviolation`); this gate keeps
 // the cheap, certain causes out of the tree on every pull request (web unit tests run it: tests/cspGate.test.cjs).
 //
 // What `style-src` blocks and what it does not (CSP3): a `style="..."` attribute that the HTML parser reads from markup is blocked; a style written through
@@ -310,21 +310,33 @@ function loadAllowlist(root) {
   return list;
 }
 
-/** Scans `root` (the web folder). Returns { violations, stale, dynamic, files }. */
+// The pages that run under the strict policy: the main app (src, index.html) and Unravis Lite (lite, lite/index.html), which the same
+// server (internal/server setSecurityHeaders) serves with the same header. The setup window (web/setup) is served by internal/setup with
+// its own policy, so it is not read here.
+const STRICT_DIRS = ['src', 'lite'];
+const STRICT_PAGES = ['index.html', 'lite/index.html'];
+
+/** Scans `root` (the web folder). Returns { violations, stale, dynamic, files, read }: `read` lists every file it read, relative to root. */
 function scan(root, allow = loadAllowlist(root)) {
   const all = [];
   let dynamic = 0;
-  let files = 0;
-  const src = path.join(root, 'src');
-  for (const file of walk(src)) {
-    const rel = path.relative(root, file).split(path.sep).join('/');
-    const r = scanFile(file, rel);
-    files++;
-    dynamic += r.dynamic;
-    all.push(...r.found);
+  const read = [];
+  for (const dir of STRICT_DIRS) {
+    const src = path.join(root, dir);
+    // src must be there (a missing one means the gate is pointed at the wrong folder); lite is read when it is there.
+    if (dir !== 'src' && !fs.existsSync(src)) continue;
+    for (const file of walk(src)) {
+      const rel = path.relative(root, file).split(path.sep).join('/');
+      const r = scanFile(file, rel);
+      read.push(rel);
+      dynamic += r.dynamic;
+      all.push(...r.found);
+    }
   }
-  const index = path.join(root, 'index.html');
-  if (fs.existsSync(index)) { all.push(...scanHtml(index, 'index.html')); files++; }
+  for (const page of STRICT_PAGES) {
+    const index = path.join(root, page);
+    if (fs.existsSync(index)) { all.push(...scanHtml(index, page)); read.push(page); }
+  }
   const used = new Set();
   const violations = all.filter((v) => {
     const k = allow.findIndex((e) => e.file === v.file && e.rule === v.rule && v.source.includes(e.match));
@@ -332,12 +344,16 @@ function scan(root, allow = loadAllowlist(root)) {
     return true;
   });
   const stale = allow.filter((_, k) => !used.has(k));
-  return { violations, stale, dynamic, files };
+  return { violations, stale, dynamic, files: read.length, read };
 }
 
 function main() {
   const args = process.argv.slice(2);
   const at = args.indexOf('--root');
+  if (at >= 0 && !args[at + 1]) {
+    console.error('usage: node scripts/check-csp.cjs [--root <web dir>] [--list]');
+    process.exit(2);
+  }
   const root = path.resolve(at >= 0 ? args[at + 1] : path.join(__dirname, '..'));
   let r;
   try {

@@ -139,6 +139,8 @@ export interface ThisPc {
   sqlSignInFrom?: 'recorder' | 'app';
   /** True when the recorder reports how it signs in. False for an older recorder: the page then shows the older words and offers the update. */
   sqlSignInFacts?: boolean;
+  /** Every name this PC answers to (its own host name, full name and addresses), in lower case. The server fills it (BBC-12); the page only compares a typed host with it. */
+  ownNames?: string[];
   /** True when the grant script is to be shown (a refusal that the script fixes). */
   sqlShowGrant?: boolean;
   sqlGrantScript?: string;
@@ -229,7 +231,9 @@ export interface MongoCredentialRequest {
 /** The Encryption choices the credential and test routes take. */
 export type MongoTlsMode = 'off' | 'system' | 'custom' | 'insecure';
 /** What a passed MongoDB credential or test call says. `auditWarning` is set when a save of another server could not be written to the audit trail. */
-export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string }
+export interface MongoCredentialAnswer { ok: boolean; databases?: number; warning?: string; auditWarning?: string; /** False when the weaker choice (certificate not checked) could not be written to the audit log. Absent: nothing was asked to be recorded. */ auditRecorded?: boolean }
+/** What a passed Redis credential call says. `auditRecorded` is false when the "certificate not checked" choice could not be written to the audit log. */
+export interface RedisCredentialAnswer { ok: boolean; auditRecorded?: boolean }
 
 /** The answer of Update the recorder. `updated` is false when the installed recorder already was the shipped one. */
 export interface UpdateAnswer {
@@ -264,6 +268,24 @@ export interface TargetInfo {
   running?: boolean;
   /** Fixed operational code from the server: running, stopped or unknown. */
   state?: 'running' | 'stopped' | 'unknown';
+  /** Up to three IIS sites using this app pool, and how many further sites exist; only app pools carry them. */
+  sites?: { name: string; id: string }[];
+  sitesMore?: number;
+}
+
+/**
+ * The IIS sites that use an app pool (BL-1088), joined by ", ", or '' when none are sent.
+ * Pure: never invents names and never throws on missing fields.
+ */
+export function poolSitesList(t: TargetInfo | null | undefined): string {
+  const sites = t?.sites;
+  if (!Array.isArray(sites) || sites.length === 0) return '';
+  return sites.map((s) => {
+    const id = String(s?.id ?? '').trim().replace(/^0+(?=\d)/, '');
+    const w3 = 'W3SVC' + id;
+    const name = typeof s?.name === 'string' ? s.name.trim() : '';
+    return name ? name + ' (' + w3 + ')' : w3;
+  }).join(', ');
 }
 export interface TargetsAnswer {
   appPools: TargetInfo[]; services: TargetInfo[]; detected: boolean;
@@ -360,7 +382,7 @@ export interface Settings {
 /** What "turn SQL collection on" sends: how the SQL service signs in, the saved connection (login mode), and whether to start the service now. */
 export interface SqlSetupRequest extends Partial<import('./types').SqlConnectionInput> { mode: 'login' | 'windows'; savedId?: string; enable: boolean }
 /** What a finished setup says. `grantScript` is set only for Windows sign-in. */
-export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string }
+export interface SqlSetupAnswer { ok: boolean; installed: boolean; loginSaved: boolean; started: boolean; grantScript?: string; /** False when "Trust server certificate" was on and the audit log could not take the entry. Absent: nothing was asked to be recorded. */ auditRecorded?: boolean }
 
 export interface Refusal {
   status: number;
@@ -528,7 +550,8 @@ export interface TestAnswer { ok: boolean; name: string; state: StateInfo; facts
 
 async function readRefusal(response: Response): Promise<Refusal> {
   let body: Partial<Refusal> = {};
-  try { body = (await response.json()) as Partial<Refusal>; } catch { /* the status is enough */ }
+  // A body that is not an object (null, a number) keeps the plain sentence: reading a field of null threw a TypeError here.
+  try { const parsed: unknown = await response.json(); if (parsed && typeof parsed === 'object') body = parsed as Partial<Refusal>; } catch { /* the status is enough */ }
   return {
     status: response.status,
     error: typeof body.error === 'string' && body.error ? body.error : 'The Blackbox request failed (' + response.status + ').',
@@ -605,7 +628,7 @@ export const blackboxApi = {
   /** A fresh look at Redis through the recorder on this PC. */
   redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
   /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */
-  redisCredential: (body: RedisCredentialRequest, signal?: AbortSignal) => call<{ ok: boolean }>('POST', '/this-pc/redis/credential', body, signal),
+  redisCredential: (body: RedisCredentialRequest, signal?: AbortSignal) => call<RedisCredentialAnswer>('POST', '/this-pc/redis/credential', body, signal),
   /** Removes the saved Redis password. */
   redisClearCredential: () => call<{ ok: boolean }>('POST', '/this-pc/redis/credential/clear', {}),
   /** A fresh look at MongoDB through the recorder on this PC. */

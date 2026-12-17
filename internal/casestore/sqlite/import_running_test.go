@@ -31,10 +31,13 @@ func TestCapKinds(t *testing.T) {
 		{"database size inside sqlite", func(o *Options) { o.MaxDBBytes = 256 << 10 }, func() io.Reader { return tBody("big") }, 6000, false, true},
 		{"case bytes, reported size", func(o *Options) { o.MaxCaseBytes = 256 << 10 }, func() io.Reader { return sized(1 << 20) }, 3, false, true},
 		{"all cases bytes", func(o *Options) { o.MaxTotalBytes = 1 }, func() io.Reader { return tBody("total") }, 3, false, false},
-		{"free disk floor", func(o *Options) { o.MinFreeBytes = 1 << 60 }, func() io.Reader { return tBody("disk") }, 3, false, false},
+		{freeDiskFloorCase, func(o *Options) { o.MinFreeBytes = 1 << 60 }, func() io.Reader { return tBody("disk") }, 3, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == freeDiskFloorCase {
+				requireWindows(t, "the free-disk floor is only enforced on Windows (disk_other.go reports unlimited space)")
+			}
 			s, _ := newTestStore(t, tc.opt)
 			c := mustOpen(t, s, mustCreate(t, s, "Case").ID)
 			_, err := c.Import(ctx, tMeta("cap.csv"), tc.body(), tRun(tEvents(c, "cap", tc.n)))

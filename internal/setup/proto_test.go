@@ -52,6 +52,7 @@ func (l *eventLog) ev(e StepEvent) { l.mu.Lock(); l.evs = append(l.evs, e); l.mu
 func (l *eventLog) ln(s string)    { l.mu.Lock(); l.lines = append(l.lines, s); l.mu.Unlock() }
 
 func TestWorkerRunsTheRequestAndStreamsProgress(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	el := &pipeElevator{r: e.r}
 	var got eventLog
@@ -119,6 +120,7 @@ func TestCancelAtUACChangesNothing(t *testing.T) {
 }
 
 func TestCancelFromTheWindowReachesTheWorker(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	before := e.snapshot()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -152,6 +154,7 @@ func TestWorkerGoneWithoutResultSaysRunAgain(t *testing.T) {
 }
 
 func TestWindowGoneCancelsTheWorkersRun(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	before := e.snapshot()
 	a, b := net.Pipe()
@@ -200,6 +203,7 @@ func TestPerformStopsAtPreflightAndAtABadPlan(t *testing.T) {
 }
 
 func TestPerformTurnsASecondInstallIntoARepair(t *testing.T) {
+	requireWindows(t, "preflight finds the drive of the program folder by its drive letter")
 	e := newEnv(t, "1.0.0")
 	if res := e.r.Perform(context.Background(), WorkRequest{Op: OpInstall, Options: e.userOpts()}); res.Outcome != OutcomeDone {
 		t.Fatalf("%+v", res)
@@ -219,6 +223,7 @@ func TestElevatorErrorIsNotACancel(t *testing.T) {
 
 // The worker uses the person's folders only when they are the usual folders of the profile Windows names for the window's account.
 func TestWorkerPrepareChecksWhoseFoldersTheyAre(t *testing.T) {
+	requireWindows(t, "the worker accepts only the usual Windows profile folders (Users\\<name>\\AppData\\...)")
 	e := newEnv(t, "1.0.0")
 	prep := WorkerPrepare("S-1-5-21-2000", e.dirs.UserProfile)
 	u := e.dirs.User()

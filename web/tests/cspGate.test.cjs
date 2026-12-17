@@ -166,6 +166,28 @@ test('the CLI exits 0 on the real tree and 1 on a planted fault', () => {
   }
 });
 
+// WO26-F01: Unravis Lite is served by internal/server under the same strict header as the main app, so its source and page are read too.
+test('the Lite page (web/lite) is held to the same rules: its source and its index.html are read', () => {
+  const r = scanFiles({
+    'src/ok.ts': 'export const ok = 1;',
+    'lite/App.svelte': '<div style="color:red"></div>',
+    'lite/index.html': '<html><body><script>alert(1)</script></body></html>'
+  });
+  assert.deepEqual(r.violations.map((v) => v.file + ' ' + v.rule).sort(), ['lite/App.svelte static-style', 'lite/index.html script-sink']);
+  assert.equal(scanFiles({ 'src/ok.ts': 'export const ok = 1;' }).violations.length, 0, 'a web folder without lite still scans');
+  const real = scan(root);
+  assert.deepEqual(real.violations, [], 'the real tree, Lite included, is clean');
+  for (const file of ['lite/App.svelte', 'lite/main.ts', 'lite/index.html']) assert.ok(real.read.includes(file), 'the real Lite file ' + file + ' is part of the clean scan');
+  assert.equal(real.files, real.read.length);
+});
+
+test('the CLI says how to call it (exit 2) when --root has no folder', () => {
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'check-csp.cjs'), '--root'], { encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /usage: node scripts\/check-csp\.cjs/);
+});
+
 test('the main and strict Lite pages keep asset URLs same-origin and the page icon is a file', () => {
   for (const [htmlFile, configFile] of [['index.html', 'vite.config.ts'], ['lite/index.html', 'vite.lite.config.ts']]) {
     const vite = fs.readFileSync(path.join(root, configFile), 'utf8');

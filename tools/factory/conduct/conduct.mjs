@@ -9,6 +9,7 @@ import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
+import { closedFile, isDone, readClosed, verifiedMerge, verifyDevelopAncestor, writeClosed } from '../lib/derived-done.mjs';
 import { resultPath as attestResultPath, validResult } from '../attest/attest.mjs';
 import { createStore, isWorkRequest } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
@@ -593,9 +594,27 @@ export function buildJudgeRequest(selected) {
     title: selected.why, promptRef: template.promptRef };
 }
 
+function recordVerifiedMerges(facts, closed, file, verifiedAt, verifyAncestor) {
+  const github = facts?.github?.value ?? facts?.github;
+  const snapshots = facts?.git?.snapshots;
+  const base = Array.isArray(snapshots) && snapshots.find((snapshot) => snapshot?.ref === 'origin/develop');
+  if (!base || base.error || facts?.github?.unknown) return closed;
+  const items = Object.create(null);
+  for (const entry of Object.values(base.items ?? {})) {
+    const state = entry?.value;
+    if (entry?.unknown || !state?.item || isDone(state, closed)) continue;
+    const merge = verifiedMerge(state, github, { verifyAncestor });
+    if (merge) items[state.item] = { ...merge, verifiedAt };
+  }
+  if (!Object.keys(items).length) return closed;
+  const stored = writeClosed(file, { schema: 1, items });
+  return { schema: 1, items: { ...closed.items, ...stored.items } };
+}
+
 // The planner owns gate derivation and always runs again. Only validated
 // decision-round parsing is cached, never an action list or an ACT result.
 export async function conduct({ root = process.cwd(), env = process.env, act = false, scheduled = false, out,
+  closedPath = closedFile(env), initialClosed, verifyAncestor,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
   getStarter = starter, getFailureHistory = failureHistory, recordShadow = recordPass, heartbeat = recordLiveness,
@@ -650,15 +669,18 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       spawnSync(name, argv, { ...options, windowsHide: true, timeout: Math.max(1, Math.min(options.timeout, ms)) }));
   };
   try {
+    let closed = initialClosed ?? readClosed(closedPath);
     if (!getFacts) {
       const runner = createRunner();
       getFacts = () => observe({ runner: {
         git: (args) => runner.git(args, { cwd: root, windowsHide: true }),
         gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
         fetch: runner.fetch,
-      }, hubs, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
+      }, hubs, closed, readers: { sessions: () => readSessions({ stateDir: local }), ...readers } });
     }
     const facts = await bounded(() => getFacts({ signal: controller.signal }));
+    closed = recordVerifiedMerges(facts, closed, closedPath, passTime,
+      verifyAncestor ?? ((mergeSha) => verifyDevelopAncestor(mergeSha, { root, run })));
     const autoFile = path.join(env.UNRAVIS_FACTORY_DIR || local, 'ledger-auto.jsonl');
     const rows = await bounded(() => getLedger(root, autoFile));
     const requests = await bounded(async () => { const value = await getRequests(path.join(local, 'requests')); return Array.isArray(value) ? value.filter(isWorkRequest) : value; });
@@ -707,7 +729,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     }
     const history = await bounded(() => getFailureHistory(env));
     const approvalBuilds = readApprovalBuilds(requests, { root, run });
-    snapshot = { ...facts, rounds, items, prepush, attestationReader, touches: touchReport, approvalBuilds,
+    snapshot = { ...facts, closed, rounds, items, prepush, attestationReader, touches: touchReport, approvalBuilds,
       failureHistory: facts?.failureHistory ?? history,
       starter: { ...ready, level: effectiveLevel({ root, run }) } };
     // Manual plans must not publish the scheduled shadow-week directory.
@@ -973,11 +995,12 @@ export async function conductForBoard({ root = process.cwd(), env = process.env,
   const local = localDir(env);
   const tempEnv = { ...env, LOCALAPPDATA: stateDir, UNRAVIS_FACTORY_DIR: path.join(stateDir, 'factory') };
   const requests = readRequests(path.join(local, 'requests'));
+  const closed = readClosed(closedFile(env));
   let observedSnapshot;
-  const result = await conduct({ root, env: tempEnv, run, now, deadlineMs,
+  const result = await conduct({ root, env: tempEnv, run, now, deadlineMs, initialClosed: closed,
     getFacts: async () => {
       const runner = createRunner({ timeoutMs: 10000 });
-      const facts = getFacts ? await getFacts() : await observe({ budgetMs: Math.min(deadlineMs, observerMs), hubs, runner: {
+      const facts = getFacts ? await getFacts() : await observe({ budgetMs: Math.min(deadlineMs, observerMs), hubs, closed, runner: {
         git: (args) => runner.git(args, { cwd: root, windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }),
         gh: (args) => runner.gh(args, { cwd: root, windowsHide: true }),
         fetch: runner.fetch,
@@ -1029,7 +1052,7 @@ export async function conductForBoard({ root = process.cwd(), env = process.env,
           items[item] = { ...items[item], attestationReader: items[item]?.attestationReader ?? attestationReader };
         }
       }
-      const enriched = { ...facts, items, prepush };
+      const enriched = { ...facts, closed, items, prepush };
       onFacts?.(enriched);
       return enriched;
     },

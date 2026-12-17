@@ -39,7 +39,10 @@ async function freeSetup(env: Env): Promise<void> {
 // A screen marked restoreHosts reads the list first and puts it back afterwards, so later screens and looks start from the same list.
 async function hostsCall(env: Env, body?: string): Promise<string | null> {
   try {
-    const r = await fetch(env.base + '/api/hosts', { method: body === undefined ? 'GET' : 'PUT', headers: { 'X-Audit-Token': env.token, 'Content-Type': 'application/json' }, body });
+    const headers: Record<string, string> = { 'X-Audit-Token': env.token, 'Content-Type': 'application/json' };
+    // The route answers a save only when it carries the revision of the list it read, so a write reads the tag first.
+    if (body !== undefined) headers['If-Match'] = (await fetch(env.base + '/api/hosts', { headers })).headers.get('ETag') ?? '';
+    const r = await fetch(env.base + '/api/hosts', { method: body === undefined ? 'GET' : 'PUT', headers, body });
     return r.ok ? await r.text() : null;
   } catch { return null; }
 }

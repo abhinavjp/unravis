@@ -339,6 +339,11 @@ func TestUntrustedPathsExist(t *testing.T) {
 		pathsOf(env, "", all)
 		for _, p := range paths {
 			// connectionLabel is omitted when a source has none (the demo sources have none); the path is still the right one.
+			// audit_get_requests names the API on each row only when apiKey was left out (GAP-15); the sample call gives an apiKey, and
+			// TestRequestsStateOrderAndAllAPIs reads the other form.
+			if tool == "audit_get_requests" && (p == "rows[].controller" || p == "rows[].action" || p == "rows[].kind") {
+				continue
+			}
 			if all[p] == nil && !strings.HasSuffix(p, ".connectionLabel") && !strings.Contains(p, ".filter.") && !strings.HasPrefix(p, "other.") && !strings.HasSuffix(p, "indexWarning") {
 				t.Errorf("%s: untrusted path %q is not in a real result", tool, p)
 			}
@@ -789,7 +794,7 @@ func TestErrorEnvelopeText(t *testing.T) {
 // fixedStrings are the string paths that do not come from audit data: names of the engine's own vocabulary, handles, ids, timestamps,
 // cursors and our own notes. Every other string path of a real result must be listed as untrusted, so a new field forces a decision.
 var fixedStrings = map[string]bool{
-	"tool": true, "guide": true, "interpretation": true, "resultId": true, "sort": true, "note": true, "dim": true, "metric": true,
+	"tool": true, "order": true, "loadReading": true, "guide": true, "interpretation": true, "resultId": true, "sort": true, "note": true, "dim": true, "metric": true,
 	"identifiers": true, "identifiersNote": true, "nextCursor": true, "start": true, "end": true, "sourceIds[]": true, "sourceId": true,
 	"groups[].sourceId": true, "groups[].state": true, "group.sourceId": true, "group.state": true, "rows[].sourceId": true, "rows[].id": true,
 	"rows[].initiatedAt": true, "rows[].completedAt": true, "points[].at": true, "slots[].at": true, "slots[].start": true, "slots[].end": true,

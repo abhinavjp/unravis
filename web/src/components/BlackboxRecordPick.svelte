@@ -102,6 +102,8 @@
       void blackboxApi.recordGet('sql', abort.signal).then((view) => { if (!abort.signal.aborted) counters = view.selected; }).catch(() => {});
     }
     Promise.all([loadItemsOnce(abort.signal), blackboxApi.recordGet(area, abort.signal)]).then(([items, view]) => {
+      // An answer for a read that was replaced (another area, or Try again) must not overwrite the newer choice.
+      if (abort.signal.aborted) return;
       if (!items.ok) { loadError = items.error; return; }
       catalog = items.catalog;
       saved = selectionFromRecord(items.catalog, area, view);
@@ -196,9 +198,12 @@
       extra={isRecorder ? extra : undefined} {extras} counters={counters?.filter((id) => catalog?.areas.sql.items.some((i) => i.kind === 'counter' && i.id === id))}
       counterLines={captureLines(fields.counters).length > 0} savedScope={saved?.processScope} {scopeOld} {updateNote} onUpdateRecorder={() => void updateRecorder()}
       onReset={() => { if (isRecorder) { previousFields = { ...fields }; fields = { ...fields, every: 15, folders: DEFAULT_LOG_FOLDER }; } }}
-      onUndo={() => { if (previousFields) { fields = previousFields; previousFields = undefined; } }} />{/key}
-    {#if isRecorder}<Field id="p-every" label={C.every} value={String(fields.every)} options={[5, 15, 30, 60].map((n) => [String(n), C.everyValue(n)])} hint={C.everyHint}
-      onchange={(value) => { fields.every = Number(value); message = ''; }} />{/if}
+      onUndo={() => { if (previousFields) { fields = previousFields; previousFields = undefined; } }}>
+      {#snippet tail()}
+      {#if isRecorder}<Field id="p-every" label={C.every} value={String(fields.every)} options={[5, 15, 30, 60].map((n) => [String(n), C.everyValue(n)])} hint={C.everyHint}
+    onchange={(value) => { fields.every = Number(value); message = ''; }} />{/if}
+      {/snippet}
+    </RecordPicker>{/key}
     {#if isDirty}
       <div class="pbar" id="cap-bar" data-record-bar data-dirty="1">
         <span class="cue" data-record-cue>{leaveAsk ? DETAIL.answerAsk : T.notSavedYet}</span>
@@ -214,7 +219,7 @@
         <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span>
       </div>
     {:else}
-      <div class="cap-clean" id="cap-bar" data-record-bar data-dirty="0"><span class="cap-status msg" class:good={!bad && message !== ''} class:ok={!bad && message !== ''} class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span></div>
+      <div class="cap-clean" id="cap-bar" data-record-bar data-dirty="0"><span class="cap-status" class:good={!bad && message !== ''} class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span></div>
     {/if}
   {:else if loadError}
     <div class="gate" role="alert" data-record-load-error>

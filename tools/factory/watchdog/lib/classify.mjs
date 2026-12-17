@@ -55,15 +55,13 @@ export function classifySession({ session, desktop, dead, activity, jobs = [], n
   });
 }
 
-export function classifyHub(hub, docker) {
+export function classifyHub(hub) {
   if (hub.status === 'unknown') {
-    const reason = 'local hub jobs check unavailable';
+    const reason = 'remote hub jobs check unavailable';
     return [{
-      id: 'hub', kind: 'hub', subject: { name: 'fj-hub' }, class: 'hub-unreachable',
-      reason, evidence: [reason, `fj-hub container ${docker}`],
-      suggestedAction: docker === 'stopped'
-        ? 'No recovery command has run. Start the stopped fj-hub container.'
-        : 'No recovery command has run. Check local Runner Hub availability.',
+      id: 'hub', kind: 'hub', subject: { name: 'remote-hub' }, class: 'hub-unreachable',
+      reason, evidence: [reason, ...(hub.reason ? [`check result: ${hub.reason}`] : [])],
+      suggestedAction: 'No recovery command has run. Check the remote Runner Hub.',
     }];
   }
   return hub.jobs.filter((job) => job.stalled).map((job) => {

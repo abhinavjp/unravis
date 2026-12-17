@@ -392,8 +392,12 @@ func apacheStatements(src string) [][]string {
 	return out
 }
 
-// splitApacheWords splits a line on blanks. A double-quoted word keeps its
-// inside and drops the quotes; a backslash escapes the next byte in quotes.
+// splitApacheWords splits a line on blanks the way httpd's ap_getword_conf
+// does. A word that starts with a double or a single quote runs to the
+// matching quote (or the end of the line) and drops the quotes. In any word a
+// backslash is dropped only before another backslash or, in a quoted word,
+// before its own quote; every other backslash is kept, so a quoted Windows
+// path such as "C:\Apache24\logs\access.log" keeps its separators.
 func splitApacheWords(s string) []string {
 	var out []string
 	for i := 0; i < len(s); {
@@ -401,17 +405,15 @@ func splitApacheWords(s string) []string {
 			i++
 			continue
 		}
-		if s[i] == '"' {
-			var b strings.Builder
+		if q := s[i]; q == '"' || q == '\'' {
 			j := i + 1
-			for j < len(s) && s[j] != '"' {
-				if s[j] == '\\' && j+1 < len(s) {
+			for j < len(s) && s[j] != q {
+				if s[j] == '\\' && j+1 < len(s) && (s[j+1] == q || s[j+1] == '\\') {
 					j++
 				}
-				b.WriteByte(s[j])
 				j++
 			}
-			out = append(out, b.String())
+			out = append(out, apacheUnescape(s[i+1:j], q))
 			i = j + 1
 			continue
 		}
@@ -419,10 +421,26 @@ func splitApacheWords(s string) []string {
 		for j < len(s) && s[j] != ' ' && s[j] != '\t' {
 			j++
 		}
-		out = append(out, s[i:j])
+		out = append(out, apacheUnescape(s[i:j], 0))
 		i = j
 	}
 	return out
+}
+
+// apacheUnescape is httpd's substring_conf: "\\" becomes one backslash and,
+// with a quote, a backslash before that quote is dropped. Nothing else changes.
+func apacheUnescape(s string, quote byte) string {
+	if !strings.Contains(s, `\`) {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) && (s[i+1] == '\\' || (quote != 0 && s[i+1] == quote)) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 // statChecked applies the spec 2.2 rules to a path before a detector uses it.

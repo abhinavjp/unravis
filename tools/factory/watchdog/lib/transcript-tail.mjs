@@ -14,7 +14,8 @@ export function readTail(file, limit = TAIL_BYTES) {
     const buffer = Buffer.alloc(size - start);
     const bytesRead = fs.readSync(fd, buffer, 0, buffer.length, start);
     const slice = buffer.subarray(0, bytesRead);
-    const clipped = size > limit;
+    // Clipped only when the read began after byte 0: a file of exactly limit + 1 bytes is read whole.
+    const clipped = start > 0;
     const firstNewline = clipped ? slice.indexOf(10) : -1;
     return { bytesRead, text: clipped && firstNewline < 0 ? '' : slice.subarray(firstNewline + 1).toString('utf8') };
   } finally {
