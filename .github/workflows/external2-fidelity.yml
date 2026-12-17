@@ -64,8 +64,11 @@ jobs:
         if: ${{ steps.want.outputs.run == 'true' }}
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
-          GATE_WORKERS: '4'
         run: |
+          # Lanes come from external2/fidelity-ci.json (workers, default 4): the status gate has about 10,500 states, and at 4 lanes it
+          # needs longer than a hosted job may run, so a push can ask for more.
+          export GATE_WORKERS="$(jq -r '.workers // 4' external2/fidelity-ci.json)"
+          echo "GATE_WORKERS=$GATE_WORKERS"
           mkdir -p "$RUNNER_TEMP/out"
           nproc
           git rev-parse HEAD

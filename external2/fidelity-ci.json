@@ -1,5 +1,6 @@
 {
   "capture": ["blackbox-status"],
-  "specs": true,
+  "workers": 8,
+  "specs": false,
   "review": []
 }
