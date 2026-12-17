@@ -88,12 +88,12 @@
   </div>
   <div class="bb-actions">
     {#if refreshFailed}
-      <button type="button" class="secondary-button" disabled={!!busy} onclick={refresh}>{T.caseUseRetry}</button>
+      <button type="button" class="secondary-button" data-case-use-retry disabled={!!busy} onclick={refresh}>{T.caseUseRetry}</button>
     {/if}
     {#if use?.state === 'this'}
-      <button type="button" class="secondary-button" disabled={!!busy || closed} onclick={remove}>{T.caseUseStop}</button>
+      <button type="button" class="secondary-button" data-case-use-stop disabled={!!busy || closed} onclick={remove}>{T.caseUseStop}</button>
     {:else}
-      <button type="button" class="secondary-button" disabled={!!busy || !caseId || !readable || closed || use?.state === 'other'} onclick={add}>{T.caseUseButton}</button>
+      <button type="button" class="secondary-button" data-case-use-add disabled={!!busy || !caseId || !readable || closed || use?.state === 'other'} onclick={add}>{T.caseUseButton}</button>
     {/if}
   </div>
 </section>
