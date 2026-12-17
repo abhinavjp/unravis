@@ -57,3 +57,31 @@ func TestBL1005PulledCopyJudge(t *testing.T) {
 		t.Fatal("copy")
 	}
 }
+
+func TestBL1005RowVerdict(t *testing.T) {
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	fresh, old := now.Add(-10*time.Second), now.Add(-20*time.Minute)
+	for _, c := range []struct {
+		name string
+		typ  string
+		last *time.Time
+		sql  string
+		want Status
+	}{
+		{"quiet sql is not behind", TypeSQL, &old, "ready", Quiet},
+		{"no sql record is not quiet", TypeSQL, nil, "ready", NotRecorded},
+		{"sql refused", TypeSQL, &old, "needs-grant", NotAllowed},
+		{"idle iis log", TypeIISLog, &old, "", Quiet},
+		{"no events", TypeEvents, nil, "", Quiet},
+		{"programs stopped arriving", TypeProcesses, &old, "", Behind},
+		{"queue never recorded", TypeQueue, nil, "", NotRecorded},
+	} {
+		v := RowVerdict(Input{Type: c.typ, Last: c.last, Heartbeat: &fresh, Now: now, SQLVerdict: c.sql})
+		if v.Status != c.want {
+			t.Errorf("%s: %s, want %s", c.name, v.Status, c.want)
+		}
+		if (v.BehindHostSeconds != nil) != (c.want == Behind) {
+			t.Errorf("%s: behindHostSeconds %v", c.name, v.BehindHostSeconds)
+		}
+	}
+}

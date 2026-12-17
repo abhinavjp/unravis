@@ -86,6 +86,8 @@ type notes struct {
 	noProvider            bool      // an event entry had no provider code this build can name
 	unnamedProvider       bool      // an event entry came from a source the recorder could not name (unlisted or unread code)
 	procsSeen             bool      // a sample listed processes
+	programsSeen          bool      // a sample gave a figure of a watched program (programs.go)
+	programsUnlabelled    bool      // a watched program was left out: the case gave it no label (programs.go)
 	recorderLoss          bool      // the recorder marked a group cut, unreadable or lost
 	firstT                time.Time // the time of the first sample of the file
 	redis                 *redisState

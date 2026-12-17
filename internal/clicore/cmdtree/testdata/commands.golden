@@ -21,7 +21,7 @@ unravis audit timelines compare | --api-key stringArray, --result-id string
 unravis audit timelines | 
 unravis audit | 
 unravis blackbox check | --connection string
-unravis blackbox coverage | --host string, --id string
+unravis blackbox coverage | --compare-from string, --compare-to string, --from string, --host string, --id string, --to string
 unravis blackbox diagnostics | --host string, --id string
 unravis blackbox disks get | 
 unravis blackbox disks plan | --check bool, --letter stringArray, --mode string, --share stringArray
@@ -105,6 +105,9 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources mongo-versions accept | --key string
+unravis sources mongo-versions list | 
+unravis sources mongo-versions | 
 unravis sources scan | 
 unravis sources show | 
 unravis sources | 

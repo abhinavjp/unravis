@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"api-audit-explorer/internal/mongoversion"
 )
 
 // OperationTimeout bounds connection tests and data operations.
@@ -125,6 +127,9 @@ type ConnectionInput struct {
 type ConnectionResult struct {
 	Databases []string `json:"databases"`
 	Warning   string   `json:"warning,omitempty"`
+	// Mongo is the version note of the check (BL-1027): the MongoDB generation the server runs, the driver path that reads it and a
+	// plain warning when the server is older or newer than that driver supports. It never blocks the check. nil when not known.
+	Mongo *mongoversion.Facts `json:"mongo,omitempty"`
 }
 
 // ConnectionTester is an optional repository capability for temporary connection tests.
