@@ -69,6 +69,7 @@ var healthyOrInfoOnly = map[string]bool{
 	CheckRedis + ":" + DoctorReasonStateUnreadable: true,
 	CheckRedis + ":" + RedisWordTooOldForUser:      true,
 	CheckRedis + ":" + RedisWordUnknown:            true,
+	CheckRedis + ":" + DoctorReasonRedisNotSecured: true, // recording works: a security warning, not missing data
 
 	CheckProgramFolderRights + ":" + DoctorReasonNamedAccountCanWrite: true,
 	CheckProgramFolderRights + ":" + DoctorReasonUnclassifiedACE:      true,

@@ -82,7 +82,7 @@
     "owner": "Blackbox build-out",
     "approvedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uMeTzhpbqxZSAfbAShGuy9y",
     "alsoApprovedRef": "cmsg_01LYFH1t6wysq7hYcZJPj79uTQ37dRfyZjZ3Q6yJ2utZDN",
-    "note": "Built, NOT live-verified on Windows (BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer); checked with a local Windows build of this branch, not a packaged one.",
+    "note": "Live-verified on Windows 11 (2026-12-17, BACKLOG). Markers are the CLI/MCP field and help strings that reach unravis.exe (cmd/audit-explorer)",
     "markers": [
      "memCommitLimit",
      "pageFileUsagePeakPct"
@@ -304,6 +304,24 @@
      "stateReason"
     ],
     "note": "Built part only (PR 1136); NOT live-verified. The open rest is BL-1177 in rc.95."
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.95": {
+  "cutAt": "2026-12-18T18:00:00Z",
+  "items": [
+   {
+    "id": "BL-1196",
+    "title": "Redis on another server is allowed with a security warning; the stored password goes only to the address it was typed for",
+    "owner": "Backlog build and releases",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2gHqJwM4n4gfeVmj97PATF",
+    "approvedWords": "It should never be locked",
+    "markers": [
+     "redis-address",
+     "redis-remote-warning"
+    ],
+    "note": "Built in the recorder, helper CLI and app route; NOT live-verified against a real remote Redis."
    }
   ],
   "deferrals": []

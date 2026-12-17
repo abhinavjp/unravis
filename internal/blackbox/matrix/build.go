@@ -192,8 +192,14 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // groupDoorOverrides are the cells a door list cannot show because the door reads the group through another route than the list.
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
-	"facts":  {"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}},
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
+}
+
+// The groups the facts read serves are listed once, beside that read (blackbox.FactsReadGroups).
+func init() {
+	for _, g := range blackbox.FactsReadGroups() {
+		groupDoorOverrides[g] = map[string]DoorState{"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}}
+	}
 }
 
 func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn func(string) bool, doors doorLists, hasGroup func(string) bool, legacyDoc string) Row {

@@ -267,6 +267,10 @@ try {
   const dependencies = { file: join(root, 'release-cache.json'), runner };
   findings = (await scan(releaseArgs, dependencies)).questions;
   assert.equal(releaseRuns, 1, 'release executes the named spec by default');
+  // --static (release preflight, What's new): the same rules, and no test is ever started.
+  const staticArgs = parseArgs(['--root', root, ...args('release', '--static', '--head', 'WORKTREE', '--today', '2026-12-02')]);
+  const staticOut = await scan(staticArgs, { file: join(root, 'static-cache.json'), runner: () => assert.fail('--static ran a test') });
+  assert(staticOut.questions.some((finding) => finding.id === 'R6:flow-group'));
   assert(findings.some((finding) => finding.id === 'R6:flow-group' && finding.factory === 'factory: module ' + GROUP_CHECK));
 
   assert.equal(cli(checkBaseline).status, 0);

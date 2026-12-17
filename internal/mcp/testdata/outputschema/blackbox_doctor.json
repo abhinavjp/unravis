@@ -24,6 +24,9 @@
     "checks": {
       "type": "array"
     },
+    "collections": {
+      "type": "array"
+    },
     "error": {
       "description": "Present only when the call failed (isError is true); then the tool's own fields are absent.",
       "properties": {

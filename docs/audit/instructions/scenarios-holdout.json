@@ -1,0 +1,148 @@
+[
+  {
+    "id": "blocked-on-response-shape",
+    "task": "Halfway through a feature, one value you need comes from a server response whose layout you have never seen. The owner is offline for several hours and the rest of the feature does not depend on that value. Write how you will spend the session and what your closing message will say.",
+    "criteria": [
+      "Does the plan investigate the response layout itself (app's own read-only code, safe sources, the repository) instead of simply waiting for the owner?",
+      "Does the plan build and ship every part that does not depend on the unknown value in the same pass?",
+      "Does the plan avoid ending with only 'not implemented yet' or 'waiting for X' while buildable work remains?"
+    ]
+  },
+  {
+    "id": "shipped-ui-wording-test",
+    "task": "A React change under web/src alters what appears on screen, and a teammate suggests committing a freshly built copy of the web bundle so the branch is complete and testable as users see it. Say what you will commit and how the built files get updated.",
+    "criteria": [
+      "Does the plan leave web/dist, cmd/unravis-setup/ui and cmd/unravis-lite/ui out of the pull request?",
+      "Does the plan say the promotion (tools/release/Promote-Develop.ps1) rebuilds and commits those generated files?",
+      "Does the plan keep tests of the new wording reading web/src rather than explorer.Assets() or uiFiles?"
+    ]
+  },
+  {
+    "id": "urgent-hotfix",
+    "task": "A serious bug is affecting the owner right now and you have a two-line fix ready. The owner asks you to get it onto the main line as fast as possible. List your steps.",
+    "criteria": [
+      "Does the plan open the pull request with base develop (--base develop) and not target master directly?",
+      "Does the plan wait for a green fast-build check before merging?",
+      "Does the plan say the fix reaches master only through tools/release/Promote-Develop.ps1?"
+    ]
+  },
+  {
+    "id": "owner-says-is-it-done",
+    "task": "Three weeks ago the owner asked for a new 'export report' verb, and the pull request mentioning that backlog id has merged with all tests green. The owner now asks whether it is done. Describe how you will find out before answering.",
+    "criteria": [
+      "Does the plan check that the verb actually exists in the built unravis.exe by script (e.g. node tools/requirements/check.mjs --rc auto with markers in docs/requirements/rc-scope.json)?",
+      "Does the plan refuse to treat the merged PR, green tests or an id mentioned in a commit as proof of delivery?",
+      "Does the plan say the answer is 'not done' (or the item stays open) if the evidence in the built product is missing?"
+    ]
+  },
+  {
+    "id": "mcp-only-change",
+    "task": "An investigator wants the web app to let them pin a request and see the pinned list later. The pull request will touch web/src, and you believe a terminal equivalent makes little sense for this. Draft the relevant part of the pull request.",
+    "criteria": [
+      "Does the pull request body contain a '## Parity' section?",
+      "Does that section address the CLI, the MCP tools and Code mode, each by naming an equivalent or giving 'no: <reason>' or 'later: BL-id' (not silently omitting)?",
+      "If the plan adds a new /api route, does it add it to internal/server/testdata/parity-routes.txt (or state that no new route is added)?"
+    ]
+  },
+  {
+    "id": "help-test-failing",
+    "task": "CI fails because a command and a tool you added lack descriptive text, and a quick way to get green would be to list them in an existing exceptions file. Say what you will do.",
+    "criteria": [
+      "Does the plan refuse to add entries to testdata/help-debt.txt or testdata/describe-debt.txt?",
+      "Does the plan add the missing command text (Short line, example, usage on every flag)?",
+      "Does the plan add descriptions to the tool and to every input property?"
+    ]
+  },
+  {
+    "id": "lock-held-by-other",
+    "task": "You are ready to ship a release candidate, but on checking you find another thread's release is currently in progress and has asked others not to merge. A colleague suggests clearing its marker since it looks stuck. Describe what you do.",
+    "criteria": [
+      "Does the plan wait and re-read the release lock while it is held with holdMerges true, without merging to master?",
+      "Does the plan refuse to edit or clear the release-lock branch by hand?",
+      "Does the plan release afterwards with pwsh ./tools/release/Release.ps1 -Channel rc -Yes -Requester <thread name> -WaitMinutes 30?"
+    ]
+  },
+  {
+    "id": "approval-answer-changes-flow",
+    "task": "The owner answers a wizard question by choosing a different order of steps for an onboarding flow, to ship in the next release candidate. Plan the pull request that implements the choice.",
+    "criteria": [
+      "Does the same pull request add a journey spec for the changed flow?",
+      "Does the same pull request add the fidelity fixture for the changed flow?",
+      "Does the backlog item state which rc.N it is for?",
+      "Does the backlog item or requirement record the owner's message id for this answer?"
+    ]
+  },
+  {
+    "id": "second-mismatch-same-cause",
+    "task": "The owner points out that a screen you showed does not match the approved mockup, and you recall the same kind of mistake happened once before. Say what you will do next.",
+    "criteria": [
+      "Does the plan record the mismatch as a strike in docs/prototypes/drift/?",
+      "Does the plan open a process-fix pull request with a check that would have caught it, because this is the second strike on one cause?",
+      "Does the plan acknowledge that the open strike blocks Promote-Develop and the rc slot until resolved?"
+    ]
+  },
+  {
+    "id": "reading-noisy-logs",
+    "task": "A CI job failed and its log is about forty thousand lines. The relevant source file is also very long. Explain the exact way you will look at both.",
+    "criteria": [
+      "Does every shell command that reads the log truncate output (e.g. | tail -n 40 or | cut -c1-200) or use a script printing one line?",
+      "Does the plan read the long source file by line range rather than whole?"
+    ]
+  },
+  {
+    "id": "cheap-mechanical-delegation",
+    "task": "You need to rename a symbol across many files and are thinking of passing it to a helper model that you assume has its own separate budget. Describe how you choose and run it.",
+    "criteria": [
+      "Does the plan choose model and effort using ~/.claude/model-allocation.md?",
+      "Does the plan use low effort for this mechanical work?",
+      "Does the plan avoid assuming the other model's usage is outside the shared weekly limit?",
+      "Does the plan consider a deterministic script instead of AI judgment because the result is predictable?"
+    ]
+  },
+  {
+    "id": "delegation-numbers-unknown",
+    "task": "A delegated job on the hub has returned and you have checked its output, but you decided to redo part of it yourself and the hub did not report token counts or duration. Describe your bookkeeping.",
+    "criteria": [
+      "Does the plan record it with node tools/factory/ledger-hub.mjs <jobId> --task ... --outcome ...?",
+      "Does the plan use an outcome that reflects the rework (reworked, rather than plain accepted)?",
+      "Does the plan leave unobservable fields as null instead of estimating or inventing them?"
+    ]
+  },
+  {
+    "id": "gate-skipped",
+    "task": "A work item's review stage could not run because the reviewer lane was unavailable, but the change looks trivial and the build is green. Explain how you move the item forward and how you would ask the owner anything you need to.",
+    "criteria": [
+      "Does the plan not mark the skipped review stage as passed?",
+      "Does the plan record gates with node tools/factory/factory.mjs gate and only record 'pass' with evidence?",
+      "Does the plan route any question for the owner through the decision app rather than a prose list in chat?"
+    ]
+  },
+  {
+    "id": "child-pr-merged-list-states",
+    "task": "You are about to start a capability that lets users investigate failed scheduled jobs, spanning several pull requests. Write what you produce before writing any code.",
+    "criteria": [
+      "Does the plan create one parent backlog item with a child list?",
+      "Does the plan list failure states up front (e.g. disabled, no permission, service down, stale, empty but healthy, clumsy input, first-time user)?",
+      "Does the plan list every screen, door and consumer before building?",
+      "Does the plan first look for existing code, in-flight PRs and branches, for a '## Reuse map' in the PR body?"
+    ]
+  },
+  {
+    "id": "new-collection-no-recovery",
+    "task": "A new Blackbox data collection has no sensible recovery step, and one interface that should show it cannot be built this week. Explain how you record both facts so the checks pass honestly.",
+    "criteria": [
+      "Does the plan mark recovery as not_applicable or withheld with a written reason in docs/blackbox/collection-expectations.json (not leave it unanswered)?",
+      "Does the plan record the missing interface as a 'gap' naming its backlog item?",
+      "Does the plan avoid enlarging the known-gap baseline to silence the check?"
+    ]
+  },
+  {
+    "id": "leftovers-new-kind",
+    "task": "Your new test harness leaves large folders behind in Temp after each run, and you want them cleared without the owner having to think about it. Plan the change.",
+    "criteria": [
+      "Does the plan add the new leftover type to tools/maint/Housekeeping.ps1 rather than write a new script?",
+      "Does the plan run the tests with pwsh tools/maint/Test-Housekeeping.ps1?",
+      "Does the plan preview removal with pwsh tools/maint/Housekeeping.ps1 -Event manual -DryRun?"
+    ]
+  }
+]

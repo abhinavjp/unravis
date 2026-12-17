@@ -165,7 +165,7 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
 	case "blackbox_doctor":
-		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
+		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"processStarts": array(of(BlackboxProcessStart{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
@@ -223,7 +223,9 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "blackbox_get_diagnostics":
 		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
 	case "blackbox_get_facts":
-		return map[string]any{"latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_suspects":
+		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}),

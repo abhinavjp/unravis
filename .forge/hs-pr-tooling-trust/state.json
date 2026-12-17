@@ -1,0 +1,187 @@
+{
+  "schema": 1,
+  "item": "hs-pr-tooling-trust",
+  "title": "Home Stretch PR checks: valid PR must not fail because new CI data is not on develop yet",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6bc635c"
+          ],
+          "rev": "6bc635c351ceb0b006095d14ca9b75c6f43e2018",
+          "at": "2026-12-16T18:50:26.768Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:defb106"
+          ],
+          "rev": "defb106e58d9dc91142b70e20a7e1394fa0b806e",
+          "at": "2026-12-16T19:02:56.097Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:defb106"
+          ],
+          "rev": "defb106e58d9dc91142b70e20a7e1394fa0b806e",
+          "at": "2026-12-16T19:03:06.188Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6a3c45f"
+          ],
+          "rev": "6a3c45fe26ab34dc883fd7cfebf578222a33f978",
+          "at": "2026-12-16T20:15:49.254Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6a3c45f"
+          ],
+          "rev": "6a3c45fe26ab34dc883fd7cfebf578222a33f978",
+          "at": "2026-12-16T20:16:00.638Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-16T20:16:00.638Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T18:07:30.397Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Home Stretch PR checks: valid PR must not fail because new CI data is not on develop yet"
+    },
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:07:30.397Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T18:28:58.181Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"fix/hs-pr-tooling-trust\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-16T18:50:26.768Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T19:02:56.097Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T19:03:06.188Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T20:15:49.254Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T20:16:00.638Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "fix/hs-pr-tooling-trust",
+    "thread": null,
+    "backlog": []
+  }
+}

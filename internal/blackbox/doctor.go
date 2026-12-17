@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox/state"
 )
@@ -142,7 +143,9 @@ const (
 	DoctorReasonUnclassifiedACE      = "unclassified-ace"
 
 	DoctorReasonOrphanSQLService = "orphan-sql-service"
-	DoctorReasonOrphanFiles      = "orphan-files"
+	// DoctorReasonRedisNotSecured: a Redis on another server over a plain or unchecked connection.
+	DoctorReasonRedisNotSecured = "redis-remote-not-secured"
+	DoctorReasonOrphanFiles     = "orphan-files"
 )
 
 // DoctorCheck is one dependency check in a DoctorReport.
@@ -167,6 +170,9 @@ type DoctorReport struct {
 	Elevated bool          `json:"elevated"`
 	Partial  bool          `json:"partial,omitempty"`
 	Checks   []DoctorCheck `json:"checks"`
+	// Collections is one entry per recorded collection with its recovery lines (doctor_collections.go). Only a full run
+	// has it; it never changes Verdict.
+	Collections []DoctorCollection `json:"collections,omitempty"`
 }
 
 // DoctorReasonEntry is one entry in the closed reason registry.
@@ -615,6 +621,11 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox mongo-status"},
 	},
 	// redis
+	{
+		CheckID: CheckRedis, Reason: DoctorReasonRedisNotSecured,
+		Say: RedisRemoteNotice,
+		Fix: []string{"unravis-blackbox redis-status", "Run as administrator: unravis-blackbox set-redis-password"},
+	},
 	{
 		CheckID: CheckRedis, Reason: DoctorReasonNotConfigured,
 		Say: "Redis recording is not configured.",
@@ -1157,6 +1168,42 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 		rep.Checks[i].Answer = answerForCheck(rep.Checks[i])
 	}
 	rep.Verdict = computeVerdict(rep.Checks)
+
+	if sampler, ok := env.(collectionSampleReader); ok && !filtered {
+		ensureSettings()
+		ci := collectionInput{cfg: cfgRes.Config, cfgOK: cfgCompleted && cfgOK, unconfigured: map[string]bool{}, absent: map[string]bool{}, now: nowUTC}
+		for _, c := range rep.Checks {
+			notSetUp := c.Reason == DoctorReasonNotConfigured
+			switch {
+			case c.ID == CheckSQLService && notSetUp:
+				ci.unconfigured[ClassSQLService] = true
+			case (c.ID == CheckRedis || c.ID == CheckMongo) && c.Reason == MongoWordNotInstalled:
+				ci.absent[c.ID] = true
+			case c.ID == CheckRedis && notSetUp:
+				ci.unconfigured[CheckRedis] = true
+			case c.ID == CheckMongo && notSetUp:
+				ci.unconfigured[CheckMongo] = true
+			case c.ID == CheckHostService && c.Reason == DoctorReasonNotInstalled:
+				ci.recorderDown = CollectionNotInstalled
+			case c.ID == CheckHostService && (c.Reason == DoctorReasonStopped || c.Reason == DoctorReasonStoppedByPerson):
+				ci.recorderDown = CollectionRecorderDown
+			case c.ID == CheckRecording && ci.recorderDown == "" && (c.Reason == DoctorReasonNoSamples || c.Reason == DoctorReasonLate || c.Reason == DoctorReasonFolderMissing):
+				ci.recorderDown = CollectionNotWriting
+			}
+		}
+		if ci.cfgOK && ci.recorderDown == "" {
+			type sampleRes struct {
+				s   CollectionEvidence
+				err error
+			}
+			sr, done := withDeadline(doctorCallTimeout, func() sampleRes {
+				s, err := sampler.RecentSamples(cfgRes.Config.Folder, nowUTC.Add(-collectionLookback), nowUTC.Add(time.Second))
+				return sampleRes{s, err}
+			})
+			ci.evidence, ci.samplesOK = sr.s, done && sr.err == nil
+		}
+		rep.Collections = evalCollections(ci)
+	}
 	return rep
 }
 
@@ -1878,6 +1925,11 @@ func evalRedis(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, now time.
 	}
 	switch w.State {
 	case RedisOK, RedisWordNoPasswordNeeded:
+		if w.Encryption == bbredis.TLSModeOff || w.Encryption == bbredis.TLSModeInsecure {
+			c := checkFromRegistry(CheckRedis, DoctorWarn, DoctorReasonRedisNotSecured, nil)
+			c.Say = w.Say // names the server and what is not protected
+			return c
+		}
 		return DoctorCheck{ID: CheckRedis, State: DoctorOK, Say: w.Say}
 	case RedisWordNotInstalled:
 		return checkFromRegistry(CheckRedis, DoctorSkipped, w.State, nil)

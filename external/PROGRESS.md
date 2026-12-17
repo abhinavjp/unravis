@@ -2,15 +2,20 @@
 
 ## Current authority and state
 
-2026-12-16: the user explicitly instructed: "create all patch and keep commit we will sort access later start and finish the work". Local implementation, task commits and integration now proceed without a published claim. **Local implementation proceeds.** A later PAT validated as colleague `abhinavjp`; its Git push dry-run passed and gh stored it in the Windows keyring. The user explicitly confirmed using that account. Actual publication remains pending a completed applicable gate; the dry-run is not proof of an actual write. No develop/master merge, force push, tag, release, live-server/database write or GitHub settings change is authorized.
+2026-12-16: the user explicitly instructed: "create all patch and keep commit we will sort access later start and finish the work". Local implementation, task commits and integration now proceed without a published claim. **Local implementation proceeds.** A later PAT validated as colleague `abhinavjp`; its Git push dry-run passed and gh stored it in the Windows keyring. The user explicitly confirmed using that account. Publication followed on 2026-12-17: `external/integration` was pushed and draft pull request #1178 was opened. No develop/master merge, force push, tag, release, live-server/database write or GitHub settings change is authorized.
 
-Local integration: `external/integration`. Current merged upstream: `origin/develop` `a0869d662`; integration merge `7aa5da427`. All 14 original IDs remain reserved to `external` through 2026-12-30. The new `external-2` reservations are NOT ours. No remote integration branch or PR exists. Authentication evidence: `external/evidence/authentication.txt`; no token is stored in project files or memory (the user-authorized token is in gh's Windows keyring).
+Local integration: `external/integration`, pushed with the gated tree `0564bf77a` and evidence-only commits after it; draft pull request
+#1178 into `develop` (https://github.com/abhinavjp/unravis/pull/1178). Current merged upstream: `origin/develop` `683a5e397`. All 14
+original IDs remain reserved to `external` through 2026-12-30. The new `external-2` reservations are NOT ours. Authentication evidence:
+`external/evidence/authentication.txt`; no token is stored in project files or memory (the user-authorized token is in gh's Windows
+keyring). A push needs `-c credential.helper= -c credential.helper='!gh auth git-credential'`: the machine's Git Credential Manager
+holds a credential for `shahnachiketdipak-coder`, which this repository refuses with 403.
 
 2026-12-17: the three delegated agents (BL-630, BL-CF-05, BL-806) stopped on the remote inference allowance before reporting; the user
-instructed to continue with the session's own credits and to stop when they run out. Their uncommitted work is still in the three
-worktrees and is being reviewed and finished here, not assumed. The complete integration gate ran once and did **not** pass: steps 4 and 9
-fail for reasons reproduced on a clean checkout of the gate's base (`external/evidence/gate-failures-clean-develop.md`). Nothing is
-published; no gate is recorded as passed.
+instructed to continue with the session's own credits and to stop when they run out. Their uncommitted work was reviewed and finished
+here, not assumed. Five items are integrated and published in the draft pull request: SWP-1126-5, BL-806, FID-17, BL-710 and BL-CF-05.
+The complete gate was run four times on the integrated tree (`external/evidence/gate-integration-runs.md`); the run the pull request
+reports ended `NOT ready to push` with step 9 failing in two packages this workstream does not touch. No gate is recorded as passed.
 
 ## Items
 
@@ -18,13 +23,13 @@ Branches below are planned until their creation/commits are recorded. Primary A/
 
 | ID | Status | Branch | Last item commit | Evidence | Next step / not proven |
 | --- | --- | --- | --- | --- | --- |
-| BL-630 | agent stopped; work in worktree | external/bl-630 | 7909c4385 (plan commit) | reservation; source trace; .forge/bl-630; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
-| BL-710 | queued after BL-630 | external/bl-710 | none | reservation; source trace | durable helper outcome/reconciliation; tests, security review and gate |
-| SWP-1129-1 | queued after BL-710 | external/swp-1129-1 | none | merged bounded scanner; historical footprint | remove remaining tick scan; before/after footprint; race |
-| BL-CF-05 | agent stopped; work in worktree | external/bl-cf-05 | a9cfeac77 (contract + red tests) | host PUT/queue/caller trace; .forge/bl-cf-05; uncommitted source and tests in the worktree | review the uncommitted diff, finish tests, independent + security review, gate |
-| SWP-1126-5 | implemented and reviewed; not integrated | external/swp-1126-5 | 99c3d0a94 | `.forge/swp-1126-5/{red,green}-windows.log`, `review-adversarial.md`, `review-security.md` | prepush on the task branch, then integrate; not proven: no minion, no junction, no second review pass over the review fixes |
-| FID-17 | implemented; package tests running | external/fid-17 | 881ab9887 (red) + implementation in the worktree | `.forge/fid-17/{red,green}-server.log`, `{red,green}-blackbox.log`, `notes.md` | commit the implementation with its logs, independent + security review, gate, integrate |
-| BL-806 | agent stopped; work in worktree | external/bl-806 | 409cebb58 (factory registration) | existing catalogue; primary-source research; .forge/bl-806; uncommitted doc edits and verifier in the worktree | check the re-score against the pinned sources, keep only the small SQL matrix edit, review |
+| BL-630 | implemented; both reviews done (one MUST, seven SHOULDs); the fix round is checkpointed and pushed, not integrated | external/bl-630 | 19aba1c08 | `.forge/bl-630/{notes,red-tests,green-tests,green-race,race-blackbox-diagnostic,review-tests,review-race,review-fixes-build,review-fixes-vet}.log`, `review-adversarial.md`, `review-security.md` | the review documents say every finding was fixed; on the checkpointed state `go build ./...`, `go vet` and `go test -count=1` on `internal/blackbox` (91.930 s), `internal/bbsql` (69.863 s) and `cmd/unravis-blackbox` (52.438 s) are ok; nobody has checked the findings one by one against the code; no gate has run on this branch; then merge develop, integrate, gate |
+| BL-710 | integrated and published; both reviews done, their findings fixed, the gate's lint findings fixed | external/bl-710 | f0571a15c | `.forge/bl-710/{notes,red-tests,green-tests,red-review-fixes,green-review-fixes,green-package}.log`, `review-adversarial.md`, `review-security.md` | `go test ./internal/blackbox/ -count=1` is ok after the lint fix; the `-race` run ends on the baselined footprint test and a checkptr fatal at `resolve_map_windows.go:126`, neither in this item's code; not proven: no real update, no killed helper, no test server |
+| SWP-1129-1 | implemented; adversarial review done (one MUST: a scheduler race that makes the starting sample carry the catalogue) but never written into the worktree; the fix round is checkpointed and pushed, not integrated | external/swp-1129-1 | bcb573990 | `.forge/swp-1129-1/{notes,red-tick-waits,red-walk-panic,footprint,green-tests,green-race}.log` | the review's findings were relayed to the fix agent and are listed in `external/HANDOVER.md`; on the checkpointed state `go build ./...`, `go vet ./internal/blackbox` and `go test -count=1 ./internal/blackbox` (88.974 s) are ok; whether the checkpointed code answers the findings has not been checked; the `-race` log was not repeated; no gate has run on this branch |
+| BL-CF-05 | integrated and published; both reviews done and their findings fixed | external/bl-cf-05 | 5af900bb0 | `.forge/bl-cf-05/{notes,go-red,web-red,go-green,go-full,go-race-cas,go-race-whole-package,web-green,e2e-green,web-review-fixes,go-review-fixes}.log`, `review-adversarial.md`, `review-security.md` | whole `internal/server` package ok (273 s), seven affected Playwright specs 59 passed / 1 skipped, CAS tests green under `-race`; the whole-package `-race` run dies on a checkptr fatal in `internal/discover` (untouched); not proven: no second browser profile, no live server |
+| SWP-1126-5 | integrated and published; reviewed twice, delta re-reviewed | external/swp-1126-5 | 6744e19ce | `.forge/swp-1126-5/{red,green}-windows.log`, `review-*.md`, `gate-prepush-lf-first-run.log`, `gate-result-first-run.json` | its own first run failed only step 9, which this branch cannot affect (it changes no Go file and the failing tests' blobs are identical to develop); the integrated gate run covers it; not proven: no minion, no junction, no live ACL |
+| FID-17 | integrated and published; reviewed twice | external/fid-17 | 59ce791d3 | `.forge/fid-17/{notes,red-*,green-*,packages,race,vet}.log`, `review-adversarial.md`, `review-security.md` | covered by the integrated gate run; needs nachi: an explicit "recorder could not be understood" state would be a visible change |
+| BL-806 | integrated and published; documentation done, independent review done and fixed | external/bl-806 | 2062d779e | `.forge/bl-806/{notes,verify.mjs,red.log,green.log,primary-sources.md,review-independent.md,gate-prepush-lf-first-run.log,tool-prepush-result-alone.log}` | its own two runs failed only step 9, on a branch that changes no Go file, and named a different set of tests each time; not proven: no server, every row stays NLV |
 | SWP-1125-1 | reserve waiting | external/swp-1125-1 | none | full requirement read | verify merged rate/ledger limits; finish only remaining gaps; security review |
 | SWP-1125-3 | reserve waiting | external/swp-1125-3 | none | full requirement read | verify merged TTL/rate limits; remaining UI needs prototype approval |
 | SWP-1206-2 | reserve waiting | external/swp-1206-2 | none | full requirement read | bounded manifest-only tray glance; before/after measurement |
@@ -33,13 +38,15 @@ Branches below are planned until their creation/commits are recorded. Primary A/
 | SWP-1206-5 | reserve waiting | external/swp-1206-5 | none | full requirement read | anchored Mongo credential write and Windows junction/race proof |
 | BL-714 | reserve waiting | external/bl-714 | none | full three-gap requirement read | encrypted ZIP denial; remove no-op; deterministic liveness test |
 
-All three primary worktrees were created and their factory registrations committed. The delegated agents stopped before reporting, so no
-agent result is claimed: their worktrees hold uncommitted changes that are reviewed here before anything is committed or integrated.
-Backlog remains unchanged/open. No item gate, review, integration or live verification is claimed for BL-630, BL-CF-05 or BL-806.
+Backlog remains unchanged and open: no item is ticked. Five items are integrated and published in draft pull request #1178 (SWP-1126-5,
+BL-806, FID-17, BL-710, BL-CF-05); the gate on that tree is not a pass (`external/evidence/gate-integration-runs.md`). BL-630 and
+SWP-1129-1 are not integrated: their review-fix rounds stopped part-way, the state is checkpointed and pushed on `external/bl-630` and
+`external/swp-1129-1`, and nothing in those rounds is claimed as verified here. `external/HANDOVER.md` says what the next person has to
+check.
 
 ## Setup and baseline already established
 
-Session-local Go 1.27.5, Node 22.22.0, gcc and Playwright 1.65.2/Chromium are available under `../toolchains`; web dependencies are installed in the integration worktree. Restore Bash paths with `export PATH="$PWD/../toolchains:$PWD/../toolchains/go/bin:$PWD/../toolchains/mingw64/bin:$PATH"`. Set `PLAYWRIGHT_BROWSERS_PATH` to the absolute `../toolchains/browsers` path. Worktrees need their own dependencies (or a verified shared setup).
+Session-local Go 1.27.5, Node 22.22.0, gcc and Playwright 1.65.2/Chromium are available under `../toolchains`; web dependencies are installed in the integration worktree. Restore Bash paths with `export PATH="$PWD/../toolchains:$PWD/../toolchains/go/bin:$PWD/../toolchains/mingw64/bin:$PATH"`. Set `PLAYWRIGHT_BROWSERS_PATH` to the absolute `../toolchains/browsers` path. Worktrees need their own dependencies (or a verified shared setup). Node v22.23.5, the version every CI job pins, is under `../toolchains/node-22.23.5/node-v22.23.5-win-x64` and must come first on the PATH for a gate run: v22.22.0 fails six web tests on an untouched checkout of develop (`external/evidence/gate-step12-node-version.md`). A worktree's `web/node_modules` can be a directory link to the integration worktree's, but the target must be an absolute path — a relative one silently resolves inside the worktree and the gate then skips step 12.
 
 Go/gcc archive hashes were verified against official/download-asset metadata: `external/evidence/toolchain-verification.txt`. The initial selected race configuration command compiled but ran **no tests**; `race-toolchain-compilation-only.log` is not concurrency evidence. No Playwright spec has run yet.
 
@@ -49,6 +56,21 @@ The complete integration gate was then run to the end (`external/evidence/integr
 everything else was ok or skipped because this branch changes no Go, module or web file. Both failures were reproduced on a clean
 detached checkout of the gate's base `a0869d662`; see `external/evidence/gate-failures-clean-develop.md`. No baseline entry was added
 and no check was weakened.
+
+**Step 4 is a line-ending artefact of this machine, not a defect** (`external/evidence/gate-step4-is-checkout-eol.md`): the three
+failing CI-tool self-tests fail on a CRLF checkout (`core.autocrlf=true` here) and pass on an LF checkout of the same commit
+`f870063c8`. The gate is therefore run for each packet in a detached LF worktree at the packet's committed HEAD. No git
+configuration was stored or changed; the LF worktrees were created with a one-shot `git -c core.autocrlf=false worktree add`.
+Step 9's four "new failures" are runtime/environment failures, not line endings: `TestKillDuringWriteReopens` fails twice on clean
+develop, and the three packages pass on one clean run and fail on the next only because Windows refused to start the test binaries.
+Re-run on a clean **LF** checkout of `origin/develop` `f870063c8` (`external/evidence/gate-step9-lf-clean-develop.md`):
+`TestKillDuringWriteReopens` fails there too with the same file-mapping message, and `internal/pipesec`,
+`internal/remote/sshdirect` and `internal/setup` pass (3.380 s, 21.378 s, 614.783 s).
+
+On 2026-12-17 the same two packages, `internal/pipesec` and `internal/remote/sshdirect`, failed a gate run on the integrated tree with
+`fork/exec …pipesec.test.exe: Access is denied`. Run back to back, an untouched checkout of `origin/develop` `2b99a1fbf` failed the same
+way minutes after passing alone twice and in a whole-repository run (`1 failing, 39 in baseline, 0 new`): the tree did not change, the
+host did (`external/evidence/gate-step9-process-start.md`).
 
 Three CI-tool failures reproduced three times on clean `37c37ff13`:
 

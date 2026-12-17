@@ -14,7 +14,7 @@ import (
 
 // PasswordFile is the sealed Redis password inside the Blackbox's locked redis folder. The folder's access list (SYSTEM
 // and Administrators only) is what keeps other accounts away from it; the machine-wide seal keeps it unreadable off
-// this PC. The password never goes into blackbox.json, a pack, a log line or an answer.
+// this PC. A remote Redis (remote.go) keeps its address in the same sealed document. The password never goes into blackbox.json, a pack, a log line or an answer.
 const PasswordFile = "password.sealed"
 
 const maxPasswordFile = 4 << 10
