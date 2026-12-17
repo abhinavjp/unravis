@@ -1,0 +1,66 @@
+name: external2 probe UIFIX-13a
+# Not for develop. A probe of one flaky picture check, run on the external2/probe-* branches only. On a mismatch the two pictures are printed to the log as base64.
+on:
+  push:
+    branches: ['external2/probe-uifix13-*']
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: probe ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            tools/uiaudit/package-lock.json
+            web/package-lock.json
+      - name: Build the web files
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build the demo app
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o "$RUNNER_TEMP/unravis-demo" ./cmd/audit-explorer
+      - name: Install Playwright and Chromium
+        working-directory: tools/uiaudit
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          ln -s ../uiaudit/node_modules ../e2e/node_modules
+      - name: Print the pictures on a mismatch
+        run: |
+          node -e '
+          const fs=require("fs");const f="tools/e2e/specs/ui-layout.spec.ts";let s=fs.readFileSync(f,"utf8");
+          const a="    const names = [\x27rest\x27, \x27hover 0\x27, \x27focus 0\x27, \x27hover 3\x27, \x27focus 3\x27, \x27hover 7\x27, \x27focus 7\x27];\n";
+          if(!s.includes(a)) throw new Error("anchor not found");
+          s=s.replace(a,a+"    now.forEach((shot, i) => { if (!shot.equals(old[i])) console.log(\x27PROBEDIFF \x27 + scheme + \x27 \x27 + names[i] + \x27 now=\x27 + shot.toString(\x27base64\x27) + \x27 old=\x27 + old[i].toString(\x27base64\x27)); });\n");
+          fs.writeFileSync(f,s);'
+          grep -n PROBEDIFF tools/e2e/specs/ui-layout.spec.ts
+      - name: Run shard 6 three times over
+        working-directory: tools/e2e
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+          UNRAVIS_EXE: ${{ runner.temp }}/unravis-demo
+          E2E_MAX_FAILURES: '0'
+        run: |
+          files="$(node ../ci/shard-e2e-specs.mjs --shard 6 --of 8)"
+          mapfile -t specs <<< "$files"
+          set +e
+          npx playwright test --trace off --repeat-each 3 --reporter line "${specs[@]}" 2>&1 | grep -E "PROBEDIFF|✘|passed|failed|flaky|UIFIX-13a" | cut -c1-400000
+          echo "exit ${PIPESTATUS[0]}"
