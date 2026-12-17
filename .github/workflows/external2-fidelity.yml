@@ -62,6 +62,8 @@ jobs:
           ln -s ../uiaudit/node_modules ../e2e/node_modules
       - name: Run the fidelity gate
         if: ${{ steps.want.outputs.run == 'true' }}
+        # Stops before the job limit, so a run that is too slow still keeps its log ("Captured N of M") as evidence of how far it got.
+        timeout-minutes: 335
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
         run: |
