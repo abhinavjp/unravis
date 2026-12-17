@@ -299,3 +299,33 @@ test('BBDOC-17 another server has no Check this PC entry', async ({ page }) => {
 });
 
 // covers: data-act=doctor-grant-guide
+
+/** The browser refuses the clipboard both ways (navigator.clipboard and execCommand), as a locked-down PC does. */
+const blockClipboard = (page: Page) => page.addInitScript(() => {
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('blocked')) }, configurable: true });
+  document.execCommand = () => false;
+});
+
+test('BBDOC-18 a blocked clipboard: the command is selected and a screen reader hears it could not copy (BL-AUD-086)', async ({ page }) => {
+  await blockClipboard(page);
+  await fake(page, { report: () => json(report(STOPPED)) });
+  const pop = await open(page, true);
+  await pop.locator('[data-act="doctor-fallback"]').first().click();
+  await pop.locator('[data-act="doctor-copy"]').first().click();
+  await expect(pop.locator('.dc-sr[role="status"]').first()).toHaveText('Could not copy. The text is selected. Copy it by hand.');
+  await expect(pop.locator('textarea.dc-script').first()).toBeFocused();
+  await expect(pop.getByText('Select the text below and copy it by hand.')).toBeVisible();
+});
+
+test('BBDOC-19 the SQL grant note: a blocked clipboard selects the note; the port step says it saves one number (BL-AUD-086)', async ({ page }) => {
+  await blockClipboard(page);
+  await fake(page, { report: () => json(report({ ...SQL_UNVERIFIED, ...PORT })) });
+  // Registered after fake, so it answers first (Playwright tries the newest route first).
+  await page.route('**/api/blackbox/this-pc/doctor/fixes', (route) => route.fulfill(json({ fixes: FIXES.fixes.filter((f) => f.action !== 'set-sql-port') })));
+  const pop = await open(page, true);
+  // With no consent sentence from the recorder for the port step, the screen says what the step does in the prototype's words.
+  await expect(pop.getByText('It saves this one number in the recorder\u2019s settings. It does not touch SQL Server.')).toBeVisible();
+  await pop.locator('[data-act="doctor-grant-note"]').click();
+  await expect(pop.locator('[data-doctor-grant] .dc-sr[role="status"]')).toHaveText('Could not copy. The text is selected. Copy it by hand.');
+  await expect(pop.locator('[data-doctor-grant] textarea[aria-label="Copy a note for the SQL administrator"]')).toBeFocused();
+});

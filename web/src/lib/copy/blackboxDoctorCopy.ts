@@ -95,6 +95,9 @@ export const DOC = {
   copied: 'Copied',
   copyLabel: (text: string) => `Copy command: ${text}`,
   copyByHand: 'Select the text below and copy it by hand.',
+  /** What a screen reader hears after Copy: the prototype's two announcements. */
+  copiedSay: 'Copied.',
+  copyFailed: 'Could not copy. The text is selected. Copy it by hand.',
   whenItWorked: 'When it worked:',
   noPressNeeded: 'Unravis checks by itself, so you do not need to press anything.',
   notYet: 'Unravis cannot do this step for you in this version yet. Use the command below on this PC. Unravis then checks the result by itself.',
@@ -137,6 +140,7 @@ export const DOC = {
 
   /** The SQL port step. */
   portTitle: 'Tell the recorder which port SQL Server uses',
+  portDoes: 'It saves this one number in the recorder\u2019s settings. It does not touch SQL Server.',
   portLabelFound: (port: number) => `Found ${port} (read from this PC)`,
   portLabelOther: (port: number) => `Port to use (Unravis found ${port} on this PC)`,
   portLabelNone: 'SQL Server port',
