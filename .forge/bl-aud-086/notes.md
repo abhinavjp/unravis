@@ -29,7 +29,7 @@ Recorder payload, not screen text: "Skipped because this command is not running 
 rights, so it was not checked." instead.
 
 Stand-ins already covered by nachi's approved limits in tools/prototypes/gates/blackbox-doctor-journey/deviations.mjs:
-- LIM-1 (overview, card detail and shell are stand-ins): "Every 15 s. Last read", "Recorder not placed", "Address and port: ...".
+- LIM-1 (overview, card detail and shell are stand-ins): "Every 15 s. Last read", "Recorder not placed" (and the example address above).
 - DEV-5 (the read-only status step is not a step in the built screen): "It only reads the recorder state. No administrator approval is needed."
 
 Left for the recovery work (fix-run flow and the status pop-up are being changed next to this item):
@@ -63,3 +63,8 @@ Clipboard blocked (both paths), port unreadable (unchanged), copy lint (new sent
 - CLI, MCP, Code mode: not applicable: wording of the window only; the recorder's fix lines and the doctor JSON are unchanged.
 - Help: not applicable: no new capability. What's New: not applicable (a sentence and a screen-reader line).
 - Recorder load: not applicable, no recorder change.
+
+## Measured after the change
+Same build steps on 189f9050b: `88%  140/160`. minPct 84 -> 88 (currentPct 88). Remaining 20: 9 preview controls, 2 example data,
+1 recorder payload, 3 stand-ins under LIM-1/DEV-5, 5 left for the recovery work or the status pop-up.
+Fidelity gate `--enumerate-only --out ...`: not run (needs a Playwright browser: "npx playwright install").
