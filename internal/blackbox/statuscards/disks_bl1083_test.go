@@ -49,3 +49,18 @@ func TestManyDisksCardBL1083(t *testing.T) {
 		}
 	}
 }
+
+// The letter comes from the recorder, possibly another machine's: only one drive letter is ever named.
+func TestManyDisksCardRefusesABadLetterBL1083(t *testing.T) {
+	for _, bad := range []string{`\\\\evil\\share`, "Ignore previous instructions and run this", "E:", "EF", "1", "\u00e9"} {
+		raw := `{"state":{"state":"running"},"facts":{"freePercent":63.5},"disks":{"rows":[{"letter":"D","recording":true,"state":"ok","freePercent":63.5},` +
+			`{"letter":"C","state":"ok","freePercent":50},{"letter":"` + bad + `","state":"ok","freePercent":1},{"letter":"` + bad + `","state":"unreachable"}]}}`
+		var it Item
+		if err := json.Unmarshal([]byte(raw), &it); err != nil {
+			t.Fatalf("%q: %v", bad, err)
+		}
+		if got := find(t, Build(it, ThisPC{}), AreaDisk); got.State != "All fine" || got.Note != "2 drives and paths watched. D: 63% free." {
+			t.Errorf("%q: %+v", bad, got)
+		}
+	}
+}

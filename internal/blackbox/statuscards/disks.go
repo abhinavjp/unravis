@@ -34,6 +34,19 @@ const (
 	diskRowSkipped     = "skipped"
 )
 
+// nameable says whether a row may be named in a card. The recorder is another machine's text: a letter must be one drive
+// letter and nothing else, and a row with no letter needs a path.
+func (r DiskRow) nameable() bool {
+	if r.Letter == "" {
+		return r.Path != ""
+	}
+	if len(r.Letter) != 1 {
+		return false
+	}
+	c := r.Letter[0] | 0x20
+	return c >= 'a' && c <= 'z'
+}
+
 // percent is the whole percent free of the last good reading; ok is false with none.
 func (r DiskRow) percent() (int, bool) {
 	switch {
@@ -86,15 +99,24 @@ func recordingLook(r DiskRow, floor int) (string, string) {
 // nothing says how full the recording drive is.
 func manyDisksCard(it Item, floor int) *Card {
 	f, disks := it.Facts, it.Disks
-	if f == nil || disks == nil || len(disks.Rows) < 2 {
+	if f == nil || disks == nil {
+		return nil
+	}
+	rows := make([]DiskRow, 0, len(disks.Rows))
+	for _, r := range disks.Rows {
+		if r.nameable() {
+			rows = append(rows, r)
+		}
+	}
+	if len(rows) < 2 {
 		return nil
 	}
 	var rec *DiskRow
 	var low, unreadable []string
 	var waiting []DiskRow
-	for i, r := range disks.Rows {
+	for i, r := range rows {
 		if r.Recording && rec == nil {
-			rec = &disks.Rows[i]
+			rec = &rows[i]
 			continue
 		}
 		pct, read := r.percent()
@@ -141,7 +163,7 @@ func manyDisksCard(it Item, floor int) *Card {
 		}
 	}
 
-	parts := []string{strconv.Itoa(len(disks.Rows)) + " drives and paths watched."}
+	parts := []string{strconv.Itoa(len(rows)) + " drives and paths watched."}
 	if letter != "" && havePct {
 		parts = append(parts, letter+": "+noteDisk(recPct))
 	}
