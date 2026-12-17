@@ -357,3 +357,30 @@ func TestSQLCrashReportSaturatesAtTheRetentionBound(t *testing.T) {
 		}
 	}
 }
+
+// BL-630 review round 3 (finding 1b): the durable report is carried from one status write to the next through
+// ReadCrashReport. A key this build does not know (one a newer SQL service wrote before a downgrade) must not make it drop
+// the report, or the next write would lose the cumulative count for good.
+func TestReadCrashReportIgnoresAKeyANewerRunnerAdds(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"enabled":true,"state":"on","failures":0,"slowReads":2,"crashReport":{"count":4,"newestUTC":"2026-12-01T12:00:00Z"},"futureKey":[1,2,3]}`
+	if err := os.WriteFile(StatusPath(dir), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := ReadCrashReport(dir)
+	if p == nil || p.Count != 4 || !p.NewestUTC.Equal(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)) {
+		t.Fatalf("an unknown key lost the durable report: %+v", p)
+	}
+	// Still strict where it matters: a second JSON value or a damaged report is not carried over.
+	for _, bad := range []string{
+		body + ` {}`,
+		`{"enabled":true,"state":"on","failures":0,"crashReport":{"count":11,"newestUTC":"2026-12-01T12:00:00Z"},"futureKey":1}`,
+	} {
+		if err := os.WriteFile(StatusPath(dir), []byte(bad), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if p := ReadCrashReport(dir); p != nil {
+			t.Fatalf("carried over %+v from %s", p, bad)
+		}
+	}
+}

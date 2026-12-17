@@ -110,21 +110,27 @@ Previous SQL crashes: 2; newest UTC: 2026-12-01T12:00:00Z.
   counting them a second time. Only after the clock steps back can a leftover be counted once more, or a new crash dated
   before the newest reported time be marked without being counted.
 - **Where it is stored.** `<recordings folder>\sql\crash`, next to the samples and the status file. Raw dumps are written
-  there by the crashed process and are turned into a scrubbed copy at the next start. The summary itself is one field of
-  `<recordings folder>\sql\status.json` (the locked local status) and, when the recorder writes it, of the sidecar
-  `<recordings folder>\sql-status.json`.
+  there by the crashed process and are turned into a scrubbed copy at the next start. The summary itself is one field
+  (`crashReport`) of `<recordings folder>\sql\status.json`, the locked local status, and of nothing else. It is NOT in the
+  sidecar `<recordings folder>\sql-status.json` (review round 3, see "Compatibility" below).
 - **Who can read it.** The crash folder and every file in it are locked to `NT AUTHORITY\SYSTEM`, `BUILTIN\Administrators`
   and `NT SERVICE\UnravisBlackboxSql` and nobody else; reading that folder needs an elevated prompt. The raw dumps stay
   there and are never printed, copied into a bundle or sent anywhere. The report carries a count and a UTC time only -
-  never a path, a panic message, SQL text or driver text.
-  **The summary is not private to administrators.** The sidecar `sql-status.json` sits in the recordings folder, whose list
-  is `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)`, so `BUILTIN\Users` can read it directly: any local
-  account that can read the recordings folder can read "the SQL recorder crashed N times, newest at <UTC>". That is a
-  count and a time, and nothing else.
-  **Decision the owner can take instead:** drop `CrashReport` from `SQLPublic`, so the sidecar never carries it and only
-  the locked `sql\status.json` (and the elevated local `sql-status` answer) does. That makes the audience match the
-  folder lock; it also means an unelevated local reader no longer sees the report. Not done here, because the item's
-  contract asks for the local SQL status to carry it.
+  never a path, a panic message, SQL text or driver text. Because the summary lives only in the locked `sql\status.json`,
+  its audience matches the folder lock: `sql-status` shows the line from an elevated prompt; an unelevated reader sees no
+  crash line at all (it still sees the sign-in facts and state from the sidecar).
+- **Compatibility.** Older builds read both status files with a strict JSON reader that refuses the whole file when it
+  meets a key it does not know.
+  - The sidecar `sql-status.json` (version 1) therefore never carries `crashReport`: its key set is exactly the one older
+    readers know, so an older `sql-status`, `status` or ops coverage read keeps working after a crash.
+  - `sql\status.json` does carry it, because the local status is where the report is contracted to live. A CLI or recorder
+    built before this change (the same holds for `slowReads`/`lastSlowAt`, which develop's runner already writes) reads the
+    whole local SQL status as off once the key is there, so whenever it reads that file (no fresh sidecar; nothing
+    refreshes the sidecar while the recorder runs today, so after 30 minutes that is the usual case) it reports the SQL
+    service as **unknown** after a crash (or a slow read) until it is updated. Nothing is lost: the SQL samples keep being written, and an updated CLI shows the right
+    state and the crash line.
+  - From this change on, the readers of `sql\status.json` ignore a key they do not know (it is never copied out, and the
+    record keeps its own fields), so a key a later runner adds no longer turns this build's answer to unknown.
 - **What is kept, and what the reserve does NOT bound.** At most the newest 10 finished crash files are kept. The reserve
   `min(50 MiB, one quarter of the SQL share)` bounds the FINISHED files at rest, and `sqlDiskBounds` takes exactly that
   reserve out of the SQL sample share (`sample cap = share - reserve`). It does not bound a raw dump in flight:

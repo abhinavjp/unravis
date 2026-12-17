@@ -227,8 +227,10 @@ type SampleDoc struct {
 
 // StatusDoc is the only SQL thing the host publishes (C11): fixed fields
 // plus one optional closed-set word (BL-811), no instance name, version or
-// error text. The host reads it strictly, so an unknown key would make it
-// report "off". Reason is one of FailReasons, present only after a failed
+// error text. Builds before BL-630 review round 3 read it with
+// DisallowUnknownFields, so an added key makes THEM report "off" (the CLI's
+// "unknown"); later readers ignore a key they do not know and copy out only
+// the fields they name. Reason is one of FailReasons, present only after a failed
 // connect; an older file without it reads as before. SlowReads and LastSlowAt
 // track statement timeouts (BL-812): a slow answer is not a failure, but the
 // marker shows the server was under load.

@@ -42,6 +42,8 @@ func ValidCrashReport(p *CrashReport, now time.Time) bool {
 
 // ReadCrashReport preserves the last durable report across restarts/clean stops.
 // Strict, bounded and best effort; malformed optional data never becomes text.
+// A key it does not know is ignored (BL-630 review round 3): a status file a
+// newer SQL service wrote must not make this build drop the cumulative report.
 //
 // The reader's clock is deliberately NOT part of this rule. A clock that stepped
 // back after a crash leaves the durable time ahead of "now"; dropping the report
@@ -66,7 +68,6 @@ func ReadCrashReport(dir string) *CrashReport {
 	}
 	var doc StatusDoc
 	dec := json.NewDecoder(bytes.NewReader(b))
-	dec.DisallowUnknownFields()
 	if dec.Decode(&doc) != nil || dec.Decode(new(json.RawMessage)) != io.EOF || !crashReportShape(doc.CrashReport) {
 		return nil
 	}
