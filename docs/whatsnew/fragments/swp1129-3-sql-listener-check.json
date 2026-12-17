@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "Your SQL password and certificate stay safe even while SQL Server restarts. Before it sends anything, the recorder now checks that the program answering on this computer's SQL port is a Windows service or runs under a service account, the same check it already makes for Redis and MongoDB. Any other program is sent nothing and no certificate is saved from it."
+      "text": "Before it sends anything, the recorder now checks that the program answering on this computer's SQL port is a Windows service or runs under a service account, the same check it already makes for Redis and MongoDB. Any other program, for example one started while SQL Server was stopped, is sent no password and no certificate is saved from it. A SQL Server that answers only on the IPv6 loopback address (::1), runs in a container or was started by hand is refused the same way."
     }
   ]
 }
