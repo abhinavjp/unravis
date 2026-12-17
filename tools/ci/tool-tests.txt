@@ -155,6 +155,8 @@ node tools/release/test-check-release-scope.mjs
 node tools/factory/test-usage-report.mjs
 node tools/prototypes/test-check-contract-paths.mjs
 node tools/prototypes/check-contract-paths.mjs
+node --test tools/prototypes/test-check-screen-data.mjs
+node tools/prototypes/check-screen-data.mjs
 node tools/requirements/test-check-adversarial.mjs
 node --test tools/ci/test-check-pr-backlog-id.mjs
 node tools/requirements/test-sources.mjs

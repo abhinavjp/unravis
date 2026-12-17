@@ -37,18 +37,20 @@ test('FID-22 three drives: the card says how many places are watched and the rec
   assert.equal(needsYou(card), false);
 });
 
-test('FID-22 nearly full: a non-recording drive is amber in the line, never counted in "needs you" (DEV-12)', () => {
+test('FID-22 nearly full: a non-recording drive is amber and the card says Low on space', () => {
   const full = disk(item(), view(drive('C', 319.2, 448.6), D(), drive('E', 38.2, 931.5)));
-  assert.equal(full.tone, 'good');
-  assert.equal(full.word, 'All fine');
-  assert.equal(full.note, '3 drives and paths watched. D: 63% free. E: is low on space.');
+  assert.equal(full.tone, 'warn');
+  assert.equal(full.word, 'Low on space');
+  assert.equal(full.note, '3 drives and paths watched. D: 63% free. Drive E: is low on space.');
   assert.equal(full.disks.quiet, true, 'Check again is offered');
   assert.equal(full.disks.places.find((p) => p.name === 'E:').tone, 'warn');
   assert.equal(full.disks.places.find((p) => p.name === 'E:').word, 'Low on space');
-  assert.equal(needsYou(full), false);
+  assert.equal(needsYou(full), true);
   const cards = areaCards(item(), pc(), when, 'UTC', undefined, view(drive('C', 319.2, 448.6), D(), drive('E', 38.2, 931.5)), NOW);
-  assert.equal(headlineOf(cards, item()).text, 'Nothing needs you now');
-  assert.equal(statusRow(cards, item(), '').word, 'Nothing needs you');
+  assert.equal(headlineOf(cards, item()).tone, 'warn');
+  assert.notEqual(headlineOf(cards, item()).text, 'Nothing needs you now');
+  assert.equal(statusRow(cards, item(), '').tone, 'warn');
+  assert.notEqual(statusRow(cards, item(), '').word, 'Nothing needs you');
 });
 
 test('FID-22 the recording drive\'s fullness is a real problem as today', () => {
@@ -84,26 +86,34 @@ test('FID-22 LOAD NOT DURATION: a share that is waiting is grey with its last go
   assert.equal(first.disks.places[1].tone, 'idle');
 });
 
-test('FID-22 a share Windows says no to is "Can\'t read" (amber, quiet), and only that state says it', () => {
+test('FID-22 a share Windows says no to is "Could not read" (amber), and only that state says it', () => {
   const gone = disk(item(), view(D(), share({ state: 'unreachable', reason: 'notFound', freePercent: undefined, freeBytes: undefined, totalBytes: undefined, lastGoodAt: undefined })));
-  assert.equal(gone.tone, 'good');
-  assert.equal(gone.note, "2 drives and paths watched. D: 63% free. 1 can't be read.");
+  assert.equal(gone.tone, 'warn');
+  assert.equal(gone.word, 'Could not read');
+  assert.equal(gone.note, '2 drives and paths watched. D: 63% free. Could not read \\\\fileserver\\backups.');
   const place = gone.disks.places[1];
   assert.equal(place.tone, 'warn');
   assert.equal(place.word, "Can't read");
   assert.equal(place.why, 'not found');
-  assert.equal(needsYou(gone), false);
+  assert.equal(needsYou(gone), true);
   assert.equal(gone.disks.say, "\\\\fileserver\\backups can't be read (Windows says: not found). Recording is not affected.");
   assert.equal(placeOf(share({ state: 'unreachable', reason: 'accessDenied' }), { now: NOW }).why, 'access denied');
   assert.equal(placeOf(share({ state: 'unreachable', reason: 'unavailable' }), { now: NOW }).why, 'unavailable');
   assert.equal(placeOf(share({ state: 'unreachable', reason: 'notReady' }), { now: NOW }).why, 'not ready');
 });
 
+test('FID-22 low non-recording drive leads over unreadable share on the card', () => {
+  const both = disk(item(), view(D(), drive('E', 38.2, 931.5), share({ state: 'unreachable', reason: 'notFound', freePercent: undefined, freeBytes: undefined, totalBytes: undefined, lastGoodAt: undefined })));
+  assert.equal(both.tone, 'warn');
+  assert.equal(both.word, 'Low on space');
+  assert.equal(both.note, '3 drives and paths watched. D: 63% free. Drive E: is low on space. Could not read \\\\fileserver\\backups.');
+});
+
 test('FID-22 the sentence on the detail names the recording drive first, then the quiet extras', () => {
   const it = item({}, { freePercent: 8 }, { state: 'disk-low', tone: 'bad' });
   const cards = areaCards(it, pc(), when, 'UTC', undefined, view(D({ freePercent: 8, freeBytes: 44.5 * GB }), drive('E', 38.2, 931.5), share({ state: 'unreachable', reason: 'notFound' })), NOW);
   const card = cards.find((c) => c.id === 'disk');
-  assert.equal(detailSay(card, it, pc(), 'unknown', 'disk'), "Recording stopped: less than 10% free on drive D. E: is low on space. \\\\fileserver\\backups can't be read (Windows says: not found). Only D: can stop the recording.");
+  assert.equal(detailSay(card, it, pc(), 'unknown', 'disk'), "Recording stopped: less than 10% free on drive D. Drive E: is low on space. \\\\fileserver\\backups can't be read (Windows says: not found). Only D: can stop the recording.");
 });
 
 test('FID-22 the detail: facts without Drive or Free, "Open the recordings folder", Check again for quiet problems', () => {

@@ -52,6 +52,9 @@ async function addRedis(page: Page, address: string) {
   await typeRedis(page, address);
   await hub(page).getByRole('button', { name: 'Save connection', exact: true }).click();
   await expect(hub(page).getByRole('list').getByText(address, { exact: true }).first()).toBeVisible();
+  // The demo has a Blackbox on this PC, so the saved card stays open to offer "Use it for recording", for a Redis on any computer.
+  await expect(hub(page).getByRole('button', { name: 'Use it for recording' })).toBeVisible();
+  await hub(page).getByRole('button', { name: 'Back to the list' }).click();
   await expect(hub(page).getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
 }
 

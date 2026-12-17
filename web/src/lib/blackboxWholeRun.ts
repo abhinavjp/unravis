@@ -1,7 +1,7 @@
 import type { SavedSqlConnection, SavedRedisConnection, RedisConnectionInput, RecentConnection, RememberConnectionInput, SqlConnectionInput, SqlTestRequest, CheckConnectionRequest, CheckConnectionAnswer, SqlAccessReport } from './types';
 import type { Settings, ThisPc, RedisCredentialRequest, MongoCredentialRequest, SqlSetupRequest, SqlSetupAnswer } from './blackbox';
 import { outcomeOfAnswer, outcomeOfSqlFailure, type MongoWhole, type Outcome, type RemoteAsk, type RedisWhole, type SqlWhole } from './blackboxWhole';
-import { redisCredentialBody, redisEncrypted, redisSectionOf } from './blackboxRedis';
+import { redisCredentialBody, redisEncrypted, redisHostKey, redisSavedBody, redisSectionOf } from './blackboxRedis';
 import { mongoCredentialBody, mongoSectionOf } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
@@ -78,14 +78,22 @@ export function outcomeOfMongoState(pc: ThisPc): Outcome {
 
 const settingsWithRedisPort = (s: Settings, port: number): Settings => ({ ...s, redis: { ...(s.redis ?? {}), port } });
 
-/** Redis on this PC: the typed login is checked first (nothing is sealed for the check). Only a pass is saved. */
+/**
+ * Redis on this PC or on another server: the typed login is checked first (nothing is sealed for the check). Only a pass is saved.
+ * `f.address` (host:port) marks a Redis on another server: the credential route then gets the address and the person's yes to the warning,
+ * and the port belongs to that address, so the port of this PC's settings is not touched.
+ */
 export async function runRedis(f: RedisWhole, settings: Settings | undefined, hadCredential: boolean, deps: Deps, anyway = false, savedId = ''): Promise<RunResult> {
   const port = Number(f.port);
+  const far = !!f.address;
+  const host = f.host !== undefined && f.host.trim() !== '' ? redisHostKey(f.host) : LOCAL;
+  const at = far ? f.address as string : LOCAL + ':' + port;
+  const savedOnly = savedId !== '' && !f.password;
   // With an On choice the app's own check cannot carry the Encryption choice, so the credential route (which tests before it seals) is the test.
-  const encrypted = redisEncrypted(f.enc) && !(savedId && !f.password);
+  const encrypted = redisEncrypted(f.enc);
   if (!anyway && !encrypted) {
     let answer: CheckConnectionAnswer;
-    try { answer = await deps.checkConnection(savedId && !f.password ? { kind: 'redis', savedId } : { kind: 'redis', host: LOCAL, port, username: f.user.trim() || undefined, password: f.password || undefined }); }
+    try { answer = await deps.checkConnection(savedOnly ? { kind: 'redis', savedId } : { kind: 'redis', host, port, username: f.user.trim() || undefined, password: f.password || undefined }); }
     catch (e) { return { outcome: { r: 'rejected', why: deps.say(e) || T.checkFailed } }; }
     const o = outcomeOfAnswer(answer);
     if (o.r !== 'ok') return { outcome: o };
@@ -93,12 +101,12 @@ export async function runRedis(f: RedisWhole, settings: Settings | undefined, ha
   let portSaved = false;
   let audit: string | undefined;
   try {
-    if (settings && (settings.redis?.port ?? 6379) !== port) { await deps.apply(settingsWithRedisPort(settings, port)); portSaved = true; }
-    if (f.password || encrypted) audit = auditOf(await deps.redisCredential(redisCredentialBody(f.user, f.password, f.enc)));
-    else if (savedId && f.hasSavedPassword) await deps.redisCredential({ savedId });
+    if (!far && settings && (settings.redis?.port ?? 6379) !== port) { await deps.apply(settingsWithRedisPort(settings, port)); portSaved = true; }
+    if (savedOnly && f.hasSavedPassword) audit = auditOf(await deps.redisCredential(redisSavedBody(savedId, far, f.enc)));
+    else if (f.password || encrypted || far) audit = auditOf(await deps.redisCredential(redisCredentialBody(f.user, f.password, f.enc, far ? f.address : undefined)));
     else if (hadCredential) await deps.redisClearCredential();
   } catch (e) { return portSaved ? { outcome: { r: 'rejected', why: T.redisPortOnly }, kept: true } : { outcome: { r: 'rejected', why: deps.say(e) || T.saveFailed } }; }
-  if (anyway) return { outcome: { r: 'unreachable', why: T.reachedRedis(LOCAL + ':' + port) }, audit };
+  if (anyway) return { outcome: { r: 'unreachable', why: T.reachedRedis(at) }, audit };
   let found: ThisPc | undefined;
   try { found = await deps.redisCheck(); } catch { /* the recorder could not be asked again: the sealed login stands */ }
   const outcome: Outcome = found ? outcomeOfRedisState(found) : { r: 'ok' };

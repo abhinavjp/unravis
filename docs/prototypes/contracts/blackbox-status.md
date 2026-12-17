@@ -14,7 +14,7 @@ Layout regions: server and scope in the header, status headline above the card g
 | Area details | Status chip, facts and action buttons | Failed database cards offer a targeted fix and Change the whole connection. Another server offers an admin note and setup guidance. |
 | What to record | Disclosure, starting-point radios, grouped checkboxes | SQL counters use a mixed-state parent checkbox and an expandable checklist. Other areas list their checks. |
 | Picker feedback | Current-choice chip, draft summary and Save/Discard buttons | Show what changed. Confirm before leaving a draft. |
-| Whole connection | Saved-connection select, address/sign-in inputs and password reveal | SQL offers Windows or SQL sign-in. BUILT (BL-1089; approved by nachi 13 Dec 2026 18:39 UTC, cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J, SQL-OTHER A; earlier ask 11 Dec 09:25 UTC, cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC): on This PC the form starts on the recorder's own Windows account with the read-only grant script shown, and "use my own login" is the opt-in; on any other server the form starts on a SQL login and a Windows account is offered. Each connection can be saved for next time (the password is stored sealed, never shown again). Skipping the certificate check ("Trust server certificate (this PC only)") is offered and accepted only for SQL Server on this PC (BL-AUD-066). Redis is fixed to this PC. Test and save outcomes appear in the modal. |
+| Whole connection | Saved-connection select, address/sign-in inputs and password reveal | SQL offers Windows or SQL sign-in. BUILT (BL-1089; approved by nachi 13 Dec 2026 18:39 UTC, cmsg_0154i2a1DFEjyop1DCimMhQMWBXs3Ew6LPLY858AwZmp2J, SQL-OTHER A; earlier ask 11 Dec 09:25 UTC, cmsg_0154i2a1DFEjyop1DCimMhQM3LjZAtYKbXUURzTNitiPRC): on This PC the form starts on the recorder's own Windows account with the read-only grant script shown, and "use my own login" is the opt-in; on any other server the form starts on a SQL login and a Windows account is offered. Each connection can be saved for next time (the password is stored sealed, never shown again). Skipping the certificate check ("Trust server certificate (this PC only)") is offered and accepted only for SQL Server on this PC (BL-AUD-066). Redis takes any server name; a Redis that is not on this PC (or this server) shows a warning, see the 17 Dec 2026 amendment below (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H). Test and save outcomes appear in the modal. |
 | After Save and check | Result banner, recording choice, Change and Done | Show the current or recommended selection immediately. |
 | Guided repair | Step-by-step help, read-only script, Copy and recheck | Shown for a relevant failure. Keep the person in the repair flow if the recheck fails. |
 
@@ -44,5 +44,24 @@ Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built ap
 
 - Encryption rows: on a phone the Encryption option rows are at least 44 px tall, so the two single-line rows ("On, with my company's certificate file (CA file)" and the skip-the-check row) are 44 px. On a desktop they stay as before.
 - Restart state: while the recorder restarts, the Recorder screen shows the restart banner and the state table but not the "Start the Blackbox service" guide. The footer shows "Wait until the restart finishes" next to a disabled "Stop recorder" button. The guide still shows when the service is not running and nothing is restarting.
+
+## Amendments
+
+- BL-1082 (no-readings chart caption): when there are no readings yet, the charts caption and tooltip show the first-reading message only while the recorder is running or restarting, and otherwise explain that recording is stopped, paused, or not set up.
+- BL-1083 (disk space status): the Disk space card never shows "All fine" when any watched drive is below 20% free ("Low on space", amber) or unreadable ("Could not read", amber), naming the affected drive or share in the line with low space prioritized over unreadable.
+- Another watched drive that is low on space or cannot be read counts as "needs you" (amber, never red), so the top line and the row agree with the Disk space card. Approved by nachi 16 Dec 2026 07:58 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM3Lm8acqm2gnQ1S1ugS7bjw): BL1082-CAPTION A, BL1083-LOW A, BL1083-UNREAD A, BL1083-NEEDS A (the four wizard answers match the words built here exactly). Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo
+
+Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMDHJT8dFdR4rU9rFZgA9ENo
+
+### 17 Dec 2026 (owner approval cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H)
+
+Approved from `docs/prototypes/proposals/blackbox-status-15-checks.html`, scope as the owner's answer lists it:
+
+- SQL "What to record": the 15th extra check "Full blocking chain" (Light), and Everything "Adds 15 extra checks, all read only."
+- Redis connection form: the Server field is a normal text field ("The name or address of the computer that runs Redis."). A server that is not this PC (another-server view: not this server) shows a warning note under the field: the password and data cross the network, with the TLS state. With TLS off or without the certificate check it has "Choose encryption" (moves focus to the Encryption choice); it always has "Copy a Redis security note", which copies a note headed "Note for whoever runs Redis". A saved Redis on another computer can be picked (marked "(not this PC)"). The "wrong address" hint reads "This could also be the wrong server name or port."
+- Copied-note panels: the heading row has a close button (x, "Close note"); Escape also closes the note; focus returns to the button that copied it.
+- Coverage: an outlined "Coverage" button after "Open charts" in the headline banner, and before the close button in the charts pop-up head. It opens the Coverage screen (its own prototype, approved 8 Dec 2026, #814; its contents are not part of this approval).
+
+Not taken from the proposal (outside the approved scope; the approved behaviour stays): the BL-1085 "Next: check What to record, below." words, Escape on the save warning, and the Escape handler on the case form's "Leave this form?" question.
 
 Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.

@@ -498,7 +498,7 @@
           ],
           "needs": [],
           "needsRight": "View server state",
-          "mergedNote": "",
+          "mergedNote": "These come from one query, so they are ticked together.",
           "tag": ""
         },
         {

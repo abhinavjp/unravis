@@ -67,6 +67,14 @@ export const deviations = [
     ].join('|') + ')")$')
   },
   {
+    id: 'DEV-21b', approved: true,
+    note: 'The 390 px height knock-on of the DEV-20 doctor button in the overview headline: with the approved Coverage button the built headline has one more stacked button than the prototype ("Find out why"), so the warning headline is 52 px taller (219 to 271, and 238 to 290 where its text wraps once more). Only those heights of the warning headline, only at 390 px, only on the overview and only after DEV-20 was used in that state; the button row itself is covered by DEV-21. Approved by the owner on 17 Dec 2026 13:54 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCgXbGBgMLsfmANZPTMVupT, "Yes go ahead"), answering whether to accept this 52 px at 390 px (BL-1200) and run the sign-off. Re-baseline under BL-1110 due 19 Dec 2026.',
+    after: ['DEV-20'],
+    scope: (state) => state.screenId === 'overview' && String(state.viewport) === '390',
+    kinds: ['element styles'],
+    pattern: /^"div\.headline\.warn\[0\] size: 358x(219|271|238|290)"$/
+  },
+  {
     id: 'DEV-22', approved: true,
     note: 'Covered as the knock-on layout of DEV-21: the button row in the overview headline (div.hl-act) is now a wrapping row everywhere, because the same change that added the doctor buttons made it one for every screen. On the overview of another server no new button is shown (there is no doctor button there), so DEV-20 never fires and DEV-21 never applies, yet the row’s style still differs (flexWrap and justifyContent). Only those four style entries are covered; sizes, colours and fonts are not. Approved through nachi’s DOC answer of 13 Dec 2026 09:18 UTC (DOC = A); decided by the coordinator session on 13 Dec 2026. Re-baseline under BL-1110 due 19 Dec 2026.',
     scope: (state) => state.fixture?.who === 'other' && /^overview/.test(state.screenId),
@@ -117,6 +125,14 @@ export const deviations = [
     scope: (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection') && String(state.viewport) === '390',
     kinds: ['element styles'],
     pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[0\] size: \d+x\d+"$/
+  },
+  {
+    id: 'DEV-25', approved: true,
+    note: 'The Coverage window itself. The prototype draws a stand-in (a yellow "PROTOTYPE: the Coverage screen opens here." banner); the app opens the real Coverage screen (PR 1167, its own prototype approved on 8 Dec 2026, #814). What is compared is the door: the Coverage button in the status headline and in the head of the charts window (name, order, size) and the screen behind the window. The Coverage window is not compared; its own behaviour is covered by the bb-coverage and bb-coverage-case specs. Approved by the owner on 17 Dec 2026 08:14 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the approval covers "The Coverage button in the status banner and in the charts head" and excludes "The Coverage screen itself (approved 8 Dec, #814)" and "The Coverage and chart contents in this file (stand-ins)".',
+    scope: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
+    kinds: ['failed requests', 'picture', 'headings in order', 'controls in order', 'visible text lines', 'element styles', 'details and summaries', 'form fields'],
+    everything: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
+    pattern: /^$/
   },
   {
     id: 'LIM-2', approved: true, limit: true,
