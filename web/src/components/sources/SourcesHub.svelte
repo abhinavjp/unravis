@@ -60,7 +60,7 @@
 <div class="src" data-sources-hub>
   <div class="tabs" role="tablist" aria-label={HUB_TEXT.label}>
     {#each tabs as item (item.id)}
-      <button type="button" role="tab" class="btn" id="hub-tab-{item.id}" aria-selected={tab === item.id} disabled={createView.running || addGuard.preparing} tabindex={tab === item.id ? 0 : -1} aria-controls="hub-panel" onkeydown={roving} onclick={() => goTab(item.id)}>{item.label}</button>
+      <button type="button" role="tab" class="btn" data-hub-tab={item.id} id="hub-tab-{item.id}" aria-selected={tab === item.id} disabled={createView.running || addGuard.preparing} tabindex={tab === item.id ? 0 : -1} aria-controls="hub-panel" onkeydown={roving} onclick={() => goTab(item.id)}>{item.label}</button>
     {/each}
   </div>
   <div id="hub-panel" role="tabpanel" aria-labelledby="hub-tab-{tab}">

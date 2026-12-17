@@ -1,4 +1,4 @@
-// schema_sha256: 20af70cb4ddf360b1a0ed3734c4666640fe9706ba8e8f205686c185cd0171b44
+// schema_sha256: 1121a0e9ef0be1e0866468983b8eb693416f9c016da19a0c6a0126c1e6b2494a
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2721,6 +2721,16 @@ declare namespace unravis {
      */
     kind: "sql" | "redis" | "mongo";
     /**
+     * SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block
+     * when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed
+     * identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16
+     * units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a
+     * name under maxLength, which counts characters, can still be refused), every character printable, no
+     * leading space, no semicolon and no -- , / * or * /
+     * [minLength 1, maxLength 128]
+     */
+    login?: string;
+    /**
      * SQL Server only: grant (default) lets the recorder's login read; stopped starts the recorder's SQL
      * service
      */
@@ -2865,7 +2875,10 @@ declare namespace unravis {
      * iisLog.coverSec line gives, never one request. Give iisLog.W3SVC<id>, for example iisLog.W3SVC1, to
      * read one site: its lines and the group's own lines come back. A site name is not accepted, and a
      * site with no readings in the window is refused with the ids of the sites that have readings. With
-     * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
+     * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. The
+     * group's own lines also say why a site has no line: iisLog.leftOutNotDaily, iisLog.leftOutOff and
+     * iisLog.leftOutCentral count the sites left out because their log is not a daily file, logging is
+     * off, or one central log is used (no point from a recorder that does not write the reason yet). Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs
      * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs
      * with the longest single execution since their plan was cached (even a quiet one that was only

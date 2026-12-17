@@ -1,0 +1,35 @@
+// BL-AUD-081: words of the approved prototype web/prototype/scheduled-cadence.html (its "What happened" step) in the real app.
+// Every test starts at the home screen. Path: Home > Blackbox > web-a row > Open charts > What happened.
+// Reads the demo Blackbox "web-a" (a restart after a crash, two crash dumps and some Windows events). Written, not run here.
+import { test, expect } from '../support/fixtures';
+import { goHome } from '../support/ui';
+import { openChartsFromRow } from '../support/bbStatus';
+
+test.use({ demoOptions: { cases: false } });
+
+test('BL-AUD-081: What happened shows Recording health, the Event Viewer hint and a restart mark that starts with Restart at', async ({ page }) => {
+  await goHome(page);
+  await openChartsFromRow(page, 'web-a');
+  const charts = page.locator('dialog.bbc[open]');
+  await expect(charts.locator('canvas').first()).toBeVisible();
+  await charts.getByRole('button', { name: 'What happened', exact: true }).click();
+  await expect(charts.getByRole('heading', { name: 'Timeline of this time range' })).toBeVisible();
+  // the first-time tour may be up: Esc closes only the tour
+  await page.keyboard.press('Escape');
+  await expect(charts.getByRole('heading', { name: 'Recording health' })).toBeVisible();
+  await expect(charts.getByText(/Look up event IDs in Event Viewer\.$/)).toBeVisible();
+  const mark = charts.locator('.bbc-mark.restart').first();
+  await expect(mark).toHaveAttribute('aria-label', /^Restart at \S.*\. The recorder (was stopped and )?started again/);
+  await expect(charts.getByText('Clean stop and restart')).toHaveCount(0); // web-a restarted after a crash, not after a clean stop
+});
+
+test('BL-AUD-081: the network series names say Network data in and Network data out', async ({ page }) => {
+  await goHome(page);
+  await openChartsFromRow(page, 'web-a');
+  const charts = page.locator('dialog.bbc[open]');
+  await expect(charts.locator('canvas').first()).toBeVisible();
+  await page.keyboard.press('Escape'); // tour, if up
+  await charts.getByRole('button', { name: 'Is the network struggling?' }).click();
+  await expect(charts.getByText('Network data in (Bytes Received/sec)').first()).toBeVisible();
+  await expect(charts.getByText('Network data out (Bytes Sent/sec)').first()).toBeVisible();
+});

@@ -66,6 +66,8 @@ export const CHK_TEXT = {
   summaryNone: 'None of the three is set up yet.',
   checkAllEmpty: 'Nothing to check yet. Use "Set it up" under a database below, or type the Redis server name, then check again.',
   summaryRunning: (n: number): string => n + ' still checking.',
+  /** All three set up and all passed: the prototype's own words (BL-AUD-078). */
+  summaryAllThree: 'All three work. Nothing to fix.',
   summaryAll: (n: number): string => 'All ' + n + ' set up ' + (n === 1 ? 'database passed' : 'databases passed') + '. Nothing to fix.',
   summaryNonePassed: 'None passed. Fix them below.',
   summaryMixed: (ok: number, set: number, left: number): string => ok + ' of ' + set + ' passed.' + (left ? ' ' + left + ' not checked yet.' : ' Fix the others below.'),
@@ -122,6 +124,7 @@ export const CHK_DONE: Record<CheckKind, string[]> = {
 };
 export const CHK_DONE_SQL_THIS_PC: string[] = ["Asked the recorder for the result of its own Windows login.", 'Checked that this login can read server health data. It changed nothing.'];
 export const CHK_DONE_BY_REASON: Record<string, string[]> = {
+  not_set_up: ['No connection details are saved for this source.', 'Nothing was tried.'],
   login_refused: ['Connected to the server on the port above.', 'Tried the sign-in. The server refused it.', 'Nothing was read.'],
   cannot_reach: ['Tried to open a connection to the address and port above.', 'Nothing answered, so nothing else was tried.'],
   host_not_found: ['Looked up the server name.', 'No server was found, so nothing else was tried.'],
@@ -131,6 +134,24 @@ export const CHK_DONE_BY_REASON: Record<string, string[]> = {
   tls: ['Reached the server.', 'Tried to set up the secure connection. It did not work.', 'Nothing was read.'],
   certificate: ['Reached the server.', 'Looked at its security certificate. This computer does not trust it.', 'Nothing was read.']
 };
+
+/**
+ * "What was checked" for a row in the Not set up state. The saved-connection words are true only for a source that is set up by
+ * picking a saved connection; a This PC row is set up by the recorder, and an answer from the app says its own reason.
+ */
+export const CHK_NOT_SET_THIS_PC: Record<CheckKind, string> = {
+  sql: "The recorder's SQL service is not set up on this PC.",
+  redis: 'The recorder on this PC reports no Redis server.',
+  mongo: 'No connection details are saved for this source.'
+};
+export const CHK_NOT_SET_NOTHING = 'Nothing was tried.';
+export const CHK_NOT_SET_NO_CONNECTION = 'No connection was tried.';
+export function chkNotSetDone(kind: CheckKind, o: { thisPcRow?: boolean; sqlThisPc?: boolean; answer?: string }): string[] {
+  const answer = (o.answer ?? '').trim();
+  if (answer) return [answer, CHK_NOT_SET_NO_CONNECTION];
+  if ((o.sqlThisPc || o.thisPcRow) && kind !== 'mongo') return [CHK_NOT_SET_THIS_PC[kind], CHK_NOT_SET_NOTHING];
+  return CHK_DONE_BY_REASON.not_set_up;
+}
 
 /** The line under the help list: the app's short name for the result, how long it took, and the version when it was read. */
 export function chkHelpFoot(reason: string, seconds: string, version?: string): string {
@@ -155,7 +176,10 @@ export const CHK_LINT: LintEntry[] = [
   { id: 'check.lock', text: CHK_TEXT.lock },
   { id: 'check.stopped', text: CHK_TEXT.stopped },
   { id: 'check.notset', text: CHK_TEXT.notSet },
-  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t })))
+  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t }))),
+  ...Object.entries(CHK_NOT_SET_THIS_PC).map(([k, t]) => ({ id: 'check.notset.thispc.' + k, text: t })),
+  { id: 'check.notset.nothing', text: CHK_NOT_SET_NOTHING },
+  { id: 'check.notset.noconnection', text: CHK_NOT_SET_NO_CONNECTION }
 ];
 
 /** The short text copied for the server admin when the sign-in misses a right and the app has no script of its own for it. */
