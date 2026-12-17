@@ -199,3 +199,58 @@ still holds a count and a UTC time only, no other key, and none of the secret bi
   review finding asked for it to change.
 - **No `-race` run in this pass.** The verification asked for is `go vet`, `go test -count=1` and `gofmt -l`; the known
   `-race` failures in `internal/blackbox` recorded in the Second pass are untouched by this work.
+
+## Review round 2 (2026-12-17)
+
+A second review of this branch found two defects in the fixes above. Both are fixed here with local commits only
+(`2946e091`, `f8db6524`); nothing was pushed. Red output before each fix: `red-review2.log`; every command after both
+fixes: `green-review2.log`.
+
+### Defect 1 — the max() merge lost new crashes (fixes finding 1 above)
+
+**What it was.** `ReportCrashes` merged a scan with the durable report by `max()`. A durable `{3, T-3h}` plus exactly one
+genuinely new crash became `{3, now}`, and a crash loop (each restart finds the one dump the last run left) showed `1`
+for ever. `TestSQLCrashReportCountsANewBatchForward` only covered a new batch larger than the durable count.
+
+**Meaning chosen: cumulative.** `Count` is how many crashes of the service have been reported so far, `NewestUTC` the
+newest of them. Why: finding 1's own fix, its code comment ("never replaced by a smaller count") and the runbook all
+commit to a count that never goes down, and a count that never goes down but must reflect a new crash can only be
+cumulative; a per-start "batch" count would have to drop from 3 to 1 and would hide a crash loop. The retention bound
+every reader enforces (`crashReportShape`, at most `crashlog.DefaultMaxFiles` = 10, pinned by
+`TestReadCrashReportKeepsADurableReportAheadOfTheClock`) is kept, so the count saturates at 10 ("10 or more") instead of
+being refused.
+
+**What changed.** Files whose crash time is after the durable newest time are new and added; files at or before it are
+leftovers of a batch already counted (finding 1's case) and are marked again without being counted. Marked files never
+reach `ReportCrashes`. A time ahead of the clock is still clamped to now. The expected count of
+`TestSQLCrashReportCountsANewBatchForward` moves from 3 to 4 (1 durable + 3 new). Residual, only after a clock step
+back: a leftover of a clamped batch can be counted once more, and a new crash dated before the durable time is marked
+but not counted (documented in `internal/bbsql/status.go` and the runbook).
+
+**Pinned by** (`internal/bbsql/status_test.go`): `TestSQLCrashReportCountsOneNewCrashAfterALargerDurableReport`,
+`TestSQLCrashReportCountsOnlyTheNewFilesOfAMixedBatch`, `TestSQLCrashReportCountsEveryRestartOfACrashLoop`,
+`TestSQLCrashReportSaturatesAtTheRetentionBound`, and the corrected `TestSQLCrashReportCountsANewBatchForward`. The
+earlier tests for the partially marked batch, the clock clamp and tick/stop preservation pass unchanged.
+
+### Defect 2 — a refused crash folder was still scanned and marked (reverses finding 2 above, security)
+
+**What it was.** Finding 2 made `crashlog.Unreported` and `MarkReported` run even when `SecureSQLCrashDir` refused the
+folder. Neither checks links: with a junction in place of `sql\crash` the scan listed another folder and MarkReported
+renamed files there, and files nobody vouched for were counted.
+
+**What changed.** `cmd/unravis-blackbox/sqlrunner.go` records what `SecureDir` proved (`sqlCrashFolder`: unchecked,
+refused, verified) and `sqlCrashMayScan` allows the scan only for a verified folder. A refused folder, or one that could
+not even be created, is not listed, counted or renamed; the durable report stays as an earlier start wrote it, and the
+existing fixed sentence `sql: Crash capture could not be made private.` is logged (`sqlCrashPrepLine`). A capture that
+fails after the folder was verified (sweep, prune, pending file) still reports earlier dumps: the folder and every file
+in it were just proved private, so that half of finding 2 stands. The runbook says so.
+
+**Pinned by** (`cmd/unravis-blackbox/sqlcrash_loop_test.go`): `TestSQLCrashRefusedFolderIsNeverReadCountedOrMarked`
+(replaces `TestSQLCrashRefusedCaptureStillReportsEarlierDumps`, which pinned the opposite),
+`TestSQLCrashVerifiedFolderStillReportsWhenCaptureCannotStart`, `TestSQLCrashScanDecisionOnlyTrustsAVerifiedFolder`,
+`TestSQLCrashUncreatableFolderIsNeverListed`; Windows only
+(`cmd/unravis-blackbox/sqlcrash_refuse_windows_test.go`): `TestSQLCrashJunctionedFolderIsRefusedAndNothingBehindItIsTouched`
+(real junction, real `SecureSQLCrashDir`).
+
+**Not proven.** The Windows-only test was compiled (`GOOS=windows go vet`) but not run: this round ran on Linux.
+`-race` ran for `internal/bbsql` and `cmd/unravis-blackbox` only.
