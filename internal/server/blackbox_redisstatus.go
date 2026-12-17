@@ -21,6 +21,8 @@ type bbRedisStatusDoc struct {
 		AclPossible   bool       `json:"aclPossible"`
 		HasCredential bool       `json:"hasCredential"`
 		LastOK        *time.Time `json:"lastOK"`
+		RemoteAddress string     `json:"remoteAddress"`
+		Encryption    string     `json:"encryption"`
 	} `json:"redis"`
 	AclScript string `json:"aclScript"`
 }
@@ -74,6 +76,8 @@ func (b *blackboxHub) fillRedis(ctx context.Context, t *bbThisPC) {
 		return
 	}
 	src.LastOK = doc.Redis.LastOK
+	// Kept so the sentence names the other server and carries its warning.
+	src.RemoteAddress, src.Encryption = blackbox.PublishedRedisRemote(doc.Redis.RemoteAddress, doc.Redis.Encryption)
 	w := blackbox.DescribeRedis(src, b.now())
 	if w.State != doc.Redis.State {
 		return
