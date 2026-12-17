@@ -68,17 +68,24 @@ test('BL-AUD-076 IIS request logs: one card per website, busiest first, with its
   await codes.click();
   await expect(codes).toHaveAttribute('aria-pressed', 'false');
 
-  // The side picker: unticking every line of a site leaves the card with "Show the usual lines" (the third card starts folded).
+  // The third card starts folded and opens. In the demo range Site 12 has a stretch the recorder could not read,
+  // so its card gives that reason and offers no lines to show.
   await cards.nth(2).click();
   await expect(cards.nth(2)).toHaveAttribute('aria-expanded', 'true');
+  const site12 = iis.locator('article[data-site="W3SVC12"]');
+  await expect(site12).toContainText('The recorder could not read this log');
+  await expect(site12.getByTestId('bb-iislog-usual')).toHaveCount(0);
+
+  // The side picker: unticking every line of a readable site leaves its card with "Show the usual lines".
   const picker = charts.getByTestId('bb-iislog-picker');
   await expect(picker).toBeVisible();
-  await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('W3SVC12');
-  const picks = picker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC12"]');
+  await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('W3SVC1');
+  const picks = picker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC1"]');
   for (const box of await picks.all()) if (await box.isChecked()) await box.uncheck();
-  const usual = iis.locator('article[data-site="W3SVC12"] [data-testid="bb-iislog-usual"]');
+  const usual = iis.locator('article[data-site="W3SVC1"] [data-testid="bb-iislog-usual"]');
   await usual.click();
-  await expect(picker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC12"][data-key="requests"]')).toBeChecked();
+  await expect(picker.locator('[data-testid="bb-iislog-pick"][data-site="W3SVC1"][data-key="requests"]')).toBeChecked();
+  await expect(iis.locator('[data-testid="bb-iislog-plot"][data-site="W3SVC1"]').first()).toBeVisible();
   await charts.getByRole('searchbox', { name: 'Find a counter' }).fill('');
 
   // Only slow-or-failing lines: four lines for the busiest site, and a chip that says so.
