@@ -641,8 +641,12 @@ func (s *Store) readLocked() (vault, error) {
 
 func (s *Store) write(v vault) error {
 	plain, err := json.Marshal(v)
-	if err != nil || len(plain) > maxFileSize {
+	if err != nil {
 		return ErrCorrupt
+	}
+	// Refused before anything is written: many long machine ids can fill the file before MaxEntries does.
+	if len(plain) > maxFileSize {
+		return ErrTooMany
 	}
 	sealed, err := s.protector.Protect(plain)
 	if err != nil || len(sealed) == 0 || len(sealed) > maxFileSize {

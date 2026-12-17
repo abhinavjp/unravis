@@ -368,3 +368,26 @@ func TestManyMachinesBehindOneMasterAreKept(t *testing.T) {
 		t.Fatalf("not read back: %v", err)
 	}
 }
+
+func TestAListThatWouldNotFitTheFileIsRefusedAndStaysReadable(t *testing.T) {
+	s, _ := open(t)
+	in := good()
+	in.Transports = []string{TransportSalt}
+	for i := range maxMinions {
+		in.MinionIDs = append(in.MinionIDs, fmt.Sprintf("m%04d%s", i, strings.Repeat("x", 123))) // the longest id allowed
+	}
+	saved := 0
+	for n := range 10 {
+		in.Host = fmt.Sprintf("master-%d.example.invalid", n)
+		if _, err := s.Add(in); err != nil {
+			if !errors.Is(err, ErrTooMany) {
+				t.Fatalf("want ErrTooMany, got %v", err)
+			}
+			break
+		}
+		saved++
+	}
+	if list, err := s.List(); err != nil || saved == 0 || saved == 10 || len(list) != saved {
+		t.Fatalf("saved %d, read %d, %v", saved, len(list), err)
+	}
+}
