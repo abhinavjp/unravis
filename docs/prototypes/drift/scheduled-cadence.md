@@ -15,7 +15,7 @@ Prototype: web/prototype/scheduled-cadence.html. Built: BlackboxCharts.svelte, T
 | Verdict, scope line and range caption sit in the scroll body, under the existing "How to read these charts" strip and the Last / View bars | Deviation, accepted: the real container is reused. Title stays "Charts: <server>". |
 | A "N readings were held back" summary with chips above the Normal gaps bar | Deviation, accepted (the contract allows the summary). |
 | Normal gaps chevron on its own line; "What this shows" is a boxed strip | Minor, existing component styles. |
-| Row icons are plain dots; row copy "No samples for 14 min", "A reading was held back: X" | Minor, real data wording. |
+| Row icons are plain dots; row copy "No samples for 14 min" (the held-back row says "Held back: X" since BL-AUD-081, as the prototype does, so it is no longer a difference) | Minor, real data wording. |
 | Timeline lanes expanded, and Recording health expanded | Not drift: the prototype collapses lanes only when all are empty; this recording has data. |
 | Tour step 1 (header Blackbox button) is dropped at 390 | Deviation: at narrow width the button is inside the More menu. The counter shows 7 steps. |
 | No "Start the tutorial" button in the header | Deviation: the header is crowded. The button is in the Blackbox panel, the status cards and What happened. |

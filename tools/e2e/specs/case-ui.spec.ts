@@ -11,7 +11,7 @@ test('CASE-01: three cards, and one filled accent button only', async ({ page })
   await expect(page.locator('#start-title')).toHaveText('Start an investigation');
   await expect(page.locator('#card-existing')).toContainText('Your cases on this computer');
   await expect(page.locator('#card-enter')).toContainText('Open with a case code');
-  await expect(page.locator('#card-create')).toContainText('Create a new one');
+  await expect(page.locator('#card-create')).toContainText('Start with your logs');
   const filled = page.locator('.primary-button:visible');
   await expect(filled).toHaveCount(1);
   await expect(filled).toHaveText('Create a new case');

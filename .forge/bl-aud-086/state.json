@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bl-aud-086",
+  "title": "BL-AUD-086 doctor journey prototype coverage",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:bfda51b"
+          ],
+          "rev": "bfda51b132c546d55296e787617f724e43cb2a8b",
+          "at": "2026-12-17T02:01:33.741Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bfda51b"
+          ],
+          "rev": "bfda51b132c546d55296e787617f724e43cb2a8b",
+          "at": "2026-12-17T02:01:38.377Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ecceb49"
+          ],
+          "rev": "ecceb497b98e34bd263f21772c4e48a178310b83",
+          "at": "2026-12-17T02:16:46.972Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ecceb49"
+          ],
+          "rev": "ecceb497b98e34bd263f21772c4e48a178310b83",
+          "at": "2026-12-17T02:16:51.401Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T02:16:51.401Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T01:44:05.316Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-086 doctor journey prototype coverage"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T01:44:05.316Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-086\",\"thread\":null,\"backlog\":[\"BL-AUD-086\"]}"
+    },
+    {
+      "at": "2026-12-17T02:01:33.741Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T02:01:38.377Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T02:16:46.972Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T02:16:51.401Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-086",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-086"
+    ]
+  }
+}

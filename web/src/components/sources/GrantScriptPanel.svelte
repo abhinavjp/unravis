@@ -55,8 +55,8 @@
     <div class="field">
       <span class="label" id="grant-version">{GRANT_TEXT.version}</span>
       <div class="actions" role="group" aria-labelledby="grant-version">
-        <button type="button" class="btn" aria-pressed={chosen === '2022'} onclick={() => { chosen = '2022'; rememberGrant(kind, { version: '2022' }); }}>{GRANT_TEXT.v2022}</button>
-        <button type="button" class="btn" aria-pressed={chosen === '2019'} onclick={() => { chosen = '2019'; rememberGrant(kind, { version: '2019' }); }}>{GRANT_TEXT.v2019}</button>
+        <button type="button" class="btn" data-grant-version="2022" aria-pressed={chosen === '2022'} onclick={() => { chosen = '2022'; rememberGrant(kind, { version: '2022' }); }}>{GRANT_TEXT.v2022}</button>
+        <button type="button" class="btn" data-grant-version="2019" aria-pressed={chosen === '2019'} onclick={() => { chosen = '2019'; rememberGrant(kind, { version: '2019' }); }}>{GRANT_TEXT.v2019}</button>
       </div>
       <p class="hint" data-version-note>{versionNote(chosen)}</p>
     </div>
@@ -82,7 +82,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre class="script" tabindex="0" aria-busy={loading} aria-label={kind === 'sql' ? GRANT_TEXT.heading : GRANT_TEXT.mongoHeading}>{script}</pre>
     <div class="actions">
-      <button type="button" class="btn" disabled={loading} onclick={() => void copy(script)}>{GRANT_TEXT.copy}</button>
+      <button type="button" class="btn" data-grant-copy disabled={loading} onclick={() => void copy(script)}>{GRANT_TEXT.copy}</button>
       <span aria-live="polite" class="hint">{copied === 'yes' ? GRANT_TEXT.copied : copied === 'no' ? GRANT_TEXT.copyFailed : ''}</span>
     </div>
   {/if}

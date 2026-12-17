@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/sampler"
 )
 
 // This file holds the wave-5 identity adversarial tests (W5-01..W5-04). They use
@@ -32,226 +34,50 @@ func ageElapsed(rs []CounterReading, secs float64) {
 	}
 }
 
-// --- procIO (W5-04): precise creation identity, no age tolerance ---
+// --- proc10 and procIO (W5-01, W5-03, W5-04): creation identity on the process read ---
 
-// A different creation more than the 3 s slack away must be rejected. The start
-// is derived from Elapsed Time (Windows has no Creation Time counter), so the
-// slack only absorbs the rounding of that counter.
-func TestProcIORejectsCreationBeyondSlack(t *testing.T) {
+// A creation more than the 3 s slack away from the target's is another process.
+func TestProcTargetsRejectCreationBeyondSlack(t *testing.T) {
 	for _, delta := range []int64{-60, -9, -4, 4, 9, 60} {
-		src := &procIOFakeSource{}
-		procIOInstance(src, "w3wp")
-		procIOIdent(src, "w3wp", 100, 900+delta) // creation differs from Start 900
-		src.readings = append(src.readings, procIOReading("w3wp", "Page File Bytes", 1000))
-		g := newProcIOTestGroup(t, src, func() []ResolvedTarget {
-			return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}}
-		}, nil)
-		if grp := collectProcIO(t, g, src, 1); grp != nil {
-			t.Fatalf("delta %d: group = %+v, want nil (a different creation beyond the slack must be rejected)", delta, grp)
+		f := &fakeProcs{rows: []sampler.ProcSample{fakeProc(100, 900+delta, 1, 1000, 0)}}
+		for _, name := range []string{"proc10", "procIO"} {
+			g := newProcGroup(t, name, f, ResolvedTarget{Key: "pool:a", PID: 100, Start: 900})
+			if v := collectProcAt(t, g, 1000); !isNilPayload(v) {
+				t.Fatalf("%s delta %d: %+v, want nothing", name, delta, v)
+			}
 		}
 	}
 }
 
-// A valid delayed read of the SAME generation must still be accepted: identity
-// is independent of the collection clock, so a late source read (large Elapsed
-// Time, late now) does not drop the target. The old now-minus-elapsed estimate
-// rejected this once the delay exceeded 3s.
-func TestProcIOAcceptsDelayedRead(t *testing.T) {
-	src := &procIOFakeSource{}
-	procIOInstance(src, "w3wp")
-	// Created at 900; the tick clock is 6000, so Elapsed Time is 5100 s and the
-	// derived start is 900. A late tick clock does not break identity as long as
-	// Elapsed Time is read in the same tick.
-	src.paths = append(src.paths, procIOPath("w3wp", "ID Process"), procIOPath("w3wp", "Elapsed Time"))
-	src.readings = append(src.readings,
-		procIOReading("w3wp", "ID Process", 100),
-		procIOReading("w3wp", "Elapsed Time", 5100),
-	)
-	src.readings = append(src.readings,
-		procIOReading("w3wp", "Page File Bytes", 1000),
-	)
-	g := newProcIOTestGroup(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}}
-	}, nil)
-	// Collect far later than the creation; the delayed read must still confirm.
-	v, err := g.Collect(time.Unix(6000, 0), 15)
-	if err != nil {
-		t.Fatalf("Collect: %v", err)
-	}
-	grp, _ := v.(*ProcIOGroup)
-	if grp == nil || len(grp.Targets) != 1 || grp.Targets[0].Target != "pool:a" {
-		t.Fatalf("group = %+v, want the delayed same-generation read accepted", grp)
-	}
-	if grp.Targets[0].PageFileBytes == nil || *grp.Targets[0].PageFileBytes != 1000 {
-		t.Fatalf("PageFileBytes = %v, want 1000", grp.Targets[0].PageFileBytes)
-	}
-}
-
-// Mid-collect PID replacement: the view is captured BEFORE collection and never
-// re-resolved afterwards. Readings belonging to the replacement generation
-// (same PID, different creation) must not be emitted under the captured target.
-func TestProcIOMidCollectPIDReplacement(t *testing.T) {
-	src := &procIOFakeSource{}
-	procIOInstance(src, "w3wp")
-	// The PID was reused mid-collect: the sample now belongs to creation 950.
-	procIOIdent(src, "w3wp", 100, 950)
-	src.readings = append(src.readings, procIOReading("w3wp", "Page File Bytes", 1000))
-	calls := 0
-	targets := func() []ResolvedTarget {
-		calls++
-		if calls == 1 {
-			return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}} // captured pre-collect
+// The view is taken once, before the read: a PID reused while the read ran is not
+// reported under the captured target, and a later read of the same generation is.
+func TestProcTargetsUseTheCapturedView(t *testing.T) {
+	for _, tc := range []struct {
+		creation int64
+		wantRow  bool
+	}{{950, false}, {900, true}} {
+		f := &fakeProcs{rows: []sampler.ProcSample{fakeProc(100, tc.creation, 1, 1000, 0)}}
+		calls := 0
+		g, err := newProcIOGroup(GroupDeps{Processes: f.read, Targets: func() []ResolvedTarget {
+			calls++
+			return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900 + int64(calls-1)*50}}
+		}})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 950}} // replacement post-collect
-	}
-	g := newProcIOTestGroup(t, src, targets, nil)
-	if grp := collectProcIO(t, g, src, 1); grp != nil {
-		t.Fatalf("group = %+v, want nil (replacement readings must not match the captured identity)", grp)
-	}
-	if calls != 1 {
-		t.Fatalf("targets called %d times, want 1 (no re-resolution after collection)", calls)
-	}
-}
-
-// The captured generation's own readings ARE emitted even if a later targets()
-// call would return a different generation — proving the join uses the captured
-// view, not a post-collect re-resolution.
-func TestProcIOUsesCapturedViewNotReResolved(t *testing.T) {
-	src := &procIOFakeSource{}
-	procIOInstance(src, "w3wp")
-	procIOIdent(src, "w3wp", 100, 900) // matches the captured generation
-	src.readings = append(src.readings, procIOReading("w3wp", "Page File Bytes", 1000))
-	calls := 0
-	targets := func() []ResolvedTarget {
-		calls++
-		if calls == 1 {
-			return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}}
+		if v := collectProcAt(t, g, 6000); isNilPayload(v) == tc.wantRow || calls != 1 {
+			t.Fatalf("creation %d: %+v after %d target reads, want a row: %v", tc.creation, v, calls, tc.wantRow)
 		}
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 950}}
-	}
-	g := newProcIOTestGroup(t, src, targets, nil)
-	grp := collectProcIO(t, g, src, 1)
-	if grp == nil || len(grp.Targets) != 1 || grp.Targets[0].PageFileBytes == nil || *grp.Targets[0].PageFileBytes != 1000 {
-		t.Fatalf("group = %+v, want the captured generation's reading emitted", grp)
-	}
-	if calls != 1 {
-		t.Fatalf("targets called %d times, want 1", calls)
 	}
 }
 
-// Duplicate PID mappings fail closed: two instances reporting one PID are
-// ambiguous, so neither is emitted (never first-wins).
-func TestProcIODuplicatePIDFailsClosed(t *testing.T) {
-	src := &procIOFakeSource{}
-	procIOInstance(src, "w3wp")
-	procIOInstance(src, "w3wp#1")
-	procIOIdent(src, "w3wp", 100, 900)
-	procIOIdent(src, "w3wp#1", 100, 900) // same PID 100
-	src.readings = append(src.readings,
-		procIOReading("w3wp", "Page File Bytes", 1000),
-		procIOReading("w3wp#1", "Page File Bytes", 2000),
-	)
-	g := newProcIOTestGroup(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}}
-	}, nil)
-	if grp := collectProcIO(t, g, src, 1); grp != nil {
-		t.Fatalf("group = %+v, want nil (ambiguous duplicate PID must fail closed)", grp)
-	}
-}
-
-// W5-03 source spy: an unselected instance's detail must never be processed or
-// retained by the engine. Asserted on engine history (the processing record),
-// not on emitted rows. The source IS read (collects > 0) but unselected detail
-// is filtered before the engine.
-func TestProcIOUnselectedNotProcessed(t *testing.T) {
-	src := &procIOFakeSource{}
-	procIOInstance(src, "sel")
-	procIOInstance(src, "unsel")
-	procIOIdent(src, "sel", 100, 900)
-	procIOIdent(src, "unsel", 300, 900)
-	src.readings = append(src.readings,
-		procIOReading("sel", "IO Read Bytes/sec", 10),
-		procIOReading("unsel", "IO Read Bytes/sec", 999),
-		procIOReading("sel", "Page File Bytes", 1000),
-		procIOReading("unsel", "Page File Bytes", 3000),
-	)
-	g := newProcIOTestGroup(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900}}
-	}, nil)
-	collectProcIO(t, g, src, 3) // prime rates across ticks
-	if src.collects == 0 {
-		t.Fatal("source was never collected")
-	}
-	if _, ok := g.engine.history[procIOPath("unsel", "IO Read Bytes/sec")]; ok {
-		t.Fatal("unselected instance rate was processed/retained in engine history (W5-03)")
-	}
-	if _, ok := g.engine.history[procIOPath("sel", "IO Read Bytes/sec")]; !ok {
-		t.Fatal("selected instance rate missing from engine history")
-	}
-}
-
-// --- proc10 (W5-01): creation join, captured view, ambiguity, selection ---
-
-func TestProc10MidCollectPIDReplacement(t *testing.T) {
-	src := &proc10FakeSource{}
-	proc10Instance(src, "dotnet", 7777, 950, 20, 3000, 4000) // replacement creation 950
-	calls := 0
-	targets := func() []ResolvedTarget {
-		calls++
-		if calls == 1 {
-			return []ResolvedTarget{{Key: "pool:a", PID: 7777, Start: 900, Runtime: 2}}
-		}
-		return []ResolvedTarget{{Key: "pool:a", PID: 7777, Start: 950, Runtime: 2}}
-	}
-	g := newProc10TestGroupFn(t, src, targets, nil)
-	v, err := g.Collect(time.Unix(1000, 0), 15) // ONE collect: the view is captured once
-	if err != nil {
-		t.Fatalf("Collect: %v", err)
-	}
-	if grp, _ := v.(*Proc10Group); grp != nil {
-		t.Fatalf("group = %+v, want nil (replacement creation must not match captured Start)", grp)
-	}
-	if calls != 1 {
-		t.Fatalf("targets called %d times, want 1", calls)
-	}
-}
-
-func TestProc10DuplicatePIDFailsClosed(t *testing.T) {
-	src := &proc10FakeSource{}
-	proc10Instance(src, "dotnet", 7777, 900, 20, 3000, 4000)
-	proc10Instance(src, "dotnet#1", 7777, 900, 30, 5000, 6000) // same PID
-	g := newProc10TestGroupFn(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 7777, Start: 900, Runtime: 2}}
-	}, nil)
-	if grp := proc10Collect(t, g, src, 3); grp != nil {
-		t.Fatalf("group = %+v, want nil (ambiguous duplicate PID)", grp)
-	}
-}
-
-func TestProc10CreationMismatch(t *testing.T) {
-	src := &proc10FakeSource{}
-	proc10Instance(src, "dotnet", 7777, 906, 20, 3000, 4000) // creation 906 != Start 900
-	g := newProc10TestGroupFn(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 7777, Start: 900, Runtime: 2}}
-	}, nil)
-	if grp := proc10Collect(t, g, src, 3); grp != nil {
-		t.Fatalf("group = %+v, want nil (creation does not confirm Start)", grp)
-	}
-}
-
-func TestProc10UnselectedNotProcessed(t *testing.T) {
-	src := &proc10FakeSource{}
-	proc10Instance(src, "sel", 100, 900, 10, 1000, 2000)
-	proc10Instance(src, "unsel", 300, 900, 99, 9000, 9000)
-	g := newProc10TestGroupFn(t, src, func() []ResolvedTarget {
-		return []ResolvedTarget{{Key: "pool:a", PID: 100, Start: 900, Runtime: 2}}
-	}, nil)
-	proc10Collect(t, g, src, 3)
-	if _, ok := g.engine.history[proc10Path("unsel", "% Processor Time")]; ok {
-		t.Fatal("unselected instance CPU rate was processed/retained (W5-03)")
-	}
-	if _, ok := g.engine.history[proc10Path("sel", "% Processor Time")]; !ok {
-		t.Fatal("selected instance CPU rate missing from history")
+// Only the selected processes are remembered between rounds.
+func TestProcTargetsRememberOnlyTargets(t *testing.T) {
+	f := &fakeProcs{rows: []sampler.ProcSample{fakeProc(100, 900, 1, 1000, 0), fakeProc(300, 900, 9, 9000, 0)}}
+	g := newProcGroup(t, "proc10", f, ResolvedTarget{Key: "pool:a", PID: 100, Start: 900})
+	collectProcAt(t, g, 1000)
+	if n := len(g.(*proc10Group).reader.prev); n != 1 {
+		t.Fatalf("remembered %d processes, want 1", n)
 	}
 }
 

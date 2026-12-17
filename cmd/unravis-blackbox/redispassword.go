@@ -2,9 +2,9 @@ package main
 
 // redispassword.go: set-redis-password and clear-redis-password.
 //
-// The only commands that touch the stored Redis password (internal/bbredis/password.go). They run as an
+// The only commands that touch the stored Redis password (internal/bbredis/password.go, and remote.go for another server). They run as an
 // administrator, read the password from standard input (never from an argument, so it is not in a process list or a
-// shell history), test it against the Redis on this PC before saving, seal it with the machine key into the locked
+// shell history), test it against the Redis it is for before saving, seal it with the machine key into the locked
 // <folder>\redis folder, and never print, log or answer with any part of it: every failure is a fixed reason and a
 // fixed sentence.
 
@@ -16,7 +16,9 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/sealedfile"
@@ -50,6 +52,14 @@ const (
 	reasonRedisCAKey        = "redis-ca-key"
 	reasonRedisTLSMode      = "redis-tls-mode"
 	reasonRedisTLSSave      = "redis-tls-save"
+
+	// BL-1196: a Redis on another server.
+	reasonRedisAddress          = "redis-address-invalid"
+	reasonRedisAddressPort      = "redis-address-port"
+	reasonRedisRemote           = "redis-remote-warning"
+	reasonRedisRemoteEncryption = "redis-remote-encryption-needed"
+	reasonRedisRemoteDown       = "redis-remote-unreachable"
+	reasonRedisTLSRemote        = "redis-tls-remote"
 )
 
 var redisReasonSentences = map[string]string{
@@ -73,6 +83,13 @@ var redisReasonSentences = map[string]string{
 	reasonRedisCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	reasonRedisTLSMode:      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
 	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
+
+	reasonRedisAddress:          "The Redis address is not valid. Use host:port, without a user name or password. Nothing was saved.",
+	reasonRedisAddressPort:      "That address is this machine, but its port is not the Redis port in the Blackbox settings. Set the port there first, or leave the address out. Nothing was saved.",
+	reasonRedisRemote:           "This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption). Run the command again with --accept-remote to go on. Nothing was saved.",
+	reasonRedisRemoteEncryption: "Choose the encryption for a Redis on another server: --redis-tls system, custom or insecure, or off typed on purpose. Nothing was saved.",
+	reasonRedisRemoteDown:       "The Redis on the other server did not answer. Check the address, that Redis is running and that its port is open to this machine. Nothing was saved.",
+	reasonRedisTLSRemote:        "This Redis is on another server, so its encryption is saved together with its password. Run set-redis-password again with --redis-address and --redis-tls. Nothing was changed.",
 }
 
 // redisUnknownReasonSentence is the one answer for a reason this build has no sentence for: it still says what to do.
@@ -248,6 +265,130 @@ func (d deps) redisPasswordDir(cfg blackbox.Config) (string, error) {
 
 var errRedisSaveFailed = errors.New("redis password save failed")
 
+// redisRemoteCheck tests a password against a Redis on another server. The password is sent only when the server asks
+// for one, on the connection the endpoint's encryption gives, after the certificate was checked (when the mode checks one).
+func redisRemoteCheck(e bbredis.Endpoint, user, password string) error {
+	c, err := bbredis.DialRemote(e, 3*time.Second)
+	if err != nil {
+		return mapRedisDialErr(err)
+	}
+	defer func() { _ = c.Close() }()
+	_, perr := c.Do("PING")
+	switch {
+	case perr == nil:
+		if password != "" {
+			return errRedisNoPassword
+		}
+		return nil
+	case !bbredis.IsNoAuth(perr):
+		if !e.TLS.Enabled() && bbredis.IsClosed(perr) {
+			return errRedisTLSNeeded
+		}
+		return errRedisUnreachable
+	case password == "":
+		return errRedisRefused
+	}
+	if err := redisAuth(c, user, password); err != nil {
+		return err
+	}
+	return redisCheckRights(c, user != "")
+}
+
+// redisTarget reads --redis-address. local is true for a name or address of this machine; ip is the address to pin for
+// another server.
+func (d deps) redisTarget(address string) (host string, port int, local bool, ip, reason string) {
+	host, port, err := bbmongo.ParseAddress(address)
+	if err != nil || strings.Contains(address, "://") {
+		return "", 0, false, "", reasonRedisAddress
+	}
+	classify := d.redisEndpoint
+	if classify == nil {
+		classify = func(h string) (bool, string, error) { return bbmongo.EndpointForSetup(context.Background(), h) }
+	}
+	local, ip, err = classify(host)
+	switch {
+	case errors.Is(err, bbmongo.ErrAddressNotLocal):
+		return "", 0, false, "", reasonRedisAddress
+	case local:
+		return host, port, true, "", ""
+	case !bbredis.ValidRemoteHost(host):
+		return "", 0, false, "", reasonRedisAddress
+	case err != nil:
+		return "", 0, false, "", reasonRedisRemoteDown
+	}
+	return strings.ToLower(host), port, false, ip, ""
+}
+
+// setRemoteRedis saves a Redis on another server: address, encryption and password in one sealed document, so the
+// password can only ever be sent to the address it was typed for. A plain connection is allowed, never by default, and
+// always with a warning.
+func (d deps) setRemoteRedis(dir string, ans answer, src redisSource, tf redisTLSFlags, host string, port int, ip string) int {
+	if !tf.AcceptRemote {
+		return ans.failRedis(reasonRedisRemote)
+	}
+	if tf.Mode == "" {
+		return ans.failRedis(reasonRedisRemoteEncryption)
+	}
+	if (tf.Mode == bbredis.TLSModeSystem || tf.Mode == bbredis.TLSModeCustom) && tf.ServerName == "" {
+		tf.ServerName = host
+	}
+	tl, why := redisTLSChoice(tf)
+	if why != "" {
+		return ans.failRedis(why)
+	}
+	e := bbredis.Endpoint{Host: host, Port: port, TLS: tl}
+	if bbredis.NeedsIP(tl.Mode) {
+		e.IP = ip
+	}
+	if !e.Valid() {
+		return ans.failRedis(reasonRedisAddress)
+	}
+	warning := blackbox.RedisRemoteWarning(tl.Mode)
+	_, _ = fmt.Fprintln(ans.err, warning)
+	var user, pw string
+	if tf.NoPassword {
+		if src != (redisSource{}) {
+			return ans.failRedis(reasonRedisInvalid)
+		}
+	} else {
+		var reason string
+		src.Address = e.Address()
+		if user, pw, reason = d.readRedisSecret(src); reason != "" {
+			return ans.failRedis(reason)
+		}
+	}
+	check := d.redisCheckRemote
+	if check == nil {
+		check = redisRemoteCheck
+	}
+	if err := check(e, user, pw); err != nil {
+		reason := redisTLSReason(err)
+		if reason == reasonRedisUnreachable {
+			reason = reasonRedisRemoteDown
+		}
+		return ans.failRedis(reason)
+	}
+	prot, err := d.loginSealer()
+	if err != nil || bbredis.SaveRemote(dir, user, pw, e, prot) != nil {
+		return ans.failRedis(reasonRedisSave)
+	}
+	_ = bbredis.RemoveTLS(dir) // a setting saved for this machine's Redis is not this server's
+	recorded := d.mgr.AuditRedisRemoteAcceptance(e.Address(), redisModeWord(tl.Mode)) == nil
+	if !recorded {
+		_, _ = fmt.Fprintln(ans.err, blackbox.RedisRemoteAuditWarning)
+	}
+	return ans.ok("The Redis server was saved, sealed for this machine. The Blackbox uses it at its next check, within 30 minutes. "+warning,
+		map[string]any{"saved": true, "remoteAddress": e.Address(), "tlsMode": redisModeWord(tl.Mode), "remoteAuditRecorded": recorded,
+			"warnings": []blackbox.SetupWarning{{Code: "redis-remote", Text: warning}}})
+}
+
+func redisModeWord(mode string) string {
+	if mode == "" {
+		return bbredis.TLSModeOff
+	}
+	return mode
+}
+
 // runRedisPassword handles set-redis-password and clear-redis-password.
 func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSource, tf redisTLSFlags) int {
 	cfg, err := loadInstalledConfig(configPath)
@@ -266,6 +407,22 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 			return ans.failRedis(reasonRedisSave)
 		}
 		return ans.ok("The saved Redis password was removed.", map[string]any{"removed": true})
+	}
+	if tf.Address != "" {
+		host, port, local, ip, reason := d.redisTarget(tf.Address)
+		switch {
+		case reason != "":
+			return ans.failRedis(reason)
+		case !local:
+			return d.setRemoteRedis(dir, ans, src, tf, host, port, ip)
+		case port != cfg.RedisPort():
+			return ans.failRedis(reasonRedisAddressPort)
+		case (tf.Mode == bbredis.TLSModeSystem || tf.Mode == bbredis.TLSModeCustom) && tf.ServerName == "":
+			tf.ServerName = strings.ToLower(host) // the same default as for another server, and as the app gives
+		}
+	}
+	if tf.NoPassword {
+		return ans.failRedis(reasonRedisAddress) // only a Redis on another server is saved without a password
 	}
 	// The encryption setting: what the flags say, or, when none is given (the default is off), the one already saved. Flags are checked
 	// before the secret is read, so a bad flag never takes a typed password.
@@ -349,6 +506,9 @@ func redisCheckReason(err error) string {
 // redisSource says where the secret comes from: plain standard input (the password only), standard input holding a JSON
 // credential, or a hand-over the key keeper holds. At most one.
 type redisSource struct {
+	// Address is the other server the password is for, empty for this machine. A handed-over password must have been
+	// typed for exactly this address.
+	Address    string
 	CredStdin  bool
 	HandoverID string
 	Pipe       string
@@ -432,10 +592,22 @@ func (d deps) redisSecretFromApp(src redisSource) (user, pw, reason string) {
 	}
 	doc, err := fetch(context.Background(), src.AppPipe, src.Nonce, "redis")
 	defer wipe(doc)
-	if err != nil {
+	if err != nil || handoverAddress(doc) != src.Address {
 		return "", "", reasonLoginHandover
 	}
 	return parseRedisCredential(doc, true)
+}
+
+// handoverAddress is the server a handed-over password was typed for; empty means this machine. A password typed for
+// one place is never used for another, whatever the command line says.
+func handoverAddress(doc []byte) string {
+	var d struct {
+		Address string `json:"address"`
+	}
+	if json.Unmarshal(doc, &d) != nil {
+		return ""
+	}
+	return d.Address
 }
 
 func (d deps) redisSecretFromKeeper(src redisSource) (user, pw, reason string) {
@@ -445,7 +617,7 @@ func (d deps) redisSecretFromKeeper(src redisSource) (user, pw, reason string) {
 	}
 	doc, err := fetch(context.Background(), src.HandoverID, src.Pipe)
 	defer wipe(doc)
-	if err != nil {
+	if err != nil || handoverAddress(doc) != src.Address {
 		return "", "", reasonLoginHandover
 	}
 	return parseRedisCredential(doc, true)

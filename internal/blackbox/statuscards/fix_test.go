@@ -45,3 +45,29 @@ func TestFixForGivesTheRecordersOwnScripts(t *testing.T) {
 		}
 	}
 }
+
+// FID-24: the grant for a recorder that signs in with a SQL login names that login, as one bracketed identifier, and creates nothing.
+func TestFixForLoginGrantsToTheRecordersSQLLogin(t *testing.T) {
+	f, err := FixForLogin(KindSQL, "", "blackbox_reader")
+	want, _ := blackbox.SQLGrantScriptFor("blackbox_reader")
+	if err != nil || f.Script != want || f.Why != WhyGrant || len(f.Steps) != 3 {
+		t.Fatalf("%v %+v", err, f)
+	}
+	if strings.Count(f.Script, "TO [blackbox_reader];") != 2 || strings.Contains(f.Script, "UnravisBlackboxSql") || strings.Contains(f.Script, "CREATE") {
+		t.Fatalf("the script does not grant to the login alone:\n%s", f.Script)
+	}
+	if g, err := FixForLogin(KindSQL, WhyGrant, "a]b"); err != nil || strings.Count(g.Script, "TO [a]]b];") != 2 {
+		t.Fatalf("the closing bracket was not doubled: %v\n%s", err, g.Script)
+	}
+	if same, _ := FixForLogin(KindSQL, "", ""); same.Script != blackbox.SQLGrantScript {
+		t.Fatal("no login must be the recorder's own Windows-login script")
+	}
+	for _, bad := range [][3]string{
+		{KindSQL, "", "x]; GRANT CONTROL SERVER TO [x"}, {KindSQL, "", "a--b"}, {KindSQL, "", "a\nb"}, {KindSQL, "", strings.Repeat("a", 129)},
+		{KindSQL, WhyStopped, "blackbox_reader"}, {KindRedis, "", "blackbox_reader"}, {KindMongo, "", "blackbox_reader"},
+	} {
+		if f, err := FixForLogin(bad[0], bad[1], bad[2]); err != ErrBadLogin || f.Script != "" { //nolint:errorlint // a fixed sentinel, never wrapped
+			t.Errorf("%q: want ErrBadLogin and no script, got %v %q", bad, err, f.Script)
+		}
+	}
+}

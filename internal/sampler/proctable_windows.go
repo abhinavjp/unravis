@@ -106,11 +106,16 @@ func (t *procTable) parse() {
 				Parent:       uint32(e.InheritedFromUniqueProcessID),
 				Image:        t.name(&e.ImageName),
 				Threads:      e.NumberOfThreads,
-				Have:         HaveTimes | HaveMemory | HaveHandles,
+				Have:         HaveTimes | HaveMemory | HaveHandles | HaveIO,
 				CPUSeconds:   float64(uint64(e.UserTime)+uint64(e.KernelTime)) / 1e7,
 				WorkingSet:   uint64(e.WorkingSetSize),
 				PrivateBytes: uint64(e.PrivatePageCount),
 				Handles:      e.HandleCount,
+
+				ReadBytes:     uint64(e.ReadTransferCount),
+				WriteBytes:    uint64(e.WriteTransferCount),
+				PageFileBytes: uint64(e.PagefileUsage),
+				VirtualBytes:  uint64(e.VirtualSize),
 			}
 			if e.CreateTime > filetimeToUnixTicks {
 				p.Start = time.Unix(0, (e.CreateTime-filetimeToUnixTicks)*100).UTC()

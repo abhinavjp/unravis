@@ -952,6 +952,9 @@
    "blackbox-status-flows.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-sql-grant-login.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-card-help.spec.ts": [
     "blackbox"
    ],
@@ -1065,6 +1068,14 @@
     "blackbox-charts"
    ],
    "bb-charts-site-names.spec.ts": ["blackbox"],
+   "bb-charts-iislog.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bb-charts-httpqueue.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
@@ -1094,6 +1105,23 @@
     "blackbox"
    ],
    "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-panel.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-saved-connections.spec.ts": [
+    "sources",
+    "keeper"
+   ],
+   "bl-aud-078-blackbox-check.spec.ts": [
+    "blackbox"
+   ],
+   "bl-aud-080-recorder-connect.spec.ts": [
+    "blackbox",
+    "case-wizard"
+   ],
+   "bl-aud-081-scheduled-cadence.spec.ts": [
     "blackbox"
    ],
    "bb-check-fidelity.spec.ts": [

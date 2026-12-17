@@ -18,6 +18,12 @@ func (c *Client) HandoverSecret(ctx context.Context, kind, user, password string
 	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: kind, User: user, Password: password})
 }
 
+// HandoverRedisSecret binds a typed Redis password to the other server it was typed for; the helper refuses it for any
+// other address, and for this machine.
+func (c *Client) HandoverRedisSecret(ctx context.Context, address, user, password string) (SecretHandover, error) {
+	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: "redis", User: user, Password: password, Address: address})
+}
+
 // HandoverMongoSecret binds a typed Mongo login to the canonical endpoint and settings the helper will use.
 func (c *Client) HandoverMongoSecret(ctx context.Context, address, user, password string, settings MongoHandoverSettings) (SecretHandover, error) {
 	return c.handoverSecret(ctx, SecretHandoverArgs{Kind: "mongo", User: user, Password: password, Address: address, MongoHandoverSettings: &settings})

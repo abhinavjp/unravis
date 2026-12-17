@@ -23,8 +23,9 @@ test('REACH-8: journey 1, Blackbox > the recorder row > Connections > Check all 
     const box = more.locator(`[data-check="${kind}"]`);
     // Works, Failed (login refused, cannot reach) or Not set up: never left at "not checked" or "checking".
     await expect(box.locator('[data-check-state]').first()).toHaveAttribute('data-check-state', /^(ok|fail|notset)$/, { timeout: 30_000 });
-    // One next step: a Fix line, the step the answer offers (Check again) or Set it up.
-    await expect(box.locator('[data-check-fix], [data-check-step], [data-set-it]').first()).toBeVisible();
+    // One next step: a Fix line, the step the answer offers or Set it up; after a pass the main button itself says Check again.
+    if ((await box.locator('[data-check-state]').first().getAttribute('data-check-state')) === 'ok') await expect(box.locator('[data-check-btn]')).toHaveText('Check again');
+    else await expect(box.locator('[data-check-fix], [data-check-step], [data-set-it]').first()).toBeVisible();
   }
   await expect(more.locator('[data-check-summary]')).toHaveText(/\S/);
 });

@@ -148,8 +148,8 @@
       const customCounters = area === 'recorder' && !!draft.ticks.counters !== !!saved?.ticks.counters;
       const answer = isRecorder && (changedFields || customCounters)
         ? await blackboxApi.thisPc().then((found) => {
-            if (!found.settings || !draft) throw new Error(T.failed);
-            return blackboxApi.apply(settingsWithCapture(found.settings, draft, fields));
+            if (!found.settings || !draft || !catalog) throw new Error(T.failed);
+            return blackboxApi.apply(settingsWithCapture(catalog, found.settings, draft, fields));
           }).then(() => ({ savedUntested: false }))
         : await blackboxApi.recordSet(saveAnyway ? { ...body, saveAnyway: true } : body);
       if (isRecorder) savedFields = { ...fields };

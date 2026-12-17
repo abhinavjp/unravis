@@ -10,7 +10,8 @@ import (
 	"api-audit-explorer/internal/sealedfile"
 )
 
-// B4: the Redis collector. It runs inside the host recorder, talks only to 127.0.0.1 on the Redis port, sends only the
+// B4: the Redis collector. It runs inside the host recorder, talks to 127.0.0.1 on the Redis port, or to the other server
+// sealed with its password (BL-1196), sends only the
 // commands in bbredis.Allowed, and keeps numbers and fixed names (never a key, a value or a client address). A
 // password, when the server wants one, is read from a sealed file in the Blackbox's locked redis folder; it never
 // appears in blackbox.json, a pack, a log line or the sample.
@@ -36,7 +37,8 @@ const (
 type RedisSettings struct {
 	// Profile is "standard" (default) or "everything".
 	Profile string `json:"profile,omitempty"`
-	// Port is the Redis port on this PC. 0 means 6379.
+	// Port is the Redis port on this PC. 0 means 6379. It is not used for a Redis on another server, whose address is
+	// sealed with its password and never kept in this file.
 	Port int `json:"port,omitempty"`
 	// Slowlog, Latency and Clients switch one row on or off against the profile.
 	Slowlog *bool `json:"slowlog,omitempty"`
@@ -133,6 +135,27 @@ var redisDial = bbredis.Dial
 // tls.sealed file exists; without one the recorder dials exactly as before.
 var redisDialTLS = bbredis.DialTLS
 
+// redisDialRemote opens the connection to another server (BL-1196). It refuses any address of this machine on the address
+// it actually reaches. A variable for tests.
+var redisDialRemote = bbredis.DialRemote
+
+// remoteEndpoint is the other server sealed with the password, or nil. A file that cannot be read gives nil: the dial is
+// then this machine's, and the local path finds no password it can use, so nothing is ever sent.
+func remoteEndpoint(dir string) *bbredis.Endpoint {
+	if !bbredis.HasPassword(dir) {
+		return nil
+	}
+	prot, err := redisProtector()
+	if err != nil {
+		return nil
+	}
+	s, _, err := bbredis.LoadSaved(dir, prot)
+	if err != nil {
+		return nil
+	}
+	return s.Remote
+}
+
 const (
 	redisTimeout  = 700 * time.Millisecond // one command or the connect, never more than what is left of redisBudget
 	redisBudget   = 900 * time.Millisecond // one whole sample, inside the one-second group limit
@@ -157,7 +180,9 @@ type redisGroup struct {
 	denied      map[string]bool
 	slowAfter   int64 // newest slow-log id seen; -1 = none (Redis numbers its entries from 0)
 
-	holdState string // state to report while waiting
+	remote    *bbredis.Endpoint // the other server of the last connect, nil for this machine
+	connMod   time.Time         // the sealed password file's time at the last connect
+	holdState string            // state to report while waiting
 	holdUntil time.Time
 	backoff   time.Duration
 	holdMod   time.Time // the sealed password file's time when the hold began
@@ -179,7 +204,11 @@ func newRedisGroup(d GroupDeps) (Group, error) {
 	g := &redisGroup{diag: d.Diag, cfg: d.Config, dir: RedisDataDir(d.Config.Folder), lastExtra: map[string]time.Time{},
 		unsupported: map[string]bool{}, denied: map[string]bool{}, slowAfter: -1}
 	// Is there a Redis on this PC? A refused connection means no: the group stays silent and looks again later. Any
-	// answer, even "password needed", means yes.
+	// answer, even "password needed", means yes. A Redis on another server was set on purpose, so it is always recorded:
+	// when it does not answer it reads "down".
+	if remoteEndpoint(g.dir) != nil {
+		return g, nil
+	}
 	c, err := redisDial(g.cfg.RedisPort(), redisTimeout)
 	if err != nil {
 		return nil, errNotApplicable
@@ -223,15 +252,14 @@ func (g *redisGroup) hold(state string) string {
 	switch state {
 	case RedisPasswordNeeded, RedisPasswordRefused:
 		g.backoff = redisAuthPause
-		g.holdMod = bbredis.PasswordModTime(g.dir)
 	default:
 		if g.backoff == 0 || g.backoff == redisAuthPause {
 			g.backoff = redisBackoff0
 		} else {
 			g.backoff = min(g.backoff*2, redisBackoffMax)
 		}
-		g.holdMod = time.Time{}
 	}
+	g.holdMod = bbredis.PasswordModTime(g.dir)
 	g.holdState, g.holdUntil = state, now.Add(g.backoff)
 	g.holdTLS = bbredis.TLSModTime(g.dir)
 	return state
@@ -244,8 +272,8 @@ func (g *redisGroup) held(now time.Time) bool {
 	if !bbredis.TLSModTime(g.dir).Equal(g.holdTLS) {
 		return false // the owner saved or removed the TLS setting: look again now
 	}
-	if (g.holdState == RedisPasswordNeeded || g.holdState == RedisPasswordRefused) && !bbredis.PasswordModTime(g.dir).Equal(g.holdMod) {
-		return false // the owner saved or removed the password
+	if !bbredis.PasswordModTime(g.dir).Equal(g.holdMod) {
+		return false // the owner saved or removed the password, or the server's address with it
 	}
 	return true
 }
@@ -268,9 +296,62 @@ func (g *redisGroup) dial(to time.Duration) (*bbredis.Client, error) {
 	return redisDialTLS(g.cfg.RedisPort(), to, t)
 }
 
+// connectRemote is connect for a Redis on another server. The address, pinned IP, encryption and password all come from
+// the one sealed document, so the password can only go where it was typed for. The listener-owner check is for this
+// machine's ports only; DialRemote refuses a name that has come to mean this machine, before anything is sent.
+func (g *redisGroup) connectRemote(deadline time.Time, e *bbredis.Endpoint) string {
+	to := min(redisTimeout, time.Until(deadline))
+	if to <= 0 {
+		return g.hold(RedisDown)
+	}
+	c, derr := redisDialRemote(*e, to)
+	if derr != nil {
+		return g.hold(RedisDown)
+	}
+	c.SetOverall(deadline)
+	g.setClient(c)
+	if _, err := c.Do("PING"); err != nil {
+		switch {
+		case bbredis.IsNoPerm(err):
+		case !bbredis.IsNoAuth(err):
+			return g.hold(RedisDown)
+		default:
+			prot, perr := redisProtector()
+			if perr != nil {
+				return g.hold(RedisPasswordNeeded)
+			}
+			s, _, lerr := bbredis.LoadSaved(g.dir, prot)
+			// Read again: only a password sealed for the very server this connection went to may be sent on it.
+			if lerr != nil || s.Remote == nil || s.Remote.Address() != e.Address() || s.Remote.IP != e.IP || s.Password == "" {
+				return g.hold(RedisPasswordNeeded)
+			}
+			var aerr error
+			if s.User != "" {
+				aerr = c.AuthUser(s.User, s.Password)
+			} else {
+				aerr = c.Auth(s.Password)
+			}
+			if aerr != nil {
+				if bbredis.IsNoAuth(aerr) {
+					return g.hold(RedisPasswordRefused)
+				}
+				return g.hold(RedisDown)
+			}
+		}
+	}
+	g.backoff, g.holdState = 0, ""
+	return RedisOK
+}
+
 // connect opens the connection and signs in if a password is saved. It returns the state to report; RedisOK means
 // g.c is ready. It never returns an error: every failure becomes a state that is held for a while.
 func (g *redisGroup) connect(deadline time.Time) string {
+	g.connMod = bbredis.PasswordModTime(g.dir)
+	if e := remoteEndpoint(g.dir); e != nil {
+		g.remote = e
+		return g.connectRemote(deadline, e)
+	}
+	g.remote = nil
 	to := min(redisTimeout, time.Until(deadline))
 	if to <= 0 {
 		return g.hold(RedisDown)
@@ -298,7 +379,7 @@ func (g *redisGroup) connect(deadline time.Time) string {
 		if perr != nil {
 			return g.hold(RedisPasswordNeeded)
 		}
-		user, pw, found, lerr := bbredis.LoadCredential(g.dir, prot)
+		user, pw, found, lerr := bbredis.LoadCredential(g.dir, prot) // refuses a password sealed for another server
 		if lerr != nil || !found {
 			return g.hold(RedisPasswordNeeded)
 		}
@@ -333,6 +414,10 @@ func (g *redisGroup) Collect(now time.Time, _ float64) (any, error) {
 func (g *redisGroup) collect(now time.Time) *RedisGroup {
 	start := time.Now()
 	deadline := start.Add(redisBudget)
+	if g.client() != nil && !bbredis.PasswordModTime(g.dir).Equal(g.connMod) {
+		g.drop() // the password or the server it belongs to changed: sign in again, to the saved address
+		g.holdState = ""
+	}
 	if g.client() == nil {
 		if g.held(start) {
 			return &RedisGroup{State: g.holdState}

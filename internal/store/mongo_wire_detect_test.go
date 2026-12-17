@@ -76,3 +76,11 @@ func TestBundledLegacyDriverRefusesMongo34(t *testing.T) {
 		t.Fatalf("the legacy driver sent %d OP_MSG commands to a 3.4 server; want none (it refuses before any command)", opMsgs)
 	}
 }
+
+func TestHeartbeatHostKeepsIPv6(t *testing.T) {
+	for in, want := range map[string]string{"A.example:27017[-1]": "a.example:27017", "[::1]:27017[-3]": "[::1]:27017", "b.example:27018": "b.example:27018"} {
+		if got := heartbeatHost(in); got != want {
+			t.Fatalf("heartbeatHost(%q) = %q; want %q", in, got, want)
+		}
+	}
+}

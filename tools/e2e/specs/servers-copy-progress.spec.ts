@@ -74,6 +74,8 @@ test('BL-AUD-083: a running copy estimates its time and explains a slow or stuck
   // A stuck copy is not estimating: the time chip says nothing beside "Copy may be stuck" (review of BL-AUD-083).
   await expect(servers.getByText('Estimating time', { exact: true })).toHaveCount(0);
   await expect(servers.getByRole('button', { name: 'Resume the copy' })).toBeVisible();
+  // Asked to press Resume, it is not also told that Unravis starts again by itself (that line is for a dropped link only).
+  await expect(servers.getByText('Unravis can start again on its own.', { exact: false })).toHaveCount(0);
   const resumeHelp = servers.getByRole('button', { name: 'Help about trying again' });
   await resumeHelp.click();
   await expect(servers.getByText('Files already copied are kept. Only the unfinished file starts again.')).toBeVisible();
@@ -99,12 +101,16 @@ test('BL-AUD-084: the Servers wizard uses the approved prototype words for the a
   await servers.getByText('Commands to check the list yourself').click();
   await expect(servers.getByLabel('Commands to run', { exact: true })).toBeVisible();
   await servers.getByText('Message for your server admin').click();
-  const adminCopy = servers.getByRole('button', { name: 'Copy a note for your IT admin' });
-  await adminCopy.click();
+  const adminBlock = servers.locator('details.sv-cmd').filter({ has: page.locator('summary', { hasText: 'Message for your server admin' }) });
+  await adminBlock.getByRole('button', { name: 'Copy a note for your IT admin' }).click();
+  // The first browser run found the block folding shut as Copy was pressed (its button then reads Copied): it stays open.
+  await expect(adminBlock, 'pressing Copy keeps the note open').toHaveAttribute('open', '');
   // The clipboard is granted to the page (as in bb-wave2), so the check reads what was copied instead of a "Copied" label that
   // goes away after 2.5 s.
-  const note = (await adminCopy.locator('xpath=ancestor::details[1]').locator('pre').innerText()).trim();
-  await expect.poll(async () => (await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(note);
+  // Line ends are compared as \n: Chromium on Windows puts \r\n on the clipboard.
+  const lf = (t: string) => t.replace(/\r\n/g, '\n').trim();
+  const note = lf(await adminBlock.locator('pre').innerText());
+  await expect.poll(async () => lf(await page.evaluate(() => navigator.clipboard.readText()))).toBe(note);
 
   for (const name of ['Connect to 1 machine', 'See what they have', 'Copy']) {
     await servers.getByRole('button', { name, exact: true }).click();
