@@ -48,7 +48,7 @@ Left for the recovery work (fix-run flow and the status pop-up are being changed
 - Port step does sentence comes from the prototype (unit test on parseStep).
 - Copy failure on a command box and on the grant note announces the prototype sentence in a polite status region; success announces
   "Copied." (source test).
-- Coverage measured on a fresh Windows build; minPct raised to that value only.
+- Coverage measured on a fresh GOOS=windows cross-build on Linux; minPct raised to that value only.
 
 ## Failure states
 Clipboard blocked (both paths), port unreadable (unchanged), copy lint (new sentence must pass copylint).
