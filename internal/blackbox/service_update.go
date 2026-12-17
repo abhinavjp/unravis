@@ -25,6 +25,30 @@ const OldProgramSuffix = ".old"
 // counts as good, when the status page cannot be asked.
 const updateSettle = 2 * time.Second
 
+// The service reports Running before it opens its status port: it opens the
+// recordings first, which can take many seconds on a busy server. One probe
+// lasts only about 4 seconds where a refused connection answers at once, so the
+// probe is repeated: up to answerRounds times, and no longer than answerWindow.
+const (
+	answerRounds = 15
+	answerWindow = time.Minute
+)
+
+// waitAnswer repeats probe until it succeeds, the service is no longer running,
+// or the window is over. It returns the last probe error.
+func (m *Manager) waitAnswer(probe func() error) error {
+	start := time.Now()
+	for round := 1; ; round++ {
+		err := probe()
+		if err == nil || round >= answerRounds || time.Since(start) >= answerWindow {
+			return err
+		}
+		if st, serr := m.Svc.State(ServiceName); serr != nil || st != SvcRunning {
+			return err
+		}
+	}
+}
+
 const (
 	updateStopTimeout  = 30 * time.Second
 	updateStartTimeout = 15 * time.Second
@@ -455,7 +479,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		return res, back(e, "The updated recorder did not start.", haveOld)
 	}
 	if ap, ok := m.Env.(AliveProber); ok && port != 0 {
-		if e := ap.ProbeAlive(host, port); e != nil {
+		if e := m.waitAnswer(func() error { return ap.ProbeAlive(host, port) }); e != nil {
 			return res, back(e, "The updated recorder started but its status page did not answer.", haveOld)
 		}
 	} else {

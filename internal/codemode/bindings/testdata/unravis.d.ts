@@ -1,4 +1,4 @@
-// schema_sha256: 547cdb0d034e8b01ca3ed0c31ed9d8cfc98a805080ee6113e6fd0cd797f121ed
+// schema_sha256: 258fe9086a9910e7d3677bfbf62c50d02f7642e4ca1b542ec8564dc4060cee87
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2748,6 +2748,7 @@ declare namespace unravis {
       message: string;
       retryable: boolean;
     };
+    loadWarning?: string | null;
     note?: string;
     /**
      * True when a source failed, a query ran short (timeout, row cap or error), the dashboard cut a page,
@@ -3382,6 +3383,7 @@ declare namespace unravis {
     changes: number;
     counters?: BlackboxCounters;
     custom: boolean;
+    loadWarning?: string;
     processScope?: string;
     selected: string[] | null;
     startingPoint: string;
