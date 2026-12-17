@@ -13,7 +13,8 @@ version is named per run.
 - The step 11 findings were fixed on `external/bl-710` (`f0571a15c`) and integrated; the two lines now carry `// #nosec G304 -- <reason>`,
   and `go test ./internal/blackbox/ -count=1` is `ok` after the change.
 - The step 12 failure follows the Node build, not the tree: `gate-step12-node-version.md`.
-- The step 9 failure is in two packages this workstream does not touch; the whole-repository run on an untouched checkout of develop is in
+- The step 9 failure is in two packages this workstream does not touch, and it is Windows refusing to start their test binaries:
+  `gate-step9-process-start.md`. An earlier whole-repository run on an untouched checkout of develop is in
   `gate-step9-reproduced-on-clean-develop.md`.
 
 The two long logs (about 1.1 MB each, almost all of it the web suite's own output) are kept outside the repository. The committed files

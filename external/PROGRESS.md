@@ -66,6 +66,11 @@ Re-run on a clean **LF** checkout of `origin/develop` `f870063c8` (`external/evi
 `TestKillDuringWriteReopens` fails there too with the same file-mapping message, and `internal/pipesec`,
 `internal/remote/sshdirect` and `internal/setup` pass (3.380 s, 21.378 s, 614.783 s).
 
+On 2026-12-17 the same two packages, `internal/pipesec` and `internal/remote/sshdirect`, failed a gate run on the integrated tree with
+`fork/exec …pipesec.test.exe: Access is denied`. Run back to back, an untouched checkout of `origin/develop` `2b99a1fbf` failed the same
+way minutes after passing alone twice and in a whole-repository run (`1 failing, 39 in baseline, 0 new`): the tree did not change, the
+host did (`external/evidence/gate-step9-process-start.md`).
+
 Three CI-tool failures reproduced three times on clean `37c37ff13`:
 
 | Command | Observed failure | Evidence |
