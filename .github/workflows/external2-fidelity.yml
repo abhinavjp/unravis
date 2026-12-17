@@ -91,6 +91,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/ev/${{ matrix.gate }}"
           node external2/ci/collect.mjs gate "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/${{ matrix.gate }}" || echo "collect found no complete report"
+          node external2/ci/summarize.mjs "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/${{ matrix.gate }}/summary" || echo "no summary"
           cp "$RUNNER_TEMP/${{ matrix.gate }}.log" "$RUNNER_TEMP/ev/${{ matrix.gate }}/gate.log" || true
           bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/${{ matrix.gate }}" "${{ matrix.gate }}"
 
@@ -141,6 +142,42 @@ jobs:
         run: |
           node external2/ci/collect.mjs verdicts "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/review-${{ matrix.gate }}"
           bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/review-${{ matrix.gate }}" "review-${{ matrix.gate }}-of-${{ steps.want.outputs.source }}"
+
+  recollect:
+    # Commits the evidence of an earlier capture again, from the run kept in the Actions cache (its own commit failed, for example on a
+    # file over GitHub's 100 MB limit). external2/fidelity-ci.json: "recollect": [{"slug": ..., "sourceRun": ...}].
+    name: recollect ${{ matrix.gate }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [blackbox-status, blackbox-doctor-journey]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read which capture this push collects again
+        run: |
+          echo "run=$(jq -r --arg g "${{ matrix.gate }}" '[.recollect[]? | select(.slug == $g)] | length > 0' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
+          echo "source=$(jq -r --arg g "${{ matrix.gate }}" '[.recollect[]? | select(.slug == $g)][0].sourceRun // ""' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
+      - name: Restore the captured run
+        if: ${{ steps.want.outputs.run == 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/out/${{ matrix.gate }}
+          key: fidelity-out-${{ matrix.gate }}-${{ steps.want.outputs.source }}
+          fail-on-cache-miss: true
+      - name: Commit the evidence to external2/evidence
+        if: ${{ steps.want.outputs.run == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ev="$RUNNER_TEMP/ev/${{ matrix.gate }}"
+          node external2/ci/collect.mjs gate "$RUNNER_TEMP/out/${{ matrix.gate }}" "$ev"
+          node external2/ci/summarize.mjs "$RUNNER_TEMP/out/${{ matrix.gate }}" "$ev/summary"
+          bash external2/ci/push-evidence.sh "$ev" "${{ matrix.gate }}-of-${{ steps.want.outputs.source }}"
 
   specs:
     # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot for every test (no trace: traces are not kept, and under tracing the UI tour's wait for transitions timed out).

@@ -1,1 +1,1 @@
-{"capture":["blackbox-status"],"workers":8,"specs":true,"review":[]}
+{"capture":[],"workers":8,"specs":false,"review":[],"recollect":[{"slug":"blackbox-status","sourceRun":"50061976918"}]}

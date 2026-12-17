@@ -4,8 +4,9 @@
 // Usage: node collect.mjs gate <out-dir> <dest> | node collect.mjs specs <e2e-dir> <dest>. Stops copying images past MAX_BYTES and lists the rest.
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 
-const MAX_BYTES = 900 * 1024 * 1024;
+const MAX_BYTES = 500 * 1024 * 1024;
 const [mode, from, to] = process.argv.slice(2);
 let bytes = 0;
 const skipped = [];
@@ -19,6 +20,8 @@ const copy = (rel, base = from) => {
   bytes += size;
   copied.add(rel);
   mkdirSync(path.dirname(path.join(to, rel)), { recursive: true });
+  // GitHub refuses a file over 100 MB: a large report goes in gzipped (gunzip it to read it).
+  if (size > 90 * 1024 * 1024) { writeFileSync(path.join(to, rel + '.gz'), gzipSync(readFileSync(src), { level: 9 })); return; }
   cpSync(src, path.join(to, rel));
 };
 const walk = (dir, out = []) => {
