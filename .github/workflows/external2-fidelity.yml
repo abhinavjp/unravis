@@ -1,8 +1,10 @@
 name: External2 fidelity run
 
-# Not for develop. A CI vehicle for the external workstream 2 Blackbox stack: it runs the hard fidelity gate
-# (tools/prototypes/fidelity-gate.mjs) on a GitHub runner, because the cloud container has no Chromium. It only reads the code
-# and uploads the report, the verdict file and the screenshot pairs as an artifact. It never writes to the repository.
+# Not for develop. A CI vehicle for the external workstream 2 Blackbox stack. The cloud container that builds this workstream has no
+# Chromium, so the hard fidelity gate (tools/prototypes/fidelity-gate.mjs) and the browser specs run here. external2/fidelity-ci.json says
+# what one push runs: the gates to capture, the specs, and the reviews of an earlier capture (verdicts are recorded where the images are).
+# The evidence a reviewer opens (gate JSON and HTML, sheet pictures, failing pairs, spec screenshots and error-context.md) is committed
+# to the external2/evidence branch, because the container can read github.com but not the artifact store. Nothing else is written.
 on:
   push:
     branches: ['external2/fidelity-ci']
@@ -11,14 +13,34 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      capture: ${{ steps.read.outputs.capture }}
+      specs: ${{ steps.read.outputs.specs }}
+      review: ${{ steps.read.outputs.review }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        run: |
+          echo "capture=$(jq -c '.capture // []' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
+          echo "specs=$(jq -c '.specs // false' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
+          echo "review=$(jq -c '[.review[]? | {slug, sourceRun}]' external2/fidelity-ci.json)" >> "$GITHUB_OUTPUT"
+          cat external2/fidelity-ci.json
+
   gate:
     name: fidelity ${{ matrix.gate }}
+    needs: plan
+    if: ${{ needs.plan.outputs.capture != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
-        gate: [blackbox-status, blackbox-doctor-journey]
+        gate: ${{ fromJSON(needs.plan.outputs.capture) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -60,22 +82,70 @@ jobs:
           node tools/prototypes/fidelity-gate.mjs --gate "${{ matrix.gate }}" --built-exe "$RUNNER_TEMP/unravis-demo" --out "$RUNNER_TEMP/out/${{ matrix.gate }}" 2>&1 | tee "$RUNNER_TEMP/${{ matrix.gate }}.log"
           echo "gate exit ${PIPESTATUS[0]}"
           exit 0
-      - name: Upload the run
+      - name: Keep the whole run for the review job
         if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: fidelity-${{ matrix.gate }}
-          path: |
-            ${{ runner.temp }}/out
-            ${{ runner.temp }}/*.log
-          if-no-files-found: warn
-          retention-days: 7
+          path: ${{ runner.temp }}/out/${{ matrix.gate }}
+          key: fidelity-out-${{ matrix.gate }}-${{ github.run_id }}
+      - name: Commit the evidence to external2/evidence
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node external2/ci/collect.mjs gate "$RUNNER_TEMP/out/${{ matrix.gate }}" "$RUNNER_TEMP/ev/${{ matrix.gate }}"
+          cp "$RUNNER_TEMP/${{ matrix.gate }}.log" "$RUNNER_TEMP/ev/${{ matrix.gate }}/gate.log" || true
+          bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/${{ matrix.gate }}" "${{ matrix.gate }}"
+
+  review:
+    name: review ${{ matrix.r.slug }}
+    needs: plan
+    if: ${{ needs.plan.outputs.review != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        r: ${{ fromJSON(needs.plan.outputs.review) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: tools/uiaudit/package-lock.json
+      - name: Install the gate's packages
+        working-directory: tools/uiaudit
+        run: |
+          npm ci
+          ln -s ../uiaudit/node_modules ../e2e/node_modules
+      - name: Restore the captured run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/out/${{ matrix.r.slug }}
+          key: fidelity-out-${{ matrix.r.slug }}-${{ matrix.r.sourceRun }}
+          fail-on-cache-miss: true
+      - name: Record the reviewed verdicts and check readiness
+        run: node external2/ci/review.mjs "${{ matrix.r.slug }}" "$RUNNER_TEMP/out/${{ matrix.r.slug }}" external2/fidelity-ci.json
+      - name: Commit the verdicts to external2/evidence
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node external2/ci/collect.mjs verdicts "$RUNNER_TEMP/out/${{ matrix.r.slug }}" "$RUNNER_TEMP/ev/review-${{ matrix.r.slug }}"
+          bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/review-${{ matrix.r.slug }}" "review-${{ matrix.r.slug }}-of-${{ matrix.r.sourceRun }}"
 
   specs:
     # The browser specs this workstream adds or changes, and the REACH-8 journeys, with a screenshot and a trace for every test.
     name: specs with evidence
+    needs: plan
+    if: ${{ needs.plan.outputs.specs == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -114,7 +184,7 @@ jobs:
         run: |
           mkdir -p report
           set +e
-          E2E_REPORT="$PWD/report/specs.json" npx playwright test --trace on --output test-results/specs \
+          E2E_REPORT="$PWD/report/specs.json" npx playwright test --trace retain-on-failure --output test-results/specs \
             specs/bb-add.spec.ts specs/bb-change.spec.ts specs/bb-charts-httpqueue.spec.ts specs/bb-charts-iislog.spec.ts \
             specs/bb-charts-site-names.spec.ts specs/bb-charts.spec.ts specs/bb-doctor.spec.ts specs/bbmx2-blackbox-panel.spec.ts \
             specs/bbmx2-saved-connections.spec.ts specs/bl-aud-078-blackbox-check.spec.ts specs/bl-aud-080-recorder-connect.spec.ts \
@@ -122,16 +192,18 @@ jobs:
             specs/keeper.spec.ts specs/servers-copy-progress.spec.ts specs/servers-leave-out.spec.ts specs/source-gaps.spec.ts \
             specs/sources-list.spec.ts specs/sources-steps.spec.ts specs/sources-ui.spec.ts specs/sources.spec.ts specs/ui-tour.spec.ts
           echo "specs exit $?"
-          E2E_REPORT="$PWD/report/journeys.json" npx playwright test --config playwright.journeys.config.ts --trace on --output test-results/journeys
+          E2E_REPORT="$PWD/report/journeys.json" npx playwright test --config playwright.journeys.config.ts --trace retain-on-failure --output test-results/journeys
           echo "journeys exit $?"
           exit 0
-      - name: Upload the evidence
+      - name: Print the page snapshot of every failed test
         if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: specs-evidence
-          path: |
-            tools/e2e/report
-            tools/e2e/test-results
-          if-no-files-found: warn
-          retention-days: 7
+        working-directory: tools/e2e
+        run: |
+          find test-results -name error-context.md | sort | while read -r f; do echo "::group::$f"; cat "$f"; echo "::endgroup::"; done
+      - name: Commit the evidence to external2/evidence
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node external2/ci/collect.mjs specs tools/e2e "$RUNNER_TEMP/ev/specs"
+          bash external2/ci/push-evidence.sh "$RUNNER_TEMP/ev/specs" specs
