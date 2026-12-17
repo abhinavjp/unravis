@@ -1,4 +1,4 @@
-// schema_sha256: 68f236eae221771b18f851c7f464717c35b58e3765d2a0a21a7d21d965fce1e9
+// schema_sha256: 416c5517709d16590e0abee3564f6bd4521892791c5c5fde646f03d072212ac7
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2862,7 +2862,10 @@ declare namespace unravis {
      * iisLog.coverSec line gives, never one request. Give iisLog.W3SVC<id>, for example iisLog.W3SVC1, to
      * read one site: its lines and the group's own lines come back. A site name is not accepted, and a
      * site with no readings in the window is refused with the ids of the sites that have readings. With
-     * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. Use
+     * plain iisLog every site shares the 40 lines, so ask for one site to see all of its lines. The
+     * group's own lines also say why a site has no line: iisLog.leftOutNotDaily, iisLog.leftOutOff and
+     * iisLog.leftOutCentral count the sites left out because their log is not a daily file, logging is
+     * off, or one central log is used (no point from a recorder that does not write the reason yet). Use
      * sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs
      * by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs
      * with the longest single execution since their plan was cached (even a quiet one that was only
