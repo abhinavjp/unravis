@@ -30,6 +30,7 @@ var (
 	ErrDuplicate   = errors.New("That server is already in the list.")                                                                  //nolint:staticcheck // shown to the person as a sentence
 	ErrInvalid     = errors.New("The server details are not valid.")                                                                    //nolint:staticcheck // shown to the person as a sentence
 	ErrTooMany     = errors.New("The list is full. Remove a server before adding another.")                                             //nolint:staticcheck // shown to the person as a sentence
+	ErrTooBig      = errors.New("The saved server list would be too big. Choose fewer machines, or remove a server you no longer use.") //nolint:staticcheck // shown to the person as a sentence
 	ErrHostKeySet  = errors.New("This server already has a pinned host key. Use the key-changed flow to replace it.")                   //nolint:staticcheck // shown to the person as a sentence
 	ErrNoHostKey   = errors.New("This server has no pinned host key yet.")                                                              //nolint:staticcheck // shown to the person as a sentence
 )
@@ -39,10 +40,12 @@ const MaxEntries = 50
 
 const (
 	maxFileSize = 1 << 20
-	maxText     = 200
-	maxKeyBytes = 16 << 10
-	maxPassword = 256
-	maxFolders  = 40
+	// maxSealedSize leaves room for what sealing adds, so a list that was accepted is never read back as damaged.
+	maxSealedSize = maxFileSize + 64<<10
+	maxText       = 200
+	maxKeyBytes   = 16 << 10
+	maxPassword   = 256
+	maxFolders    = 40
 	// maxMinions is no choice limit (owner decision D4, 17 Dec 2026): it is the most machines one master's list can show
 	// (saltmaster maxMachines), so every machine shown can be ticked. Reads still go to one machine at a time.
 	maxMinions    = 2000
@@ -610,11 +613,11 @@ func (s *Store) readLocked() (vault, error) {
 		return vault{}, ErrUnavailable
 	}
 	defer file.Close() //nolint:errcheck // best-effort cleanup, nothing to do on failure
-	data, err := io.ReadAll(io.LimitReader(file, maxFileSize+1))
+	data, err := io.ReadAll(io.LimitReader(file, maxSealedSize+1))
 	if err != nil {
 		return vault{}, ErrUnavailable
 	}
-	if len(data) == 0 || len(data) > maxFileSize {
+	if len(data) == 0 || len(data) > maxSealedSize {
 		return vault{}, ErrCorrupt
 	}
 	plain, err := s.protector.Unprotect(data)
@@ -646,10 +649,10 @@ func (s *Store) write(v vault) error {
 	}
 	// Refused before anything is written: many long machine ids can fill the file before MaxEntries does.
 	if len(plain) > maxFileSize {
-		return ErrTooMany
+		return ErrTooBig
 	}
 	sealed, err := s.protector.Protect(plain)
-	if err != nil || len(sealed) == 0 || len(sealed) > maxFileSize {
+	if err != nil || len(sealed) == 0 || len(sealed) > maxSealedSize {
 		return ErrUnavailable
 	}
 	if err := sealedfile.WriteAtomic(s.path, ".servers-*.tmp", sealed); err != nil {

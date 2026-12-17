@@ -106,7 +106,7 @@ Acceptable only with conditions, and only once the owner accepts the reversal of
 - "State grows without bound": answered. The baseline map is rebuilt from at most 50 rows each cycle (`extras_qhash.go:112`, `:148`), an empty reply clears it, and Go memory is bounded by test (footprint record budget table).
 - "Scans the whole plan cache": still true. Every five minutes the server aggregates every cached statement row; the second grouping key can raise the group count. This is the cost the rejection was about, and nothing in the diff bounds it.
 - "Query Store already has this history": weakened. Query Store is off by default before SQL Server 2022 and needs per-database rights outside C8 (`B-sql-deadlocks-and-plans-primary.md:25-26`, `:80`), so it is not available to the recorder.
-- Conditions: Deep only and never in a default or Everything profile (the catalog lists it as a check, `catalog.json:725-740`); measured on the target server under comparable load (Q7 item 2) before Deep is chosen; switched back off if the measured CPU or reads are not small against the server's load; no change of cadence or cap without a new footprint record; the owner's written acceptance recorded beside BL-102.
+- Conditions: Deep only and never in a default or Everything profile (the catalog lists it as a check, `catalog.json:725-740`); measured on the target server under comparable load (Q7 item 2) before Deep is chosen; switched back off if the measured CPU or reads are not small against the server's load; no change of cadence or cap without a new footprint record; the owner's written acceptance recorded beside BL-102. **Owner decision D3, 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H):** "Deep only" is replaced: Heaviest queries may be turned on outside Deep by a person's tick, with a plain load warning (PR #1176). It is still in no default or Everything profile; the other conditions stand.
 
 ### Q9. Do the planned fields leak anything new, and is a salt required?
 
@@ -152,7 +152,7 @@ Before any screen reads `qtext` back (D-4 B), all of these must hold, with a new
 
 Recorded by the grooming replan, not by the reviewer. The owner (nachi) answered decision BL-1004 D-7 with **A** on 2026-12-08: he accepts the plan-cache read (`bb:qhash`, which reads `sys.dm_exec_query_stats`) in Deep mode only, with the five guard rails of ruling Q8:
 
-1. Deep only, never in a default or Everything profile.
+1. Deep only, never in a default or Everything profile. **Owner decision D3, 17 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H):** "Deep only" is replaced: Heaviest queries may be turned on outside Deep by a person's tick, with a plain load warning (PR #1176). It is still in no default or Everything profile; the other conditions stand.
 2. Measured on the target server under comparable load before Deep is chosen (Q7 item 2).
 3. Switched back off if the measured CPU or reads are not small against the server's load.
 4. No change of cadence or cap without a new footprint record.

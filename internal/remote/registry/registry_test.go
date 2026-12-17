@@ -380,8 +380,8 @@ func TestAListThatWouldNotFitTheFileIsRefusedAndStaysReadable(t *testing.T) {
 	for n := range 10 {
 		in.Host = fmt.Sprintf("master-%d.example.invalid", n)
 		if _, err := s.Add(in); err != nil {
-			if !errors.Is(err, ErrTooMany) {
-				t.Fatalf("want ErrTooMany, got %v", err)
+			if !errors.Is(err, ErrTooBig) {
+				t.Fatalf("want ErrTooBig, got %v", err)
 			}
 			break
 		}

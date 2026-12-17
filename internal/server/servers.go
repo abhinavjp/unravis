@@ -110,6 +110,10 @@ func (s *serversHub) now() time.Time {
 const (
 	srvActionTimeout = 90 * time.Second
 	srvMaxJobs       = 30
+	// srvEntryMax and srvListMax bound the replies that carry saved entries. The saved list file is at most 1 MiB, so neither is reached
+	// before the file itself refuses; a reply is never refused after its change was saved.
+	srvEntryMax      = 2 << 20
+	srvListMax       = 2 << 20
 	srvMaxSinceHours = 24 * 366
 )
 
@@ -410,7 +414,7 @@ func srvClassify(err error) (int, srvFailure) {
 		next = "The file was left as it is. Restore it from a backup, or move it away to start a new list."
 	case errors.Is(err, registry.ErrUnavailable):
 		status, reason, text = http.StatusServiceUnavailable, "list-unavailable", err.Error()
-	case errors.Is(err, registry.ErrInvalid), errors.Is(err, registry.ErrTooMany):
+	case errors.Is(err, registry.ErrInvalid), errors.Is(err, registry.ErrTooMany), errors.Is(err, registry.ErrTooBig):
 		status, reason, text = http.StatusUnprocessableEntity, "invalid", err.Error()
 	case errors.Is(err, registry.ErrDuplicate):
 		status, reason, text = http.StatusConflict, "duplicate", err.Error()
@@ -535,7 +539,7 @@ func (h *handler) srvList(w http.ResponseWriter, r *http.Request) {
 	for _, e := range list {
 		out.Items = append(out.Items, srvItem{Entry: e, Running: h.servers.jobs.runningOn(e.ID)})
 	}
-	writeJSON(w, http.StatusOK, out, 1<<20)
+	writeJSON(w, http.StatusOK, out, srvListMax)
 }
 
 func (h *handler) srvAdd(w http.ResponseWriter, r *http.Request) {
@@ -563,7 +567,7 @@ func (h *handler) srvAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.event(r, "servers.added", "server", e.ID)
-	writeJSON(w, http.StatusCreated, e, 1<<16)
+	writeJSON(w, http.StatusCreated, e, srvEntryMax)
 }
 
 func (h *handler) srvPatch(w http.ResponseWriter, r *http.Request, id string) {
@@ -599,7 +603,7 @@ func (h *handler) srvPatch(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	h.event(r, "servers.updated", "server", id)
-	writeJSON(w, http.StatusOK, e, 1<<16)
+	writeJSON(w, http.StatusOK, e, srvEntryMax)
 }
 
 func (h *handler) srvRemove(w http.ResponseWriter, r *http.Request, id string) {
@@ -680,7 +684,7 @@ func (h *handler) srvPin(w http.ResponseWriter, r *http.Request, id string) {
 		h.srvFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, e, 1<<16)
+	writeJSON(w, http.StatusOK, e, srvEntryMax)
 }
 
 func (h *handler) srvReplaceKey(w http.ResponseWriter, r *http.Request, id string) {
@@ -707,7 +711,7 @@ func (h *handler) srvReplaceKey(w http.ResponseWriter, r *http.Request, id strin
 		h.srvFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, e, 1<<16)
+	writeJSON(w, http.StatusOK, e, srvEntryMax)
 }
 
 func (h *handler) srvTest(w http.ResponseWriter, r *http.Request, id string) {

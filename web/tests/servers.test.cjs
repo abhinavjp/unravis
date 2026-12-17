@@ -965,6 +965,30 @@ test('the reach step runs the real check for each machine once until folders cha
   assert.equal(checked.length, 4);
 });
 
+test('many machines: tests and folder lookups wait out the per-minute limit and every machine is checked', async () => {
+  let calls = 0, waits = 0, inFlight = 0, most = 0;
+  const result = { host: { os: 'linux', description: 'Linux', clockOffset: 0 }, folders: [] };
+  // Like the app: 60 connections a minute, then refused until the wait is over.
+  const limited = async (answer) => {
+    if (calls >= 60) throw new sv.ServersError({ status: 429, reason: 'rate', error: 'Too many tries in a minute.' });
+    calls++; most = Math.max(most, ++inFlight);
+    await Promise.resolve();
+    inFlight--;
+    return answer;
+  };
+  const { ServersFlow } = loadTypeScript('src/lib/serversFlow.svelte.ts', { './serversApi': { serversApi: {
+    test: () => limited(result), sources: () => limited({ found: false })
+  } }, './servers': sv });
+  const flow = new ServersFlow({ windows: () => null, now: () => NOW, sleep: async () => { if (++waits % 12 === 0) calls = 0; } });
+  const ids = Array.from({ length: 45 }, (_, i) => 'm' + i);
+  flow.server = savedServer({ minionIds: ids });
+  flow.step = 'reach';
+  await flow.testAll();
+  assert.ok(waits > 0);
+  assert.equal(most, 1);
+  assert.deepEqual(ids.filter((m) => flow.tests[m]?.state !== 'done' || flow.discoveries[m]?.state !== 'done'), []);
+});
+
 test('case purpose replans each item using its case windows or the ordinary default', async () => {
   const planned = [];
   const open = fields(NOW - 6 * HOUR, NOW - 3 * HOUR, NOW - 8 * HOUR, NOW - 7 * HOUR);

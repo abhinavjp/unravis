@@ -28,10 +28,15 @@ export interface PullState {
   continuing?: boolean; autoResumes?: number; sampledAt?: number; leftOut?: FileResult[]; request?: PullBody; retained?: FileResult[];
 }
 
-interface Env { activeCaseId?: () => string; windows: () => WindowFields | null; now: () => number }
+interface Env { activeCaseId?: () => string; windows: () => WindowFields | null; now: () => number; sleep?: (ms: number) => Promise<void> }
 
 const POLL_MS = 1000;
 const MAX_AUTO_RESUMES = 6;
+/** How many machines testAll takes at a time (owner decision D4, 17 Dec 2026). Calls inside a batch still go one by one. */
+const MACHINE_BATCH = 20;
+/** The app's own limit on connections is per minute, so a refused call waits this long and asks again, for a little over a minute. */
+const RATE_WAIT_MS = 5000;
+const RATE_TRIES = 14;
 
 const failureOf = (e: unknown): Failure => e instanceof ServersError ? e.failure : { status: 0, error: FAILURE_TEXT.offline, reason: 'offline' };
 
@@ -50,6 +55,20 @@ export class ServersFlow {
   private planSeq = new Map<string, number>();
 
   constructor(env: Env) { this.env = env; }
+
+  /** Runs one call, waiting while the app says there were too many tries in a minute. The limit itself stays as it is. */
+  private async paced<T>(call: () => Promise<T>, wanted: () => boolean): Promise<T> {
+    const sleep = this.env.sleep ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
+    for (let tries = 1; ; tries++) {
+      try {
+        return await call();
+      } catch (e) {
+        if (failureOf(e).reason !== 'rate' || tries >= RATE_TRIES) throw e;
+        await sleep(RATE_WAIT_MS);
+        if (this.disposed || !wanted()) throw e;
+      }
+    }
+  }
 
   private remember(change: (m: Memory) => Memory): void { this.memory = change(this.memory); saveMemory(browserStorage(), this.memory); }
 
@@ -450,7 +469,7 @@ export class ServersFlow {
     if (this.disposed || discoveries[machine]?.state === 'running') return;
     this.discoveries[machine] = { state: 'running' };
     try {
-      const discovery = await serversApi.sources(server.id, machine);
+      const discovery = await this.paced(() => serversApi.sources(server.id, machine), () => this.discoveries === discoveries);
       if (this.disposed || this.discoveries !== discoveries) return;
       this.discoveries[machine] = { state: 'done', discovery };
       if (discovery.found) this.remember((m) => recordPatterns(m, server.id, machine, patternsFrom(discovery)));
@@ -470,7 +489,7 @@ export class ServersFlow {
     if (this.disposed || tests[machine]?.state === 'running') return;
     this.tests[machine] = { state: 'running' };
     try {
-      const raw = await serversApi.test(server.id, machine);
+      const raw = await this.paced(() => serversApi.test(server.id, machine), () => this.tests === tests);
       const result = raw.folders ? raw : { ...raw, folders: [] };
       if (this.disposed || this.tests !== tests) return;
       this.tests[machine] = { state: 'done', result };
@@ -489,9 +508,14 @@ export class ServersFlow {
     if (this.checkingTests === tests) return;
     this.checkingTests = tests;
     try {
-      for (const machine of this.server?.minionIds ?? []) {
-        if (this.disposed || this.step !== 'reach' || this.tests !== tests) return;
-        if (!tests[machine]) await this.testMachine(machine);
+      const machines = this.server?.minionIds ?? [];
+      for (let from = 0; from < machines.length; from += MACHINE_BATCH) {
+        for (const machine of machines.slice(from, from + MACHINE_BATCH)) {
+          if (this.disposed || this.step !== 'reach' || this.tests !== tests) return;
+          if (tests[machine]) continue;
+          await this.testMachine(machine, false);
+          if (this.tests === tests && this.tests[machine]?.state === 'done' && !this.discoveries[machine]) await this.discover(machine);
+        }
       }
     } finally {
       if (this.checkingTests === tests) this.checkingTests = null;
@@ -531,7 +555,9 @@ export class ServersFlow {
     if (hours === null) { row.state = 'failed'; row.plan = null; row.failure = { status: 0, error: caseRangeProblem(this.caseRange()) || 'Choose a time range.', reason: 'invalid' }; return; }
     row.state = 'loading'; row.failure = undefined;
     try {
-      const plan = await serversApi.plan(server.id, buildPullBody(target, hours, undefined, patternFor(this.memory, server.id, target.machine, target.dir)));
+      const plan = await this.paced(
+        () => serversApi.plan(server.id, buildPullBody(target, hours, undefined, patternFor(this.memory, server.id, target.machine, target.dir))),
+        () => this.planSeq.get(key) === seq);
       if (this.planSeq.get(key) !== seq) return;
       row.plan = plan; row.state = 'ok';
       if (plan.files.length === 0 || plan.problem) row.on = false;
