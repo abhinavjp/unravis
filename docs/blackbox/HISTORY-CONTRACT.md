@@ -6,7 +6,9 @@ Source of truth for the types is `internal/bbhistory/contract.go`; the engine is
 
 Built (fixture-proven, see "Proof"): the contract types, the closed status words, cursor paging, a streaming engine for ONE server over all main collectors and the SQL kinds the reader serves, per-collector coverage, a read report, a byte budget, the read slot and the 40 s wall cap.
 
-Not built: the retention ledger (H1), multi-server fan-out and the merged timeline (H4), the server route, CLI, MCP, Code Mode, `ops` verb and UI doors (H5 to H9), serving SQL statement text (H10), `recordId`s on rows, the windowed coverage judge for redis, mongo, facts, paths, extras and diskCpu (H3). No live read of any real server has been made.
+Built since: the removed-hours ledger in the manifest (H1: `removed`, `removedSince`; written by every file removal, `internal/blackbox/manifest.go`, `store.go`), multi-server fan-out with one merged timeline and record ids (H4: `RunMany`), and the server route (H5: `POST /api/blackbox/history`, below).
+
+Not built: the CLI, MCP, Code Mode, `ops` verb and UI doors (H6 to H9), serving SQL statement text (H10), MCP-rule record ids (the default id is `<server>:<collector>:<UTC time>:<collector>|<run>|<seq>`), the windowed coverage judge for redis, mongo, facts, paths, extras and diskCpu (H3). No live read of any real server has been made.
 
 ## Time
 
@@ -32,9 +34,11 @@ Collector status is `data` when it has readings anywhere in the range, otherwise
 
 `Options.Off` is today's settings. It only renames hours that have no reading and never hides one: the audit's point that a setting says nothing about a past time is kept.
 
-### Expired without H1
+### Expired: the ledger, and what is still inferred
 
-The manifest keeps its newest 200 events, so the housekeeping record of an old removal can be gone. An hour older than the oldest kept file, with no removal record, no gap and not before the recording began, is reported `expired` with `evidence:"inferred"` and reason `older-than-oldest-kept-file-no-removal-record`. That is a claim by elimination, not proof. H1 (a ledger of removed hours) turns it into `evidence:"ledger"`. A consumer that needs proof must treat `inferred` as unproven.
+Every removal of a recording file adds its hour to `manifest.removed` (merged spans, at most 512; the oldest is dropped past that and `removedSince` moves up). An hour in the ledger is `expired` with `evidence:"ledger"`: proof. `removedSince` says when the folder began keeping it: an hour that ended after that moment and is neither a kept file, in the ledger, nor before the recording began was not removed by this recorder, so it is a `collection_failed`, not an expiry. Folders written before the ledger have no `removedSince`, and for them the older rule below still applies.
+
+Older rule: the manifest keeps its newest 200 events, so the housekeeping record of an old removal can be gone. An hour older than the oldest kept file, with no removal record, no gap and not before the recording began, is reported `expired` with `evidence:"inferred"` and reason `older-than-oldest-kept-file-no-removal-record`. That is a claim by elimination, not proof. The ledger replaces it for every removal made after it was introduced. A consumer that needs proof must treat `inferred` as unproven.
 
 ## Coverage and read report
 
@@ -61,3 +65,11 @@ Never served. `sqlDmv.qtext` is always `restricted` (reason `statement-text-not-
 ## Proof
 
 All tests are fixtures (folders written by `internal/bbhistory/history_test.go`), named `BL-1211 fixture: ...`: the 11 Dec 2026 15:00 to 17:00 UTC example, boundary samples exactly at from and to, a missing hour, a manifest gap, an expired hour (housekeeping record and inferred), a never-recorded hour, collector off and Missing words, a torn file, a lost file, SQL off, a source with no SQL access (a locked SQL folder is coded but not fixture-tested), a restricted collector, statement text in a SQL file, paging across a cursor, a refused foreign cursor, the page byte budget, a spent read budget, the wall cap, a clipped future range, and a 7 day range with 168 files that asserts one hour held at once and a heap growth bound. Not proven: any live recorder, a share or URL source, a day with a daylight-saving change in the host zone (all times are UTC), reads over 7 days.
+
+## Several servers (H4)
+
+`RunMany(ctx, []Server, Request, Options)` reads each server on its own under its own budgets, one after the other (the read slot is shared). A server that cannot be read is `status:"collection_failed"` with a reason (`unreachable`, `busy`, `not-listed`) and the others are unaffected. `servers[].status` is `data` when the server was read; its coverage says how completely. The timeline is one list ordered by `(t, server, collector, seq, run)`; each row has a `recordId` unique across servers. A page reads at most one page of rows from each server after the cursor, merges them, and returns the first page of the merge, so merged pages equal the merged whole. At most 16 servers; the same server twice is refused.
+
+## The route (H5)
+
+`POST /api/blackbox/history` with the history.v1 request plus `"servers":["bb-<id>", ...]` (saved Blackbox ids, one to 16). The session token, host and origin checks and the 1 MiB body limit are the route table's, as for every Blackbox route. Added here: 6 reads a minute and one read at a time (429 `rate` / `busy`); only a listed Blackbox is read (an unlisted id is a failed server, `not-listed`); a malformed request (range empty, in the future or over 366 days, unknown collector, page over 5000, a cursor from another query) is a 400 before it spends the budget; the audit line `blackbox history read` carries counts, the range and how the read ended, never an id, host, path or key. Collectors restricted by policy (statement text) answer `restricted`. Until H6 to H9 land the route has no caller in the app: `docs/ui/entrypoints.json` lists it as backendOnly under BL-1211.

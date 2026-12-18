@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"time"
 )
 
 // RunMany answers one history.v1 request over several servers (H4). Each server is read on its own, one after the other (the read slot is
@@ -110,4 +111,13 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: l.T, Srv: l.Server, C: l.Collector, S: l.Seq, Run: l.Run})
 	}
 	return out, nil
+}
+
+// Plan checks a request on its own (contract, range, collectors, view, page and cursor shape) without reading anything, so a door can refuse
+// a bad request before it spends a budget. A cursor is checked against the query only when the servers are known, at read time.
+func Plan(req Request, now time.Time) *Error {
+	r := req
+	r.Page.Cursor = "" // a cursor belongs to a query that names its servers
+	_, err := plan("-", r, normalize(Options{}), now)
+	return err
 }

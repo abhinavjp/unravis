@@ -127,6 +127,7 @@
     "POST /api/blackbox/this-pc/stop": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/this-pc/update": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/validate": {"ui":"Home > More > Blackbox > Place a Blackbox"},
+    "POST /api/blackbox/history": {"backendOnly":{"id":"BL-1211","missing":"the history.v1 read over several saved Blackboxes answers, but no screen, command, MCP tool or Code Mode function calls it yet (packets H6 to H9)","clickPath":"Home > More > Blackbox > History"}},
     "POST /api/blackbox/{id}/check": {"ui":"Home > More > Blackbox > (a Blackbox) > Status"},
     "POST /api/blackbox/{id}/host-reading": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "POST /api/blackbox/{id}/reveal-key": {"ui":"Home > More > Blackbox > Place a Blackbox"},
