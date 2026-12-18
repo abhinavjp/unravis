@@ -34,6 +34,7 @@
   import ConnectionChips from './blackboxCheck/ConnectionChips.svelte';
   import ConnectionLegend from './blackboxCheck/ConnectionLegend.svelte';
   import RedisConnect from './BlackboxRedisConnect.svelte';
+  import { redisFarAddress } from '../lib/blackboxRedis';
   import MongoConnect from './BlackboxMongoConnect.svelte';
   import ChangeStep from './BlackboxChangeStep.svelte';
   import WhyLine from './BlackboxWhyLine.svelte';
@@ -79,6 +80,8 @@
   let statusArea = $state<StatusArea | null>(null);
   let localStatus = $state<SessionState>({});
   let savedRedis = $state('');
+  // BL-1205: the status pop-up opens straight on its whole Redis form (a recorder that reads a Redis on another computer never gets the small pop-up).
+  let redisWholeForm = $state(false);
   let expandedRecorder = $state<string | null>(null);
   let editFor = $state<string | null>(null);
   let feedbackFor = $state<string | null>(null);
@@ -151,7 +154,8 @@
   $effect(() => () => { tourRequest.pending = false; tourRequest.connectOnly = false; });
   // First visit: opening a server's status pop-up shows the one Connect step once per server and recording start. Not over another tour or dialog.
   function maybeStartConnect(id: string) {
-    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen) return;
+    // Not over a Redis form that was opened on purpose (a fix button or a saved Redis), which the tour would move away from.
+    if (fullSteps || tourIsOpen() || chartsFor || placeOpen || redisOpen || mongoOpen || redisWholeForm) return;
     const item = statusItem();
     const first = item?.facts?.firstSample;
     const step = connectStepOf(item);
@@ -344,6 +348,7 @@
     view = next;
     statusArea = null;
     savedRedis = '';
+    redisWholeForm = false;
     editFor = null;
     redisOpen = false;
     mongoOpen = false;
@@ -437,14 +442,26 @@
     }
     await load();
   }
+  /**
+   * BL-1205: a recorder that reads a Redis on another computer is signed in on the status pop-up's whole Redis form (it carries the server
+   * and the Encryption choice). The small pop-up knows only the Redis on this PC, so it is never opened for one: true when the whole form was opened instead.
+   */
+  function openRedisWholeForm(item: BlackboxItem, kind: CheckKind, opener: HTMLElement): boolean {
+    if (kind !== 'redis' || !redisFarAddress(thisPc)) return false;
+    void show({ kind: 'status', id: item.id }, opener);
+    redisWholeForm = true;
+    return true;
+  }
   /** A fix button or "Set it up" of the Check box, this PC with its recorder: that database's own form opens on top of the status pop-up. */
   function editThisPc(item: BlackboxItem, kind: CheckKind, opener: HTMLElement): void {
+    if (openRedisWholeForm(item, kind, opener)) return;
     editFor = item.id;
     if (kind === 'sql') { changeOpener = opener; changeFix = true; changeDb = 'sql'; }
     else if (kind === 'redis') { redisOpener = opener; redisFix = true; redisOpen = true; }
     else { mongoOpener = opener; mongoFix = true; mongoOpen = true; }
   }
   function openRecorderEditor(item: BlackboxItem, kind: CheckKind, opener: HTMLElement, change: boolean) {
+    if (openRedisWholeForm(item, kind, opener)) return;
     editFor = item.id;
     feedbackFor = item.id;
     if (kind === 'sql' || change && kind === 'redis') {
@@ -718,7 +735,7 @@
     {#if view.kind === 'status' && current}
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
-          initial={savedRedis ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} {restartNote} pc={thisPc} helpScripts={list?.helpScripts}
+          initial={savedRedis || redisWholeForm ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} {restartNote} pc={thisPc} helpScripts={list?.helpScripts}
           zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onCoverage={() => { if (current) coverageFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
           session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}
@@ -857,6 +874,7 @@
         onApplied={() => { void load().then(() => checkSources.announceFixed('redis')); }}
         onChecked={(found) => { if (list) list = { ...list, thisPc: { ...found, updateAvailable: list.thisPc.updateAvailable, recorderVersion: list.thisPc.recorderVersion, programVersion: list.thisPc.programVersion } }; if (redisFix) checkSources.announceFixed('redis'); }}
         onOpenCharts={() => { redisOpen = false; if (editItem) chartsFor = editItem; }}
+        onOpenWhole={() => { redisOpen = false; if (editItem && redisOpener) openRedisWholeForm(editItem, 'redis', redisOpener); }}
         onTutorial={() => { redisOpen = false; startFullTour(redisOpener ?? null); }} />
       <MongoConnect {thisPc} open={mongoOpen} fixEdit={mongoFix} serverLabel={editItem.name + ' (' + T.rowThisPc + ')'}
         onClose={() => { mongoOpen = false; mongoOpener?.focus(); }}

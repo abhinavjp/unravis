@@ -2,6 +2,7 @@ import { MINUTE } from './signals.mjs';
 
 export const problemClasses = new Set([
   'stalled', 'disconnected', 'limit-reset-due', 'hub-stalled-job', 'hub-unreachable', 'task-overdue',
+  'interrupted-release', 'release-needs-person',
 ]);
 export const iso = (time) => new Date(time).toISOString();
 
