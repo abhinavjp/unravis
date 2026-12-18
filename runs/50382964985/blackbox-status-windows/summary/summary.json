@@ -1,0 +1,1585 @@
+{
+ "summary": {
+  "states": 10957,
+  "pass": 10941,
+  "fail": 0,
+  "missing": 16
+ },
+ "protoSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
+ "builtCommit": "00cd375cd9b57608c39f2042707ff249beb7b047",
+ "generatedAt": "2026-12-18T20:37:49.816Z",
+ "groups": [
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "textbox Log folders",
+   "count": 6,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1",
+     3
+    ],
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f",
+     3
+    ]
+   ],
+   "samples": [
+    {
+     "id": "8a41e0bc7156739ec4998152",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+      "textbox Log folders"
+     ],
+     "shot": "shots/8a41e0bc7156739ec4998152-dark-1440-pair.png"
+    },
+    {
+     "id": "b08495cc7292032cdb0b179d",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+      "textbox Log folders"
+     ],
+     "shot": "shots/b08495cc7292032cdb0b179d-dark-1440-pair.png"
+    },
+    {
+     "id": "291475910e14e16231605f79",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+      "textbox Log folders"
+     ],
+     "shot": "shots/291475910e14e16231605f79-dark-1440-pair.png"
+    },
+    {
+     "id": "0c08bc666d573c0ab3827b40",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4",
+      "textbox Log folders"
+     ],
+     "shot": "shots/0c08bc666d573c0ab3827b40-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     78
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     78
+    ],
+    [
+     "- visible text lines: What is recorded",
+     78
+    ],
+    [
+     "- visible text lines: always on",
+     36
+    ],
+    [
+     "- visible text lines: when present",
+     24
+    ],
+    [
+     "- visible text lines: new",
+     24
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     18
+    ],
+    [
+     "- visible text lines: Recording",
+     12
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     12
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     12
+    ],
+    [
+     "- headings in order: Recorder",
+     6
+    ],
+    [
+     "- headings in order: Choose what to record",
+     6
+    ],
+    [
+     "+ headings in order: Redis",
+     6
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     6
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     6
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     6
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     6
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     6
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     6
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     6
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     6
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     6
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     6
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     6
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     6
+    ]
+   ]
+  },
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "textbox Counters",
+   "count": 6,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8",
+     4
+    ],
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-944139",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "id": "bed7760a45799a75fa086d71",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1",
+      "textbox Log folders",
+      "textbox Counters"
+     ],
+     "shot": "shots/bed7760a45799a75fa086d71-dark-1440-pair.png"
+    },
+    {
+     "id": "922f836361e642dc40bfe922",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1",
+      "textbox Log folders",
+      "textbox Counters"
+     ],
+     "shot": "shots/922f836361e642dc40bfe922-dark-1440-pair.png"
+    },
+    {
+     "id": "607d9b86076107d52e090897",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-944139",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1",
+      "textbox Log folders",
+      "textbox Counters"
+     ],
+     "shot": "shots/607d9b86076107d52e090897-dark-1440-pair.png"
+    },
+    {
+     "id": "59a1fffeecffdca61dd856d7",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1",
+      "textbox Log folders",
+      "textbox Counters",
+      "textbox Log folders",
+      "textbox Counters"
+     ],
+     "shot": "shots/59a1fffeecffdca61dd856d7-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     78
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     78
+    ],
+    [
+     "- visible text lines: What is recorded",
+     78
+    ],
+    [
+     "- visible text lines: always on",
+     36
+    ],
+    [
+     "- visible text lines: when present",
+     24
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     24
+    ],
+    [
+     "- visible text lines: new",
+     24
+    ],
+    [
+     "- visible text lines: Recording",
+     12
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     12
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     8
+    ],
+    [
+     "- headings in order: Recorder",
+     6
+    ],
+    [
+     "- headings in order: Choose what to record",
+     6
+    ],
+    [
+     "+ headings in order: Redis",
+     6
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     6
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     6
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     6
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     6
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     6
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     6
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     6
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     6
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     6
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     6
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     6
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     6
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     6
+    ]
+   ]
+  },
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "summary Less detail",
+   "count": 1,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "10e9261d37bcd630427f4d3f",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "summary Cost and history details",
+      "summary Less detail"
+     ],
+     "shot": "shots/10e9261d37bcd630427f4d3f-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     13
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: always on",
+     6
+    ],
+    [
+     "- visible text lines: when present",
+     4
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     4
+    ],
+    [
+     "- visible text lines: new",
+     4
+    ],
+    [
+     "- visible text lines: Recording",
+     2
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     2
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     2
+    ],
+    [
+     "- headings in order: Recorder",
+     1
+    ],
+    [
+     "- headings in order: Choose what to record",
+     1
+    ],
+    [
+     "+ headings in order: Redis",
+     1
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     1
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     1
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     1
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     1
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     1
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     1
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     1
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     1
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     1
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     1
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     1
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+   "count": 1,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "4ecedf0f7192a8281757bb2a",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+      "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "
+     ],
+     "shot": "shots/4ecedf0f7192a8281757bb2a-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     13
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: always on",
+     6
+    ],
+    [
+     "- visible text lines: when present",
+     4
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     4
+    ],
+    [
+     "- visible text lines: new",
+     4
+    ],
+    [
+     "- visible text lines: Recording",
+     2
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     2
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     2
+    ],
+    [
+     "- headings in order: Recorder",
+     1
+    ],
+    [
+     "- headings in order: Choose what to record",
+     1
+    ],
+    [
+     "+ headings in order: Redis",
+     1
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     1
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     1
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     1
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     1
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     1
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     1
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     1
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     1
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     1
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     1
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     1
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4",
+   "count": 1,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c35b110691d467a737c235bb",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4",
+      "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"
+     ],
+     "shot": "shots/c35b110691d467a737c235bb-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     13
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: always on",
+     6
+    ],
+    [
+     "- visible text lines: when present",
+     4
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     4
+    ],
+    [
+     "- visible text lines: new",
+     4
+    ],
+    [
+     "- visible text lines: Recording",
+     2
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     2
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     2
+    ],
+    [
+     "- headings in order: Recorder",
+     1
+    ],
+    [
+     "- headings in order: Choose what to record",
+     1
+    ],
+    [
+     "+ headings in order: Redis",
+     1
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     1
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     1
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     1
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     1
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     1
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     1
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     1
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     1
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     1
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     1
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     1
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "MISSING",
+   "reason": "not compared",
+   "kinds": "built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines",
+   "step": "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1",
+   "count": 1,
+   "screens": [
+    [
+     "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c837dc4cc75994eaff5a4ad3",
+     "screenId": "recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "summary What to record Now: Recommended, every 15 s",
+      "radio Custom Tick the groups you want.",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1",
+      "textbox Log folders",
+      "textbox Counters",
+      "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"
+     ],
+     "shot": "shots/c837dc4cc75994eaff5a4ad3-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What is recorded",
+     13
+    ],
+    [
+     "- details and summaries: summary What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: What is recorded",
+     13
+    ],
+    [
+     "- visible text lines: always on",
+     6
+    ],
+    [
+     "- visible text lines: when present",
+     4
+    ],
+    [
+     "- visible text lines: 4 of 4",
+     4
+    ],
+    [
+     "- visible text lines: new",
+     4
+    ],
+    [
+     "- visible text lines: Recording",
+     2
+    ],
+    [
+     "- visible text lines: 2 of 2",
+     2
+    ],
+    [
+     "- visible text lines: 0 of 1",
+     2
+    ],
+    [
+     "- headings in order: Recorder",
+     1
+    ],
+    [
+     "- headings in order: Choose what to record",
+     1
+    ],
+    [
+     "+ headings in order: Redis",
+     1
+    ],
+    [
+     "+ headings in order: Enter the Redis password",
+     1
+    ],
+    [
+     "+ headings in order: Redis needs a look",
+     1
+    ],
+    [
+     "- controls in order: button What is Recorder?",
+     1
+    ],
+    [
+     "- controls in order: summary What to record Now: Recommended, every 15 s",
+     1
+    ],
+    [
+     "- controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+     1
+    ],
+    [
+     "- controls in order: radio Light Only what is recorded on its own. All the extras off.",
+     1
+    ],
+    [
+     "- controls in order: radio Custom Tick the groups you want.",
+     1
+    ],
+    [
+     "- controls in order: button Start over from Recommended",
+     1
+    ],
+    [
+     "- controls in order: summary Pick items one by one",
+     1
+    ],
+    [
+     "- controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+     1
+    ],
+    [
+     "- controls in order: radio Top 5 7 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 10 (default) 14 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 20 26 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 50 61 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Top 100 117 MB a day",
+     1
+    ],
+    [
+     "- controls in order: radio Every program (safety limit 600) 490 MB a day",
+     1
+    ],
+    [
+     "- controls in order: summary Cost and history details",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "controls in order: summary What is recorded",
+   208
+  ],
+  [
+   "details and summaries: summary What is recorded",
+   208
+  ],
+  [
+   "visible text lines: What is recorded",
+   208
+  ],
+  [
+   "visible text lines: always on",
+   96
+  ],
+  [
+   "visible text lines: when present",
+   64
+  ],
+  [
+   "visible text lines: new",
+   64
+  ],
+  [
+   "visible text lines: 4 of 4",
+   58
+  ],
+  [
+   "visible text lines: Recording",
+   32
+  ],
+  [
+   "visible text lines: 2 of 2",
+   32
+  ],
+  [
+   "visible text lines: 0 of 1",
+   28
+  ],
+  [
+   "headings in order: Recorder",
+   16
+  ],
+  [
+   "headings in order: Choose what to record",
+   16
+  ],
+  [
+   "controls in order: button What is Recorder?",
+   16
+  ],
+  [
+   "controls in order: summary What to record Now: Recommended, every 15 s",
+   16
+  ],
+  [
+   "controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
+   16
+  ],
+  [
+   "controls in order: radio Light Only what is recorded on its own. All the extras off.",
+   16
+  ],
+  [
+   "controls in order: radio Custom Tick the groups you want.",
+   16
+  ],
+  [
+   "controls in order: button Start over from Recommended",
+   16
+  ],
+  [
+   "controls in order: summary Pick items one by one",
+   16
+  ],
+  [
+   "controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1",
+   16
+  ],
+  [
+   "controls in order: radio Top 5 7 MB a day",
+   16
+  ],
+  [
+   "controls in order: radio Top 10 (default) 14 MB a day",
+   16
+  ],
+  [
+   "controls in order: radio Top 20 26 MB a day",
+   16
+  ],
+  [
+   "controls in order: radio Top 50 61 MB a day",
+   16
+  ],
+  [
+   "controls in order: radio Top 100 117 MB a day",
+   16
+  ],
+  [
+   "controls in order: radio Every program (safety limit 600) 490 MB a day",
+   16
+  ],
+  [
+   "controls in order: summary Cost and history details",
+   16
+  ],
+  [
+   "controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1",
+   16
+  ],
+  [
+   "controls in order: textbox Log folders",
+   16
+  ],
+  [
+   "controls in order: checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1",
+   16
+  ],
+  [
+   "controls in order: checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4",
+   16
+  ],
+  [
+   "controls in order: checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+   16
+  ],
+  [
+   "controls in order: combobox How often",
+   16
+  ],
+  [
+   "controls in order: option 5 s",
+   16
+  ],
+  [
+   "controls in order: option 15 s",
+   16
+  ],
+  [
+   "controls in order: option 30 s",
+   16
+  ],
+  [
+   "controls in order: option 60 s",
+   16
+  ],
+  [
+   "controls in order: button Save and restart",
+   16
+  ],
+  [
+   "controls in order: button Discard",
+   16
+  ],
+  [
+   "controls in order: button Take a snapshot",
+   16
+  ],
+  [
+   "controls in order: button Stop recorder",
+   16
+  ],
+  [
+   "details and summaries: summary What to record Now: Recommended, every 15 s",
+   16
+  ],
+  [
+   "details and summaries: summary Pick items one by one",
+   16
+  ],
+  [
+   "details and summaries: summary Cost and history details",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.\",\"type\":\"radio\",",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Light Only what is recorded on its own. All the extras off.\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"in",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Custom Tick the groups you want.\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Process list The busiest programs, plus any you watch. 1 of 1\",\"type\":\"checkbox\",\"required\":false,\"readonly\":false,\"placeholder\":\"",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Top 5 7 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Top 10 (default) 14 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Top 20 26 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Top 50 61 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Top 100 117 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Every program (safety limit 600) 490 MB a day\",\"type\":\"radio\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"IIS log catalogue A list of log files, not what is in them. 1 of 1\",\"type\":\"checkbox\",\"required\":false,\"readonly\":false,\"placehold",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1\",\"type\":\"checkbox\",\"required\":false,\"readonly\"",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4\",\"type\":\"checkbo",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"How often\",\"type\":\"select\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null,\"options\":[{\"name\":\"5 s\",\"disabled\":f",
+   16
+  ],
+  [
+   "visible text lines: Recorder",
+   16
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "headings in order: Redis",
+   16
+  ],
+  [
+   "headings in order: Enter the Redis password",
+   16
+  ],
+  [
+   "headings in order: Redis needs a look",
+   16
+  ],
+  [
+   "controls in order: button What is Redis?",
+   16
+  ],
+  [
+   "controls in order: textbox Password",
+   16
+  ],
+  [
+   "controls in order: checkbox Show password",
+   16
+  ],
+  [
+   "controls in order: button Save and check",
+   16
+  ],
+  [
+   "controls in order: button Change the whole connection",
+   16
+  ],
+  [
+   "controls in order: button Done",
+   16
+  ],
+  [
+   "controls in order: button Skip tour",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Password\",\"type\":\"password\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "form fields: {\"label\":\"Show password\",\"type\":\"checkbox\",\"required\":false,\"readonly\":false,\"placeholder\":\"\",\"invalid\":null}",
+   16
+  ],
+  [
+   "visible text lines: Redis",
+   16
+  ],
+  [
+   "visible text lines: Refused",
+   16
+  ],
+  [
+   "visible text lines: Step 1",
+   16
+  ],
+  [
+   "visible text lines: Enter the Redis password",
+   16
+  ],
+  [
+   "visible text lines: Redis refused the saved password.",
+   16
+  ],
+  [
+   "visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.",
+   16
+  ],
+  [
+   "visible text lines: Password",
+   16
+  ],
+  [
+   "visible text lines: Show password",
+   16
+  ],
+  [
+   "visible text lines: This could also be the wrong server name or port.",
+   16
+  ],
+  [
+   "visible text lines: Save and check",
+   16
+  ],
+  [
+   "visible text lines: Change the whole connection",
+   16
+  ],
+  [
+   "visible text lines: Redis needs a look",
+   16
+  ],
+  [
+   "visible text lines: Redis refused the recorder’s password. Press Save and check.",
+   16
+  ],
+  [
+   "visible text lines: Done",
+   16
+  ],
+  [
+   "visible text lines: Skip tour",
+   16
+  ],
+  [
+   "element styles (8): div.pop-body[0] size: 978x484",
+   16
+  ],
+  [
+   "element styles (8): div.detail-wrap[0] size: 640x400",
+   16
+  ],
+  [
+   "element styles (8): h3#dt[0] size: 52x30",
+   16
+  ],
+  [
+   "element styles (8): div.fld[0] size: 606x108",
+   16
+  ],
+  [
+   "element styles (8): button.btn.primary[0] size: 131x40",
+   16
+  ],
+  [
+   "element styles (8): button.btn[0] size: 215x40",
+   16
+  ],
+  [
+   "element styles (8): div.pop-foot[0] size: 978x65",
+   16
+  ],
+  [
+   "element styles (8): div.foot-row[0] size: 938x40",
+   16
+  ]
+ ],
+ "missingSteps": [
+  [
+   "textbox Log folders",
+   6
+  ],
+  [
+   "textbox Counters",
+   6
+  ],
+  [
+   "summary Less detail",
+   1
+  ],
+  [
+   "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ",
+   1
+  ],
+  [
+   "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4",
+   1
+  ],
+  [
+   "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1",
+   1
+  ]
+ ],
+ "byScreen": [
+  [
+   "MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-280111",
+   4
+  ],
+  [
+   "MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8",
+   4
+  ],
+  [
+   "MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1",
+   3
+  ],
+  [
+   "MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f",
+   3
+  ],
+  [
+   "MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-944139",
+   2
+  ]
+ ],
+ "byFixture": [
+  [
+   "MISSING who=pc",
+   16
+  ],
+  [
+   "MISSING data=real",
+   16
+  ],
+  [
+   "MISSING prob=redis",
+   16
+  ],
+  [
+   "MISSING outcome=other",
+   16
+  ],
+  [
+   "MISSING drives=real",
+   16
+  ],
+  [
+   "MISSING screen=status",
+   16
+  ]
+ ]
+}
