@@ -2,7 +2,7 @@ package store
 
 import (
 	"log/slog"
-	"net/url"
+	"strings"
 
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/mongoversion"
@@ -78,11 +78,24 @@ func (c *sharedClient) versionLabel() string {
 	return "connection " + c.publicID
 }
 
-// hostsOf is the host list of a MongoDB address without the user name, the password, the path or the options.
+// hostsOf is the host list of a MongoDB address without the user name, the password, the path or the options. It is cut from the
+// address by hand: url.Parse reads everything after the last colon as one port, so a seed list whose last host has no port
+// ("mongodb://a:27017,b") fails there and the server would never be remembered.
 func hostsOf(uri string) string {
-	u, err := url.Parse(uri)
-	if err != nil {
+	var rest string
+	switch {
+	case len(uri) >= len("mongodb://") && strings.EqualFold(uri[:len("mongodb://")], "mongodb://"):
+		rest = uri[len("mongodb://"):]
+	case len(uri) >= len("mongodb+srv://") && strings.EqualFold(uri[:len("mongodb+srv://")], "mongodb+srv://"):
+		rest = uri[len("mongodb+srv://"):]
+	default:
 		return ""
 	}
-	return u.Host
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	if i := strings.LastIndexByte(rest, '@'); i >= 0 {
+		rest = rest[i+1:]
+	}
+	return rest
 }

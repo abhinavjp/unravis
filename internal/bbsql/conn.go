@@ -97,14 +97,21 @@ func CheckLocalTarget(server string) error {
 		return nil // bare "lpc:" is the local default instance
 	}
 	switch strings.ToLower(host) {
-	case ".", "(local)", "localhost", "127.0.0.1", "::1":
+	case ".", "(local)", "localhost", "127.0.0.1":
 		return nil
+	case "::1":
+		return errIPv6ThisPC // lpc: too: connDSN drops the hint and dials TCP
 	}
 	if ownName(host) {
 		return nil
 	}
 	return &Error{CodeRemoteTarget, "Only the local SQL Server can be monitored."}
 }
+
+// errIPv6ThisPC refuses "::1" over TCP before any connection. The listener check (SWP-1129-3) reads the IPv4 table only, so a TCP
+// connection to [::1] could never be checked and would always end as listener-not-trusted, which names the wrong cause. "." and
+// "localhost" reach the same SQL Server over 127.0.0.1 (the driver tries each address of "localhost" in turn).
+var errIPv6ThisPC = &Error{CodeRemoteTarget, "The recorder reaches SQL Server on this PC over IPv4 only. Use . or localhost in place of ::1."}
 
 // thisMachineHost is the one shared "this PC" rule (bbmongo.ThisMachineHost: host name, FQDN, own addresses, localhost; a name is
 // resolved at call time and every IPv4 answer must be loopback or an own interface; IPv6 never). A variable so tests can fake it.
