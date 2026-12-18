@@ -129,7 +129,8 @@ export function updateEpisodes(state, rows, now, unknownKinds = new Set()) {
     entry.consecutive++;
     subjects[row.id] = entry;
     if (row.class === 'hub-unreachable') entry.unknownRuns++;
-    if (entry.consecutive < (row.class === 'hub-unreachable' ? 3 : 2)) continue;
+    // A row may say it is already confirmed (openAfter): an interrupted release has waited out its own 10-minute sign-of-life window.
+    if (entry.consecutive < (row.openAfter ?? (row.class === 'hub-unreachable' ? 3 : 2))) continue;
     if (now >= entry.nextEscalationAt || entry.escalations === 0) {
       entry.nextEscalationAt = now + Math.min(360, 30 * 2 ** entry.escalations) * MINUTE;
       entry.escalations++;
@@ -154,7 +155,7 @@ export function escalation(open) {
   return open.map(({ row, entry }) => {
     const { id, kind, subject, class: classification, evidence } = row;
     const { firstSeen, attempts, lastAttemptAt, escalations, lastEscalatedAt, lastAttemptResult } = entry;
-    const suggestedAction = lastAttemptResult ?? row.suggestedAction;
+    const suggestedAction = row.exhaustedAction && attempts >= ATTEMPT_DELAYS.length ? row.exhaustedAction : lastAttemptResult ?? row.suggestedAction;
     return {
       id, kind, subject, class: classification, since: iso(firstSeen), evidence, suggestedAction, attempts,
       lastAttemptAt: lastAttemptAt === null ? null : iso(lastAttemptAt), escalations, lastEscalatedAt: iso(lastEscalatedAt),
