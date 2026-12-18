@@ -7,13 +7,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $taskName = 'Unravis-FactoryWatchdog'
+# An on-demand task of its own: the watchdog starts it when a release was cut off (a restart, a killed shell); it runs Release.ps1 for hours,
+# far past the watchdog task's 15-minute limit. No trigger: nothing else starts it (lib/release-resume.mjs).
+$resumeTaskName = 'Unravis-ReleaseResume'
 $destination = Join-Path $env:LOCALAPPDATA 'Unravis\factory\watchdog'
 $runtime = Join-Path $env:LOCALAPPDATA 'Unravis\factory\runtime'
 $code = Join-Path $destination 'watchdog'
 $taskPath = '\'
 $files = @(
-    'watchdog.mjs', 'Install-Watchdog.ps1', 'README.md',
-    'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
+    'watchdog.mjs', 'resume-release.mjs', 'Install-Watchdog.ps1', 'README.md',
+    'lib\release-resume.mjs', 'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
     'lib\actions.mjs', 'lib\transcript-tail.mjs'
 )
 $factoryLib = Join-Path $destination 'lib'
@@ -90,6 +93,13 @@ if ($Status) {
     } else {
         Write-Output "$taskName is missing."
     }
+    $resumeTask = Get-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    if ($resumeTask) {
+        $resumeInfo = $resumeTask | Get-ScheduledTaskInfo
+        Write-Output "$resumeTaskName is $($resumeTask.State) (on demand: it only runs after a release was cut off). Last run $($resumeInfo.LastRunTime), result $($resumeInfo.LastTaskResult)."
+    } else {
+        Write-Output "$resumeTaskName is missing: a cut-off release would only be reported, not resumed. Run -Install again."
+    }
     return
 }
 
@@ -97,6 +107,9 @@ if ($Uninstall) {
     if ($PSCmdlet.ShouldProcess($taskName, "Unregister task and remove installed watchdog files from $destination")) {
         if (Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false
+        }
+        if (Get-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -Confirm:$false
         }
         foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
@@ -196,14 +209,20 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $runtimeLiteral = $runtime.Replace("'", "''")
     $refreshCommand = "& '$gitLiteral' -C '$runtimeLiteral' fetch --quiet origin develop; if (`$LASTEXITCODE -eq 0) { & '$gitLiteral' -C '$runtimeLiteral' checkout --quiet --detach FETCH_HEAD }; exit `$LASTEXITCODE"
     # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
-    $taskArguments = @($script, '--act', '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
+    $taskArguments = @($script, '--act', '--release-repo', $repo, '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
         '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $refreshCommand,
         '--then', $node, $conductScript, '--scheduled', '--root', $runtime,
         '--then', $node, $reportScript, '--write', '--root', $runtime)
-    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
-        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
+    # After a restart or a log-in the watchdog runs within two minutes (network and the password manager need a moment), not at the next
+    # ten-minute mark; StartWhenAvailable runs a mark that was missed while the PC was off. The task still needs the user logged on.
+    $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $logonTrigger.Delay = 'PT2M'
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    $resumeSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 
     New-Item -ItemType Directory -Path (Join-Path $code 'lib'), $factoryLib, (Join-Path $destination 'sweep') -Force | Out-Null
@@ -220,6 +239,8 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         throw 'The hidden, logged launcher is incomplete. The task was not registered.'
     }
     $action = New-HiddenTaskAction -Task 'factory-watchdog' -Exe $node -ArgumentList $taskArguments -Launcher $launcher
+    $resumeScript = Join-Path $code 'resume-release.mjs'
+    $resumeAction = New-HiddenTaskAction -Task 'release-resume' -Exe $node -ArgumentList @($resumeScript, '--release-repo', $repo) -Launcher $launcher
     $sourceUtility = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\cli-util.mjs'
     if ($sourceUtility -ne $utility) { Copy-Item -LiteralPath $sourceUtility -Destination $utility -Force }
     foreach ($file in $sweepFiles) {
@@ -264,7 +285,9 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         }
     } catch { }
     @{ schema = 1; runtimeHead = $runtimeHead; files = $hashEntries } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
-    Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger `
+    Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger @($trigger, $logonTrigger) `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Output "Installed $taskName using $script."
+    Register-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -Action $resumeAction `
+        -Settings $resumeSettings -Principal $principal -Force | Out-Null
+    Write-Output "Installed $taskName using $script, and $resumeTaskName (on demand) for a release that was cut off."
 }

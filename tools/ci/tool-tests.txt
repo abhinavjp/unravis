@@ -167,3 +167,4 @@ node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
 node tools/factory/conduct/test-hourly-report.mjs
 node tools/ci/test-instruction-pointers.mjs
+@30 node tools/factory/watchdog/test-release-resume.mjs

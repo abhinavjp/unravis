@@ -71,11 +71,57 @@ is held. A lock older than 10 minutes can be reclaimed.
 .\tools\factory\watchdog\Install-Watchdog.ps1 -Uninstall
 ```
 
+Re-run `-Install` after pulling this change: it adds the on-demand task `Unravis-ReleaseResume` and a log-on trigger (2 minutes after log-on, besides the ten-minute repeat; missed runs start when the PC is back).
+
 The installer mirrors the relative module layout under
 `%LOCALAPPDATA%\Unravis\factory\watchdog`. The task launcher calls the
 installed `watchdog\watchdog.mjs --act` every ten minutes while the user
 is logged on. The task hides its window, ignores overlapping runs, and
 has a fifteen-minute execution limit (it was five; a conductor step that ran 322 s on 11 Dec was past it, and Task Scheduler ends the whole process tree at the limit).
+
+## A release cut off by a restart (BL-1207)
+
+No AI is involved. With `--release-repo <a folder of the repository>` (the installer passes the main checkout) every run also reads the
+release files in `%LOCALAPPDATA%\Unravis\release` (`--release-data` or `UNRAVIS_RELEASE_DATA` to move it): `state.json`, the two lock
+files, `lock-info.json` and the newest `logs\run-*.log`. Code: `lib/release-resume.mjs`; the launcher is `resume-release.mjs`.
+
+A release is **interrupted** (episode `interrupted-release`, subject `release:<version>`) when all of these hold:
+`state.json` says `running`, the version is an **rc**, the last sign of life (state, lock-info, run log) is older than 10 minutes, and
+nothing holds `run.lock` or `release.lock` (a sharing violation on open means a live holder; a lock-info pid counts only if it started
+no later than lock-info.json). The recovery is `Start-ScheduledTask -TaskName Unravis-ReleaseResume`: an on-demand task of its own (no
+trigger, 6 hour limit, so a long release is not cut off by the watchdog task's 15 minutes). It runs `resume-release.mjs`, which looks at the
+files again and then runs `pwsh -NoProfile -NonInteractive -File tools/release/Release.ps1 -Channel rc -Version <v> -Yes` from the checked-out
+master worktree (found with `git worktree list`, no path is written anywhere) and waits. Release.ps1 does the resuming: it continues after
+the last finished stage, takes over its own stale locks and fetches the passphrase from Proton Pass by the reference it kept in state.json.
+The watchdog and the launcher pass no secret and log none: the task output is a one-line JSON result, and `<data>\logs\auto-resume.log`
+gets a one-line note per start and end (the release's own redacted run log is still `<data>\logs\run-*.log`).
+
+It is a no-op while something runs: a held lock, or a fresh sign of life (the resumed run itself), keeps the episode and its attempt count
+as they were and starts nothing. Attempts follow the usual 5, 15 and 45 minute backoff, at most 3 per episode; after the third the
+episode stays open in `escalation.json` with the plain text "tried 3 times ... run <command>", which the conductor already turns into an
+action for the owner.
+
+**Never resumed, only reported** (class `release-needs-person`, with the reason and the command to run): a stable release; status
+`stopped` or `withdraw-pending` (Release.ps1 stopped itself with a reason: a person decides); a cut-off older than 24 hours; an unknown
+stage, or every stage finished without `done`; no master worktree found; a state file that is corrupt or has no usable version; or the
+file `<data>\no-auto-resume` exists (the owner's switch). A `stopped` release is reported for 72 hours, then left to the releases
+dashboard.
+
+Limits, plainly:
+- It continues from the last **finished** stage. The stage that was running when the process died runs again from its start; Release.ps1
+  is built to repeat a stage, but what a half-done stage left behind is Release.ps1's to handle, not this code's.
+- It cannot resume while the PC is off or nobody is logged on (the tasks run as the logged-on user, who also needs Proton Pass signed in).
+  After a restart the first run comes at log-on (2 minutes later) or the next ten-minute mark, then up to 10 minutes of quiet must have passed.
+- An expired Proton Pass login, a missing key drive or a gh sign-in that has lapsed makes the resume fail. Release.ps1 then stops with its
+  reason (state `stopped`: reported for a person) or before it can write one (state unchanged: three tries, then the escalation above).
+- The AI plan's usage limits do not matter here, because no AI is involved. The factory's own AI steps are not covered by this: they
+  checkpoint on their own, and a pipeline step interrupted mid-AI-call is not resumed by this code.
+- Only the release is covered. Other interrupted jobs are not detected by this code.
+- A stable release is never resumed by itself.
+
+Tests: `node tools/factory/watchdog/test-release-resume.mjs` (offline cases plus, on Windows with pwsh, a real kill and resume against
+`fixtures/stub-release.ps1`, a stand-in that holds the same locks and writes the same state files; the stub is chosen only with
+`WATCHDOG_TEST_MODE=1` and `WATCHDOG_TEST_RELEASE_SCRIPT`).
 
 ## Hourly report
 

@@ -1,15 +1,19 @@
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs, requireValid } from '../../lib/cli-util.mjs';
+import { defaultReleaseData } from './release-resume.mjs';
 
 const locations = {
   'state-dir': 'stateDir', 'claude-home': 'claudeHome', 'desktop-root': 'desktopRoot',
   'temp-root': 'tempRoot',
 };
+// Interrupted-release recovery is off unless a repository folder is given (the installer passes the main checkout). The release data
+// folder defaults to the one Release.ps1 uses (UNRAVIS_RELEASE_DATA, else %LOCALAPPDATA%\Unravis\release).
+const releaseFlags = ['release-repo', 'release-data'];
 
 export function buildPaths(args = [], env = process.env, clock = Date.now) {
   const options = { act: 'flag', json: 'flag', once: 'flag', now: 'value' };
-  for (const flag of Object.keys(locations)) options[flag] = 'value';
+  for (const flag of [...Object.keys(locations), ...releaseFlags]) options[flag] = 'value';
   const { values } = parseArgs(args, options, [0]);
   requireValid(values.root === undefined, 'Unknown option: --root');
   const local = () => env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -32,8 +36,15 @@ export function buildPaths(args = [], env = process.env, clock = Date.now) {
   'Invalid --now timestamp');
   const stallMinutes = Number(env.WATCHDOG_STALL_MINUTES ?? 45);
   requireValid(Number.isFinite(stallMinutes) && stallMinutes > 0, 'Invalid WATCHDOG_STALL_MINUTES');
+  const releaseRepo = values['release-repo'] ?? env.WATCHDOG_RELEASE_REPO;
+  requireValid(releaseRepo === undefined || releaseRepo.trim().length > 0, 'Empty --release-repo');
+  const releaseData = values['release-data'] ?? env.WATCHDOG_RELEASE_DATA;
+  requireValid(releaseData === undefined || releaseData.trim().length > 0, 'Empty --release-data');
+  // A stub release script for the tests only: honoured solely together with WATCHDOG_TEST_MODE=1.
+  const testScript = env.WATCHDOG_TEST_MODE === '1' && env.WATCHDOG_TEST_RELEASE_SCRIPT ? path.resolve(env.WATCHDOG_TEST_RELEASE_SCRIPT) : null;
   return {
-    ...overrides, now: fixed === undefined ? clock : () => fixed, stallMinutes,
+    ...overrides, releaseRepo: releaseRepo === undefined ? null : path.resolve(releaseRepo),
+    releaseData: releaseData === undefined ? defaultReleaseData(env) : path.resolve(releaseData), testScript, now: fixed === undefined ? clock : () => fixed, stallMinutes,
     hostDomain: env.WATCHDOG_HOST_DOMAIN ?? `win32:${os.hostname().toLowerCase()}`,
     act: values.act === true, json: values.json === true,
   };

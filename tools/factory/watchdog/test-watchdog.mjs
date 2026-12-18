@@ -571,7 +571,7 @@ test('installer-copies-and-hashes-sweep-closure', async (t) => {
   const dog = path.join(factory, 'watchdog');
   fs.mkdirSync(dog, { recursive: true });
   fs.cpSync(path.join(here, 'lib'), path.join(dog, 'lib'), { recursive: true });
-  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'README.md']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
+  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
   if (process.platform !== 'win32') {
     const installer = path.join(dog, 'Install-Watchdog.ps1');
     fs.writeFileSync(installer, fs.readFileSync(installer, 'utf8').replace('[Security.Principal.WindowsIdentity]::GetCurrent().Name', "'test-user'"));
@@ -614,8 +614,8 @@ function Invoke-WatchdogGit {
   const harness = path.join(dir, 'install.ps1');
   fs.writeFileSync(harness, `
 $ErrorActionPreference = 'Stop'
-function New-ScheduledTaskTrigger { param([switch]$Once, $At, $RepetitionInterval) return @{} }
-function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries) return @{} }
+function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User, $At, $RepetitionInterval) return @{} }
+function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable) return @{} }
 function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
 function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }
 function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) }

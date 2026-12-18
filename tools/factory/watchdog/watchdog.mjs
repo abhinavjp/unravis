@@ -9,6 +9,9 @@ import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify
 import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import {
+  detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
+} from './lib/release-resume.mjs';
+import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
@@ -18,6 +21,9 @@ async function observe(paths, now, probes) {
   const desktop = readDesktop(paths.desktopRoot, now);
   const buckets = taskBuckets(paths.tempRoot);
   const candidates = sessions.filter((session) => session.pidDomain === paths.hostDomain).map((session) => session.pid);
+  // The release bootstrap's pid (lock-info.json) is looked up in the same PowerShell call as the sessions.
+  const releaseLock = paths.releaseRepo ? readLockInfo(paths.releaseData) : null;
+  if (releaseLock) candidates.push(releaseLock.pid);
   const names = [probes.housekeeping, ...TASK_NAMES.slice(1)];
   // One PowerShell process answers both lookups; a failed lookup yields null parts.
   const [lookup, hub] = await Promise.all([
@@ -34,6 +40,25 @@ async function observe(paths, now, probes) {
   if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
   if (hub.status === 'unknown') { unknown.push('unknown: remote Runner Hub unreachable'); unknownKinds.add('job'); }
   const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
+  if (paths.releaseRepo) {
+    try {
+      // A pid counts as the release's holder only if it started no later than the bootstrap wrote lock-info.json (a reused pid starts later).
+      const holderAlive = (info) => {
+        const actual = info ? starts?.get(info.pid) : undefined;
+        return filetime(actual) && fileTimeToMs(actual) <= info.started + 10_000;
+      };
+      const found = (probes.detectRelease ?? detectRelease)({
+        dataDir: paths.releaseData, now, testScript: paths.testScript,
+        probes: { holderAlive, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
+      });
+      for (const row of found.rows) rows.set(row.id, row);
+      // A release that runs (or was only just cut off) leaves its open episode exactly as it was: no close, no new attempt.
+      if (found.inProgress) unknownKinds.add('release');
+    } catch {
+      unknown.push('unknown: release state check failed');
+      unknownKinds.add('release');
+    }
+  }
   for (const session of sessions) {
     const metadata = desktop.get(session.sessionId);
     // Without process starts a live local session cannot be told from a dead one: keep its episode untouched.
@@ -168,8 +193,14 @@ export async function runWatchdog(paths, options = {}) {
       const action = recoveryFor(row);
       if (!action || entry.attempts >= ATTEMPT_DELAYS.length || now < entry.nextAttemptAt) continue;
       const name = action.flat().join(' ');
+      const resuming = action[1][1] === RESUME_TASK;
       if (!paths.act) {
         actions.push({ command: name, result: 'would run' });
+        continue;
+      }
+      // Something already runs the release: do nothing and do not use up an attempt.
+      if (resuming && releaseHeld(row.release.dataDir, options.releaseProbes)) {
+        actions.push({ command: name, result: 'skipped: a release already runs' });
         continue;
       }
       entry.nextAttemptAt = now + ATTEMPT_DELAYS[entry.attempts++];
