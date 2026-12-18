@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "ccafddfdca0bf0fc23df0970b983b3b2ea10b798db772d9e3c4da755b537db30",
-  "builtTreeHash": "c1d9f94ba0afb26e03cf56ef6b55c230adefcc543e9390f71f64ea0e945aa4d5",
-  "generatedAt": "2026-12-17T15:28:45.795Z",
+  "builtTreeHash": "9a558b19421ab549da9d1aee44fff530d5a13504a5763427bd1bac04e74e965f",
+  "generatedAt": "2026-12-18T11:23:08.853Z",
   "gate": {
     "states": 10780,
     "pass": 10780,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 712,
-    "verdictsStructural": 10068,
+    "verdictsMatches": 732,
+    "verdictsStructural": 10048,
     "verdictsTotal": 10780,
     "reviewScopeApproved": true
   },
@@ -114,7 +114,7 @@
       "states": 849
     }
   ],
-  "reportDir": "D:/Scratch/bb1180/run",
+  "reportDir": "D:/Scratch/bl1205/gate",
   "packets": {
     "count": 14,
     "withHubJob": 5,
