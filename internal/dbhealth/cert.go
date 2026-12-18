@@ -5,8 +5,11 @@ import "api-audit-explorer/internal/bbsql"
 // thisPCServer is the one shared "is this SQL Server name this PC" rule (bbsql.ThisPCServer). A variable so tests can fake it.
 var thisPCServer = bbsql.ThisPCServer
 
-// CertificateNeutral is the sentence of a certificate failure when nothing is known about the target: it asks for nothing.
-const CertificateNeutral = "The server's certificate is not trusted by this PC."
+// CertificateNeutral is the sentence of a certificate failure when nothing is known about the target (no tick is asked for, because it cannot be known
+// whether the box is there or ticked). Installing the certificate is always true, so the sentence is never a dead end.
+const CertificateNeutral = "The server's certificate is not trusted by this PC. Install it (or the authority that issued it) on this PC, then try again."
+
+const certificateStart = "The server's certificate is not trusted by this PC."
 
 // CertificateWords is the sentence of a certificate failure for what was really sent (HOTFIX-TRUST, BL-1208). It never asks for something that is
 // already done or cannot be done:
@@ -16,9 +19,9 @@ const CertificateNeutral = "The server's certificate is not trusted by this PC."
 func CertificateWords(thisPC, trusted, strict bool) string {
 	switch {
 	case !thisPC:
-		return CertificateNeutral + ` "Trust server certificate" works only for SQL Server on this PC, so for this server install its certificate (or the authority that issued it) on this PC, then try again.`
+		return certificateStart + ` "Trust server certificate" works only for SQL Server on this PC, so for this server install its certificate (or the authority that issued it) on this PC, then try again.`
 	case !trusted:
-		return CertificateNeutral + ` Tick "Trust server certificate", then try again.`
+		return certificateStart + ` Tick "Trust server certificate", then try again.`
 	case strict:
 		return `Encrypt "Strict" always checks the certificate, so "Trust server certificate" cannot skip it. Choose Mandatory under Encrypt, or install the server's certificate on this PC, then try again.`
 	}

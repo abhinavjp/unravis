@@ -44,7 +44,8 @@
 
 <div class="fld">
   <label for={id}>{T.savedLabel}</label>
-  <select {id} value={draft.pick} {disabled} aria-describedby="h-{id}" onchange={(e) => onPick(chooseConnection(kind, draft, rows.find((r) => r.id === e.currentTarget.value), ownNames))}>
+  <!-- HOTFIX-TRUST: a saved SQL connection that cannot be used as it is (it holds the tick for another computer) is not kept as a pick, so the list goes back to "Type a new connection". -->
+  <select {id} value={draft.pick} {disabled} aria-describedby="h-{id}" onchange={(e) => { const next = chooseConnection(kind, draft, rows.find((r) => r.id === e.currentTarget.value), ownNames); onPick(next); e.currentTarget.value = next.pick; }}>
     <option value="">{T.newConnection}</option>
     {#each rows as row (row.id)}<option value={row.id}>{row.name}{row.remote ? T.remote : ''}{row.values.savedPassword ? T.hasPassword : ''}</option>{/each}
   </select>

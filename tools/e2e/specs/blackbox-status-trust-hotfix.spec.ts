@@ -102,6 +102,10 @@ test.describe('1440 px', () => {
     const dlg = await openSqlForm(page);
     await dlg.getByLabel('Use a saved connection').selectOption({ label: 'Saved db (password saved)' });
     await expect(dlg.getByLabel('Server name')).toHaveValue('saved-db');
+    // It is a new connection on the same server (the saved one cannot be used as it is), and the note says the saved password is not used.
+    await expect(dlg.getByLabel('Use a saved connection')).toHaveValue('');
+    await expect(dlg.locator('#h-f-pick')).toContainText('This is now a new connection.');
+    await expect(dlg.locator('#h-f-pw')).toContainText('The saved password is not used.');
     await dlg.locator('#f-more summary').click();
     await expect(dlg.locator('#f-trust')).toHaveCount(0);
     await expect(dlg.locator('#f-trust-note')).toBeVisible();
