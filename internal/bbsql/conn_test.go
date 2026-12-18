@@ -280,7 +280,13 @@ func TestAppNameAndEncrypt(t *testing.T) {
 // the lpc: hint too (connDSN drops the hint and dials TCP). "." and "localhost" stay accepted.
 func TestIPv6LoopbackRefusedWithItsOwnReason(t *testing.T) {
 	login := &Login{User: "bb", Password: "x"}
-	for _, s := range []string{"::1", "lpc:::1", `::1\inst`, " ::1 "} {
+	for _, s := range []string{"::1", "lpc:::1", `::1\inst`, " ::1 ", "0:0:0:0:0:0:0:1", "::0001", "::0:1", "[::1]", `[::1]\inst`} {
+		if !ThisPCServer(s) {
+			t.Errorf("ThisPCServer(%q) = false; ::1 is this PC (the health check can still use it)", s)
+		}
+		if err := (StoredLogin{Server: s, Login: Login{User: "bb", Password: "x"}}).Validate(); err != errIPv6ThisPC {
+			t.Errorf("StoredLogin{%q}.Validate() = %v; want the IPv4-only refusal", s, err)
+		}
 		for _, cfg := range []ConnConfig{{Server: s}, {Server: s, Login: login}, {Server: s, Login: login, TrustServerCertificate: true}} {
 			err := CheckTarget(cfg)
 			var e *Error
@@ -295,6 +301,9 @@ func TestIPv6LoopbackRefusedWithItsOwnReason(t *testing.T) {
 				t.Errorf("connDSN(%q) = %v; want the refusal before any DSN is built", s, err)
 			}
 		}
+	}
+	if err := CheckLocalTarget("::ffff:127.0.0.1"); err == nil || err == errIPv6ThisPC {
+		t.Errorf("CheckLocalTarget(::ffff:127.0.0.1) = %v; an IPv4-mapped address is not the IPv6 loopback", err)
 	}
 	for _, s := range []string{".", "localhost", "127.0.0.1", "lpc:localhost"} {
 		if err := CheckTarget(ConnConfig{Server: s}); err != nil {
