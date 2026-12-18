@@ -99,11 +99,11 @@ test('blackbox-status DEV-26 covers the Trust box on another computer only, and 
   // The knock-on sizes alone (no Trust box difference in the state) stay a FAIL.
   const alone = [{ kind: 'element styles (1)', proto: ['div.more-in[0] size: 614x270'], built: ['div.more-in[0] size: 614x190'], severity: 'FAIL' }];
   assert.deepEqual(coverDeviations(real, other, alone), []);
-  // Both are written down as not approved, and say whose design they are.
+  // Approved by the owner on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72), limited to these three entries; the note cites that message.
   for (const id of ['DEV-26', 'DEV-26b', 'LIM-4']) {
     const entry = deviations.find((d) => d.id === id);
-    assert.equal(entry.approved, false, id);
-    assert.ok(!/approved by nachi/i.test(entry.note), id);
+    assert.equal(entry.approved, true, id);
+    assert.ok(entry.note.includes('cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72'), id);
   }
   assert.match(deviations.find((d) => d.id === 'DEV-26').note, /Claude.s design/);
   // The limit applies only to the path through the "No access" card that ends on the Trust step.
