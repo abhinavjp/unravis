@@ -15,6 +15,9 @@ func TestHostsOfKeepsOnlyTheHostList(t *testing.T) {
 		"mongodb+srv://u:p@cluster.example.net/db":      "cluster.example.net",
 		"mongodb://h?tls=true":                          "h",
 		"mongodb://[::1]:27017,b":                       "[::1]:27017,b",
+		"mongodb://admin:s3cr?et@db1:27017/x":           "db1:27017",
+		"mongodb://admin:s3cr#et@db1,db2/x":             "db1,db2",
+		"mongodb://a@b@db1":                             "",
 		"http://a:1":                                    "",
 		"":                                              "",
 	}
