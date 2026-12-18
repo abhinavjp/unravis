@@ -1,5 +1,6 @@
 import type { AreaCard } from './blackboxAreas';
 import type { HelpScripts, ThisPc } from './blackbox';
+import { redisFarAddress } from './blackboxRedis';
 import { adminButton, button, wholeButton, type Mode, type RecorderMode } from './blackboxDetail';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
@@ -13,7 +14,9 @@ export interface GuideState { step: 1 | 2; version: string; copied?: boolean; no
 export function guideId(card: AreaCard, mode: Mode, rec: RecorderMode, pc: ThisPc): GuideId | undefined {
   if (card.id === 'recorder' && rec === 'service') return 'service';
   if (card.id === 'sql' && mode === 'grant') return 'sql';
-  if (card.id === 'redis' && mode === 'signin' && pc.redisAclPossible !== false) return 'redis';
+  // BL-1205: a Redis on another server is signed in on the whole form, where the Encryption choice is made (the guided sign-in has none, so it could not save).
+  // A refused-for-rights card (access denied) stays guided: that guide only checks again, it never saves a password.
+  if (card.id === 'redis' && mode === 'signin' && pc.redisAclPossible !== false && !(redisFarAddress(pc) && card.access !== 'denied')) return 'redis';
   if (card.id === 'mongo' && mode === 'signin') return 'mongo';
 }
 
