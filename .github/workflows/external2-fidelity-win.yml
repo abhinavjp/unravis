@@ -116,11 +116,16 @@ jobs:
           mkdir -p "$t/out"
           nproc
           git rev-parse HEAD
-          # The build outputs, the installed packages and the junction are untracked files made from this commit, not sources: list
-          # them, then keep them out of the gate's dirty check. A changed tracked file still counts as dirty.
+          # The demo app above embeds web/dist as the web build made it from this commit's sources. That build rewrites the committed
+          # web/dist and cmd/*/ui (generated files this branch does not change), so put the committed copies back: the app keeps
+          # what it embedded, and the working tree is the commit again. The new asset files, the installed packages and the junction
+          # are untracked outputs, not sources: list them and keep them out of the gate's dirty check. Any other change stops the run
+          # here, because a capture from a tree that is not its commit can be neither reused nor attested.
+          git checkout -- web/dist cmd/unravis-setup/ui cmd/unravis-lite/ui
           git ls-files --others --exclude-standard --directory | tee "$t/untracked.txt"
           sed 's#^#/#' "$t/untracked.txt" >> .git/info/exclude
-          echo "git status after the exclude:"; git status --porcelain
+          echo "git status after the exclude:"; git status --porcelain | tee "$t/dirty.txt"
+          if [ -s "$t/dirty.txt" ]; then echo "the working tree is not the commit"; exit 1; fi
           base=()
           if [ -n "$BASELINE" ]; then mv "$t/out/${{ matrix.gate }}" "$t/base-${{ matrix.gate }}"; base=(--baseline "$t/base-${{ matrix.gate }}"); fi
           set +e
