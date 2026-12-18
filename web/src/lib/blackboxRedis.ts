@@ -90,6 +90,9 @@ export function isThisPcRedis(host: string, ownNames: readonly string[] = []): b
 /** True when a typed Redis host is not this PC (the other-server warning shows). An empty host is not far: it is asked for first. */
 export const isFarRedis = (host: string, ownNames: readonly string[] = []): boolean => redisHostKey(host) !== '' && !isThisPcRedis(host, ownNames);
 
+/** The host:port of the Redis on another computer that the recorder reads (BL-1205), or '' when it reads the Redis on this PC. */
+export const redisFarAddress = (pc: Pick<ThisPc, 'redisRemoteAddress'> | undefined): string => pc?.redisRemoteAddress?.trim() ?? '';
+
 /** "host:port" as the route and the screen write it: an IPv6 host is put in brackets. */
 export function redisAddress(host: string, port: string | number): string {
   const h = host.trim().replace(/^\[|\]$/g, '');

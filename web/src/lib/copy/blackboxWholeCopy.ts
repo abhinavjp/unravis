@@ -110,6 +110,8 @@ export const BBW_TEXT = {
   noteThanks: 'Thank you.',
   // "Copy a Redis security note" (Redis on another server): prototype `redisNote`.
   redisNoteIntro: (server: string, host: string, port: string): string => 'Unravis Blackbox on the server "' + server + '" wants to read Redis on ' + host + ', port ' + port + '. It only reads.',
+  /** Said in place of the server name when the typed Server box did not hold a plain host name (BL-1205). */
+  redisNoteNoHost: 'your Redis server',
   redisNoteAsk: (server: string): string => 'Please allow that connection from "' + server + '" only, turn on TLS, and give it a read-only user (safe to run twice):',
   // The request for something that is off by choice (DEV-12): nothing is broken, the admin decides.
   requestIntro: (server: string, area: string): string => 'Unravis Blackbox on the server "' + server + '" is not recording ' + area + '. It is turned off. Nothing is broken.',

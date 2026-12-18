@@ -64,6 +64,9 @@ export const REDISX_TEXT = {
   testedAt: (line: string, when: string): string => line + ' Tested at ' + when + '.',
   badInput: 'That user name or password cannot be used. The password needs 1 to 256 characters and no line breaks. The user name has no spaces.',
   saveFailed: 'The password could not be saved. Try again.',
+  // BL-1205: the recorder reads a Redis on another computer, and this small window only knows the Redis on this PC.
+  farStop: (address: string): string => 'This recorder reads the Redis on another computer (' + address + '). This window only knows the Redis on this PC, so the password was not sent anywhere. Sign in on the full Redis form instead.',
+  farOpen: 'Open the full Redis form',
   checkFailed: 'The recorder could not be asked just now. Try again.',
 
   // Step 2

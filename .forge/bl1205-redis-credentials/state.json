@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bl1205-redis-credentials",
+  "title": "BL-1205: a Redis on another computer is signed in on the whole form, the small pop-up refuses its password, the security note keeps only a bare host",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:9ebe87f"
+          ],
+          "rev": "9ebe87f8617a5fbb5c6a705ed022634cb5d04a25",
+          "at": "2026-12-18T11:32:03.292Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9ebe87f"
+          ],
+          "rev": "9ebe87f8617a5fbb5c6a705ed022634cb5d04a25",
+          "at": "2026-12-18T11:32:10.393Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ecccd06"
+          ],
+          "rev": "ecccd06ed8ad839303ebe11612b3cc27ed78beb5",
+          "at": "2026-12-18T11:42:23.055Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ecccd06"
+          ],
+          "rev": "ecccd06ed8ad839303ebe11612b3cc27ed78beb5",
+          "at": "2026-12-18T11:42:37.983Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-18T11:42:37.983Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-18T11:23:33.902Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1205: a Redis on another computer is signed in on the whole form, the small pop-up refuses its password, the security note keeps only a bare host"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T11:23:33.902Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1205-redis-credentials\",\"thread\":null,\"backlog\":[\"BL-1205\"]}"
+    },
+    {
+      "at": "2026-12-18T11:32:03.292Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-18T11:32:10.393Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-18T11:42:23.055Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-18T11:42:37.983Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1205-redis-credentials",
+    "thread": null,
+    "backlog": [
+      "BL-1205"
+    ]
+  }
+}

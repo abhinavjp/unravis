@@ -166,12 +166,33 @@ export function adminNote(server: string, cards: readonly { title: string; note:
   return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
 }
 
+/**
+ * A typed Redis server reduced to a bare host for the security note (BL-1205): no scheme, no sign-in (everything up to the last @), no port,
+ * path, query or fragment. Anything that is not a plain host name, an IPv4 address or an IPv6 address comes out empty, so a pasted link can
+ * never carry a user name or password into the note.
+ */
+export function redisNoteHost(typed: string): string {
+  let s = typed.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const at = s.lastIndexOf('@');
+  if (at >= 0) s = s.slice(at + 1);
+  s = s.split(/[\/?#]/)[0];
+  if (/\s/.test(s)) return '';
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d{1,5})?$/i.exec(s);
+  if (v6) return v6[1].includes(':') ? v6[1] : '';
+  if (/^[0-9a-f]*:[0-9a-f:.]*:[0-9a-f:.]*$/i.test(s)) return s;
+  const plain = /^([a-z0-9._-]+)(?::\d{1,5})?$/i.exec(s);
+  return plain ? plain[1] : '';
+}
+
 /** The note for whoever runs a Redis on another server: what the Blackbox wants to read, to allow it from this server only, to use TLS, and the read-only user script. */
 export function redisSecurityNote(server: string, host: string, port: string, script: string): string {
+  // BL-1205: the typed Server box can hold a pasted link with a password (redis://:secret@host). Only a bare host or a bare port goes into the note.
+  const at = redisNoteHost(host) || T.redisNoteNoHost;
+  const on = /^\d{1,5}$/.test(port.trim()) ? port.trim() : '';
   // The note carries the command only (prototype REDIS_CMD); the how-to lines around it in the recorder's script are for the person who runs it here.
   const setUser = script.split(/\r?\n/).map((line) => line.trim()).filter((line) => /^ACL SETUSER /i.test(line));
   const command = setUser.length ? setUser : script.trim() ? [script.trim()] : [];
-  return [T.noteGreeting, '', T.redisNoteIntro(server, host.trim(), port.trim() || '6379'), T.redisNoteAsk(server), ...command, '', T.noteThanks].join('\n');
+  return [T.noteGreeting, '', T.redisNoteIntro(server, at, on || '6379'), T.redisNoteAsk(server), ...command, '', T.noteThanks].join('\n');
 }
 
 /** The request for something that is off by choice on another server: nothing is broken, so it asks instead of reporting. */
