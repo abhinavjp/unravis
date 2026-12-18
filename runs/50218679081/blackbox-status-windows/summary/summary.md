@@ -1,0 +1,4615 @@
+# Gate summary
+
+```
+{"states":11310,"pass":11125,"fail":2,"missing":183}
+```
+
+## 12 x MISSING (not compared): built path + controls in order + form fields + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 3
+- 12 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- 9 - visible text lines: 0 of 4
+- 8 + form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"C:\\inetpub\\logs\\LogFi
+- 4 - visible text lines: Custom, based on Recommended: # change. # of # figures.
+- 4 + visible text lines: Custom, based on Recommended: # changes. # of # figures.
+- 4 - form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"relative"}
+- 4 - form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":""}
+- 3 - controls in order: checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1
+- 3 + controls in order: checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1
+- 3 - form fields: {"label":"Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1","type":"checkbox","required":false,"readonly"
+- 3 + form fields: {"label":"Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","type":"checkbox","required":false,"readonly"
+- 3 - controls in order: checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4
+- 3 + controls in order: checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4
+- 3 - form fields: {"label":"Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4","type":"checkbo
+- 3 + form fields: {"label":"Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","type":"checkbo
+- 3 = controls in order: same items, other order or attributes
+- 3 - visible text lines: Off. Earlier recordings are kept; no new IIS log numbers are recorded.
+- 3 + visible text lines: On. The recorder reads the logs about every 15 seconds.
+- 3 - controls in order: checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4
+- 3 + controls in order: checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4
+- 3 - form fields: {"label":"Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4","typ
+- 3 + form fields: {"label":"Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4","typ
+- 1 = form fields: same items, other order or attributes
+- sample d3ebea722f79c13c86331984 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","textbox Log folders"] shots/d3ebea722f79c13c86331984-dark-1440-pair.png
+- sample 10629c16c918bc1973b5b48e dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","textbox Log folders"] shots/10629c16c918bc1973b5b48e-dark-1440-pair.png
+- sample 86481bd68f9c7673df9c8d84 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","textbox Log folders"] shots/86481bd68f9c7673df9c8d84-dark-1440-pair.png
+- sample 8cede6980eb7e0f97834b740 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","textbox Log folders"] shots/8cede6980eb7e0f97834b740-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 6
+- 6 - headings in order: SQL Server
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is SQL Server?
+- 6 - controls in order: combobox Use a saved connection
+- 6 - controls in order: option Type a new connection
+- 6 - controls in order: textbox Server name
+- 6 - controls in order: combobox Authentication
+- 6 - controls in order: option Windows account of the recorder (suggested)
+- 6 - controls in order: option My own SQL login
+- 6 - controls in order: summary What can it do?
+- 6 - controls in order: summary If the test fails, copy this script
+- 6 - controls in order: summary More settings
+- 6 - controls in order: combobox Encrypt
+- 6 - controls in order: option Mandatory
+- 6 - controls in order: option Optional
+- 6 - controls in order: option Strict
+- 6 - controls in order: checkbox Trust server certificate (this PC only)
+- 6 - controls in order: textbox Database (optional)
+- 6 - controls in order: textbox Connection name (optional)
+- 6 - controls in order: checkbox Save this connection
+- 6 - controls in order: button Test only
+- 6 + controls in order: button What is Redis?
+- 6 + controls in order: textbox Password
+- 6 + controls in order: checkbox Show password
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - details and summaries: summary What can it do?
+- sample a8be3e5151e2b5caacf997b1 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/a8be3e5151e2b5caacf997b1-dark-1440-pair.png
+- sample d505a598fa9ed422b0aa447b dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/d505a598fa9ed422b0aa447b-dark-1440-pair.png
+- sample 239bcf383627eeb4f7a1fa8c dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/239bcf383627eeb4f7a1fa8c-dark-1440-pair.png
+- sample 748ec2ed680f67982a950c43 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/748ec2ed680f67982a950c43-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 3, sql-server-form-use-a-saved-connection-server-name-authentic-644f15 3
+- 6 - headings in order: SQL Server
+- 6 + headings in order: MongoDB
+- 6 + headings in order: Enter the MongoDB sign-in
+- 6 + headings in order: MongoDB needs a look
+- 6 - controls in order: button What is SQL Server?
+- 6 - controls in order: combobox Use a saved connection
+- 6 - controls in order: option Type a new connection
+- 6 - controls in order: textbox Server name
+- 6 - controls in order: combobox Authentication
+- 6 - controls in order: option Windows account of the recorder (suggested)
+- 6 - controls in order: option My own SQL login
+- 6 - controls in order: summary More settings
+- 6 - controls in order: textbox Connection name (optional)
+- 6 - controls in order: checkbox Save this connection
+- 6 - controls in order: button Test only
+- 6 - controls in order: button Start recording
+- 6 + controls in order: button What is MongoDB?
+- 6 + controls in order: button Save and check
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - details and summaries: summary More settings
+- 6 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 6 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 6 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - visible text lines: SQL Server
+- 6 - visible text lines: Off
+- 6 - visible text lines: Use a saved connection
+- sample 5907c8fb7970a19e67deb651 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/5907c8fb7970a19e67deb651-dark-1440-pair.png
+- sample a012466e9e87ef7cebbfbf86 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/a012466e9e87ef7cebbfbf86-dark-1440-pair.png
+- sample 41ddd82d8161e81ebb837212 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/41ddd82d8161e81ebb837212-dark-1440-pair.png
+- sample 07ed36423b95ae48ad27e34b dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/07ed36423b95ae48ad27e34b-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + element styles (8) + form fields + visible text lines at step "textbox Counters"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8 4, recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 2
+- 6 - controls in order: textbox Counters
+- 6 - visible text lines: Counters
+- 6 - visible text lines: Use the English counter name, such as \Process(w3wp)\Page Faults/sec.
+- 6 - element styles (8): div.detail-wrap[0] size: 640x2913
+- 6 - element styles (8): details.cap[0] size: 640x2613
+- 6 - element styles (8): div.cap-body[0] size: 638x2571
+- 6 - element styles (8): details.cap-list[0] size: 614x2256
+- 6 - element styles (8): div.cap-in[0] size: 612x2214
+- 6 - element styles (8): div.wz-list[0] size: 588x2074
+- 6 - element styles (8): div.wz-row[11] size: 586x267
+- 6 - element styles (8): span.hint[1] size: 526x20
+- 6 + element styles (8): div.detail-wrap[0] size: 640x2754
+- 6 + element styles (8): details.cap[0] size: 640x2454
+- 6 + element styles (8): div.cap-body[0] size: 638x2412
+- 6 + element styles (8): details.cap-list[0] size: 614x2097
+- 6 + element styles (8): div.cap-in[0] size: 612x2055
+- 6 + element styles (8): div.wz-list[0] size: 588x1915
+- 6 + element styles (8): div.wz-row[11] size: 586x108
+- 6 + element styles (8): span.hint[1] size: 588x20
+- 6 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- 4 - controls in order: checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1
+- 4 + controls in order: checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1
+- 4 - form fields: {"label":"Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1","type":"checkbox","requir
+- 4 + form fields: {"label":"Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","type":"checkbox","requir
+- 4 + form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"C:\\inetpub\\logs\\LogFi
+- 2 - form fields: {"label":"Counters","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"\\Process(w3wp)\\Page Fault
+- 2 - visible text lines: Custom, based on Recommended: # change. # of # figures.
+- 2 + visible text lines: Custom, based on Recommended: # changes. # of # figures.
+- 2 - form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"relative"}
+- 2 - form fields: {"label":"Counters","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"invalid"}
+- sample 5d7ad9d4b11338dab9a29c6c dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/5d7ad9d4b11338dab9a29c6c-dark-1440-pair.png
+- sample 5acd96a082361369758121b2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/5acd96a082361369758121b2-dark-1440-pair.png
+- sample c09db6827442a4895656d4f0 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/c09db6827442a4895656d4f0-dark-1440-pair.png
+- sample c41d50b1fc9c0530968ce0c2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","textbox Log folders","textbox Counters"] shots/c41d50b1fc9c0530968ce0c2-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Login database (optional)"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 3, mongodb-form-use-a-saved-connection-connection-address-off-t-20dfa6 3
+- 6 - headings in order: MongoDB
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is MongoDB?
+- 6 - controls in order: combobox Use a saved connection
+- 6 - controls in order: option Type a new connection
+- 6 - controls in order: option Local MongoDB (example)
+- 6 - controls in order: option Orders database (example) (password saved)
+- 6 - controls in order: option Staging cluster (example) (password saved)
+- 6 - controls in order: textbox Connection address
+- 6 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 6 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 6 - controls in order: radio On, with my company's certificate file (CA file)
+- 6 - controls in order: radio On, without checking the certificate (advanced)
+- 6 - controls in order: textbox User name (optional)
+- 6 - controls in order: textbox Password (optional)
+- 6 - controls in order: button How is it handled?
+- 6 - controls in order: textbox Login database (optional)
+- 6 - controls in order: checkbox Save this connection
+- 6 - controls in order: button Test only
+- 6 + controls in order: button What is Redis?
+- 6 + controls in order: textbox Password
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 6 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 6 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample 692d5f30c7e87dafa9405f22 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","textbox Connection address","textbox User name (optional)","textbox Password (optional)","textbox Login database (optional)"] shots/692d5f30c7e87dafa9405f22-dark-1440-pair.png
+- sample 072abfc805777312e02a903e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","textbox Connection address","textbox User name (optional)","textbox Password (optional)","textbox Login database (optional)"] shots/072abfc805777312e02a903e-dark-1440-pair.png
+- sample 7a7ee8a6a7fee091fbd87c40 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","textbox Connection address","textbox User name (optional)","textbox Password (optional)","textbox Login database (optional)"] shots/7a7ee8a6a7fee091fbd87c40-dark-1440-pair.png
+- sample 1efb18e071966a761f6bd488 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","radio On, with my company's certificate file (CA file)","textbox Connection address","textbox Path of ca.pem on this PC","textbox User name (optional)","textbox Password (optional)","textbox Login database (optional)"] shots/1efb18e071966a761f6bd488-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary What is recorded"
+Screens: sql-server 6
+- 42 - controls in order: summary What is recorded
+- 42 - details and summaries: summary What is recorded
+- 42 - visible text lines: What is recorded
+- 36 - visible text lines: Light
+- 36 - visible text lines: # of # on
+- 18 - visible text lines: 0 of 3
+- 15 - visible text lines: not recorded
+- 7 - visible text lines: Open transactions
+- 6 - headings in order: SQL Server
+- 6 - headings in order: Choose what to record
+- 6 - headings in order: Windows counters
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is SQL Server?
+- 6 - controls in order: summary What to record Now: Standard
+- 6 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 6 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 6 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 6 - controls in order: radio Custom Tick the counters and checks you want.
+- 6 - controls in order: button Start over from Standard
+- 6 - controls in order: summary Pick items one by one
+- 6 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 6 - controls in order: summary Choose counters
+- 6 - controls in order: summary Waiting and blocking 1 of 6 on
+- 6 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 3 of 3
+- 6 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 6 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 6 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 6 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- sample a96c6166aa71f4047678a98b dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","summary What is recorded"] shots/a96c6166aa71f4047678a98b-dark-1440-pair.png
+- sample 0d83a5a44439ac051cfa988a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","summary What is recorded"] shots/0d83a5a44439ac051cfa988a-dark-1440-pair.png
+- sample aedb4dee4dae75e32fcf1827 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","summary What is recorded"] shots/aedb4dee4dae75e32fcf1827-dark-1440-pair.png
+- sample 17e10b7493099b55b6cc74c3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","summary What is recorded"] shots/17e10b7493099b55b6cc74c3-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (13) + form fields + headings in order + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: MongoDB
+- 3 + headings in order: Enter the MongoDB sign-in
+- 3 + headings in order: MongoDB needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is MongoDB?
+- 3 + controls in order: textbox User name
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- 3 - details and summaries: summary What can it do?
+- 3 - details and summaries: summary If the test fails, copy this script
+- 3 - details and summaries: summary More settings
+- 3 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample f7471e8c580a1f30b74186bb dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/f7471e8c580a1f30b74186bb-dark-1440-pair.png
+- sample 7c34dcc492434f5db831ac29 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/7c34dcc492434f5db831ac29-dark-1440-pair.png
+- sample 071a80b26ad23b75232f4618 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/071a80b26ad23b75232f4618-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: MongoDB
+- 3 + headings in order: Enter the MongoDB sign-in
+- 3 + headings in order: MongoDB needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: radio SQL Server 2022 or newer
+- 3 - controls in order: radio SQL Server 2019 or older
+- 3 - controls in order: button Copy script
+- 3 - controls in order: button Test again
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is MongoDB?
+- 3 + controls in order: textbox User name
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- sample 2a86f02137758343f933b913 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/2a86f02137758343f933b913-dark-1440-pair.png
+- sample ca36d3d882f1061dfa64f217 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/ca36d3d882f1061dfa64f217-dark-1440-pair.png
+- sample a5ba79383f89bf11ef3f695b dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/a5ba79383f89bf11ef3f695b-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + element styles (13) + form fields + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc 3
+- 3 - controls in order: checkbox Process list The busiest programs, plus any you watch. 0 of 1
+- 3 + controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 3 - form fields: {"label":"Process list The busiest programs, plus any you watch. 0 of 1","type":"checkbox","required":false,"readonly":false,"placeholder":"
+- 3 + form fields: {"label":"Process list The busiest programs, plus any you watch. 1 of 1","type":"checkbox","required":false,"readonly":false,"placeholder":"
+- 3 - visible text lines: Nothing is recorded while Process list is off. Turn it on to choose.
+- 3 + visible text lines: Saved now: Top 10.
+- 3 - element styles (13): span.lv-n[0] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[0] borderTopColor: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[1] fontWeight: 400
+- 3 - element styles (13): span.lv-n[1] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[1] borderTopColor: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[2] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[2] borderTopColor: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[3] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[3] borderTopColor: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[4] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[4] borderTopColor: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[5] color: rgb(147, 163, 155)
+- 3 - element styles (13): span.lv-n[5] borderTopColor: rgb(147, 163, 155)
+- 3 + element styles (13): span.lv-n[0] color: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[0] borderTopColor: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[1] fontWeight: 600
+- 3 + element styles (13): span.lv-n[1] color: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[1] borderTopColor: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[2] color: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[2] borderTopColor: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[3] color: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[3] borderTopColor: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[4] color: rgb(238, 243, 241)
+- 3 + element styles (13): span.lv-n[4] borderTopColor: rgb(238, 243, 241)
+- sample f0565ed94d9c3e598178352d dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/f0565ed94d9c3e598178352d-dark-1440-pair.png
+- sample 1fe92ddd6fc2fbfccccdea7e dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/1fe92ddd6fc2fbfccccdea7e-dark-1440-pair.png
+- sample c692bcee395fc0bc2557c4c7 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/c692bcee395fc0bc2557c4c7-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + element styles (8) + form fields + headings in order + visible text lines at step "textbox Connection address"
+Screens: mongodb-form-connection-address-off-this-server-does-not-use-ea2413 3
+- 3 - headings in order: MongoDB
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is MongoDB?
+- 3 - controls in order: textbox Connection address
+- 3 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 3 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 3 - controls in order: radio On, with my company's certificate file (CA file)
+- 3 - controls in order: radio On, without checking the certificate (advanced)
+- 3 - controls in order: button Test only
+- 3 + controls in order: button What is Redis?
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- 3 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 3 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 3 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- 3 - form fields: {"label":"On, with my company's certificate file (CA file)","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null
+- 3 - form fields: {"label":"On, without checking the certificate (advanced)","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 3 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 3 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 3 - visible text lines: MongoDB
+- 3 - visible text lines: No answer
+- 3 - visible text lines: Nothing answered at localhost:27017. MongoDB may be switched off. Ask whoever runs it to start it. This could also be the wrong address or p
+- 3 - visible text lines: Connection address
+- 3 - visible text lines: For example: mongodb://host:27017. If you type the user name and password below, leave them out of the address.
+- 3 - visible text lines: Encryption
+- 3 - visible text lines: Off (this server does not use TLS)
+- sample 65e0a12d4366e03f041ed562 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the address","textbox Connection address"] shots/65e0a12d4366e03f041ed562-dark-1440-pair.png
+- sample 238d17a588562c29a1ca201f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the address","textbox Connection address"] shots/238d17a588562c29a1ca201f-dark-1440-pair.png
+- sample 8b5148f62a750c8aacccfe64 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the address","textbox Connection address"] shots/8b5148f62a750c8aacccfe64-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Mandatory"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: Redis
+- 2 + headings in order: Enter the Redis password
+- 2 + headings in order: Redis needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: summary More settings
+- 2 - controls in order: combobox Encrypt
+- 2 - controls in order: option Mandatory
+- 2 - controls in order: option Optional
+- 2 - controls in order: option Strict
+- 2 - controls in order: checkbox Trust server certificate (this PC only)
+- 2 - controls in order: textbox Database (optional)
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 + controls in order: button What is Redis?
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Change the whole connection
+- 2 + controls in order: button Done
+- 2 + controls in order: button Skip tour
+- 2 - details and summaries: summary What can it do?
+- sample e0d45355b620b52e9c24532d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Mandatory"] shots/e0d45355b620b52e9c24532d-dark-1440-pair.png
+- sample de8e428862ed112e2658eeed dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Mandatory"] shots/de8e428862ed112e2658eeed-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Trust server certificate (this PC only)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: Redis
+- 2 + headings in order: Enter the Redis password
+- 2 + headings in order: Redis needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: summary More settings
+- 2 - controls in order: combobox Encrypt
+- 2 - controls in order: option Mandatory
+- 2 - controls in order: option Optional
+- 2 - controls in order: option Strict
+- 2 - controls in order: checkbox Trust server certificate (this PC only)
+- 2 - controls in order: textbox Database (optional)
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 + controls in order: button What is Redis?
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Change the whole connection
+- 2 + controls in order: button Done
+- 2 + controls in order: button Skip tour
+- 2 - details and summaries: summary What can it do?
+- sample 784d21721fed5f4bde426a7f dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","checkbox Trust server certificate (this PC only)"] shots/784d21721fed5f4bde426a7f-dark-1440-pair.png
+- sample 3c6233710f11d5e144504cd3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","checkbox Trust server certificate (this PC only)"] shots/3c6233710f11d5e144504cd3-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: Redis
+- 2 + headings in order: Enter the Redis password
+- 2 + headings in order: Redis needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: option Orders reporting (example) (password saved)
+- 2 - controls in order: option Billing server (example) (password saved)
+- 2 - controls in order: option This PC (SQL Express) (example)
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: radio SQL Server 2022 or newer
+- 2 - controls in order: radio SQL Server 2019 or older
+- 2 - controls in order: button Copy script
+- 2 - controls in order: button Test again
+- 2 - controls in order: summary More settings
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 + controls in order: button What is Redis?
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Change the whole connection
+- 2 + controls in order: button Done
+- 2 + controls in order: button Skip tour
+- sample fb34b26c747ed76a79bfa08c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/fb34b26c747ed76a79bfa08c-dark-1440-pair.png
+- sample 00542eeef4b76d3e8ce0f36a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/00542eeef4b76d3e8ce0f36a-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, "
+Screens: sql-server 2
+- 12 - controls in order: summary What is recorded
+- 12 - details and summaries: summary What is recorded
+- 12 - visible text lines: What is recorded
+- 12 - visible text lines: # of # on
+- 10 - visible text lines: Light
+- 4 - visible text lines: 0 of 4
+- 4 - visible text lines: 0 of 3
+- 2 - headings in order: SQL Server
+- 2 - headings in order: Choose what to record
+- 2 - headings in order: Windows counters
+- 2 + headings in order: Redis
+- 2 + headings in order: Enter the Redis password
+- 2 + headings in order: Redis needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: summary What to record Now: Standard
+- 2 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 2 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 2 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 2 - controls in order: radio Custom Tick the counters and checks you want.
+- 2 - controls in order: button Start over from Standard
+- 2 - controls in order: summary Pick items one by one
+- 2 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 2 - controls in order: summary Choose counters
+- 2 - controls in order: summary Waiting and blocking 0 of 6 on
+- 2 - controls in order: summary Memory 0 of 2 on
+- 2 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 2 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 2 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 2 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- 2 - controls in order: checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- sample 344520a928b9a717f22d5eb3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, "] shots/344520a928b9a717f22d5eb3-dark-1440-pair.png
+- sample 40c5bbca8bb790f55656d25f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, ","checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, "] shots/40c5bbca8bb790f55656d25f-dark-1440-pair.png
+
+## 1 x FAIL: controls in order + details and summaries + picture + visible text lines
+Screens: mongodb 1
+- 1 - controls in order: summary What to record Now: Standard
+- 1 + controls in order: summary What to record
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 + details and summaries: summary What to record
+- 1 - visible text lines: Now: Standard
+- 1 ~ picture: null -> null
+- sample c21b9e0acdb205b03dfdc679 dark 1440 {"who":"pc","data":"real","prob":"sqlperm","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB Not set up Not found on this PC. Set it up only if you use it.","button Set up MongoDB recording","button Start recording","button Back to status"] shots/c21b9e0acdb205b03dfdc679-dark-1440-pair.png
+
+## 1 x FAIL: controls in order + element styles (10) + form fields + headings in order + picture + visible text lines
+Screens: overview 1
+- 3 - visible text lines: All fine
+- 2 + controls in order: button Back
+- 2 + visible text lines: Back
+- 1 - headings in order: 1 thing needs you: MongoDB
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button Open charts: web
+- 1 - controls in order: button Coverage
+- 1 - controls in order: button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.
+- 1 - controls in order: button SQL Server Off Optional. You have not turned this on.
+- 1 - controls in order: button Redis Not set up Not found on this PC. Set it up only if you use it.
+- 1 - controls in order: button MongoDB Refused MongoDB refused the saved login.
+- 1 - controls in order: button Disk space All fine 63% free. Recording stops below 10% free.
+- 1 - controls in order: button Gaps Old gaps 682 gaps, longest 21.6 h.
+- 1 - controls in order: button Files All fine 149 files, kept 7 days.
+- 1 - controls in order: button Time zone All fine Arabian Standard Time
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 + form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: 1 thing needs you: MongoDB
+- 1 - visible text lines: Open charts
+- sample 14262a86a8bd4f596f4f0a32 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web"] shots/14262a86a8bd4f596f4f0a32-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (13) + form fields + headings in order + visible text lines at step "checkbox Save this connection"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- 1 - details and summaries: summary If the test fails, copy this script
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample a98628e98ceee24d4511b4df dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","checkbox Save this connection"] shots/a98628e98ceee24d4511b4df-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + form fields + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 - form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":""}
+- 1 + form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"C:\\inetpub\\logs\\LogFi
+- 1 - visible text lines: Custom, based on Recommended: # change. # of # figures.
+- 1 + visible text lines: Custom, based on Recommended: # changes. # of # figures.
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample 447f98268341151f7602a3e2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/447f98268341151f7602a3e2-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Show password"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"Password","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.","type":"checkbox
+- sample a173633a3fd9cb205f84b672 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","checkbox Show password"] shots/a173633a3fd9cb205f84b672-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.","type":"checkbox
+- 1 - visible text lines: SQL Server
+- sample 569f9201f05e15021676f409 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."] shots/569f9201f05e15021676f409-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 2d20bf9277f4bb123b1b2234 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","radio SQL Server 2022 or newer"] shots/2d20bf9277f4bb123b1b2234-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 1b2efe0eba52ff31f5498274 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","radio SQL Server 2019 or older"] shots/1b2efe0eba52ff31f5498274-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "button Copy script"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 6d1858298f420fec2e6baaca dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Copy script"] shots/6d1858298f420fec2e6baaca-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test again"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample a821d2a5fa67cf4971cfc255 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Test again"] shots/a821d2a5fa67cf4971cfc255-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Encrypt"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample 22537be2132062d35957b2ac dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","combobox Encrypt"] shots/22537be2132062d35957b2ac-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Mandatory"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample e98d37e7efbfb4264eb2b889 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Mandatory"] shots/e98d37e7efbfb4264eb2b889-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Optional"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample b0cbb19913917f940645df36 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Optional"] shots/b0cbb19913917f940645df36-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Strict"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample c78176da0778566b54d7e628 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Strict"] shots/c78176da0778566b54d7e628-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Trust server certificate (this PC only)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample 6f565508288d837c23827e8a dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","checkbox Trust server certificate (this PC only)"] shots/6f565508288d837c23827e8a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox Process list The busiest programs, plus any you watch. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample 1172aa1c1a08eed25e232383 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","checkbox Process list The busiest programs, plus any you watch. 0 of 1"] shots/1172aa1c1a08eed25e232383-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "summary Less detail"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample a47669fbba5d60c4008e2896 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details","summary Less detail"] shots/a47669fbba5d60c4008e2896-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample 7c9046bd5212958ddcfe5b5f dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1","checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"] shots/7c9046bd5212958ddcfe5b5f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample d57c1649c172958be385c643 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"] shots/d57c1649c172958be385c643-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample f0433f688ad62114f9007351 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"] shots/f0433f688ad62114f9007351-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample e0ce041957046ac1491bce90 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/e0ce041957046ac1491bce90-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample 76073cbff0c679dac004dd01 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"] shots/76073cbff0c679dac004dd01-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 1 ~ built path: null -> MISSING at step 4: radio "Custom Tick the groups you want." · locator.click: Timeout 4000ms exceeded.
+- sample 76639e58443a85a17aee0de1 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"] shots/76639e58443a85a17aee0de1-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure."
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample c3ea7cfffb317806a96ca28f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure."] shots/c3ea7cfffb317806a96ca28f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "radio On, without checking the certificate (advanced)"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample f652d82957e40800d5eff879 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","radio On, without checking the certificate (advanced)"] shots/f652d82957e40800d5eff879-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Show password"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample e667f7b11d50ecb0a0a0c013 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","checkbox Show password"] shots/e667f7b11d50ecb0a0a0c013-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "button How is it handled?"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample a3ca23f144fa53fd2ae3c74a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button How is it handled?"] shots/a3ca23f144fa53fd2ae3c74a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Save this connection"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample fd67224f4894d46c9bc44892 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","checkbox Save this connection"] shots/fd67224f4894d46c9bc44892-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test only"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample 92bf57e077487906d3082f15 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Test only"] shots/92bf57e077487906d3082f15-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "button Save and check"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- 1 - visible text lines: No password
+- sample 5b40b2d8ce08590f877912e4 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check"] shots/5b40b2d8ce08590f877912e4-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample afbc9d42d26fe18bbb82b9a2 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","radio SQL Server 2019 or older"] shots/afbc9d42d26fe18bbb82b9a2-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Encrypt"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample 0fbc8d91e87aa700be36a1e9 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","combobox Encrypt"] shots/0fbc8d91e87aa700be36a1e9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Optional"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample 98216a4fa225349224adc3e7 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Optional"] shots/98216a4fa225349224adc3e7-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Strict"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample c7b0a6e5e24c333bf494ab8a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Strict"] shots/c7b0a6e5e24c333bf494ab8a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (12) + form fields + headings in order + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-guide-give-the-login-access 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Give the login access
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Next
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"SQL Server 2022 or newer","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"SQL Server 2019 or older","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2
+- 1 - visible text lines: Give the login access
+- 1 - visible text lines: NT SERVICE\UnravisBlackboxSql cannot read the health numbers.
+- 1 - visible text lines: Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.
+- 1 - visible text lines: Your SQL Server version
+- 1 - visible text lines: SQL Server 2022 or newer
+- 1 - visible text lines: SQL Server 2019 or older
+- 1 - visible text lines: Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.
+- sample 005fd26a36ecd3b715881a1c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","radio SQL Server 2022 or newer"] shots/005fd26a36ecd3b715881a1c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (11) + form fields + headings in order + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-guide-give-the-login-access 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Give the login access
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"SQL Server 2022 or newer","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"SQL Server 2019 or older","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2
+- 1 - visible text lines: Give the login access
+- 1 - visible text lines: NT SERVICE\UnravisBlackboxSql cannot read the health numbers.
+- 1 - visible text lines: Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.
+- 1 - visible text lines: Your SQL Server version
+- 1 - visible text lines: SQL Server 2022 or newer
+- 1 - visible text lines: SQL Server 2019 or older
+- 1 - visible text lines: Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.
+- 1 - visible text lines: -- Run in SSMS as an admin. The Blackbox never runs this for you.
+- sample 07f01bd3c6f3188bb70e58df dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","radio SQL Server 2019 or older"] shots/07f01bd3c6f3188bb70e58df-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button Next"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- 1 + visible text lines: Redis
+- sample 328836aa7b455a70f15f1e04 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next"] shots/328836aa7b455a70f15f1e04-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + visible text lines at step "summary What to record Now: Standard"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- 1 - visible text lines: No password
+- 1 - visible text lines: What to record
+- 1 - visible text lines: Now: Standard
+- 1 + visible text lines: Redis
+- 1 + visible text lines: Refused
+- 1 + visible text lines: Step 1
+- 1 + visible text lines: Enter the Redis password
+- 1 + visible text lines: Redis refused the saved password.
+- 1 + visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.
+- sample 9b325ae72346e2acdfe7b42b dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","summary What to record Now: Standard"] shots/9b325ae72346e2acdfe7b42b-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "radio Standard Server figures only."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- 1 - visible text lines: No password
+- sample ca47ba05a14f192c2dd3d6ba dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Standard Server figures only."] shots/ca47ba05a14f192c2dd3d6ba-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Everything Adds running operations and slow counts."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- sample 2b8c1e3f19f3f208feaa4f43 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Everything Adds running operations and slow counts."] shots/2b8c1e3f19f3f208feaa4f43-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Custom Tick the groups you want."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Operations running now How many operations the server is working on at this moment.
+- 1 - controls in order: checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Operations running now How many operations the server is working on at this moment.","type":"checkbox","required":false,"readonly"
+- 1 - form fields: {"label":"Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.","type":"c
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample f2210eb1dde322d213a418b5 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Custom Tick the groups you want."] shots/f2210eb1dde322d213a418b5-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Pick items one by one"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Operations running now How many operations the server is working on at this moment.
+- 1 - controls in order: checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Operations running now How many operations the server is working on at this moment.","type":"checkbox","required":false,"readonly"
+- 1 - form fields: {"label":"Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.","type":"c
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- sample 167a5b609646d1fdfd16e2bb dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","summary Pick items one by one"] shots/167a5b609646d1fdfd16e2bb-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (9) + form fields + headings in order + visible text lines at step "button Done"
+Screens: overview 1
+- 2 + controls in order: button Back
+- 2 - visible text lines: All fine
+- 2 + visible text lines: Back
+- 1 - headings in order: Recording has stopped
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button Open charts: web
+- 1 - controls in order: button Coverage
+- 1 - controls in order: button Recorder Stopped Stopped. The drive is nearly full. Free space on drive D first.
+- 1 - controls in order: button SQL Server No access The login NT SERVICE\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang
+- 1 - controls in order: button Redis Refused Redis refused the saved password.
+- 1 - controls in order: button MongoDB Recording Reads the basic health numbers.
+- 1 - controls in order: button Disk space Too full 8% free. Recording stopped.
+- 1 - controls in order: button Gaps Old gaps 682 gaps, longest 21.6 h.
+- 1 - controls in order: button Files All fine 149 files, kept 7 days.
+- 1 - controls in order: button Time zone All fine Arabian Standard Time
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Recording has stopped
+- 1 - visible text lines: MongoDB saved. This PC now reads localhost:# with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Open charts
+- 1 - visible text lines: Coverage
+- sample 68b17a589959b99a24ae76c1 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","button Done"] shots/68b17a589959b99a24ae76c1-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "summary What to record Now: Everything"
+Screens: sql-server 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Everything
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Everything
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Fixed. SQL Server is recording.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Signs in with
+- 1 - visible text lines: the recorder’s Windows login
+- 1 - visible text lines: Reads
+- 1 - visible text lines: Basic and extra health numbers
+- 1 - visible text lines: Last read
+- 1 - visible text lines: # Dec, #:#
+- 1 - visible text lines: What to record
+- 1 - visible text lines: Now: Everything
+- 1 + visible text lines: Redis
+- 1 + visible text lines: Refused
+- 1 + visible text lines: Step 1
+- sample bd8e255c398cea62b645a9e2 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Everything Adds 15 extra checks, all read only.","button Save and restart","summary What to record Now: Everything"] shots/bd8e255c398cea62b645a9e2-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 0 of 13"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 23ab19b079e37c9309db8e6a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13","checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 0 of 13"] shots/23ab19b079e37c9309db8e6a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "button Tick all"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 9b70b169ac1b89e7aeb65e89 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","button Tick all"] shots/9b70b169ac1b89e7aeb65e89-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "button Untick all"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 0 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 6b7710cad1728483e8a9159c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","button Untick all"] shots/6b7710cad1728483e8a9159c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Batch requests per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 8a0d5cdab673f934d42c6afd dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Batch requests per second"] shots/8a0d5cdab673f934d42c6afd-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox User connections"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 3ff78efb70ddaef789f2af6a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox User connections"] shots/3ff78efb70ddaef789f2af6a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Lock waits per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 5918c92a43c8ea8052e3af0e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Lock waits per second"] shots/5918c92a43c8ea8052e3af0e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Processes blocked"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 5677769a0f54f9cf44f2db6d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Processes blocked"] shots/5677769a0f54f9cf44f2db6d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Memory grants pending"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample c2b307d3abe9dd95c1fdc767 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Memory grants pending"] shots/c2b307d3abe9dd95c1fdc767-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Page life expectancy"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 9b956dde4d76b4f1aa4f06ea dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Page life expectancy"] shots/9b956dde4d76b4f1aa4f06ea-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Free list stalls per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 3f20c59c72460b910c925576 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Free list stalls per second"] shots/3f20c59c72460b910c925576-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Compilations per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 687301ec718c83d6bfec120a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Compilations per second"] shots/687301ec718c83d6bfec120a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Re-compilations per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 1cafe8386cde045cef9bac25 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Re-compilations per second"] shots/1cafe8386cde045cef9bac25-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Deadlocks per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 14b0b773215ecd450d63b1b9 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Deadlocks per second"] shots/14b0b773215ecd450d63b1b9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Lock wait time in milliseconds"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample b73649ddb9ac790eec619a73 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Lock wait time in milliseconds"] shots/b73649ddb9ac790eec619a73-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log flush wait time in milliseconds"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 27db0d5c58e47bbc775ee699 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Log flush wait time in milliseconds"] shots/27db0d5c58e47bbc775ee699-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Forwarded records per second"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 24075ebc43c98a6798c6837d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Forwarded records per second"] shots/24075ebc43c98a6798c6837d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 3 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 3 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample ed52cde575b2ca9dc35be04c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3"] shots/ed52cde575b2ca9dc35be04c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 4 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample e915b5eb064439dcc67cbab8 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4"] shots/e915b5eb064439dcc67cbab8-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 3 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 3 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample d447ea15ab06d1054d77fa31 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3"] shots/d447ea15ab06d1054d77fa31-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Latch waits Light Short internal locks that made work wait. 0 of 2"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 2 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 06359bd2f1f208941f9c64e3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Latch waits Light Short internal locks that made work wait. 0 of 2"] shots/06359bd2f1f208941f9c64e3-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Open transactions Light Writing transactions that are still open. 0 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 3 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 3 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 4d852ce2c54e650bd3e1ebb9 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Open transactions Light Writing transactions that are still open. 0 of 3"] shots/4d852ce2c54e650bd3e1ebb9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 3 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 3 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample ded9e6d2006754ca4966dd4e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3"] shots/ded9e6d2006754ca4966dd4e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 1 of 2 on
+- 1 - controls in order: checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 8 of 8
+- 1 - controls in order: checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 2e76a017e048830e44799808 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Memory 0 of 2 on","checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8"] shots/2e76a017e048830e44799808-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 1 of 2 on
+- 1 - controls in order: checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8
+- 1 - controls in order: checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 1 of 1
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 690eb153b38104cf0095428f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Memory 0 of 2 on","checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1"] shots/690eb153b38104cf0095428f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 1 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 4 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- 1 - controls in order: checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- sample b1499e07b8597ddea5524f62 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4"] shots/b1499e07b8597ddea5524f62-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 1 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 3 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- 1 - controls in order: checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- sample 1e46b23e01fa716436f020b0 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3"] shots/1e46b23e01fa716436f020b0-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 1 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 3 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- 1 - controls in order: checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- sample 34208ed37b9e8109cdcd6cbf dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3"] shots/34208ed37b9e8109cdcd6cbf-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 1 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 4 of 4
+- 1 - controls in order: checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- sample 325527d69a065d7cd71e0d3d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4"] shots/325527d69a065d7cd71e0d3d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 1 of 2 on
+- 1 - controls in order: checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 3 of 3
+- 1 - controls in order: checkbox Availability group queues Light Only if you use availability groups. 0 of 3
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 04520b30dc234c71ffded59f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Disk and availability 0 of 2 on","checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3"] shots/04520b30dc234c71ffded59f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Availability group queues Light Only if you use availability groups. 0 of 3"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 1 of 2 on
+- 1 - controls in order: checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3
+- 1 - controls in order: checkbox Availability group queues Light Only if you use availability groups. 3 of 3
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 7cd41e892c5612a4383c0255 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Disk and availability 0 of 2 on","checkbox Availability group queues Light Only if you use availability groups. 0 of 3"] shots/7cd41e892c5612a4383c0255-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts Light Version, edition, size of the server, database options and settings. 0 of 4"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 2 - controls in order: summary What is recorded
+- 2 - details and summaries: summary What is recorded
+- 2 - visible text lines: What is recorded
+- 2 - visible text lines: Light
+- 2 - visible text lines: Server facts
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 1 of 1 on
+- 1 - controls in order: checkbox Server facts Light Version, edition, size of the server, database options and settings. 4 of 4
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 756a10bd1e1ac1e367f34703 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Server facts 0 of 1 on","checkbox Server facts Light Version, edition, size of the server, database options and settings. 0 of 4"] shots/756a10bd1e1ac1e367f34703-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Heaviest queries Heavier Which query shapes use the most processor time. 0 of 2"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 1 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- 1 - controls in order: checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed
+- sample 357a2f2df244353559ce02d0 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Heaviest queries Heavier Which query shapes use the most processor time. 0 of 2"] shots/357a2f2df244353559ce02d0-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample ebc7bc45f8219bc02e7e401d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed"] shots/ebc7bc45f8219bc02e7e401d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + visible text lines at step "button Change connection"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- 1 - details and summaries: summary If the test fails, copy this script
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample 14d351862765f15fd87dd466 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","button Done","button SQL Server Recording Windows login. Reads the basic health numbers.","button Change connection"] shots/14d351862765f15fd87dd466-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button What is SSMS?"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: SSMS is a free Microsoft tool for SQL Server. The admin opens it, pastes the script and presses Execute.
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- sample 9d1d0a3b2a190fabe6d02889 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button What is SSMS?"] shots/9d1d0a3b2a190fabe6d02889-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + visible text lines at step "summary Show the script"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: -- Run in SSMS as an admin. The Blackbox never runs this for you.
+- 1 - visible text lines: -- Safe to run again: the login is only created when it is missing, and a repeat GRANT changes nothing.
+- 1 - visible text lines: IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
+- 1 - visible text lines: CREATE LOGIN [NT SERVICE\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;
+- sample 2a0579fb5e1f9e8a3ccad25f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","summary Show the script"] shots/2a0579fb5e1f9e8a3ccad25f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "button Copy a note for the server admin"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 - headings in order: NOTE FOR THE SERVER ADMIN
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 - controls in order: button Close note
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- sample c27cbc6900010599b4ba942c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button Copy a note for the server admin"] shots/c27cbc6900010599b4ba942c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button I did it, check again"
+Screens: sql-server 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard The 13 Windows counters and the 7 always-on checks.","type":"radio","required":false,"readonly":false,"placeholder":"","i
+- 1 - form fields: {"label":"Everything Adds 15 extra checks, all read only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Deep Everything, plus the heaviest queries.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Custom Tick the counters and checks you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Fixed. SQL Server is recording.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Signs in with
+- 1 - visible text lines: the recorder’s Windows login
+- sample d0f9b6d9bc07ed823e1b7448 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button I did it, check again"] shots/d0f9b6d9bc07ed823e1b7448-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "button Save and restart"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Everything
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Everything
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- sample a478df49bdeac1de9a66f3df dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Everything Adds running operations and slow counts.","button Save and restart"] shots/a478df49bdeac1de9a66f3df-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "button Discard"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- 1 - visible text lines: No password
+- sample 45aea815fe627598042940ae dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Everything Adds running operations and slow counts.","button Discard"] shots/45aea815fe627598042940ae-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button Start over from Standard"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Operations running now How many operations the server is working on at this moment.
+- 1 - controls in order: checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Operations running now How many operations the server is working on at this moment.","type":"checkbox","required":false,"readonly"
+- 1 - form fields: {"label":"Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.","type":"c
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- sample 187fc2d04af5cdc039fd7a69 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Custom Tick the groups you want.","button Start over from Standard"] shots/187fc2d04af5cdc039fd7a69-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Operations running now How many operations the server is working on at this moment."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Operations running now How many operations the server is working on at this moment.
+- 1 - controls in order: checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Operations running now How many operations the server is working on at this moment.","type":"checkbox","required":false,"readonly"
+- 1 - form fields: {"label":"Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.","type":"c
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample a25334d850413c3e4b533924 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Custom Tick the groups you want.","checkbox Operations running now How many operations the server is working on at this moment."] shots/a25334d850413c3e4b533924-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Operations running now How many operations the server is working on at this moment.
+- 1 - controls in order: checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Operations running now How many operations the server is working on at this moment.","type":"checkbox","required":false,"readonly"
+- 1 - form fields: {"label":"Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on.","type":"c
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample 7b71fbbbb351e70626a041aa dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Custom Tick the groups you want.","checkbox Slow operations MongoDB’s profiler saw How many slow operations MongoDB’s own profiler saw. Needs profiling already on."] shots/7b71fbbbb351e70626a041aa-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (4) + form fields + headings in order + visible text lines at step "button MongoDB Recording Reads the basic health numbers."
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard Server figures only.
+- 1 - controls in order: radio Everything Adds running operations and slow counts.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: button Check connection
+- 1 - controls in order: button Change connection
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 - details and summaries: summary Pick items one by one
+- 1 - form fields: {"label":"Standard Server figures only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Everything Adds running operations and slow counts.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":n
+- 1 - form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- sample 42dbd98982f7e386b392935f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","button Done","button MongoDB Recording Reads the basic health numbers."] shots/42dbd98982f7e386b392935f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: button Tick all
+- 1 - controls in order: button Untick all
+- 1 - controls in order: checkbox Batch requests per second
+- 1 - controls in order: checkbox User connections
+- 1 - controls in order: checkbox Lock waits per second
+- 1 - controls in order: checkbox Processes blocked
+- 1 - controls in order: checkbox Memory grants pending
+- 1 - controls in order: checkbox Page life expectancy
+- 1 - controls in order: checkbox Free list stalls per second
+- 1 - controls in order: checkbox Compilations per second
+- 1 - controls in order: checkbox Re-compilations per second
+- 1 - controls in order: checkbox Deadlocks per second
+- sample 55c0d8c4dfc943fa9feda1f3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Choose counters","checkbox Batch requests per second","checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 12 of 13"] shots/55c0d8c4dfc943fa9feda1f3-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Waiting and blocking 1 of 6 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 1 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 3264e5b10f01a09c94717d40 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","summary Waiting and blocking 1 of 6 on"] shots/3264e5b10f01a09c94717d40-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 3 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 5f90f274c4894dd047012b45 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3","checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 3 of 3"] shots/5f90f274c4894dd047012b45-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 4 of 4"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 7578ddd2bb960a08959d192e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4","checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 4 of 4"] shots/7578ddd2bb960a08959d192e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 3 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample bec26c709d3132a2aa69be25 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3","checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 3 of 3"] shots/bec26c709d3132a2aa69be25-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Latch waits Light Short internal locks that made work wait. 2 of 2"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample c7ee2f567c9d1f144e1d65a7 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Latch waits Light Short internal locks that made work wait. 0 of 2","checkbox Latch waits Light Short internal locks that made work wait. 2 of 2"] shots/c7ee2f567c9d1f144e1d65a7-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Open transactions Light Writing transactions that are still open. 3 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 285c67af87665046019baccb dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Open transactions Light Writing transactions that are still open. 0 of 3","checkbox Open transactions Light Writing transactions that are still open. 3 of 3"] shots/285c67af87665046019baccb-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 3 of 3"
+Screens: sql-server 1
+- 7 - controls in order: summary What is recorded
+- 7 - details and summaries: summary What is recorded
+- 7 - visible text lines: What is recorded
+- 6 - visible text lines: Light
+- 6 - visible text lines: # of # on
+- 4 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: checkbox Locks held and requested Medium How many locks exist, by database, kind and state. 0 of 3
+- 1 - controls in order: checkbox Tasks waiting right now Light Which waits are queued and who is blocked. 0 of 4
+- 1 - controls in order: checkbox Full blocking chain Light Who blocks whom and how deep the chain runs, one row per blocked task. 0 of 3
+- 1 - controls in order: checkbox Latch waits Light Short internal locks that made work wait. 0 of 2
+- 1 - controls in order: checkbox Open transactions Light Writing transactions that are still open. 0 of 3
+- 1 - controls in order: checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3
+- 1 - controls in order: summary Memory 0 of 2 on
+- sample 5cbd465140800585b7e8a419 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Waiting and blocking 0 of 6 on","checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 0 of 3","checkbox Memory grants in detail Light Sizes and waits behind the always-on grant queue. 3 of 3"] shots/5cbd465140800585b7e8a419-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Memory 1 of 2 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 1 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample c7a576ba778ab3087c4ea391 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Memory 0 of 2 on","checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8","summary Memory 1 of 2 on"] shots/c7a576ba778ab3087c4ea391-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 8 of 8"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8
+- 1 - controls in order: checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample d278612e9265052f1284614c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Memory 0 of 2 on","checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8","checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 8 of 8"] shots/d278612e9265052f1284614c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 1 of 1"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: checkbox SQL Server and Windows memory Light How much memory SQL Server uses and how much Windows has left. 0 of 8
+- 1 - controls in order: checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 35ab48c851698e30dc9e8803 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Memory 0 of 2 on","checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 0 of 1","checkbox Biggest memory users inside SQL Server Light The 10 biggest memory clerks, by name. 1 of 1"] shots/35ab48c851698e30dc9e8803-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Sessions and work 1 of 5 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 1 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 9b658982cdac48b0c335f03d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4","summary Sessions and work 1 of 5 on"] shots/9b658982cdac48b0c335f03d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Sessions Light How many sessions are connected, running or in a transaction. 4 of 4"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- sample c20ae81005003f0d38695166 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4","checkbox Sessions Light How many sessions are connected, running or in a transaction. 4 of 4"] shots/c20ae81005003f0d38695166-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 3 of 3"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- sample bba1db318b19e7c41625e358 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3","checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 3 of 3"] shots/bba1db318b19e7c41625e358-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Resource Governor pools Light Only if you use Resource Governor. 3 of 3"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- sample 829164380444ffe569e67aef dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3","checkbox Resource Governor pools Light Only if you use Resource Governor. 3 of 3"] shots/829164380444ffe569e67aef-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 4 of 4"
+Screens: sql-server 1
+- 6 - controls in order: summary What is recorded
+- 6 - details and summaries: summary What is recorded
+- 6 - visible text lines: What is recorded
+- 6 - visible text lines: # of # on
+- 5 - visible text lines: Light
+- 2 - visible text lines: 0 of 4
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: checkbox Sessions Light How many sessions are connected, running or in a transaction. 0 of 4
+- 1 - controls in order: checkbox Worker threads Light How many of SQL Server’s worker threads are busy or stuck. 0 of 3
+- 1 - controls in order: checkbox Resource Governor pools Light Only if you use Resource Governor. 0 of 3
+- 1 - controls in order: checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4
+- sample 9990f5e5f933bdd506793758 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Sessions and work 0 of 5 on","checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 0 of 4","checkbox SQL Server counters read from SQL Light Batches, compiles, page life and log flushes, per database. 4 of 4"] shots/9990f5e5f933bdd506793758-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Disk and availability 1 of 2 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 1 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 2bbd69bd0d9032167980e40d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Disk and availability 0 of 2 on","checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3","summary Disk and availability 1 of 2 on"] shots/2bbd69bd0d9032167980e40d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 3 of 3"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3
+- 1 - controls in order: checkbox Availability group queues Light Only if you use availability groups. 0 of 3
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- sample 18e498c279aeeaf19c742992 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Disk and availability 0 of 2 on","checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3","checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 3 of 3"] shots/18e498c279aeeaf19c742992-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Availability group queues Light Only if you use availability groups. 3 of 3"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 3 - visible text lines: Light
+- 2 - visible text lines: 0 of 3
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: checkbox Disk requests still waiting Light Requests SQL Server sent to disk that have not finished. 0 of 3
+- 1 - controls in order: checkbox Availability group queues Light Only if you use availability groups. 0 of 3
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- sample fbe9c5fcf56da0ee5c714a0a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Disk and availability 0 of 2 on","checkbox Availability group queues Light Only if you use availability groups. 0 of 3","checkbox Availability group queues Light Only if you use availability groups. 3 of 3"] shots/fbe9c5fcf56da0ee5c714a0a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Server facts 1 of 1 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 1 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 0f052e8cc9eade14b3fab05e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Server facts 0 of 1 on","checkbox Server facts Light Version, edition, size of the server, database options and settings. 0 of 4","summary Server facts 1 of 1 on"] shots/0f052e8cc9eade14b3fab05e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts Light Version, edition, size of the server, database options and settings. 4 of 4"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 2 - controls in order: summary What is recorded
+- 2 - details and summaries: summary What is recorded
+- 2 - visible text lines: What is recorded
+- 2 - visible text lines: Light
+- 2 - visible text lines: Server facts
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: checkbox Server facts Light Version, edition, size of the server, database options and settings. 0 of 4
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: button Save and restart
+- sample 824f8b87de46f72681bdb6c3 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Server facts 0 of 1 on","checkbox Server facts Light Version, edition, size of the server, database options and settings. 0 of 4","checkbox Server facts Light Version, edition, size of the server, database options and settings. 4 of 4"] shots/824f8b87de46f72681bdb6c3-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Heaviest queries 1 of 2 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 1 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample 96cfa4cfeccfa162815e8880 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Heaviest queries Heavier Which query shapes use the most processor time. 0 of 2","summary Heaviest queries 1 of 2 on"] shots/96cfa4cfeccfa162815e8880-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 0 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 0 of 2
+- 1 - controls in order: checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed
+- sample 4a38ba23a251638f05634043 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Heaviest queries Heavier Which query shapes use the most processor time. 0 of 2","checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2"] shots/4a38ba23a251638f05634043-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Heaviest queries 2 of 2 on"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: summary What is recorded
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Discard
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- sample d59d131f6072e9e56655fb0a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","summary Heaviest queries 2 of 2 on"] shots/d59d131f6072e9e56655fb0a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Text of the heaviest queries Heavier Needs Heaviest queries Query text can show what people searched for or typed. Unravis removes "
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 1 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- 1 - controls in order: checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed
+- sample 427dd0b75f3e63bcbbad5a0d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","checkbox Text of the heaviest queries Heavier Needs Heaviest queries Query text can show what people searched for or typed. Unravis removes "] shots/427dd0b75f3e63bcbbad5a0d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Longest text kept per query"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample 9d064987b68128ea41edee4d dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","combobox Longest text kept per query"] shots/9d064987b68128ea41edee4d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "option 500 characters"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample 55a41f07e11e46a13f14f2d4 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","option 500 characters"] shots/55a41f07e11e46a13f14f2d4-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "option 1000 characters"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample 358564618f065536ef2d4804 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","option 1000 characters"] shots/358564618f065536ef2d4804-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "option 2000 characters"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample 0c7ec12a1d49fd50f9140999 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","option 2000 characters"] shots/0c7ec12a1d49fd50f9140999-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "option 4000 characters"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 2 - visible text lines: Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and c
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- sample a1b6f84a3996f67cdf6ad85e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","option 4000 characters"] shots/a1b6f84a3996f67cdf6ad85e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button Keep query text"
+Screens: sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 2 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- 1 - controls in order: checkbox Text of the heaviest queries Heavier Needs Heaviest queries Query text can show what people searched for or typed. Unravis removes 
+- sample e0d149d9cb43b2bddb1dec46 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","button Keep query text"] shots/e0d149d9cb43b2bddb1dec46-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + nested scroll areas + visible text lines at step "button Do not keep it"
+Screens: sql-server 1
+- 6 - visible text lines: # of # on
+- 3 - controls in order: summary What is recorded
+- 3 - details and summaries: summary What is recorded
+- 3 - visible text lines: What is recorded
+- 2 - visible text lines: Heaviest queries
+- 2 - visible text lines: Heavier
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Choose what to record
+- 1 - headings in order: Windows counters
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: summary What to record Now: Standard
+- 1 - controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 1 - controls in order: radio Everything Adds 15 extra checks, all read only.
+- 1 - controls in order: radio Deep Everything, plus the heaviest queries.
+- 1 - controls in order: radio Custom Tick the counters and checks you want.
+- 1 - controls in order: button Start over from Standard
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox SQL Server counters in Windows Light Read one at a time from Windows. No SQL login needed. Every 15 s. 13 of 13
+- 1 - controls in order: summary Choose counters
+- 1 - controls in order: summary Waiting and blocking 0 of 6 on
+- 1 - controls in order: summary Memory 0 of 2 on
+- 1 - controls in order: summary Sessions and work 0 of 5 on
+- 1 - controls in order: summary Disk and availability 0 of 2 on
+- 1 - controls in order: summary Server facts 0 of 1 on
+- 1 - controls in order: summary Heaviest queries 1 of 2 on
+- 1 - controls in order: checkbox Heaviest queries Heavier Which query shapes use the most processor time. 2 of 2
+- 1 - controls in order: checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed
+- sample a78a5ace2644b059b3860869 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Check connection","radio Custom Tick the counters and checks you want.","summary Heaviest queries 0 of 2 on","checkbox Text of the heaviest queries off unless ticked Heavier Needs Heaviest queries Query text can show what people searched for or typed","button Do not keep it"] shots/a78a5ace2644b059b3860869-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button Close note"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- 1 + visible text lines: Redis
+- sample 9c66e417a7b5cd114c89a86e dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button Copy a note for the server admin","button Close note"] shots/9c66e417a7b5cd114c89a86e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + visible text lines at step "summary What to record Now: Everything"
+Screens: mongodb 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: summary What to record Now: Everything
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Everything
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Saved. This PC now reads localhost:27017 with Encryption off. Kept in your saved list.
+- 1 - visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 1 - visible text lines: MongoDB
+- 1 - visible text lines: Recording
+- 1 - visible text lines: Port
+- 1 - visible text lines: #
+- 1 - visible text lines: Sign-in
+- 1 - visible text lines: No password
+- 1 - visible text lines: What to record
+- 1 - visible text lines: Now: Everything
+- 1 + visible text lines: Redis
+- 1 + visible text lines: Refused
+- 1 + visible text lines: Step 1
+- 1 + visible text lines: Enter the Redis password
+- 1 + visible text lines: Redis refused the saved password.
+- sample fa5d7f7f24425ab7d1182ae8 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","radio Everything Adds running operations and slow counts.","button Save and restart","summary What to record Now: Everything"] shots/fa5d7f7f24425ab7d1182ae8-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "button Change connection"
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 1
+- 1 - headings in order: MongoDB
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is MongoDB?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Local MongoDB (example)
+- 1 - controls in order: option Orders database (example) (password saved)
+- 1 - controls in order: option Staging cluster (example) (password saved)
+- 1 - controls in order: textbox Connection address
+- 1 - controls in order: radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 - controls in order: radio On, checked with this PC's trust list (use this when the server needs TLS)
+- 1 - controls in order: radio On, with my company's certificate file (CA file)
+- 1 - controls in order: radio On, without checking the certificate (advanced)
+- 1 - controls in order: textbox User name (optional)
+- 1 - controls in order: textbox Password (optional)
+- 1 - controls in order: button How is it handled?
+- 1 - controls in order: textbox Login database (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Connection address","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Off (this server does not use TLS) Ask whoever runs the database if you are not sure.","type":"radio","required":false,"readonly":
+- 1 - form fields: {"label":"On, checked with this PC's trust list (use this when the server needs TLS)","type":"radio","required":false,"readonly":false,"plac
+- sample d522872a35a94ba40fc744ff dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB No answer Nothing answered at localhost:27017.","button Change the whole connection","button Save and check","button Done","button MongoDB Recording Reads the basic health numbers.","button Change connection"] shots/d522872a35a94ba40fc744ff-dark-1440-pair.png
+
+## Only in the prototype
+- 438 visible text lines: # of # on
+- 271 controls in order: summary What is recorded
+- 271 details and summaries: summary What is recorded
+- 271 visible text lines: What is recorded
+- 221 visible text lines: Light
+- 125 visible text lines: SQL Server
+- 123 headings in order: SQL Server
+- 123 controls in order: button What is SQL Server?
+- 92 visible text lines: Recording
+- 88 visible text lines: What to record
+- 87 visible text lines: Next: choose what to record. This is what is recorded now. Press Done to keep it, or change it below.
+- 86 controls in order: summary What to record Now: Standard
+- 86 details and summaries: summary What to record Now: Standard
+- 86 visible text lines: Now: Standard
+- 86 visible text lines: 0 of 3
+- 85 controls in order: summary Pick items one by one
+- 85 details and summaries: summary Pick items one by one
+- 85 visible text lines: Starting point
+- 85 visible text lines: Standard
+- 85 visible text lines: Everything
+- 85 visible text lines: Custom
+- 85 visible text lines: Pick items one by one
+- 84 visible text lines: Heaviest queries
+- 78 headings in order: Choose what to record
+- 78 visible text lines: Choose what to record
+- 77 controls in order: button Save and restart
+- 77 controls in order: button Discard
+- 77 visible text lines: Not saved yet
+- 77 visible text lines: Save and restart
+- 77 visible text lines: Discard
+- 76 controls in order: button Start over from Standard
+- 76 visible text lines: Start over from Standard
+- 76 visible text lines: Your own list.
+- 75 visible text lines: Fixed. SQL Server is recording.
+- 75 visible text lines: Signs in with
+- 75 visible text lines: the recorder’s Windows login
+- 75 visible text lines: Reads
+- 75 visible text lines: Last read
+- 75 visible text lines: # Dec, #:#
+- 75 visible text lines: Server facts
+- 74 controls in order: radio Standard The 13 Windows counters and the 7 always-on checks.
+- 74 controls in order: radio Everything Adds 15 extra checks, all read only.
+- 74 controls in order: radio Deep Everything, plus the heaviest queries.
+- 74 controls in order: radio Custom Tick the counters and checks you want.
+- 74 form fields: {"label":"Standard The 13 Windows counters and the 7 always-on checks.","type":"radio","required":false,"readonly":false,"placeholder":"","i
+- 74 form fields: {"label":"Everything Adds 15 extra checks, all read only.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 74 form fields: {"label":"Deep Everything, plus the heaviest queries.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 74 form fields: {"label":"Custom Tick the counters and checks you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 74 visible text lines: Health numbers only
+- 74 visible text lines: The 13 Windows counters and the 7 always-on checks.
+- 74 visible text lines: Adds 15 extra checks, all read only.
+- 74 visible text lines: Deep
+- 74 visible text lines: Everything, plus the heaviest queries.
+- 74 visible text lines: Tick the counters and checks you want.
+- 74 visible text lines: Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.
+- 73 headings in order: Windows counters
+- 73 controls in order: summary Choose counters
+- 73 details and summaries: summary Choose counters
+- 73 visible text lines: Seven standard checks
+- 73 visible text lines: always on
+
+## Only in the built screen
+- 154 controls in order: button Skip tour
+- 154 visible text lines: Step 1
+- 154 visible text lines: Skip tour
+- 152 visible text lines: Refused
+- 150 form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 149 controls in order: textbox Password
+- 149 visible text lines: Password
+- 145 visible text lines: 1 of 1
+- 136 controls in order: checkbox Show password
+- 136 form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 136 visible text lines: Show password
+- 129 headings in order: Redis
+- 129 headings in order: Enter the Redis password
+- 129 headings in order: Redis needs a look
+- 129 controls in order: button What is Redis?
+- 129 visible text lines: Enter the Redis password
+- 129 visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.
+- 129 visible text lines: This could also be the wrong server name or port.
+- 129 visible text lines: Redis needs a look
+- 129 visible text lines: Redis refused the recorder’s password. Press Save and check.
+- 128 visible text lines: Redis
+- 128 visible text lines: Redis refused the saved password.
+- 126 controls in order: button Save and check
+- 126 visible text lines: Save and check
+- 72 element styles (5): div.detail-wrap[0] size: 640x400
+- 72 element styles (5): h3#dt[0] size: 52x30
+- 72 element styles (5): button.btn[0] size: 215x40
+- 72 element styles (5): button.btn.primary[0] size: 131x40
+- 70 element styles (5): div.pop-body[0] size: 978x484
+- 67 controls in order: button Done
+- 67 visible text lines: Done
+- 60 visible text lines: Change the whole connection
+- 57 controls in order: button Change the whole connection
+- 28 element styles (10): button.btn[0] size: 215x40
+- 28 element styles (10): button.btn[1] size: 61x40
+- 27 element styles (10): div.pop-body[0] size: 978x484
+- 27 element styles (10): div.detail-wrap[0] size: 640x400
+- 27 element styles (10): h3#dt[0] size: 52x30
+- 27 element styles (10): div.pop-foot[0] size: 978x65
+- 26 element styles (10): div.fields[0] size: 606x108
+- 26 element styles (10): div.fld[0] size: 606x108
+- 26 element styles (10): label.showpw[0] size: 606x44
+- 25 headings in order: MongoDB
+- 25 headings in order: Enter the MongoDB sign-in
+- 25 headings in order: MongoDB needs a look
+- 25 controls in order: button What is MongoDB?
+- 25 visible text lines: Enter the MongoDB sign-in
+- 25 visible text lines: Type the user name and password MongoDB expects.
+- 25 visible text lines: Ask whoever runs MongoDB for the recorder’s password.
+- 25 visible text lines: This could also be the wrong address or port. Change the whole connection to fix it.
+- 25 visible text lines: MongoDB needs a look
+- 25 visible text lines: MongoDB refused the recorder’s password. Press Save and check.
+- 24 visible text lines: MongoDB
+- 24 visible text lines: MongoDB refused the saved login.
+- 22 element styles (10): span.bad.chip[0] size: 84x20
+- 20 controls in order: textbox User name
+- 20 form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 20 visible text lines: User name
+- 15 form fields: {"label":"Log folders","type":"textarea","required":false,"readonly":false,"placeholder":"","invalid":null,"value":"C:\\inetpub\\logs\\LogFi
+- 15 element styles (6): div.pop-body[0] size: 978x484
+
+## Missing steps
+- 20 textbox Connection name (optional)
+- 16 textbox Log folders
+- 6 textbox Counters
+- 6 textbox Login database (optional)
+- 6 summary What is recorded
+- 3 option Mandatory
+- 3 checkbox Trust server certificate (this PC only)
+- 3 radio SQL Server 2019 or older
+- 3 textbox Connection address
+- 2 checkbox Save this connection
+- 2 checkbox Show password
+- 2 radio SQL Server 2022 or newer
+- 2 combobox Encrypt
+- 2 option Optional
+- 2 option Strict
+- 2 summary What to record Now: Everything
+- 2 checkbox Deadlock event times Heavier Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, 
+- 2 button Change connection
+- 1 checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 button Copy script
+- 1 button Test again
+- 1 checkbox Process list The busiest programs, plus any you watch. 0 of 1
+- 1 summary Less detail
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4
+- 1 checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1
+- 1 radio Off (this server does not use TLS) Ask whoever runs the database if you are not sure.
+- 1 radio On, without checking the certificate (advanced)
+- 1 button How is it handled?
+- 1 button Test only
+- 1 button Save and check
+- 1 button Next
+- 1 summary What to record Now: Standard
+- 1 radio Standard Server figures only.
+- 1 radio Everything Adds running operations and slow counts.
+- 1 radio Custom Tick the groups you want.
+- 1 summary Pick items one by one
+
+## By screen
+- 68 MISSING sql-server
+- 21 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-644f15
+- 13 MISSING mongodb
+- 10 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-e3e265
+- 10 MISSING mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c
+- 9 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-280111
+- 7 MISSING sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461
+- 5 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-7be07c
+- 5 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-b915cc
+- 5 MISSING sql-server-guide-ask-a-sql-server-admin
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f
+- 3 MISSING mongodb-form-connection-address-off-this-server-does-not-use-ea2413
+- 3 MISSING mongodb-form-use-a-saved-connection-connection-address-off-t-20dfa6
+- 2 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-944139
+- 2 MISSING sql-server-guide-give-the-login-access
+- 1 FAIL mongodb
+- 1 FAIL overview
+- 1 MISSING overview
+
+## By fixture value
+- 183 MISSING who=pc
+- 183 MISSING drives=real
+- 183 MISSING screen=status
+- 129 MISSING outcome=pass
+- 124 MISSING data=many
+- 124 MISSING prob=none
+- 59 MISSING data=real
+- 54 MISSING prob=mongo
+- 54 MISSING outcome=other
+- 5 MISSING prob=redis
+- 2 FAIL who=pc
+- 2 FAIL data=real
+- 2 FAIL outcome=same
+- 2 FAIL drives=real
+- 2 FAIL screen=status
+- 1 FAIL prob=sqlperm
+- 1 FAIL prob=mongo
