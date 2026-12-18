@@ -916,6 +916,7 @@
      "internal/activitylog/**",
      "internal/cicli/**",
      "internal/cliattach/**",
+     "internal/bbhistory/**",
      "internal/clioffline/**",
      "internal/dotnetdiag/**",
      "internal/hsaction/**",
