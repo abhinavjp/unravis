@@ -3,7 +3,7 @@
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { chartsCaption, needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
-  import { ThisPcAsker, namesWith, thisPcStateOf, type ThisPcAnswers } from '../lib/blackboxThisPc';
+  import { ThisPcAsker, namesWith, type ThisPcAnswers } from '../lib/blackboxThisPc';
   import { blackboxApi } from '../lib/blackbox';
   import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { noteTitle } from '../lib/blackboxStatusActions';
@@ -410,7 +410,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={names} asking={thisPcStateOf(draft.server, pc.ownNames ?? [], answers) === 'asking'} settle={async (server) => { await asker.settle(server, pc.ownNames ?? []); return namesNow(); }} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={names} settle={async (server) => { await asker.settle(server, pc.ownNames ?? []); return namesNow(); }} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}

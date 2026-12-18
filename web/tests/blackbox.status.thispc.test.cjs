@@ -148,20 +148,21 @@ test('HOTFIX-TRUST a saved connection that holds the tick for this PC by IP addr
   assert.equal(kept.trust, true);
 });
 
-test('HOTFIX-TRUST the form is wired to the one decision: names with the answers feed every part, the box and the note wait for the answer', () => {
+test('HOTFIX-TRUST the form is wired to the one decision: names with the answers feed every part, and the box or the note is always shown', () => {
   const dlg = read('src', 'components', 'BlackboxStatusDialog.svelte');
   assert.match(dlg, /namesWith\(pc\.ownNames/);
   assert.match(dlg, /editConnection\(db, draft, key, value, names\)/);
   assert.match(dlg, /pc: pcWithNames/);
   assert.match(dlg, /settleThisPc/);
-  assert.match(dlg, /thisPcStateOf\(draft\.server/);
+  assert.doesNotMatch(dlg, /asking=\{/, 'the form is told nothing about a pending answer: it never blanks while asking');
   const run = read('src', 'lib', 'blackboxStatusRun.svelte.ts');
   // The check itself never waits for the answer; only the words of a certificate failure do (and that wait is capped).
   assert.doesNotMatch(run, /await host\.settleThisPc/);
   assert.match(run, /o\.code === 'certificate' \|\| o\.code === 'trust-not-this-pc'\)\) \{\n\s+const asked = host\.settleThisPc\?\.\(draft\.server\);\n\s+if \(asked\) \{ await asked; o = outcomeOfSqlFailure/);
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
-  assert.match(sql, /trustShown = \$derived\(!asking && trustBoxShown/);
-  assert.match(sql, /\{:else if !asking\}/);
+  assert.match(sql, /trustShown = \$derived\(trustBoxShown\(draft\.server, ownNames\)\);/);
+  assert.doesNotMatch(sql, /asking/, 'no pending state in the form: box or note, never neither');
+  assert.match(sql, /\{#if trustShown\}\s*<Field id="f-trust"[^\n]*\n\s*\{:else\}\s*<p class="hint" id="f-trust-note"[^>]*>\{T\.trustRemote\}<\/p>\s*\{\/if\}/);
   const api = read('src', 'lib', 'blackbox.ts');
   assert.match(api, /sqlThisPc: \(server: string\) => call<\{ thisPc: boolean \}>\('POST', '\/this-pc\/sql\/this-pc'/);
 });
@@ -201,4 +202,35 @@ test('HOTFIX-TRUST a name the server is slow to look up does not hold anything: 
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(got.at(-1), ['192.168.4.2', 'yes'], 'the late answer is used');
   assert.equal(P.thisPcStateOf('192.168.4.2', OWN, { '192.168.4.2': 'yes' }), 'this-pc');
+});
+
+test('HOTFIX-TRUST while the answer is pending the form shows what the page rule says now: the box or the note, never neither; a yes swaps the note for the box', () => {
+  const typed = ['', 'web-a', 'WEB-A', 'localhost', '127.0.0.1', '192.168.4.2', '192.168.4.2,1655', 'sql-alias', 'sql01', 'sql01\\inst', 'tcp:web-a,1433', 'x'.repeat(401)];
+  const answers = [undefined, 'yes', 'no', 'failed'];
+  let sawNoteWhilePending = 0;
+  for (const server of typed) {
+    for (const a of answers) {
+      const given = a === undefined ? {} : { [P.answerKey(server)]: a };
+      const names = P.namesWith(OWN, given);
+      // The form shows the box when this is true and the note when it is false: exactly one of the two, whatever the state.
+      const box = C.trustBoxShown(server, names);
+      assert.equal(typeof box, 'boolean', server + ' ' + a);
+      const state = P.thisPcStateOf(server, OWN, given);
+      if (state === 'asking') {
+        // Pending: the page rule as it stands. Another computer by that rule, so the note, and never the box.
+        assert.equal(box, false, 'pending shows the note: ' + server);
+        sawNoteWhilePending++;
+      }
+      if (a === 'yes' && server.trim() !== '' && C.trustBoxShown(server, OWN) === false && state === 'this-pc') assert.equal(box, true, 'a yes swaps the note for the box: ' + server);
+      // A failed answer and a no answer never make the PC "this PC" by themselves.
+      if (a === 'failed' || a === 'no') assert.equal(box, C.trustBoxShown(server, OWN), 'only a yes changes the page rule: ' + server + ' ' + a);
+      assert.equal(state === 'this-pc', server.trim() !== '' && box, 'the state and the box agree: ' + server + ' ' + a);
+    }
+  }
+  assert.ok(sawNoteWhilePending >= 4, 'the pending states were exercised');
+  // Typing again while pending keeps the draft: the edit function takes the merged names and a tick is only kept while the box exists.
+  const names = P.namesWith(OWN, { '192.168.4.2,1655': 'yes' });
+  const d = { ...draft({ server: '192.168.4.2,1655' }), trust: false };
+  assert.equal(C.editConnection('sql', d, 'trust', true, names).trust, true, 'after the yes the box is live and the tick is kept');
+  assert.equal(C.editConnection('sql', d, 'trust', true, OWN).trust, false, 'before the yes there is no box and no tick');
 });

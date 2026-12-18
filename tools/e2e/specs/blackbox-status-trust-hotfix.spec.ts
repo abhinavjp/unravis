@@ -158,14 +158,16 @@ test.describe('1440 px', () => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
-    const asked = await stubThisPcAnswer(page, ['192.168.4.2,1655', 'sql-alias'], { delayMs: 700 });
+    const asked = await stubThisPcAnswer(page, ['192.168.4.2,1655', 'sql-alias'], { delayMs: 2200 });
     const dlg = await openSqlForm(page);
     await fillLogin(dlg, '192.168.4.2,1655');
-    // While the server has not answered the form says nothing about the certificate box (no note that it is unavailable, no box).
+    // While the server has not answered the form is never blank: it shows what the page rule says right now (another computer: the note, no box).
+    await expect(dlg.locator('#f-trust-note')).toBeVisible({ timeout: 300 });
     await expect(dlg.locator('#f-trust')).toHaveCount(0);
-    await expect(dlg.locator('#f-trust-note')).toHaveCount(0);
+    // The answer says this PC: the box takes the note's place and what was typed stays.
     await expect(dlg.locator('#f-trust')).toBeVisible();
     await expect(dlg.locator('#f-trust-note')).toHaveCount(0);
+    await expect(dlg.getByLabel('Server name')).toHaveValue('192.168.4.2,1655');
     expect(asked).toEqual(['192.168.4.2,1655']);
     await dlg.locator('#f-trust').check();
     await expect(dlg.locator('#f-trust')).toBeChecked();
@@ -185,6 +187,21 @@ test.describe('1440 px', () => {
     expect(aTested).toBe(aStarted);
     expect(aTested).not.toMatch(/\btick\b/i);
     expect(sent.every((x) => x.server === 'sql-alias' && x.trustServerCertificate === true)).toBe(true);
+  });
+
+  test('HOTFIX-TRUST (real server) a slow answer never blanks the form: the note shows at once, stays when the answer is no or fails, and the box never appears by itself', async ({ page, allow }) => {
+    allow(/status of (4|5)\d\d.*this-pc/, 'the stubbed failing this-PC answer');
+    await stubWorld(page, 'sql', {});
+    const asked = await stubThisPcAnswer(page, [], { delayMs: 2200 });
+    const dlg = await openSqlForm(page);
+    await fillLogin(dlg, '192.168.4.9');
+    await expect(dlg.locator('#f-trust-note')).toBeVisible({ timeout: 300 });
+    await expect(dlg.locator('#f-trust')).toHaveCount(0);
+    await expect.poll(() => asked.length, { timeout: 4000 }).toBe(1);
+    // The answer comes back no: the same note, still no box, no flicker through an empty state.
+    await page.waitForTimeout(2800);
+    await expect(dlg.locator('#f-trust-note')).toBeVisible();
+    await expect(dlg.locator('#f-trust')).toHaveCount(0);
   });
 
   test('HOTFIX-TRUST (real server) a Test only pressed before the server has answered runs at once, and the certificate failure that follows is worded from the answer', async ({ page, allow }) => {

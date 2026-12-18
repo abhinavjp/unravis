@@ -6,7 +6,7 @@ import { sqlHostOf, isThisPcServer } from './blackboxWhole';
 
 export type ThisPcAnswer = 'yes' | 'no' | 'failed';
 export type ThisPcAnswers = Readonly<Record<string, ThisPcAnswer>>;
-/** What the form knows about the typed server: nothing typed, this PC, not yet answered, or another computer. */
+/** What the form knows about the typed server: nothing typed, this PC, not yet answered, or another computer. Informational: the form never shows "nothing" for any of these (it reads the page rule, see trustBoxShown). */
 export type ThisPcState = 'empty' | 'this-pc' | 'asking' | 'other';
 
 /** The server will not look at a name longer than this (the form's own limit). */
