@@ -161,6 +161,11 @@ type PageOut struct {
 type ServerResult struct {
 	Host string `json:"host,omitempty"`
 	ID   string `json:"id,omitempty"`
+	// Status is data when the server was read (the coverage says how completely), or collection_failed when it could not be (Reason says why:
+	// unreachable, busy, manifest-unreadable). One server failing never fails the others.
+	Status   string `json:"status"`
+	Reason   string `json:"reason,omitempty"`
+	Evidence string `json:"evidence,omitempty"`
 	// RetainedFrom is the start of the oldest hour file the recording still holds (nil when it holds none).
 	RetainedFrom *time.Time `json:"retainedFrom,omitempty"`
 	Read         ReadInfo   `json:"read"`
@@ -230,6 +235,8 @@ type Row struct {
 	Collector string    `json:"collector"`
 	Run       string    `json:"run,omitempty"`
 	Seq       uint64    `json:"seq,omitempty"`
+	// RecordID is stable for the same record and unique across servers (Options.RecordID, the Blackbox record id rule, when given).
+	RecordID string `json:"recordId,omitempty"`
 	// Values is the collector's own figures. A reading that was not taken is absent, never 0.
 	Values map[string]any `json:"values"`
 }
@@ -249,6 +256,9 @@ type Options struct {
 	Off map[string]string
 	// Restricted names collectors this caller may not be served (policy). They are neither read nor listed in rows. Value is the reason word.
 	Restricted map[string]string
+	// RecordID makes a row's record id from the server key, the collector, the time and a discriminator (collector, run, seq). The server route gives
+	// the Blackbox record id rule; the default is a plain colon-joined id.
+	RecordID func(server, collector string, t time.Time, disc string) string
 }
 
 // qtextCollector is the SQL statement text collector. It is always restricted: see statementTextServed.
@@ -299,6 +309,7 @@ type cursor struct {
 	T   time.Time `json:"t"`
 	C   string    `json:"c"`
 	S   uint64    `json:"s"`
+	Srv string    `json:"v,omitempty"`
 	Run string    `json:"r,omitempty"`
 }
 
@@ -322,10 +333,12 @@ func decodeCursor(s string) (cursor, error) {
 }
 
 // rowAfter says whether a row sorts after the cursor.
-func (c cursor) rowAfter(t time.Time, coll string, seq uint64, run string) bool {
+func (c cursor) rowAfter(t time.Time, srv, coll string, seq uint64, run string) bool {
 	switch {
 	case !t.Equal(c.T):
 		return t.After(c.T)
+	case srv != c.Srv:
+		return srv > c.Srv
 	case coll != c.C:
 		return coll > c.C
 	case seq != c.S:
@@ -333,4 +346,11 @@ func (c cursor) rowAfter(t time.Time, coll string, seq uint64, run string) bool 
 	default:
 		return run > c.Run
 	}
+}
+
+// MaxServers is the most servers one request may name.
+const MaxServers = 16
+
+func defaultRecordID(server, collector string, t time.Time, disc string) string {
+	return server + ":" + collector + ":" + t.UTC().Format("20060102T150405.000000000Z") + ":" + disc
 }

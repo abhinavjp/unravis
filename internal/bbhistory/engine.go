@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,9 @@ import (
 // Server is one server's recording: where to read it and its manifest (read with Source.Manifest by the caller, so the engine
 // never decides which manifest generation is current).
 type Server struct {
+	// Err is set by a caller that could not even get this server's manifest (unreachable, key refused). The server is then answered as
+	// collection_failed and the others are read as usual.
+	Err      *Error
 	Host     string
 	ID       string
 	Source   blackbox.Source
@@ -30,9 +34,12 @@ type Server struct {
 // Time: the existing read slot (blackbox.ReadSamples acquires it for every hour read) and Options.WallCap (40 s by default).
 // Input: Options.MaxReadBytes over the whole read.
 func Run(ctx context.Context, srv Server, req Request, opt Options) (*Response, *Error) {
-	now := time.Now
-	if opt.Now != nil {
-		now = opt.Now
+	return runMany(ctx, []Server{srv}, req, opt, true)
+}
+
+func normalize(opt Options) Options {
+	if opt.Now == nil {
+		opt.Now = time.Now
 	}
 	if opt.MaxReadBytes <= 0 {
 		opt.MaxReadBytes = DefaultReadBytes
@@ -43,14 +50,15 @@ func Run(ctx context.Context, srv Server, req Request, opt Options) (*Response, 
 	if opt.WallCap <= 0 {
 		opt.WallCap = DefaultWallCap
 	}
-	q, perr := plan(srv, req, opt, now())
-	if perr != nil {
-		return nil, perr
+	return opt
+}
+
+// serverKey names a server in cursors and rows: its id, else its host.
+func serverKey(s Server) string {
+	if s.ID != "" {
+		return s.ID
 	}
-	ctx, cancel := context.WithTimeout(ctx, opt.WallCap)
-	defer cancel()
-	e := &engine{ctx: ctx, srv: srv, q: q, opt: opt}
-	return e.run()
+	return s.Host
 }
 
 // query is a request after it was checked and resolved.
@@ -77,7 +85,7 @@ type query struct {
 
 func bad(msg string) *Error { return &Error{Code: CodeBadRequest, Message: msg} }
 
-func plan(srv Server, req Request, opt Options, now time.Time) (*query, *Error) {
+func plan(key string, req Request, opt Options, now time.Time) (*query, *Error) {
 	if req.Contract != Contract {
 		return nil, bad(`The request must say "contract":"history.v1".`)
 	}
@@ -169,7 +177,7 @@ func plan(srv Server, req Request, opt Options, now time.Time) (*query, *Error) 
 		return nil, bad("The page limit is at most 5000 rows.")
 	}
 	h := sha256.New()
-	_, _ = h.Write([]byte(srv.ID + "|" + srv.Host + "|" + q.from.Format(time.RFC3339Nano) + "|" + q.reqTo.Format(time.RFC3339Nano) + "|" + strings.Join(q.collectors, ",")))
+	_, _ = h.Write([]byte(key + "|" + q.from.Format(time.RFC3339Nano) + "|" + q.reqTo.Format(time.RFC3339Nano) + "|" + strings.Join(q.collectors, ",")))
 	q.hash = hex.EncodeToString(h.Sum(nil))[:16]
 	q.readFrom = q.from
 	if req.Page.Cursor != "" {
@@ -190,6 +198,7 @@ func plan(srv Server, req Request, opt Options, now time.Time) (*query, *Error) 
 type engine struct {
 	ctx context.Context
 	srv Server
+	key string
 	q   *query
 	opt Options
 
@@ -390,7 +399,7 @@ func contentful(s *blackbox.Sample, c string) bool {
 	return true
 }
 
-func (e *engine) run() (*Response, *Error) {
+func (e *engine) run() *Error {
 	e.prepare()
 	q := e.q
 	startHour := q.readFrom.Truncate(time.Hour)
@@ -403,13 +412,13 @@ func (e *engine) run() (*Response, *Error) {
 			break
 		}
 		if perr := e.hour(hs); perr != nil {
-			return nil, perr
+			return perr
 		}
 		if e.full && !q.needCov {
 			e.stopped = "page-full"
 		}
 	}
-	return e.finish(), nil
+	return nil
 }
 
 func ctxStop(err error) string {
@@ -567,14 +576,19 @@ func (e *engine) emit(refs []ref, samples []blackbox.Sample, sqlSamples []blackb
 		}
 	})
 	for _, r := range refs {
-		if e.q.cur != nil && !e.q.cur.rowAfter(r.t.UTC(), r.c, r.seq, r.run) {
+		if e.q.cur != nil && !e.q.cur.rowAfter(r.t.UTC(), e.key, r.c, r.seq, r.run) {
 			continue
 		}
 		if e.full {
 			e.hasMore = true
 			return
 		}
-		row := Row{T: r.t.UTC(), Server: e.srv.Host, Collector: r.c, Run: r.run, Seq: r.seq}
+		row := Row{T: r.t.UTC(), Server: e.key, Collector: r.c, Run: r.run, Seq: r.seq}
+		mk := e.opt.RecordID
+		if mk == nil {
+			mk = defaultRecordID
+		}
+		row.RecordID = mk(e.key, r.c, row.T, r.c+"|"+r.run+"|"+strconv.FormatUint(r.seq, 10))
 		if r.main >= 0 {
 			row.Values = clioffline.GroupValues(&samples[r.main], r.c)
 		} else {
@@ -587,7 +601,7 @@ func (e *engine) emit(refs []ref, samples []blackbox.Sample, sqlSamples []blackb
 		}
 		e.rows = append(e.rows, row)
 		e.rowBytes += len(b)
-		e.last = &cursor{Q: e.q.hash, T: row.T, C: row.Collector, S: row.Seq, Run: row.Run}
+		e.last = &cursor{Q: e.q.hash, T: row.T, Srv: e.key, C: row.Collector, S: row.Seq, Run: row.Run}
 	}
 }
 
@@ -703,36 +717,24 @@ func (e *engine) sqlCell(hs time.Time, c string, st hourState, t *tally) (string
 // precedence orders the missing words when a collector has no data anywhere in the range: the one that most limits trust comes first.
 var precedence = []string{StatusRestricted, StatusCollectionFailed, StatusExpired, StatusNeverRecorded, StatusCollectorOff, StatusNoEvents}
 
-func (e *engine) finish() *Response {
-	q := e.q
+func (e *engine) result() ServerResult {
 	info := e.info
 	info.BytesRead = e.bytesRead
 	info.Stopped = e.stopped
 	info.Complete = len(info.Torn) == 0 && len(info.Dropped) == 0 && len(info.Missing) == 0 && len(info.Corrupt) == 0 && !info.Newer &&
 		(e.stopped == "" || e.stopped == "page-full") &&
 		info.SQL.Dropped == 0 && info.SQL.Corrupt == 0 && info.SQL.Torn == 0 && !info.SQL.Limited && !info.SQL.Locked
-	res := ServerResult{Host: e.srv.Host, ID: e.srv.ID, Read: info}
+	res := ServerResult{Host: e.srv.Host, ID: e.srv.ID, Status: StatusData, Read: info}
 	if !e.oldest.IsZero() {
 		t := e.oldest
 		res.RetainedFrom = &t
 	}
-	if q.needCov {
+	if e.q.needCov {
 		for _, c := range e.q.collectors {
 			res.Coverage = append(res.Coverage, e.coverageOf(c))
 		}
 	}
-	rows := e.rows
-	out := &Response{
-		Contract: Contract,
-		Range:    RangeOut{From: q.from, To: q.to, Bounds: Bounds, TimeZone: "UTC", ClippedTo: q.clipped},
-		Servers:  []ServerResult{res},
-		Timeline: rows,
-		Page:     PageOut{Rows: len(rows), Bytes: e.rowBytes},
-	}
-	if e.hasMore && e.last != nil {
-		out.Page.NextCursor = encodeCursor(*e.last)
-	}
-	return out
+	return res
 }
 
 func (e *engine) coverageOf(c string) Coverage {
