@@ -1,0 +1,1012 @@
+# Gate summary
+
+```
+{"states":10834,"pass":10050,"fail":746,"missing":38}
+```
+
+## 702 x FAIL: picture
+Screens: mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c 226, disk-space-form-all-drives-every-drive-in-this-pc-including-309078 141, disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd 88, disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37 60, sql-server-guide-give-the-login-access 39, disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a 36, mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1 34, disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047 17, sql-server-guide-create-the-login-first 14, gaps 13, time-zone 13, disk-space-form-all-drives-every-drive-in-this-pc-including-901881 10, disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a 8, sql-server 3
+- 702 ~ picture: null -> null
+- sample c4c839798fca6758557f1896 dark 1440 {"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB Not set up Not found on this PC. Set it up only if you use it.","button Set up MongoDB recording"] shots/c4c839798fca6758557f1896-dark-1440-pair.png
+- sample aad87f980369ec00e1d94f20 dark 1440 {"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too"] shots/aad87f980369ec00e1d94f20-dark-1440-pair.png
+- sample cc0dfde430575144e957133c dark 1440 {"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary Which drives to watch Now: D: only"] shots/cc0dfde430575144e957133c-dark-1440-pair.png
+- sample 095b4d55e21eae13e5863ceb dark 1440 {"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB Not set up Not found on this PC. Set it up only if you use it.","button Set up MongoDB recording","combobox Use a saved connection"] shots/095b4d55e21eae13e5863ceb-dark-1440-pair.png
+
+## 36 x FAIL: element styles (4) + picture
+Screens: list-row 36
+- 36 - element styles (4): span.pill[0] size: 79x18
+- 36 + element styles (4): span.pill[0] size: 83x18
+- 36 ~ picture: null -> null
+- 18 - element styles (4): div.row-top[0] size: 526x24
+- 18 - element styles (4): div.row-btns[0] size: 526x40
+- 18 - element styles (4): details.bb-more[0] size: 526x33
+- 18 + element styles (4): div.row-top[0] size: 433x50
+- 18 + element styles (4): div.row-btns[0] size: 433x40
+- 18 + element styles (4): details.bb-more[0] size: 433x33
+- 18 - element styles (4): div.row-top[0] size: 332x52
+- 18 - element styles (4): div.row-btns[0] size: 332x44
+- 18 - element styles (4): details.bb-more[0] size: 332x33
+- 18 + element styles (4): div.row-top[0] size: 325x52
+- 18 + element styles (4): div.row-btns[0] size: 325x44
+- 18 + element styles (4): details.bb-more[0] size: 325x33
+- sample 3195c2da703cdf9aa4623a53 dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path [] shots/3195c2da703cdf9aa4623a53-dark-1440-pair.png
+- sample 8eb77d19ad457541d6d91af4 dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Close"] shots/8eb77d19ad457541d6d91af4-dark-1440-pair.png
+- sample 3e0bdc761bdadd8017e23003 dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Close"] shots/3e0bdc761bdadd8017e23003-dark-1440-pair.png
+- sample 0bbe05bd02b591eeecb80071 dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","button Close"] shots/0bbe05bd02b591eeecb80071-dark-1440-pair.png
+
+## 8 x FAIL (deviation): element styles (4)
+Screens: list-row 8
+- 8 - element styles (4): span.pill[0] size: 79x18
+- 8 + element styles (4): span.pill[0] size: 83x18
+- 4 - element styles (4): div.row-top[0] size: 526x24
+- 4 - element styles (4): div.row-btns[0] size: 526x40
+- 4 - element styles (4): details.bb-more[0] size: 526x33
+- 4 + element styles (4): div.row-top[0] size: 433x50
+- 4 + element styles (4): div.row-btns[0] size: 433x40
+- 4 + element styles (4): details.bb-more[0] size: 433x33
+- 4 - element styles (4): div.row-top[0] size: 332x52
+- 4 - element styles (4): div.row-btns[0] size: 332x44
+- 4 - element styles (4): details.bb-more[0] size: 332x33
+- 4 + element styles (4): div.row-top[0] size: 325x52
+- 4 + element styles (4): div.row-btns[0] size: 325x44
+- 4 + element styles (4): details.bb-more[0] size: 325x33
+- sample 01fa264328c37fea40da299a dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Redis Not set up Not found on this server.","button Close"] shots/01fa264328c37fea40da299a-dark-1440-pair.png
+- sample a952d5bbd9cbe21c5a155ea3 dark 1440 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB Not set up Not found on this server.","button Close"] shots/a952d5bbd9cbe21c5a155ea3-dark-1440-pair.png
+- sample 01fa264328c37fea40da299a dark 390 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Redis Not set up Not found on this server.","button Close"] shots/01fa264328c37fea40da299a-dark-390-pair.png
+- sample a952d5bbd9cbe21c5a155ea3 dark 390 {"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button MongoDB Not set up Not found on this server.","button Close"] shots/a952d5bbd9cbe21c5a155ea3-dark-390-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Add a path"
+Screens: disk-space-form-all-drives-every-drive-in-this-pc-including-309078 6
+- 12 - visible text lines: D:
+- 6 - headings in order: Disk space
+- 6 - headings in order: Choose what to watch
+- 6 - headings in order: Drives in this PC
+- 6 - headings in order: Network shares and folders
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is Disk space?
+- 6 - controls in order: button Watch other drives too
+- 6 - controls in order: summary Which drives to watch Now: D: only
+- 6 - controls in order: checkbox All drives Every drive in this PC, including ones you add later. 1 of 2
+- 6 - controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 6 - controls in order: textbox Add a path
+- 6 - controls in order: button Test this path
+- 6 - controls in order: button Add to list
+- 6 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 6 - controls in order: button Copy the folder path
+- 6 - controls in order: button Open the folder
+- 6 + controls in order: button What is Redis?
+- 6 + controls in order: textbox Password
+- 6 + controls in order: checkbox Show password
+- 6 + controls in order: button Save and check
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - details and summaries: summary Which drives to watch Now: D: only
+- 6 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 6 - form fields: {"label":"All drives Every drive in this PC, including ones you add later. 1 of 2","type":"checkbox","required":false,"readonly":false,"plac
+- 6 - form fields: {"label":"C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB","type":"checkbox","required":false,"readonly"
+- sample c612fe944830418ea4e59b9b dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","textbox Add a path"] shots/c612fe944830418ea4e59b9b-dark-1440-pair.png
+- sample b4f5682378f5eed4a6941a53 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","textbox Add a path"] shots/b4f5682378f5eed4a6941a53-dark-1440-pair.png
+- sample ffeac77bca060351b210bf61 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","textbox Add a path"] shots/ffeac77bca060351b210bf61-dark-1440-pair.png
+- sample 57eb197afb9466823c0ef8fc dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","textbox Add a path"] shots/57eb197afb9466823c0ef8fc-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (7) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Add a path"
+Screens: disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd 6
+- 12 - visible text lines: D:
+- 12 - visible text lines: Not saved yet
+- 6 - headings in order: Disk space
+- 6 - headings in order: Choose what to watch
+- 6 - headings in order: Drives in this PC
+- 6 - headings in order: Network shares and folders
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is Disk space?
+- 6 - controls in order: button Watch other drives too
+- 6 - controls in order: summary Which drives to watch Not saved yet
+- 6 - controls in order: checkbox All drives Every drive in this PC, including ones you add later. 2 of 2
+- 6 - controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 6 - controls in order: textbox Add a path
+- 6 - controls in order: button Test this path
+- 6 - controls in order: button Add to list
+- 6 - controls in order: button Save and restart
+- 6 - controls in order: button Discard
+- 6 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 6 - controls in order: button Copy the folder path
+- 6 - controls in order: button Open the folder
+- 6 + controls in order: button What is Redis?
+- 6 + controls in order: textbox Password
+- 6 + controls in order: checkbox Show password
+- 6 + controls in order: button Save and check
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - details and summaries: summary Which drives to watch Not saved yet
+- sample dede5d90a823c1982f8430bc dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","textbox Add a path"] shots/dede5d90a823c1982f8430bc-dark-1440-pair.png
+- sample 13c7856d860594bbd8e9992e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","textbox Add a path"] shots/13c7856d860594bbd8e9992e-dark-1440-pair.png
+- sample 51f0efce8a7409d978c3d6e7 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","textbox Add a path"] shots/51f0efce8a7409d978c3d6e7-dark-1440-pair.png
+- sample 504ce00f0cf5c823402f4859 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","textbox Add a path"] shots/504ce00f0cf5c823402f4859-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (17) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: radio SQL Server 2022 or newer
+- 3 - controls in order: radio SQL Server 2019 or older
+- 3 - controls in order: button Copy script
+- 3 - controls in order: button Test again
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is Redis?
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- 3 - details and summaries: summary What can it do?
+- sample 13c6fe1349d1883589260f00 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/13c6fe1349d1883589260f00-dark-1440-pair.png
+- sample 9aece54a2adb595eeaabc573 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/9aece54a2adb595eeaabc573-dark-1440-pair.png
+- sample b0fb5326cb2067960a3a2a93 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/b0fb5326cb2067960a3a2a93-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: summary More settings
+- 3 - controls in order: combobox Encrypt
+- 3 - controls in order: option Mandatory
+- 3 - controls in order: option Optional
+- 3 - controls in order: option Strict
+- 3 - controls in order: checkbox Trust server certificate (this PC only)
+- 3 - controls in order: textbox Database (optional)
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is Redis?
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- sample a8be3e5151e2b5caacf997b1 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/a8be3e5151e2b5caacf997b1-dark-1440-pair.png
+- sample d505a598fa9ed422b0aa447b dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/d505a598fa9ed422b0aa447b-dark-1440-pair.png
+- sample 239bcf383627eeb4f7a1fa8c dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/239bcf383627eeb4f7a1fa8c-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (7) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Keep for (days)"
+Screens: disk-space-form-short-1-gb-cap-3-days-normal-2-gb-cap-7-days-35bd4e 3
+- 3 - headings in order: Disk space
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is Disk space?
+- 3 - controls in order: button Watch other drives too
+- 3 - controls in order: summary Which drives to watch Now: D: only
+- 3 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 3 - controls in order: radio Short 1 GB cap, 3 days
+- 3 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 3 - controls in order: radio Long 10 GB cap, 30 days
+- 3 - controls in order: summary Custom
+- 3 - controls in order: textbox Stop writing below (% free)
+- 3 - controls in order: textbox Size cap (GB)
+- 3 - controls in order: textbox Keep for (days)
+- 3 - controls in order: button Save and restart
+- 3 - controls in order: button Copy the folder path
+- 3 - controls in order: button Open the folder
+- 3 + controls in order: button What is Redis?
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- 3 - details and summaries: summary Which drives to watch Now: D: only
+- 3 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 3 - details and summaries: summary Custom
+- 3 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 3 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample e143ae659a39352bd3361abf dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","summary Custom","textbox Stop writing below (% free)","textbox Size cap (GB)","textbox Keep for (days)"] shots/e143ae659a39352bd3361abf-dark-1440-pair.png
+- sample 47567b2d11d55fbfa3e3ef47 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","summary Custom","textbox Stop writing below (% free)","textbox Size cap (GB)","textbox Keep for (days)"] shots/47567b2d11d55fbfa3e3ef47-dark-1440-pair.png
+- sample a8b8db37e657f4b81ac8a5c9 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","summary Custom","textbox Stop writing below (% free)","textbox Size cap (GB)","textbox Keep for (days)"] shots/a8b8db37e657f4b81ac8a5c9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test this path"
+Screens: disk-space-form-all-drives-every-drive-in-this-pc-including-309078 1
+- 2 - visible text lines: D:
+- 1 - headings in order: Disk space
+- 1 - headings in order: Choose what to watch
+- 1 - headings in order: Drives in this PC
+- 1 - headings in order: Network shares and folders
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: checkbox All drives Every drive in this PC, including ones you add later. 1 of 2
+- 1 - controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 1 - controls in order: textbox Add a path
+- 1 - controls in order: button Test this path
+- 1 - controls in order: button Add to list
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - form fields: {"label":"All drives Every drive in this PC, including ones you add later. 1 of 2","type":"checkbox","required":false,"readonly":false,"plac
+- 1 - form fields: {"label":"C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB","type":"checkbox","required":false,"readonly"
+- sample 6eedaf93ed0da49d6ad530e4 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","button Test this path"] shots/6eedaf93ed0da49d6ad530e4-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Short 1 GB cap, 3 days"
+Screens: disk-space 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: radio Short 1 GB cap, 3 days
+- 1 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 1 - controls in order: radio Long 10 GB cap, 30 days
+- 1 - controls in order: summary Custom
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - details and summaries: summary Custom
+- 1 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Long 10 GB cap, 30 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample 0b65abee1cafc1bda861d99d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","radio Short 1 GB cap, 3 days"] shots/0b65abee1cafc1bda861d99d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Normal 2 GB cap, 7 days, recommended"
+Screens: disk-space 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: radio Short 1 GB cap, 3 days
+- 1 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 1 - controls in order: radio Long 10 GB cap, 30 days
+- 1 - controls in order: summary Custom
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - details and summaries: summary Custom
+- 1 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Long 10 GB cap, 30 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample 4c7c4425f864e3684e2d6aeb dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","radio Normal 2 GB cap, 7 days, recommended"] shots/4c7c4425f864e3684e2d6aeb-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Long 10 GB cap, 30 days"
+Screens: disk-space 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: radio Short 1 GB cap, 3 days
+- 1 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 1 - controls in order: radio Long 10 GB cap, 30 days
+- 1 - controls in order: summary Custom
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - details and summaries: summary Custom
+- 1 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Long 10 GB cap, 30 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample 48a2c0d94e577d4d8a3a67f0 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","radio Long 10 GB cap, 30 days"] shots/48a2c0d94e577d4d8a3a67f0-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (7) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Custom"
+Screens: disk-space-form-short-1-gb-cap-3-days-normal-2-gb-cap-7-days-35bd4e 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: radio Short 1 GB cap, 3 days
+- 1 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 1 - controls in order: radio Long 10 GB cap, 30 days
+- 1 - controls in order: summary Custom
+- 1 - controls in order: textbox Stop writing below (% free)
+- 1 - controls in order: textbox Size cap (GB)
+- 1 - controls in order: textbox Keep for (days)
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - details and summaries: summary Custom
+- 1 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample c86b61d695cc0a0383f06e87 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","summary Custom"] shots/c86b61d695cc0a0383f06e87-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button Save and restart"
+Screens: disk-space 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: radio Short 1 GB cap, 3 days
+- 1 - controls in order: radio Normal 2 GB cap, 7 days, recommended
+- 1 - controls in order: radio Long 10 GB cap, 30 days
+- 1 - controls in order: summary Custom
+- 1 - controls in order: button Save and restart
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - details and summaries: summary Custom
+- 1 - form fields: {"label":"Short 1 GB cap, 3 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Normal 2 GB cap, 7 days, recommended","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Long 10 GB cap, 30 days","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- sample ce7c89fc14c154ba88b1730e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","summary How much to keep Now: 2 GB cap, 7 days","button Save and restart"] shots/ce7c89fc14c154ba88b1730e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (17) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- sample d77e2d23b8e71de59b692f4a dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","radio SQL Server 2022 or newer"] shots/d77e2d23b8e71de59b692f4a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (17) + form fields + headings in order + nested scroll areas + visible text lines at step "button Copy script"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- sample 7c616e5882842483bb559db9 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Copy script"] shots/7c616e5882842483bb559db9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (17) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test again"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- sample ef2025e612487c5fbfa4f897 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Test again"] shots/ef2025e612487c5fbfa4f897-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Encrypt"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- sample 2968b559c135fa8e28faf6b6 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","combobox Encrypt"] shots/2968b559c135fa8e28faf6b6-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option Mandatory"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- sample e0d45355b620b52e9c24532d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Mandatory"] shots/e0d45355b620b52e9c24532d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option Optional"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- sample 66a41de2a209ac2f1f82baba dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Optional"] shots/66a41de2a209ac2f1f82baba-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option Strict"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- sample 8f420ec10d5f449abb97cb58 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Strict"] shots/8f420ec10d5f449abb97cb58-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Trust server certificate (this PC only)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- sample 784d21721fed5f4bde426a7f dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","checkbox Trust server certificate (this PC only)"] shots/784d21721fed5f4bde426a7f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (5) + form fields + headings in order + visible text lines at step "summary Which drives to watch Not saved yet"
+Screens: disk-space 1
+- 1 - headings in order: Disk space
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Not saved yet
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Not saved yet
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Disk space
+- 1 - visible text lines: All fine
+- 1 - visible text lines: Drive
+- 1 - visible text lines: D:
+- 1 - visible text lines: Free
+- 1 - visible text lines: #% (#.# GB)
+- 1 - visible text lines: Recordings use
+- 1 - visible text lines: # MB of # GB allowed
+- 1 - visible text lines: Stops writing below
+- sample 2cc1f4186425311879917031 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","summary Which drives to watch Not saved yet"] shots/2cc1f4186425311879917031-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox All drives Every drive in this PC, including ones you add later. 2 of 2"
+Screens: disk-space-form-all-drives-every-drive-in-this-pc-including-309078 1
+- 2 - visible text lines: D:
+- 1 - headings in order: Disk space
+- 1 - headings in order: Choose what to watch
+- 1 - headings in order: Drives in this PC
+- 1 - headings in order: Network shares and folders
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: checkbox All drives Every drive in this PC, including ones you add later. 1 of 2
+- 1 - controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 1 - controls in order: textbox Add a path
+- 1 - controls in order: button Test this path
+- 1 - controls in order: button Add to list
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - form fields: {"label":"All drives Every drive in this PC, including ones you add later. 1 of 2","type":"checkbox","required":false,"readonly":false,"plac
+- 1 - form fields: {"label":"C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB","type":"checkbox","required":false,"readonly"
+- sample 2df2546e7d712956aebf6880 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","checkbox All drives Every drive in this PC, including ones you add later. 2 of 2"] shots/2df2546e7d712956aebf6880-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + nested scroll areas + visible text lines at step "button Discard"
+Screens: disk-space-form-all-drives-every-drive-in-this-pc-including-309078 1
+- 2 - visible text lines: D:
+- 1 - headings in order: Disk space
+- 1 - headings in order: Choose what to watch
+- 1 - headings in order: Drives in this PC
+- 1 - headings in order: Network shares and folders
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Disk space?
+- 1 - controls in order: button Watch other drives too
+- 1 - controls in order: summary Which drives to watch Now: D: only
+- 1 - controls in order: checkbox All drives Every drive in this PC, including ones you add later. 1 of 2
+- 1 - controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 1 - controls in order: textbox Add a path
+- 1 - controls in order: button Test this path
+- 1 - controls in order: button Add to list
+- 1 - controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - controls in order: button Copy the folder path
+- 1 - controls in order: button Open the folder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Which drives to watch Now: D: only
+- 1 - details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 1 - form fields: {"label":"All drives Every drive in this PC, including ones you add later. 1 of 2","type":"checkbox","required":false,"readonly":false,"plac
+- 1 - form fields: {"label":"C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB","type":"checkbox","required":false,"readonly"
+- sample 1aa72d7d10ccc08818684f9d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Disk space All fine 63% free. Recording stops below 10% free.","button Watch other drives too","checkbox All drives Every drive in this PC, including ones you add later. 1 of 2","button Discard"] shots/1aa72d7d10ccc08818684f9d-dark-1440-pair.png
+
+## Only in the prototype
+- 44 element styles (4): span.pill[0] size: 79x18
+- 39 visible text lines: D:
+- 24 headings in order: Disk space
+- 24 controls in order: button What is Disk space?
+- 24 controls in order: button Watch other drives too
+- 24 controls in order: summary How much to keep Now: 2 GB cap, 7 days
+- 24 controls in order: button Copy the folder path
+- 24 controls in order: button Open the folder
+- 24 details and summaries: summary How much to keep Now: 2 GB cap, 7 days
+- 24 visible text lines: Disk space
+- 24 visible text lines: All fine
+- 24 visible text lines: Drive
+- 24 visible text lines: Free
+- 24 visible text lines: #% (#.# GB)
+- 24 visible text lines: Recordings use
+- 24 visible text lines: # MB of # GB allowed
+- 24 visible text lines: Stops writing below
+- 24 visible text lines: #% free
+- 24 visible text lines: Kept for
+- 24 visible text lines: # days
+- 24 visible text lines: Recordings use 100 MB, and may use up to 2 GB. The drive has 349.6 GB free.
+- 24 visible text lines: Only D: is watched.
+- 24 visible text lines: Watch other drives too
+- 24 visible text lines: Which drives to watch
+- 24 visible text lines: How much to keep
+- 24 visible text lines: Now: # GB cap, # days
+- 24 visible text lines: Copy the folder path
+- 24 visible text lines: Open the folder
+- 22 element styles (4): div.row-top[0] size: 526x24
+- 22 element styles (4): div.row-btns[0] size: 526x40
+- 22 element styles (4): details.bb-more[0] size: 526x33
+- 22 element styles (4): div.row-top[0] size: 332x52
+- 22 element styles (4): div.row-btns[0] size: 332x44
+- 22 element styles (4): details.bb-more[0] size: 332x33
+- 17 controls in order: summary Which drives to watch Now: D: only
+- 17 details and summaries: summary Which drives to watch Now: D: only
+- 17 visible text lines: Now: D: only
+- 15 headings in order: Choose what to watch
+- 15 headings in order: Drives in this PC
+- 15 headings in order: Network shares and folders
+- 15 controls in order: checkbox C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB
+- 15 controls in order: textbox Add a path
+- 15 controls in order: button Test this path
+- 15 controls in order: button Add to list
+- 15 form fields: {"label":"C: Windows Low on space 23.0 GB free (5%). Only D: can stop the recording. 448.6 GB","type":"checkbox","required":false,"readonly"
+- 15 visible text lines: Only D: can stop the recording, when it is below 10% free. The other drives are only watched and shown here.
+- 15 visible text lines: Choose what to watch
+- 15 visible text lines: Drives in this PC
+- 15 visible text lines: All drives
+- 15 visible text lines: Every drive in this PC, including ones you add later.
+- 15 visible text lines: C:
+- 15 visible text lines: Windows
+- 15 visible text lines: Low on space
+- 15 visible text lines: 23.0 GB free (5%). Only D: can stop the recording.
+- 15 visible text lines: 448.6 GB
+- 15 visible text lines: NonWindows
+- 15 visible text lines: holds the recordings
+- 15 visible text lines: 349.6 GB free (63%). Always on: this drive holds the recordings.
+- 15 visible text lines: 550.5 GB
+- 15 visible text lines: Network shares and folders
+
+## Only in the built screen
+- 44 element styles (4): span.pill[0] size: 83x18
+- 38 headings in order: Redis
+- 38 headings in order: Enter the Redis password
+- 38 headings in order: Redis needs a look
+- 38 controls in order: button What is Redis?
+- 38 controls in order: textbox Password
+- 38 controls in order: checkbox Show password
+- 38 controls in order: button Save and check
+- 38 controls in order: button Change the whole connection
+- 38 controls in order: button Done
+- 38 controls in order: button Skip tour
+- 38 form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 38 form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 38 visible text lines: Redis
+- 38 visible text lines: Refused
+- 38 visible text lines: Step 1
+- 38 visible text lines: Enter the Redis password
+- 38 visible text lines: Redis refused the saved password.
+- 38 visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.
+- 38 visible text lines: Password
+- 38 visible text lines: Show password
+- 38 visible text lines: This could also be the wrong server name or port.
+- 38 visible text lines: Save and check
+- 38 visible text lines: Change the whole connection
+- 38 visible text lines: 1 of 1
+- 38 visible text lines: Redis needs a look
+- 38 visible text lines: Redis refused the recorder’s password. Press Save and check.
+- 38 visible text lines: Done
+- 38 visible text lines: Skip tour
+- 22 element styles (4): div.row-top[0] size: 433x50
+- 22 element styles (4): div.row-btns[0] size: 433x40
+- 22 element styles (4): details.bb-more[0] size: 433x33
+- 22 element styles (4): div.row-top[0] size: 325x52
+- 22 element styles (4): div.row-btns[0] size: 325x44
+- 22 element styles (4): details.bb-more[0] size: 325x33
+- 13 element styles (6): div.pop-body[0] size: 978x484
+- 13 element styles (6): div.detail-wrap[0] size: 640x400
+- 13 element styles (6): h3#dt[0] size: 52x30
+- 13 element styles (6): button.btn[0] borderTopColor: rgb(107, 132, 120)
+- 13 element styles (6): button.btn[0] size: 217x40
+- 10 element styles (7): div.pop-body[0] size: 978x484
+- 10 element styles (7): div.detail-wrap[0] size: 640x400
+- 10 element styles (7): h3#dt[0] size: 52x30
+- 10 element styles (7): button.btn[0] borderTopColor: rgb(107, 132, 120)
+- 10 element styles (7): button.btn[0] size: 217x40
+- 10 element styles (7): button.btn.primary[0] size: 130x40
+- 9 element styles (6): button.btn[1] size: 60x40
+- 8 element styles (9): div.pop-body[0] size: 978x484
+- 8 element styles (9): div.detail-wrap[0] size: 640x400
+- 8 element styles (9): h3#dt[0] size: 52x30
+- 8 element styles (9): div.fields[0] size: 606x108
+- 8 element styles (9): div.fld[0] size: 606x108
+- 8 element styles (9): label.showpw[0] size: 606x44
+- 8 element styles (9): div.pop-foot[0] size: 978x65
+- 8 element styles (9): button.btn[0] size: 217x40
+- 8 element styles (9): button.btn[1] size: 60x40
+- 6 element styles (17): div.pop-body[0] size: 978x484
+- 6 element styles (17): div.detail-wrap[0] size: 640x400
+- 6 element styles (17): h3#dt[0] size: 52x30
+- 6 element styles (17): div.fields[0] size: 606x108
+
+## Missing steps
+- 12 textbox Add a path
+- 6 textbox Connection name (optional)
+- 3 textbox Keep for (days)
+- 1 button Test this path
+- 1 radio Short 1 GB cap, 3 days
+- 1 radio Normal 2 GB cap, 7 days, recommended
+- 1 radio Long 10 GB cap, 30 days
+- 1 summary Custom
+- 1 button Save and restart
+- 1 radio SQL Server 2022 or newer
+- 1 button Copy script
+- 1 button Test again
+- 1 combobox Encrypt
+- 1 option Mandatory
+- 1 option Optional
+- 1 option Strict
+- 1 checkbox Trust server certificate (this PC only)
+- 1 summary Which drives to watch Not saved yet
+- 1 checkbox All drives Every drive in this PC, including ones you add later. 2 of 2
+- 1 button Discard
+
+## By screen
+- 226 FAIL mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c
+- 141 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-309078
+- 88 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd
+- 60 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37
+- 44 FAIL list-row
+- 39 FAIL sql-server-guide-give-the-login-access
+- 36 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a
+- 34 FAIL mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1
+- 17 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047
+- 14 FAIL sql-server-guide-create-the-login-first
+- 13 FAIL gaps
+- 13 FAIL time-zone
+- 10 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-901881
+- 9 MISSING disk-space-form-all-drives-every-drive-in-this-pc-including-309078
+- 8 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-644f15
+- 8 FAIL disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a
+- 6 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-e3e265
+- 6 MISSING disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd
+- 5 MISSING disk-space
+- 4 MISSING disk-space-form-short-1-gb-cap-3-days-normal-2-gb-cap-7-days-35bd4e
+- 3 FAIL sql-server
+
+## By fixture value
+- 746 FAIL screen=status
+- 673 FAIL who=pc
+- 651 FAIL drives=real
+- 588 FAIL data=real
+- 425 FAIL outcome=pass
+- 380 FAIL prob=none
+- 171 FAIL outcome=same
+- 150 FAIL outcome=other
+- 135 FAIL prob=sqlperm
+- 102 FAIL prob=redis
+- 102 FAIL data=many
+- 94 FAIL prob=mongo
+- 73 FAIL who=other
+- 56 FAIL data=fine
+- 50 FAIL drives=three
+- 38 MISSING who=pc
+- 38 MISSING data=real
+- 38 MISSING prob=redis
+- 38 MISSING outcome=pass
+- 38 MISSING drives=real
+- 38 MISSING screen=status
+- 35 FAIL prob=service
+- 15 FAIL drives=full
+- 15 FAIL drives=share
+- 15 FAIL drives=slow
