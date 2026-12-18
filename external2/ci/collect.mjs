@@ -36,6 +36,10 @@ const walk = (dir, out = []) => {
 if (mode === 'gate') {
   const files = walk(from).map((f) => path.relative(from, f));
   for (const f of files) if (/\.(json|html|txt|log|md)$/i.test(f) && !f.includes(path.sep + 'cache' + path.sep)) copy(f);
+  // The pictures of every review sheet first: a reviewer has to see each of them before a sheet's verdict is recorded, and the
+  // cap below would otherwise drop most of them.
+  const sheetReport = existsSync(path.join(from, 'report.json')) ? JSON.parse(readFileSync(path.join(from, 'report.json'), 'utf8')) : null;
+  for (const sheet of Object.values(sheetReport?.sheets ?? {})) for (const e of sheet.entries ?? []) if (e.shot) copy(path.normalize(e.shot));
   // Every image an HTML page of the run shows, relative to that page.
   for (const f of files.filter((f) => f.endsWith('.html'))) {
     const html = readFileSync(path.join(from, f), 'utf8');
