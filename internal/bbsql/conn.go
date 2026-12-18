@@ -96,11 +96,12 @@ func CheckLocalTarget(server string) error {
 	if host == "" && instance == "" && lpc {
 		return nil // bare "lpc:" is the local default instance
 	}
+	if ipv6Loopback(host) {
+		return errIPv6ThisPC // lpc: too: connDSN drops the hint and dials TCP
+	}
 	switch strings.ToLower(host) {
 	case ".", "(local)", "localhost", "127.0.0.1":
 		return nil
-	case "::1":
-		return errIPv6ThisPC // lpc: too: connDSN drops the hint and dials TCP
 	}
 	if ownName(host) {
 		return nil
@@ -112,6 +113,14 @@ func CheckLocalTarget(server string) error {
 // connection to [::1] could never be checked and would always end as listener-not-trusted, which names the wrong cause. "." and
 // "localhost" reach the same SQL Server over 127.0.0.1 (the driver tries each address of "localhost" in turn).
 var errIPv6ThisPC = &Error{CodeRemoteTarget, "The recorder reaches SQL Server on this PC over IPv4 only. Use . or localhost in place of ::1."}
+
+// ipv6Loopback says whether host is the IPv6 loopback in any spelling (::1, 0:0:0:0:0:0:0:1, ::0001, with or without brackets).
+// An IPv4-mapped address such as ::ffff:127.0.0.1 is IPv4 and is not counted here.
+func ipv6Loopback(host string) bool {
+	h := strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	ip := net.ParseIP(h)
+	return ip != nil && ip.To4() == nil && ip.IsLoopback()
+}
 
 // thisMachineHost is the one shared "this PC" rule (bbmongo.ThisMachineHost: host name, FQDN, own addresses, localhost; a name is
 // resolved at call time and every IPv4 answer must be loopback or an own interface; IPv6 never). A variable so tests can fake it.
@@ -132,8 +141,9 @@ func ownName(host string) bool {
 }
 
 // ThisPCServer says whether server (as typed: optional lpc:, host\instance, or host,port / host:port) names SQL Server on this PC.
+// ::1 is this PC too: only the recorder's own connection refuses it (errIPv6ThisPC), the health check's driver can still use it.
 func ThisPCServer(server string) bool {
-	if CheckLocalTarget(server) == nil {
+	if err := CheckLocalTarget(server); err == nil || err == errIPv6ThisPC {
 		return true
 	}
 	s := strings.TrimSpace(server)
