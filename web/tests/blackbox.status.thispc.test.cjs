@@ -156,8 +156,9 @@ test('HOTFIX-TRUST the form is wired to the one decision: names with the answers
   assert.match(dlg, /settleThisPc/);
   assert.match(dlg, /thisPcStateOf\(draft\.server/);
   const run = read('src', 'lib', 'blackboxStatusRun.svelte.ts');
-  assert.match(run, /host\.settleThisPc\?\.\(drafts\.sql\.server\)/);
-  assert.match(run, /state\.busy = save \? 'save' : 'test';\n\s+try \{ await waiting; \} finally/, 'the busy state is shown at once while the answer is awaited');
+  // The check itself never waits for the answer; only the words of a certificate failure do (and that wait is capped).
+  assert.doesNotMatch(run, /await host\.settleThisPc/);
+  assert.match(run, /o\.code === 'certificate' \|\| o\.code === 'trust-not-this-pc'\)\) \{\n\s+const asked = host\.settleThisPc\?\.\(draft\.server\);\n\s+if \(asked\) \{ await asked; o = outcomeOfSqlFailure/);
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
   assert.match(sql, /trustShown = \$derived\(!asking && trustBoxShown/);
   assert.match(sql, /\{:else if !asking\}/);
@@ -179,4 +180,25 @@ test('HOTFIX-TRUST a form that opens on a server asks at once (not after a typin
   asker.type('sql02', OWN, true);
   assert.deepEqual(asked, ['sql01'], 'typing waits for a pause (5 s here)');
   asker.cancel();
+});
+
+test('HOTFIX-TRUST a name the server is slow to look up does not hold anything: the wait is capped, the page rule stands, and a late answer is still used', async () => {
+  const got = [];
+  let release;
+  const slow = new Promise((resolve) => { release = resolve; });
+  const asker = new P.ThisPcAsker(() => slow, (k, a) => got.push([k, a]), 5000, 30);
+  const t0 = Date.now();
+  await asker.settle('192.168.4.2', OWN);
+  const waited = Date.now() - t0;
+  assert.ok(waited >= 25 && waited < 400, 'waited ' + waited + ' ms, the cap is 30 ms here');
+  assert.deepEqual(got, [['192.168.4.2', 'failed']], 'it gives up on the page rule: never "this PC"');
+  assert.equal(P.thisPcStateOf('192.168.4.2', OWN, { '192.168.4.2': 'failed' }), 'other');
+  assert.equal(asker.needs('192.168.4.2', OWN), false, 'the next check does not wait again');
+  const t1 = Date.now();
+  await asker.settle('192.168.4.2', OWN);
+  assert.ok(Date.now() - t1 < 20, 'no second wait');
+  release(true);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(got.at(-1), ['192.168.4.2', 'yes'], 'the late answer is used');
+  assert.equal(P.thisPcStateOf('192.168.4.2', OWN, { '192.168.4.2': 'yes' }), 'this-pc');
 });

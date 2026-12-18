@@ -13,6 +13,8 @@ export type ThisPcState = 'empty' | 'this-pc' | 'asking' | 'other';
 export const ASK_LIMIT = 400;
 /** How long typing must pause before the server is asked. */
 export const ASK_DELAY_MS = 350;
+/** The longest a check waits for the answer (a name the server cannot find can take seconds to look up). After that the page rule stands, and a late answer still updates the form. */
+export const ASK_PATIENCE_MS = 1500;
 
 export const answerKey = (server: string): string => server.trim().toLowerCase();
 
@@ -45,11 +47,13 @@ export function thisPcStateOf(server: string, ownNames: readonly string[], answe
 export class ThisPcAsker {
   private readonly cache = new Map<string, ThisPcAnswer>();
   private readonly flying = new Map<string, Promise<ThisPcAnswer>>();
+  private readonly gaveUp = new Set<string>();
   private timer: ReturnType<typeof setTimeout> | undefined;
   constructor(
     private readonly ask: (server: string) => Promise<boolean>,
     private readonly onAnswer: (key: string, answer: ThisPcAnswer) => void,
-    private readonly delay: number = ASK_DELAY_MS
+    private readonly delay: number = ASK_DELAY_MS,
+    private readonly patience: number = ASK_PATIENCE_MS
   ) {}
 
   /** The typed name changed: ask after a pause (at once when it was not typed: a form that opens on a server asks as it opens). A name already answered, empty or known is not asked. */
@@ -62,7 +66,7 @@ export class ThisPcAsker {
 
   /** True while a check on this typed name would have to wait for the server's answer. */
   needs(server: string, ownNames: readonly string[]): boolean {
-    return worthAsking(server, namesWith(ownNames, Object.fromEntries(this.cache))) && !this.settled(server);
+    return worthAsking(server, namesWith(ownNames, Object.fromEntries(this.cache))) && !this.settled(server) && !this.gaveUp.has(answerKey(server));
   }
 
   /** Ask now (a check is about to run, or a saved pick is being used) and wait for the answer. */
@@ -74,18 +78,30 @@ export class ThisPcAsker {
     if (going) return going;
     const p = this.ask(server.trim()).then((yes): ThisPcAnswer => (yes ? 'yes' : 'no'), (): ThisPcAnswer => 'failed').then((answer) => {
       this.flying.delete(key);
+      this.gaveUp.delete(key);
       this.cache.set(key, answer);
       this.onAnswer(key, answer);
       return answer;
     });
     this.flying.set(key, p);
+    // No answer in time: the form settles on the page rule ("failed" is never "this PC"). The question stays open, and its answer, when it comes, is used.
+    setTimeout(() => {
+      if (!this.flying.has(key)) return;
+      this.gaveUp.add(key);
+      this.onAnswer(key, 'failed');
+    }, this.patience);
     return p;
   }
 
   /** Waits for the typed name to be answered, when the page rule does not know it already. Used before a check and before a pick is used. */
   async settle(server: string, ownNames: readonly string[]): Promise<void> {
     this.cancel();
-    if (worthAsking(server, namesWith(ownNames, Object.fromEntries(this.cache)))) await this.now(server);
+    if (!this.needs(server, ownNames)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const answer = this.now(server); // its own give-up timer is set first, so by the time this wait ends the form has settled on the page rule
+    const late = new Promise<void>((resolve) => { timer = setTimeout(resolve, this.patience); });
+    await Promise.race([answer, late]);
+    clearTimeout(timer);
   }
 
   /** A real answer is kept for the visit; a failed ask is tried again the next time one is needed. */

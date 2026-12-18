@@ -187,7 +187,7 @@ test.describe('1440 px', () => {
     expect(sent.every((x) => x.server === 'sql-alias' && x.trustServerCertificate === true)).toBe(true);
   });
 
-  test('HOTFIX-TRUST (real server) a Test only pressed before the server has answered waits for the answer, and the failure that follows is the true one', async ({ page, allow }) => {
+  test('HOTFIX-TRUST (real server) a Test only pressed before the server has answered runs at once, and the certificate failure that follows is worded from the answer', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -199,7 +199,7 @@ test.describe('1440 px', () => {
     await expect(dlg.locator('[data-key="test"]')).toHaveText(/Checking/, { timeout: 300 });
     await expect(dlg.locator('#res .result.bad')).toBeVisible();
     const said = words(await dlg.locator('#res .result.bad').textContent());
-    // The box is there and not ticked, so the failure may ask for it: the server said this PC before the check ran, not another computer.
+    // The box is there and not ticked, so the failure may ask for it: the server said this PC before the failure was worded, not another computer.
     expect(said).toMatch(/Tick "Trust server certificate"/);
     expect(said).not.toMatch(/another computer|only for SQL Server on this PC/);
     expect(sent.every((x) => x.trustServerCertificate === false)).toBe(true);
@@ -221,5 +221,27 @@ test.describe('1440 px', () => {
     expect(tested).toMatch(/install/i);
     expect(sent.length).toBeGreaterThanOrEqual(2);
     expect(sent.every((x) => x.trustServerCertificate === false)).toBe(true);
+  });
+  test('HOTFIX-TRUST (real server) a name the server is slow to look up never holds a check: Test only answers at once, and a certificate failure waits at most about 1.5 s for the this-PC answer', async ({ page, allow }) => {
+    allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
+    await stubWorld(page, 'sql', {});
+    // The question takes 4 s (an unknown name can take that long to look up); the check itself answers at once.
+    await stubThisPcAnswer(page, [], { delayMs: 4000 });
+    const sent = await stubCertificateFailure(page);
+    const dlg = await openSqlForm(page);
+    await fillLogin(dlg, 'sql01');
+    let t0 = Date.now();
+    await dlg.locator('[data-key="test"]').click();
+    await expect(dlg.locator('#res .result.bad')).toBeVisible({ timeout: 6000 });
+    const certMs = Date.now() - t0;
+    // The certificate failure is the one that needs the answer: it waits for the cap (1.5 s), not for the 4 s, and says the careful thing (another computer).
+    expect(certMs).toBeLessThan(3000);
+    expect(certMs).toBeGreaterThan(300);
+    expect(words(await dlg.locator('#res .result.bad').textContent())).toMatch(/install/i);
+    expect(sent.length).toBeGreaterThanOrEqual(1);
+    t0 = Date.now();
+    await dlg.locator('[data-key="test"]').click();
+    await expect(dlg.locator('#res .result.bad')).toContainText(/^\s*Failed/);
+    expect(Date.now() - t0).toBeLessThan(1000);
   });
 });
