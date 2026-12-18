@@ -726,3 +726,33 @@ func TestBL1211SevenDaysStaysInsideMemoryBound(t *testing.T) {
 		}
 	})
 }
+
+func TestBL1211ExpiredProof(t *testing.T) {
+	fixture(t, "the removed-hours ledger proves expired, and tells it from never_recorded and collector_off", func(t *testing.T) {
+		rec := newRec(t)
+		rec.m.Created = at(14, 0, 0)
+		rec.m.Runs = []blackbox.RunEntry{{ID: "r1", Start: at(14, 0, 0)}}
+		// 12:00 never recorded; 15:00 and 16:00 recorded then removed (ledger only, the 200 events are empty); 17:00 kept without procs.
+		rec.m.Removed = []blackbox.RemovedSpan{{From: at(15, 0, 0), To: at(17, 0, 0)}}
+		rec.m.RemovedSince = at(14, 0, 0)
+		rec.hour(at(17, 0, 0), 0, time.Minute, 5, nil)
+		resp := run(t, rec.server(), req(at(12, 0, 0), at(18, 0, 0), "cpu", "procs"), opts())
+		c := cov(t, resp, "cpu")
+		if len(c.Spans) != 4 {
+			t.Fatalf("%+v", c.Spans)
+		}
+		if c.Spans[0].Status != StatusNeverRecorded || c.Spans[0].Evidence != EvidenceManifest || !c.Spans[0].To.Equal(at(14, 0, 0)) {
+			t.Errorf("before the recording began: %+v", c.Spans[0])
+		}
+		if s := c.Spans[1]; s.Status != StatusCollectionFailed {
+			t.Errorf("14:00 had no file and no removal record (a failure, not expiry): %+v", s)
+		}
+		if s := c.Spans[2]; s.Status != StatusExpired || s.Evidence != EvidenceLedger || !s.From.Equal(at(15, 0, 0)) || !s.To.Equal(at(17, 0, 0)) {
+			t.Errorf("removed hours: %+v", s)
+		}
+		p := cov(t, resp, "procs")
+		if last := p.Spans[len(p.Spans)-1]; last.Status != StatusCollectorOff {
+			t.Errorf("a kept hour whose samples never held procs is collector_off, not expired: %+v", last)
+		}
+	})
+}

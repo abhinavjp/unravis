@@ -296,6 +296,11 @@ func (e *engine) absentClass(hs time.Time) (status, reason, evidence string) {
 	if !e.recStart.IsZero() && !he.After(e.recStart) {
 		return StatusNeverRecorded, "before-recording-started", EvidenceManifest
 	}
+	for _, r := range e.srv.Manifest.Removed {
+		if !hs.Before(r.From) && hs.Before(r.To) {
+			return StatusExpired, "removed-by-housekeeping", EvidenceLedger
+		}
+	}
 	for _, r := range e.hkRanges {
 		if !hs.Before(r.from) && !hs.After(r.to) {
 			return StatusExpired, "removed-by-housekeeping", EvidenceHousekeeping
@@ -306,7 +311,10 @@ func (e *engine) absentClass(hs time.Time) (status, reason, evidence string) {
 			return StatusCollectionFailed, "recorder-gap-" + g.Cause, EvidenceManifest
 		}
 	}
-	if !e.oldest.IsZero() && hs.Before(e.oldest) {
+	// The ledger was already kept when this hour could first have been removed (it ends after the ledger began) and it is not in it: it was
+	// not removed by this recorder, so it is a failure to record, not an expiry.
+	ledgerCovers := !e.srv.Manifest.RemovedSince.IsZero() && !e.srv.Manifest.RemovedSince.After(he)
+	if !ledgerCovers && !e.oldest.IsZero() && hs.Before(e.oldest) {
 		return StatusExpired, "older-than-oldest-kept-file-no-removal-record", EvidenceInferred
 	}
 	return StatusCollectionFailed, "no-file-for-hour", EvidenceManifest
