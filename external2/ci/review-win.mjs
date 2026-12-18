@@ -1,6 +1,6 @@
 // CI vehicle only (external2/fidelity-ci-win, never merged into develop). Records the verdicts of one Windows capture where its images
 // are kept, then checks readiness and, when the run is ready, writes the attestation with the repository's own attest.mjs.
-// The review is given as JSON (the workflow's "review" input): { "sheets": { "<screenId>": "<digest>" }, "sheetNote": "...",
+// The review is given as JSON (the workflow's "review" input): { "sheets": { "<screenId>": "<digest>" or { "digest", "note" } }, "sheetNote": "...",
 // "structuralNote": "..." }. A sheet's digest is the sha256 of its entries "id|theme|viewport=pairHash", sorted and joined by "\n",
 // as the reviewer computed it from the report.json of the evidence branch. A sheet whose pictures differ is refused and keeps no verdict.
 // Usage: node review-win.mjs <slug> <out-dir> <review.json>
@@ -28,10 +28,12 @@ export const sheetDigest = (entries) => createHash('sha256')
 
 let refused = 0;
 let accepted = 0;
-for (const [screen, digest] of Object.entries(review.sheets ?? {})) {
+for (const [screen, value] of Object.entries(review.sheets ?? {})) {
+  const digest = typeof value === 'string' ? value : value?.digest;
+  const note = typeof value === 'string' ? review.sheetNote : [review.sheetNote, value?.note].filter(Boolean).join(' ');
   const entries = report.sheets?.[screen]?.entries ?? [];
   if (!entries.length || sheetDigest(entries) !== digest) { console.log('NOT ACCEPTED: sheet ' + screen + ' shows other pictures than the ones reviewed'); refused++; continue; }
-  if (gate('--accept-sheet', screen, '--note', review.sheetNote) === 0) accepted++;
+  if (gate('--accept-sheet', screen, '--note', note) === 0) accepted++;
 }
 if (review.structuralNote) gate('--accept-structural', '--note', review.structuralNote);
 const ready = gate('--check-verdicts');
