@@ -1,8 +1,10 @@
 package cmdtree
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"strings"
 	"testing"
+	"time"
 )
 
 // BL-1211 H8 fixtures: the ops reader answers history.v1 for the one local recording, inside the ops boundaries (24 hour window, caps, no path).
@@ -83,5 +85,41 @@ func TestOpsHistoryStaysInsideTheReaderBoundaries(t *testing.T) {
 		if r.code == 0 {
 			t.Errorf("%s: accepted: %s", name, r.out)
 		}
+	}
+}
+
+func TestOpsHistoryNeverPrintsAHostPath(t *testing.T) {
+	dir := t.TempDir()
+	now := opsFixT0
+	st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "box", Version: "test", Host: "HOST1", IntervalSeconds: 20, RunID: "r1", Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		now = opsFixT0.Add(time.Duration(i) * 20 * time.Second)
+		cpu := 1.0
+		smp := blackbox.Sample{Run: "r1", Seq: uint64(i + 1), T: now, CPU: &cpu,
+			Paths: &blackbox.PathsGroup{Paths: []blackbox.PathFact{{Path: `C:\Users\secret\app\web.config`, Exists: true}, {Path: `\\fileserver\share\private\x.log`}}},
+			Logs:  []blackbox.LogEntry{{Path: `D:\inetpub\logs\site\u_ex.log`, Size: 5, MTime: now}}}
+		if err := st.Append(smp, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Close("stopped"); err != nil {
+		t.Fatal(err)
+	}
+	e := newOpsEnv(t)
+	e.useRecording(dir)
+	r := e.bbRun("history", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z", "--collector", "paths", "--collector", "logs")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, bad := range []string{"secret", "fileserver", "private", "inetpub", `D:\\`} {
+		if strings.Contains(r.out, bad) {
+			t.Errorf("BL-1211 fixture: ops history printed %q: %.400s", bad, r.out)
+		}
+	}
+	if !strings.Contains(r.out, `"timeline"`) {
+		t.Errorf("the rows must be there: %.300s", r.out)
 	}
 }

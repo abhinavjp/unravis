@@ -83,7 +83,7 @@ func opsHistoryArgs(f *opsFlags, collectors []string, cursor string, limit int) 
 		clean = append(clean, c)
 	}
 	if len(clean) > 32 {
-		return bad("Too many collectors: at most 32.", "Ask for fewer collectors, or leave --collector out for all.")
+		return bad("Too many collectors: at most 32.", "Ask for fewer collectors, or ask for all collectors by leaving the collector flag out.")
 	}
 	// The same checks as the app route, before the guard: a bad collector, a cursor of another query or a range that is not allowed.
 	w, _ := ops.ParseWindow(f.from, f.to, false)

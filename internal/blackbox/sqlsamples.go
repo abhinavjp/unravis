@@ -148,6 +148,8 @@ type SQLReadReport struct {
 	Unsupported bool
 	// Limited: a byte, line or hour limit stopped the read; the answer is incomplete.
 	Limited bool
+	// BytesRead is how many bytes of the SQL files this read took (the figure a caller's read budget counts).
+	BytesRead int64
 }
 
 // ReadSQLSamples reads the SQL samples taken from `from` up to (not including) `to`, in
@@ -162,7 +164,13 @@ func ReadSQLSamples(ctx context.Context, src Source, from, to time.Time) ([]SQLS
 // SQLExtraKindsOf). Every line of an extras kind is still read and checked, and a damaged one is still counted, but a sample of a kind that
 // was not asked for is dropped on the spot, so a window of busy counters is never held in memory for nobody. The plain call asks for none.
 func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extras map[string]bool) ([]SQLSample, SQLReadReport, error) {
+	return ReadSQLSamplesLimited(ctx, src, from, to, extras, maxSQLReadBytes)
+}
+
+// ReadSQLSamplesLimited is ReadSQLSamplesFor with a lower byte limit (never above the reader's own 64 MiB). A read the lower limit stops is Limited.
+func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, extras map[string]bool, maxBytes int64) ([]SQLSample, SQLReadReport, error) {
 	var rep SQLReadReport
+	maxBytes = min(maxBytes, maxSQLReadBytes)
 	ss, ok := src.(SQLSource)
 	if !ok {
 		rep.Unsupported = true
@@ -186,7 +194,7 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 		hours = hours[len(hours)-maxSQLReadHours:]
 	}
 	var out []SQLSample
-	bytesLeft, linesLeft := int64(maxSQLReadBytes), maxSQLReadLines
+	bytesLeft, linesLeft := maxBytes, maxSQLReadLines
 	// Newest hour first: when a byte or line limit stops the read, the part that is missing is the START of the range
 	// (the note says so), never the most recent hours. The result is sorted back into time order below.
 	for i := len(hours) - 1; i >= 0; i-- {
@@ -231,6 +239,7 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].T.Before(out[j].T) })
 	rep.Samples = len(out)
+	rep.BytesRead = maxBytes - bytesLeft
 	return out, rep, nil
 }
 

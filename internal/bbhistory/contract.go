@@ -76,6 +76,10 @@ const (
 	DefaultReadBytes = 128 << 20
 	// DefaultWallCap is the read wall cap (the existing server read timeout).
 	DefaultWallCap = 40 * time.Second
+	// DefaultRequestWall and DefaultRequestBytes bound one whole request over all its servers (each server also has WallCap and MaxReadBytes).
+	// A server the request budget leaves no room for is answered collection_failed with the reason "request-budget".
+	DefaultRequestWall  = 90 * time.Second
+	DefaultRequestBytes = 256 << 20
 )
 
 // Request is a history.v1 request for one server (the engine reads one; fan-out over servers is packet H4).
@@ -266,6 +270,9 @@ type Options struct {
 	// OnRead is asked for every chunk of bytes taken from a recording file (the ops reader's byte budget); false stops the read like a spent
 	// MaxReadBytes. Nil means no extra budget.
 	OnRead func(n int64) bool
+	// RequestWall and RequestBytes bound the whole request over every server (defaults DefaultRequestWall and DefaultRequestBytes).
+	RequestWall  time.Duration
+	RequestBytes int64
 }
 
 // qtextCollector is the SQL statement text collector. It is always restricted: see statementTextServed.
@@ -284,6 +291,9 @@ var mainCollectors = []string{
 
 // sqlPrefix starts every SQL collector name.
 const sqlPrefix = "sqlDmv."
+
+// sqlAll names every SQL kind at once (what the docs, the help and the tools call plain sqlDmv).
+const sqlAll = "sqlDmv"
 
 // AllCollectors lists every collector name the engine knows, sorted: the main groups, the SQL kinds the reader serves, and the
 // statement text collector (always restricted).

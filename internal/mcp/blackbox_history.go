@@ -117,7 +117,7 @@ func bbHistoryClean(r *bbhistory.Response) {
 	for i := range r.Timeline {
 		w := &r.Timeline[i]
 		w.T = w.T.UTC()
-		w.Server, w.Collector, w.Run, w.RecordID = cleanText(w.Server), cleanText(w.Collector), cleanText(w.Run), cleanText(w.RecordID)
+		w.Server, w.Collector, w.Run, w.RecordID = cleanText(w.Server), cleanText(w.Collector), cleanText(bbhistory.MaskPaths(w.Run)), cleanText(w.RecordID)
 		w.Values = bbHistoryCleanValues(w.Values)
 	}
 	r.Page.NextCursor = cleanText(r.Page.NextCursor)
@@ -135,7 +135,8 @@ func bbHistoryCleanValues(v map[string]any) map[string]any {
 func bbHistoryCleanAny(x any) any {
 	switch t := x.(type) {
 	case string:
-		return cleanText(t)
+		// The route already withholds host paths; a path that still reaches here (an older dashboard) is withheld again.
+		return cleanText(bbhistory.MaskPaths(t))
 	case map[string]any:
 		return bbHistoryCleanValues(t)
 	case []any:

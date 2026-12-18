@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clioffline"
 )
@@ -49,6 +50,12 @@ func normalize(opt Options) Options {
 	}
 	if opt.WallCap <= 0 {
 		opt.WallCap = DefaultWallCap
+	}
+	if opt.RequestWall <= 0 {
+		opt.RequestWall = DefaultRequestWall
+	}
+	if opt.RequestBytes <= 0 {
+		opt.RequestBytes = DefaultRequestBytes
 	}
 	return opt
 }
@@ -113,17 +120,28 @@ func plan(key string, req Request, opt Options, now time.Time) (*query, *Error) 
 		names = AllCollectors()
 	}
 	seen := map[string]bool{}
-	for _, c := range names {
-		if c == "*" {
-			return nil, bad(`"*" must be the only collector.`)
-		}
-		if !validCollector(c) {
-			return nil, bad("Unknown collector: " + c)
-		}
+	add := func(c string) {
 		if !seen[c] {
 			seen[c] = true
 			q.collectors = append(q.collectors, c)
 		}
+	}
+	for _, c := range names {
+		if c == "*" {
+			return nil, bad(`"*" must be the only collector.`)
+		}
+		if c == sqlAll {
+			// "sqlDmv" is the documented name of the whole SQL service: every SQL kind the reader serves. The statement text collector is
+			// not part of it: it is asked for by its own name and answered restricted.
+			for k := range bbsql.SampleKinds {
+				add(sqlPrefix + k)
+			}
+			continue
+		}
+		if !validCollector(c) {
+			return nil, bad("Unknown collector: " + c)
+		}
+		add(c)
 	}
 	sort.Strings(q.collectors)
 
@@ -485,8 +503,17 @@ func (e *engine) hour(hs time.Time) *Error {
 	if q.hasSQLWanted && e.stopped == "" {
 		var rep blackbox.SQLReadReport
 		var err error
-		sqlSamples, rep, err = blackbox.ReadSQLSamplesFor(e.ctx, e.srv.Source, lo, hi, q.sqlExtras)
+		left := e.opt.MaxReadBytes - e.bytesRead
+		if left < 1 {
+			left = 1
+		}
+		sqlSamples, rep, err = blackbox.ReadSQLSamplesLimited(e.ctx, e.srv.Source, lo, hi, q.sqlExtras, left)
 		st.sqlRead = true
+		// The SQL files count in the same read budgets as the host files (the engine's and the caller's OnRead): a read the budget stopped is
+		// told as a byte-budget stop, never as a quiet hour.
+		if !e.addRead(rep.BytesRead) || (rep.Limited && rep.BytesRead >= left) {
+			e.stopped, st.cut = "byte-budget", true
+		}
 		switch {
 		case err != nil && blackbox.KindOf(err) == blackbox.ReadBusy:
 			return &Error{Code: CodeBusy, Message: "Too many Blackbox reads are running at once. Try again in a moment."}
@@ -594,6 +621,7 @@ func (e *engine) emit(refs []ref, samples []blackbox.Sample, sqlSamples []blackb
 		row.RecordID = mk(e.key, r.c, row.T, r.c+"|"+r.run+"|"+strconv.FormatUint(r.seq, 10))
 		if r.main >= 0 {
 			row.Values = clioffline.GroupValues(&samples[r.main], r.c)
+			maskRowValues(r.c, row.Values)
 		} else {
 			row.Values = sqlValues(&sqlSamples[r.sql])
 		}

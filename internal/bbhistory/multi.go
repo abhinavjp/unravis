@@ -49,7 +49,23 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 	}
 	var rows []Row
 	more := false
+	// The request budget: one wall clock and one byte allowance shared by every server, read one after the other. A server it leaves no room
+	// for is answered collection_failed "request-budget" (or "cancelled" when the caller went away), never dropped silently.
+	rctx, rcancel := context.WithTimeout(ctx, opt.RequestWall)
+	defer rcancel()
+	bytesLeft := opt.RequestBytes
+	var cuts []Row // the last row of each server that stopped early
+	cutNone := false
 	for _, srv := range servers {
+		if srv.Err == nil && srv.Source != nil && (rctx.Err() != nil || bytesLeft <= 0) {
+			reason := "request-budget"
+			if ctx.Err() != nil {
+				reason = "cancelled"
+			}
+			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
+			cutNone = true // its rows are unknown: no row of another server can be shown in order
+			continue
+		}
 		if srv.Err != nil || srv.Source == nil {
 			reason := "unreachable"
 			if srv.Err != nil && srv.Err.Code != "" {
@@ -58,11 +74,14 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
 			continue
 		}
-		sctx, cancel := context.WithTimeout(ctx, opt.WallCap)
+		sctx, cancel := context.WithTimeout(rctx, opt.WallCap)
 		qq := *q
-		e := &engine{ctx: sctx, srv: srv, key: serverKey(srv), q: &qq, opt: opt}
+		so := opt
+		so.MaxReadBytes = min(opt.MaxReadBytes, bytesLeft)
+		e := &engine{ctx: sctx, srv: srv, key: serverKey(srv), q: &qq, opt: so}
 		err := e.run()
 		cancel()
+		bytesLeft -= e.bytesRead
 		if err != nil {
 			if strict {
 				return nil, err
@@ -77,22 +96,30 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 		out.Servers = append(out.Servers, e.result())
 		rows = append(rows, e.rows...)
 		more = more || e.hasMore
-	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := rows[i], rows[j]
-		switch {
-		case !a.T.Equal(b.T):
-			return a.T.Before(b.T)
-		case a.Server != b.Server:
-			return a.Server < b.Server
-		case a.Collector != b.Collector:
-			return a.Collector < b.Collector
-		case a.Seq != b.Seq:
-			return a.Seq < b.Seq
-		default:
-			return a.Run < b.Run
+		if e.stopped != "" && e.stopped != "page-full" {
+			// Any stop but a full page means there is more to read. Rows of the other servers after this server's last row cannot be shown yet:
+			// this server's rows between that row and theirs are not read. The page is cut at its last row and the cursor continues from there.
+			more = true
+			if len(e.rows) == 0 {
+				cutNone = true
+			} else {
+				cuts = append(cuts, e.rows[len(e.rows)-1])
+			}
 		}
-	})
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rowLess(rows[i], rows[j]) })
+	if cutNone {
+		rows = nil
+	} else if len(cuts) > 0 {
+		cut := cuts[0]
+		for _, c := range cuts[1:] {
+			if rowLess(c, cut) {
+				cut = c
+			}
+		}
+		n := sort.Search(len(rows), func(i int) bool { return rowLess(cut, rows[i]) })
+		rows = rows[:n]
+	}
 	kept, bytes := 0, 0
 	for _, r := range rows {
 		b, _ := json.Marshal(r)
@@ -111,6 +138,22 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: l.T, Srv: l.Server, C: l.Collector, S: l.Seq, Run: l.Run})
 	}
 	return out, nil
+}
+
+// rowLess is the order of the merged timeline.
+func rowLess(a, b Row) bool {
+	switch {
+	case !a.T.Equal(b.T):
+		return a.T.Before(b.T)
+	case a.Server != b.Server:
+		return a.Server < b.Server
+	case a.Collector != b.Collector:
+		return a.Collector < b.Collector
+	case a.Seq != b.Seq:
+		return a.Seq < b.Seq
+	default:
+		return a.Run < b.Run
+	}
 }
 
 // Plan checks a request on its own (contract, range, collectors, view, page and cursor shape) without reading anything, so a door can refuse
