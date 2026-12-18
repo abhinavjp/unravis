@@ -71,7 +71,7 @@ is held. A lock older than 10 minutes can be reclaimed.
 .\tools\factory\watchdog\Install-Watchdog.ps1 -Uninstall
 ```
 
-Re-run `-Install` after pulling this change: it adds the on-demand task `Unravis-ReleaseResume` and a log-on trigger (2 minutes after log-on, besides the ten-minute repeat; missed runs start when the PC is back).
+Re-run `-Install` after pulling this change: it adds the on-demand task `Unravis-ReleaseResume` and a log-on trigger (2 minutes after log-on, then every 5 minutes for 30 minutes, besides the ten-minute repeat; the longer 5-minute repeat is left out because every run also chains the sweep, a fetch, the conductor and the report; missed runs start when the PC is back).
 
 The installer mirrors the relative module layout under
 `%LOCALAPPDATA%\Unravis\factory\watchdog`. The task launcher calls the
@@ -90,8 +90,10 @@ A release is **interrupted** (episode `interrupted-release`, subject `release:<v
 nothing holds `run.lock` or `release.lock` (a sharing violation on open means a live holder; a lock-info pid counts only if it started
 no later than lock-info.json). The recovery is `Start-ScheduledTask -TaskName Unravis-ReleaseResume`: an on-demand task of its own (no
 trigger, 6 hour limit, so a long release is not cut off by the watchdog task's 15 minutes). It runs `resume-release.mjs`, which looks at the
-files again and then runs `pwsh -NoProfile -NonInteractive -File tools/release/Release.ps1 -Channel rc -Version <v> -Yes` from the checked-out
-master worktree (found with `git worktree list`, no path is written anywhere) and waits. Release.ps1 does the resuming: it continues after
+files again and then runs `pwsh -NoProfile -NonInteractive -File tools/release/Release.ps1 -Channel rc -Version <v> -Yes` from a checkout
+of this repository whose `tools/release` is exactly origin/master's (the tree at its HEAD is equal and nothing there is modified or
+untracked; found with `git worktree list`, no path is written anywhere; this PC's local `master` branch can lag, so the branch name is
+not what counts) and waits. Release.ps1 does the resuming: it continues after
 the last finished stage, takes over its own stale locks and fetches the passphrase from Proton Pass by the reference it kept in state.json.
 The watchdog and the launcher pass no secret and log none: the task output is a one-line JSON result, and `<data>\logs\auto-resume.log`
 gets a one-line note per start and end (the release's own redacted run log is still `<data>\logs\run-*.log`).
@@ -101,11 +103,14 @@ as they were and starts nothing. Attempts follow the usual 5, 15 and 45 minute b
 episode stays open in `escalation.json` with the plain text "tried 3 times ... run <command>", which the conductor already turns into an
 action for the owner.
 
+Status `withdraw-pending` (the verify did not pass and the withdraw is unfinished, or was cut off) is resumed the same way: Release.ps1 then
+only withdraws, never verifies that release again, which is what its first run does by itself with `-Yes`.
+
 **Never resumed, only reported** (class `release-needs-person`, with the reason and the command to run): a stable release; status
-`stopped` or `withdraw-pending` (Release.ps1 stopped itself with a reason: a person decides); a cut-off older than 24 hours; an unknown
-stage, or every stage finished without `done`; no master worktree found; a state file that is corrupt or has no usable version; or the
+`stopped` (Release.ps1 stopped itself with a reason: a person decides); a cut-off older than 24 hours; an unknown
+stage, or every stage finished without `done`; no checkout with master's `tools/release` found (the launcher fetches origin/master first, the watchdog reads the refs as they are); a state file that is corrupt or has no usable version; or the
 file `<data>\no-auto-resume` exists (the owner's switch). A `stopped` release is reported for 72 hours, then left to the releases
-dashboard.
+dashboard; a withdraw-pending one stays listed until its state changes.
 
 Limits, plainly:
 - It continues from the last **finished** stage. The stage that was running when the process died runs again from its start; Release.ps1

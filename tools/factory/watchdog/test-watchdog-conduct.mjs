@@ -125,7 +125,7 @@ function Invoke-WatchdogGit {
 $ErrorActionPreference = 'Stop'
 $global:gitCalls = @()
 $global:noRepo = $env:TEST_NO_REPO -eq '1'
-function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User, $At, $RepetitionInterval) return @{ AtLogOn = [bool]$AtLogOn } }
+function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User, $At, $RepetitionInterval, $RepetitionDuration) return @{ AtLogOn = [bool]$AtLogOn } }
 function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable) return @{ StartWhenAvailable = [bool]$StartWhenAvailable; Hours = $ExecutionTimeLimit.TotalHours } }
 function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
 function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }

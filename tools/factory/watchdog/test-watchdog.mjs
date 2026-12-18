@@ -614,7 +614,7 @@ function Invoke-WatchdogGit {
   const harness = path.join(dir, 'install.ps1');
   fs.writeFileSync(harness, `
 $ErrorActionPreference = 'Stop'
-function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User, $At, $RepetitionInterval) return @{} }
+function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User, $At, $RepetitionInterval, $RepetitionDuration) return @{} }
 function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable) return @{} }
 function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
 function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }

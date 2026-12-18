@@ -215,10 +215,13 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         '--then', $node, $reportScript, '--write', '--root', $runtime)
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
-    # After a restart or a log-in the watchdog runs within two minutes (network and the password manager need a moment), not at the next
-    # ten-minute mark; StartWhenAvailable runs a mark that was missed while the PC was off. The task still needs the user logged on.
+    # After a restart or a log-in the watchdog runs 2 minutes later (network and the password manager need a moment) and then every 5
+    # minutes for the first 30 minutes, so a cut-off release is picked up quickly; after that the ten-minute repeat above is all there is,
+    # because each run also chains the sweep, a fetch, the conductor and the report. StartWhenAvailable runs a mark that was missed while the
+    # PC was off. The task still needs the user logged on (it runs in their session, where Proton Pass is signed in).
     $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
     $logonTrigger.Delay = 'PT2M'
+    $logonTrigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Minutes 30)).Repetition
     $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
         -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     $resumeSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew `

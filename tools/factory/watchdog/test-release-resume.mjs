@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { RESUME_TASK, STAGES, detectRelease, lockHeld, runResume } from './lib/release-resume.mjs';
+import { RESUME_TASK, STAGES, detectRelease, findMasterWorktree, lockHeld, runResume } from './lib/release-resume.mjs';
 import { BlockedAction, executeAction, recoveryFor } from './lib/actions.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { lookupWindows } from './lib/signals.mjs';
@@ -169,14 +169,33 @@ test('(d) done and withdrawn states do nothing; a stopped release is reported, n
     const result = await world.watch({ at: world.now + MIN });
     assert.deepEqual([result.actions, result.open, result.counts], [[], [], {}]);
   }
-  for (const [status, reason] of [['stopped', 'Preflight-Release.ps1 failed (exit 1).'], ['withdraw-pending', 'verify did not pass']]) {
+  {
+    const [status, reason] = ['stopped', 'Preflight-Release.ps1 failed (exit 1).'];
     world.writeState({ status, reason }, 30);
     await world.watch({ at: world.now + MIN });
     const result = await world.watch({ at: world.now + 10 * MIN });
     assert.deepEqual(result.actions, []);
     assert.match(world.open()[0].evidence[0], new RegExp(`${status}.*${reason.slice(0, 12)}`, 'u'));
+    // stopped is listed for 72 hours, then left to the releases dashboard
+    world.writeState({ status, reason }, 80 * 60);
+    assert.deepEqual((await world.watch({ at: world.now + MIN })).open, []);
   }
   assert.equal(world.executed.length, 0);
+  // withdraw-pending (a cut-off withdraw, or one that failed): re-running only withdraws, so an rc one is resumed like a cut-off run
+  world.writeState({ status: 'withdraw-pending', stage: 'Feed', reason: 'verify did not pass' }, 30);
+  const withdraw = await world.watch({ at: world.now + 20 * MIN });
+  assert.deepEqual(withdraw.actions, [{ command: START, result: 'ran' }]);
+  assert.match(withdraw.classifications.find((row) => row.class === 'interrupted-release').reason, /verify did not pass and the withdraw is not finished/u);
+  // a stable one, or one older than a day, is listed for a person and never ages out
+  for (const fields of [{ version: '0.2.0' }, {}]) {
+    world.writeState({ status: 'withdraw-pending', stage: 'Feed', ...fields }, fields.version ? 30 : 100 * 60);
+    await world.watch({ at: world.now + MIN });
+    const result = await world.watch({ at: world.now + 10 * MIN });
+    assert.deepEqual(result.actions, []);
+    assert.equal(world.open()[0].class, 'release-needs-person');
+    assert.match(world.open()[0].evidence[0], /withdraw is not finished/u);
+  }
+  assert.equal(world.executed.length, 1);
   assert.equal(fs.existsSync(path.join(world.data, 'no-auto-resume')), false);
 });
 
@@ -296,6 +315,49 @@ test('the resume command: exact argv, no console, no output, no secret, refused 
   await assert.rejects(executeAction(['Start-ScheduledTask', ['-TaskName', 'Something-Else']]), BlockedAction);
 });
 
+test('the checkout to run from: exactly origin/master\'s tools/release, found without any written path', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-repo-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => spawnSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8', windowsHide: true });
+  const ok = (cwd, ...args) => { const r = git(cwd, ...args); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  const origin = path.join(root, 'origin.git');
+  const main = path.join(root, 'main');
+  fs.mkdirSync(origin);
+  ok(origin, 'init', '--bare', '-b', 'master');
+  ok(root, 'clone', '--quiet', origin, main);
+  ok(main, 'checkout', '-B', 'master');
+  const release = (cwd) => path.join(cwd, 'tools', 'release', 'Release.ps1');
+  const publish = (text) => {
+    fs.mkdirSync(path.dirname(release(main)), { recursive: true });
+    fs.writeFileSync(release(main), text);
+    ok(main, 'add', '-A'); ok(main, 'commit', '-q', '-m', text); ok(main, 'push', '-q', 'origin', 'master');
+  };
+  publish('v1');
+  const stale = path.join(root, 'stale');
+  ok(main, 'worktree', 'add', '-q', '--detach', stale, 'HEAD');          // a copy at v1
+  publish('v2');                                                          // master moves on; main's own checkout is at v2 here
+  ok(main, 'checkout', '-q', 'HEAD~1');                                   // ... then lag behind, like this PC's local master
+  assert.equal(findMasterWorktree(main), null, 'nothing equals origin/master (v2) yet');
+  const current = path.join(root, 'current');
+  ok(main, 'worktree', 'add', '-q', '--detach', current, 'origin/master');
+  assert.equal(path.resolve(findMasterWorktree(stale)), path.resolve(current), 'found from any folder of the repository');
+  // a modified or extra file in tools/release disqualifies it
+  fs.writeFileSync(release(current), 'v2 edited');
+  assert.equal(findMasterWorktree(main), null);
+  fs.writeFileSync(release(current), 'v2');
+  fs.writeFileSync(path.join(current, 'tools', 'release', 'Extra.ps1'), 'x');
+  assert.equal(findMasterWorktree(main), null);
+  fs.rmSync(path.join(current, 'tools', 'release', 'Extra.ps1'));
+  assert.equal(path.resolve(findMasterWorktree(main)), path.resolve(current));
+  // origin/master moves: the launcher fetches first and then finds no match; the watchdog (no fetch) still sees the old refs
+  const other = path.join(root, 'other');
+  ok(root, 'clone', '--quiet', origin, other);
+  fs.writeFileSync(release(other), 'v3');
+  ok(other, 'add', '-A'); ok(other, 'commit', '-q', '-m', 'v3'); ok(other, 'push', '-q', 'origin', 'master');
+  assert.equal(path.resolve(findMasterWorktree(main)), path.resolve(current));
+  assert.equal(findMasterWorktree(main, { fetch: true }), null);
+});
+
 // ---- the real thing, against the stub: kill a running release mid-stage, let the watchdog resume it ---------------------------------
 const pwsh = process.env.PWSH || (spawnSync('pwsh', ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8' }).status === 0 ? 'pwsh' : null);
 
@@ -331,7 +393,7 @@ test('end to end: kill a release mid-stage, the watchdog resumes it from the rec
   for (const dir of [data, stateDir, home]) fs.mkdirSync(dir);
   const out = [];
   const say = (line) => { out.push(line); console.log(`DEMO ${line}`); };
-  const env = { ...process.env, UNRAVIS_RELEASE_DATA: data, STUB_STAGE_SECONDS: '2' };
+  const env = { ...process.env, UNRAVIS_RELEASE_DATA: data, STUB_STAGE_SECONDS: '3' };
   const state = () => { try { return JSON.parse(fs.readFileSync(path.join(data, 'state.json'), 'utf8')); } catch { return null; } };
   const argsLog = () => { try { return fs.readFileSync(path.join(data, 'stub-args.log'), 'utf8').trim().split('\n'); } catch { return []; } };
 

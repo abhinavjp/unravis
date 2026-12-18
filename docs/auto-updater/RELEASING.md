@@ -22,9 +22,9 @@ The old form still works: `Release.ps1 -Version 0.1.0-rc.52 -KeyFile D:\secret\r
 ## A release cut off by a restart, a killed shell or a finished AI session
 
 Run the same command again and it continues (see above). You do not have to: the factory watchdog does it for an **rc** release, with no
-AI. Every ten minutes (and 2 minutes after you log on) it reads `state.json` and the lock files in `%LOCALAPPDATA%\Unravis\release`; a
+AI. Every ten minutes (and 2 minutes after you log on, then every 5 minutes for 30 minutes) it reads `state.json` and the lock files in `%LOCALAPPDATA%\Unravis\release`; a
 release that says `running`, has shown no sign of life for 10 minutes and whose locks nobody holds is continued by the scheduled task
-`Unravis-ReleaseResume`, which runs `Release.ps1 -Channel rc -Version <v> -Yes` from the master checkout. Three tries (5, 15, 45 minutes
+`Unravis-ReleaseResume`, which runs `Release.ps1 -Channel rc -Version <v> -Yes` from a checkout whose `tools/release` is exactly origin/master's (found by itself). Three tries (5, 15, 45 minutes
 apart), then it is listed as an action for you. A stable release, a release that stopped with its own reason, and anything cut off for
 more than 24 hours are only listed. Switch it off by creating the empty file `%LOCALAPPDATA%\Unravis\release\no-auto-resume`.
 What it cannot do: run while the PC is off or logged out, or with an expired Proton Pass login (the resume then stops with Release.ps1's
@@ -39,16 +39,10 @@ it, but a release is shorter if the PC does not restart during one. Windows has 
   Windows does not restart to finish updates inside active hours.
 - Or Settings, Windows Update, Advanced options, **Notify me when a restart is required to finish updating** (it then waits for you,
   until the update deadline).
-- Prepared, not applied: the same hours from an elevated PowerShell (needs administrator rights; read back with the first line)
+- There is no command for this that a normal (non-administrator) account can run and that Windows documents; the registry values behind
+  the Settings page are machine-wide and Windows can override them with its automatic hours, so none is offered here. Use the Settings page.
 
-```powershell
-$k = 'HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings'
-Get-ItemProperty $k | Select-Object ActiveHoursStart, ActiveHoursEnd, SmartActiveHoursState
-Set-ItemProperty $k -Name ActiveHoursStart -Value 10 -Type DWord        # 10:00
-Set-ItemProperty $k -Name ActiveHoursEnd -Value 4 -Type DWord           # 04:00, 18 hours
-```
-
-Open Settings afterwards and check the hours show there. Active hours do not stop a restart that Windows forces after an update deadline.
+Check the hours show in Settings afterwards. Active hours do not stop a restart that Windows forces after an update deadline.
 
 ## Read the passphrase from Proton Pass (optional)
 
