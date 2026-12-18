@@ -72,7 +72,7 @@
   const namesNow = () => namesWith(pc.ownNames ?? [], answers);
   const pcWithNames = (): ThisPc => (names.length === (pc.ownNames ?? []).length ? pc : { ...pc, ownNames: [...names] });
   const runner = untrack(() => statusRun({
-    item: () => item, pc: pcWithNames, settleThisPc: (server) => asker.settle(server, pc.ownNames ?? []), cards: () => cards, scripts: () => helpScripts,
+    item: () => item, pc: pcWithNames, settleThisPc: (server) => asker.needs(server, pc.ownNames ?? []) ? asker.settle(server, pc.ownNames ?? []) : undefined, cards: () => cards, scripts: () => helpScripts,
     when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
     focus, onNext: showNext, onZone: () => back(), server: () => !item.thisPc
   }, session));
@@ -108,9 +108,14 @@
   const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
+  let typedServer = false;
   // The typed SQL server is asked about after a pause in typing; leaving the form (or typing on) cancels the waiting ask.
   $effect(() => {
-    if (db === 'sql' && draft) asker.type(draft.server, pc.ownNames ?? []);
+    if (db === 'sql' && draft) {
+      const typed = typedServer;
+      typedServer = false;
+      asker.type(draft.server, pc.ownNames ?? [], typed);
+    }
     return () => asker.cancel();
   });
   // The SQL form starts on the server the card uses (prototype `sqlOpen`: `r ? r.srv || '' : g ? 'sql01' : ''`): the No access card (".": This PC fallback) and a recording card's "Change connection" (known server only).
@@ -274,6 +279,7 @@
     if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
+    if (key === 'server') typedServer = true;
     if (db && draft) pick(editConnection(db, draft, key, value, names));
   }
   /** BBC-03: "Save this connection" sits above the foot buttons of the SQL form and of the whole Redis and MongoDB forms, not in the narrow sign-in or address forms. */

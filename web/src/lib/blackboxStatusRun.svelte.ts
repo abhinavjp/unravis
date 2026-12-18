@@ -36,7 +36,7 @@ interface StatusHost {
   /** True when this page is opened on a server (the words say "this server" and "remote desktop"). */
   server?: () => boolean;
   /** Waits until the server has said whether a typed SQL server is this PC (HOTFIX-TRUST, BL-1208). A check never runs on a guess. */
-  settleThisPc?: (server: string) => Promise<void>;
+  settleThisPc?: (server: string) => Promise<void> | undefined;
 }
 
 /** The zone as the status screen names it: the Windows name when it is one of the five, else the app's own short name. */
@@ -157,9 +157,12 @@ export function statusRun(host: StatusHost, session: SessionState) {
   }
   async function submit(kind: WholeKind, mode: Mode, partial: PartialConnection, save: boolean, name: string, refused: boolean, accept = false) {
     if (state.busy) return;
-    if (kind === 'sql') {
-      await host.settleThisPc?.(drafts.sql.server);
-      if (state.busy) return;
+    // Only when the server has not yet answered for the typed name (it usually has, from the moment the name was typed): the button shows its busy state
+    // at once, and a second press cannot start a second check while it waits.
+    const waiting = kind === 'sql' ? host.settleThisPc?.(drafts.sql.server) : undefined;
+    if (waiting) {
+      state.busy = save ? 'save' : 'test';
+      try { await waiting; } finally { state.busy = ''; }
     }
     const draft = $state.snapshot(drafts[kind]);
     if (save && kind === 'mongo' && partial !== 'signin' && !draft.address.trim()) {

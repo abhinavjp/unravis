@@ -52,11 +52,17 @@ export class ThisPcAsker {
     private readonly delay: number = ASK_DELAY_MS
   ) {}
 
-  /** The typed name changed: ask after a pause. A name already answered, empty or known is not asked. */
-  type(server: string, ownNames: readonly string[]): void {
+  /** The typed name changed: ask after a pause (at once when it was not typed: a form that opens on a server asks as it opens). A name already answered, empty or known is not asked. */
+  type(server: string, ownNames: readonly string[], typed = true): void {
     this.cancel();
     if (!worthAsking(server, ownNames) || this.settled(server)) return;
+    if (!typed) { void this.now(server); return; }
     this.timer = setTimeout(() => { this.timer = undefined; void this.now(server); }, this.delay);
+  }
+
+  /** True while a check on this typed name would have to wait for the server's answer. */
+  needs(server: string, ownNames: readonly string[]): boolean {
+    return worthAsking(server, namesWith(ownNames, Object.fromEntries(this.cache))) && !this.settled(server);
   }
 
   /** Ask now (a check is about to run, or a saved pick is being used) and wait for the answer. */

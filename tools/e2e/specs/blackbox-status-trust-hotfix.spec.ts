@@ -195,6 +195,8 @@ test.describe('1440 px', () => {
     const dlg = await openSqlForm(page);
     await fillLogin(dlg, '192.168.4.2');
     await dlg.locator('[data-key="test"]').click();
+    // The press shows its busy state at once while the answer is awaited (a check that waited silently looked like a press that did nothing), and a second press starts no second check.
+    await expect(dlg.locator('[data-key="test"]')).toHaveText(/Checking/, { timeout: 300 });
     await expect(dlg.locator('#res .result.bad')).toBeVisible();
     const said = words(await dlg.locator('#res .result.bad').textContent());
     // The box is there and not ticked, so the failure may ask for it: the server said this PC before the check ran, not another computer.

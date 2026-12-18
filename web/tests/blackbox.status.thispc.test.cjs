@@ -156,10 +156,27 @@ test('HOTFIX-TRUST the form is wired to the one decision: names with the answers
   assert.match(dlg, /settleThisPc/);
   assert.match(dlg, /thisPcStateOf\(draft\.server/);
   const run = read('src', 'lib', 'blackboxStatusRun.svelte.ts');
-  assert.match(run, /await host\.settleThisPc\?\.\(drafts\.sql\.server\)/);
+  assert.match(run, /host\.settleThisPc\?\.\(drafts\.sql\.server\)/);
+  assert.match(run, /state\.busy = save \? 'save' : 'test';\n\s+try \{ await waiting; \} finally/, 'the busy state is shown at once while the answer is awaited');
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
   assert.match(sql, /trustShown = \$derived\(!asking && trustBoxShown/);
   assert.match(sql, /\{:else if !asking\}/);
   const api = read('src', 'lib', 'blackbox.ts');
   assert.match(api, /sqlThisPc: \(server: string\) => call<\{ thisPc: boolean \}>\('POST', '\/this-pc\/sql\/this-pc'/);
+});
+
+test('HOTFIX-TRUST a form that opens on a server asks at once (not after a typing pause), and a check only waits when the server has not answered', async () => {
+  const asked = [];
+  const asker = new P.ThisPcAsker(async (s) => { asked.push(s); return false; }, () => {}, 5000);
+  assert.equal(asker.needs('sql01', OWN), true);
+  assert.equal(asker.needs('web-a', OWN), false, 'a name the page knows needs no answer');
+  assert.equal(asker.needs('', OWN), false);
+  asker.type('sql01', OWN, false);
+  assert.deepEqual(asked, ['sql01'], 'asked at once');
+  assert.equal(asker.needs('sql01', OWN), true, 'not answered yet');
+  await asker.settle('sql01', OWN);
+  assert.equal(asker.needs('sql01', OWN), false, 'answered: a check does not wait');
+  asker.type('sql02', OWN, true);
+  assert.deepEqual(asked, ['sql01'], 'typing waits for a pause (5 s here)');
+  asker.cancel();
 });
