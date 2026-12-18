@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-18T11:23:33.902Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:9ebe87f"
+          ],
+          "rev": "9ebe87f8617a5fbb5c6a705ed022634cb5d04a25",
+          "at": "2026-12-18T11:32:03.292Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9ebe87f"
+          ],
+          "rev": "9ebe87f8617a5fbb5c6a705ed022634cb5d04a25",
+          "at": "2026-12-18T11:32:10.393Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-18T11:32:10.393Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1205-redis-credentials\",\"thread\":null,\"backlog\":[\"BL-1205\"]}"
+    },
+    {
+      "at": "2026-12-18T11:32:03.292Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-18T11:32:10.393Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
