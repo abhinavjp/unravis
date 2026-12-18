@@ -238,6 +238,9 @@ func (e *engine) intern(status, reason, evidence string) uint16 {
 
 func (e *engine) addRead(n int64) bool {
 	e.bytesRead += n
+	if e.opt.OnRead != nil && !e.opt.OnRead(n) {
+		return false
+	}
 	return e.bytesRead <= e.opt.MaxReadBytes
 }
 
@@ -734,13 +737,21 @@ func (e *engine) result() ServerResult {
 			res.Coverage = append(res.Coverage, e.coverageOf(c))
 		}
 	}
+	res.Complete = info.Complete
+	for _, cv := range res.Coverage {
+		for _, sp := range cv.Spans {
+			if sp.Status == StatusCollectionFailed || sp.Status == StatusExpired || sp.Status == StatusNeverRecorded {
+				res.Complete = false
+			}
+		}
+	}
 	return res
 }
 
 func (e *engine) coverageOf(c string) Coverage {
 	cells := e.cells[c]
 	stopReason := "read-stopped-" + e.stopped
-	var spans []Span
+	var spans []HistorySpan
 	for i := 0; i < e.nHours; i++ {
 		hs := e.base.Add(time.Duration(i) * time.Hour)
 		from, to := hs, hs.Add(time.Hour)
@@ -763,7 +774,7 @@ func (e *engine) coverageOf(c string) Coverage {
 			spans[n-1].To = to
 			continue
 		}
-		spans = append(spans, Span{From: from, To: to, Status: ci.status, Reason: ci.reason, Evidence: ci.evidence})
+		spans = append(spans, HistorySpan{From: from, To: to, Status: ci.status, Reason: ci.reason, Evidence: ci.evidence})
 	}
 	cov := Coverage{Collector: c, Spans: spans, Complete: true}
 	hasData := false

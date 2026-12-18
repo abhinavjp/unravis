@@ -73,3 +73,21 @@ All tests are fixtures (folders written by `internal/bbhistory/history_test.go`)
 ## The route (H5)
 
 `POST /api/blackbox/history` with the history.v1 request plus `"servers":["bb-<id>", ...]` (saved Blackbox ids, one to 16). The session token, host and origin checks and the 1 MiB body limit are the route table's, as for every Blackbox route. Added here: 6 reads a minute and one read at a time (429 `rate` / `busy`); only a listed Blackbox is read (an unlisted id is a failed server, `not-listed`); a malformed request (range empty, in the future or over 366 days, unknown collector, page over 5000, a cursor from another query) is a 400 before it spends the budget; the audit line `blackbox history read` carries counts, the range and how the read ended, never an id, host, path or key. Collectors restricted by policy (statement text) answer `restricted`. Until H6 to H9 land the route has no caller in the app: `docs/ui/entrypoints.json` lists it as backendOnly under BL-1211.
+
+## Partial servers: the `complete` flag (H6 to H8)
+
+A server's `status` is one of the closed words and says whether the server could be read at all (`data`) or why not. A server read with `status:"data"` can still have lost part of the range, so every server also carries one boolean, `complete`, and the CLI, the MCP tool and the ops reader print it first (the MCP answer and the ops data also have it at the top level, true only when every server is complete; the MCP envelope's `partial` is its negation).
+
+`complete` is true only when all of these hold: no file of the read was torn, dropped, missing, corrupt or written by a newer version; nothing stopped the read (`byte-budget`, `time-cap`, `cancelled`; a page that stopped only because it was full does not count); the SQL files were read without drops, damage, limits or a lock; and no requested collector has a span that is `collection_failed`, `expired` or `never_recorded`. `collector_off`, `no_events` and `restricted` are not lost data, so they do not make a server incomplete. A server that could not be read at all is never complete. A later page (no coverage) judges the read alone.
+
+## Doors (H6 to H8)
+
+| Door | How | Notes |
+| --- | --- | --- |
+| Route | `POST /api/blackbox/history` | H5; the only reader of saved Blackboxes. |
+| CLI | `unravis blackbox history --server ID\|HOST ... --from T --to T [--collector C ...] [--limit N] [--cursor C]` | Runs the MCP tool, so its limits (6 Blackbox calls a minute, one at a time, 366 days, 16 servers) are the tool's. The table says `Complete: NO` and names the partial servers on its first line; `-o json` prints the tool's data. Like every command of this CLI the default format is the table; `UNRAVIS_OUTPUT=json` makes JSON the default. |
+| MCP | `blackbox_get_history` (contract 27) | `servers` takes ids or host names; scoped (limited-grant) bridges refuse it like the other Blackbox tools; recorded text is cleaned again and listed as untrusted (`timeline[].values`, `servers[].reason`, `run`). |
+| Code Mode | `unravis.blackbox_get_history({...})` | Typed binding in `internal/codemode/bindings/testdata/unravis.d.ts`. |
+| Ops reader | `unravis ops history --from T --to T [--collector C ...] [--limit N] [--cursor C]` | One server (the local recording), no route. Inside the ops boundaries: a 24 hour window ending no later than now, the load guard, the Budget counts the bytes the engine reads, an audit line per call, no folder path or id, text values of rows left out. A missing hour is data (`complete:false`), not an exit code; only a cap gives exit 7. Salt: `unravis.history` (table revision 2026-12-18.1). |
+
+The statement text of SQL stays unserved on every door (D3). Recorded values are data fields only; no sentence of any door repeats a recorded string.

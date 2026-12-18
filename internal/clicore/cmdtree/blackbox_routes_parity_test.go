@@ -27,6 +27,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/{id}/coverage":          "blackbox.coverage", // the dashboard's Coverage screen: the same tool code
 	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage", // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
 	"POST /api/blackbox/{id}/series":            "blackbox.series",   // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/history":                "blackbox.history",  // 'unravis blackbox history' (blackbox_get_history)
 	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects", // 'unravis blackbox suspects' (blackbox_get_suspects)
 	"POST /api/blackbox/{id}/facts":             "blackbox.facts",    // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
 	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",

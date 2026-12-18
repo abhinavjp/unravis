@@ -756,3 +756,26 @@ func TestBL1211ExpiredProof(t *testing.T) {
 		}
 	})
 }
+
+func TestBL1211ServerCompleteFlag(t *testing.T) {
+	fixture(t, "a server with a lost hour is not complete, a whole one is, and off or restricted collectors do not count as loss", func(t *testing.T) {
+		whole := twoHours(t)
+		resp := run(t, whole.server(), req(at(15, 0, 0), at(17, 0, 0)), opts())
+		if !resp.Servers[0].Complete {
+			t.Errorf("a whole recording is complete even with collectors that are off or restricted: %+v", resp.Servers[0].Read)
+		}
+		lost := newRec(t)
+		lost.hour(at(15, 0, 0), 0, time.Minute, 60, nil)
+		lost.hour(at(17, 0, 0), 0, time.Minute, 60, nil)
+		resp = run(t, lost.server(), req(at(15, 0, 0), at(18, 0, 0), "cpu"), opts())
+		if resp.Servers[0].Complete {
+			t.Error("a missing hour makes the server partial")
+		}
+		servers := twoServers(t)
+		servers = append(servers, Server{ID: "bb-dead", Err: &Error{Code: "unreachable"}})
+		many, _ := RunMany(context.Background(), servers, req(at(15, 0, 0), at(17, 0, 0), "cpu"), opts())
+		if !many.Servers[0].Complete || many.Servers[1].Complete || many.Servers[2].Complete {
+			t.Errorf("complete flags %v %v %v", many.Servers[0].Complete, many.Servers[1].Complete, many.Servers[2].Complete)
+		}
+	})
+}

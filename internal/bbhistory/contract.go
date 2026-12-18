@@ -166,6 +166,10 @@ type ServerResult struct {
 	Status   string `json:"status"`
 	Reason   string `json:"reason,omitempty"`
 	Evidence string `json:"evidence,omitempty"`
+	// Complete is the one flag to read first: true when the recording was read without loss and no requested collector has a span the recording
+	// lost (collection_failed, expired or never_recorded). collector_off, no_events and restricted do not make it false: they are not lost data.
+	// A later page (no coverage) judges the read alone. A server that could not be read is never complete.
+	Complete bool `json:"complete"`
 	// RetainedFrom is the start of the oldest hour file the recording still holds (nil when it holds none).
 	RetainedFrom *time.Time `json:"retainedFrom,omitempty"`
 	Read         ReadInfo   `json:"read"`
@@ -178,13 +182,13 @@ type Coverage struct {
 	// Status is the one word for the collector over the whole range: data when it has readings anywhere in it, otherwise the leading missing
 	// word (restricted, collection_failed, expired, never_recorded, collector_off, no_events). Complete tells whether the range is covered:
 	// data with Complete false is partial and the spans say where it is not.
-	Status   string `json:"status"`
-	Complete bool   `json:"complete"`
-	Spans    []Span `json:"spans"`
+	Status   string        `json:"status"`
+	Complete bool          `json:"complete"`
+	Spans    []HistorySpan `json:"spans"`
 }
 
 // Span is a stretch of the range, whole UTC hours clipped to the range, with one status.
-type Span struct {
+type HistorySpan struct {
 	From     time.Time `json:"from"`
 	To       time.Time `json:"to"`
 	Status   string    `json:"status"`
@@ -259,6 +263,9 @@ type Options struct {
 	// RecordID makes a row's record id from the server key, the collector, the time and a discriminator (collector, run, seq). The server route gives
 	// the Blackbox record id rule; the default is a plain colon-joined id.
 	RecordID func(server, collector string, t time.Time, disc string) string
+	// OnRead is asked for every chunk of bytes taken from a recording file (the ops reader's byte budget); false stops the read like a spent
+	// MaxReadBytes. Nil means no extra budget.
+	OnRead func(n int64) bool
 }
 
 // qtextCollector is the SQL statement text collector. It is always restricted: see statementTextServed.

@@ -327,6 +327,13 @@ var toolShapes = map[string]shape{
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note", "paths", "pathsAt"},
 		hint:   "ask for a shorter window",
 	},
+	"blackbox_get_history": {
+		rows:        "timeline",
+		cursorPaged: true,
+		untrusted:   []string{"servers[].host", "servers[].reason", "servers[].coverage[].spans[].reason", "servers[].read.torn[]", "servers[].read.dropped[]", "servers[].read.missing[]", "servers[].read.corrupt[]", "timeline[].server", "timeline[].run", "timeline[].recordId", "timeline[].values"},
+		stable:      []string{"contract", "range", "servers", "timeline", "page", "complete", "timeZone", "note"},
+		hint:        "lower limit, or read the next page with page.nextCursor",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},
@@ -476,6 +483,17 @@ func tooLarge() error {
 // "approximate" is not read: the dashboard sets it on every comparison (latency quantiles are histogram estimates), so it says nothing
 // about this answer; the tool's own interpretation text carries it.
 func isPartial(fields map[string]json.RawMessage) bool {
+	// blackbox_get_history: a server that lost or could not give part of the range says complete false.
+	var histServers []struct {
+		Complete *bool `json:"complete"`
+	}
+	if json.Unmarshal(fields["servers"], &histServers) == nil {
+		for _, s := range histServers {
+			if s.Complete != nil && !*s.Complete {
+				return true
+			}
+		}
+	}
 	var sources []struct {
 		OK *bool `json:"ok"`
 	}
