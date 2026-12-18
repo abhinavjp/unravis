@@ -195,7 +195,11 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 	}
 	conn, err := sqlConnFor(o.Dir, o.Config.Probe, loginProtector)
 	if err != nil {
-		log("sql: " + bbsql.CodeLoginUnreadable) // the fixed code only, never a path or the login
+		code := bbsql.CodeLoginUnreadable
+		if be, ok := err.(*bbsql.Error); ok && be.Code == bbsql.CodeTrustNotThisPC { //nolint:errorlint // LoadLogin returns the package's own *Error values
+			code = bbsql.CodeTrustNotThisPC // the saved certificate skip is for this PC and this service no longer sees the server as this PC
+		}
+		log("sql: " + code) // the fixed code only, never a path or the login
 		return err
 	}
 	r.Conn = conn

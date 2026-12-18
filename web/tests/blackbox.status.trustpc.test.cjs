@@ -22,9 +22,11 @@ test('BBC-12 localhost, ".", "(local)", 127.0.0.1 and every name the server list
   assert.equal(W.isThisPcHost('localhost'), true);
 });
 
-test('BBC-14 a typed SQL server: its own name, with a ,port or \\instance or tcp: in front, is this PC; another server is not', () => {
-  for (const s of ['.', '(local)', 'localhost', 'web-a', 'web-a,1433', 'web-a\\SQLEXPRESS', '.\\SQLEXPRESS', 'tcp:web-a,1433', '(local)\\SQLEXPRESS', '192.168.4.2,1655', 'WEB-A\\X']) assert.equal(W.isThisPcServer(s, OWN), true, s);
-  for (const s of ['', 'sql01', 'sql01,1433', 'sql01\\web-a', '192.168.4.9', 'web-a2']) assert.equal(W.isThisPcServer(s, OWN), false, s);
+// HOTFIX-TRUST (BL-1208): a tcp: start is not judged this PC any more, and the server's rule (bbsql.ThisPCServer) does not
+// call them this PC either, and the page never says yes where the server says no (internal/bbsql/testdata/this-pc-table.json holds both). The server answers for addresses and aliases.
+test('BBC-14 a typed SQL server: its own name, with a ,port or \\instance (or lpc: in front), is this PC; another server is not', () => {
+  for (const s of ['.', '(local)', 'localhost', 'web-a', 'web-a,1433', 'web-a\\SQLEXPRESS', '.\\SQLEXPRESS', 'lpc:web-a', '(local)\\SQLEXPRESS', 'WEB-A\\X']) assert.equal(W.isThisPcServer(s, OWN), true, s);
+  for (const s of ['', 'sql01', 'sql01,1433', 'sql01\\web-a', '192.168.4.9', 'web-a2', 'tcp:web-a,1433']) assert.equal(W.isThisPcServer(s, OWN), false, s);
 });
 
 test('BBC-12 the saved Redis picker no longer greys out a host that is this PC’s own name; a replaced regex is a function', () => {

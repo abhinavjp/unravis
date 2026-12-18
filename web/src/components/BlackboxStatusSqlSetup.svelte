@@ -13,7 +13,7 @@
   // with the read-only script to copy), "My own SQL login" as the choice to make; on another server the login comes first.
   // "Trust server certificate" lives in More settings and exists only while the server is this PC (BBC-06). For another computer a note stands in its
   // place (HOTFIX-TRUST, BL-1208): a box that is shown but never sent let people tick it and then be told to tick it.
-  let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain, onCopied }: {
+  let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], asking = false, settle, script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain, onCopied }: {
     draft: ConnectionDraft; problem?: WholeProblem; running: boolean; results: Snippet;
     /** The Blackbox is on this PC (not read from another server). */
     thisPc?: boolean;
@@ -21,6 +21,10 @@
     pcName?: string;
     /** The names this PC answers to, from the server. */
     ownNames?: readonly string[];
+    /** The server has not yet said whether the typed server is this PC: the form says nothing about the certificate box until it has. */
+    asking?: boolean;
+    /** Waits for that answer for a saved connection's server and gives the names back. */
+    settle?: (server: string) => Promise<readonly string[]>;
     /** The read-only grant script the recorder gave for this PC. Empty until the recorder has been asked. */
     script?: string;
     /** Counts up when a connection was added to the saved list, so the picker reads it again. */
@@ -37,7 +41,7 @@
 
   const windows = $derived(draft.auth === 'windows');
   const own = $derived(isThisPcServer(draft.server, ownNames));
-  const trustShown = $derived(trustBoxShown(draft.server, ownNames));
+  const trustShown = $derived(!asking && trustBoxShown(draft.server, ownNames));
   // The note is for a server the person typed or picked. The server a form opens with (the card's own) does not get it (prototype: its form opens on a name that is not this PC).
   let touched = $state(false);
   let copied = $state(false);
@@ -57,7 +61,7 @@
 </script>
 
 <div class="fields" data-whole-form="sql">
-  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} refresh={listVersion} onPick={(v) => { if (v.pick) touched = true; onPick(v); }} />
+  <Saved kind="sql" id="f-pick" title="SQL Server" {draft} {ownNames} {settle} refresh={listVersion} onPick={(v) => { if (v.pick) touched = true; onPick(v); }} />
   <Field id="f-srv" label={T.server} value={draft.server} hint={thisPc ? T.serverHintPc(pcName) : T.serverHint} error={problem?.all?.['f-srv'] ?? (problem?.field === 'f-srv' ? problem.message : '')} onpaste={paste} onchange={(v) => { touched = true; onEdit('server', v); }} />
   {#if thisPc}<p class="hint" id="f-own" role="status" hidden={!(windows && own && touched && draft.server.trim() !== '')}>{T.ownPcNote}</p>{/if}
   <Field id="f-auth" label={T.auth} value={draft.auth} options={T.auths} hint={windows ? '' : T.ownLoginHint} onchange={(v) => onEdit('auth', v as ConnectionDraft['auth'])} />
@@ -104,7 +108,7 @@
       <Field id="f-enc" label={T.encrypt} value={draft.encrypt} options={T.encryption} hint={T.encryptHint} onchange={(v) => onEdit('encrypt', v as ConnectionDraft['encrypt'])} />
       {#if trustShown}
         <Field id="f-trust" label={T.trust} type="checkbox" value={draft.trust} hint={T.trustHint} onchange={(v) => onEdit('trust', v === 'true')} />
-      {:else}
+      {:else if !asking}
         <p class="hint" id="f-trust-note" role="status">{T.trustRemote}</p>
       {/if}
       <Field id="f-db" label={T.database} value={draft.database} hint={T.databaseHint} onchange={(v) => onEdit('database', v)} />

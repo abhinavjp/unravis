@@ -54,7 +54,15 @@ export function sqlHostOf(server: string): string {
 }
 
 /** True when the typed SQL server (name, name\instance, name,port) is this PC. */
-export const isThisPcServer = (server: string, ownNames: readonly string[] = []): boolean => isThisPcHost(sqlHostOf(server), ownNames);
+export function isThisPcServer(server: string, ownNames: readonly string[] = []): boolean {
+  // The page's own rule is the careful half of the server's: whatever it calls this PC, the server calls this PC (a table test holds the two together).
+  // It does not know addresses or aliases; the server answers for those (see askThisPc in blackboxThisPc.ts). tcp: and np: starts, a [bracketed] host
+  // and a \instance together with a ,port are not forms the server judges as this PC, so the page does not either.
+  const s = server.trim().replace(/^lpc:/i, '');
+  if (/^(tcp|np):/i.test(s) || s.startsWith('[')) return false;
+  if (s.includes('\\') && s.includes(',')) return false;
+  return isThisPcHost(sqlHostOf(s), ownNames);
+}
 
 /** MongoDB addresses: host:port, optionally behind mongodb://. A sign-in inside the address is refused. */
 export function mongoAddressProblem(address: string): string {

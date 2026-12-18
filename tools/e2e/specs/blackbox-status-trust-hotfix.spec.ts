@@ -20,6 +20,21 @@ async function stubCertificateFailure(page: Page): Promise<Sent[]> {
   return sent;
 }
 
+
+const ASK = '**/api/blackbox/this-pc/sql/this-pc';
+/** The server's own answer to "is this typed server this PC?", as the real route gives it: the typed names it knows (own address, alias) are yes. */
+async function stubThisPcAnswer(page: Page, yes: string[], opts: { delayMs?: number; status?: number } = {}): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route(ASK, async (route) => {
+    const server = (route.request().postDataJSON() as { server: string }).server;
+    asked.push(server);
+    if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs));
+    if (opts.status && opts.status >= 400) { await route.fulfill({ status: opts.status, contentType: 'application/json', body: JSON.stringify({ error: 'stand-in failure' }) }); return; }
+    await route.fulfill({ json: { thisPc: yes.includes(server) } });
+  });
+  return asked;
+}
+
 async function openSqlForm(page: Page): Promise<Locator> {
   const pop = await openStatus(page, 'web-a');
   await (await openArea(pop, 'sql')).getByRole('button', { name: /^Change the whole connection/ }).click();
@@ -39,11 +54,12 @@ const words = (text: string | null): string => (text ?? '').replace(/\s+/g, ' ')
 
 /** Test only, then Start recording: what each says, in this order. */
 async function bothButtons(dlg: Locator): Promise<[string, string]> {
+  // Each button leads its result with its own word (Start recording: Not saved, Test only: Failed), so the result being read is the one just asked for.
   await dlg.locator('[data-key="save"]').click();
-  await expect(dlg.locator('#res .result.bad')).toBeVisible();
+  await expect(dlg.locator('#res .result.bad')).toContainText(/Not saved/);
   const start = words(await dlg.locator('#res .result.bad').textContent());
   await dlg.locator('[data-key="test"]').click();
-  await expect(dlg.locator('#res .result.bad')).toBeVisible();
+  await expect(dlg.locator('#res .result.bad')).toContainText(/^\s*Failed/);
   const tested = words(await dlg.locator('#res .result.bad').textContent());
   return [tested, start];
 }
@@ -137,5 +153,71 @@ test.describe('1440 px', () => {
     expect(onTested).toMatch(/still failed/);
     expect(sent.length).toBeGreaterThanOrEqual(2);
     expect(sent.every((s) => s.trustServerCertificate === true)).toBe(true);
+  });
+  test('HOTFIX-TRUST (real server) this PC reached by its own IP address: the box shows once the server says so, the tick sticks and is sent, and the failure never asks for it again', async ({ page, allow }) => {
+    allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
+    await stubWorld(page, 'sql', {});
+    const sent = await stubCertificateFailure(page);
+    const asked = await stubThisPcAnswer(page, ['192.168.4.2,1655', 'sql-alias'], { delayMs: 700 });
+    const dlg = await openSqlForm(page);
+    await fillLogin(dlg, '192.168.4.2,1655');
+    // While the server has not answered the form says nothing about the certificate box (no note that it is unavailable, no box).
+    await expect(dlg.locator('#f-trust')).toHaveCount(0);
+    await expect(dlg.locator('#f-trust-note')).toHaveCount(0);
+    await expect(dlg.locator('#f-trust')).toBeVisible();
+    await expect(dlg.locator('#f-trust-note')).toHaveCount(0);
+    expect(asked).toEqual(['192.168.4.2,1655']);
+    await dlg.locator('#f-trust').check();
+    await expect(dlg.locator('#f-trust')).toBeChecked();
+    const [tested, started] = await bothButtons(dlg);
+    expect(tested).toBe(started);
+    expect(tested).not.toMatch(/\btick\b/i);
+    expect(tested).toMatch(/still failed/);
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    for (const x of sent) { expect(x.server).toBe('192.168.4.2,1655'); expect(x.trustServerCertificate).toBe(true); expect(x.encrypt).toBe('mandatory'); }
+    // A name that points only here (an alias) is the same: asked once, answered yes.
+    await dlg.getByLabel('Server name').fill('sql-alias');
+    await expect(dlg.locator('#f-trust')).toBeVisible();
+    await expect(dlg.locator('#f-trust')).not.toBeChecked();
+    await dlg.locator('#f-trust').check();
+    sent.length = 0;
+    const [aTested, aStarted] = await bothButtons(dlg);
+    expect(aTested).toBe(aStarted);
+    expect(aTested).not.toMatch(/\btick\b/i);
+    expect(sent.every((x) => x.server === 'sql-alias' && x.trustServerCertificate === true)).toBe(true);
+  });
+
+  test('HOTFIX-TRUST (real server) a Test only pressed before the server has answered waits for the answer, and the failure that follows is the true one', async ({ page, allow }) => {
+    allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
+    await stubWorld(page, 'sql', {});
+    const sent = await stubCertificateFailure(page);
+    await stubThisPcAnswer(page, ['192.168.4.2'], { delayMs: 500 });
+    const dlg = await openSqlForm(page);
+    await fillLogin(dlg, '192.168.4.2');
+    await dlg.locator('[data-key="test"]').click();
+    await expect(dlg.locator('#res .result.bad')).toBeVisible();
+    const said = words(await dlg.locator('#res .result.bad').textContent());
+    // The box is there and not ticked, so the failure may ask for it: the server said this PC before the check ran, not another computer.
+    expect(said).toMatch(/Tick "Trust server certificate"/);
+    expect(said).not.toMatch(/another computer|only for SQL Server on this PC/);
+    expect(sent.every((x) => x.trustServerCertificate === false)).toBe(true);
+  });
+
+  for (const status of [200, 500]) test(`HOTFIX-TRUST (real server) the server ${status === 200 ? 'answers no' : 'does not answer (500)'}: another computer, never this PC, and never the words of a tick that cannot be made`, async ({ page, allow }) => {
+    allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
+    allow(/status of 500.*this-pc[/]sql[/]this-pc/, 'the stubbed failure of the this-PC question the flow is meant to handle');
+    await stubWorld(page, 'sql', {});
+    const sent = await stubCertificateFailure(page);
+    await stubThisPcAnswer(page, [], { status });
+    const dlg = await openSqlForm(page);
+    await fillLogin(dlg, '192.168.4.2');
+    await expect(dlg.locator('#f-trust-note')).toBeVisible();
+    await expect(dlg.locator('#f-trust')).toHaveCount(0);
+    const [tested, started] = await bothButtons(dlg);
+    expect(tested).toBe(started);
+    expect(tested).not.toMatch(/\btick\b/i);
+    expect(tested).toMatch(/install/i);
+    expect(sent.length).toBeGreaterThanOrEqual(2);
+    expect(sent.every((x) => x.trustServerCertificate === false)).toBe(true);
   });
 });

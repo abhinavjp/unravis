@@ -35,6 +35,8 @@ interface StatusHost {
   onZone: () => void;
   /** True when this page is opened on a server (the words say "this server" and "remote desktop"). */
   server?: () => boolean;
+  /** Waits until the server has said whether a typed SQL server is this PC (HOTFIX-TRUST, BL-1208). A check never runs on a guess. */
+  settleThisPc?: (server: string) => Promise<void>;
 }
 
 /** The zone as the status screen names it: the Windows name when it is one of the five, else the app's own short name. */
@@ -155,6 +157,10 @@ export function statusRun(host: StatusHost, session: SessionState) {
   }
   async function submit(kind: WholeKind, mode: Mode, partial: PartialConnection, save: boolean, name: string, refused: boolean, accept = false) {
     if (state.busy) return;
+    if (kind === 'sql') {
+      await host.settleThisPc?.(drafts.sql.server);
+      if (state.busy) return;
+    }
     const draft = $state.snapshot(drafts[kind]);
     if (save && kind === 'mongo' && partial !== 'signin' && !draft.address.trim()) {
       state.failure = undefined;

@@ -3,6 +3,8 @@
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { chartsCaption, needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
+  import { ThisPcAsker, namesWith, thisPcStateOf, type ThisPcAnswers } from '../lib/blackboxThisPc';
+  import { blackboxApi } from '../lib/blackbox';
   import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { noteTitle } from '../lib/blackboxStatusActions';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
@@ -63,8 +65,14 @@
     resetScroll();
     focus(target ? '#dt' : '#hl');
   });
+  // HOTFIX-TRUST (BL-1208): the server says whether a typed SQL server is this PC (its own addresses, aliases and name); the one list of names below is what the whole form reads.
+  let answers = $state<ThisPcAnswers>({});
+  const asker = new ThisPcAsker((server) => blackboxApi.sqlThisPc(server).then((a) => a.thisPc === true), (key, answer) => { answers = { ...answers, [key]: answer }; });
+  const names = $derived(namesWith(pc.ownNames ?? [], answers));
+  const namesNow = () => namesWith(pc.ownNames ?? [], answers);
+  const pcWithNames = (): ThisPc => (names.length === (pc.ownNames ?? []).length ? pc : { ...pc, ownNames: [...names] });
   const runner = untrack(() => statusRun({
-    item: () => item, pc: () => pc, cards: () => cards, scripts: () => helpScripts,
+    item: () => item, pc: pcWithNames, settleThisPc: (server) => asker.settle(server, pc.ownNames ?? []), cards: () => cards, scripts: () => helpScripts,
     when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
     focus, onNext: showNext, onZone: () => back(), server: () => !item.thisPc
   }, session));
@@ -100,6 +108,11 @@
   const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
+  // The typed SQL server is asked about after a pause in typing; leaving the form (or typing on) cancels the waiting ask.
+  $effect(() => {
+    if (db === 'sql' && draft) asker.type(draft.server, pc.ownNames ?? []);
+    return () => asker.cancel();
+  });
   // The SQL form starts on the server the card uses (prototype `sqlOpen`: `r ? r.srv || '' : g ? 'sql01' : ''`): the No access card (".": This PC fallback) and a recording card's "Change connection" (known server only).
   let filledFor: Screen | undefined;
   $effect(() => {
@@ -261,7 +274,7 @@
     if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
-    if (db && draft) pick(editConnection(db, draft, key, value, pc.ownNames));
+    if (db && draft) pick(editConnection(db, draft, key, value, names));
   }
   /** BBC-03: "Save this connection" sits above the foot buttons of the SQL form and of the whole Redis and MongoDB forms, not in the narrow sign-in or address forms. */
   const keepRow = $derived(resultInForm && !recorded && !!db && !!draft && (screen?.view === 'sql-setup' || partial === 'full'));
@@ -391,7 +404,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={names} asking={thisPcStateOf(draft.server, pc.ownNames ?? [], answers) === 'asking'} settle={async (server) => { await asker.settle(server, pc.ownNames ?? []); return namesNow(); }} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
