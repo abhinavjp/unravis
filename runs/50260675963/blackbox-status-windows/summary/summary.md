@@ -1,0 +1,1603 @@
+# Gate summary
+
+```
+{"states":11068,"pass":10996,"fail":0,"missing":72}
+```
+
+## 18 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 3
+- 234 - controls in order: summary What is recorded
+- 234 - details and summaries: summary What is recorded
+- 234 - visible text lines: What is recorded
+- 108 - visible text lines: always on
+- 72 - visible text lines: when present
+- 72 - visible text lines: new
+- 63 - visible text lines: 4 of 4
+- 36 - visible text lines: Recording
+- 36 - visible text lines: 2 of 2
+- 36 - visible text lines: 0 of 1
+- 18 - headings in order: Recorder
+- 18 - headings in order: Choose what to record
+- 18 + headings in order: Redis
+- 18 + headings in order: Enter the Redis password
+- 18 + headings in order: Redis needs a look
+- 18 - controls in order: button What is Recorder?
+- 18 - controls in order: summary What to record Now: Recommended, every 15 s
+- 18 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 18 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 18 - controls in order: radio Custom Tick the groups you want.
+- 18 - controls in order: button Start over from Recommended
+- 18 - controls in order: summary Pick items one by one
+- 18 - controls in order: radio Top 5 7 MB a day
+- 18 - controls in order: radio Top 10 (default) 14 MB a day
+- 18 - controls in order: radio Top 20 26 MB a day
+- 18 - controls in order: radio Top 50 61 MB a day
+- 18 - controls in order: radio Top 100 117 MB a day
+- 18 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 18 - controls in order: summary Cost and history details
+- 18 - controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- sample 20b81401c40404f9d887ddc7 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/20b81401c40404f9d887ddc7-dark-1440-pair.png
+- sample 625bf27bb09ec27b677fd70e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/625bf27bb09ec27b677fd70e-dark-1440-pair.png
+- sample ac299eb81988706dff7390f3 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/ac299eb81988706dff7390f3-dark-1440-pair.png
+- sample 37c03da05d761d876af3565d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/37c03da05d761d876af3565d-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Counters"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8 4, recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 2
+- 78 - controls in order: summary What is recorded
+- 78 - details and summaries: summary What is recorded
+- 78 - visible text lines: What is recorded
+- 36 - visible text lines: always on
+- 24 - visible text lines: when present
+- 24 - visible text lines: 4 of 4
+- 24 - visible text lines: new
+- 12 - visible text lines: Recording
+- 12 - visible text lines: 2 of 2
+- 8 - visible text lines: 0 of 1
+- 6 - headings in order: Recorder
+- 6 - headings in order: Choose what to record
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is Recorder?
+- 6 - controls in order: summary What to record Now: Recommended, every 15 s
+- 6 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 6 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 6 - controls in order: radio Custom Tick the groups you want.
+- 6 - controls in order: button Start over from Recommended
+- 6 - controls in order: summary Pick items one by one
+- 6 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 6 - controls in order: radio Top 5 7 MB a day
+- 6 - controls in order: radio Top 10 (default) 14 MB a day
+- 6 - controls in order: radio Top 20 26 MB a day
+- 6 - controls in order: radio Top 50 61 MB a day
+- 6 - controls in order: radio Top 100 117 MB a day
+- 6 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 6 - controls in order: summary Cost and history details
+- sample d8cc18cd53cc05cbc5c1287e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/d8cc18cd53cc05cbc5c1287e-dark-1440-pair.png
+- sample 21de042fae985e72b2c34cf8 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/21de042fae985e72b2c34cf8-dark-1440-pair.png
+- sample 1128c525add8f188d12fe38e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/1128c525add8f188d12fe38e-dark-1440-pair.png
+- sample 5894ba4b75dfb88ec56b1277 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","textbox Log folders","textbox Counters"] shots/5894ba4b75dfb88ec56b1277-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 3, sql-server-form-use-a-saved-connection-server-name-authentic-644f15 3
+- 6 - headings in order: SQL Server
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is SQL Server?
+- 6 - controls in order: combobox Use a saved connection
+- 6 - controls in order: option Type a new connection
+- 6 - controls in order: option Orders reporting (example) (password saved)
+- 6 - controls in order: option Billing server (example) (password saved)
+- 6 - controls in order: option This PC (SQL Express) (example)
+- 6 - controls in order: textbox Server name
+- 6 - controls in order: combobox Authentication
+- 6 - controls in order: option Windows account of the recorder (suggested)
+- 6 - controls in order: option My own SQL login
+- 6 - controls in order: summary More settings
+- 6 - controls in order: textbox Connection name (optional)
+- 6 - controls in order: checkbox Save this connection
+- 6 - controls in order: button Test only
+- 6 + controls in order: button What is Redis?
+- 6 + controls in order: button Change the whole connection
+- 6 + controls in order: button Done
+- 6 + controls in order: button Skip tour
+- 6 - details and summaries: summary More settings
+- 6 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 6 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 6 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 6 - visible text lines: SQL Server
+- 6 - visible text lines: No access
+- sample 2d17c0d134284e1c5c4695a6 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","option Orders reporting (example) (password saved)","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/2d17c0d134284e1c5c4695a6-dark-1440-pair.png
+- sample 0c1033b6cf6e63edb55bee88 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","option Orders reporting (example) (password saved)","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/0c1033b6cf6e63edb55bee88-dark-1440-pair.png
+- sample b3c27e11d4a57c6e784d1a82 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","option Orders reporting (example) (password saved)","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/b3c27e11d4a57c6e784d1a82-dark-1440-pair.png
+- sample 632b0041a199e65d720ec135 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/632b0041a199e65d720ec135-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "summary What is recorded"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 3
+- 39 - controls in order: summary What is recorded
+- 39 - details and summaries: summary What is recorded
+- 39 - visible text lines: What is recorded
+- 18 - visible text lines: always on
+- 12 - visible text lines: when present
+- 12 - visible text lines: 4 of 4
+- 12 - visible text lines: new
+- 6 - visible text lines: Recording
+- 6 - visible text lines: 2 of 2
+- 6 - visible text lines: 0 of 1
+- 3 - headings in order: Recorder
+- 3 - headings in order: Choose what to record
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is Recorder?
+- 3 - controls in order: summary What to record Now: Recommended, every 15 s
+- 3 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 3 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 3 - controls in order: radio Custom Tick the groups you want.
+- 3 - controls in order: button Start over from Recommended
+- 3 - controls in order: summary Pick items one by one
+- 3 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 3 - controls in order: radio Top 5 7 MB a day
+- 3 - controls in order: radio Top 10 (default) 14 MB a day
+- 3 - controls in order: radio Top 20 26 MB a day
+- 3 - controls in order: radio Top 50 61 MB a day
+- 3 - controls in order: radio Top 100 117 MB a day
+- 3 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 3 - controls in order: summary Cost and history details
+- sample f8acd6b59ceb081bced3dff8 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/f8acd6b59ceb081bced3dff8-dark-1440-pair.png
+- sample 6d551e838da07b6ab5377374 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/6d551e838da07b6ab5377374-dark-1440-pair.png
+- sample ce8a50087ef7b3c8c5aa838f dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/ce8a50087ef7b3c8c5aa838f-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: Redis
+- 3 + headings in order: Enter the Redis password
+- 3 + headings in order: Redis needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: option Orders reporting (example) (password saved)
+- 3 - controls in order: option Billing server (example) (password saved)
+- 3 - controls in order: option This PC (SQL Express) (example)
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: radio SQL Server 2022 or newer
+- 3 - controls in order: radio SQL Server 2019 or older
+- 3 - controls in order: button Copy script
+- 3 - controls in order: button Test again
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 + controls in order: button What is Redis?
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- sample dd577581131d08d3caa611b4 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/dd577581131d08d3caa611b4-dark-1440-pair.png
+- sample f4e6cf21ca1bfae041bb8a57 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/f4e6cf21ca1bfae041bb8a57-dark-1440-pair.png
+- sample e872d8e04ccf8b88e9a28d49 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/e872d8e04ccf8b88e9a28d49-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample bf3d9b1c8f4a6798d3a13021 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"] shots/bf3d9b1c8f4a6798d3a13021-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: new
+- 3 - visible text lines: 4 of 4
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 12b521bcef2ffcea14f94d44 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"] shots/12b521bcef2ffcea14f94d44-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox How often"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample cee6a5432f08b161c0a3ba3d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","combobox How often"] shots/cee6a5432f08b161c0a3ba3d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 5 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 579f3cd7316ef0b5ca3eb653 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 5 s"] shots/579f3cd7316ef0b5ca3eb653-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 15 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample bea96abfd883a05f9badd29c dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 15 s"] shots/bea96abfd883a05f9badd29c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 30 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d991ef6b3aaa4e36c4628488 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 30 s"] shots/d991ef6b3aaa4e36c4628488-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 60 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 988010f03aefe5b1e1633b10 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 60 s"] shots/988010f03aefe5b1e1633b10-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "summary What to record Now: Light, every 15 s"
+Screens: recorder 1
+- 2 - visible text lines: Restarting
+- 1 - headings in order: Recorder
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Light, every 15 s
+- 1 - controls in order: button Take a snapshot
+- 1 - controls in order: button Stop recorder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Light, every 15 s
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Recorder
+- 1 - visible text lines: State
+- 1 - visible text lines: Reads
+- 1 - visible text lines: every # seconds when running
+- 1 - visible text lines: Last reading
+- 1 - visible text lines: # Dec, #:#
+- 1 - visible text lines: Program version
+- 1 - visible text lines: #.#.#-rc.#
+- 1 - visible text lines: Computer
+- 1 - visible text lines: DESKTOP-QQDVSD#
+- sample 90f04398e4a215aa4547a039 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Light Only what is recorded on its own. All the extras off.","button Save and restart","summary What to record Now: Light, every 15 s"] shots/90f04398e4a215aa4547a039-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Process list The busiest programs, plus any you watch. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d0217ca4bea8828d6e43a2b9 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","checkbox Process list The busiest programs, plus any you watch. 0 of 1"] shots/d0217ca4bea8828d6e43a2b9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Less detail"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample fbf146bdaa34ef823ff20753 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details","summary Less detail"] shots/fbf146bdaa34ef823ff20753-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 6cdf62725bbc40a63389ae8e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1","checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"] shots/6cdf62725bbc40a63389ae8e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d2b6893522e4b399bb85893f dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"] shots/d2b6893522e4b399bb85893f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 2eb7a10401dc8b72c4d0e532 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"] shots/2eb7a10401dc8b72c4d0e532-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 9928a3a61514d84a7d526916 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/9928a3a61514d84a7d526916-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 6d810ccf8a7c556677058c78 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"] shots/6d810ccf8a7c556677058c78-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample db5adcc82419b37c6ff7e6e1 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"] shots/db5adcc82419b37c6ff7e6e1-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (11) + form fields + headings in order + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- 1 - details and summaries: summary If the test fails, copy this script
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample 1a75670e2b36b13da1b2ed83 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","textbox Server name","textbox Connection name (optional)"] shots/1a75670e2b36b13da1b2ed83-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (12) + form fields + headings in order + visible text lines at step "button Copy script"
+Screens: sql-server-guide-give-the-login-access 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Give the login access
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Next
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"SQL Server 2022 or newer","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"SQL Server 2019 or older","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2
+- 1 - visible text lines: Give the login access
+- 1 - visible text lines: NT SERVICE\UnravisBlackboxSql cannot read the health numbers.
+- 1 - visible text lines: Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.
+- 1 - visible text lines: Your SQL Server version
+- 1 - visible text lines: SQL Server 2022 or newer
+- 1 - visible text lines: SQL Server 2019 or older
+- 1 - visible text lines: Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.
+- sample 96ef2042c7aaf2cc7ec50b61 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script"] shots/96ef2042c7aaf2cc7ec50b61-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Show password"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: textbox User name
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Password","type":"text","required":false,"readonly":false,"placeholder":"Saved password kept","invalid":null}
+- sample bd243cadd41359c341f27559 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","option Orders reporting (example) (password saved)","checkbox Show password"] shots/bd243cadd41359c341f27559-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: textbox User name
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"Saved password kept","invalid":null}
+- sample 618e9e0fe666eb0cc705fb84 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","option Orders reporting (example) (password saved)","checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."] shots/618e9e0fe666eb0cc705fb84-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample e683f8b1ac3ab2c0d5972990 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","radio SQL Server 2022 or newer"] shots/e683f8b1ac3ab2c0d5972990-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample cfa8d549169dee4ecb1b7fa0 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","radio SQL Server 2019 or older"] shots/cfa8d549169dee4ecb1b7fa0-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (18) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test again"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 2a291f5e3b1f911587ec7911 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary If the test fails, copy this script","button Test again"] shots/2a291f5e3b1f911587ec7911-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Encrypt"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample db52830aac58dcf28970ef7a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","combobox Encrypt"] shots/db52830aac58dcf28970ef7a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Mandatory"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample 63641c67abff38f3993040e5 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Mandatory"] shots/63641c67abff38f3993040e5-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Optional"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample 4bc7f92f8d507308aca6070f dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Optional"] shots/4bc7f92f8d507308aca6070f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "option Strict"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample df5fe75ca56eec985421dc5b dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","option Strict"] shots/df5fe75ca56eec985421dc5b-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Trust server certificate (this PC only)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: option Orders reporting (example) (password saved)
+- 1 - controls in order: option Billing server (example) (password saved)
+- 1 - controls in order: option This PC (SQL Express) (example)
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Change the whole connection
+- sample bc6a3da337fd9ff6cd994cba dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Change the whole connection","summary More settings","checkbox Trust server certificate (this PC only)"] shots/bc6a3da337fd9ff6cd994cba-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (12) + form fields + headings in order + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-guide-give-the-login-access 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Give the login access
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Next
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"SQL Server 2022 or newer","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"SQL Server 2019 or older","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2
+- 1 - visible text lines: Give the login access
+- 1 - visible text lines: NT SERVICE\UnravisBlackboxSql cannot read the health numbers.
+- 1 - visible text lines: Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.
+- 1 - visible text lines: Your SQL Server version
+- 1 - visible text lines: SQL Server 2022 or newer
+- 1 - visible text lines: SQL Server 2019 or older
+- 1 - visible text lines: Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.
+- sample ca12bad49cb2e92d4a8566fb dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","radio SQL Server 2022 or newer"] shots/ca12bad49cb2e92d4a8566fb-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + element styles (11) + form fields + headings in order + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-guide-give-the-login-access 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Give the login access
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - form fields: {"label":"SQL Server 2022 or newer","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"SQL Server 2019 or older","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2
+- 1 - visible text lines: Give the login access
+- 1 - visible text lines: NT SERVICE\UnravisBlackboxSql cannot read the health numbers.
+- 1 - visible text lines: Copy the script. Run it in SSMS (SQL Server Management Studio, Microsoft’s free tool for SQL Server), in a new query window.
+- 1 - visible text lines: Your SQL Server version
+- 1 - visible text lines: SQL Server 2022 or newer
+- 1 - visible text lines: SQL Server 2019 or older
+- 1 - visible text lines: Not sure? Run SELECT @@VERSION in SSMS. The year is on the first line.
+- 1 - visible text lines: -- Run in SSMS as an admin. The Blackbox never runs this for you.
+- sample 5f9f4083ecb1fab4752fc81b dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","radio SQL Server 2019 or older"] shots/5f9f4083ecb1fab4752fc81b-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button Next"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- 1 + visible text lines: Redis
+- sample f9549f30866fb512b5dd3081 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next"] shots/f9549f30866fb512b5dd3081-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button What is SSMS?"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: SSMS is a free Microsoft tool for SQL Server. The admin opens it, pastes the script and presses Execute.
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- sample fa29d1eb6969d3dbd1a617f6 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button What is SSMS?"] shots/fa29d1eb6969d3dbd1a617f6-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + visible text lines at step "summary Show the script"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: -- Run in SSMS as an admin. The Blackbox never runs this for you.
+- 1 - visible text lines: -- Safe to run again: the login is only created when it is missing, and a repeat GRANT changes nothing.
+- 1 - visible text lines: IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
+- 1 - visible text lines: CREATE LOGIN [NT SERVICE\UnravisBlackboxSql] FROM WINDOWS WITH DEFAULT_DATABASE=master;
+- sample 6fff32647cac3be2fdee22f8 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","summary Show the script"] shots/6fff32647cac3be2fdee22f8-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (10) + form fields + headings in order + nested scroll areas + visible text lines at step "button Copy a note for the server admin"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 - headings in order: NOTE FOR THE SERVER ADMIN
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 - controls in order: button Close note
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- sample b3d32890edf4c3da99959f9c dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button Copy a note for the server admin"] shots/b3d32890edf4c3da99959f9c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button I did it, check again"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: Still not fixed. The login NT SERVICE\UnravisBlackboxSql can sign in but cannot read the health numbers. A server admin has to grant it acce
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- sample 2a9ffb9ac27a89b0904b003a dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button I did it, check again"] shots/2a9ffb9ac27a89b0904b003a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + visible text lines at step "button Close note"
+Screens: sql-server-guide-ask-a-sql-server-admin 1
+- 1 - headings in order: SQL Server
+- 1 - headings in order: Ask a SQL Server admin
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: button What is SSMS?
+- 1 - controls in order: summary Show the script
+- 1 - controls in order: button Copy a note for the server admin
+- 1 - controls in order: button I did it, check again
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary Show the script
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: SQL Server
+- 1 - visible text lines: No access
+- 1 - visible text lines: Step 1 of 2 done: you copied the script.
+- 1 - visible text lines: Ask a SQL Server admin
+- 1 - visible text lines: A SQL Server admin runs the script in SSMS.
+- 1 - visible text lines: What is SSMS?
+- 1 - visible text lines: Show the script
+- 1 - visible text lines: If the recorder signs in with a SQL login, give these same rights to that login instead.
+- 1 - visible text lines: Copy a note for the server admin
+- 1 - visible text lines: I did it, check again
+- 1 + visible text lines: Redis
+- sample 9127aafc642c99fff7cf43b9 dark 1440 {"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang","button Give the login access","button Copy script","button Next","button Copy a note for the server admin","button Close note"] shots/9127aafc642c99fff7cf43b9-dark-1440-pair.png
+
+## Only in the prototype
+- 546 controls in order: summary What is recorded
+- 546 details and summaries: summary What is recorded
+- 546 visible text lines: What is recorded
+- 252 visible text lines: always on
+- 168 visible text lines: when present
+- 168 visible text lines: new
+- 158 visible text lines: 4 of 4
+- 84 visible text lines: Recording
+- 84 visible text lines: 2 of 2
+- 80 visible text lines: 0 of 1
+- 43 headings in order: Recorder
+- 43 controls in order: button What is Recorder?
+- 43 controls in order: button Take a snapshot
+- 43 controls in order: button Stop recorder
+- 43 visible text lines: Recorder
+- 43 visible text lines: State
+- 43 visible text lines: Reads
+- 43 visible text lines: every # seconds when running
+- 43 visible text lines: Last reading
+- 43 visible text lines: # Dec, #:#
+- 43 visible text lines: Program version
+- 43 visible text lines: #.#.#-rc.#
+- 43 visible text lines: Computer
+- 43 visible text lines: DESKTOP-QQDVSD#
+- 43 visible text lines: Also watching
+- 43 visible text lines: a network service
+- 43 visible text lines: What to record
+- 43 visible text lines: Take a snapshot
+- 43 visible text lines: Saves the current state to a file.
+- 43 visible text lines: Stop recorder
+- 42 headings in order: Choose what to record
+- 42 controls in order: summary What to record Now: Recommended, every 15 s
+- 42 controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 42 controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 42 controls in order: radio Custom Tick the groups you want.
+- 42 controls in order: button Start over from Recommended
+- 42 controls in order: summary Pick items one by one
+- 42 controls in order: radio Top 5 7 MB a day
+- 42 controls in order: radio Top 10 (default) 14 MB a day
+- 42 controls in order: radio Top 20 26 MB a day
+- 42 controls in order: radio Top 50 61 MB a day
+- 42 controls in order: radio Top 100 117 MB a day
+- 42 controls in order: radio Every program (safety limit 600) 490 MB a day
+- 42 controls in order: summary Cost and history details
+- 42 controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- 42 controls in order: textbox Log folders
+- 42 controls in order: checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 42 controls in order: combobox How often
+- 42 controls in order: option 5 s
+- 42 controls in order: option 15 s
+- 42 controls in order: option 30 s
+- 42 controls in order: option 60 s
+- 42 controls in order: button Save and restart
+- 42 controls in order: button Discard
+- 42 details and summaries: summary What to record Now: Recommended, every 15 s
+- 42 details and summaries: summary Pick items one by one
+- 42 details and summaries: summary Cost and history details
+- 42 form fields: {"label":"Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.","type":"radio",
+- 42 form fields: {"label":"Light Only what is recorded on its own. All the extras off.","type":"radio","required":false,"readonly":false,"placeholder":"","in
+- 42 form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+
+## Only in the built screen
+- 72 headings in order: Redis
+- 72 headings in order: Enter the Redis password
+- 72 headings in order: Redis needs a look
+- 72 controls in order: button What is Redis?
+- 72 controls in order: button Done
+- 72 controls in order: button Skip tour
+- 72 visible text lines: Redis
+- 72 visible text lines: Refused
+- 72 visible text lines: Step 1
+- 72 visible text lines: Enter the Redis password
+- 72 visible text lines: Redis refused the saved password.
+- 72 visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.
+- 72 visible text lines: This could also be the wrong server name or port.
+- 72 visible text lines: Redis needs a look
+- 72 visible text lines: Redis refused the recorder’s password. Press Save and check.
+- 72 visible text lines: Done
+- 72 visible text lines: Skip tour
+- 69 form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 67 controls in order: textbox Password
+- 67 controls in order: checkbox Show password
+- 67 form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 67 visible text lines: Password
+- 67 visible text lines: Show password
+- 63 controls in order: button Change the whole connection
+- 63 visible text lines: Change the whole connection
+- 52 controls in order: button Save and check
+- 52 visible text lines: Save and check
+- 46 element styles (8): div.detail-wrap[0] size: 640x400
+- 46 element styles (8): h3#dt[0] size: 52x30
+- 46 element styles (8): button.btn.primary[0] size: 131x40
+- 46 element styles (8): button.btn[0] size: 215x40
+- 42 element styles (8): div.pop-body[0] size: 978x484
+- 42 element styles (8): div.fld[0] size: 606x108
+- 42 element styles (8): div.pop-foot[0] size: 978x65
+- 42 element styles (8): div.foot-row[0] size: 938x40
+- 30 visible text lines: 1 of 1
+- 14 element styles (10): div.pop-body[0] size: 978x484
+- 14 element styles (10): div.detail-wrap[0] size: 640x400
+- 14 element styles (10): h3#dt[0] size: 52x30
+- 14 element styles (10): span.bad.chip[0] size: 84x20
+- 14 element styles (10): div.pop-foot[0] size: 978x65
+- 14 element styles (10): button.btn[0] size: 215x40
+- 14 element styles (10): button.btn[1] size: 61x40
+- 13 element styles (10): div.fields[0] size: 606x108
+- 13 element styles (10): div.fld[0] size: 606x108
+- 13 element styles (10): label.showpw[0] size: 606x44
+- 6 element styles (18): div.pop-body[0] size: 978x484
+- 6 element styles (18): div.detail-wrap[0] size: 640x400
+- 6 element styles (18): h3#dt[0] size: 52x30
+- 6 element styles (18): span.bad.chip[0] size: 84x20
+- 6 element styles (18): div.fields[0] size: 606x108
+- 6 element styles (18): div.fld[0] size: 606x108
+- 6 element styles (18): div.g-actions[0] fontSize: 14px
+- 6 element styles (18): div.g-actions[0] lineHeight: 21px
+- 6 element styles (18): div.g-actions[0] size: 606x40
+- 6 element styles (18): button.btn[0] fontSize: 14px
+- 6 element styles (18): button.btn[0] lineHeight: 21px
+- 6 element styles (18): button.btn[0] size: 215x40
+- 6 element styles (18): button.btn[1] fontSize: 14px
+- 6 element styles (18): button.btn[1] lineHeight: 21px
+
+## Missing steps
+- 18 textbox Log folders
+- 10 textbox Connection name (optional)
+- 6 textbox Counters
+- 3 summary What is recorded
+- 2 radio SQL Server 2022 or newer
+- 2 radio SQL Server 2019 or older
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4
+- 1 combobox How often
+- 1 option 5 s
+- 1 option 15 s
+- 1 option 30 s
+- 1 option 60 s
+- 1 summary What to record Now: Light, every 15 s
+- 1 checkbox Process list The busiest programs, plus any you watch. 0 of 1
+- 1 summary Less detail
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4
+- 1 checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1
+- 1 button Copy script
+- 1 checkbox Show password
+- 1 checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 button Test again
+- 1 combobox Encrypt
+- 1 option Mandatory
+- 1 option Optional
+- 1 option Strict
+- 1 checkbox Trust server certificate (this PC only)
+- 1 button Next
+- 1 button What is SSMS?
+- 1 summary Show the script
+- 1 button Copy a note for the server admin
+- 1 button I did it, check again
+- 1 button Close note
+
+## By screen
+- 19 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-280111
+- 8 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-644f15
+- 6 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-e3e265
+- 6 MISSING sql-server-guide-ask-a-sql-server-admin
+- 5 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-b915cc
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-944139
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1
+- 3 MISSING sql-server-guide-give-the-login-access
+- 1 MISSING recorder
+- 1 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-7be07c
+
+## By fixture value
+- 72 MISSING who=pc
+- 72 MISSING drives=real
+- 72 MISSING screen=status
+- 43 MISSING data=real
+- 43 MISSING prob=redis
+- 43 MISSING outcome=pass
+- 29 MISSING data=many
+- 29 MISSING prob=none
+- 29 MISSING outcome=same
