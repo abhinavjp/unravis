@@ -44,6 +44,9 @@ jobs:
       run:
         shell: bash
     steps:
+      # Check out with LF endings, so the prototype hash that attest.mjs writes
+      # matches the git blob that check-fidelity-attest.mjs reads.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: want
         name: Read whether to capture this gate
@@ -177,6 +180,9 @@ jobs:
       run:
         shell: bash
     steps:
+      # Check out with LF endings, so the prototype hash that attest.mjs writes
+      # matches the git blob that check-fidelity-attest.mjs reads.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: want
         name: Read which capture this review is for
