@@ -63,10 +63,12 @@ test('BBC-06 a saved connection that trusts the certificate comes up off when it
   assert.equal(chooseConnection('sql', d, undefined, OWN).trust, false);
 });
 
-test('BBC-06 the box is in the "More settings" fold, always drawn as the prototype draws it (it has no condition on f-trust), never on by default, and says the audit log', () => {
+// HOTFIX-TRUST (BL-1208): the prototype draws the box for every server, which let a person tick it for another computer and then be told to tick it (the tick never
+// leaves the page for another computer). The box is now drawn for this PC (or no server yet) and a note stands in its place for any other server.
+test('BBC-06 the box is in the "More settings" fold, drawn for this PC only (a note for another computer), never on by default, and says the audit log', () => {
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
-  assert.ok(!/trustShown/.test(sql), 'the prototype draws f-trust whatever the server is; the request still carries it only for this PC (trustOf)');
-  assert.match(sql, /<Field id="f-trust" label=\{T\.trust\} type="checkbox" value=\{draft\.trust\}/);
+  assert.match(sql, /\{#if trustShown\}\s*<Field id="f-trust" label=\{T\.trust\} type="checkbox" value=\{draft\.trust\}/, 'the box is drawn only while the server is this PC (or none is typed yet)');
+  assert.match(sql, /id="f-trust-note"[^>]*>\{T\.trustRemote\}/, 'a note stands in its place for another computer');
   assert.equal(connectionDraft(pc, 'sql').trust, false);
   assert.ok(sql.indexOf('id="f-more"') < sql.indexOf('id="f-trust"') && sql.indexOf('id="f-trust"') < sql.indexOf('id="f-db"'));
   assert.ok(!/<Field id="f-trust"[^>]*disabled/.test(sql), 'never shown disabled');
@@ -84,7 +86,7 @@ test('BBC-06 the box is in the "More settings" fold, always drawn as the prototy
 
 test('BBC-06 another server never sends the tick, whatever the draft holds', () => {
   const src = read('src', 'lib', 'blackboxStatusConnection.ts');
-  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && isThisPcServer\(f\.server, ownNames\)/);
+  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && sqlOnThisPc\(f, ownNames\)/);
   assert.match(src, /trustServerCertificate: trustOf\(f, ownNames\)/);
 });
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { ConnectionDraft } from '../lib/blackboxStatusConnection';
+  import { trustBoxShown, type ConnectionDraft } from '../lib/blackboxStatusConnection';
   import { isThisPcServer, type WholeProblem } from '../lib/blackboxWhole';
   import { copyStatusText } from '../lib/blackboxStatusActions';
   import { sqlScriptFor } from '../lib/blackboxSql';
@@ -11,7 +11,8 @@
 
   // The SQL Server form, as the approved prototype draws it (BL-1089): the recorder's own Windows account first on this PC (no password,
   // with the read-only script to copy), "My own SQL login" as the choice to make; on another server the login comes first.
-  // "Trust server certificate" lives in More settings and exists only while the server is this PC (BBC-06).
+  // "Trust server certificate" lives in More settings and exists only while the server is this PC (BBC-06). For another computer a note stands in its
+  // place (HOTFIX-TRUST, BL-1208): a box that is shown but never sent let people tick it and then be told to tick it.
   let { draft, problem, running, results, thisPc = true, pcName = '', ownNames = [], script = '', listVersion = 0, moreOpen = false, onMore, onEdit, onPick, onProblem, onAgain, onCopied }: {
     draft: ConnectionDraft; problem?: WholeProblem; running: boolean; results: Snippet;
     /** The Blackbox is on this PC (not read from another server). */
@@ -36,6 +37,7 @@
 
   const windows = $derived(draft.auth === 'windows');
   const own = $derived(isThisPcServer(draft.server, ownNames));
+  const trustShown = $derived(trustBoxShown(draft.server, ownNames));
   // The note is for a server the person typed or picked. The server a form opens with (the card's own) does not get it (prototype: its form opens on a name that is not this PC).
   let touched = $state(false);
   let copied = $state(false);
@@ -100,7 +102,11 @@
     <summary>{T.moreSettings}</summary>
     <div class="more-in">
       <Field id="f-enc" label={T.encrypt} value={draft.encrypt} options={T.encryption} hint={T.encryptHint} onchange={(v) => onEdit('encrypt', v as ConnectionDraft['encrypt'])} />
-      <Field id="f-trust" label={T.trust} type="checkbox" value={draft.trust} hint={T.trustHint} onchange={(v) => onEdit('trust', v === 'true')} />
+      {#if trustShown}
+        <Field id="f-trust" label={T.trust} type="checkbox" value={draft.trust} hint={T.trustHint} onchange={(v) => onEdit('trust', v === 'true')} />
+      {:else}
+        <p class="hint" id="f-trust-note" role="status">{T.trustRemote}</p>
+      {/if}
       <Field id="f-db" label={T.database} value={draft.database} hint={T.databaseHint} onchange={(v) => onEdit('database', v)} />
     </div>
   </details>
