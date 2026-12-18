@@ -91,11 +91,17 @@ func hostsOf(uri string) string {
 	default:
 		return ""
 	}
-	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
-		rest = rest[:i]
-	}
-	if i := strings.LastIndexByte(rest, '@'); i >= 0 {
+	// Split the way the Go driver does (connstring.go): user info ends at the first "@" (an "@" inside it must be escaped), and the
+	// hosts end at the first "/", "?" or "#". Cutting the path first would let an unescaped "?" or "#" in a password, which the
+	// driver accepts, put the user name into the host list.
+	if i := strings.IndexByte(rest, '@'); i >= 0 {
 		rest = rest[i+1:]
+	}
+	if i := strings.IndexAny(rest, "/?#@"); i >= 0 {
+		if rest[i] == '@' {
+			return "" // a second "@": the driver refuses this address
+		}
+		rest = rest[:i]
 	}
 	return rest
 }
