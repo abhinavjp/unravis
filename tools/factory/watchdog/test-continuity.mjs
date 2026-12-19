@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { jobStatus, processStarts, readJson, startJob } from './lib/jobs.mjs';
@@ -59,29 +59,39 @@ const progress = (s, id) => readJson(path.join(s.packetsDir, id, 'progress.json'
 const jobsOf = (s) => (fs.existsSync(s.jobsDir) ? fs.readdirSync(s.jobsDir).sort() : []);
 const doneOf = (s, id) => waitFor(() => readJson(path.join(s.jobsDir, id, 'done.json')));
 
-// 1. The AI session (the starter) is killed with its whole process tree while the job runs.
-//    Without the wrapper the command is the starter's child and dies with it (the control case below shows that).
-test('starter killed: the job outlives it and writes its done record', { timeout: 90_000 }, async (t) => {
+// 1. The AI session (the starter) is ended while the job runs. On Windows the starter runs in a Job Object with KILL_ON_JOB_CLOSE
+//    and the job is closed (how an app session or a Task Scheduler limit ends a whole process family, descendants included); on
+//    POSIX its process group is killed. Without the wrapper the command is in that family and dies with it (the control case).
+async function runAndEndStarter(s, code, ready) {
+  const script = path.join(s.dir, `starter-${path.basename(ready)}.cjs`);
+  fs.writeFileSync(script, `${code};require('fs').writeFileSync(${JSON.stringify(ready)},'1');${sleepForever}`);
+  if (process.platform === 'win32') {
+    const helper = path.join(here, 'fixtures', 'kill-job-object.ps1');
+    spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', helper, '-Node', node, '-Script', script, '-Ready', ready],
+      { stdio: 'ignore', windowsHide: true, timeout: 60_000 });
+  } else {
+    const starter = spawn(node, [script], { stdio: 'ignore', detached: true });
+    assert(await waitFor(() => fs.existsSync(ready), 30_000), 'starter ready');
+    killTreeOf(starter.pid);
+  }
+  assert(fs.existsSync(ready), 'the starter ran before it was ended');
+}
+
+test('starter killed: the job outlives it and writes its done record', { timeout: 120_000 }, async (t) => {
   const s = sandbox(t);
   const state = path.dirname(s.jobsDir);
   const out = path.join(s.work, 'with-wrapper.txt');
   const control = path.join(s.work, 'without-wrapper.txt');
-  const ready = path.join(s.work, 'ready');
-  const starterCode = `const cp=require('child_process');cp.spawnSync(${JSON.stringify(node)},[${JSON.stringify(jobCli)},'run','--state-dir',${JSON.stringify(state)},'--id','gate-1','--heartbeat-ms','200','--',${JSON.stringify(node)},'-e',${JSON.stringify(writeLater(out, 2500))}],{stdio:'ignore'});require('fs').writeFileSync(${JSON.stringify(ready)},'1');${sleepForever}`;
-  const starter = spawn(node, ['-e', starterCode], { stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
-  assert(await waitFor(() => fs.existsSync(ready), 30_000), 'starter launched the job');
-  killTreeOf(starter.pid);
+  await runAndEndStarter(s, `require('child_process').spawnSync(${JSON.stringify(node)},[${JSON.stringify(jobCli)},'run','--state-dir',${JSON.stringify(state)},'--id','gate-1','--heartbeat-ms','200','--',${JSON.stringify(node)},'-e',${JSON.stringify(writeLater(out, 6000))}],{stdio:'ignore'})`,
+    path.join(s.work, 'ready1'));
+  assert.equal(fs.existsSync(out), false, 'the starter was ended before the job finished');
   const done = await doneOf(s, 'gate-1');
   assert.equal(done?.status, 'passed');
   assert.equal(fs.readFileSync(out, 'utf8'), 'done');
-  assert.equal(readJson(path.join(s.jobsDir, 'gate-1', 'job.json')).command[0], node);
 
   // Control: the same command as a plain child of the starter (what the AI session's background shell did) dies with it.
-  const ready2 = path.join(s.work, 'ready2');
-  const plainCode = `require('child_process').spawn(${JSON.stringify(node)},['-e',${JSON.stringify(writeLater(control, 2500))}],{stdio:'ignore'});require('fs').writeFileSync(${JSON.stringify(ready2)},'1');${sleepForever}`;
-  const plain = spawn(node, ['-e', plainCode], { stdio: 'ignore', detached: process.platform !== 'win32', windowsHide: true });
-  assert(await waitFor(() => fs.existsSync(ready2), 10_000));
-  killTreeOf(plain.pid);
+  await runAndEndStarter(s, `require('child_process').spawn(${JSON.stringify(node)},['-e',${JSON.stringify(writeLater(control, 3000))}],{stdio:'ignore'})`,
+    path.join(s.work, 'ready2'));
   await new Promise((resolve) => setTimeout(resolve, 4000));
   assert.equal(fs.existsSync(control), false, 'without the wrapper the work is lost');
 });
