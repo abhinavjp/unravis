@@ -308,6 +308,44 @@
   ],
   "deferrals": []
  },
+ "rc.96": {
+  "cutAt": "2026-12-19T12:00:00Z",
+  "items": [
+   {
+    "id": "BL-1208",
+    "title": "SQL certificate hotfix: the tick is offered only for this PC, one rule for this PC, failure words match what was sent",
+    "owner": "Delivery executor",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72",
+    "approvedWords": "Approve the hidden box for this hotfix under the existing local-only certificate policy.",
+    "markers": [
+     "For this server, its certificate must be trusted by this PC",
+     "/this-pc/sql/this-pc"
+    ]
+   },
+   {
+    "id": "BL-1205",
+    "title": "A Redis on another computer is signed in on the whole form",
+    "owner": "Delivery executor",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLskoo51c3MJ6Fy8y2dhCdy",
+    "approvedWords": "Named in the owner brief of 18 Dec 08:19 UTC.",
+    "markers": [
+     "redis-address"
+    ],
+    "note": "Not live-verified against a real remote Redis."
+   },
+   {
+    "id": "BL-1206",
+    "title": "Screen sign-off looks only at what needs a look",
+    "owner": "Delivery executor",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLskoo51c3MJ6Fy8y2dhCdy",
+    "approvedWords": "Named in the owner brief of 18 Dec 08:19 UTC.",
+    "kind": "doc",
+    "note": "Build tooling; nothing of it is in the shipped exe.",
+    "markers": []
+   }
+  ],
+  "deferrals": []
+ },
  "rc.95": {
   "cutAt": "2026-12-18T18:00:00Z",
   "items": [
