@@ -128,6 +128,62 @@ Tests: `node tools/factory/watchdog/test-release-resume.mjs` (offline cases plus
 `fixtures/stub-release.ps1`, a stand-in that holds the same locks and writes the same state files; the stub is chosen only with
 `WATCHDOG_TEST_MODE=1` and `WATCHDOG_TEST_RELEASE_SCRIPT`).
 
+## Durable jobs, work packets and dependencies (BL-1212)
+
+No AI keeps work moving. A long command runs as a durable job; the steps after it live in a work packet; the factory advances the
+packet. Capability findings and measured numbers: `docs/factory/SUPERVISOR-CAPABILITIES.md`.
+
+```powershell
+# a long gate, started so that it outlives this shell or AI session
+node tools/factory/watchdog/job.mjs run --id gate-blackbox-7 --cwd D:\work\tree --input web/src -- node tools/prototypes/fidelity-gate.mjs --gate blackbox-status
+node tools/factory/watchdog/job.mjs status gate-blackbox-7
+# hand the remaining steps over
+node tools/factory/watchdog/packet.mjs add packet.json
+node tools/factory/watchdog/packet.mjs status
+node tools/factory/watchdog/packet.mjs complete <id> <step> --note "what was done"   # a step that waited for AI; an owner step asks the owner to type the packet id
+node tools/factory/watchdog/packet.mjs stop <id> --note "why"                         # the owner's stop; resume <id> undoes it (owner, interactive console only)
+```
+
+- **Job** (`lib/jobs.mjs`, `job.mjs`): the supervisor is created through WMI (`Win32_Process.Create`), so its parent is `WmiPrvSE`:
+  closing the starter's Job Object or killing its tree does not reach it (a Node `detached` child is not enough: it stays in the Job
+  Object). Records in `<state>/jobs/<id>/`: `job.json`, `heartbeat.json` (every 10 s), `log.txt`, `done.json` (written once, by a hard link).
+  On Windows the command dies with its supervisor (Node's kill-on-close job object); on Linux the pass kills it (pid and start time
+  checked), so a dead worker leaves no half-running command.
+- **Packet** (`lib/packets.mjs`, `packet.mjs`): `<state>/packets/<id>/packet.json` (`schema`, `id`, `title`, `cwd`, `inputs`, `steps` with
+  `name`, `needs: machine|ai|owner`, `command` or `poll: { command, pendingExitCodes, everyMinutes, maxWaitMinutes }`, `check`,
+  `maxAttempts`, `timeoutMinutes`, `requires`, `prompt`, `mutates`) and `progress.json` (written by the pass only). One step at a time, under a lock.
+- **Commands:** no shell and no inline code. A `command` or `poll.command` is `node <script>` (a .mjs/.cjs/.js file relative to the
+  packet's `cwd`), `git <add|commit|merge|pull|fetch|push|status|diff|log|rev-parse|show|switch|checkout|tag>` without `-c`, `--config*`,
+  `--exec*`, `--upload-pack`, `--receive-pack`, `--git-dir`, `--work-tree`, `--template` or `ext::`, or `gh pr checks|merge|view|status` /
+  `gh run view|watch|list`; anything else is refused when the packet is added and again on every pass. `cwd` itself is whatever folder
+  the packet names (whoever writes packets chooses it), and the repository's own git hooks run on commit and merge. `inputs` are
+  relative paths inside `cwd`. The headless AI command (`continuity.json`) must be `claude ...` or a node script in the packet folder.
+- **Repository-changing steps** (`mutates: true`: commit, merge, pull, release) are bound to the revision they produce. They run once:
+  the steps before them are not reopened by their commit, they are never reopened themselves, and a failure or interruption escalates
+  instead of running them again (a retry needs the owner's confirmation).
+- **Owner holds and stops:** completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step need the owner to
+  type the packet id on an interactive console (stdin and stdout a TTY); a scheduled task, a pipe and the AI tools' default shells are
+  refused. Residual: a speed bump, not a security boundary: a process that opens a pseudo-console can still answer, a direct library
+  call can pass `ownerConfirmed`, and the same Windows user can edit or delete the files in the state folder.
+- **Sleep and clock jumps:** a live supervisor whose heartbeat looks old is not killed on sight; the heartbeat has to stay unchanged for
+  two of its intervals across passes first (a dead supervisor pid is acted on at once). Escalation reasons name the step, not a command line.
+- **Who advances it:** the supervisor of a finished job (at once), `packet.mjs advance` from the task `Unravis-FactoryPulse` (every
+  minute: a dead worker is seen through its pid and its step starts again in the same pass), and `watchdog.mjs --act` (every ten minutes,
+  with escalation rows `packet-*`, `job-interrupted` and `dependency-down` in `escalation.json`; a `job-interrupted` row names the job
+  folder, not its command line). A dry run writes nothing and runs no step or CI check; it reads git (`rev-parse`, `diff`) to bind evidence.
+- **Refused:** a result from another revision or other inputs (an attempt; rerun), a done step whose inputs changed while the packet
+  is in progress (reopened, at most 3 times, then escalated), completing a step before an earlier one, a second completion, a completion
+  without a note or for another revision, a job id used twice. A completed packet is final: nothing in it runs again.
+- **Usage limits and sign-in** are read only from an AI step's output; a test that prints 401 or 429 is an ordinary failure.
+- **AI:** an `ai` step writes `request-<step>.md` with the resume prompt and waits (`packet-waiting-ai`). Only if the owner writes
+  `<state>/continuity.json` `{ "ai": { "command": [...] } }` is that command started, once per step. A usage-limit or sign-in failure is an
+  external blocker: it waits for the reset (no attempt used, at most 6 waits).
+- **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
+  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason); the app and the dashboard
+  are reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
+
+Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
+
 ## Hourly report
 
 The task's last step runs `conduct/hourly-report.mjs --write` from the runtime worktree. It writes one report per UAE hour (UTC+4)
