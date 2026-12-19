@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "durable-proof-2.edit.1",
+  "kind": "packet:durable-proof-2:edit",
+  "status": "killed",
+  "exitCode": null,
+  "signal": null,
+  "error": "worker stopped responding: supervisor process 26544 is gone (heartbeat 4 s old)",
+  "revision": "4c17467b317ae63170f153ef9d335ff635c27621",
+  "inputHash": "1bcced9c53cd42b472206b3a114e5336b7fa9b7dbb405609ab2e075047b9dfb0",
+  "startedAt": "2026-12-19T21:38:05.560Z",
+  "finishedAt": "2026-12-19T21:38:15.521Z",
+  "artifacts": [],
+  "by": "watchdog",
+  "killedPids": []
+}

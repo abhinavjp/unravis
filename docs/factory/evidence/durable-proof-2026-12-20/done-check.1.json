@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "durable-proof-2.check.1",
+  "kind": "packet:durable-proof-2:check",
+  "status": "passed",
+  "exitCode": 0,
+  "signal": null,
+  "error": null,
+  "revision": "4c17467b317ae63170f153ef9d335ff635c27621+dirty:4361e33053f1",
+  "inputHash": "e3093ebfc4b6e1aca39f53a7c1055d5bca895ff24beada7b70d7dc4af366c114",
+  "startedAt": "2026-12-19T21:39:07.249Z",
+  "finishedAt": "2026-12-19T21:39:07.310Z",
+  "artifacts": [],
+  "by": "supervisor"
+}
