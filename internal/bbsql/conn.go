@@ -114,11 +114,11 @@ func CheckLocalTarget(server string) error {
 // "localhost" reach the same SQL Server over 127.0.0.1 (the driver tries each address of "localhost" in turn).
 var errIPv6ThisPC = &Error{CodeRemoteTarget, "The recorder reaches SQL Server on this PC over IPv4 only. Use . or localhost in place of ::1."}
 
-// ipv6Loopback says whether host is the IPv6 loopback in any spelling (::1, 0:0:0:0:0:0:0:1, ::0001, with or without brackets).
+// ipv6Loopback says whether host is the IPv6 loopback in any spelling (::1, 0:0:0:0:0:0:0:1, ::0001). A bracketed "[::1]" is not a
+// SQL Server name, and the shared this-PC table (testdata/this-pc-table.json, which the page follows too) says it is not this PC.
 // An IPv4-mapped address such as ::ffff:127.0.0.1 is IPv4 and is not counted here.
 func ipv6Loopback(host string) bool {
-	h := strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
-	ip := net.ParseIP(h)
+	ip := net.ParseIP(host)
 	return ip != nil && ip.To4() == nil && ip.IsLoopback()
 }
 
