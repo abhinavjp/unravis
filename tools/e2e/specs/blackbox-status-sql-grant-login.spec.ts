@@ -38,5 +38,16 @@ for (const size of SIZES) {
       await expect(code).not.toContainText('[x]]');
       await expect(pop.locator('#guide')).toContainText('give these same rights to that login');
     });
+
+    test(`BL-1216 a separator in a non-ASCII login name shows as a replacement mark and cannot end the isolate (${size.name})`, async ({ page }) => {
+      const world = await stubWorld(page, 'sql', { ok: false, reasonCode: 'permission_missing', plain: 'Still needs read access.' });
+      world.patch = { ...SQL_LOGIN, sqlLogin: 'l\u00e9cteur\u2029reader' };
+      const pop = await openStatus(page, 'web-a');
+      await openArea(pop, 'sql');
+      // The SQL card's note names the login (DETAIL.sqlDenied); read the whole page so the check does not depend on which part shows it.
+      const body = page.locator('body');
+      await expect(body).toContainText('\u2068l\u00e9cteur\ufffdreader\u2069 can sign in but cannot read the health numbers');
+      expect(await body.textContent()).not.toContain('\u2029');
+    });
   });
 }
