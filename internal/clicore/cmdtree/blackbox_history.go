@@ -47,7 +47,9 @@ func blackboxHistoryTable(w io.Writer, data json.RawMessage) error {
 			Status   string `json:"status"`
 			Reason   string `json:"reason"`
 			Complete bool   `json:"complete"`
-			Coverage []struct {
+			// CoverageTo: the read budget stopped the read; coverage reaches this time only and the rest was not read.
+			CoverageTo *bbStamp `json:"coverageTo"`
+			Coverage   []struct {
 				Collector string `json:"collector"`
 				Spans     []struct {
 					From   bbStamp `json:"from"`
@@ -87,6 +89,20 @@ func blackboxHistoryTable(w io.Writer, data json.RawMessage) error {
 	}
 	if err := writeLine(w, "Range "+d.Range.From.String()+" to "+d.Range.To.String()+" (UTC, from included, to excluded). "+state); err != nil {
 		return err
+	}
+	for _, s := range d.Servers {
+		if s.CoverageTo == nil {
+			continue
+		}
+		name := s.Host
+		if name == "" {
+			name = s.ID
+		}
+		// An hour the read never reached is not a recording failure: say where the stretches end and how to get the rest.
+		if err := writeLine(w, "The read budget stopped the read of "+name+": its stretches reach "+s.CoverageTo.String()+
+			" only; the hours after that were not read (not a failure). For the rest, ask again with --from "+s.CoverageTo.String()+"."); err != nil {
+			return err
+		}
 	}
 	var spans [][]string
 	for _, s := range d.Servers {

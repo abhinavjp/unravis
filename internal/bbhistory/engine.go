@@ -239,6 +239,9 @@ type engine struct {
 	cells  map[string][]uint16
 	table  []cellInfo
 	codes  map[cellInfo]uint16
+	// cutHour is the start of the first hour a stopped read (budget, wall cap, cancel, reader limit) did not read in full; zero when the read
+	// reached the end. Coverage is given for the hours before it only: an hour the read never reached is not claimed with any status word.
+	cutHour time.Time
 }
 
 type hourSpan struct{ from, to time.Time } // hour starts, both included
@@ -447,11 +450,14 @@ func (e *engine) run() *Error {
 			break
 		}
 		if err := e.ctx.Err(); err != nil {
-			e.stopped = ctxStop(err)
+			e.stopped, e.cutHour = ctxStop(err), hs
 			break
 		}
 		if perr := e.hour(hs); perr != nil {
 			return perr
+		}
+		if e.stopped != "" && e.stopped != "page-full" && e.cutHour.IsZero() {
+			e.cutHour = hs // this hour was read only in part (or not at all): coverage ends before it
 		}
 		if e.full && !q.needCov {
 			e.stopped = "page-full"
@@ -781,7 +787,20 @@ func (e *engine) result() ServerResult {
 		t := e.oldest
 		res.RetainedFrom = &t
 	}
-	if e.q.needCov {
+	if e.q.needCov && !e.cutHour.IsZero() {
+		// The read stopped before the end of the range: coverage reaches coverageTo only. The rest was not read, which says nothing about the
+		// recording, so it is not claimed with any status word; asking again from coverageTo gives it.
+		t := e.cutHour
+		if t.Before(e.q.from) {
+			t = e.q.from
+		}
+		res.CoverageTo = &t
+		if !t.After(e.q.from) {
+			// Not even the first hour could be read in full: there is no coverage to give, and the server could not be read this time.
+			res.Status, res.Reason, res.Evidence = StatusCollectionFailed, "read-stopped-"+e.stopped, EvidenceReader
+		}
+	}
+	if e.q.needCov && res.Status == StatusData {
 		for _, c := range e.q.collectors {
 			res.Coverage = append(res.Coverage, e.coverageOf(c))
 		}
@@ -803,6 +822,9 @@ func (e *engine) coverageOf(c string) Coverage {
 	var spans []HistorySpan
 	for i := 0; i < e.nHours; i++ {
 		hs := e.base.Add(time.Duration(i) * time.Hour)
+		if !e.cutHour.IsZero() && !hs.Before(e.cutHour) {
+			break // not read in full: see ServerResult.CoverageTo
+		}
 		from, to := hs, hs.Add(time.Hour)
 		if from.Before(e.q.from) {
 			from = e.q.from
@@ -825,7 +847,7 @@ func (e *engine) coverageOf(c string) Coverage {
 		}
 		spans = append(spans, HistorySpan{From: from, To: to, Status: ci.status, Reason: ci.reason, Evidence: ci.evidence})
 	}
-	cov := Coverage{Collector: c, Spans: spans, Complete: true}
+	cov := Coverage{Collector: c, Spans: spans, Complete: e.cutHour.IsZero()}
 	hasData := false
 	have := map[string]bool{}
 	for _, s := range spans {
