@@ -1,4 +1,4 @@
-// schema_sha256: 54032bf4f8b4de21d49a311ca56cd98f7e7c228bf5112d9a752343104a8ff94d
+// schema_sha256: 98665fa2fc23cc73eb5f79642da94ec73a8595c987b1a243de2e16625bc930cd
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6192,6 +6192,10 @@ declare namespace unravis {
   type ServerResult = {
     complete: boolean;
     coverage?: Coverage[];
+    /**
+     * [format date-time]
+     */
+    coverageTo?: string;
     evidence?: string;
     host?: string;
     id?: string;
@@ -7108,11 +7112,13 @@ declare namespace unravis {
    * (retention removed it) or restricted (not served to this reader). A missing hour is never healthy
    * and never zero. Answer: contract, range {from, to, bounds, timeZone}, complete (false when any
    * server is partial; read it first), servers[] {host, id, complete, status, reason, evidence,
-   * retainedFrom, read {files, samples, torn, dropped, missing, corrupt, bytesRead, stopped, complete},
-   * coverage[] {collector, status, complete, spans[] {from, to, status, reason, evidence}}}, timeline[]
-   * {t, server, collector, run, seq, recordId, values}, page {nextCursor, rows, bytes}, note. Coverage
-   * is given on the first page; pass page.nextCursor as cursor for more timeline rows. A server that
-   * could not be read does not fail the others. SQL statement text is not served: qtext is restricted.
+   * retainedFrom, coverageTo, read {files, samples, torn, dropped, missing, corrupt, bytesRead, stopped,
+   * complete}, coverage[] {collector, status, complete, spans[] {from, to, status, reason, evidence}}},
+   * timeline[] {t, server, collector, run, seq, recordId, values}, page {nextCursor, rows, bytes}, note.
+   * Coverage is given on the first page; pass page.nextCursor as cursor for more timeline rows.
+   * coverageTo is set when the read budget stopped the read: the spans reach it only, the hours after it
+   * were not read (not a failure); ask again with start = coverageTo for the rest. A server that could
+   * not be read does not fail the others. SQL statement text is not served: qtext is restricted.
    * Example:
    * {"servers":["UK-WEB-01"],"start":"2026-12-11T15:00:00Z","end":"2026-12-11T17:00:00Z","collectors":["cpu","sqlDmv"]}.
    * All times in the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone.

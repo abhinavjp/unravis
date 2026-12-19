@@ -623,7 +623,7 @@ func TestBL1211Paging(t *testing.T) {
 }
 
 func TestBL1211Budgets(t *testing.T) {
-	fixture(t, "a spent byte budget stops the read, and the unread hours are failed collections, never zero", func(t *testing.T) {
+	fixture(t, "a spent byte budget stops the read; the unread hours are not claimed, coverageTo says where to ask again, and asking again covers them", func(t *testing.T) {
 		rec := newRec(t)
 		for h := 15; h < 19; h++ {
 			rec.hour(at(h, 0, 0), 0, time.Second, 600, nil)
@@ -631,26 +631,61 @@ func TestBL1211Budgets(t *testing.T) {
 		o := opts()
 		o.MaxReadBytes = 70 << 10 // about one and a half of the files
 		resp := run(t, rec.server(), req(at(15, 0, 0), at(19, 0, 0), "cpu"), o)
-		rd := resp.Servers[0].Read
-		if rd.Stopped != "byte-budget" || rd.Complete || rd.BytesRead <= 0 {
-			t.Fatalf("read %+v", rd)
+		s := resp.Servers[0]
+		rd := s.Read
+		if rd.Stopped != "byte-budget" || rd.Complete || rd.BytesRead <= 0 || s.Complete || s.Status != StatusData {
+			t.Fatalf("server %+v", s)
+		}
+		if s.CoverageTo == nil || !s.CoverageTo.Equal(at(16, 0, 0)) {
+			t.Fatalf("coverageTo %v, want the start of the hour the budget cut (16:00)", s.CoverageTo)
 		}
 		c := cov(t, resp, "cpu")
 		last := c.Spans[len(c.Spans)-1]
-		if c.Complete || last.Status != StatusCollectionFailed || last.Reason != "read-stopped-byte-budget" || !last.To.Equal(at(19, 0, 0)) {
-			t.Fatalf("%+v", c)
+		if c.Complete || !last.To.Equal(*s.CoverageTo) {
+			t.Fatalf("coverage must stop at coverageTo and say incomplete: %+v", c)
+		}
+		for _, sp := range c.Spans {
+			if sp.Status == StatusCollectionFailed || strings.HasPrefix(sp.Reason, "read-stopped-") {
+				t.Fatalf("an hour the read never reached must not be claimed as a recording failure: %+v", sp)
+			}
+		}
+		// Asking again from coverageTo, twice, covers the rest: every hour of the range ends up with a word from a full read.
+		from := *s.CoverageTo
+		for i := 0; i < 4 && from.Before(at(19, 0, 0)); i++ {
+			r2 := run(t, rec.server(), req(from, at(19, 0, 0), "cpu"), o)
+			s2 := r2.Servers[0]
+			c2 := cov(t, r2, "cpu")
+			if len(c2.Spans) == 0 || !c2.Spans[0].From.Equal(from) || c2.Spans[0].Status != StatusData {
+				t.Fatalf("continuation from %v: %+v", from, c2)
+			}
+			if s2.CoverageTo == nil {
+				if !c2.Complete || !c2.Spans[len(c2.Spans)-1].To.Equal(at(19, 0, 0)) {
+					t.Fatalf("last continuation must reach the end: %+v", c2)
+				}
+				from = at(19, 0, 0)
+				break
+			}
+			if !s2.CoverageTo.After(from) {
+				t.Fatalf("a continuation must make progress: %v after %v", s2.CoverageTo, from)
+			}
+			from = *s2.CoverageTo
+		}
+		if !from.Equal(at(19, 0, 0)) {
+			t.Fatalf("continuations did not reach the end, stopped at %v", from)
 		}
 	})
-	fixture(t, "the wall cap ends the read and says time-cap", func(t *testing.T) {
+	fixture(t, "the wall cap ends the read and says time-cap; with no hour read there is no coverage and the server is not called healthy", func(t *testing.T) {
 		rec := twoHours(t)
 		o := opts()
 		o.WallCap = time.Nanosecond
 		resp := run(t, rec.server(), req(at(15, 0, 0), at(17, 0, 0), "cpu"), o)
-		if s := resp.Servers[0].Read.Stopped; s != "time-cap" {
-			t.Fatalf("stopped %q", s)
+		s := resp.Servers[0]
+		if s.Read.Stopped != "time-cap" {
+			t.Fatalf("stopped %q", s.Read.Stopped)
 		}
-		if c := cov(t, resp, "cpu"); c.Status == StatusData || c.Complete {
-			t.Fatalf("an unread range must not look healthy: %+v", c)
+		if s.Complete || s.Status != StatusCollectionFailed || s.Reason != "read-stopped-time-cap" || len(s.Coverage) != 0 ||
+			s.CoverageTo == nil || !s.CoverageTo.Equal(at(15, 0, 0)) {
+			t.Fatalf("an unread range must not look healthy: %+v", s)
 		}
 	})
 	fixture(t, "a range reaching into the future is clipped to now and says so", func(t *testing.T) {

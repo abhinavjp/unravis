@@ -26,7 +26,7 @@ Every span of every collector carries exactly one: `data`, `no_events`, `never_r
 | no_events | recorded, nothing to report (event collectors only: events, dumps, SQL deadlocks and health) | the group is in the samples with no entry, or the SQL hour file exists with no line of the kind |
 | never_recorded | the hour ends before the recording began | manifest `created` (else the first run) |
 | collector_off | the recording ran, this collector was not in it | the samples never held the group; no SQL file for the hour; the source has no SQL; or the caller said so (`Options.Off`, evidence `config`) |
-| collection_failed | the recording should hold it and does not | a `Missing` word on the samples; a manifest gap (reason carries the cause); a listed file that is missing or unreadable; no file for an hour after the oldest kept one; a read that stopped before the hour (`read-stopped-*`) |
+| collection_failed | the recording should hold it and does not | a `Missing` word on the samples; a manifest gap (reason carries the cause); a listed file that is missing or unreadable; no file for an hour after the oldest kept one. An hour the read never reached is NOT this word (see `coverageTo` below) |
 | expired | housekeeping removed it | a `housekeeping` manifest event naming a file range that covers the hour; else `inferred` (see below) |
 | restricted | not served to this caller | `Options.Restricted`; the SQL folder is locked to this account; statement text (always) |
 
@@ -44,13 +44,15 @@ Older rule: the manifest keeps its newest 200 events, so the housekeeping record
 
 - Coverage is given for every requested collector, even an empty one, per UTC hour clipped to the range, merged into spans. It is on the first page only (empty cursor) because it needs a pass over the whole range.
 - `read` reports files, samples, torn, dropped, missing and corrupt file names, bytes read against the budget, the most samples held at once (`peakSamplesHeld`), the SQL counts (`notServed` counts statement-text lines that were skipped, never decoded), and why a read stopped (`byte-budget`, `reader-limit`, `time-cap`, `cancelled`, `page-full`). `complete` is false for any lost, torn, corrupt or cut input.
-- Hours not reached because a read stopped are `collection_failed` with reason `read-stopped-<why>`. They are never data and never zero.
+- Hours not reached because a read stopped (`byte-budget`, `reader-limit`, `time-cap`, `cancelled`) are not given any status word: nothing was learned about them, so no word may be claimed. The server then has `coverageTo` (the start of the first hour not read in full; that hour is left out too, since it was read only in part), every collector is `complete:false`, and its spans end at `coverageTo`. Ask again with `from = coverageTo` for the rest; each request stays inside its own read budget. When not even the first hour could be read, `coverageTo` equals the range start, the server is `collection_failed` with reason `read-stopped-<why>` and has no coverage (asking again the same way will not help: name fewer collectors or try later). Before MCP contract 28 these hours were `collection_failed` / `read-stopped-*`, which said the recording had lost hours it still held.
+- Measured on a live recording (this PC, about 1 MB an hour, `docs/blackbox/LIVE-CHECK-2026-12-20-history.md`): the 128 MiB budget covers about 5.5 days in one request; 7 days take two.
 
 ## Paging
 
 - `page.limit` rows (default 500, at most 5000) and at most `Options.MaxPageBytes` of row JSON (default 1 MiB); a page always holds at least one row.
 - Rows are ordered by `(t, collector, seq, run)`. `nextCursor` is the position after the last row; it is empty on the last page. The cursor is tied to the query (server, range, collectors); another query's cursor is refused. A page after the first is the timeline alone.
 - A timeline-only page stops reading once it knows there is one more row (read stopped `page-full`).
+- A first page can hold no rows when the coverage of several servers spent the request budget (a server it left no room for is `collection_failed` / `request-budget` with `coverageTo` at the range start). It then still has a `nextCursor`, at the range start: the timeline pages that follow read little and give every server's rows.
 
 ## Memory and time bounds
 
