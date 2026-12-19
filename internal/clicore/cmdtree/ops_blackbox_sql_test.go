@@ -306,6 +306,38 @@ func TestOpsBlackboxSQLFilesLockedToTheAccountGiveAWarningAndNoRows(t *testing.T
 	}
 }
 
+// BL-1170: files this account may not open say nothing about the service: insufficient_permissions, never service_unavailable.
+func TestOpsCoverageSQLFilesLockedToTheAccountSayInsufficientPermissions(t *testing.T) {
+	fx := opsRecordWithSQL(t)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	inner := opsOpenFile
+	opsOpenFile = func(path string) (*os.File, error) {
+		if strings.Contains(filepath.Base(path), "bb-sql-") {
+			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrPermission}
+		}
+		return inner(path)
+	}
+	d := bbData(t, e.bbRun("coverage", bbFrom, bbTo))
+	for _, ty := range d["dataTypes"].([]any) {
+		m := ty.(map[string]any)
+		if m["type"] != "sql" {
+			continue
+		}
+		if m["state"] != "insufficient_permissions" || !strings.Contains(m["say"].(string), "may not read") ||
+			strings.Contains(m["say"].(string), "wrote no rows") || m["status"] == "not-recorded" {
+			t.Errorf("sql entry %v %v", m["state"], m["say"])
+		}
+		for _, k := range m["kinds"].([]any) {
+			if s := k.(map[string]any)["state"]; s != "insufficient_permissions" && s != "disabled" {
+				t.Errorf("kind %v", k)
+			}
+		}
+		return
+	}
+	t.Fatal("no sql entry")
+}
+
 func TestOpsBlackboxSQLWithNoSQLFilesSaysSoAndReadsNoHostFile(t *testing.T) {
 	fx := opsRecord3h(t)
 	e := newOpsEnv(t)

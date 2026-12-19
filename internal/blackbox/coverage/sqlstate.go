@@ -44,7 +44,10 @@ type SQLStateInput struct {
 	SQLStale   bool
 	AgeSeconds int64
 	Truncated  bool
-	Now        time.Time
+	// Locked says the SQL service's sample files are there but this account may not open them: no rows read then says nothing about
+	// what was recorded, nor that the service is down.
+	Locked bool
+	Now    time.Time
 	// WindowEnd is the end of the window that was read. A window that ended well before Now is history: the recording being old
 	// now says nothing about the rows inside it, so staleness only counts for a live window. Zero means live (the safe side).
 	WindowEnd time.Time
@@ -142,11 +145,25 @@ func SQLState(in SQLStateInput) SQLStateOut {
 	// refused login, a service turned off or a service not installed is the answer, not rows that may be old.
 	if freshRows && (svc == ServiceWorking || svc == ServiceUnknown || !in.windowIsLive()) {
 		ans, err = state.Observed(*in.NewestAt, in.RowCount)
+	} else if lockedOut(in.Locked, in.RowCount, svc) {
+		ans, err = state.InsufficientPermissions(sqlSampleFiles)
+		ans.Say = sqlLockedSay
 	} else {
 		ans, err = sqlStateFromService(in, svc, age)
 	}
 
 	return finishSQLState(in, svc, profile, ans, err)
+}
+
+const (
+	sqlSampleFiles = "sql_sample_files"
+	sqlLockedSay   = "This account may not read the SQL samples: run the reader as an administrator or as SYSTEM."
+)
+
+// lockedOut says whether locked sample files are the answer: nothing was read, and the service record does not already explain why
+// there would be nothing (not installed, turned off, stopped, a missing grant).
+func lockedOut(locked bool, rows int, svc string) bool {
+	return locked && rows == 0 && (svc == ServiceUnknown || svc == ServiceWorking)
 }
 
 // sqlStateFromService is the state when there are no fresh SQL rows: the service record and the window decide.
@@ -212,7 +229,7 @@ func finishSQLState(in SQLStateInput, svc, profile string, ans state.Answer, err
 	}
 
 	say := ans.Say
-	if in.HostCountersOnly && !in.Readable && !in.Truncated {
+	if in.HostCountersOnly && !in.Readable && !in.Truncated && !in.Locked {
 		say += " Only host SQL counters (sqlHost) were recorded in this window; the SQL service wrote no rows."
 	}
 
