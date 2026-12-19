@@ -45,6 +45,10 @@ var statusWords = map[string]string{
 // ciAgentStale is how long an agent may be silent before the page says so. An agent writes its heartbeat every 10 seconds.
 const ciAgentStale = 60 * time.Second
 
+// stuckRunAfter is how long a request may say running before it is shown as a stuck record: above the 6 h job limit GitHub
+// workflows default to, with room for a slow PC.
+const stuckRunAfter = 12 * time.Hour
+
 // ciDefaultLimit and ciMaxLimit bound a page of the run list.
 const (
 	ciDefaultLimit = 30
@@ -90,6 +94,7 @@ type CIRun struct {
 	Request  string `json:"request,omitempty"`
 	Release  string `json:"release,omitempty"` // the release whose commit is this one
 	Stale    bool   `json:"stale,omitempty"`   // running, but its agent has not been heard from
+	Stuck    bool   `json:"stuck,omitempty"`   // running for longer than any check runs: a record nothing closed
 	Note     string `json:"note,omitempty"`
 
 	at time.Time // sort key
@@ -934,7 +939,23 @@ type CIShadow struct {
 	GitHubOnly   int            `json:"githubOnly"`
 	Disagreeing  []string       `json:"disagreeing"`
 	Warnings     []string       `json:"warnings"`
+	// Rows are the compared commits, newest first: which commit each side judged, so an agreement cell can name it.
+	Rows []CIShadowRow `json:"rows"`
 }
+
+// CIShadowRow is one compared commit and gate: the local result and GitHub's, both on SHA.
+type CIShadowRow struct {
+	Kind    string `json:"kind"` // pr or push
+	Number  int    `json:"number,omitempty"`
+	Branch  string `json:"branch"`
+	SHA     string `json:"sha"`
+	Context string `json:"context"`
+	Local   string `json:"local"`  // pass, fail or none
+	GitHub  string `json:"github"` // pass, fail, pending or none
+	Verdict string `json:"verdict"`
+}
+
+const maxShadowRows = 120
 
 // CIOverview is what the Overview tab shows.
 type CIOverview struct {
@@ -960,7 +981,7 @@ const (
 // Overview gathers the Overview tab.
 func (v *ciView) Overview() CIOverview {
 	o := CIOverview{CIFound: v.found, Now: tstr(v.now), Branches: []CIBranch{}, Pulls: []CIRun{}, Running: []CIRun{}, Waiting: []CIRun{}, Agents: []CIAgent{}, Posted: []CIPosted{},
-		Shadow: CIShadow{Disagreeing: []string{}, Warnings: []string{}, Gate: v.p.ShadowGate}}
+		Shadow: CIShadow{Disagreeing: []string{}, Warnings: []string{}, Rows: []CIShadowRow{}, Gate: v.p.ShadowGate}}
 	o.Machines = v.Machines().Show
 	if !v.found {
 		return o
@@ -1021,6 +1042,19 @@ func (v *ciView) Overview() CIOverview {
 			if i < maxOverviewLines {
 				s.Warnings = append(s.Warnings, v.rd(t))
 			}
+		}
+		for i, r := range rep.Rows {
+			if i >= maxShadowRows {
+				break
+			}
+			if !hexRE.MatchString(r.SHA) {
+				continue
+			}
+			local := "none"
+			if r.Local != nil {
+				local = v.rd(r.Local.Outcome)
+			}
+			s.Rows = append(s.Rows, CIShadowRow{Kind: v.rd(r.Kind), Number: r.Number, Branch: v.rd(r.Branch), SHA: r.SHA, Context: v.rd(r.Context), Local: local, GitHub: v.rd(r.GitHub), Verdict: v.rd(r.Verdict)})
 		}
 	}
 	return o

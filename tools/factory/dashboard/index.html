@@ -100,6 +100,7 @@ const renderers = {
     box.append(table(['Workflow', 'Result', 'Commit', 'Finished', 'Where it failed'], d.develop, (r, i) => [r.workflow, tag(r.conclusion === 'success' ? 'healthy' : 'failed'), r.sha, at(r.at), r.reason || ''][i]));
     box.append(el('div', 'sum', 'Last 24 h by workflow: where the time goes'));
     box.append(table(['Workflow', 'Runs', 'Passed', 'Failed', 'Other', 'Median queue wait', 'Median run', 'Longest run'], d.workflows, (r, i) => [r.workflow, r.runs, r.success, r.failure, r.other, r.medianWaitMin === null ? '' : r.medianWaitMin + ' min', r.medianRunMin === null ? '' : r.medianRunMin + ' min', r.longestRunMin === null ? '' : r.longestRunMin + ' min'][i]));
+    if (d.stuckRecords && d.stuckRecords.length) { box.append(el('div', 'warn', 'Stuck records: these job records still say "running", but their request is no longer running. They are not work in progress.')); box.append(table(['Request', 'Job', 'Says running since', 'Days', 'Label'], d.stuckRecords, (r, i) => [r.request, r.job, stamp(r.since), r.days, tag(r.health)][i])); }
     if (d.slowestJobs.length) { box.append(el('div', 'sum', 'Slowest jobs (from the ' + d.progressRecords + ' progress record(s) on disk)')); box.append(table(['Job', 'Status', 'Minutes'], d.slowestJobs, (r, i) => [r.job, r.status, r.minutes][i])); }
   },
   usage(d, box) {
@@ -178,7 +179,33 @@ const renderers = {
   },
   decisions(d, box) {
     if (!d.open.length) return box.append(none('Nothing waiting.'));
-    box.append(table(['Round', 'Questions', 'Waiting'], d.open, (r, i) => i === 0 ? r.title : i === 1 ? (r.questions ?? '?') : (r.waitingDays === null ? '' : r.waitingDays + ' days')));
+    box.append(table(['Round', 'Holds a release', 'Questions', 'Waiting', 'Page'], d.open, (r, i) => {
+      if (i === 0) { const s = el('div'); s.append(el('div', '', r.title)); if (r.asks && r.asks.length) s.append(el('div', 'note', r.asks.join(' · '))); return s; }
+      if (i === 1) return r.holdsRelease ? lv('warn', 'yes') : 'no';
+      if (i === 2) return r.questions ?? '?';
+      if (i === 3) return r.waitingDays === null ? '' : r.waitingDays + ' days';
+      if (!r.page) return 'no page built';
+      const a = el('a', '', 'Open the decision page'); a.href = '/round/' + encodeURIComponent(r.round); a.target = '_blank'; a.rel = 'noopener'; return a;
+    }));
+    if (d.rule) box.append(el('div', 'note', d.rule));
+  },
+  stages(d, box) {
+    box.append(el('div', 'note', d.rule + (d.commit ? ' Runtime checkout at ' + d.commit + '.' : '')));
+    for (const g of ['Discover', 'Prototype', 'Plan', 'Build', 'Review', 'Done']) {
+      const rows = d.items.filter((x) => x.group === g);
+      const det = el('details'); const sum = el('summary', '', g + ': ' + rows.length + ' item(s)'); det.append(sum);
+      if (rows.length) det.append(table(['Item', 'Title', 'Stage', g === 'Done' ? 'Finished' : 'Idle', 'Blocked by', 'Next'], rows, (r, i) => [r.item, r.title, r.stage,
+        g === 'Done' ? (r.updatedAt ? stamp(r.updatedAt) : '') : (r.idleDays === null ? 'unknown' : r.idleDays + ' days'),
+        r.blockers.length ? lv('warn', r.blockers.map((b) => b.text).join('; ')) : '', r.next || ''][i]));
+      box.append(det);
+    }
+    if (d.unreadable) box.append(el('div', 'warn', d.unreadable + ' item state file(s) could not be read and are not listed.'));
+  },
+  homestretch(d, box) {
+    if (d.url) { const a = el('a', '', 'Open Home Stretch (' + d.url + ')'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener'; box.append(a); }
+    if (d.apps.length) box.append(table(['Process', 'PID', 'Started', 'Listens on'], d.apps, (r, i) => [r.name, r.pid, r.started ? stamp(r.started) : '', r.port === null ? 'no loopback port' : r.port][i]));
+    else if (d.start) box.append(el('div', 'note', 'Start it with ' + d.start + '.'));
+    if (d.note) box.append(el('div', 'note', d.note));
   },
   resources(d, box) {
     const bar = (label, free, total, lowIsBad) => { const used = Math.round(100 * (1 - free / total)); box.append(el('div', '', label + ': ' + free + ' GB free of ' + total + ' GB')); const b = el('div', 'bar'); const i = el('i'); i.style.width = used + '%'; if (used > 90) i.style.background = '#b42318'; b.append(i); box.append(b); };

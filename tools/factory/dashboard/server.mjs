@@ -99,6 +99,18 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
         try { return send(res, 200, JSON.stringify(await snapshot()), 'application/json; charset=utf-8'); }
         catch (error) { return send(res, 503, JSON.stringify({ error: 'collector failed' }), 'application/json; charset=utf-8'); }
       }
+      // An open decision round's own page (the standalone wizard the decision pipeline built), read-only from the rounds folder.
+      // The id must be an open round's file name as listed by the folder; the page keeps its answers in this origin's storage.
+      const round = /^\/round\/([A-Za-z0-9][A-Za-z0-9._-]{0,80})$/u.exec(route);
+      if (round) {
+        const id = round[1];
+        let names = [];
+        try { names = fs.readdirSync(ctx.roundsDir); } catch { /* none */ }
+        if (id.includes('..') || !names.includes(`${id}.html`) || !names.includes(`${id}.json`)) return send(res, 404, 'No decision page for that round. It may not have been built yet; the round is in the rounds folder.');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'" });
+        return res.end(req.method === 'HEAD' ? '' : fs.readFileSync(path.join(ctx.roundsDir, `${id}.html`)));
+      }
       if (route === '/healthz') return send(res, 200, 'ok');
       if (route === '/api/version') return send(res, 200, JSON.stringify({ commit: loaded.commit, startedAt: loaded.startedAt, current: stamp() === loaded.stamp }), 'application/json; charset=utf-8');
       return send(res, 404, 'Not found');
