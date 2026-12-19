@@ -445,3 +445,12 @@ test('production defaults: a killed worker is detected and its step restarted in
   console.log(`# measured: detected and restarted ${Date.now() - killedAt} ms after the kill, in one pass of ${passMs} ms`);
   killTreeOf((await waitFor(() => readJson(path.join(s.jobsDir, 'resume.gate.2', 'job.json'))?.supervisorPid)));
 });
+
+test('installer: installs the new files, passes the dependency list, registers the one-minute pulse', () => {
+  const installer = fs.readFileSync(path.join(here, 'Install-Watchdog.ps1'), 'utf8');
+  for (const file of ['job.mjs', 'packet.mjs', 'lib\\\\jobs.mjs', 'lib\\\\packets.mjs', 'lib\\\\deps.mjs']) assert.match(installer, new RegExp(`'${file}'`, 'u'));
+  assert.match(installer, /\$pulseTaskName = 'Unravis-FactoryPulse'/u);
+  assert.match(installer, /packet\.mjs'\), 'advance'\)/u);
+  assert.match(installer, /\$pulseTrigger = New-ScheduledTaskTrigger -Once -At \(Get-Date\)\.AddMinutes\(1\) -RepetitionInterval \(New-TimeSpan -Minutes 1\)/u);
+  assert.match(installer, /'--deps', \$depsList/u);
+});
