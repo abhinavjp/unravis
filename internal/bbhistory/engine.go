@@ -355,7 +355,7 @@ func (e *engine) absentClass(hs time.Time) (status, reason, evidence string) {
 // gapCause limits a manifest's gap cause to a closed word: the manifest is recorded content and never reaches a reason as it is.
 func gapCause(c string) string {
 	switch c {
-	case blackbox.CauseLate, blackbox.CauseRestart:
+	case blackbox.CauseLate, blackbox.CauseRestart, blackbox.CauseCrash, blackbox.CauseDiskLow:
 		return c
 	}
 	return "other"
