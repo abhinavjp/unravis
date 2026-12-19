@@ -1,0 +1,1018 @@
+# Gate summary
+
+```
+{"states":11062,"pass":11004,"fail":1,"missing":57}
+```
+
+## 18 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 3
+- 234 - controls in order: summary What is recorded
+- 234 - details and summaries: summary What is recorded
+- 234 - visible text lines: What is recorded
+- 108 - visible text lines: always on
+- 72 - visible text lines: when present
+- 72 - visible text lines: new
+- 63 - visible text lines: 4 of 4
+- 36 - visible text lines: Recording
+- 36 - visible text lines: 2 of 2
+- 36 - visible text lines: 0 of 1
+- 18 - headings in order: Recorder
+- 18 - headings in order: Choose what to record
+- 18 + headings in order: MongoDB
+- 18 + headings in order: Enter the MongoDB sign-in
+- 18 + headings in order: MongoDB needs a look
+- 18 - controls in order: button What is Recorder?
+- 18 - controls in order: summary What to record Now: Recommended, every 15 s
+- 18 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 18 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 18 - controls in order: radio Custom Tick the groups you want.
+- 18 - controls in order: button Start over from Recommended
+- 18 - controls in order: summary Pick items one by one
+- 18 - controls in order: radio Top 5 7 MB a day
+- 18 - controls in order: radio Top 10 (default) 14 MB a day
+- 18 - controls in order: radio Top 20 26 MB a day
+- 18 - controls in order: radio Top 50 61 MB a day
+- 18 - controls in order: radio Top 100 117 MB a day
+- 18 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 18 - controls in order: summary Cost and history details
+- 18 - controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- sample 2718074b5e854838bb6fb0d4 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/2718074b5e854838bb6fb0d4-dark-1440-pair.png
+- sample e44e94773af265522d471b6d dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/e44e94773af265522d471b6d-dark-1440-pair.png
+- sample 447f98268341151f7602a3e2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/447f98268341151f7602a3e2-dark-1440-pair.png
+- sample f0565ed94d9c3e598178352d dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/f0565ed94d9c3e598178352d-dark-1440-pair.png
+
+## 11 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "summary What is recorded"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 11
+- 143 - controls in order: summary What is recorded
+- 143 - details and summaries: summary What is recorded
+- 143 - visible text lines: What is recorded
+- 66 - visible text lines: always on
+- 44 - visible text lines: when present
+- 44 - visible text lines: 4 of 4
+- 44 - visible text lines: new
+- 22 - visible text lines: Recording
+- 22 - visible text lines: 2 of 2
+- 22 - visible text lines: 0 of 1
+- 11 - headings in order: Recorder
+- 11 - headings in order: Choose what to record
+- 11 + headings in order: MongoDB
+- 11 + headings in order: Enter the MongoDB sign-in
+- 11 + headings in order: MongoDB needs a look
+- 11 - controls in order: button What is Recorder?
+- 11 - controls in order: summary What to record Now: Recommended, every 15 s
+- 11 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 11 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 11 - controls in order: radio Custom Tick the groups you want.
+- 11 - controls in order: button Start over from Recommended
+- 11 - controls in order: summary Pick items one by one
+- 11 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 11 - controls in order: radio Top 5 7 MB a day
+- 11 - controls in order: radio Top 10 (default) 14 MB a day
+- 11 - controls in order: radio Top 20 26 MB a day
+- 11 - controls in order: radio Top 50 61 MB a day
+- 11 - controls in order: radio Top 100 117 MB a day
+- 11 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 11 - controls in order: summary Cost and history details
+- sample cf5f07e7405defb607014712 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/cf5f07e7405defb607014712-dark-1440-pair.png
+- sample a5be46652e91fa48ed261593 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/a5be46652e91fa48ed261593-dark-1440-pair.png
+- sample ed87198eeae1566a92a6ee34 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/ed87198eeae1566a92a6ee34-dark-1440-pair.png
+- sample 102d8626386657d5d2a14787 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/102d8626386657d5d2a14787-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Counters"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8 4, recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 2
+- 78 - controls in order: summary What is recorded
+- 78 - details and summaries: summary What is recorded
+- 78 - visible text lines: What is recorded
+- 36 - visible text lines: always on
+- 24 - visible text lines: when present
+- 24 - visible text lines: 4 of 4
+- 24 - visible text lines: new
+- 12 - visible text lines: Recording
+- 12 - visible text lines: 2 of 2
+- 8 - visible text lines: 0 of 1
+- 6 - headings in order: Recorder
+- 6 - headings in order: Choose what to record
+- 6 + headings in order: MongoDB
+- 6 + headings in order: Enter the MongoDB sign-in
+- 6 + headings in order: MongoDB needs a look
+- 6 - controls in order: button What is Recorder?
+- 6 - controls in order: summary What to record Now: Recommended, every 15 s
+- 6 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 6 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 6 - controls in order: radio Custom Tick the groups you want.
+- 6 - controls in order: button Start over from Recommended
+- 6 - controls in order: summary Pick items one by one
+- 6 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 6 - controls in order: radio Top 5 7 MB a day
+- 6 - controls in order: radio Top 10 (default) 14 MB a day
+- 6 - controls in order: radio Top 20 26 MB a day
+- 6 - controls in order: radio Top 50 61 MB a day
+- 6 - controls in order: radio Top 100 117 MB a day
+- 6 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 6 - controls in order: summary Cost and history details
+- sample 5d7ad9d4b11338dab9a29c6c dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/5d7ad9d4b11338dab9a29c6c-dark-1440-pair.png
+- sample 5acd96a082361369758121b2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/5acd96a082361369758121b2-dark-1440-pair.png
+- sample c09db6827442a4895656d4f0 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/c09db6827442a4895656d4f0-dark-1440-pair.png
+- sample c41d50b1fc9c0530968ce0c2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","textbox Log folders","textbox Counters"] shots/c41d50b1fc9c0530968ce0c2-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 1, recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 26 - controls in order: summary What is recorded
+- 26 - details and summaries: summary What is recorded
+- 26 - visible text lines: What is recorded
+- 12 - visible text lines: always on
+- 8 - visible text lines: when present
+- 8 - visible text lines: new
+- 7 - visible text lines: 4 of 4
+- 4 - visible text lines: Recording
+- 4 - visible text lines: 2 of 2
+- 4 - visible text lines: 0 of 1
+- 2 - headings in order: Recorder
+- 2 - headings in order: Choose what to record
+- 2 + headings in order: MongoDB
+- 2 + headings in order: Enter the MongoDB sign-in
+- 2 + headings in order: MongoDB needs a look
+- 2 - controls in order: button What is Recorder?
+- 2 - controls in order: summary What to record Now: Recommended, every 15 s
+- 2 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 2 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 2 - controls in order: radio Custom Tick the groups you want.
+- 2 - controls in order: button Start over from Recommended
+- 2 - controls in order: summary Pick items one by one
+- 2 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 2 - controls in order: radio Top 5 7 MB a day
+- 2 - controls in order: radio Top 10 (default) 14 MB a day
+- 2 - controls in order: radio Top 20 26 MB a day
+- 2 - controls in order: radio Top 50 61 MB a day
+- 2 - controls in order: radio Top 100 117 MB a day
+- 2 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 2 - controls in order: summary Cost and history details
+- sample 6d4c733b8707515c1dcaf6ec dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/6d4c733b8707515c1dcaf6ec-dark-1440-pair.png
+- sample e0ce041957046ac1491bce90 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/e0ce041957046ac1491bce90-dark-1440-pair.png
+
+## 1 x FAIL: controls in order + details and summaries + picture + visible text lines
+Screens: redis 1
+- 1 - controls in order: summary What to record Now: Standard
+- 1 + controls in order: summary What to record
+- 1 - details and summaries: summary What to record Now: Standard
+- 1 + details and summaries: summary What to record
+- 1 - visible text lines: Now: Standard
+- 1 ~ picture: null -> null
+- sample 48fa7225160f8c1bc804a849 dark 1440 {"who":"pc","data":"real","prob":"sqlperm","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Redis Not set up Not found on this PC. Set it up only if you use it.","button Set up Redis recording","button Start recording","button Back to status"] shots/48fa7225160f8c1bc804a849-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Every program (safety limit 600) 490 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 81053be76d109ce6e41c3318 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Every program (safety limit 600) 490 MB a day"] shots/81053be76d109ce6e41c3318-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + visible text lines at step "summary Cost and history details"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 5 - visible text lines: 7 days
+- 1 - controls in order: summary Less detail
+- 1 + controls in order: summary Cost and history details
+- 1 - details and summaries: summary Less detail
+- 1 + details and summaries: summary Cost and history details
+- 1 - visible text lines: Less detail
+- 1 - visible text lines: Level
+- 1 - visible text lines: Rows each time
+- 1 - visible text lines: Disk a day
+- 1 - visible text lines: History kept
+- 1 - visible text lines: up to 8
+- 1 - visible text lines: 7 MB
+- 1 - visible text lines: up to 15
+- 1 - visible text lines: 14 MB
+- 1 - visible text lines: up to 30
+- 1 - visible text lines: 26 MB
+- 1 - visible text lines: up to 75
+- 1 - visible text lines: 61 MB
+- 1 - visible text lines: up to 150
+- 1 - visible text lines: 117 MB
+- 1 - visible text lines: all, up to 600
+- 1 - visible text lines: 490 MB
+- 1 - visible text lines: 4 days
+- 1 - visible text lines: Each Top level keeps that many of the busiest programs by processor, plus about half as many of the biggest by memory. Server speed is hardl
+- 1 - visible text lines: Your existing recordings stay until the 2 GB history limit is reached; then the oldest go first. At the Top levels that is about 7 days. Wit
+- 1 - visible text lines: Saved for each program: its name, when it started, and how much processor and memory it uses. Never its path or command line.
+- 1 - visible text lines: To see a change from a terminal (you still save it here):
+- 1 - visible text lines: unravis blackbox record set --area recorder --process-scope top50
+- 1 + visible text lines: Cost and history details
+- 1 - element styles (9): div.detail-wrap[0] size: 640x3309
+- sample 0a693644cea1982075f7a6de dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details"] shots/0a693644cea1982075f7a6de-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-787388 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 3 - visible text lines: 0 of 1
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample f15f7ace192bd26912b9aefe dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1"] shots/f15f7ace192bd26912b9aefe-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- 1 - controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- sample 44007091b41431853018afd7 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1"] shots/44007091b41431853018afd7-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: new
+- 3 - visible text lines: 4 of 4
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample e5fde03c8ab180daf097c6fb dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4"] shots/e5fde03c8ab180daf097c6fb-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 74522560ab07e33260904465 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"] shots/74522560ab07e33260904465-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: new
+- 3 - visible text lines: 4 of 4
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample cae5cd21f277c4c5cac3037a dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"] shots/cae5cd21f277c4c5cac3037a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox How often"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 6825ea349622233b7c99b6b1 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","combobox How often"] shots/6825ea349622233b7c99b6b1-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option 5 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 4f8ae5b7baa789f83a043713 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 5 s"] shots/4f8ae5b7baa789f83a043713-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option 15 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d4b374f5e9c81703aacfb05f dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 15 s"] shots/d4b374f5e9c81703aacfb05f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option 30 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample c826fd9fe133c4324aca52fe dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 30 s"] shots/c826fd9fe133c4324aca52fe-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "option 60 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 63ac4f99b09fc32356756f8c dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 60 s"] shots/63ac4f99b09fc32356756f8c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "summary What to record Now: Light, every 15 s"
+Screens: recorder 1
+- 2 - visible text lines: Restarting
+- 1 - headings in order: Recorder
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Light, every 15 s
+- 1 - controls in order: button Take a snapshot
+- 1 - controls in order: button Stop recorder
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Light, every 15 s
+- 1 + form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Recorder
+- 1 - visible text lines: State
+- 1 - visible text lines: Reads
+- 1 - visible text lines: every # seconds when running
+- 1 - visible text lines: Last reading
+- 1 - visible text lines: # Dec, #:#
+- 1 - visible text lines: Program version
+- 1 - visible text lines: #.#.#-rc.#
+- sample d0ad684e982d94bb602f7ec3 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Light Only what is recorded on its own. All the extras off.","button Save and restart","summary What to record Now: Light, every 15 s"] shots/d0ad684e982d94bb602f7ec3-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Process list The busiest programs, plus any you watch. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 1172aa1c1a08eed25e232383 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","checkbox Process list The busiest programs, plus any you watch. 0 of 1"] shots/1172aa1c1a08eed25e232383-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Less detail"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample a47669fbba5d60c4008e2896 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details","summary Less detail"] shots/a47669fbba5d60c4008e2896-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 7c9046bd5212958ddcfe5b5f dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1","checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"] shots/7c9046bd5212958ddcfe5b5f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d57c1649c172958be385c643 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"] shots/d57c1649c172958be385c643-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample f0433f688ad62114f9007351 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"] shots/f0433f688ad62114f9007351-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 76073cbff0c679dac004dd01 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"] shots/76073cbff0c679dac004dd01-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (9) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 76639e58443a85a17aee0de1 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"] shots/76639e58443a85a17aee0de1-dark-1440-pair.png
+
+## Only in the prototype
+- 715 controls in order: summary What is recorded
+- 715 details and summaries: summary What is recorded
+- 715 visible text lines: What is recorded
+- 330 visible text lines: always on
+- 220 visible text lines: when present
+- 220 visible text lines: new
+- 208 visible text lines: 4 of 4
+- 110 visible text lines: Recording
+- 110 visible text lines: 2 of 2
+- 106 visible text lines: 0 of 1
+- 56 headings in order: Recorder
+- 56 controls in order: button What is Recorder?
+- 56 controls in order: button Take a snapshot
+- 56 controls in order: button Stop recorder
+- 56 visible text lines: Recorder
+- 56 visible text lines: State
+- 56 visible text lines: Reads
+- 56 visible text lines: every # seconds when running
+- 56 visible text lines: Last reading
+- 56 visible text lines: # Dec, #:#
+- 56 visible text lines: Program version
+- 56 visible text lines: #.#.#-rc.#
+- 56 visible text lines: Computer
+- 56 visible text lines: DESKTOP-QQDVSD#
+- 56 visible text lines: Also watching
+- 56 visible text lines: a network service
+- 56 visible text lines: What to record
+- 56 visible text lines: Take a snapshot
+- 56 visible text lines: Saves the current state to a file.
+- 56 visible text lines: Stop recorder
+- 55 headings in order: Choose what to record
+- 55 controls in order: summary What to record Now: Recommended, every 15 s
+- 55 controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 55 controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 55 controls in order: radio Custom Tick the groups you want.
+- 55 controls in order: button Start over from Recommended
+- 55 controls in order: summary Pick items one by one
+- 55 controls in order: radio Top 5 7 MB a day
+- 55 controls in order: radio Top 10 (default) 14 MB a day
+- 55 controls in order: radio Top 20 26 MB a day
+- 55 controls in order: radio Top 50 61 MB a day
+- 55 controls in order: radio Top 100 117 MB a day
+- 55 controls in order: radio Every program (safety limit 600) 490 MB a day
+- 55 controls in order: summary Cost and history details
+- 55 controls in order: checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 55 controls in order: combobox How often
+- 55 controls in order: option 5 s
+- 55 controls in order: option 15 s
+- 55 controls in order: option 30 s
+- 55 controls in order: option 60 s
+- 55 controls in order: button Save and restart
+- 55 controls in order: button Discard
+- 55 details and summaries: summary What to record Now: Recommended, every 15 s
+- 55 details and summaries: summary Pick items one by one
+- 55 details and summaries: summary Cost and history details
+- 55 form fields: {"label":"Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.","type":"radio",
+- 55 form fields: {"label":"Light Only what is recorded on its own. All the extras off.","type":"radio","required":false,"readonly":false,"placeholder":"","in
+- 55 form fields: {"label":"Custom Tick the groups you want.","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 55 form fields: {"label":"Top 5 7 MB a day","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 55 form fields: {"label":"Top 10 (default) 14 MB a day","type":"radio","required":false,"readonly":false,"placeholder":"","invalid":null}
+
+## Only in the built screen
+- 56 headings in order: MongoDB
+- 56 headings in order: Enter the MongoDB sign-in
+- 56 headings in order: MongoDB needs a look
+- 56 controls in order: button What is MongoDB?
+- 56 controls in order: textbox User name
+- 56 controls in order: textbox Password
+- 56 controls in order: checkbox Show password
+- 56 controls in order: button Save and check
+- 56 controls in order: button Change the whole connection
+- 56 controls in order: button Done
+- 56 controls in order: button Skip tour
+- 56 form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 56 form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 56 form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 56 visible text lines: MongoDB
+- 56 visible text lines: Refused
+- 56 visible text lines: Step 1
+- 56 visible text lines: Enter the MongoDB sign-in
+- 56 visible text lines: MongoDB refused the saved login.
+- 56 visible text lines: Type the user name and password MongoDB expects.
+- 56 visible text lines: User name
+- 56 visible text lines: Password
+- 56 visible text lines: Ask whoever runs MongoDB for the recorder’s password.
+- 56 visible text lines: Show password
+- 56 visible text lines: This could also be the wrong address or port. Change the whole connection to fix it.
+- 56 visible text lines: Save and check
+- 56 visible text lines: Change the whole connection
+- 56 visible text lines: MongoDB needs a look
+- 56 visible text lines: MongoDB refused the recorder’s password. Press Save and check.
+- 56 visible text lines: Done
+- 56 visible text lines: Skip tour
+- 55 element styles (9): div.pop-body[0] size: 978x535
+- 55 element styles (9): div.detail-wrap[0] size: 640x495
+- 55 element styles (9): h3#dt[0] size: 88x30
+- 55 element styles (9): span.hint[0] size: 606x20
+- 55 element styles (9): div.fld[0] size: 606x60
+- 55 element styles (9): button.btn.primary[0] size: 131x40
+- 55 element styles (9): button.btn[0] size: 215x40
+- 55 element styles (9): div.pop-foot[0] size: 978x65
+- 55 element styles (9): div.foot-row[0] size: 938x40
+- 1 controls in order: summary What to record
+- 1 details and summaries: summary What to record
+- 1 controls in order: summary Cost and history details
+- 1 details and summaries: summary Cost and history details
+- 1 visible text lines: Cost and history details
+- 1 element styles (9): div.detail-wrap[0] size: 640x2754
+- 1 element styles (9): details.cap[0] size: 640x2454
+- 1 element styles (9): div.cap-body[0] size: 638x2412
+- 1 element styles (9): details.cap-list[0] size: 614x2097
+- 1 element styles (9): div.cap-in[0] size: 612x2055
+- 1 element styles (9): div.wz-list[0] size: 588x1915
+- 1 element styles (9): div.wz-row[2] size: 586x392
+- 1 element styles (9): div.lv-wrap[0] size: 526x272
+- 1 element styles (9): details.lv-more[0] size: 512x32
+- 1 visible text lines: 1 of 1
+- 1 element styles (6): div.pop-body[0] size: 978x535
+- 1 element styles (6): div.detail-wrap[0] size: 640x495
+- 1 element styles (6): h3#dt[0] size: 88x30
+- 1 element styles (6): div.pop-foot[0] size: 978x65
+- 1 element styles (6): div.foot-row[0] size: 938x40
+
+## Missing steps
+- 18 textbox Log folders
+- 11 summary What is recorded
+- 6 textbox Counters
+- 2 checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 1 radio Every program (safety limit 600) 490 MB a day
+- 1 summary Cost and history details
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4
+- 1 combobox How often
+- 1 option 5 s
+- 1 option 15 s
+- 1 option 30 s
+- 1 option 60 s
+- 1 summary What to record Now: Light, every 15 s
+- 1 checkbox Process list The busiest programs, plus any you watch. 0 of 1
+- 1 summary Less detail
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1
+
+## By screen
+- 29 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-280111
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-944139
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc
+- 1 FAIL redis
+- 1 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-787388
+- 1 MISSING recorder
+
+## By fixture value
+- 57 MISSING who=pc
+- 57 MISSING data=real
+- 57 MISSING prob=mongo
+- 57 MISSING outcome=other
+- 57 MISSING drives=real
+- 57 MISSING screen=status
+- 1 FAIL who=pc
+- 1 FAIL data=real
+- 1 FAIL prob=sqlperm
+- 1 FAIL outcome=pass
+- 1 FAIL drives=real
+- 1 FAIL screen=status

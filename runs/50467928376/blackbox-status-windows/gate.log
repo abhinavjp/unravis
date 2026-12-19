@@ -1,0 +1,314 @@
+Fixture {"fixture":{"who":"pc","data":"real","prob":"redis","outcome":"other","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":271,"signatures":61,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"sqlperm","outcome":"same","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":303,"signatures":77,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":271,"signatures":61,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"redis","outcome":"same","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":271,"signatures":61,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":291,"signatures":73,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"mongo","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":274,"signatures":62,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"sqlperm","outcome":"other","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":306,"signatures":79,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"sqlperm","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":409,"signatures":123,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"service","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":271,"signatures":73,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"service","outcome":"same","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":269,"signatures":71,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"other","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":54,"signatures":19,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":274,"signatures":62,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":274,"signatures":62,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"service","outcome":"other","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":268,"signatures":72,"uncoveredControls":1,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"other","data":"real","prob":"mongo","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":54,"signatures":19,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"many","prob":"none","outcome":"same","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":294,"signatures":66,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"other","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":55,"signatures":19,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"other","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":52,"signatures":18,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":390,"signatures":113,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"many","prob":"none","outcome":"other","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":297,"signatures":68,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"fine","prob":"none","outcome":"pass","drives":"real","screen":"status"},"theme":"dark","viewport":"1440","states":380,"signatures":109,"uncoveredControls":2,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"three","screen":"status"},"theme":"dark","viewport":"1440","states":300,"signatures":74,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"slow","screen":"status"},"theme":"dark","viewport":"1440","states":302,"signatures":75,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"real","screen":"case"},"theme":"dark","viewport":"1440","states":29,"signatures":7,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"full","screen":"status"},"theme":"dark","viewport":"1440","states":301,"signatures":74,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"who":"pc","data":"real","prob":"none","outcome":"pass","drives":"share","screen":"status"},"theme":"dark","viewport":"1440","states":302,"signatures":76,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Screens {"list-row":["Blackbox host row"],"overview":["Nothing needs you now","Redis","MongoDB","1 thing needs you: SQL Server","1 thing needs you: Redis","1 thing needs you: MongoDB","Recording is stopped","Recording has stopped","1 thing needs you: Disk space"],"recorder":["Recorder"],"sql-server":["SQL Server"],"redis":["Redis"],"mongodb":["MongoDB"],"disk-space":["Disk space"],"gaps":["Gaps"],"files":["Files"],"time-zone":["Time zone"],"sql-server-form-use-a-saved-connection-server-name-authentic-7be07c":["SQL Server"],"redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447":["Redis"],"mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-309078":["Disk space"],"time-zone-form-show-times-in":["Time zone"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-280111":["Recorder"],"sql-server-form-use-a-saved-connection-server-name-authentic-b915cc":["SQL Server"],"sql-server-form-use-a-saved-connection-server-name-authentic-e3e265":["SQL Server"],"sql-server-form-use-a-saved-connection-server-name-authentic-644f15":["SQL Server"],"redis-form-use-a-saved-connection-server-port-off-this-serve-1f3661":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-267dc6":["Redis"],"mongodb-form-use-a-saved-connection-connection-address-off-t-20dfa6":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd":["Disk space"],"disk-space-form-short-1-gb-cap-3-days-normal-2-gb-cap-7-days-35bd4e":["Disk space"],"files-form-short-3-days-normal-7-days-recommended-long-30-da-eccc7f":["Files"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-787388":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-944139":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8":["Recorder"],"sql-server-guide-give-the-login-access":["SQL Server"],"sql-server-guide-ask-a-sql-server-admin":["SQL Server"],"sql-server-form-standard-the-13-windows-counters-and-the-7-a-e00461":["SQL Server"],"sql-server-guide-create-the-login-first":["SQL Server"],"redis-guide-enter-the-redis-password":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-8e1f39":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-555040":["Redis"],"mongodb-guide-enter-the-mongodb-sign-in":["MongoDB"],"mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1":["MongoDB"],"mongodb-form-use-a-saved-connection-connection-address-off-t-2d6df2":["MongoDB"],"recorder-guide-start-the-blackbox-service":["Recorder"],"recorder-guide-run-it-as-administrator":["Recorder"],"disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a":["Disk space"],"mongodb-form-connection-address-off-this-server-does-not-use-ea2413":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-901881":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-c2c31c":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-f66fbd":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-123cbc":["Disk space"],"case":["What do you want to add?","Redis connection"]}
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 6562 in this phase
+Captured 500 of 6562 in this phase
+Captured 750 of 6562 in this phase
+Captured 1000 of 6562 in this phase
+Captured 1250 of 6562 in this phase
+Captured 1500 of 6562 in this phase
+Captured 1750 of 6562 in this phase
+Captured 2000 of 6562 in this phase
+Captured 2250 of 6562 in this phase
+Captured 2500 of 6562 in this phase
+Captured 2750 of 6562 in this phase
+Captured 3000 of 6562 in this phase
+Captured 3250 of 6562 in this phase
+Captured 3500 of 6562 in this phase
+Captured 3750 of 6562 in this phase
+Captured 4000 of 6562 in this phase
+Captured 4250 of 6562 in this phase
+Captured 4500 of 6562 in this phase
+Captured 4750 of 6562 in this phase
+Captured 5000 of 6562 in this phase
+Captured 5250 of 6562 in this phase
+Captured 5500 of 6562 in this phase
+Captured 5750 of 6562 in this phase
+Captured 6000 of 6562 in this phase
+Captured 6250 of 6562 in this phase
+Captured 6500 of 6562 in this phase
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Retried 1 time(s): 58e483b29d2d64c856318923 -> PASS
+Retried 1 time(s): 0b8c9e37616ab2a40c0b6245 -> PASS
+Retried 1 time(s): e531605df95df550fb6f2227 -> PASS
+Retried 1 time(s): 7f33a21fa5e6d1e8a99250b4 -> PASS
+Retried 1 time(s): 746dd2a632cf7f1fa4f9beaf -> PASS
+Retried 1 time(s): daa00dcfaff9e3993740ec5d -> PASS
+Retried 1 time(s): 2c9c6fc389ed8b98699786ba -> PASS
+Retried 1 time(s): 9cfbf399fd3f03e83c5ccf2d -> PASS
+Retried 1 time(s): a07f8f428f8d643a2662febd -> PASS
+Retried 1 time(s): 2891a0ef1c04bb36770e9c30 -> PASS
+Retried 1 time(s): 2290a6e4af1d253f2a573319 -> PASS
+Retried 1 time(s): 4cb32deb686ab8b05cce0ea2 -> PASS
+Retried 1 time(s): e0128cb4acef2ad22d542ec8 -> PASS
+Retried 1 time(s): 4a8bff580ec0ea3fcc010c11 -> PASS
+Retried 1 time(s): 35929340d995a6c49c37ebeb -> PASS
+Retried 1 time(s): 4b45903d130b01b9e6bdbd84 -> PASS
+Retried 1 time(s): f95c03b4a855bf50c8c01041 -> PASS
+Retried 1 time(s): 910d47a125139ae020d12769 -> PASS
+Retried 1 time(s): 6026ac4476e2f9f3de497fbd -> PASS
+Retried 1 time(s): ad62bf1b5f07d98f40974b35 -> PASS
+Retried 1 time(s): fa2f2de10b7633ab1e930e4d -> PASS
+Retried 1 time(s): 9c189aaa167f2067664b87a9 -> PASS
+Retried 1 time(s): 9ecc9fab8869f5bb7ee1d750 -> PASS
+Retried 1 time(s): 5fe05923a95ccb203ca4e7fc -> PASS
+Retried 1 time(s): d54517311e794cbfc7667ae1 -> PASS
+Retried 1 time(s): d83752545019c15267c4ebe8 -> PASS
+Retried 1 time(s): 24f8cccd951afbcf2ef5d2b4 -> PASS
+Retried 1 time(s): d682cfce75f2df18adb11c27 -> PASS
+Retried 1 time(s): 20183586b9676206603862e5 -> PASS
+Retried 1 time(s): d77e2d23b8e71de59b692f4a -> PASS
+Retried 1 time(s): f64812ba8a508340689e2739 -> PASS
+Retried 1 time(s): 7c616e5882842483bb559db9 -> PASS
+Retried 1 time(s): ef2025e612487c5fbfa4f897 -> PASS
+Retried 1 time(s): 13c6fe1349d1883589260f00 -> PASS
+Retried 1 time(s): 9aece54a2adb595eeaabc573 -> PASS
+Retried 1 time(s): b0fb5326cb2067960a3a2a93 -> PASS
+Retried 1 time(s): 2968b559c135fa8e28faf6b6 -> PASS
+Retried 1 time(s): e0d45355b620b52e9c24532d -> PASS
+Retried 1 time(s): 66a41de2a209ac2f1f82baba -> PASS
+Retried 1 time(s): 8f420ec10d5f449abb97cb58 -> PASS
+Retried 1 time(s): 784d21721fed5f4bde426a7f -> PASS
+Retried 1 time(s): a8be3e5151e2b5caacf997b1 -> PASS
+Retried 1 time(s): d505a598fa9ed422b0aa447b -> PASS
+Retried 1 time(s): 239bcf383627eeb4f7a1fa8c -> PASS
+Retried 1 time(s): 05cc54bd526f081e7329a31e -> PASS
+Retried 1 time(s): e6c23a7038674ec52ef11d67 -> PASS
+Retried 1 time(s): 4a7112012b66206c6465bf65 -> PASS
+Retried 1 time(s): d34d6a3c51f60d45dd41ec8c -> PASS
+Retried 1 time(s): d89e9463b02515c26f2244c2 -> PASS
+Retried 1 time(s): 8e6fa9a47688b4b89e277fa9 -> PASS
+Retried 1 time(s): 1373b4c9dca16f3ef6defe5d -> PASS
+Retried 1 time(s): 3afcf61605a59a4c0f900888 -> PASS
+Retried 1 time(s): 4f07605d448b55d38fec22c2 -> PASS
+Retried 1 time(s): 006d53b4b9f7a615c134f2e6 -> PASS
+Retried 1 time(s): afb29687fae37997811fe4c6 -> PASS
+Retried 1 time(s): 04cc769efe09c20b29128d88 -> PASS
+Retried 1 time(s): 39031fbf58d9caf3784c0f35 -> PASS
+Retried 1 time(s): 10c2b659512aafc429d3e5a1 -> PASS
+Retried 1 time(s): 59dd508225e11c4e7c74f098 -> PASS
+Retried 1 time(s): 81053be76d109ce6e41c3318 -> MISSING
+Retried 1 time(s): 0a693644cea1982075f7a6de -> MISSING
+Retried 1 time(s): cf5f07e7405defb607014712 -> MISSING
+Retried 1 time(s): a5be46652e91fa48ed261593 -> MISSING
+Retried 1 time(s): ed87198eeae1566a92a6ee34 -> MISSING
+Retried 1 time(s): f15f7ace192bd26912b9aefe -> MISSING
+Retried 1 time(s): 102d8626386657d5d2a14787 -> MISSING
+Retried 1 time(s): 44007091b41431853018afd7 -> MISSING
+Retried 1 time(s): 9072e414c69d391437327689 -> MISSING
+Retried 1 time(s): c0b97194387bda0837edf74f -> MISSING
+Retried 1 time(s): 1ef11cd73ed9f260e1b0c33e -> MISSING
+Retried 1 time(s): e5fde03c8ab180daf097c6fb -> MISSING
+Retried 1 time(s): 3e6fa827786e83f640b8a00d -> MISSING
+Retried 1 time(s): 6d4c733b8707515c1dcaf6ec -> MISSING
+Retried 1 time(s): 45aa20e2e56bf5fe16513c54 -> MISSING
+Retried 1 time(s): 74522560ab07e33260904465 -> MISSING
+Retried 1 time(s): fa42c6181fb97c313518984c -> MISSING
+Retried 1 time(s): cae5cd21f277c4c5cac3037a -> MISSING
+Retried 1 time(s): cbf031cc88c931cd9537a9a6 -> MISSING
+Retried 1 time(s): 6825ea349622233b7c99b6b1 -> MISSING
+Retried 1 time(s): 4f8ae5b7baa789f83a043713 -> MISSING
+Retried 1 time(s): d4b374f5e9c81703aacfb05f -> MISSING
+Retried 1 time(s): c826fd9fe133c4324aca52fe -> MISSING
+Retried 1 time(s): 63ac4f99b09fc32356756f8c -> MISSING
+Retried 1 time(s): 2718074b5e854838bb6fb0d4 -> MISSING
+Retried 1 time(s): e44e94773af265522d471b6d -> MISSING
+Retried 1 time(s): 447f98268341151f7602a3e2 -> MISSING
+Retried 1 time(s): d0ad684e982d94bb602f7ec3 -> MISSING
+Retried 1 time(s): 1172aa1c1a08eed25e232383 -> MISSING
+Retried 1 time(s): f0565ed94d9c3e598178352d -> MISSING
+Retried 1 time(s): 1fe92ddd6fc2fbfccccdea7e -> MISSING
+Retried 1 time(s): c692bcee395fc0bc2557c4c7 -> MISSING
+Retried 1 time(s): a47669fbba5d60c4008e2896 -> MISSING
+Retried 1 time(s): 7c9046bd5212958ddcfe5b5f -> MISSING
+Retried 1 time(s): d57c1649c172958be385c643 -> MISSING
+Retried 1 time(s): d3ebea722f79c13c86331984 -> MISSING
+Retried 1 time(s): 10629c16c918bc1973b5b48e -> MISSING
+Retried 1 time(s): 86481bd68f9c7673df9c8d84 -> MISSING
+Retried 1 time(s): f0433f688ad62114f9007351 -> MISSING
+Retried 1 time(s): 8cede6980eb7e0f97834b740 -> MISSING
+Retried 1 time(s): e49de10dc267c589f0de9bb9 -> MISSING
+Retried 1 time(s): fecf3d9ea89cb4da287ce19a -> MISSING
+Retried 1 time(s): e0ce041957046ac1491bce90 -> MISSING
+Retried 1 time(s): cba6b73671e219d4234e3faf -> MISSING
+Retried 1 time(s): c628d09313f223463be5d06c -> MISSING
+Retried 1 time(s): 268bfd536ecb89106dd4bbcc -> MISSING
+Retried 1 time(s): 5d7ad9d4b11338dab9a29c6c -> MISSING
+Retried 1 time(s): 5acd96a082361369758121b2 -> MISSING
+Retried 1 time(s): c09db6827442a4895656d4f0 -> MISSING
+Retried 1 time(s): 76073cbff0c679dac004dd01 -> MISSING
+Retried 1 time(s): 7ad596a57de7b72d7fe7067c -> MISSING
+Retried 1 time(s): 537fc95ad79a53a4f9da4083 -> MISSING
+Retried 1 time(s): ad96a591a5aaae5fd8ef398a -> MISSING
+Retried 1 time(s): 76639e58443a85a17aee0de1 -> MISSING
+Retried 1 time(s): c41d50b1fc9c0530968ce0c2 -> MISSING
+Retried 1 time(s): caf44528d107bdeb2c133b26 -> MISSING
+Retried 1 time(s): c78efa713a48d80282e0fd9e -> MISSING
+Retried 1 time(s): 720659837f6eccfc22ead226 -> PASS
+Retried 1 time(s): 6d4728038d9183966843bdb8 -> PASS
+Retried 1 time(s): 39b645c91c5353778ca06eef -> PASS
+Retried 1 time(s): 441c03236118d3f94f260cf7 -> PASS
+Retried 1 time(s): 562d4559361ad8883f670791 -> PASS
+Retried 1 time(s): e6f6ee4f7dd05d6fabfd236c -> PASS
+Retried 1 time(s): c3ea7cfffb317806a96ca28f -> PASS
+Retried 1 time(s): 3777e5daedda6f0b5cf39d56 -> PASS
+Retried 1 time(s): e979b0d11647be20ad9ff432 -> PASS
+Retried 1 time(s): f652d82957e40800d5eff879 -> PASS
+Retried 1 time(s): e667f7b11d50ecb0a0a0c013 -> PASS
+Retried 1 time(s): a3ca23f144fa53fd2ae3c74a -> PASS
+Retried 1 time(s): fd67224f4894d46c9bc44892 -> PASS
+Retried 1 time(s): 92bf57e077487906d3082f15 -> PASS
+Retried 1 time(s): 5b40b2d8ce08590f877912e4 -> PASS
+Retried 1 time(s): 692d5f30c7e87dafa9405f22 -> PASS
+Retried 1 time(s): 072abfc805777312e02a903e -> PASS
+Retried 1 time(s): 7a7ee8a6a7fee091fbd87c40 -> PASS
+Retried 1 time(s): 65e0a12d4366e03f041ed562 -> PASS
+Retried 1 time(s): 238d17a588562c29a1ca201f -> PASS
+Retried 1 time(s): 8b5148f62a750c8aacccfe64 -> PASS
+Retried 1 time(s): 1efb18e071966a761f6bd488 -> PASS
+Retried 1 time(s): 80407a6db43ebecfe35bc519 -> PASS
+Retried 1 time(s): 166fcc39d0d2fad572fe8d83 -> PASS
+Retried 1 time(s): 9b325ae72346e2acdfe7b42b -> PASS
+Retried 1 time(s): ca47ba05a14f192c2dd3d6ba -> PASS
+Retried 1 time(s): 2b8c1e3f19f3f208feaa4f43 -> PASS
+Retried 1 time(s): f2210eb1dde322d213a418b5 -> PASS
+Retried 1 time(s): 167a5b609646d1fdfd16e2bb -> PASS
+Retried 1 time(s): 68b17a589959b99a24ae76c1 -> PASS
+Retried 1 time(s): a478df49bdeac1de9a66f3df -> PASS
+Retried 1 time(s): 45aea815fe627598042940ae -> PASS
+Retried 1 time(s): 187fc2d04af5cdc039fd7a69 -> PASS
+Retried 1 time(s): a25334d850413c3e4b533924 -> PASS
+Retried 1 time(s): 7b71fbbbb351e70626a041aa -> PASS
+Retried 1 time(s): 42dbd98982f7e386b392935f -> PASS
+Retried 1 time(s): fa5d7f7f24425ab7d1182ae8 -> PASS
+Retried 1 time(s): d522872a35a94ba40fc744ff -> PASS
+Retried 1 time(s): 0ba3ed33014659a0e07f5a34 -> PASS
+Retried 1 time(s): a2e5fc035be6483d9b4e8b7b -> PASS
+Retried 1 time(s): ebe30f4459f91fe8631d9bba -> PASS
+Retried 1 time(s): 2da5de1472bf2a3859816023 -> PASS
+Retried 1 time(s): 7766721e55fcdebed756a1ab -> PASS
+Retried 1 time(s): ba752a7d24253815b2413069 -> PASS
+Retried 1 time(s): 95837ee7091b5f438ff9b04c -> PASS
+Retried 1 time(s): e36a6361d956e0d8cd702887 -> PASS
+Retried 1 time(s): eafec6a7fca307ba3e427102 -> PASS
+Retried 1 time(s): 67f0640ad8f6e0c26c7a2dcd -> PASS
+Retried 1 time(s): faa6584898e6664b22a1fe54 -> PASS
+Retried 1 time(s): bbd6a3b8579109533ba9b095 -> PASS
+Retried 1 time(s): 31a8a85197dbc7ce081b3c5b -> PASS
+Retried 1 time(s): 7ace0a76848b2a8c708855bb -> PASS
+Retried 1 time(s): 6e143fa3b20c17a01d799e0d -> PASS
+Retried 1 time(s): bbb8241eb94d43fe89dbe2a0 -> PASS
+Retried 1 time(s): 52386a00c7c13e66e7fb3f02 -> PASS
+Retried 1 time(s): f9292b5ed781b19838943446 -> PASS
+Retried 1 time(s): ce990101217a8e57d7c0e494 -> PASS
+Retried 1 time(s): 22ffdc528c7f84c9e938ce61 -> PASS
+Retried 1 time(s): b845aba85e1e18e8ef3747d1 -> PASS
+Retried 1 time(s): 2b83fe29d2af78ed3c663db2 -> PASS
+Retried 1 time(s): b990c78d34c18f30666ba206 -> PASS
+Retried 1 time(s): 84d47a6236f902f43550999e -> PASS
+Retried 1 time(s): 9bc55516199a7dcf051bfc7e -> PASS
+Retried 1 time(s): 8439a3ee468462e0678ee9d8 -> PASS
+Retried 1 time(s): 3821926e26cc8a027ce3fba8 -> PASS
+Retried 1 time(s): ff18f5665032ca7aeb696a0d -> PASS
+Capture plan: 6562 baseline + 4500 additional comparisons
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:3432) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 4500 in this phase
+Captured 500 of 4500 in this phase
+Captured 750 of 4500 in this phase
+Captured 1000 of 4500 in this phase
+Captured 1250 of 4500 in this phase
+Captured 1500 of 4500 in this phase
+Captured 1750 of 4500 in this phase
+Captured 2000 of 4500 in this phase
+Captured 2250 of 4500 in this phase
+Captured 2500 of 4500 in this phase
+Captured 2750 of 4500 in this phase
+Captured 3000 of 4500 in this phase
+Captured 3250 of 4500 in this phase
+Captured 3500 of 4500 in this phase
+Captured 3750 of 4500 in this phase
+Captured 4000 of 4500 in this phase
+Captured 4250 of 4500 in this phase
+Captured 4500 of 4500 in this phase
+Retried 1 time(s): cece347ebb67664f4aa9e9ab -> PASS
+Retried states: 183, recovered: 126
+11062 states | PASS 11004 | FAIL 1 | MISSING 57 | UNREPRODUCIBLE 0 | uncovered 3 | caps 0 | TOOLING-ERROR 0 | picture 7759 checked / 1 fail / 3303 skipped | pairs 11062 | sheets 56 | not exercised 15186 | reused 0 | recaptured 11062 | retried 183 | retried recovered 126
+Timing: enumerate 676.539 s | prototype capture 8872.483 s | built capture 59339.25 s | diff 7723.837 s | report 0.055 s | total 10583.53 s (capture and diff are summed over lanes)
+Not ready: Structural failures, missing paths or unreproducible fixtures
+Not ready: Uncovered controls
+Not ready: 11062 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-status\report.html
