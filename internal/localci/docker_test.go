@@ -114,8 +114,16 @@ func TestGitMountArgsMapAWorktreeIntoTheContainer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(work, ".git"), []byte("gitdir: "+filepath.ToSlash(wt)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	line := strings.Join(gitMountArgs(work), " ")
-	for _, want := range []string{"-v " + wt + ":/gitdir/wt", "-v " + common + ":/gitdir/common:ro", "GIT_DIR=/gitdir/wt", "GIT_COMMON_DIR=/gitdir/common", "GIT_WORK_TREE=/work"} {
+	tmp := t.TempDir()
+	line := strings.Join(gitMountArgs(work, tmp), " ")
+	dotGit := filepath.Join(tmp, "container.git")
+	if b, err := os.ReadFile(dotGit); err != nil || string(b) != "gitdir: /gitdir/common/worktrees/j1\n" { //nolint:gosec // the test's own file
+		t.Errorf("replacement .git file: %q, %v", b, err)
+	}
+	if strings.Contains(line, "GIT_DIR") || strings.Contains(line, "GIT_WORK_TREE") {
+		t.Errorf("git variables would leak into a step's own git init: %s", line)
+	}
+	for _, want := range []string{"-v " + common + ":/gitdir/common:ro", "-v " + wt + ":/gitdir/common/worktrees/j1", "-v " + dotGit + ":/work/.git:ro"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("git mount args lack %q:\n%s", want, line)
 		}
@@ -125,7 +133,7 @@ func TestGitMountArgsMapAWorktreeIntoTheContainer(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(plain, ".git"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitMountArgs(plain); got != nil {
+	if got := gitMountArgs(plain, tmp); got != nil {
 		t.Errorf("a plain checkout needs no git mounts, got %v", got)
 	}
 }

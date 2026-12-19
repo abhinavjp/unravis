@@ -8,7 +8,10 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { SOURCES, createCollector, harnessOf, healthOf, median, parseGateLog } from './collect.mjs';
-import { createDashboard } from './server.mjs';
+import { EXIT_CHANGED, EXIT_PORT_IN_USE, createDashboard, headCommit, supervise } from './server.mjs';
+import { EventEmitter } from 'node:events';
+import { probeDashboard } from '../watchdog/lib/deps.mjs';
+import { recoveryFor } from '../watchdog/lib/actions.mjs';
 
 const NOW = Date.parse('2026-12-18T18:00:00Z');
 const MIN = 60_000;
@@ -405,6 +408,38 @@ beat(); setInterval(beat, 250);`);
   write(path.join(f.factoryDir, 'status.json'), status);
   const u = panel(await run(f.ctx), 'usage');
   assert.equal(u.health, 'unavailable'); assert.match(u.reason, /runner-hub \/api\/usage .* reports stale, no reading at all/); assert.ok(!JSON.stringify(u).includes('96'));
+}
+
+// The supervisor restarts a changed or crashed build, and gives up when the port is taken.
+{
+  const codes = [EXIT_CHANGED, 1, EXIT_PORT_IN_USE]; const waits = []; let started = 0;
+  const code = await supervise(['--port', '1'], { wait: async (ms) => { waits.push(ms); }, start: () => {
+    const child = new EventEmitter(); const c = codes[started++]; queueMicrotask(() => child.emit('exit', c)); return child;
+  } });
+  assert.deepEqual([code, started, waits], [EXIT_PORT_IN_USE, 3, [5000]]);
+}
+// /api/version says whether the loaded build is still the one on disk; the watchdog refuses a page without it and starts the task.
+{
+  let stamp = 'a';
+  const dash = createDashboard({ collector: async () => ({}), stamp: () => stamp });
+  const { port } = await dash.listen(0);
+  const get = () => new Promise((resolve, reject) => http.get(`http://127.0.0.1:${port}/api/version`, (res) => {
+    let body = ''; res.on('data', (d) => { body += d; }); res.on('end', () => resolve(JSON.parse(body)));
+  }).on('error', reject));
+  assert.equal((await get()).current, true); assert.equal(dash.changed(), false);
+  stamp = 'b';
+  assert.equal((await get()).current, false); assert.equal(dash.changed(), true);
+  assert.equal((await probeDashboard({ env: { UNRAVIS_DASHBOARD_PORT: String(port) } })).ok, true);
+  await dash.close();
+  const old = await probeDashboard({ env: {}, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
+  assert.equal(old.ok, false); assert.match(old.reason, /older status page/);
+  assert.deepEqual(recoveryFor({ class: 'dependency-down', recoveryTask: 'Unravis-FactoryDashboard' }), ['Start-ScheduledTask', ['-TaskName', 'Unravis-FactoryDashboard']]);
+  // a linked worktree on a detached head, and one on a branch
+  const gitDir = path.join(tmp, 'repo.git', 'worktrees', 'w'); const work = path.join(tmp, 'work');
+  write(path.join(work, '.git'), `gitdir: ${gitDir}\n`); write(path.join(gitDir, 'HEAD'), `${'a'.repeat(40)}\n`); write(path.join(gitDir, 'commondir'), '../..\n');
+  assert.equal(headCommit(work), 'a'.repeat(40));
+  write(path.join(gitDir, 'HEAD'), 'ref: refs/heads/b\n'); write(path.join(tmp, 'repo.git', 'packed-refs'), `${'b'.repeat(40)} refs/heads/b\n`);
+  assert.equal(headCommit(work), 'b'.repeat(40));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
