@@ -28,6 +28,7 @@ func pointPublicDirAt(t *testing.T) string {
 	old := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = old })
+	trustPublicFolderForTest(t)
 	return dir
 }
 

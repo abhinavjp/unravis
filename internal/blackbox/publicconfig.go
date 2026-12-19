@@ -32,6 +32,24 @@ func PublicConfigPath() string {
 	return filepath.Join(dir, PublicConfigName)
 }
 
+// PublicConfigFolderCheck decides whether the copy's folder may be believed: it must be one that only the PC's administrators, the
+// system and services control (owner and access list, no link), the same rule the log reader applies to this folder (BL-1022 review
+// F2, internal/logread). ProgramData lets any person create a folder, so a person who made %ProgramData%\Unravis Blackbox before the
+// first install would otherwise own it, PublishThisPC would fail on its owner check and leave their file in place, and the recorder,
+// the scan and the doctor fixes would take their settings (SWP-1213-1). A variable so tests can point the copy at a temporary folder.
+var PublicConfigFolderCheck = publicFolderCheck
+
+// TrustedPublicConfigPath is the copy's full path when its folder passes PublicConfigFolderCheck, and "" when the PC has no ProgramData
+// folder or the folder may not be trusted. Every reader of the copy goes through it; PublishThisPC and RemovePublicThisPC use
+// PublicConfigPath, because writing locks the folder first.
+func TrustedPublicConfigPath() string {
+	p := PublicConfigPath()
+	if p == "" || PublicConfigFolderCheck == nil || PublicConfigFolderCheck(filepath.Dir(p)) != nil {
+		return ""
+	}
+	return p
+}
+
 // PublishThisPC writes the copy. The folder is locked first (administrators and SYSTEM write, everyone reads), so a person cannot put a
 // file of their own there for the scan to trust. It is best effort for the caller: the recorder works without the copy.
 func PublishThisPC(env interface {
