@@ -2,6 +2,9 @@ import { MINUTE } from './signals.mjs';
 
 export const problemClasses = new Set([
   'stalled', 'disconnected', 'limit-reset-due', 'hub-stalled-job', 'hub-unreachable', 'task-overdue',
+  'interrupted-release', 'release-needs-person',
+  // BL-1212: dependency probes, work packets and durable jobs.
+  'dependency-down', 'packet-escalated', 'packet-waiting-ai', 'packet-waiting-owner', 'packet-blocked', 'job-interrupted',
 ]);
 export const iso = (time) => new Date(time).toISOString();
 

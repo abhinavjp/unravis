@@ -37,6 +37,8 @@ export const FORM = {
   encryption: [['mandatory', 'Mandatory'], ['optional', 'Optional'], ['strict', 'Strict']] as const,
   trust: 'Trust server certificate (this PC only)',
   trustHint: 'Skips the certificate check. Off unless this PC is the server. If ticked, it is written to the audit log.',
+  /** HOTFIX-TRUST (BL-1208): in the place of the tick while the server is another computer (BBC-06). */
+  trustRemote: 'Trust server certificate works only for SQL Server on this PC. For this server, its certificate must be trusted by this PC: install the server\u2019s certificate (or the authority that issued it) on this PC, then press Test only.',
   encryptHint: 'Mandatory is safest. Use Optional only if the server has no certificate.',
   user: 'User name',
   userOptional: 'User name (optional)',

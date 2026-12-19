@@ -25,6 +25,7 @@ operation blackbox.doctor | Read-only check of every dependency of the Blackbox 
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.facts | The newest server facts reading of one Blackbox in a window of at most 24 hours, and what changed between t...
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
+operation blackbox.history | What one to 16 saved Blackboxes recorded in an absolute UTC range [start, end), per server and collector, w...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
 operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
@@ -63,6 +64,7 @@ operation ops.case.show | Show one case by id: its state and whether it is locke
 operation ops.coverage | Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metri...
 operation ops.diag.bundle | The status page plus the newest scrubbed lines of every readable log on this server, the administrator-only...
 operation ops.diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
+operation ops.history | Say what this server's Blackbox recorded in a UTC window of at most 24 hours, per collector, with a closed ...
 operation ops.live | One typed read of one saved MongoDB audit source that an administrator marked AI-readable, asked of the key...
 operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
 operation ops.logs.search | Find the newest lines of one log on this server, the administrator-only audit logs included that contain a ...
@@ -101,6 +103,7 @@ native blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+native blackbox.history | d21a0a0de171be844a2876495be4549d54950f33584a0866c242630fc19ad313
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
@@ -130,6 +133,7 @@ native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 native ops.coverage | 99a0627198eed0338af0d21ab750c9682edb066cd7b4baf05d33545ba4bd8d74
 native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+native ops.history | f1b879f44c0dcbbaa3cc3a0c8915cbb08fee8fc726984cff06d37a4da3496c40
 native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
@@ -181,6 +185,7 @@ schema blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+schema blackbox.history | d21a0a0de171be844a2876495be4549d54950f33584a0866c242630fc19ad313
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
@@ -219,6 +224,7 @@ schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 schema ops.coverage | 99a0627198eed0338af0d21ab750c9682edb066cd7b4baf05d33545ba4bd8d74
 schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+schema ops.history | f1b879f44c0dcbbaa3cc3a0c8915cbb08fee8fc726984cff06d37a4da3496c40
 schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
@@ -305,6 +311,7 @@ matrix blackbox.inspect | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.blackbox | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.coverage | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.history | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.list | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.show | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.series | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
@@ -326,6 +333,7 @@ matrix blackbox.series | gui=allow human=allow auto=deny mcp=deny sandbox=deny t
 matrix blackbox.events | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.diagnostics | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.facts | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -401,6 +409,7 @@ command blackbox.doctor | unravis blackbox doctor
 command blackbox.events | unravis blackbox events
 command blackbox.facts | unravis blackbox facts
 command blackbox.fixscript | unravis blackbox fix-script
+command blackbox.history | unravis blackbox history
 command blackbox.inspect | unravis blackbox inspect
 command blackbox.items | unravis blackbox items
 command blackbox.record.get | unravis blackbox record get
@@ -439,6 +448,7 @@ command ops.case.show | unravis ops case show
 command ops.coverage | unravis ops coverage
 command ops.diag.bundle | unravis ops diag bundle
 command ops.diag.status | unravis ops diag status
+command ops.history | unravis ops history
 command ops.live | unravis ops live
 command ops.logs.list | unravis ops logs list
 command ops.logs.search | unravis ops logs search

@@ -7,14 +7,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $taskName = 'Unravis-FactoryWatchdog'
+# An on-demand task of its own: the watchdog starts it when a release was cut off (a restart, a killed shell); it runs Release.ps1 for hours,
+# far past the watchdog task's 15-minute limit. No trigger: nothing else starts it (lib/release-resume.mjs).
+$resumeTaskName = 'Unravis-ReleaseResume'
+# BL-1212: the light one-minute pass over work packets (packet.mjs advance). It detects a dead worker within a minute and starts the
+# step again in the same pass; a finished job does not wait for it (its supervisor advances the packet itself).
+$pulseTaskName = 'Unravis-FactoryPulse'
 $destination = Join-Path $env:LOCALAPPDATA 'Unravis\factory\watchdog'
 $runtime = Join-Path $env:LOCALAPPDATA 'Unravis\factory\runtime'
 $code = Join-Path $destination 'watchdog'
 $taskPath = '\'
 $files = @(
-    'watchdog.mjs', 'Install-Watchdog.ps1', 'README.md',
-    'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
-    'lib\actions.mjs', 'lib\transcript-tail.mjs'
+    'watchdog.mjs', 'resume-release.mjs', 'Install-Watchdog.ps1', 'README.md',
+    'lib\release-resume.mjs', 'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
+    'lib\actions.mjs', 'lib\transcript-tail.mjs',
+    'job.mjs', 'packet.mjs', 'lib\jobs.mjs', 'lib\packets.mjs', 'lib\deps.mjs'
 )
 $factoryLib = Join-Path $destination 'lib'
 $utility = Join-Path $factoryLib 'cli-util.mjs'
@@ -90,6 +97,20 @@ if ($Status) {
     } else {
         Write-Output "$taskName is missing."
     }
+    $resumeTask = Get-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    if ($resumeTask) {
+        $resumeInfo = $resumeTask | Get-ScheduledTaskInfo
+        Write-Output "$resumeTaskName is $($resumeTask.State) (on demand: it only runs after a release was cut off). Last run $($resumeInfo.LastRunTime), result $($resumeInfo.LastTaskResult)."
+    } else {
+        Write-Output "$resumeTaskName is missing: a cut-off release would only be reported, not resumed. Run -Install again."
+    }
+    $pulseTask = Get-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    if ($pulseTask) {
+        $pulseInfo = $pulseTask | Get-ScheduledTaskInfo
+        Write-Output "$pulseTaskName is $($pulseTask.State). Last run $($pulseInfo.LastRunTime), result $($pulseInfo.LastTaskResult)."
+    } else {
+        Write-Output "$pulseTaskName is missing: work packets advance only on completion events and the ten-minute watchdog. Run -Install again."
+    }
     return
 }
 
@@ -97,6 +118,12 @@ if ($Uninstall) {
     if ($PSCmdlet.ShouldProcess($taskName, "Unregister task and remove installed watchdog files from $destination")) {
         if (Get-ScheduledTask -TaskName $taskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Confirm:$false
+        }
+        if (Get-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -Confirm:$false
+        }
+        if (Get-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -Confirm:$false
         }
         foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
@@ -196,14 +223,25 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $runtimeLiteral = $runtime.Replace("'", "''")
     $refreshCommand = "& '$gitLiteral' -C '$runtimeLiteral' fetch --quiet origin develop; if (`$LASTEXITCODE -eq 0) { & '$gitLiteral' -C '$runtimeLiteral' checkout --quiet --detach FETCH_HEAD }; exit `$LASTEXITCODE"
     # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
-    $taskArguments = @($script, '--act', '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
+    # --deps: Docker and the Home Stretch agent are restarted through Homestretch-AutoRedeploy; the app and the dashboard are reported.
+    $depsList = 'docker,homestretch-agent,homestretch-app,factory-dashboard'
+    $taskArguments = @($script, '--act', '--deps', $depsList, '--release-repo', $repo, '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
         '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $refreshCommand,
         '--then', $node, $conductScript, '--scheduled', '--root', $runtime,
         '--then', $node, $reportScript, '--write', '--root', $runtime)
-    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
-        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 10)
+    # After a restart or a log-in the watchdog runs 2 minutes later (network and the password manager need a moment) and then every 5
+    # minutes for the first 30 minutes, so a cut-off release is picked up quickly; after that the ten-minute repeat above is all there is,
+    # because each run also chains the sweep, a fetch, the conductor and the report. StartWhenAvailable runs a mark that was missed while the
+    # PC was off. The task still needs the user logged on (it runs in their session, where Proton Pass is signed in).
+    $logonTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $logonTrigger.Delay = 'PT2M'
+    $logonTrigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Minutes 30)).Repetition
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+    $resumeSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 
     New-Item -ItemType Directory -Path (Join-Path $code 'lib'), $factoryLib, (Join-Path $destination 'sweep') -Force | Out-Null
@@ -220,6 +258,14 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         throw 'The hidden, logged launcher is incomplete. The task was not registered.'
     }
     $action = New-HiddenTaskAction -Task 'factory-watchdog' -Exe $node -ArgumentList $taskArguments -Launcher $launcher
+    $resumeScript = Join-Path $code 'resume-release.mjs'
+    $resumeAction = New-HiddenTaskAction -Task 'release-resume' -Exe $node -ArgumentList @($resumeScript, '--release-repo', $repo) -Launcher $launcher
+    $pulseAction = New-HiddenTaskAction -Task 'factory-pulse' -Exe $node -ArgumentList @((Join-Path $code 'packet.mjs'), 'advance') -Launcher $launcher
+    $pulseTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
+    $pulseLogon = New-ScheduledTaskTrigger -AtLogOn -User $user
+    $pulseLogon.Delay = 'PT1M'
+    $pulseSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     $sourceUtility = Join-Path (Split-Path -Parent $PSScriptRoot) 'lib\cli-util.mjs'
     if ($sourceUtility -ne $utility) { Copy-Item -LiteralPath $sourceUtility -Destination $utility -Force }
     foreach ($file in $sweepFiles) {
@@ -264,7 +310,11 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         }
     } catch { }
     @{ schema = 1; runtimeHead = $runtimeHead; files = $hashEntries } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestFile -Encoding UTF8
-    Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger $trigger `
+    Register-ScheduledTask -TaskName $taskName -TaskPath $taskPath -Action $action -Trigger @($trigger, $logonTrigger) `
         -Settings $settings -Principal $principal -Force | Out-Null
-    Write-Output "Installed $taskName using $script."
+    Register-ScheduledTask -TaskName $resumeTaskName -TaskPath $taskPath -Action $resumeAction `
+        -Settings $resumeSettings -Principal $principal -Force | Out-Null
+    Register-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -Action $pulseAction -Trigger @($pulseTrigger, $pulseLogon) `
+        -Settings $pulseSettings -Principal $principal -Force | Out-Null
+    Write-Output "Installed $taskName using $script, $resumeTaskName (on demand) for a release that was cut off, and $pulseTaskName (every minute) for work packets."
 }

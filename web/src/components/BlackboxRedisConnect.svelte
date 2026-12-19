@@ -7,7 +7,7 @@
   import type { Settings } from '../lib/blackbox';
   import { REDISX_TEXT as T } from '../lib/copy/blackboxRedisConnectCopy';
   import { parsePort } from '../lib/blackboxCheck';
-  import { redisBodyOk, redisCredentialBody, redisSectionOf } from '../lib/blackboxRedis';
+  import { redisBodyOk, redisCredentialBody, redisFarAddress, redisSectionOf } from '../lib/blackboxRedis';
   import { READ_ONLY_USER, aclPart, mayCheck, resultText, scriptWithPasswordHash, skip2For, splitTicks, startMode, step1Plan, stepDots, stepTwoText, undoPart, type Mode, type Skip2 } from '../lib/blackboxRedisFlow';
   import SetupCheck from './blackboxCheck/SetupCheck.svelte';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
@@ -17,7 +17,7 @@
   // The "Connect Redis to the recorder" popup for Redis on this PC. Every state comes from the recorder's own answer.
   // The recorder can only test a password that is already sealed, so Check saves a typed password first. The password lives only in
   // this component, is cleared after every call that sends it (even a failed one) and is never kept anywhere else.
-  let { thisPc, open, fixEdit = false, onClose, onChecked, onApplied, onOpenCharts, onTutorial, serverLabel = T.thisPc }: {
+  let { thisPc, open, fixEdit = false, onClose, onChecked, onApplied, onOpenCharts, onOpenWhole, onTutorial, serverLabel = T.thisPc }: {
     thisPc: ThisPc;
     open: boolean;
     /** Opened by the fix button of a failed Check connection: it lands on the form that changes the port and the password. */
@@ -27,6 +27,8 @@
     onApplied?: () => void;
     onChecked?: (found: ThisPc) => void;
     onOpenCharts?: () => void;
+    /** Opens the status pop-up's whole Redis form (the one place a Redis on another computer is signed in). */
+    onOpenWhole?: () => void;
     onTutorial?: () => void;
     serverLabel?: string;
   } = $props();
@@ -46,6 +48,17 @@
   /** A recorded time, in the zone the rest of the page uses (the same words as the status cards). */
   const when = (iso: string): string => shownTime(iso, timeZone.zone);
   const section = $derived(redisSectionOf(pc, when));
+  // BL-1205: this pop-up knows only the Redis on this PC. Its password calls send no address, so with a recorder that reads a Redis on another
+  // computer they would go to this PC's own Redis (and could switch the recorder to it). They are refused here, whatever opened the pop-up.
+  const farAt = $derived(redisFarAddress(pc));
+  let farStop = $state(false);
+  function refuseFar(): boolean {
+    if (!farAt) return false;
+    wipe();
+    farStop = true;
+    fail(T.farStop(farAt));
+    return true;
+  }
   const port = $derived(thisPc.settings?.redis?.port || DEFAULT_PORT);
 
   let mode = $state<Mode>('flow');
@@ -87,7 +100,7 @@
     mode = fixEdit ? 'flow' : startMode(redisSectionOf(thisPc, when));
     portText = String(thisPc.settings?.redis?.port || DEFAULT_PORT); portNote = ''; portBad = false; portBusy = false;
     step = 1; skip2 = 'none'; busy = ''; everChecked = false; accepted = false;
-    wipe(); result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
+    wipe(); farStop = false; result = ''; bad = false; confirming = false; replacing = false; scriptShown = false; copyNote = ''; undoNote = '';
   }
   // Clears every typed value, the fields included.
   function wipe() { user = ''; password = ''; newPassword = ''; showPassword = false; showNew = false; }
@@ -109,12 +122,14 @@
 
   // The sealed credential call: the typed values are cleared whether it worked or not.
   async function sendPassword(name: string, value: string) {
+    if (farAt) { user = ''; password = ''; newPassword = ''; throw new Error('far'); } // never reached: check and testScript refuse first
     try { await blackboxApi.redisCredential(redisCredentialBody(name, value)); }
     finally { user = ''; password = ''; newPassword = ''; }
   }
 
   async function check() {
     if (busy) return;
+    if (password !== '' && refuseFar()) return;
     if (password !== '' && !mayCheck(section, accepted, false)) { fail(T.acceptSend); return; }
     const t = ++token;
     result = ''; bad = false;
@@ -140,6 +155,7 @@
 
   async function testScript() {
     if (busy) return;
+    if (newPassword !== '' && refuseFar()) return;
     if (!redisBodyOk(READ_ONLY_USER, newPassword)) { fail(newPassword === '' ? T.needPassword : T.badInput); newPassword = ''; return; }
     const t = ++token;
     result = ''; bad = false;
@@ -161,6 +177,7 @@
   // Manage mode: "Check again" only reads. Removing the saved password is asked first, in place.
   async function removeSaved() {
     if (busy) return;
+    if (refuseFar()) { confirming = false; return; } // the saved login belongs to the other computer: nothing is removed from here
     const t = ++token;
     busy = 'save'; result = ''; bad = false;
     try {
@@ -240,6 +257,7 @@
 
 {#snippet resultPanel(text: string, boxed: boolean = false)}
   <p class="result" class:bad class:boxed id="{uid}-result" role="status" tabindex="-1" bind:this={resultEl}>{text}</p>
+  {#if farStop && onOpenWhole}<div class="row"><button type="button" class="secondary-button" data-far-open-whole onclick={onOpenWhole}>{T.farOpen}</button></div>{/if}
 {/snippet}
 
 <WizardDialog

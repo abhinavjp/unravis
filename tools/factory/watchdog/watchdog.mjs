@@ -9,6 +9,12 @@ import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify
 import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import {
+  detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
+} from './lib/release-resume.mjs';
+import { probeDependencies } from './lib/deps.mjs';
+import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
+import { advancePackets, packetJobPids } from './lib/packets.mjs';
+import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
@@ -18,11 +24,21 @@ async function observe(paths, now, probes) {
   const desktop = readDesktop(paths.desktopRoot, now);
   const buckets = taskBuckets(paths.tempRoot);
   const candidates = sessions.filter((session) => session.pidDomain === paths.hostDomain).map((session) => session.pid);
+  // The release bootstrap's pid (lock-info.json) is looked up in the same PowerShell call as the sessions.
+  const releaseLock = paths.releaseRepo ? readLockInfo(paths.releaseData) : null;
+  if (releaseLock) candidates.push(releaseLock.pid);
+  // BL-1212: the pids of running packet steps and loose jobs ride on the same single process lookup.
+  const jobsDir = path.join(paths.stateDir, 'jobs');
+  const packetsDir = path.join(paths.stateDir, 'packets');
+  const looseJobs = listJobs(jobsDir).map((id) => ({ id, record: readJson(path.join(jobsDir, id, 'job.json')) }))
+    .filter(({ record }) => record && !String(record.kind ?? '').startsWith('packet:'));
+  candidates.push(...packetJobPids(packetsDir, jobsDir), ...jobPids(looseJobs.map(({ record }) => record)));
   const names = [probes.housekeeping, ...TASK_NAMES.slice(1)];
   // One PowerShell process answers both lookups; a failed lookup yields null parts.
-  const [lookup, hub] = await Promise.all([
+  const [lookup, hub, deps] = await Promise.all([
     Promise.resolve().then(() => probes.lookupWindows([...new Set(candidates)], names)).catch(() => null),
     probes.checkHub(paths, now),
+    paths.deps?.length ? probeDependencies(paths.deps, { now, probes: probes.deps }) : { results: {}, rows: [] },
   ]);
   const starts = lookup?.starts instanceof Map ? lookup.starts : null;
   const tasks = Array.isArray(lookup?.tasks) ? lookup.tasks : null;
@@ -34,6 +50,25 @@ async function observe(paths, now, probes) {
   if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
   if (hub.status === 'unknown') { unknown.push('unknown: remote Runner Hub unreachable'); unknownKinds.add('job'); }
   const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
+  if (paths.releaseRepo) {
+    try {
+      // A pid counts as the release's holder only if it started no later than the bootstrap wrote lock-info.json (a reused pid starts later).
+      const holderAlive = (info) => {
+        const actual = info ? starts?.get(info.pid) : undefined;
+        return filetime(actual) && fileTimeToMs(actual) <= info.started + 10_000;
+      };
+      const found = (probes.detectRelease ?? detectRelease)({
+        dataDir: paths.releaseData, now, testScript: paths.testScript,
+        probes: { holderAlive, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
+      });
+      for (const row of found.rows) rows.set(row.id, row);
+      // A release that runs (or was only just cut off) leaves its open episode exactly as it was: no close, no new attempt.
+      if (found.inProgress) unknownKinds.add('release');
+    } catch {
+      unknown.push('unknown: release state check failed');
+      unknownKinds.add('release');
+    }
+  }
   for (const session of sessions) {
     const metadata = desktop.get(session.sessionId);
     // Without process starts a live local session cannot be told from a dead one: keep its episode untouched.
@@ -47,11 +82,36 @@ async function observe(paths, now, probes) {
         (row.activityAgeMinutes ?? Infinity) < (existing.activityAgeMinutes ?? Infinity)))) rows.set(row.id, row);
   }
   for (const row of classifyHub(hub)) rows.set(row.id, row);
+  for (const row of deps.rows) rows.set(row.id, row);
+  // Work packets: one step at a time, only the --act run starts or stops anything (a dry run reports what it would do).
+  const startMs = starts === null ? null : new Map([...starts].filter(([, value]) => filetime(value)).map(([pid, value]) => [pid, fileTimeToMs(value)]));
+  let packets = { rows: [], actions: [] };
+  try {
+    let ai = null;
+    try { ai = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
+    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: deps.results, ai, ...probes.packets });
+  } catch {
+    unknown.push('unknown: packet pass failed');
+    unknownKinds.add('packet');
+  }
+  for (const row of packets.rows) rows.set(row.id, row);
+  // A loose job (started by hand with job.mjs run, no packet) that lost its worker is reported with its command; nothing reruns it.
+  for (const { id } of looseJobs) {
+    const status = jobStatus(jobsDir, id, now);
+    if (status.state !== 'stale') continue;
+    rows.set(`job:${id}`, {
+      id: `job:${id}`, kind: 'job', subject: { id, dir: path.join(jobsDir, id) }, class: 'job-interrupted', reason: status.reason,
+      // The command line is not copied into the report (it may carry arguments that should not travel); the job folder has it.
+      evidence: [status.reason], openAfter: 1,
+      suggestedAction: `job ${id} stopped without a result; see ${path.join(jobsDir, id, 'log.txt')} and start it again under a new id`,
+    });
+  }
   for (const row of classifyTasks((tasks ?? []).filter((task) => names.includes(task?.name)), now, probes.housekeeping)) {
     rows.set(row.id, row);
   }
   return {
     rows: [...rows.values()].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)),
+    packetActions: packets.actions, dependencies: deps.results,
     hub: { status: hub.status, total: hub.total ?? null }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
   };
 }
@@ -156,20 +216,38 @@ export async function runWatchdog(paths, options = {}) {
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
-    const { rows, unknown, unknownKinds, deadRecords, invalid, hub } = await observe(paths, now, probes);
+    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies } = await observe(paths, now, probes);
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);
     const counts = {};
     for (const row of classifications) counts[row.class] = (counts[row.class] ?? 0) + 1;
     if (deadRecords) counts['dead-record'] = deadRecords;
-    const actions = [];
+    const actions = [...packetActions];
+    const ran = new Set();
     for (const { row, entry } of open) {
       const action = recoveryFor(row);
       if (!action || entry.attempts >= ATTEMPT_DELAYS.length || now < entry.nextAttemptAt) continue;
       const name = action.flat().join(' ');
+      // Two problems with one remedy (Docker and the agent both restart through the redeploy task) start it once per run; the
+      // start counts as an attempt for each of them, so their backoff and three-try limit stay in step.
+      if (ran.has(name)) {
+        if (paths.act) {
+          entry.nextAttemptAt = now + ATTEMPT_DELAYS[entry.attempts++];
+          entry.lastAttemptAt = now;
+          entry.lastAttemptResult = `${name} (shared start)`;
+        }
+        continue;
+      }
+      ran.add(name);
+      const resuming = action[1][1] === RESUME_TASK;
       if (!paths.act) {
         actions.push({ command: name, result: 'would run' });
+        continue;
+      }
+      // Something already runs the release: do nothing and do not use up an attempt.
+      if (resuming && releaseHeld(row.release.dataDir, options.releaseProbes)) {
+        actions.push({ command: name, result: 'skipped: a release already runs' });
         continue;
       }
       entry.nextAttemptAt = now + ATTEMPT_DELAYS[entry.attempts++];
@@ -210,7 +288,8 @@ export async function runWatchdog(paths, options = {}) {
       findings.push(finding('task:watchdog-budget', 'resource-budget',
         [`watchdog ${seconds}s, peak ${watchdogPeakBytes} bytes; previous task ${taskSeconds ?? 'unknown'}s, conductor peak ${task.conductorPeakBytes ?? 'unknown'} bytes`], generatedAt, previous));
     }
-    const report = { ...base, runtimeHead: checked.runtimeHead, open: [...escalation(open), ...findings], deadRecords, unknown, measurement };
+    const report = { ...base, runtimeHead: checked.runtimeHead, open: [...escalation(open), ...findings], deadRecords, unknown, measurement,
+      ...(Object.keys(dependencies).length ? { dependencies } : {}) };
     await writeJson(stateFile, state);
     await writeJson(reportFile, report);
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({

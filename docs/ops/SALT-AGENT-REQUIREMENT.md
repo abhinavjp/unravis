@@ -56,6 +56,8 @@ The Unravis team does NOT run `saltutil.sync_modules` and does NOT deploy. The S
 
 The seven functions are `unravis.version`, `unravis.health`, `unravis.coverage`, `unravis.blackbox`, `unravis.audit`, `unravis.case`, and `unravis.live`.
 
+BL-1211 adds an eighth, `unravis.history` (table revision 2026-12-18.1): it runs `ops history` and takes `from_utc`, `to_utc` and optionally `collector` (one name or a list of up to 32), `limit` (1 to 5000) and `cursor`. A Salt master that lists the allowed functions must add `unravis.history` to the list before the function can be called; the module itself needs no other change.
+
 Use UTC times of the form `2026-12-06T10:00:00Z` for `from_utc` and `to_utc`. `blackbox` takes `group` (one name or up to four names from a fixed list) and the true/false flags `events` and `summary`. `audit` takes `source`. `case` takes `action` (`list`, `show`, `series`, or `events`) and `case_id` for calls that read one case.
 
 `coverage`, `blackbox`, `audit`, `case series`, `case events`, and `live` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.

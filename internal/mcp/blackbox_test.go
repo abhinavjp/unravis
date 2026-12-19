@@ -35,21 +35,22 @@ type bbFake struct {
 	block   chan struct{} // when set, the series route waits for it to close
 	entered chan struct{}
 	// what the series answer carries
-	nLines      int
-	lineGroup   string
-	sqlKeys     []string
-	procName    string
-	dumpName    string
-	markerKind  string
-	gapCause    string
-	itemText    string                                  // when set, the host-written strings of a status item carry it
-	facts       map[string]any                          // merged into the facts of the first item
-	extra       []map[string]any                        // more saved Blackboxes in the list, after the first
-	emptyList   bool                                    // the saved list holds nothing
-	seriesFn    func(req map[string]any) map[string]any // when set, builds the series answer from the request body
-	mongoRemote map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
-	restarting  map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
-	pcExtra     map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
+	nLines          int
+	lineGroup       string
+	sqlKeys         []string
+	procName        string
+	dumpName        string
+	markerKind      string
+	gapCause        string
+	itemText        string                                  // when set, the host-written strings of a status item carry it
+	facts           map[string]any                          // merged into the facts of the first item
+	extra           []map[string]any                        // more saved Blackboxes in the list, after the first
+	emptyList       bool                                    // the saved list holds nothing
+	seriesFn        func(req map[string]any) map[string]any // when set, builds the series answer from the request body
+	historyComplete bool                                    // the history answer says the server is complete
+	mongoRemote     map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
+	restarting      map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
+	pcExtra         map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -173,6 +174,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			list = []any{}
 		}
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
+	case "POST /api/blackbox/history":
+		out = f.historyAnswer(body)
 	case "POST /api/blackbox/" + bbTestID + "/facts":
 		out = f.factsAnswer()
 	case "GET /api/blackbox/" + bbTestID + "/diagnostics":
@@ -226,8 +229,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 9 {
-		t.Errorf("the table has %d operations, want 9", len(bbOps))
+	if len(bbOps) != 10 {
+		t.Errorf("the table has %d operations, want 10", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -351,6 +354,7 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 			"blackbox_get_events":   bbEventsArgs(),
 			"blackbox_get_facts":    bbEventsArgs(),
 			"blackbox_get_suspects": bbEventsArgs(),
+			"blackbox_get_history":  bbHistoryArgs(nil),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
 				_, err := b.call(context.Background(), tool, a)

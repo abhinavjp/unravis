@@ -900,6 +900,8 @@ func (s *Store) remove(name string, write bool) error {
 	for _, f := range s.m.Files {
 		if f.Name != name {
 			kept = append(kept, f)
+		} else {
+			s.m.addRemovedLocked(f.Hour, s.now()) // the ledger: this hour was recorded, then removed
 		}
 	}
 	s.m.Files = kept
