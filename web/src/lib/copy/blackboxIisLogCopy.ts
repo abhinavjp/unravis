@@ -48,7 +48,7 @@ export const IIS_LOG_TEXT = {
 
   leftOutPrefix: 'Not read: ',
   leftOutNotDaily: (n: number) => n + ' ' + (n === 1 ? 'site has' : 'sites have') + ' no log file for today',
-  leftOutOff: (n: number) => n + ' ' + (n === 1 ? 'site has' : 'sites have') + ' logging is turned off',
+  leftOutOff: (n: number) => n + ' ' + (n === 1 ? 'site has' : 'sites have') + ' logging turned off',
   leftOutCentral: (n: number) => n + ' ' + (n === 1 ? 'site uses' : 'sites use') + ' one central log',
   howToLog: 'How to turn logging on',
   howLog1: 'Open IIS Manager on the server.',

@@ -129,7 +129,8 @@ test('BL-AUD-076 IIS request logs: the recorder says why sites were left out, an
   const leftOut = iis.getByTestId('bb-iislog-leftout');
   await expect(leftOut).toBeFocused();
   await expect(leftOut).toContainText('Not read: ');
-  await expect(leftOut).toContainText('logging is turned off');
+  await expect(leftOut).toContainText('logging turned off');
+  await expect(leftOut).not.toContainText('logging is turned off');
   const how = iis.getByTestId('bb-iislog-howlog');
   await how.click();
   await expect(how).toHaveAttribute('aria-expanded', 'true');
