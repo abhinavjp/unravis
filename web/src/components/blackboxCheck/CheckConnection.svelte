@@ -4,7 +4,7 @@
   import { checks } from '../../lib/blackboxCheck.svelte';
   import { checkKey, isLocked, plainSentence, seconds, secondsUsed, stateOf } from '../../lib/blackboxCheck';
   import {
-    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, chkNotSetDone, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, CHK_STATE_WORD, CHK_TEXT, CHK_TONE,
+    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, chkNotSetDone, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, chkStateWord, CHK_TEXT, CHK_TONE,
     chkAdminNote, chkFix, chkHelpFoot, type CheckKind
   } from '../../lib/copy/blackboxCheckCopy';
   import { shownTime } from '../../lib/blackbox';
@@ -151,7 +151,7 @@
 </script>
 
 {#snippet sticker()}
-  <span class="sticker {CHK_TONE[st]}" data-check-state={st}><span class="glyph" aria-hidden="true">{CHK_GLYPH[st]}</span>{CHK_STATE_WORD[st]}</span>
+  <span class="sticker {CHK_TONE[st]}" data-check-state={st}><span class="glyph" aria-hidden="true">{CHK_GLYPH[st]}</span>{chkStateWord(st, code)}</span>
 {/snippet}
 
 {#snippet mainButton()}
