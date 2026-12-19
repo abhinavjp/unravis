@@ -115,7 +115,7 @@ func OpenSQL(ctx context.Context, t SQLTarget) (*SQLConn, error) {
 	defer cancel()
 	if err := db.PingContext(pctx); err != nil {
 		db.Close()
-		return nil, ClassifyConnect(err)
+		return nil, classifyConnectFor(err, t)
 	}
 	return &SQLConn{db: db}, nil
 }
@@ -219,7 +219,8 @@ func ClassifyConnect(err error) *ConnectError {
 	case strings.Contains(m, "cannot open database"):
 		return &ConnectError{"database", "The login cannot open that database. Check the name and that the login has access."}
 	case strings.Contains(m, "certificate") || strings.Contains(m, "x509"):
-		return &ConnectError{"certificate", "The server's certificate is not trusted. Tick \"Trust server certificate\" for a server you know, or install its certificate."}
+		// No target here, so no advice: only the target knows whether the tick is there or allowed (see classifyConnectFor).
+		return &ConnectError{"certificate", CertificateNeutral}
 	case strings.Contains(m, "tls") || strings.Contains(m, "encryption") || strings.Contains(m, "handshake"):
 		return &ConnectError{"tls", "The secure connection could not be set up. Try changing the Encrypt setting."}
 	case strings.Contains(m, "timeout") || strings.Contains(m, "deadline"):

@@ -123,6 +123,7 @@
     "POST /api/blackbox/this-pc/snapshot": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/this-pc/sql/login/clear": {"ui":"Home > More > Blackbox > Place a Blackbox > SQL Server"},
     "POST /api/blackbox/this-pc/sql/setup": {"ui":"Home > More > Blackbox > Place a Blackbox > SQL Server"},
+    "POST /api/blackbox/this-pc/sql/this-pc": {"ui":"Home > More > Blackbox > Place a Blackbox > SQL Server"},
     "POST /api/blackbox/this-pc/start": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/this-pc/stop": {"ui":"Home > More > Blackbox > This computer"},
     "POST /api/blackbox/this-pc/update": {"ui":"Home > More > Blackbox > This computer"},

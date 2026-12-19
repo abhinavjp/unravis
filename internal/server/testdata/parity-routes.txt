@@ -38,6 +38,7 @@ POST /api/blackbox/this-pc/remove	planned	OPS-05
 POST /api/blackbox/this-pc/snapshot	planned	OPS-05
 POST /api/blackbox/this-pc/sql/login/clear	ui-only	holds a secret
 POST /api/blackbox/this-pc/sql/setup	ui-only	holds a secret
+POST /api/blackbox/this-pc/sql/this-pc	ui-only	the form asks while a server is typed, window only
 POST /api/blackbox/this-pc/start	planned	OPS-05
 POST /api/blackbox/this-pc/stop	planned	OPS-05
 GET /api/blackbox/this-pc/targets	ui-only	window only, wizard pickers

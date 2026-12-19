@@ -44,6 +44,7 @@ var blackboxRouteMap = map[string]string{
 
 // blackboxUIOnly: the route stays in the web app on purpose. The value is the one-line reason.
 var blackboxUIOnly = map[string]string{
+	"POST /api/blackbox/this-pc/sql/this-pc":            "window-only form hint: answers whether the typed server name is this PC, to show the certificate box or the note; the sign-in itself enforces the same rule for every door",
 	"POST /api/blackbox/this-pc/record":                 "write: changes what the recorder records; window-only (BBM-1), the command and the tools plan it through POST .../record/plan",
 	"POST /api/blackbox/this-pc/disks":                  "write: changes which drives the Disk space card watches and restarts the recorder; window-only (BBM-1), the command and the tools plan it through POST .../disks/plan",
 	"POST /api/blackbox/this-pc/disks/test":             "window-only picker step: checks one share or folder and answers waiting at once; the command and the tools get the same check from POST .../disks/plan with check true",
