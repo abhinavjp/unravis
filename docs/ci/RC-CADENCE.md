@@ -67,7 +67,8 @@ one-minute pulse. No AI is in this path.
   1. `snapshot`: the tree is exactly G and clean.
   2. `promote` (changes the repository: one attempt, never re-run by itself): `Promote-Develop.ps1 -UpTo G -CiWaitMinutes 60`.
   3. `release`: a published `v<version>` is left alone; a `stopped`, `withdrawn` or `withdraw-pending` state for this version exits 9 (a
-     person decides); otherwise `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
+     person decides); master must contain G and hold the same `Release.ps1`, `ReleaseLib.ps1`, `ProtonPass.ps1` as G (Release.ps1's
+     bootstrap needs that; else exit 1 for a person); otherwise `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
      Two attempts at most: a cut-off run is continued once by Release.ps1's own resume, under its own locks (the BL-1207 watchdog resume
      uses the same locks, so the two never run at once).
   4. `verify`: `v<version>` is public, newer than the previous release, contains G, and does NOT contain develop's first merge after G

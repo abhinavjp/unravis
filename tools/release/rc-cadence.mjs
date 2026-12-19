@@ -31,6 +31,7 @@ const TAG = /^v(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-rc\.(\d{1,5}))?$/u;
 const PERSON_STATES = new Set(['stopped', 'withdrawn', 'withdraw-pending']);
 const self = fileURLToPath(import.meta.url);
 const SCRIPT = 'tools/release/rc-cadence.mjs';
+const RELEASE_SCRIPTS = ['tools/release/Release.ps1', 'tools/release/ReleaseLib.ps1', 'tools/release/ProtonPass.ps1'];
 
 export class Usage extends Error {}
 
@@ -73,7 +74,7 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
     { name: 'snapshot', needs: 'machine', command: node('snapshot', '--sha', sha), maxAttempts: 2, timeoutMinutes: 5 },
   ];
   // Merges into master: never run twice by the factory (mutates). A refusal or a cut-off waits for a person.
-  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 180 });
+  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240 });
   // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
@@ -154,6 +155,7 @@ export function parseArgs(argv) {
 export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
   const quiet = { cwd, encoding: 'utf8', windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, env: { ...env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } };
   const run = (exe, args, options = quiet) => {
+    // hidden-windows: allow every options object passed here sets windowsHide: true (quiet above, and the pwsh call below)
     const r = spawnSync(exe, args, options);
     return { code: r.status ?? (r.error ? 127 : 1), out: `${r.stdout ?? ''}`.trim(), err: `${r.stderr ?? ''}`.trim() };
   };
@@ -211,7 +213,14 @@ export function stepRelease(opts, deps) {
     let rel = null; try { rel = JSON.parse(seen.out); } catch { /* unreadable: run Release.ps1, it judges */ }
     if (rel && rel.tagName === tag && rel.isDraft === false) { deps.log(`${tag} is already published; the verify step checks it`); return 0; }
   }
-  deps.log(`release: Release.ps1 -Channel rc -Version ${version} -Yes (master must contain ${sha.slice(0, 7)})`);
+  // Release.ps1 runs from this frozen tree; its bootstrap pins the newest green master commit and refuses when its own scripts differ from
+  // that commit's. Say so plainly before starting: master must hold G (the promotion merged) and the same three release scripts.
+  if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master']).code !== 0) { deps.log('git fetch of master failed'); return 1; }
+  const onMaster = deps.git(['merge-base', '--is-ancestor', sha, 'origin/master']);
+  if (onMaster.code !== 0) { deps.log(`master does not contain the frozen snapshot ${sha.slice(0, 7)} (promotion not merged?); not releasing`); return 1; }
+  const same = deps.git(['diff', '--quiet', sha, 'origin/master', '--', ...RELEASE_SCRIPTS]);
+  if (same.code !== 0) { deps.log(`master's ${RELEASE_SCRIPTS.join(', ')} differ from the frozen snapshot's (a release-script change on master only): a person releases this one`); return 1; }
+  deps.log(`release: Release.ps1 -Channel rc -Version ${version} -Yes (master contains ${sha.slice(0, 7)})`);
   return deps.pwsh('tools/release/Release.ps1', ['-Channel', 'rc', '-Version', version, '-Yes', '-Requester', REQUESTER,
     '-WaitMinutes', '30', '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;
 }

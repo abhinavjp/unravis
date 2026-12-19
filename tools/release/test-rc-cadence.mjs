@@ -20,7 +20,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 function world(over = {}) {
   const w = {
     head: G, dirty: '', release: { tagName: 'v0.1.0-rc.97', isDraft: false, publishedAt: '2026-12-19T12:00:00Z', url: 'https://x/r' }, releaseCode: 0,
-    contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, ...over,
+    contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, ...over,
   };
   const calls = []; const logs = [];
   const deps = {
@@ -30,6 +30,8 @@ function world(over = {}) {
       if (j === 'rev-parse HEAD^{tree}') return { code: 0, out: 'f'.repeat(40) };
       if (j === 'status --porcelain --untracked-files=all') return { code: 0, out: w.dirty };
       if (j.startsWith('fetch ')) return { code: w.fetchCode, out: '' };
+      if (j === `merge-base --is-ancestor ${G} origin/master`) return { code: w.onMaster ? 0 : 1, out: '' };
+      if (j.startsWith(`diff --quiet ${G} origin/master -- `)) return { code: w.scriptsDiffer ? 1 : 0, out: '' };
       if (j === `rev-list -n 1 v0.1.0-rc.97`) return { code: 0, out: TAGC };
       if (j === `merge-base --is-ancestor ${G} v0.1.0-rc.97`) return { code: w.contains ? 0 : 1, out: '' };
       if (j === `rev-list --first-parent --reverse ${G}..origin/develop`) return { code: 0, out: w.later ? `${w.later}\n${'d'.repeat(40)}` : '' };
@@ -145,6 +147,12 @@ test('release: published is left alone, stopped/withdrawn is a person\'s, else R
     '-Requester', 'rc-cadence', '-WaitMinutes', '30', '-CiWaitMinutes', '60', '-Repo', 'o/r']);
   t = world({ releaseCode: 1, pwshCode: 1, state: { version: '0.1.0-rc.96', status: 'stopped' } });
   assert.equal(stepRelease(o, t.deps), 1, 'an older version\'s stop does not block; a failure is passed through');
+  for (const [over, why] of [[{ onMaster: false }, /does not contain the frozen snapshot/u], [{ scriptsDiffer: true }, /differ from the frozen snapshot/u], [{ fetchCode: 1 }, /fetch of master failed/u]]) {
+    t = world({ release: { tagName: 'v0.1.0-rc.97', isDraft: true }, ...over });
+    assert.equal(stepRelease(o, t.deps), 1);
+    assert.match(t.logs.join('\n'), why);
+    assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), `${why}: Release.ps1 not started`);
+  }
   t = world({ head: NEXT });
   assert.equal(stepRelease(o, t.deps), 1);
   const joined = t.calls.flat().join(' ');
@@ -214,6 +222,6 @@ test('freeze: writes the packet once; a duplicate snapshot and a second open rc 
 test('source: no passphrase or key is read or passed by this script', () => {
   const src = fs.readFileSync(new URL('./rc-cadence.mjs', import.meta.url), 'utf8');
   const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
-  assert.doesNotMatch(code, /ProtonPass|passref|\.key\.json|D:\\\\secret|PASSPHRASE/iu);
+  assert.doesNotMatch(code, /ProtonPass(?!\.ps1)|passref|\.key\.json|D:\\\\secret|PASSPHRASE/iu);
   assert.doesNotMatch(code, /'-(?:NoUserVisibleChange|Again|LastGreen|KeyFile|KeyDir|PassphraseFromProtonPass|SkipVerify|From)'/u);
 });

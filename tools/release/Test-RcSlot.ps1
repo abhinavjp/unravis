@@ -533,6 +533,65 @@ try {
     Check ($Repo -eq 'mine' -and -not $Install.IsPresent -and -not (Get-Variable -Name Event -ErrorAction SilentlyContinue) -and -not (Get-Variable -Name Worker -ErrorAction SilentlyContinue)) 'install: the Housekeeping parameters do not leak into this script'
     $o = @(& { . (Join-Path $here '..\maint\Housekeeping.ps1'); (Get-Command Get-InstallRefusal -CommandType Function).Name })
     Check ($o.Count -eq 1 -and $o[0] -eq 'Get-InstallRefusal') 'dot-sourcing Housekeeping.ps1 defines functions only (no output, no side effects, no exit)'
+    # ---- BL-1214 hand-off (freeze) with git, the promote dry run and node faked: each refusal, and the one success
+    $script:H = $null
+    function Reset-HandOff {
+        param([switch]$Existing, [string]$Head = $sha, [string[]]$Dirty = @(), [switch]$NoCadence, [int]$DryCode = 0, [string[]]$FreezeLines = @('{"frozen":true,"packet":"rc-0-1-0-rc-97-aaaaaaa","version":"0.1.0-rc.97"}'), [int]$FreezeCode = 0)
+        $wr = Join-Path (New-StateDir) 'wr'
+        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0 }
+        if ($Existing) { New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'; if (-not $NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' } }
+        $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'x'; DryRun = $false }
+        return [pscustomobject]@{ Enabled = $true; Mode = 'packet'; WorkRoot = $wr; FactoryStateDir = 'F' }
+    }
+    function Invoke-RcGit {
+        param([string]$Dir, [string[]]$GitArgs)
+        $j = $GitArgs -join ' '
+        if ($j -eq 'rev-parse HEAD') { return (Ok @($script:H.Head)) }
+        if ($j -eq 'status --porcelain') { return (Ok $script:H.Dirty) }
+        if ($j -eq 'worktree prune') { return (Ok) }
+        if ($j -like '-c core.longpaths=true worktree add --detach *') {
+            $script:H.Added++; New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'
+            if (-not $script:H.NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' }
+            return (Ok)
+        }
+        throw "unexpected git call: $j"
+    }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
+    $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
+
+    $auto = Reset-HandOff
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'frozen' -and $r.Reason -match 'v0\.1\.0-rc\.97' -and $script:H.Added -eq 1) 'hand-off: new work tree at G, promote dry run, packet frozen'
+    Check ($script:H.Scripts.Count -eq 1 -and $script:H.Scripts[0] -eq "Promote-Develop.ps1 -UpTo $sha -DryRun -Repo o/r") 'hand-off: the promotion is checked with -DryRun and nothing else'
+    Check ($script:H.Node[0] -match "^tools/release/rc-cadence\.mjs freeze --sha $sha --previous v0\.1\.0-rc\.96 --work-tree .+aaaaaaa --repo o/r --state-dir F$") 'hand-off: freeze gets the snapshot, previous tag, work tree and factory state'
+    $auto = Reset-HandOff -Existing
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'frozen' -and $script:H.Added -eq 0) 'hand-off: a clean existing tree at G is reused'
+    $auto = Reset-HandOff -Existing -Head $sha2
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'not a clean tree' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node.Count -eq 0) 'hand-off: an existing tree at another commit is refused, nothing run'
+    $auto = Reset-HandOff -Existing -Dirty @(' M a.go')
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: an existing tree with changes is refused'
+    $auto = Reset-HandOff -NoCadence
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'no tools/release/rc-cadence\.mjs' -and $script:H.Scripts.Count -eq 0) 'hand-off: a snapshot older than BL-1214 is refused'
+    $auto = Reset-HandOff -DryCode 6
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'Nothing a person can see' -and $script:H.Node.Count -eq 0) 'hand-off: promote dry run exit 6 is skipped, no packet'
+    $auto = Reset-HandOff -DryCode 5
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'hold' -and $script:H.Node.Count -eq 0) 'hand-off: promote dry run exit 5 (hold) is skipped, no packet'
+    $auto = Reset-HandOff -DryCode 1
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: any other promote refusal is failed, no packet'
+    $auto = Reset-HandOff -FreezeCode 1 -FreezeLines @('{"frozen":false,"reason":"rc packet rc-x is still open"}')
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'freeze refused: rc packet rc-x is still open') 'hand-off: a refused freeze is failed with its reason'
+    $auto = Reset-HandOff -FreezeLines @('not json')
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed') 'hand-off: unreadable freeze output is failed'
+    $auto = Reset-HandOff
+    $r = Invoke-SlotHandOff @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $true } $auto
+    Check ($r.Outcome -eq 'frozen' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node[0] -match '--release-only$') 'hand-off: release-only skips the promote check and freezes a release-only packet'
+
     $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
     Check ($src -match [regex]::Escape('if ($MyInvocation.InvocationName -ne ''.'')')) 'Invoke-RcSlot.ps1 has the dot-source guard'
     Check ($src -notmatch "'PUT'|'POST'|Write-RemoteLock|--method|-X'") 'Invoke-RcSlot.ps1 has no write call to GitHub (the lock branch is only read)'
