@@ -26,6 +26,7 @@ lists these as `interactive`.
 | `claude respawn` | No: only background (`--bg`) sessions; there are none and the daemon is not running (proven above) | Yes, for `--bg` workers | No |
 | `claude --resume <id>` / `--continue` | Not proven. It would run the conversation in a new CLI process outside the app, so the app's thread would not show it, and two processes could write one transcript. Not tried on a real thread (rule: never restart a real session) | Yes, it is the CLI's own resume | No |
 | `claude --bg --resume <id>` | Not proven, same reason; help says it starts a copy when the session is still running | Yes | No |
+| `claude -p --session-id <id>` then `-p --resume <id>` | n/a | Yes, proven 20 Dec on 2.1.292: resume continues the conversation headless; a second `--session-id` with the same id is refused ("already in use") | Yes, for `resume: true` AI steps (see `DURABLE-DEVELOPMENT.md`) |
 | `claude -p` (programmatic) | n/a: it is a new session | Yes. Spends plan usage (or money with an API key) | Only as the optional headless AI command, **off by default** (`continuity.json` `{ "ai": { "command": [...] } }`, never written by the runner) |
 | `--cloud`, `ultrareview` | n/a | Starts a cloud session (cost) | Never |
 | `--remote-control` | Starts a new interactive session reachable from claude.ai; existing threads already use it (the app's record shows `remoteControlSpawn`) | n/a | No: it starts a new session, it does not revive a stopped one |

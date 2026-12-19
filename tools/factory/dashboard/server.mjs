@@ -1,4 +1,4 @@
-// Unravis Factory status page: a small read-only local server. No AI, no actions, no writes.
+// Unravis Factory: a small read-only local server for the home page (/) and the full status page (/status). No AI, no actions, no writes.
 //   node tools/factory/dashboard/server.mjs [--port 8791] [--supervise]
 // --supervise (the logon task): a parent that keeps one child serving, restarts it after a crash, and restarts it when the checkout it
 // runs from moves to another commit, so the page is always the merged build.
@@ -14,7 +14,14 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCollector, realContext } from './collect.mjs';
 
-const pageFile = fileURLToPath(new URL('./index.html', import.meta.url));
+const pageFile = fileURLToPath(new URL('./index.html', import.meta.url));      // the full status page, at /status
+const homeFile = fileURLToPath(new URL('./home.html', import.meta.url));       // the home page, at /
+const homeScript = fileURLToPath(new URL('./home.js', import.meta.url));
+// The home page's IBM Plex fonts are Home Stretch's own copies (cmd/unravis-releases/ui), served by name from a fixed list.
+const fontDir = fileURLToPath(new URL('../../../cmd/unravis-releases/ui/', import.meta.url));
+const FONTS = new Set(['font-plex-sans-400.woff2', 'font-plex-sans-500.woff2', 'font-plex-sans-600.woff2', 'font-plex-mono-400.woff2']);
+// The home page builds its HTML from escaped data; this policy also refuses any inline script or handler, so only home.js runs.
+const HOME_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 export const DEFAULT_PORT = 8791;
 export const EXIT_CHANGED = 75; // the code on disk is another build: the supervisor starts it
 export const EXIT_PORT_IN_USE = 3;
@@ -35,7 +42,7 @@ export function headCommit(root = repoRoot) {
   } catch { return ''; }
 }
 
-// What is loaded: the commit, plus the bytes of the two server modules (a local edit counts too).
+// What is loaded: the commit, plus the bytes of the two server modules (a local edit counts too). The pages are read on every request.
 export function buildStamp(root = repoRoot) {
   const hash = createHash('sha256').update(headCommit(root));
   for (const name of ['server.mjs', 'collect.mjs']) {
@@ -79,9 +86,9 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
     if (!inFlight) inFlight = collector().then((value) => { cache = { at: Date.now(), value }; return value; }).finally(() => { inFlight = null; });
     return inFlight;
   };
-  const send = (res, status, body, type = 'text/plain; charset=utf-8') => {
+  const send = (res, status, body, type = 'text/plain; charset=utf-8', csp = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'") => {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'" });
+      'Content-Security-Policy': csp });
     res.end(body);
   };
   const server = http.createServer(async (req, res) => {
@@ -94,7 +101,15 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
       const site = req.headers['sec-fetch-site'];
       if (site && !['same-origin', 'none'].includes(site)) return send(res, 403, 'Forbidden');
       const route = (req.url ?? '/').split('?')[0];
-      if (route === '/' || route === '/index.html') return send(res, 200, req.method === 'HEAD' ? '' : fs.readFileSync(pageFile), 'text/html; charset=utf-8');
+      const head = req.method === 'HEAD';
+      if (route === '/' || route === '/home') return send(res, 200, head ? '' : fs.readFileSync(homeFile), 'text/html; charset=utf-8', HOME_CSP);
+      if (route === '/home.js') return send(res, 200, head ? '' : fs.readFileSync(homeScript), 'text/javascript; charset=utf-8', HOME_CSP);
+      if (route === '/status' || route === '/index.html') return send(res, 200, head ? '' : fs.readFileSync(pageFile), 'text/html; charset=utf-8');
+      const font = /^\/fonts\/([a-z0-9-]+\.woff2)$/u.exec(route);
+      if (font && FONTS.has(font[1])) {
+        res.writeHead(200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(head ? '' : fs.readFileSync(path.join(fontDir, font[1])));
+      }
       if (route === '/api/snapshot') {
         try { return send(res, 200, JSON.stringify(await snapshot()), 'application/json; charset=utf-8'); }
         catch (error) { return send(res, 503, JSON.stringify({ error: 'collector failed' }), 'application/json; charset=utf-8'); }

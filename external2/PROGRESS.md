@@ -32,7 +32,7 @@ Specs at run 50050114836 (revision 7a8158260, the candidate before the review fi
 | BL-830 | 3 Servers | integrated, not live-verified | external2/bl-830 | transport faked in tests | Windows run |
 | SWP-1129-3 | 4 Data safety | integrated, not live-verified | external2/swp-1129-3 | security review done; listener check before PRELOGIN/TLS/LOGIN7 | Windows repro (see PR body) |
 | BL-700 | 4 Data safety | integrated, not live-verified | external2/bl-700-standalone | no names or paths copied (pseudonym test) | Windows run |
-| BL-AUD-061 | 5 Compat and parity | integrated, not live-verified | external2/bl-aud-061 | MCP contract 28 (develop took 27 for blackbox_get_history); server key is an HMAC; review fixes: exit code 5 in help, the app's own reason for a failed accept, IPv6 heartbeat match | nachi: MongoDB 3.4 driver option; turn the hold on |
+| BL-AUD-061 | 5 Compat and parity | integrated, not live-verified | external2/bl-aud-061 | MCP contract 29 (develop took 27 and 28 for blackbox_get_history); server key is an HMAC; review fixes: exit code 5 in help, the app's own reason for a failed accept, IPv6 heartbeat match | nachi: MongoDB 3.4 driver option; turn the hold on |
 | BL-1057 | 5 Compat and parity | integrated as prototype only, blocked | external2/bl-1057 | prototype docs/prototypes/operation-table-twin waiting for approval | nachi: approve the prototype and tooltip wording |
 | REACH-8 | Reserve 1 | integrated, browser-verified on the demo | external2/reach-8 | journeys 14 passed, 11 skipped for live parts | run on the installed rc (run-e2e.ps1 -Journeys) |
 | BBMX-2 | Reserve 3 | integrated, partly built | external2/bbmx-2 | allow list 228 to 158, data-* hooks only, no visible change | more batches |

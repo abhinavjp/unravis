@@ -176,8 +176,13 @@ type ServerResult struct {
 	Complete bool `json:"complete"`
 	// RetainedFrom is the start of the oldest hour file the recording still holds (nil when it holds none).
 	RetainedFrom *time.Time `json:"retainedFrom,omitempty"`
-	Read         ReadInfo   `json:"read"`
-	Coverage     []Coverage `json:"coverage,omitempty"`
+	// CoverageTo is set when the read stopped (read.stopped: byte-budget, reader-limit, time-cap or cancelled) before the end of the range: the
+	// coverage spans reach this time only, and the hours from it to the end of the range were NOT READ. That says nothing about the recording
+	// (it is not a failure and not an absence); ask again with from = coverageTo for the rest. Equal to the range start: not even the first
+	// hour could be read, the server is answered collection_failed "read-stopped-<why>" and has no coverage.
+	CoverageTo *time.Time `json:"coverageTo,omitempty"`
+	Read       ReadInfo   `json:"read"`
+	Coverage   []Coverage `json:"coverage,omitempty"`
 }
 
 // Coverage is one collector's answer for the range. It is given for every requested collector, even an empty one.

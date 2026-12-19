@@ -1,0 +1,10 @@
+2026-12-19T21:38:05.515Z durable-proof-2 edit: started durable-proof-2.edit.1
+2026-12-19T21:38:16.360Z durable-proof-2 edit: stopped durable-proof-2.edit.1: worker stopped responding: supervisor process 26544 is gone (heartbeat 4 s old)
+2026-12-19T21:38:16.360Z durable-proof-2 edit: started durable-proof-2.edit.2
+2026-12-19T21:38:26.806Z durable-proof-2 edit: running durable-proof-2.edit.2
+2026-12-19T21:38:37.248Z durable-proof-2 edit: running durable-proof-2.edit.2
+2026-12-19T21:38:47.718Z durable-proof-2 edit: running durable-proof-2.edit.2
+2026-12-19T21:38:58.235Z durable-proof-2 edit: running durable-proof-2.edit.2
+2026-12-19T21:39:08.498Z durable-proof-2 commit: running durable-proof-2.commit.1
+2026-12-19T21:39:18.525Z durable-proof-2: complete
+all packets complete
