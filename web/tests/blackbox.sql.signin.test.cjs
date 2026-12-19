@@ -129,6 +129,17 @@ test('FID-24 the refused name sits in a bidi isolate, so a right-to-left overrid
   assert.ok(!/[\u2068\u2069]/.test(DETAIL.sqlDenied('NT SERVICE\\UnravisBlackboxSql')));
 });
 
+test('BL-1216 a separator in a name cannot end the isolate or split the line: each shows as U+FFFD, and the sentence after it stays whole', () => {
+  for (const sep of ['\n', '\r', '\t', '\v', '\u001c', '\u001d', '\u001e', '\u001f', '\u0085', '\u2028', '\u2029']) {
+    const name = 'a\u05d0' + sep + 'b';
+    const line = DETAIL.sqlDenied(name);
+    assert.ok(line.includes('\u2068a\u05d0\ufffdb\u2069 can sign in'), JSON.stringify(line));
+    assert.ok(!line.includes(sep), 'separator U+' + sep.charCodeAt(0).toString(16) + ' left in the sentence');
+  }
+  // An override stays inside the isolate (it ends at the isolate's close), so it adds no visible mark.
+  assert.ok(DETAIL.sqlDenied('evil\u202Eabc').includes('\u2068evil\u202Eabc\u2069'));
+});
+
 test('FID-24 a name cannot close or reopen the isolate: its own isolate marks show as U+FFFD, so the sentence after it stays in order', () => {
   for (const [name, shown] of [['x\u2069\u202Eevil', 'x\ufffd\u202Eevil'], ['x\u2067abc', 'x\ufffdabc'], ['\u2066\u2068a\u2069', '\ufffd\ufffda\ufffd']]) {
     const line = DETAIL.sqlDenied(name);
