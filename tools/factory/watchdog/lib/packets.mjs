@@ -25,6 +25,7 @@ export const PACKET_ID = /^[a-z0-9][a-z0-9-]{0,60}$/u;
 const STEP_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/u;
 const NEEDS = new Set(['machine', 'ai', 'owner']);
 export const MAX_EXTERNAL = 6;
+export const MAX_REOPENS = 3;
 const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
@@ -85,7 +86,8 @@ function readProgress(dir, packet) {
   const valid = progress?.schema === 1 && progress.id === packet.id && progress.steps && typeof progress.steps === 'object';
   const steps = {};
   for (const step of packet.steps) steps[step.name] = valid && progress.steps[step.name] ? progress.steps[step.name] : freshStep();
-  return { schema: 1, id: packet.id, steps, history: valid && Array.isArray(progress.history) ? progress.history : [] };
+  return { schema: 1, id: packet.id, steps, history: valid && Array.isArray(progress.history) ? progress.history : [],
+    ...(valid && typeof progress.completedAt === 'string' ? { completedAt: progress.completedAt } : {}) };
 }
 
 function writeProgress(dir, progress) {
@@ -166,6 +168,8 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll }) {
   const rows = [];
   const actions = [];
+  // A completed packet is final: a later commit in its folder must never run its merge or release step again.
+  if (progress.completedAt) return { rows, actions: [{ packet: packet.id, result: 'complete' }] };
   const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
   const note = (step, text) => progress.history.push({ at: new Date(now).toISOString(), step, text });
   const sameBinding = (evidence) => evidence && evidence.revision === current.revision && evidence.inputHash === current.inputHash;
@@ -173,7 +177,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     for (const later of packet.steps.slice(index)) {
       const s = progress.steps[later.name];
       // runs survives: job ids are never reused, so an old record can never be mistaken for the new run.
-      if (s.status === 'done' || s.status === 'escalated') { Object.assign(s, freshStep(), { runs: s.runs ?? 0 }); s.reason = why; }
+      if (s.status === 'done' || s.status === 'escalated') { Object.assign(s, freshStep(), { runs: s.runs ?? 0, reopens: s.reopens ?? 0 }); s.reason = why; }
     }
     delete progress.completedAt;
   };
@@ -214,6 +218,13 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       const why = `evidence of ${step.name} is stale: recorded for ${s.evidence?.revision ?? 'unknown'} / ${s.evidence?.inputHash?.slice(0, 12) ?? '-'}, now ${current.revision} / ${current.inputHash.slice(0, 12)}`;
       note(step.name, why);
       reopenFrom(index, why);
+      // Inputs that keep changing (a later step writing an earlier step's inputs) must not loop: three reopens, then a person.
+      s.reopens = (s.reopens ?? 0) + 1;
+      if (s.reopens > MAX_REOPENS) {
+        s.status = 'escalated';
+        s.reason = `inputs keep changing: ${step.name} was reopened ${s.reopens - 1} times; last: ${why}`;
+        note(step.name, s.reason);
+      }
     }
 
     if (s.status === 'running') {
@@ -238,9 +249,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       } else {
         const done = status.done;
         if (done.revision !== current.revision || done.inputHash !== current.inputHash) {
-          s.status = 'pending';
-          s.reason = `refused the result of ${s.jobId}: it ran on ${done.revision ?? 'unknown'} / ${String(done.inputHash).slice(0, 12)}, the packet is now at ${current.revision} / ${current.inputHash.slice(0, 12)}`;
-          note(step.name, s.reason);
+          // Counted as an attempt: a step that changes its own inputs is retried a bounded number of times, then escalated.
+          fail(step, s, `refused the result of ${s.jobId}: inputs changed while it ran (it ran on ${done.revision ?? 'unknown'} / ${String(done.inputHash).slice(0, 12)}, the packet is now at ${current.revision} / ${current.inputHash.slice(0, 12)})`, true);
         } else {
           const want = step.check?.exitCode ?? 0;
           const missing = (step.check?.files ?? []).filter((file) => !fs.existsSync(path.resolve(packet.cwd, file)));
@@ -252,7 +262,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
             actions.push({ packet: packet.id, step: step.name, result: `completed ${s.jobId}` });
             continue;
           }
-          const limit = classifyLimit(logTail(jobsDir, s.jobId), now);
+          // Only an AI command's output is read for usage limits and sign-in failures: a failing test that prints 401 is a failure.
+          const limit = step.needs === 'ai' ? classifyLimit(logTail(jobsDir, s.jobId), now) : null;
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
@@ -281,9 +292,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         s.evidence = { poll: step.poll.command.join(' '), outputHash: createHash('sha256').update(result.output).digest('hex'),
           revision: s.waitRevision, inputHash: s.waitInputHash, finishedAt: new Date(now).toISOString() };
         if (!sameBinding(s.evidence)) {
-          s.status = 'pending';
-          s.reason = `refused: ${step.name} passed for ${s.waitRevision}, the packet is now at ${current.revision}`;
-          note(step.name, s.reason);
+          fail(step, s, `refused: ${step.name} passed for ${s.waitRevision}, the packet is now at ${current.revision}`, true);
         } else {
           note(step.name, `passed (${step.poll.command.join(' ')})`);
           actions.push({ packet: packet.id, step: step.name, result: `completed ${step.name} (event)` });

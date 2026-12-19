@@ -55,8 +55,9 @@ export function binding({ cwd, inputs = [], command = [] }) {
   let revision = null;
   try {
     revision = execFileSync('git', ['-C', cwd, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim();
-    const dirty = execFileSync('git', ['-C', cwd, 'status', '--porcelain', '--untracked-files=no'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 });
-    if (dirty.trim()) revision += '+dirty:' + createHash('sha256').update(dirty).digest('hex').slice(0, 12);
+    // The content of uncommitted changes, not only their paths: editing an already modified file changes the revision too.
+    const dirty = execFileSync('git', ['-C', cwd, 'diff', 'HEAD', '--binary'], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 30_000, maxBuffer: 512 * 1024 * 1024 });
+    if (dirty.length) revision += '+dirty:' + createHash('sha256').update(dirty).digest('hex').slice(0, 12);
   } catch { revision = null; }
   const hash = createHash('sha256');
   hash.update(JSON.stringify({ revision, command }));

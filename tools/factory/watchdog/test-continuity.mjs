@@ -333,7 +333,7 @@ test('restart: a result written while nobody watched is used once; a dead job is
 });
 
 // Evidence binding: a result from other inputs is refused, and a later input change reopens finished steps.
-test('stale evidence is refused and finished steps are reopened when inputs change', { timeout: 60_000 }, async (t) => {
+test('stale evidence is refused; a completed packet is final', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v1');
   addPacket(s.packetsDir, { schema: 1, id: 'bound', cwd: s.work, inputs: ['input.txt'], steps: [
@@ -343,11 +343,42 @@ test('stale evidence is refused and finished steps are reopened when inputs chan
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v2'); // changed while the gate ran
   assert(await waitFor(() => progress(s, 'bound').steps.gate.status === 'done', 30_000));
   const history = progress(s, 'bound').history.map((h) => h.text);
-  assert(history.some((text) => /^refused the result of bound\.gate\.1/u.test(text)), history.join('\n'));
+  assert(history.some((text) => /refused the result of bound\.gate\.1: inputs changed while it ran/u.test(text)), history.join('\n'));
   assert.equal(progress(s, 'bound').steps.gate.evidence.jobId, 'bound.gate.2', 'only the run on the current inputs counts');
+  // Once a packet is complete it is final: a later change in its folder never runs its steps (a merge, a release) again.
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v3');
   const r = await pass(s);
-  assert.deepEqual(r.actions.map((a) => a.result), ['started bound.gate.3'], 'old evidence is not reused for new inputs');
+  assert.deepEqual(r.actions.map((a) => a.result), ['complete']);
+  assert.deepEqual(jobsOf(s), ['bound.gate.1', 'bound.gate.2']);
+});
+
+test('inputs that keep changing are bounded: a step that writes its own inputs, and a later step that dirties an earlier one', { timeout: 120_000 }, async (t) => {
+  const s = sandbox(t);
+  const input = path.join(s.work, 'input.txt');
+  fs.writeFileSync(input, 'x');
+  const append = `require('fs').appendFileSync(${JSON.stringify(input)},'+')`;
+  addPacket(s.packetsDir, { schema: 1, id: 'self', cwd: s.work, inputs: ['input.txt'], steps: [machine('gate', append, { heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'later', cwd: s.work, inputs: ['input.txt'], steps: [
+    machine('a', 'process.exit(0)', { heartbeatMs: 200 }), machine('b', append, { heartbeatMs: 200 }),
+  ] });
+  const escalated = new Set();
+  for (let i = 0; i < 40 && escalated.size < 2; i++) {
+    await waitFor(() => jobsOf(s).every((id) => fs.existsSync(path.join(s.jobsDir, id, 'done.json'))), 10_000);
+    for (const row of (await pass(s)).rows) if (row.class === 'packet-escalated') escalated.add(row.subject.id);
+  }
+  assert.deepEqual([...escalated].sort(), ['later', 'self'], 'both end with a person, not a loop');
+  assert.equal(jobsOf(s).filter((id) => id.startsWith('self.')).length, 2, 'a step changing its own inputs: two tries');
+  assert(jobsOf(s).filter((id) => id.startsWith('later.')).length <= 12, `bounded: ${jobsOf(s).join(', ')}`);
+});
+
+test('a machine step whose output says 401 or 429 is a plain failure, not a sign-in or usage wait', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'routes', cwd: s.work, steps: [machine('go-test', "console.log('--- FAIL: TestRoute (401 Unauthorized, 429 rate limit)');process.exit(1)", { maxAttempts: 1, heartbeatMs: 200 })] });
+  await pass(s);
+  await doneOf(s, 'routes.go-test.1');
+  const r = await pass(s);
+  assert.equal(r.rows[0].class, 'packet-escalated');
+  assert.match(r.rows[0].reason, /exit code 1 \(wanted 0\)/u);
 });
 
 test('a job id runs once: a second start is refused', async (t) => {
