@@ -52,7 +52,7 @@ func TestSQLThisPCAnswersWithTheSaveRule(t *testing.T) {
 func TestSQLThisPCAnswersOnlyTheFlag(t *testing.T) {
 	fakeMachine(t, "pcname")
 	b := newBBEnv(t, nil)
-	res := b.post(sqlThisPCPath, `{"server":"pcname,1433"}`)
+	res := b.post(strings.TrimPrefix("POST /api/blackbox/this-pc/sql/this-pc", "POST "), `{"server":"pcname,1433"}`)
 	if strings.TrimSpace(res.Body.String()) != `{"thisPc":true}` || strings.Contains(res.Body.String(), "pcname") {
 		t.Fatalf("answer = %s", res.Body)
 	}
