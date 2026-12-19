@@ -190,6 +190,23 @@ function timeout() {
   console.log('ok timeout');
 }
 
+// A step that starts a long-lived grandchild holding the inherited pipes (as auto-redeploy.ps1 starts the Home Stretch agent) must not
+// keep the wrapper, and so the scheduled task's run, alive: before the fix the wrapper waited until the grandchild died.
+function lingeringGrandchild() {
+  const dir = fresh();
+  const pidFile = path.join(tmp, `grandchild-${counter}.pid`);
+  const started = Date.now();
+  const r = wrap(dir, 'linger', ['--timeout-sec', '60'], js(`const { spawn } = require('node:child_process');
+const g = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit', detached: true });
+require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(g.pid)); g.unref(); console.log('started');`));
+  const took = Date.now() - started;
+  try { process.kill(Number(fs.readFileSync(pidFile, 'utf8')), 'SIGKILL'); } catch { /* already gone */ }
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(took < 15_000, `the wrapper ended ${took} ms after start, not when the grandchild (30 s) ended`);
+  assert.match(fs.readFileSync(path.join(dir, 'linger.log'), 'utf8'), /started/);
+  assert.equal(readIndex(dir).tasks.linger.runs[0].steps[0].exitCode, 0);
+}
+
 async function concurrency() {
   const dir = fresh();
   const codes = await Promise.all(Array.from({ length: 6 }, (_, i) =>
@@ -265,6 +282,7 @@ try {
   corruptIndex();
   wrapper();
   timeout();
+  lingeringGrandchild();
   await concurrency();
   cli();
   console.log('tasklog tests passed');
