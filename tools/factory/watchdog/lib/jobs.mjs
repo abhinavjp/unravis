@@ -108,7 +108,7 @@ if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($r.ReturnValu
  * The caller may exit at once; the supervisor carries on alone.
  */
 export async function startJob({ jobsDir, id, command, cwd, revision = null, inputHash = null, timeoutMs = null,
-  heartbeatMs = DEFAULT_HEARTBEAT_MS, artifacts = [], env = {}, kind = 'job', launch = launchDetached }) {
+  heartbeatMs = DEFAULT_HEARTBEAT_MS, artifacts = [], env = {}, kind = 'job', launch = launchDetached, inheritEnv = true, envKeep = [] }) {
   if (!JOB_ID.test(id)) throw new Error(`invalid job id: ${id}`);
   if (!Array.isArray(command) || !command.length || command.some((part) => typeof part !== 'string')) throw new Error('command must be a non-empty string array');
   fs.mkdirSync(jobsDir, { recursive: true });
@@ -119,7 +119,10 @@ export async function startJob({ jobsDir, id, command, cwd, revision = null, inp
   }
   const record = {
     schema: 1, id, kind, command, cwd: path.resolve(cwd), revision, inputHash, timeoutMs, heartbeatMs, artifacts,
-    env: { PATH: process.env.PATH ?? process.env.Path ?? '', ...env }, createdAt: new Date().toISOString(), state: 'starting',
+    env: { PATH: process.env.PATH ?? process.env.Path ?? '', ...env },
+    // inheritEnv false: the command gets only the variables named in envKeep (taken from the supervisor's own environment when it
+    // starts, so no value is written here) plus env. Used for AI workers: no GH_TOKEN, GITHUB_TOKEN or other credentials.
+    ...(inheritEnv ? {} : { inheritEnv: false, envKeep }), createdAt: new Date().toISOString(), state: 'starting',
     supervisorPid: null, supervisorStartedAt: null, childPid: null, childStartedAt: null, log: 'log.txt',
   };
   writeAtomic(path.join(dir, 'job.json'), record);
@@ -129,6 +132,15 @@ export async function startJob({ jobsDir, id, command, cwd, revision = null, inp
 }
 
 const resolveExe = (exe) => (exe === 'node' ? process.execPath : exe);
+
+/** The environment a job's command runs with: everything (default), or only the kept names (case-insensitive) plus the record's env. */
+export function commandEnv(record, from = process.env) {
+  if (record.inheritEnv !== false) return { ...from, ...record.env };
+  const keep = new Set((record.envKeep ?? []).map((name) => String(name).toUpperCase()));
+  const env = {};
+  for (const [name, value] of Object.entries(from)) if (keep.has(name.toUpperCase())) env[name] = value;
+  return { ...env, ...record.env };
+}
 
 /** The supervisor's body. Runs the command once, keeps the heartbeat, writes done.json. */
 export async function supervise(jobsDir, id) {
@@ -145,7 +157,7 @@ export async function supervise(jobsDir, id) {
   let child;
   try {
     child = spawn(resolveExe(record.command[0]), record.command.slice(1), {
-      cwd: record.cwd, stdio: ['ignore', log, log], windowsHide: true, env: { ...process.env, ...record.env },
+      cwd: record.cwd, stdio: ['ignore', log, log], windowsHide: true, env: commandEnv(record),
     });
   } catch (error) {
     child = null;
@@ -304,7 +316,7 @@ export function jobStatus(jobsDir, id, now, { staleMs = DEFAULT_STALE_MS, startG
 }
 
 /** Ends a stale job: kills its processes only when pid and start time match the record, then writes done.json (status killed). */
-export function finishStale(jobsDir, id, status, starts, { kill = killTree, now = Date.now() } = {}) {
+export function finishStale(jobsDir, id, status, starts, { kill = killTree, now = Date.now(), extra = {} } = {}) {
   const { record } = status;
   const killed = [];
   for (const [pid, at] of [[record?.childPid, record?.childStartedAt], [record?.supervisorPid, record?.supervisorStartedAt]]) {
@@ -313,7 +325,7 @@ export function finishStale(jobsDir, id, status, starts, { kill = killTree, now 
   writeOnce(path.join(jobDir(jobsDir, id), 'done.json'), {
     schema: 1, id, kind: record?.kind ?? 'job', status: 'killed', exitCode: null, signal: null, error: status.reason,
     revision: record?.revision ?? null, inputHash: record?.inputHash ?? null, startedAt: record?.supervisorStartedAt ?? null,
-    finishedAt: new Date(now).toISOString(), artifacts: [], by: 'watchdog', killedPids: killed,
+    finishedAt: new Date(now).toISOString(), artifacts: [], by: 'watchdog', killedPids: killed, ...extra,
   });
   return killed;
 }
