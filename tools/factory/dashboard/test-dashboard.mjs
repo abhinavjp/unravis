@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { SOURCES, createCollector, harnessOf, healthOf, median, parseGateLog } from './collect.mjs';
+import { SOURCES, createCollector, decisionRank, harnessOf, healthOf, median, parseGateLog, workKindOf } from './collect.mjs';
 import { EXIT_CHANGED, EXIT_PORT_IN_USE, createDashboard, headCommit, supervise } from './server.mjs';
 import { EventEmitter } from 'node:events';
 import { probeDashboard } from '../watchdog/lib/deps.mjs';
@@ -60,6 +60,7 @@ function fixture(over = {}) {
       if (key === 'show origin/develop:docs/BACKLOG.md') return BACKLOG;
       if (key.startsWith('log -1 --format=%h|%ct origin/develop')) return `abc1234|${Math.floor((NOW - 30 * MIN) / 1000)}\n`;
       if (key.startsWith('log origin/develop -E --grep=BL-[0-9]')) return 'BL-2: build the second thing\nMerge pull request #9 BL-12 \n';
+      if (key === 'diff --name-only origin/develop...claude/bl1210-dashboard') return 'tools/factory/dashboard/home.js\ndocs/BACKLOG.md\n';
       if (key.startsWith('show origin/develop:docs/factory/reservations.json')) return JSON.stringify({ schema: 1, reservations: [{ package: 'ext-a', executor: 'external', items: ['BL-1'], expiresAt: '2027-01-01' }] });
       throw new Error('unexpected git ' + key);
     },
@@ -147,6 +148,35 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.deepEqual(open.map((o) => o.round), ['r3', 'r1'], 'a release-holding round comes first even when it waits less');
   assert.equal(open[0].holdsRelease, true); assert.equal(open[1].holdsRelease, false, 'never inferred');
   assert.deepEqual(open[0].asks, ['Ship without BL-105?']); assert.equal(open[0].page, true); assert.equal(open[1].page, false);
+  assert.equal(open[1].project, null, 'a round without "project" says none; never guessed from the title');
+  assert.equal(open[0].detail[0].title, 'Ship without BL-105?');
+  // Projects: holding the release, Unravis, its factory, not recorded, other projects.
+  assert.deepEqual([{ holdsRelease: true, project: 'project-y' }, { project: 'Unravis' }, { project: 'Home Stretch' }, { project: null }, { project: 'project-x' }].map(decisionRank), [0, 1, 2, 3, 4]);
+  write(path.join(f.roundsDir, 'r4.json'), { title: 'Unravis question', project: 'unravis', decisions: [{ title: 'Q', question: 'Which?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommendation: { optionIds: ['b'] } }] });
+  touch(path.join(f.roundsDir, 'r4.json'), NOW - 10 * MIN);
+  write(path.join(f.roundsDir, 'r5.json'), { title: 'Other project', project: 'project-x', decisions: [{}] });
+  touch(path.join(f.roundsDir, 'r5.json'), NOW - 9 * 24 * 60 * MIN);
+  const ranked = panel(await run(f.ctx), 'decisions').data.open;
+  assert.deepEqual(ranked.map((o) => o.round), ['r3', 'r4', 'r1', 'r5'], 'an Unravis round before an older one without a project, another project last');
+  assert.deepEqual(ranked[1].detail[0], { title: 'Q', question: 'Which?', options: ['A', 'B'], rec: ['B'] });
+  // Work kind: from the files a recently committed branch changes, never from its name.
+  assert.equal(panel(snap, 'claims').data.worktrees[0].kind, 'enablement');
+  assert.equal(workKindOf(['internal/timeline/x.go', 'tools/ci/a.mjs']), 'product'); assert.equal(workKindOf(['cmd/homestretch/main.go']), 'enablement');
+  assert.equal(workKindOf(['docs/BACKLOG.md']), 'unclassified'); assert.equal(workKindOf(['web/src/App.svelte']), 'product'); assert.equal(workKindOf([]), 'unclassified');
+  // The full blocked Must list, not the first 20 open items.
+  assert.deepEqual(panel(snap, 'backlog').data.mustBlocked.map((i) => i.id), ['BL-3']);
+  // Release gates: what refuses a release, each with its state and the script that reads it.
+  const gates = Object.fromEntries(panel(snap, 'rc').data.gates.map((g) => [g.id, g]));
+  assert.deepEqual(Object.keys(gates), ['github-ci', 'auto', 'slot', 'hold', 'packet']);
+  assert.equal(gates['github-ci'].state, 'pass'); assert.match(gates['github-ci'].source, /Invoke-RcSlot\.ps1 step 4/);
+  assert.equal(gates.auto.state, 'fail'); assert.equal(gates.slot.state, 'fail', 'the rc slot task is Disabled'); assert.equal(gates.hold.state, 'pass'); assert.equal(gates.packet.state, 'pass');
+  write(path.join(f.ctx.ciStore, 'holds.json'), { version: 1, holds: [{ id: 'h1', project: 'all', reason: 'freeze for the demo', start: iso(NOW - MIN), end: iso(NOW + 60 * MIN) },
+    { id: 'h2', project: 'unravis', reason: 'lifted', start: iso(NOW - MIN), end: iso(NOW + 60 * MIN), liftedAt: iso(NOW) }, { id: 'h3', project: 'other', reason: 'not ours', start: iso(NOW - MIN), end: iso(NOW + MIN) }] });
+  const held = panel(await run(f.ctx), 'rc').data;
+  assert.equal(held.gates.find((g) => g.id === 'hold').state, 'fail'); assert.deepEqual(held.holds.map((h) => h.id), ['h1'], 'a lifted hold and another project\'s hold do not count');
+  write(path.join(f.ctx.ciStore, 'holds.json'), '{broken');
+  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'hold').state, 'unknown', 'an unreadable holds file proves nothing');
+  fs.rmSync(path.join(f.ctx.ciStore, 'holds.json'));
   const ci = panel(snap, 'ci').data;
   assert.equal(ci.slowestJobs.filter((j) => j.status === 'running').length, 1, 'only the job of a running request counts as running');
   assert.equal(ci.stuckRecords.length, 1); assert.equal(ci.stuckRecords[0].job, 'linux-gates'); assert.equal(ci.stuckRecords[0].days, 23);
@@ -285,8 +315,15 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
     });
     req.on('error', reject); req.end();
   });
-  const page = await get('/'); assert.equal(page.status, 200); assert.match(page.body, /Unravis Factory status/);
-  assert.ok(!/innerHTML/.test(page.body), 'the page never writes data as HTML');
+  const page = await get('/status'); assert.equal(page.status, 200); assert.match(page.body, /Unravis Factory status/);
+  assert.ok(!/innerHTML/.test(page.body), 'the status page never writes data as HTML');
+  // The home page escapes every value it writes as HTML (test-home.mjs feeds it hostile text); its policy runs no inline script at all.
+  const home = await get('/'); assert.equal(home.status, 200); assert.match(home.body, /<script src="\/home\.js" defer>/);
+  assert.match(home.headers['content-security-policy'], /script-src 'self';/); assert.doesNotMatch(home.headers['content-security-policy'], /unsafe-inline'; connect/);
+  assert.ok(!/<script>/.test(home.body), 'no inline script on the home page');
+  assert.equal((await get('/home.js')).status, 200);
+  assert.equal((await get('/fonts/font-plex-sans-400.woff2')).headers['content-type'], 'font/woff2');
+  assert.equal((await get('/fonts/..%2Fserver.mjs')).status, 404); assert.equal((await get('/fonts/font-inter.woff2')).status, 404);
   const api = await get('/api/snapshot'); assert.equal(api.status, 200); assert.equal(JSON.parse(api.body).panels.length, SOURCES.length);
   assert.equal((await get('/api/snapshot', { headers: { Host: 'evil.example:80' } })).status, 403);
   assert.equal((await get('/api/snapshot', { headers: { Origin: 'http://evil.example' } })).status, 403);
