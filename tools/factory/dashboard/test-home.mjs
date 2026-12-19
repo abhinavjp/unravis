@@ -71,7 +71,7 @@ const STATES = {
   normal: (s) => calm(s),
   blocked: (s) => { calm(s); const now = s.generatedAt;
     P(s)('decisions').data.open = [{ round: '2026-12-20-rc98-scope', title: 'rc.98 scope: ship without BL-105?', questions: 1, waitingDays: 0.2, holdsRelease: true, project: 'unravis', rank: 0, page: false, detail: [] },
-      { round: '2026-12-20-dsr', title: 'Another project: two choices before I build', questions: 2, waitingDays: 1.5, holdsRelease: false, project: null, rank: 3, page: true, detail: [] }];
+      { round: '2026-12-20-round-b', title: 'Another project: two choices before I build', questions: 2, waitingDays: 1.5, holdsRelease: false, project: null, rank: 3, page: true, detail: [] }];
     Object.assign(P(s)('rc').data, { latest: { tag: 'v0.1.0-rc.97', publishedAt: now - 3.4 * H, sinceHours: 3.4 }, nextAt: null, heldBy: 'decision' }); return s; },
   degraded: (s) => { calm(s); const now = s.generatedAt;
     Object.assign(P(s)('ci'), { status: 'UNAVAILABLE', asOf: null, health: 'unavailable', reason: 'Home Stretch is not answering', summary: 'no reading: Home Stretch is not answering', data: null });
@@ -88,7 +88,7 @@ const STATES = {
   stress: (s) => { const now = s.generatedAt;
     const long = 'A very long decision title that keeps going to see that the inbox wraps it rather than pushing the page past the fold';
     P(s)('decisions').data.open = [
-      ...['unravis', 'factory', null, null, 'plumbline', 'dsr', 'home stretch', 'unravis'].map((project, i) => ({ round: `r-${i}`, title: `${i}. ${long}`, questions: 3, waitingDays: 8 - i, holdsRelease: i === 7, project, rank: i === 7 ? 0 : project === 'unravis' ? 1 : project === 'factory' || project === 'home stretch' ? 2 : project ? 4 : 3, page: i % 2 === 0, detail: [] }))];
+      ...['unravis', 'factory', null, null, 'project-x', 'project-y', 'home stretch', 'unravis'].map((project, i) => ({ round: `r-${i}`, title: `${i}. ${long}`, questions: 3, waitingDays: 8 - i, holdsRelease: i === 7, project, rank: i === 7 ? 0 : project === 'unravis' ? 1 : project === 'factory' || project === 'home stretch' ? 2 : project ? 4 : 3, page: i % 2 === 0, detail: [] }))];
     P(s)('watchdog').data.open = Array.from({ length: 9 }, (_, i) => ({ id: `dep:thing-${i}`, class: 'dependency-down', since: now - i * MIN, escalations: 0, attempts: 0, action: 'no scheduled task starts it', evidence: `thing ${i} is down with a long explanation of why it is down and what was probed` }));
     P(s)('claims').data.worktrees.forEach((w, i) => { w.ageHours = 0.3; w.kind = ['product', 'enablement', 'unclassified'][i % 3]; w.branch = `claude/a-very-long-branch-name-number-${i}-for-layout`; });
     return s; },
@@ -264,7 +264,7 @@ test('the home page', { skip }, async (t) => {
     assert.match(asks[0], /^7\. .*Unravis · 3 choices .* holds the release/);
     assert.match(asks[1], /^0\. .*Unravis ·/);
     assert.match(asks[2], /Factory ·|Home Stretch ·/);
-    assert.ok(asks.every((x) => !/plumbline|dsr/i.test(x)), 'other projects are not in the first rows');
+    assert.ok(asks.every((x) => !/project-x|project-y/i.test(x)), 'other projects are not in the first rows');
     assert.match(await page.textContent('.inbox'), /2 from other projects/);
     assert.equal((await page.textContent('.inbox .count')).trim(), '8');
     assert.match(await page.textContent('.inbox .sub'), /^decisions wait for your answer\.$/, 'one is marked as holding the release, so no "none is marked"');

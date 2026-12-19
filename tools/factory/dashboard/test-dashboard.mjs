@@ -151,10 +151,10 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.equal(open[1].project, null, 'a round without "project" says none; never guessed from the title');
   assert.equal(open[0].detail[0].title, 'Ship without BL-105?');
   // Projects: holding the release, Unravis, its factory, not recorded, other projects.
-  assert.deepEqual([{ holdsRelease: true, project: 'dsr' }, { project: 'Unravis' }, { project: 'Home Stretch' }, { project: null }, { project: 'plumbline' }].map(decisionRank), [0, 1, 2, 3, 4]);
+  assert.deepEqual([{ holdsRelease: true, project: 'project-y' }, { project: 'Unravis' }, { project: 'Home Stretch' }, { project: null }, { project: 'project-x' }].map(decisionRank), [0, 1, 2, 3, 4]);
   write(path.join(f.roundsDir, 'r4.json'), { title: 'Unravis question', project: 'unravis', decisions: [{ title: 'Q', question: 'Which?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommendation: { optionIds: ['b'] } }] });
   touch(path.join(f.roundsDir, 'r4.json'), NOW - 10 * MIN);
-  write(path.join(f.roundsDir, 'r5.json'), { title: 'Other project', project: 'plumbline', decisions: [{}] });
+  write(path.join(f.roundsDir, 'r5.json'), { title: 'Other project', project: 'project-x', decisions: [{}] });
   touch(path.join(f.roundsDir, 'r5.json'), NOW - 9 * 24 * 60 * MIN);
   const ranked = panel(await run(f.ctx), 'decisions').data.open;
   assert.deepEqual(ranked.map((o) => o.round), ['r3', 'r4', 'r1', 'r5'], 'an Unravis round before an older one without a project, another project last');
