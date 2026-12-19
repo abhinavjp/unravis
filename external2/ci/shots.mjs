@@ -1,9 +1,12 @@
 // CI vehicle only (external2/shots, never merged). Photographs approved or waiting prototypes for a decision page.
 // Reads external2/shots.json: [{ name, file, width, height, dark, clicks: [selector], full }] and writes <out>/<name>.png.
-import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+
+// An ES module ignores NODE_PATH, so load Playwright from the gate tools' own install.
+const { chromium } = createRequire(path.resolve('tools/uiaudit/package.json'))('@playwright/test');
 
 const [, , listFile, out] = process.argv;
 const list = JSON.parse(fs.readFileSync(listFile, 'utf8'));

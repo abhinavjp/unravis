@@ -28,7 +28,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
       - name: Take the pictures
-        run: NODE_PATH=tools/uiaudit/node_modules node external2/ci/shots.mjs external2/shots.json "$RUNNER_TEMP/shots"
+        run: node external2/ci/shots.mjs external2/shots.json "$RUNNER_TEMP/shots"
       - name: Commit the pictures to external2/evidence
         env:
           GITHUB_TOKEN: ${{ github.token }}
