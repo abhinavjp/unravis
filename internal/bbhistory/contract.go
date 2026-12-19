@@ -325,6 +325,8 @@ type cursor struct {
 	S   uint64    `json:"s"`
 	Srv string    `json:"v,omitempty"`
 	Run string    `json:"r,omitempty"`
+	// Lost names the servers an earlier page could not read in full: their rows before this cursor are gone from the pages.
+	Lost []string `json:"l,omitempty"`
 }
 
 func encodeCursor(c cursor) string {

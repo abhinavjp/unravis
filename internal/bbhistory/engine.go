@@ -232,11 +232,13 @@ type engine struct {
 	hasMore   bool
 	full      bool
 	last      *cursor
-	base      time.Time
-	nHours    int
-	cells     map[string][]uint16
-	table     []cellInfo
-	codes     map[cellInfo]uint16
+	// lost: something of this server could not be read, so rows of this page range may be missing.
+	lost   bool
+	base   time.Time
+	nHours int
+	cells  map[string][]uint16
+	table  []cellInfo
+	codes  map[cellInfo]uint16
 }
 
 type hourSpan struct{ from, to time.Time } // hour starts, both included
@@ -338,7 +340,7 @@ func (e *engine) absentClass(hs time.Time) (status, reason, evidence string) {
 	}
 	for _, g := range e.srv.Manifest.Gaps {
 		if g.From.Before(he) && g.To.After(hs) {
-			return StatusCollectionFailed, "recorder-gap-" + g.Cause, EvidenceManifest
+			return StatusCollectionFailed, "recorder-gap-" + gapCause(g.Cause), EvidenceManifest
 		}
 	}
 	// The ledger was already kept when this hour could first have been removed (it ends after the ledger began) and it is not in it: it was
@@ -348,6 +350,15 @@ func (e *engine) absentClass(hs time.Time) (status, reason, evidence string) {
 		return StatusExpired, "older-than-oldest-kept-file-no-removal-record", EvidenceInferred
 	}
 	return StatusCollectionFailed, "no-file-for-hour", EvidenceManifest
+}
+
+// gapCause limits a manifest's gap cause to a closed word: the manifest is recorded content and never reaches a reason as it is.
+func gapCause(c string) string {
+	switch c {
+	case blackbox.CauseLate, blackbox.CauseRestart:
+		return c
+	}
+	return "other"
 }
 
 // hourState is what one hour's reads proved.
@@ -426,6 +437,9 @@ func contentful(s *blackbox.Sample, c string) bool {
 
 func (e *engine) run() *Error {
 	e.prepare()
+	gate := &refusal{}
+	e.srv.Source = gate.guard(e.srv.Source)
+	defer func() { e.lost = e.lost || gate.err != nil }()
 	q := e.q
 	startHour := q.readFrom.Truncate(time.Hour)
 	for hs := startHour; hs.Before(q.to); hs = hs.Add(time.Hour) {
@@ -504,7 +518,8 @@ func (e *engine) hour(hs time.Time) *Error {
 	st.samples = len(samples)
 
 	var sqlSamples []blackbox.SQLSample
-	if q.hasSQLWanted && e.stopped == "" {
+	// An hour with no listed file has nothing to open: asking anyway costs a request per hour on a remote Blackbox and spends the time cap.
+	if q.hasSQLWanted && st.listed && e.stopped == "" {
 		var rep blackbox.SQLReadReport
 		var err error
 		left := e.opt.MaxReadBytes - e.bytesRead
@@ -540,6 +555,8 @@ func (e *engine) hour(hs time.Time) *Error {
 		e.info.Newer = e.info.Newer || rep.Newer
 		st.sqlFiles, st.sqlMiss, st.sqlDrop, st.sqlLock, st.sqlUnsup = rep.Files, rep.Missing, rep.Dropped, rep.Locked, rep.Unsupported
 	}
+
+	e.lost = e.lost || st.fileBad != "" || st.sqlErr || st.sqlDrop > 0
 
 	// One pass over the hour's readings: tallies for coverage, references for the timeline.
 	tal := map[string]*tally{}
@@ -758,7 +775,7 @@ func (e *engine) result() ServerResult {
 	info.Stopped = e.stopped
 	info.Complete = len(info.Torn) == 0 && len(info.Dropped) == 0 && len(info.Missing) == 0 && len(info.Corrupt) == 0 && !info.Newer &&
 		(e.stopped == "" || e.stopped == "page-full") &&
-		info.SQL.Dropped == 0 && info.SQL.Corrupt == 0 && info.SQL.Torn == 0 && !info.SQL.Limited && !info.SQL.Locked
+		!e.lost && info.SQL.Dropped == 0 && info.SQL.Corrupt == 0 && info.SQL.Torn == 0 && !info.SQL.Limited && !info.SQL.Locked
 	res := ServerResult{Host: e.srv.Host, ID: e.srv.ID, Status: StatusData, Read: info}
 	if !e.oldest.IsZero() {
 		t := e.oldest

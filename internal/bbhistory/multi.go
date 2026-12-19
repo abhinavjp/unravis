@@ -56,6 +56,13 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 	bytesLeft := opt.RequestBytes
 	var cuts []Row // the last row of each server that stopped early
 	cutNone := false
+	// lost holds the servers some page, this one or an earlier one, could not read in full.
+	lost := map[string]bool{}
+	if q.cur != nil {
+		for _, k := range q.cur.Lost {
+			lost[k] = true
+		}
+	}
 	for _, srv := range servers {
 		if srv.Err == nil && srv.Source != nil && (rctx.Err() != nil || bytesLeft <= 0) {
 			reason := "request-budget"
@@ -64,6 +71,7 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			}
 			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
 			cutNone = true // its rows are unknown: no row of another server can be shown in order
+			lost[serverKey(srv)] = true
 			continue
 		}
 		if srv.Err != nil || srv.Source == nil {
@@ -71,6 +79,7 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			if srv.Err != nil && srv.Err.Code != "" {
 				reason = srv.Err.Code
 			}
+			lost[serverKey(srv)] = true
 			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
 			continue
 		}
@@ -90,10 +99,21 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			if err.Code == CodeBusy {
 				reason = "busy"
 			}
+			lost[serverKey(srv)] = true
 			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
 			continue
 		}
-		out.Servers = append(out.Servers, e.result())
+		res := e.result()
+		if lost[e.key] {
+			res.Complete = false
+			if res.Reason == "" {
+				res.Reason = "earlier-page-incomplete"
+			}
+		}
+		if e.lost {
+			lost[e.key] = true
+		}
+		out.Servers = append(out.Servers, res)
 		rows = append(rows, e.rows...)
 		more = more || e.hasMore
 		if e.stopped != "" && e.stopped != "page-full" {
@@ -135,9 +155,18 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 	out.Page = PageOut{Rows: kept, Bytes: bytes}
 	if more && kept > 0 {
 		l := rows[kept-1]
-		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: l.T, Srv: l.Server, C: l.Collector, S: l.Seq, Run: l.Run})
+		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: l.T, Srv: l.Server, C: l.Collector, S: l.Seq, Run: l.Run, Lost: sortedKeys(lost)})
 	}
 	return out, nil
+}
+
+func sortedKeys(m map[string]bool) []string {
+	var out []string
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // rowLess is the order of the merged timeline.

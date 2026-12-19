@@ -347,7 +347,7 @@ func TestBL1211MissingExpiredNeverRecorded(t *testing.T) {
 		rec.hour(at(17, 0, 0), 0, time.Minute, 60, nil)
 		rec.m.Gaps = []blackbox.Gap{{From: at(16, 0, 0), To: at(17, 0, 0), Seconds: 3600, Cause: blackbox.CauseCrash}}
 		c := cov(t, run(t, rec.server(), req(at(15, 0, 0), at(18, 0, 0), "cpu"), opts()), "cpu")
-		if c.Spans[1].Status != StatusCollectionFailed || c.Spans[1].Reason != "recorder-gap-crash" || c.Spans[1].Evidence != EvidenceManifest {
+		if c.Spans[1].Status != StatusCollectionFailed || c.Spans[1].Reason != "recorder-gap-other" || c.Spans[1].Evidence != EvidenceManifest {
 			t.Fatalf("%+v", c.Spans)
 		}
 	})
