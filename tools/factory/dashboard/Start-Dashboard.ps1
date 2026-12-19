@@ -26,8 +26,8 @@ $taskPath = '\'
 $server = Join-Path $PSScriptRoot 'server.mjs'
 $merged = Join-Path $env:LOCALAPPDATA 'Unravis\factory\runtime\tools\factory\dashboard\server.mjs'
 if (Test-Path -LiteralPath $merged -PathType Leaf) { $server = $merged }
-$serverArgs = @($server, '--port', "$Port")
-if (Select-String -LiteralPath $server -SimpleMatch '--supervise' -Quiet) { $serverArgs += '--supervise' }
+# Always passed: an older server.mjs ignores it, and the registered task must supervise once the runtime moves on.
+$serverArgs = @($server, '--port', "$Port", '--supervise')
 $url = "http://127.0.0.1:$Port/"
 # HiddenTask.ps1 (tools/factory/tasklog) keeps every console window away; it is next to the factory folders in the repository.
 $hiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path (Split-Path -Parent $PSScriptRoot) 'tasklog\HiddenTask.ps1')) |

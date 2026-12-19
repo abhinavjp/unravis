@@ -434,7 +434,12 @@ beat(); setInterval(beat, 250);`);
   const old = await probeDashboard({ env: {}, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
   assert.equal(old.ok, false); assert.match(old.reason, /older status page/);
   assert.deepEqual(recoveryFor({ class: 'dependency-down', recoveryTask: 'Unravis-FactoryDashboard' }), ['Start-ScheduledTask', ['-TaskName', 'Unravis-FactoryDashboard']]);
-  assert.match(headCommit(), /^[0-9a-f]{40}$/);
+  // a linked worktree on a detached head, and one on a branch
+  const gitDir = path.join(tmp, 'repo.git', 'worktrees', 'w'); const work = path.join(tmp, 'work');
+  write(path.join(work, '.git'), `gitdir: ${gitDir}\n`); write(path.join(gitDir, 'HEAD'), `${'a'.repeat(40)}\n`); write(path.join(gitDir, 'commondir'), '../..\n');
+  assert.equal(headCommit(work), 'a'.repeat(40));
+  write(path.join(gitDir, 'HEAD'), 'ref: refs/heads/b\n'); write(path.join(tmp, 'repo.git', 'packed-refs'), `${'b'.repeat(40)} refs/heads/b\n`);
+  assert.equal(headCommit(work), 'b'.repeat(40));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
