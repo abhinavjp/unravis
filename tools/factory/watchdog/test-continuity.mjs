@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { binding, jobStatus, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
-import { addPacket, advancePackets, classifyLimit, packetJobPids, settleStep } from './lib/packets.mjs';
+import { addPacket, advancePackets, classifyLimit, InvalidTransition, packetJobPids, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
@@ -25,8 +25,10 @@ function sandbox(t) {
   t.after(async () => {
     // Let the last started job finish (its cwd is in the sandbox) before removing the folder.
     const ids = () => (fs.existsSync(s.jobsDir) ? fs.readdirSync(s.jobsDir) : []);
-    await waitFor(() => ids().every((id) => fs.existsSync(path.join(s.jobsDir, id, 'done.json')) &&
-      !pidAlive(readJson(path.join(s.jobsDir, id, 'job.json'))?.supervisorPid)), 15_000);
+    await waitFor(() => ids().every((id) => {
+      const job = readJson(path.join(s.jobsDir, id, 'job.json'));
+      return job?.state === 'running' && !pidAlive(job.supervisorPid);
+    }), 15_000);
     await new Promise((resolve) => setTimeout(resolve, 300));
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
@@ -340,4 +342,106 @@ test('a job id runs once: a second start is refused', async (t) => {
   await startJob({ jobsDir: s.jobsDir, id: 'once', command: [node, '-e', '1'], cwd: s.work, launch });
   await assert.rejects(startJob({ jobsDir: s.jobsDir, id: 'once', command: [node, '-e', '1'], cwd: s.work, launch }), /already exists/u);
   assert.equal(launched.length, 1);
+});
+
+// Invalid transitions are refused at the moment they are attempted, not reported afterwards.
+test('refused transitions: skipped step, duplicate completion, missing evidence, evidence for another revision', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  execFileSync('git', ['init', '-q', s.work]);
+  execFileSync('git', ['-C', s.work, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'one']);
+  addPacket(s.packetsDir, { schema: 1, id: 'gated', cwd: s.work, steps: [
+    { name: 'design', needs: 'owner', prompt: 'Approve the design.' },
+    { name: 'review', needs: 'ai', prompt: 'Review it.' },
+  ] });
+  await pass(s);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'review', 'complete', 'done early'), InvalidTransition, 'review before design is a skipped step');
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', ''), /missing evidence refused/u);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'ok', Date.now(), 'f'.repeat(40)), /evidence for revision f+ refused/u);
+  await settleStep(s.packetsDir, 'gated', 'design', 'complete', 'approved by owner');
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'again'), /duplicate completion refused/u);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'review', 'complete', 'not asked yet'), /only a step waiting/u, 'the pass has not asked for it yet');
+  // A new commit makes the owner's approval stale: the review cannot be completed on top of it.
+  await pass(s);
+  execFileSync('git', ['-C', s.work, '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'two']);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'review', 'complete', 'reviewed'), /cannot be completed before design/u);
+});
+
+// Approval holds and intentional stops: a step that needs the owner never runs by itself; a packet with a stop file is left alone,
+// even when its job died.
+test('approval holds and intentional stops are respected', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'held', cwd: s.work, steps: [
+    { name: 'approve-release', needs: 'owner', prompt: 'Approve the release.' }, machine('release', writeLater(path.join(s.work, 'r.txt'), 10)),
+  ] });
+  for (let i = 0; i < 3; i++) {
+    const r = await pass(s);
+    assert.equal(r.rows[0].class, 'packet-waiting-owner');
+  }
+  assert.deepEqual(jobsOf(s), [], 'held: nothing ran without the approval');
+  addPacket(s.packetsDir, { schema: 1, id: 'stopped', cwd: s.work, steps: [machine('gate', sleepForever, { heartbeatMs: 100 })] });
+  await pass(s, { only: 'stopped' });
+  const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'stopped.gate.1', 'job.json')); return j?.childPid && j; });
+  fs.writeFileSync(path.join(s.packetsDir, 'stopped', 'stop'), 'owner stopped this on purpose');
+  killTreeOf(record.supervisorPid);
+  const r = await passWithStarts(s, { only: 'stopped' });
+  assert.deepEqual(r.actions.map((a) => a.result), ['stopped by the owner (stop file); nothing started']);
+  assert.deepEqual(jobsOf(s), ['stopped.gate.1'], 'an intentionally stopped packet is not restarted');
+});
+
+// Asynchronous hand-over: CI runs while no worker waits on it; independent packets keep moving; a pass checks the real CI state
+// (stub gh: pending twice, then green) and the change advances to the merge step with no AI.
+test('CI hand-over: independent work continues while CI runs, green CI advances with no AI, a red one is bounded', { timeout: 90_000 }, async (t) => {
+  const s = sandbox(t);
+  const gh = path.join(s.dir, 'gh-stub.cjs');
+  const calls = path.join(s.dir, 'gh-calls.log');
+  fs.writeFileSync(gh, `const fs=require('fs');fs.appendFileSync(${JSON.stringify(calls)},process.argv.slice(2).join(' ')+'\\n');
+const n=fs.readFileSync(${JSON.stringify(calls)},'utf8').split('\\n').filter(l=>l.startsWith('pr checks 101')).length;
+if(process.argv[3]==='checks'&&process.argv[4]==='101'){console.log(n<3?'fast-gate pending':'fast-gate pass');process.exit(n<3?8:0)}
+if(process.argv[3]==='checks'&&process.argv[4]==='102'){console.log('fast-gate fail');process.exit(1)}
+if(process.argv[3]==='merge'){console.log('auto-merge enabled');process.exit(0)}`);
+  const stubGh = (...args) => [node, gh, ...args];
+  addPacket(s.packetsDir, { schema: 1, id: 'pr-101', cwd: s.work, steps: [
+    { name: 'ci', needs: 'machine', poll: { command: stubGh('pr', 'checks', '101'), pendingExitCodes: [8], everyMinutes: 0 } },
+    machine('merge', `require('child_process').execFileSync(${JSON.stringify(node)},[${JSON.stringify(gh)},'pr','merge','101','--auto','--merge'],{stdio:'inherit'})`, { heartbeatMs: 200 }),
+  ] });
+  addPacket(s.packetsDir, { schema: 1, id: 'other-work', cwd: s.work, steps: [
+    machine('a', writeLater(path.join(s.work, 'a.txt'), 10), { heartbeatMs: 200 }), machine('b', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 }),
+  ] });
+  addPacket(s.packetsDir, { schema: 1, id: 'pr-102', cwd: s.work, steps: [
+    { name: 'ci', needs: 'machine', maxAttempts: 2, poll: { command: stubGh('pr', 'checks', '102'), everyMinutes: 0 } },
+  ] });
+  const r1 = await pass(s);
+  assert(r1.actions.some((a) => a.packet === 'pr-101' && /waiting for ci \(pending\)/u.test(a.result)));
+  assert(r1.actions.some((a) => a.result === 'started other-work.a.1'), 'independent work started while CI runs');
+  assert(await waitFor(() => progress(s, 'other-work')?.completedAt, 30_000), 'independent work finished while CI was still pending');
+  await pass(s); // still pending (second check)
+  assert.notEqual(progress(s, 'pr-101').steps.ci.status, 'done');
+  const r3 = await pass(s); // green
+  assert(r3.actions.some((a) => a.result === 'completed ci (event)'));
+  assert(r3.actions.some((a) => a.result === 'started pr-101.merge.1'));
+  assert(await waitFor(() => progress(s, 'pr-101')?.completedAt, 30_000), 'merged with no AI');
+  assert.match(fs.readFileSync(calls, 'utf8'), /pr merge 101 --auto --merge/u);
+  for (let i = 0; i < 3; i++) await pass(s, { delays: [0, 0, 0] });
+  assert.equal(progress(s, 'pr-102').steps.ci.status, 'escalated', 'red CI: two tries, then a person');
+  assert.match(progress(s, 'pr-102').steps.ci.reason, /exited 1: fast-gate fail/u);
+  assert.equal(fs.readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('pr checks 102')).length, 2, 'no endless retries');
+});
+
+// Recovery latency with the production defaults (no test shortcuts): a killed worker is seen on the very next pass and its step
+// starts again in that same pass. With the one-minute pulse that is detection within 60 s and the restart in the same pass.
+test('production defaults: a killed worker is detected and its step restarted in the same pass', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'resume', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'x.txt'), 20_000))] });
+  await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, starts: new Map() });
+  const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'resume.gate.1', 'job.json')); return j?.childPid && j; });
+  killTreeOf(record.supervisorPid);
+  const killedAt = Date.now();
+  const started = performance.now();
+  const r = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true,
+    starts: await processStarts(packetJobPids(s.packetsDir, s.jobsDir)) });
+  const passMs = Math.round(performance.now() - started);
+  assert.match(r.actions[0].result, /^stopped resume\.gate\.1: worker stopped responding: supervisor process \d+ is gone/u);
+  assert.equal(r.actions[1].result, 'started resume.gate.2');
+  console.log(`# measured: detected and restarted ${Date.now() - killedAt} ms after the kill, in one pass of ${passMs} ms`);
+  killTreeOf((await waitFor(() => readJson(path.join(s.jobsDir, 'resume.gate.2', 'job.json'))?.supervisorPid)));
 });
