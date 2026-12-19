@@ -29,12 +29,33 @@ export const MAX_REOPENS = 3;
 const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
+// What a packet may run (packets run unattended, later, from files): no shell, no inline code. node with a script file inside the
+// packet's folder, or git / gh by name. Anything else is refused when the packet is added and again on every pass.
+export const ALLOWED_EXES = new Set(['node', 'git', 'gh']);
+export function commandProblem(command, cwd, { exes = ALLOWED_EXES } = {}) {
+  if (!Array.isArray(command) || !command.length || command.some((part) => typeof part !== 'string')) return 'must be a non-empty string array';
+  const exe = command[0] === process.execPath ? 'node' : command[0];
+  if (!exes.has(exe)) return `runs ${JSON.stringify(command[0])}; only ${[...exes].join(', ')} by name are allowed`;
+  if (exe === 'node') {
+    const script = command[1] ?? '';
+    if (!script || script.startsWith('-')) return 'node must run a script file (no -e, -p or other flags first)';
+    const root = path.resolve(cwd);
+    const file = path.resolve(root, script);
+    if (path.isAbsolute(script) || path.relative(root, file).startsWith('..') || !/\.(?:mjs|cjs|js)$/u.test(file)) {
+      return `node script ${JSON.stringify(script)} must be a .mjs, .cjs or .js file given relative to the packet folder`;
+    }
+  }
+  return null;
+}
+
 export function validatePacket(packet) {
   const errors = [];
   if (packet?.schema !== 1) errors.push('schema must be 1');
   if (!PACKET_ID.test(packet?.id ?? '')) errors.push('id must be lowercase letters, digits and hyphens');
   if (typeof packet?.cwd !== 'string' || !path.isAbsolute(packet.cwd)) errors.push('cwd must be an absolute path');
-  if (packet?.inputs !== undefined && (!Array.isArray(packet.inputs) || packet.inputs.some((i) => typeof i !== 'string'))) errors.push('inputs must be strings');
+  if (packet?.inputs !== undefined && (!Array.isArray(packet.inputs) || packet.inputs.some((i) => typeof i !== 'string' || path.isAbsolute(i) || i.split(/[\\/]/u).includes('..')))) {
+    errors.push('inputs must be relative paths inside cwd');
+  }
   if (!Array.isArray(packet?.steps) || !packet.steps.length) errors.push('steps must be a non-empty list');
   const names = new Set();
   for (const [index, step] of (packet?.steps ?? []).entries()) {
@@ -47,6 +68,12 @@ export function validatePacket(packet) {
     if (step?.needs === 'machine' && !isCommand(step.command) && !isCommand(step.poll?.command)) {
       errors.push(`${at}.command (or poll.command) must be a non-empty string array`);
     }
+    for (const [field, command] of [['command', step?.command], ['poll.command', step?.poll?.command]]) {
+      if (command === undefined || typeof packet?.cwd !== 'string') continue;
+      const problem = commandProblem(command, packet.cwd);
+      if (problem) errors.push(`${at}.${field} ${problem}`);
+    }
+    if (step?.mutates !== undefined && typeof step.mutates !== 'boolean') errors.push(`${at}.mutates must be true or false`);
     if (step?.poll !== undefined && (step.needs !== 'machine' || !isCommand(step.poll?.command) ||
         (step.poll.pendingExitCodes !== undefined && (!Array.isArray(step.poll.pendingExitCodes) || !step.poll.pendingExitCodes.every(Number.isSafeInteger))))) {
       errors.push(`${at}.poll needs a command and integer pendingExitCodes, on a machine step`);
@@ -197,6 +224,25 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     note(step.name, s.reason);
   };
 
+  // A step that changes the repository (commit, merge, pull, release) is not repeated by the factory: if it did not finish cleanly,
+  // what it already did is unknown, so a person looks first.
+  const failOrHold = (step, s, reason, interrupted = false) => {
+    if (!step.mutates) { fail(step, s, reason, interrupted); return; }
+    s.status = 'escalated';
+    s.reason = `${step.name} changes the repository and did not finish cleanly (${reason}); it is not run again by itself. Check what it did, then packet.mjs retry ${packet.id} ${step.name}`;
+    note(step.name, s.reason);
+  };
+
+  // Once a step that changes the repository has started, the steps before it are sealed: their evidence was valid for the revision
+  // they ran on, and the new revision is that step's own product, not a reason to run them again.
+  let sealedThrough = -1;
+  // A finished repository-changing step is itself sealed too: it is never reopened and run again.
+  packet.steps.forEach((step, index) => {
+    const state = progress.steps[step.name];
+    if (step.mutates && state.status === 'done') sealedThrough = index;
+    else if (step.mutates && (state.runs ?? 0) > 0) sealedThrough = index - 1;
+  });
+
   const external = (step, s, reason, resumeAt) => {
     s.attempts = Math.max(0, s.attempts - 1); // an external blocker is not the step's failure
     s.externalWaits++;
@@ -214,7 +260,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
   for (const [index, step] of packet.steps.entries()) {
     const s = progress.steps[step.name];
     if (s.status === 'done') {
-      if (sameBinding(s.evidence)) continue;
+      if (index <= sealedThrough || sameBinding(s.evidence)) continue;
       const why = `evidence of ${step.name} is stale: recorded for ${s.evidence?.revision ?? 'unknown'} / ${s.evidence?.inputHash?.slice(0, 12) ?? '-'}, now ${current.revision} / ${current.inputHash.slice(0, 12)}`;
       note(step.name, why);
       reopenFrom(index, why);
@@ -230,6 +276,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     if (s.status === 'running') {
       const status = jobStatus(jobsDir, s.jobId, now, { staleMs, startGraceMs, ...(alive ? { alive } : {}) });
       if (status.state === 'starting' || status.state === 'running') {
+        delete s.suspect;
         actions.push({ packet: packet.id, step: step.name, result: `running ${s.jobId}` });
         return { rows, actions };
       }
@@ -239,16 +286,28 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         s.reason = `job ${s.jobId} was never created; starting again`;
         note(step.name, s.reason);
       } else if (status.state === 'stale') {
+        // A supervisor that is still there but whose heartbeat is late (the PC slept, the clock jumped) is confirmed on a later pass:
+        // only a heartbeat that has not moved for two of its intervals since this pass first saw it counts.
+        if (status.cause === 'heartbeat') {
+          const confirmMs = 2 * (status.record?.heartbeatMs ?? 10_000);
+          if (!(s.suspect && s.suspect.beatAt === status.heartbeatAt && now - s.suspect.seenAt >= confirmMs)) {
+            if (!(s.suspect && s.suspect.beatAt === status.heartbeatAt)) s.suspect = { beatAt: status.heartbeatAt, seenAt: now };
+            actions.push({ packet: packet.id, step: step.name, result: `heartbeat of ${s.jobId} is late; confirming before acting` });
+            return { rows, actions };
+          }
+        }
         if (starts === null) {
           rows.push(row(packet.id, 'packet-blocked', `cannot tell whether ${s.jobId} still runs (process lookup failed)`, 'nothing to do; the next pass looks again', dir, { step: step.name }));
           return { rows, actions };
         }
         if (act) finishStale(jobsDir, s.jobId, status, starts, kill ? { kill, now } : { now });
         actions.push({ packet: packet.id, step: step.name, result: `${act ? 'stopped' : 'would stop'} ${s.jobId}: ${status.reason}` });
-        fail(step, s, status.reason, true);
+        delete s.suspect;
+        failOrHold(step, s, status.reason, true);
       } else {
         const done = status.done;
-        if (done.revision !== current.revision || done.inputHash !== current.inputHash) {
+        // A step that changes the repository is bound to the revision it produced, not the one it started on.
+        if (!step.mutates && (done.revision !== current.revision || done.inputHash !== current.inputHash)) {
           // Counted as an attempt: a step that changes its own inputs is retried a bounded number of times, then escalated.
           fail(step, s, `refused the result of ${s.jobId}: inputs changed while it ran (it ran on ${done.revision ?? 'unknown'} / ${String(done.inputHash).slice(0, 12)}, the packet is now at ${current.revision} / ${current.inputHash.slice(0, 12)})`, true);
         } else {
@@ -257,7 +316,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           if (done.status !== 'killed' && done.status !== 'timeout' && done.exitCode === want && !missing.length) {
             s.status = 'done';
             s.reason = null;
-            s.evidence = { jobId: s.jobId, revision: done.revision, inputHash: done.inputHash, exitCode: done.exitCode, finishedAt: done.finishedAt };
+            s.evidence = step.mutates
+              ? { jobId: s.jobId, startedOn: done.revision, revision: current.revision, inputHash: current.inputHash, exitCode: done.exitCode, finishedAt: done.finishedAt, produced: true }
+              : { jobId: s.jobId, revision: done.revision, inputHash: done.inputHash, exitCode: done.exitCode, finishedAt: done.finishedAt };
             note(step.name, `passed (${s.jobId}, exit ${done.exitCode})`);
             actions.push({ packet: packet.id, step: step.name, result: `completed ${s.jobId}` });
             continue;
@@ -272,7 +333,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
             s.status = 'escalated';
             s.reason = `sign-in needed: the ${step.needs === 'ai' ? 'AI' : ''} command reported an authentication failure (${s.jobId}); sign in, then run packet.mjs retry ${packet.id} ${step.name}`;
             note(step.name, s.reason);
-          } else fail(step, s, reason);
+          } else failOrHold(step, s, reason);
         }
       }
     }
@@ -284,6 +345,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         actions.push({ packet: packet.id, step: step.name, result: `waiting for ${step.name} (next check ${new Date(s.nextAttemptAt).toISOString()})` });
         return { rows, actions };
       }
+      // A dry run executes nothing, not even a read-only check.
+      if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would check ${step.name}` }); return { rows, actions }; }
       const result = poll(step.poll.command, packet.cwd);
       const pending = step.poll.pendingExitCodes ?? [8];
       if (result.code === 0) {
@@ -341,7 +404,12 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       return { rows, actions };
     }
 
-    if (step.needs === 'owner' || (step.needs === 'ai' && !ai?.command?.length)) {
+    // The headless AI command runs only when the owner configured one and it passes the same command rules (claude by name, or
+    // node with a script in the packet folder).
+    const aiProblem = step.needs !== 'ai' ? null : !ai?.command?.length ? 'not configured'
+      : commandProblem(ai.command, packet.cwd, { exes: new Set(['claude', 'node']) });
+    if (step.needs === 'owner' || aiProblem) {
+      if (aiProblem && aiProblem !== 'not configured') note(step.name, `headless AI command refused: ${aiProblem}`);
       if (act) fs.writeFileSync(path.join(dir, `request-${step.name}.md`), resumePrompt(packet, step, dir) + '\n');
       s.status = step.needs === 'owner' ? 'waiting-owner' : 'waiting-ai';
       s.reason = `waiting for ${step.needs === 'owner' ? 'the owner' : 'intelligence'}; request-${step.name}.md holds the resume prompt`;
@@ -358,7 +426,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       if (act) writeProgress(dir, progress);
       return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll });
     }
-    const command = step.needs === 'ai' ? [...ai.command, resumePrompt(packet, step, dir)] : step.command;
+    // 'node' is this Node (a scheduled task's PATH may not have one); the command was checked against the rules above.
+    const named = step.needs === 'ai' ? [...ai.command, resumePrompt(packet, step, dir)] : step.command;
+    const command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
     s.jobId = `${packet.id}.${step.name}.${s.runs}`;
@@ -386,7 +456,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
 /** Marks a waiting (ai/owner) step done, bound to the packet's current revision and inputs; or re-arms an escalated step. */
 export class InvalidTransition extends Error {}
 
-export async function settleStep(packetsDir, id, stepName, verb, note = '', now = Date.now(), revision = null) {
+// ownerConfirmed: the owner's own confirmation (packet.mjs asks for it on an interactive console and refuses without one). It is
+// required to complete a needs:owner step and to re-arm a step that changes the repository.
+export async function settleStep(packetsDir, id, stepName, verb, note = '', now = Date.now(), revision = null, { ownerConfirmed = false } = {}) {
   const dir = path.join(packetsDir, id);
   const packet = readJson(path.join(dir, 'packet.json'));
   if (validatePacket(packet).length) throw new Error(`packet ${id} is missing or invalid`);
@@ -400,17 +472,21 @@ export async function settleStep(packetsDir, id, stepName, verb, note = '', now 
       if (s.status === 'done') throw new InvalidTransition(`step ${stepName} is already done (duplicate completion refused)`);
       const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
       const index = packet.steps.indexOf(step);
-      const open = packet.steps.slice(0, index).filter((earlier) => {
+      let sealed = -1;
+      packet.steps.forEach((entry, i) => { if (i < index && entry.mutates && progress.steps[entry.name].status === 'done') sealed = i; });
+      const open = packet.steps.slice(0, index).filter((earlier, i) => {
         const e = progress.steps[earlier.name];
-        return e.status !== 'done' || e.evidence?.revision !== current.revision || e.evidence?.inputHash !== current.inputHash;
+        return e.status !== 'done' || (i > sealed && (e.evidence?.revision !== current.revision || e.evidence?.inputHash !== current.inputHash));
       });
       if (open.length) throw new InvalidTransition(`step ${stepName} cannot be completed before ${open.map((e) => e.name).join(', ')} (skipped steps refused)`);
       if (s.status !== 'waiting-ai' && s.status !== 'waiting-owner') throw new InvalidTransition(`step ${stepName} is ${s.status}; only a step waiting for a person or AI is completed by hand`);
+      if (step.needs === 'owner' && !ownerConfirmed) throw new InvalidTransition(`step ${stepName} is the owner's approval: it needs the owner's confirmation on an interactive console (packet.mjs complete, run by the owner)`);
       if (!note.trim()) throw new InvalidTransition('a completion needs --note with what was done (missing evidence refused)');
       if (revision && revision !== current.revision) throw new InvalidTransition(`evidence for revision ${revision} refused: the packet is at ${current.revision}`);
       Object.assign(s, { status: 'done', reason: null, evidence: { by: 'person-or-ai', note, ...current, finishedAt: new Date(now).toISOString() } });
     } else {
       if (!['escalated', 'blocked-external'].includes(s.status)) throw new Error(`step ${stepName} is ${s.status}, not escalated or blocked`);
+      if (step.mutates && !ownerConfirmed) throw new InvalidTransition(`step ${stepName} changes the repository: running it again needs the owner's confirmation on an interactive console`);
       Object.assign(s, { status: 'pending', attempts: 0, externalWaits: 0, nextAttemptAt: 0, reason: `re-armed by hand: ${note}` });
     }
     progress.history.push({ at: new Date(now).toISOString(), step: stepName, text: `${verb}: ${note}` });
@@ -462,4 +538,10 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   let ai = null;
   try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
   return advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only });
+}
+
+/** Lifts the owner's stop. Only with the owner's confirmation (see settleStep). */
+export function resumePacket(packetsDir, id, { ownerConfirmed = false } = {}) {
+  if (!ownerConfirmed) throw new InvalidTransition(`packet ${id} was stopped by the owner: resuming it needs the owner's confirmation on an interactive console`);
+  fs.rmSync(path.join(packetsDir, id, 'stop'), { force: true });
 }

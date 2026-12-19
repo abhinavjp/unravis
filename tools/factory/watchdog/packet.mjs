@@ -15,7 +15,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stateDir } from './job.mjs';
 import { readJson } from './lib/jobs.mjs';
-import { addPacket, advanceNow, listPackets, settleStep } from './lib/packets.mjs';
+import readline from 'node:readline/promises';
+import { addPacket, advanceNow, listPackets, resumePacket, settleStep } from './lib/packets.mjs';
+
+// The owner's confirmation: typed on an interactive console. A process without one (a scheduled task, an AI tool's shell, a pipe)
+// is refused. Residual, plainly: the same Windows user can still edit or delete the packet files directly; this guards the supported
+// path, not the file system.
+export async function ownerConfirms(question, expected, { input = process.stdin, output = process.stdout } = {}) {
+  if (!input.isTTY || !output.isTTY) return false;
+  const rl = readline.createInterface({ input, output });
+  try { return (await rl.question(`${question}\nType ${expected} to confirm: `)).trim() === expected; } finally { rl.close(); }
+}
 
 export async function main(args, { print = console.log, env = process.env } = {}) {
   const values = {};
@@ -45,7 +55,12 @@ export async function main(args, { print = console.log, env = process.env } = {}
     return 0;
   }
   if ((verb === 'complete' || verb === 'retry') && a && b) {
-    const step = await settleStep(packetsDir, a, b, verb, values.note ?? '', Date.now(), values.revision ?? null);
+    const packet = readJson(path.join(packetsDir, a, 'packet.json'));
+    const target = packet?.steps?.find((entry) => entry.name === b);
+    const needsOwner = (verb === 'complete' && target?.needs === 'owner') || (verb === 'retry' && target?.mutates === true);
+    const ownerConfirmed = needsOwner && await ownerConfirms(`${verb} ${a} ${b}: ${values.note ?? ''}`, a);
+    if (needsOwner && !ownerConfirmed) { print(`refused: ${verb} of ${a} ${b} needs the owner's confirmation on an interactive console`); return 1; }
+    const step = await settleStep(packetsDir, a, b, verb, values.note ?? '', Date.now(), values.revision ?? null, { ownerConfirmed });
     print(`${a} ${b}: ${step.status}`);
     return 0;
   }
@@ -56,7 +71,8 @@ export async function main(args, { print = console.log, env = process.env } = {}
     return 0;
   }
   if (verb === 'resume' && a) {
-    fs.rmSync(path.join(packetsDir, a, 'stop'), { force: true });
+    if (!await ownerConfirms(`resume packet ${a} (the owner stopped it)`, a)) { print(`refused: resuming ${a} needs the owner's confirmation on an interactive console`); return 1; }
+    resumePacket(packetsDir, a, { ownerConfirmed: true });
     print(`${a}: resumed`);
     return 0;
   }

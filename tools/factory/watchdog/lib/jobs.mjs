@@ -273,12 +273,12 @@ export function jobStatus(jobsDir, id, now, { staleMs = DEFAULT_STALE_MS, startG
   if (record.state === 'running' && Number.isSafeInteger(record.supervisorPid) && !alive(record.supervisorPid)) {
     const late = readJson(path.join(dir, 'done.json'));
     if (late) return { state: 'done', record, done: late };
-    return { state: 'stale', record, done: null, heartbeatAgeMs: age,
+    return { state: 'stale', cause: 'dead', record, done: null, heartbeatAgeMs: age, heartbeatAt: beatAt,
       reason: `worker stopped responding: supervisor process ${record.supervisorPid} is gone (heartbeat ${Math.round(age / 1000)} s old)` };
   }
   const limit = Math.max(staleMs, 3 * (record.heartbeatMs ?? DEFAULT_HEARTBEAT_MS));
   if (age > limit) {
-    return { state: 'stale', record, done: null, heartbeatAgeMs: age,
+    return { state: 'stale', cause: 'heartbeat', record, done: null, heartbeatAgeMs: age, heartbeatAt: beatAt,
       reason: `worker stopped responding: heartbeat ${Math.round(age / 1000)} s old (limit ${Math.round(limit / 1000)} s)` };
   }
   return { state: 'running', record, done: null, heartbeatAgeMs: age };

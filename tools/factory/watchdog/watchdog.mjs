@@ -96,12 +96,13 @@ async function observe(paths, now, probes) {
   }
   for (const row of packets.rows) rows.set(row.id, row);
   // A loose job (started by hand with job.mjs run, no packet) that lost its worker is reported with its command; nothing reruns it.
-  for (const { id, record } of looseJobs) {
+  for (const { id } of looseJobs) {
     const status = jobStatus(jobsDir, id, now);
     if (status.state !== 'stale') continue;
     rows.set(`job:${id}`, {
       id: `job:${id}`, kind: 'job', subject: { id, dir: path.join(jobsDir, id) }, class: 'job-interrupted', reason: status.reason,
-      evidence: [status.reason, `command: ${record.command.join(' ')}`, `cwd: ${record.cwd}`], openAfter: 1,
+      // The command line is not copied into the report (it may carry arguments that should not travel); the job folder has it.
+      evidence: [status.reason], openAfter: 1,
       suggestedAction: `job ${id} stopped without a result; see ${path.join(jobsDir, id, 'log.txt')} and start it again under a new id`,
     });
   }

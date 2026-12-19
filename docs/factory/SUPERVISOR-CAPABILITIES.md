@@ -55,6 +55,13 @@ writer or a surprise cost. So the factory does not try. Work is kept outside the
   without a note, a completion for another revision, a result from another revision or other inputs (counted as an attempt, run
   again), and reuse of a job id. Inputs that keep changing are bounded (a step's own: its attempts; an earlier step's: 3 reopens), then
   escalated. A completed packet is final: a later commit never runs its merge or release step again.
+- Owner holds and stops need the owner: completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step
+  require typing the packet id on an interactive console; a non-interactive process (scheduled task, AI tool shell, pipe) is refused.
+  Residual: the same Windows user can edit the state files by hand.
+- Repository-changing steps (`mutates: true`) are bound to the revision they produce and never run twice by themselves.
+- Commands are allow-listed (node with a script inside the packet folder, git, gh; `claude` only for the configured AI command); no
+  shell, no inline code. A dry run executes nothing. A late heartbeat on a live supervisor (sleep, clock jump) is confirmed across two
+  heartbeat intervals before anything is killed.
 
 ## Measured (19 Dec, this PC)
 

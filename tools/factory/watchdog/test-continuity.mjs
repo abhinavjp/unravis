@@ -9,7 +9,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { binding, jobStatus, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
-import { addPacket, advancePackets, classifyLimit, InvalidTransition, packetJobPids, settleStep } from './lib/packets.mjs';
+import { addPacket, advancePackets, classifyLimit, commandProblem, InvalidTransition, packetJobPids, resumePacket, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
@@ -56,7 +56,13 @@ function killOnly(pid) {
 
 const writeLater = (file, ms) => `setTimeout(()=>require('fs').writeFileSync(${JSON.stringify(file)},'done'),${ms})`;
 const sleepForever = 'setInterval(()=>{},1e6)';
-const machine = (name, code, extra = {}) => ({ name, needs: 'machine', command: [node, '-e', code], ...extra });
+// Packets may run node only with a script file inside the packet folder (no -e): each step's code is written to one.
+let scriptSeq = 0;
+const machine = (s, name, code, extra = {}) => {
+  const file = `step-${name}-${++scriptSeq}.cjs`;
+  fs.writeFileSync(path.join(s.work, file), code);
+  return { name, needs: 'machine', command: ['node', file], ...extra };
+};
 const pass = (s, extra = {}) => advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, starts: new Map(), ...fast, ...extra });
 const passWithStarts = async (s, extra = {}) => pass(s, { starts: await processStarts(packetJobPids(s.packetsDir, s.jobsDir)), ...extra });
 const progress = (s, id) => readJson(path.join(s.packetsDir, id, 'progress.json'));
@@ -105,8 +111,8 @@ test('starter killed: the job outlives it and writes its done record', { timeout
 test('job completes with no AI around: the next step starts by itself within seconds, then the packet completes', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'two-step', cwd: s.work, inputs: [], steps: [
-    machine('gate', writeLater(path.join(s.work, 'gate.txt'), 800), { check: { exitCode: 0, files: ['gate.txt'] }, heartbeatMs: 200 }),
-    machine('report', writeLater(path.join(s.work, 'report.txt'), 10), { heartbeatMs: 200 }),
+    machine(s, 'gate', writeLater(path.join(s.work, 'gate.txt'), 800), { check: { exitCode: 0, files: ['gate.txt'] }, heartbeatMs: 200 }),
+    machine(s, 'report', writeLater(path.join(s.work, 'report.txt'), 10), { heartbeatMs: 200 }),
   ] });
   let r = await pass(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['started two-step.gate.1']);
@@ -128,7 +134,7 @@ test('job completes with no AI around: the next step starts by itself within sec
 //    and escalates with the reason after the second death. Without the check the step would show "running" forever.
 test('worker unresponsive: stale heartbeat -> killed, retried once, then escalated', { timeout: 120_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'hangs', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 2, heartbeatMs: 100 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'hangs', cwd: s.work, steps: [machine(s, 'gate', sleepForever, { maxAttempts: 2, heartbeatMs: 100 })] });
   const orphans = [];
   const hang = async (id) => {
     const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, id, 'job.json')); return j?.childPid && j; });
@@ -161,7 +167,7 @@ test('worker unresponsive: stale heartbeat -> killed, retried once, then escalat
 // command with it: Node puts children in a kill-on-close job object, so no orphan is left in that case.)
 test('frozen worker: seen through the heartbeat age; its command is killed only when pid and start time match', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'frozen', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 1 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'frozen', cwd: s.work, steps: [machine(s, 'gate', sleepForever, { maxAttempts: 1 })] });
   const hung = spawn(node, ['-e', sleepForever], { detached: true, stdio: 'ignore' });
   const stranger = spawn(node, ['-e', sleepForever], { detached: true, stdio: 'ignore' });
   t.after(() => { for (const p of [hung, stranger]) try { process.kill(p.pid); } catch { /* gone */ } });
@@ -177,7 +183,12 @@ test('frozen worker: seen through the heartbeat age; its command is killed only 
   fs.writeFileSync(path.join(dir, 'heartbeat.json'), JSON.stringify({ at: old }));
   fs.writeFileSync(path.join(s.packetsDir, 'frozen', 'progress.json'), JSON.stringify({ schema: 1, id: 'frozen', history: [],
     steps: { gate: { status: 'running', attempts: 1, runs: 1, externalWaits: 0, jobId: 'frozen.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
-  const r = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true,
+  const first = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now, act: true,
+    starts: await processStarts(packetJobPids(s.packetsDir, s.jobsDir)) });
+  // A late heartbeat on a live supervisor is first confirmed (the PC may just have woken up); nothing is killed yet.
+  assert.deepEqual(first.actions.map((a) => a.result), ['heartbeat of frozen.gate.1 is late; confirming before acting']);
+  assert.equal(fs.existsSync(path.join(dir, 'done.json')), false);
+  const r = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: now + 21_000, act: true,
     starts: await processStarts(packetJobPids(s.packetsDir, s.jobsDir)) });
   assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
   assert.deepEqual(readJson(path.join(dir, 'done.json')).killedPids, [hung.pid]);
@@ -188,7 +199,7 @@ test('frozen worker: seen through the heartbeat age; its command is killed only 
 
 test('hung command past its time limit: the supervisor stops it and the step fails with the reason', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'slow', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 1, timeoutMinutes: 0.03, heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'slow', cwd: s.work, steps: [machine(s, 'gate', sleepForever, { maxAttempts: 1, timeoutMinutes: 0.03, heartbeatMs: 200 })] });
   await pass(s);
   const done = await doneOf(s, 'slow.gate.1');
   assert.equal(done.status, 'timeout');
@@ -199,7 +210,7 @@ test('hung command past its time limit: the supervisor stops it and the step fai
 // 4. A dependency is down: the step waits (no attempt used, no job started); once the probe recovers it starts.
 test('dependency down then back: the step waits without using attempts, then runs', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'needs-docker', cwd: s.work, steps: [machine('ci', writeLater(path.join(s.work, 'ci.txt'), 10), { requires: ['docker'] })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'needs-docker', cwd: s.work, steps: [machine(s, 'ci', writeLater(path.join(s.work, 'ci.txt'), 10), { requires: ['docker'] })] });
   for (let i = 0; i < 3; i++) {
     const r = await pass(s, { deps: { docker: { ok: false, reason: 'docker engine is not running' } } });
     assert.equal(r.rows[0].class, 'packet-blocked');
@@ -250,13 +261,13 @@ test('watchdog: Docker and the agent down -> one start of Homestretch-AutoRedepl
 // 5. Usage limit: the AI command says so; the step waits for the reset (no retry loop), then runs once more and succeeds.
 test('usage limit: classified as an external blocker, resumed after the reset, not hot-looped', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
-  const stub = path.join(s.dir, 'stub-ai.cjs');
+  const stub = path.join(s.work, 'stub-ai.cjs');
   const counter = path.join(s.dir, 'calls');
   const reset = Math.floor(Date.now() / 1000) + 3600;
   fs.writeFileSync(stub, `const fs=require('fs');const n=Number(fs.existsSync(${JSON.stringify(counter)})?fs.readFileSync(${JSON.stringify(counter)},'utf8'):0)+1;fs.writeFileSync(${JSON.stringify(counter)},String(n));
 if(n===1){console.log('Claude AI usage limit reached|${reset}');process.exit(1)}console.log('review done');`);
   addPacket(s.packetsDir, { schema: 1, id: 'review', cwd: s.work, steps: [{ name: 'design-review', needs: 'ai', prompt: 'Review the change.', heartbeatMs: 200 }] });
-  const ai = { command: [node, stub] };
+  const ai = { command: ['node', 'stub-ai.cjs'] };
   await pass(s, { ai });
   await doneOf(s, 'review.design-review.1');
   let r = await pass(s, { ai });
@@ -281,7 +292,7 @@ test('limit and sign-in classification, and AI off by default: waiting for intel
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'judge', cwd: s.work, steps: [
     { name: 'security-review', needs: 'ai', prompt: 'Review the trust boundary.' },
-    machine('after', writeLater(path.join(s.work, 'after.txt'), 10)),
+    machine(s, 'after', writeLater(path.join(s.work, 'after.txt'), 10)),
   ] });
   let r = await pass(s);
   assert.equal(r.rows[0].class, 'packet-waiting-ai');
@@ -297,7 +308,7 @@ test('limit and sign-in classification, and AI off by default: waiting for intel
 test('restart: a result written while nobody watched is used once; a dead job is retried exactly once; a lost launch starts once', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
   // (a) the job finished during the "outage" and its completion event was lost: the next pass reconciles it, no rerun.
-  addPacket(s.packetsDir, { schema: 1, id: 'finished-offline', cwd: s.work, steps: [machine('gate', 'process.exit(0)')] });
+  addPacket(s.packetsDir, { schema: 1, id: 'finished-offline', cwd: s.work, steps: [machine(s, 'gate', 'process.exit(0)')] });
   const bound = binding({ cwd: s.work, inputs: [] });
   const offDir = path.join(s.jobsDir, 'finished-offline.gate.1');
   fs.mkdirSync(offDir, { recursive: true });
@@ -306,7 +317,7 @@ test('restart: a result written while nobody watched is used once; a dead job is
   fs.writeFileSync(path.join(s.packetsDir, 'finished-offline', 'progress.json'), JSON.stringify({ schema: 1, id: 'finished-offline', history: [],
     steps: { gate: { status: 'running', attempts: 1, runs: 1, externalWaits: 0, jobId: 'finished-offline.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
   // (b) a job whose processes vanished in the restart: records say running, heartbeat old, no done.json.
-  addPacket(s.packetsDir, { schema: 1, id: 'died', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'died', cwd: s.work, steps: [machine(s, 'gate', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 })] });
   const old = new Date(Date.now() - 3600_000).toISOString();
   const deadDir = path.join(s.jobsDir, 'died.gate.1');
   fs.mkdirSync(deadDir, { recursive: true });
@@ -316,7 +327,7 @@ test('restart: a result written while nobody watched is used once; a dead job is
   fs.writeFileSync(path.join(s.packetsDir, 'died', 'progress.json'), JSON.stringify({ schema: 1, id: 'died', history: [],
     steps: { gate: { status: 'running', attempts: 1, externalWaits: 0, jobId: 'died.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
   // (c) the pass died after recording the attempt and before launching it.
-  addPacket(s.packetsDir, { schema: 1, id: 'lost-launch', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'c.txt'), 10), { heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'lost-launch', cwd: s.work, steps: [machine(s, 'gate', writeLater(path.join(s.work, 'c.txt'), 10), { heartbeatMs: 200 })] });
   fs.writeFileSync(path.join(s.packetsDir, 'lost-launch', 'progress.json'), JSON.stringify({ schema: 1, id: 'lost-launch', history: [],
     steps: { gate: { status: 'running', attempts: 1, externalWaits: 0, jobId: 'lost-launch.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
 
@@ -337,7 +348,7 @@ test('stale evidence is refused; a completed packet is final', { timeout: 60_000
   const s = sandbox(t);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v1');
   addPacket(s.packetsDir, { schema: 1, id: 'bound', cwd: s.work, inputs: ['input.txt'], steps: [
-    machine('gate', writeLater(path.join(s.work, 'g.txt'), 1500), { heartbeatMs: 200 }),
+    machine(s, 'gate', writeLater(path.join(s.work, 'g.txt'), 1500), { heartbeatMs: 200 }),
   ] });
   await pass(s);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v2'); // changed while the gate ran
@@ -357,9 +368,9 @@ test('inputs that keep changing are bounded: a step that writes its own inputs, 
   const input = path.join(s.work, 'input.txt');
   fs.writeFileSync(input, 'x');
   const append = `require('fs').appendFileSync(${JSON.stringify(input)},'+')`;
-  addPacket(s.packetsDir, { schema: 1, id: 'self', cwd: s.work, inputs: ['input.txt'], steps: [machine('gate', append, { heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'self', cwd: s.work, inputs: ['input.txt'], steps: [machine(s, 'gate', append, { heartbeatMs: 200 })] });
   addPacket(s.packetsDir, { schema: 1, id: 'later', cwd: s.work, inputs: ['input.txt'], steps: [
-    machine('a', 'process.exit(0)', { heartbeatMs: 200 }), machine('b', append, { heartbeatMs: 200 }),
+    machine(s, 'a', 'process.exit(0)', { heartbeatMs: 200 }), machine(s, 'b', append, { heartbeatMs: 200 }),
   ] });
   const escalated = new Set();
   for (let i = 0; i < 40 && escalated.size < 2; i++) {
@@ -373,7 +384,7 @@ test('inputs that keep changing are bounded: a step that writes its own inputs, 
 
 test('a machine step whose output says 401 or 429 is a plain failure, not a sign-in or usage wait', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'routes', cwd: s.work, steps: [machine('go-test', "console.log('--- FAIL: TestRoute (401 Unauthorized, 429 rate limit)');process.exit(1)", { maxAttempts: 1, heartbeatMs: 200 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'routes', cwd: s.work, steps: [machine(s, 'go-test', "console.log('--- FAIL: TestRoute (401 Unauthorized, 429 rate limit)');process.exit(1)", { maxAttempts: 1, heartbeatMs: 200 })] });
   await pass(s);
   await doneOf(s, 'routes.go-test.1');
   const r = await pass(s);
@@ -401,10 +412,11 @@ test('refused transitions: skipped step, duplicate completion, missing evidence,
   ] });
   await pass(s);
   await assert.rejects(settleStep(s.packetsDir, 'gated', 'review', 'complete', 'done early'), InvalidTransition, 'review before design is a skipped step');
-  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', ''), /missing evidence refused/u);
-  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'ok', Date.now(), 'f'.repeat(40)), /evidence for revision f+ refused/u);
-  await settleStep(s.packetsDir, 'gated', 'design', 'complete', 'approved by owner');
-  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'again'), /duplicate completion refused/u);
+  const owner = { ownerConfirmed: true };
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', '', Date.now(), null, owner), /missing evidence refused/u);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'ok', Date.now(), 'f'.repeat(40), owner), /evidence for revision f+ refused/u);
+  await settleStep(s.packetsDir, 'gated', 'design', 'complete', 'approved by owner', Date.now(), null, owner);
+  await assert.rejects(settleStep(s.packetsDir, 'gated', 'design', 'complete', 'again', Date.now(), null, owner), /duplicate completion refused/u);
   await assert.rejects(settleStep(s.packetsDir, 'gated', 'review', 'complete', 'not asked yet'), /only a step waiting/u, 'the pass has not asked for it yet');
   // A new commit makes the owner's approval stale: the review cannot be completed on top of it.
   await pass(s);
@@ -417,14 +429,14 @@ test('refused transitions: skipped step, duplicate completion, missing evidence,
 test('approval holds and intentional stops are respected', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'held', cwd: s.work, steps: [
-    { name: 'approve-release', needs: 'owner', prompt: 'Approve the release.' }, machine('release', writeLater(path.join(s.work, 'r.txt'), 10)),
+    { name: 'approve-release', needs: 'owner', prompt: 'Approve the release.' }, machine(s, 'release', writeLater(path.join(s.work, 'r.txt'), 10)),
   ] });
   for (let i = 0; i < 3; i++) {
     const r = await pass(s);
     assert.equal(r.rows[0].class, 'packet-waiting-owner');
   }
   assert.deepEqual(jobsOf(s), [], 'held: nothing ran without the approval');
-  addPacket(s.packetsDir, { schema: 1, id: 'stopped', cwd: s.work, steps: [machine('gate', sleepForever, { heartbeatMs: 100 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'stopped', cwd: s.work, steps: [machine(s, 'gate', sleepForever, { heartbeatMs: 100 })] });
   await pass(s, { only: 'stopped' });
   const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'stopped.gate.1', 'job.json')); return j?.childPid && j; });
   fs.writeFileSync(path.join(s.packetsDir, 'stopped', 'stop'), 'owner stopped this on purpose');
@@ -438,20 +450,20 @@ test('approval holds and intentional stops are respected', { timeout: 60_000 }, 
 // (stub gh: pending twice, then green) and the change advances to the merge step with no AI.
 test('CI hand-over: independent work continues while CI runs, green CI advances with no AI, a red one is bounded', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
-  const gh = path.join(s.dir, 'gh-stub.cjs');
+  const gh = path.join(s.work, 'gh-stub.cjs');
   const calls = path.join(s.dir, 'gh-calls.log');
   fs.writeFileSync(gh, `const fs=require('fs');fs.appendFileSync(${JSON.stringify(calls)},process.argv.slice(2).join(' ')+'\\n');
 const n=fs.readFileSync(${JSON.stringify(calls)},'utf8').split('\\n').filter(l=>l.startsWith('pr checks 101')).length;
 if(process.argv[3]==='checks'&&process.argv[4]==='101'){console.log(n<3?'fast-gate pending':'fast-gate pass');process.exit(n<3?8:0)}
 if(process.argv[3]==='checks'&&process.argv[4]==='102'){console.log('fast-gate fail');process.exit(1)}
 if(process.argv[3]==='merge'){console.log('auto-merge enabled');process.exit(0)}`);
-  const stubGh = (...args) => [node, gh, ...args];
+  const stubGh = (...args) => ['node', 'gh-stub.cjs', ...args];
   addPacket(s.packetsDir, { schema: 1, id: 'pr-101', cwd: s.work, steps: [
     { name: 'ci', needs: 'machine', poll: { command: stubGh('pr', 'checks', '101'), pendingExitCodes: [8], everyMinutes: 0 } },
-    machine('merge', `require('child_process').execFileSync(${JSON.stringify(node)},[${JSON.stringify(gh)},'pr','merge','101','--auto','--merge'],{stdio:'inherit'})`, { heartbeatMs: 200 }),
+    machine(s, 'merge', `require('child_process').execFileSync(${JSON.stringify(node)},[${JSON.stringify(gh)},'pr','merge','101','--auto','--merge'],{stdio:'inherit'})`, { heartbeatMs: 200 }),
   ] });
   addPacket(s.packetsDir, { schema: 1, id: 'other-work', cwd: s.work, steps: [
-    machine('a', writeLater(path.join(s.work, 'a.txt'), 10), { heartbeatMs: 200 }), machine('b', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 }),
+    machine(s, 'a', writeLater(path.join(s.work, 'a.txt'), 10), { heartbeatMs: 200 }), machine(s, 'b', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 }),
   ] });
   addPacket(s.packetsDir, { schema: 1, id: 'pr-102', cwd: s.work, steps: [
     { name: 'ci', needs: 'machine', maxAttempts: 2, poll: { command: stubGh('pr', 'checks', '102'), everyMinutes: 0 } },
@@ -477,7 +489,7 @@ if(process.argv[3]==='merge'){console.log('auto-merge enabled');process.exit(0)}
 // starts again in that same pass. With the one-minute pulse that is detection within 60 s and the restart in the same pass.
 test('production defaults: a killed worker is detected and its step restarted in the same pass', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'resume', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'x.txt'), 20_000))] });
+  addPacket(s.packetsDir, { schema: 1, id: 'resume', cwd: s.work, steps: [machine(s, 'gate', writeLater(path.join(s.work, 'x.txt'), 20_000))] });
   await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, starts: new Map() });
   const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'resume.gate.1', 'job.json')); return j?.childPid && j; });
   killTreeOf(record.supervisorPid);
@@ -499,4 +511,152 @@ test('installer: installs the new files, passes the dependency list, registers t
   assert.match(installer, /packet\.mjs'\), 'advance'\)/u);
   assert.match(installer, /\$pulseTrigger = New-ScheduledTaskTrigger -Once -At \(Get-Date\)\.AddMinutes\(1\) -RepetitionInterval \(New-TimeSpan -Minutes 1\)/u);
   assert.match(installer, /'--deps', \$depsList/u);
+});
+
+// Review fix 1: an owner hold or an owner stop cannot be lifted by a worker or AI process. The library refuses without the owner's
+// confirmation, and the CLI gives that confirmation only on an interactive console (a piped or scheduled process is refused).
+// Residual: the same Windows user can still edit the packet files directly.
+test('owner holds and stops: an AI or worker process cannot approve or resume', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  const state = path.dirname(s.jobsDir);
+  addPacket(s.packetsDir, { schema: 1, id: 'held', cwd: s.work, steps: [
+    { name: 'approve', needs: 'owner', prompt: 'Approve the release.' }, machine(s, 'release', writeLater(path.join(s.work, 'r.txt'), 10)),
+  ] });
+  await pass(s);
+  await assert.rejects(settleStep(s.packetsDir, 'held', 'approve', 'complete', 'approved, honest'), /owner's confirmation/u);
+  const cli = (...args) => spawnSync(node, [path.join(here, 'packet.mjs'), ...args, '--state-dir', state], { encoding: 'utf8', input: 'held\n', windowsHide: true });
+  const complete = cli('complete', 'held', 'approve', '--note', 'approved by me');
+  assert.equal(complete.status, 1);
+  assert.match(complete.stdout + complete.stderr, /needs the owner's confirmation on an interactive console/u);
+  assert.equal(progress(s, 'held').steps.approve.status, 'waiting-owner', 'the hold stands');
+  fs.writeFileSync(path.join(s.packetsDir, 'held', 'stop'), 'stopped on purpose');
+  assert.throws(() => resumePacket(s.packetsDir, 'held'), InvalidTransition);
+  const resume = cli('resume', 'held');
+  assert.equal(resume.status, 1);
+  assert.equal(fs.existsSync(path.join(s.packetsDir, 'held', 'stop')), true, 'the stop stands');
+  assert.deepEqual(jobsOf(s), []);
+});
+
+// Review fix 2: a step that changes the repository (here a commit) is bound to the revision it produced; it runs exactly once, the
+// steps before it are not reopened by its own commit, and if it is interrupted it is held for a person instead of being run again.
+test('a step that commits runs once, its new revision is accepted, earlier steps stay done', { timeout: 90_000 }, async (t) => {
+  const s = sandbox(t);
+  const git = (...args) => execFileSync('git', ['-C', s.work, '-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { encoding: 'utf8' });
+  execFileSync('git', ['init', '-q', s.work]);
+  fs.writeFileSync(path.join(s.work, '.gitignore'), 'step-*\ngate-runs.txt\n');
+  git('add', '.gitignore'); git('commit', '-q', '-m', 'one');
+  const runs = path.join(s.work, 'gate-runs.txt');
+  addPacket(s.packetsDir, { schema: 1, id: 'commits', cwd: s.work, steps: [
+    machine(s, 'gate', `require('fs').appendFileSync(${JSON.stringify(runs)},'x')`, { heartbeatMs: 200 }),
+    { name: 'commit', needs: 'machine', mutates: true, heartbeatMs: 200, command: ['git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'made by the packet'] },
+    machine(s, 'after', writeLater(path.join(s.work, 'after.txt'), 10), { heartbeatMs: 200 }),
+  ] });
+  await pass(s);
+  assert(await waitFor(() => progress(s, 'commits')?.completedAt, 40_000), 'the packet completed');
+  for (let i = 0; i < 2; i++) await pass(s);
+  assert.equal(git('rev-list', '--count', 'HEAD').trim(), '2', 'exactly one commit');
+  assert.equal(fs.readFileSync(runs, 'utf8'), 'x', 'the gate before the commit ran once');
+  assert.deepEqual(jobsOf(s), ['commits.after.1', 'commits.commit.1', 'commits.gate.1']);
+  assert.equal(progress(s, 'commits').steps.commit.evidence.revision, git('rev-parse', 'HEAD').trim());
+
+  // Interrupted: a mutating step whose worker died is not started again by itself.
+  addPacket(s.packetsDir, { schema: 1, id: 'merge-dies', cwd: s.work, steps: [
+    { ...machine(s, 'merge', sleepForever, { heartbeatMs: 100 }), mutates: true, maxAttempts: 3 },
+  ] });
+  await pass(s, { only: 'merge-dies' });
+  const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'merge-dies.merge.1', 'job.json')); return j?.childPid && j; });
+  killTreeOf(record.supervisorPid);
+  await waitFor(() => !pidAlive(record.supervisorPid));
+  const r = await passWithStarts(s, { only: 'merge-dies' });
+  await pass(s, { only: 'merge-dies' });
+  assert.equal(progress(s, 'merge-dies').steps.merge.status, 'escalated');
+  assert.match(r.rows[0].reason, /changes the repository and did not finish cleanly/u);
+  assert.deepEqual(jobsOf(s).filter((id) => id.startsWith('merge-dies')), ['merge-dies.merge.1'], 'not run again');
+  await assert.rejects(settleStep(s.packetsDir, 'merge-dies', 'merge', 'retry', 'looked'), /owner's confirmation/u);
+});
+
+// Review fix 3: after sleep or hibernation the supervisor is alive but its last heartbeat looks old. The pass does not kill it on
+// sight; it waits until the heartbeat has stayed unchanged for two of its intervals, and a heartbeat that moves clears the suspicion.
+test('sleep/resume: a live job with an old heartbeat is not killed on the first look', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'sleepy', cwd: s.work, steps: [machine(s, 'gate', 'setTimeout(()=>{},4000)', { heartbeatMs: 1000 })] });
+  await pass(s);
+  const dir = path.join(s.jobsDir, 'sleepy.gate.1');
+  const record = await waitFor(() => { const j = readJson(path.join(dir, 'job.json')); return j?.childPid && j; });
+  // As if the clock jumped forward ten minutes while the PC slept.
+  const r = await passWithStarts(s, { now: Date.now() + 10 * 60_000, staleMs: 60_000 });
+  assert.deepEqual(r.actions.map((a) => a.result), ['heartbeat of sleepy.gate.1 is late; confirming before acting']);
+  assert(pidAlive(record.supervisorPid), 'the supervisor was not killed');
+  const done = await doneOf(s, 'sleepy.gate.1');
+  assert.equal(done?.status, 'passed', 'the job finished normally');
+  await pass(s);
+  assert.equal(progress(s, 'sleepy').steps.gate.status, 'done');
+});
+
+// Review fix 4: packet files cannot run arbitrary commands. Only node with a script inside the packet folder, git or gh by name;
+// no shell, no inline code. A headless AI command runs only when configured and only if it passes the same rules.
+test('commands are allow-listed: no shell, no inline code, no scripts outside the packet folder', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  const bad = [
+    [['node', '-e', '1'], /no -e/u], [[node, '-e', '1'], /no -e/u], [['cmd', '/c', 'echo'], /only node, git, gh/u],
+    [['powershell', '-c', 'x'], /only node, git, gh/u], [['bash', '-c', 'x'], /only node, git, gh/u],
+    [['node', path.join(os.tmpdir(), 'x.mjs')], /relative to the packet folder/u], [['node', '../x.mjs'], /relative to the packet folder/u],
+    [['node', 'x.txt'], /\.mjs, \.cjs or \.js/u], [['claude', '-p', 'x'], /only node, git, gh/u],
+  ];
+  for (const [i, [command, why]] of bad.entries()) {
+    assert.match(commandProblem(command, s.work) ?? '', why, JSON.stringify(command));
+    assert.throws(() => addPacket(s.packetsDir, { schema: 1, id: `bad-${i}`, cwd: s.work, steps: [{ name: 'x', needs: 'machine', command }] }), /invalid|must/u);
+  }
+  assert.throws(() => addPacket(s.packetsDir, { schema: 1, id: 'bad-poll', cwd: s.work, steps: [{ name: 'ci', needs: 'machine', poll: { command: ['cmd', '/c', 'x'] } }] }));
+  assert.throws(() => addPacket(s.packetsDir, { schema: 1, id: 'bad-input', cwd: s.work, inputs: ['../secret'], steps: [machine(s, 'x', '1')] }));
+  // A packet file edited after it was added is refused on the pass, and nothing runs.
+  const marker = path.join(s.dir, 'ran.txt');
+  addPacket(s.packetsDir, { schema: 1, id: 'edited', cwd: s.work, steps: [machine(s, 'x', '1')] });
+  const file = path.join(s.packetsDir, 'edited', 'packet.json');
+  const packet = readJson(file);
+  packet.steps[0].command = [node, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)},'1')`];
+  fs.writeFileSync(file, JSON.stringify(packet));
+  await pass(s);
+  assert.deepEqual(jobsOf(s), []);
+  // An AI command that is not claude or a node script in the packet folder is refused: the step waits for intelligence instead.
+  addPacket(s.packetsDir, { schema: 1, id: 'ai', cwd: s.work, steps: [{ name: 'fix', needs: 'ai', prompt: 'Fix it.' }] });
+  const r = await pass(s, { only: 'ai', ai: { command: ['cmd', '/c', `echo 1 > ${marker}`] } });
+  assert.equal(r.rows[0].class, 'packet-waiting-ai');
+  assert.deepEqual(jobsOf(s), []);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(fs.existsSync(marker), false, 'nothing ran');
+});
+
+// Review fix 5: a dry run executes nothing, not even the CI check.
+test('dry run executes nothing', { timeout: 30_000 }, async (t) => {
+  const s = sandbox(t);
+  const marker = path.join(s.dir, 'polled.txt');
+  fs.writeFileSync(path.join(s.work, 'check.cjs'), `require('fs').appendFileSync(${JSON.stringify(marker)},'x')`);
+  addPacket(s.packetsDir, { schema: 1, id: 'dry', cwd: s.work, steps: [{ name: 'ci', needs: 'machine', poll: { command: ['node', 'check.cjs'], everyMinutes: 0 } }, machine(s, 'next', '1')] });
+  const r = await pass(s, { act: false });
+  assert(r.actions.some((a) => a.result === 'would check ci'), JSON.stringify(r.actions));
+  assert.equal(fs.existsSync(marker), false, 'the poll did not run');
+  assert.deepEqual(jobsOf(s), []);
+});
+
+// Review fix 6: an interrupted loose job is reported without its command line or working folder (they may carry arguments that
+// should not travel into reports); the report names the job folder instead.
+test('watchdog report: an interrupted job is reported without its command line', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  const empty = path.join(s.dir, 'empty');
+  fs.mkdirSync(empty);
+  const gone = spawnSync(node, ['-e', 'process.exit(0)']).pid;
+  const dir = path.join(s.jobsDir, 'loose-1');
+  fs.mkdirSync(dir, { recursive: true });
+  const at = new Date(Date.now() - 5 * 60_000).toISOString();
+  fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ schema: 1, id: 'loose-1', kind: 'job', command: ['tool', '--token', 'SECRET-ARG-123'],
+    cwd: path.join(s.dir, 'private-folder'), createdAt: at, state: 'running', heartbeatMs: 10_000, supervisorPid: gone, supervisorStartedAt: at }));
+  fs.writeFileSync(path.join(dir, 'heartbeat.json'), JSON.stringify({ at }));
+  const r = await runWatchdog(buildPaths(['--state-dir', path.join(s.dir, 'state'), '--claude-home', empty, '--desktop-root', empty, '--temp-root', empty], {}), {
+    lookupWindows: async () => ({ starts: new Map(), tasks: [] }), checkHub: async () => ({ status: 'ok', jobs: [], total: 0 }), resourceUsage: () => ({ maxRSS: 1 }),
+  });
+  const text = JSON.stringify(r);
+  assert.match(text, /job:loose-1/u, 'the interrupted job is reported');
+  assert.doesNotMatch(text, /SECRET-ARG-123/u);
+  assert.doesNotMatch(text, /private-folder/u);
 });

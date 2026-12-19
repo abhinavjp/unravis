@@ -140,8 +140,8 @@ node tools/factory/watchdog/job.mjs status gate-blackbox-7
 # hand the remaining steps over
 node tools/factory/watchdog/packet.mjs add packet.json
 node tools/factory/watchdog/packet.mjs status
-node tools/factory/watchdog/packet.mjs complete <id> <step> --note "what was done"   # a step that waited for AI or the owner
-node tools/factory/watchdog/packet.mjs stop <id> --note "why"                         # the owner's stop; resume <id> undoes it
+node tools/factory/watchdog/packet.mjs complete <id> <step> --note "what was done"   # a step that waited for AI; an owner step asks the owner to type the packet id
+node tools/factory/watchdog/packet.mjs stop <id> --note "why"                         # the owner's stop; resume <id> undoes it (owner, interactive console only)
 ```
 
 - **Job** (`lib/jobs.mjs`, `job.mjs`): the supervisor is created through WMI (`Win32_Process.Create`), so its parent is `WmiPrvSE`:
@@ -151,10 +151,22 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   checked), so a dead worker leaves no half-running command.
 - **Packet** (`lib/packets.mjs`, `packet.mjs`): `<state>/packets/<id>/packet.json` (`schema`, `id`, `title`, `cwd`, `inputs`, `steps` with
   `name`, `needs: machine|ai|owner`, `command` or `poll: { command, pendingExitCodes, everyMinutes, maxWaitMinutes }`, `check`,
-  `maxAttempts`, `timeoutMinutes`, `requires`, `prompt`) and `progress.json` (written by the pass only). One step at a time, under a lock.
+  `maxAttempts`, `timeoutMinutes`, `requires`, `prompt`, `mutates`) and `progress.json` (written by the pass only). One step at a time, under a lock.
+- **Commands:** no shell and no inline code. A `command` or `poll.command` is `node <script>` (a .mjs/.cjs/.js file relative to the
+  packet's `cwd`), `git ...` or `gh ...`; anything else is refused when the packet is added and again on every pass. `inputs` are
+  relative paths inside `cwd`. The headless AI command (`continuity.json`) must be `claude ...` or a node script in the packet folder.
+- **Repository-changing steps** (`mutates: true`: commit, merge, pull, release) are bound to the revision they produce. They run once:
+  the steps before them are not reopened by their commit, they are never reopened themselves, and a failure or interruption escalates
+  instead of running them again (a retry needs the owner's confirmation).
+- **Owner holds and stops:** completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step need the owner to
+  type the packet id on an interactive console; a piped, scheduled or AI-tool process is refused. Residual: the same Windows user can still
+  edit or delete the files in the state folder by hand; this guards the supported path only.
+- **Sleep and clock jumps:** a live supervisor whose heartbeat looks old is not killed on sight; the heartbeat has to stay unchanged for
+  two of its intervals across passes first (a dead supervisor pid is acted on at once).
 - **Who advances it:** the supervisor of a finished job (at once), `packet.mjs advance` from the task `Unravis-FactoryPulse` (every
   minute: a dead worker is seen through its pid and its step starts again in the same pass), and `watchdog.mjs --act` (every ten minutes,
-  with escalation rows `packet-*`, `job-interrupted` and `dependency-down` in `escalation.json`). A dry run reports and writes nothing.
+  with escalation rows `packet-*`, `job-interrupted` and `dependency-down` in `escalation.json`; a `job-interrupted` row names the job
+  folder, not its command line). A dry run writes nothing and runs no step or CI check; it reads git (`rev-parse`, `diff`) to bind evidence.
 - **Refused:** a result from another revision or other inputs (an attempt; rerun), a done step whose inputs changed while the packet
   is in progress (reopened, at most 3 times, then escalated), completing a step before an earlier one, a second completion, a completion
   without a note or for another revision, a job id used twice. A completed packet is final: nothing in it runs again.
