@@ -97,7 +97,7 @@ if ($r.ReturnValue -ne 0) { throw "Win32_Process.Create returned $($r.ReturnValu
     if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('supervisor launch returned no process id');
     return pid;
   }
-  const child = spawn(argv[0], argv.slice(1), { cwd, detached: true, stdio: 'ignore' });
+  const child = spawn(argv[0], argv.slice(1), { cwd, detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   return child.pid;
 }
