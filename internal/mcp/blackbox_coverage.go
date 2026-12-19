@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/blackbox/statuscards"
 )
 
@@ -239,7 +240,7 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 		sql.Recorded, sql.Last = f.SQL.LastOK != nil, f.SQL.LastOK
 	}
 	sql = bbCoverageType(now, host.Last, sql)
-	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview")
+	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview", false)
 	bbApplyStatus(now, &sql, hb, out.SQL.Verdict, false)
 	out.DataTypes = append(out.DataTypes, sql)
 	out.Newest = out.DataTypes[0].Last
@@ -338,7 +339,7 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		ct = bbCoverageType(now, hostLast, ct)
 		if kind == bbTypeSQL {
 			hostStale := BlackboxTypeStale(bbTypeHost, hostLast, hostLast, now)
-			ct = bbApplySQLState(now, ct, t.Item, out.SQL, sqlHasSvc, sqlHasHostOnly && !sqlHasSvc, sqlRows, hostStale, truncated, "")
+			ct = bbApplySQLState(now, ct, t.Item, out.SQL, sqlHasSvc, sqlHasHostOnly && !sqlHasSvc, sqlRows, hostStale, truncated, "", bbSQLLocked(long, tail))
 		} else {
 			ct.Readable = ct.Recorded
 		}
@@ -357,6 +358,9 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		verdict := ""
 		if out.DataTypes[i].Type == bbTypeSQL && out.SQL != nil {
 			verdict = out.SQL.Verdict
+		}
+		if out.DataTypes[i].Type == bbTypeSQL && out.DataTypes[i].State == string(state.StateInsufficientPermissions) && bbSQLLocked(long, tail) {
+			verdict = bbSQLNotReported // locked sample files: the row cannot tell, it never says nothing was recorded
 		}
 		bbApplyStatus(now, &out.DataTypes[i], hb, verdict, truncated)
 	}
@@ -534,9 +538,19 @@ func bbSQLSeriesInfo(long, tail *bbSeriesIn) (rowCount int, hasServiceRows, hasH
 	return rowCount, hasServiceRows, hasHost && !hasServiceRows
 }
 
+// bbSQLLocked says whether either series read reported the SQL sample files as locked to the reading account.
+func bbSQLLocked(long, tail *bbSeriesIn) bool {
+	for _, in := range []*bbSeriesIn{long, tail} {
+		if in != nil && in.SQL != nil && in.SQL.Locked {
+			return true
+		}
+	}
+	return false
+}
+
 // bbApplySQLState populates the shared state, stateReason, say, serviceState, profile and readable
 // fields on a sql BlackboxCoverageType using internal/blackbox/coverage.SQLState.
-func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v *BlackboxCoverageSQL, readable, hostCountersOnly bool, rowCount int, hostStale, truncated bool, door string) BlackboxCoverageType {
+func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v *BlackboxCoverageSQL, readable, hostCountersOnly bool, rowCount int, hostStale, truncated bool, door string, locked bool) BlackboxCoverageType {
 	svc := coverage.ServiceUnknown
 	missingGrant := ""
 	if v != nil {
@@ -597,6 +611,7 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 		SQLStale:         ct.Stale,
 		AgeSeconds:       age,
 		Truncated:        truncated,
+		Locked:           locked,
 		Now:              now,
 		Door:             door,
 	})
@@ -606,7 +621,7 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 	ct.ServiceState = out.ServiceState
 	ct.Profile = out.Profile
 	ct.Readable = out.Readable
-	if svc != coverage.ServiceWorking {
+	if svc != coverage.ServiceWorking || out.State == state.StateInsufficientPermissions && locked {
 		// This door has no per-kind row count (it reads no recording), so it can never say a kind is observed
 		// or no_data without inventing evidence. A disabled or service-down state does not depend on rows, and
 		// is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
@@ -615,6 +630,7 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 			Recorded: coverage.StandardSQLKinds(),
 			Service:  out.ServiceState,
 			Readable: out.Readable,
+			Locked:   locked,
 			Known:    true,
 		})
 		// Only the kinds this door knows are recorded: for an extra kind it cannot see the profile, so "not recorded" would be a guess.
