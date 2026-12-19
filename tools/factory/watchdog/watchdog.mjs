@@ -228,8 +228,16 @@ export async function runWatchdog(paths, options = {}) {
       const action = recoveryFor(row);
       if (!action || entry.attempts >= ATTEMPT_DELAYS.length || now < entry.nextAttemptAt) continue;
       const name = action.flat().join(' ');
-      // Two problems with one remedy (Docker and the agent both restart through the redeploy task) start it once per run.
-      if (ran.has(name)) continue;
+      // Two problems with one remedy (Docker and the agent both restart through the redeploy task) start it once per run; the
+      // start counts as an attempt for each of them, so their backoff and three-try limit stay in step.
+      if (ran.has(name)) {
+        if (paths.act) {
+          entry.nextAttemptAt = now + ATTEMPT_DELAYS[entry.attempts++];
+          entry.lastAttemptAt = now;
+          entry.lastAttemptResult = `${name} (shared start)`;
+        }
+        continue;
+      }
       ran.add(name);
       const resuming = action[1][1] === RESUME_TASK;
       if (!paths.act) {

@@ -70,7 +70,7 @@ export function classifyLimit(text, now) {
   return null;
 }
 
-const freshStep = () => ({ status: 'pending', attempts: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null });
+const freshStep = () => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null });
 
 function readProgress(dir, packet) {
   const progress = readJson(path.join(dir, 'progress.json'));
@@ -161,8 +161,10 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
   const reopenFrom = (index, why) => {
     for (const later of packet.steps.slice(index)) {
       const s = progress.steps[later.name];
-      if (s.status === 'done' || s.status === 'escalated') { Object.assign(s, freshStep()); s.reason = why; }
+      // runs survives: job ids are never reused, so an old record can never be mistaken for the new run.
+      if (s.status === 'done' || s.status === 'escalated') { Object.assign(s, freshStep(), { runs: s.runs ?? 0 }); s.reason = why; }
     }
+    delete progress.completedAt;
   };
 
   const fail = (step, s, reason) => {
@@ -290,7 +292,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
 
     const command = step.needs === 'ai' ? [...ai.command, resumePrompt(packet, step, dir)] : step.command;
     s.attempts++;
-    s.jobId = `${packet.id}.${step.name}.${s.attempts + s.externalWaits}`;
+    s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
+    s.jobId = `${packet.id}.${step.name}.${s.runs}`;
     s.status = 'running';
     s.reason = null;
     note(step.name, `starting ${s.jobId}`);
