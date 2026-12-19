@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "item": "bl1211-rest",
+  "title": "BL-1211 H11: live 7-day read on this PC; unread hours are no longer called failures",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1211 H11: live 7-day read on this PC; unread hours are no longer called failures"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1211-rest\",\"thread\":null,\"backlog\":[\"BL-1211\",\"BL-1224\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1211-rest",
+    "thread": null,
+    "backlog": [
+      "BL-1211",
+      "BL-1224"
+    ]
+  }
+}
