@@ -609,7 +609,7 @@ jobs:
     # develop CI runs red (08:26 and 08:52 UTC) during the rc.96 cut. This job runs the same web tests on a CRLF checkout, in parallel
     # with `web`, so that class of failure stops the pull request instead of develop. The tests and their pass rule are unchanged.
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 5
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
