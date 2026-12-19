@@ -174,6 +174,7 @@ var routeCases = []routeCase{
 	{"/api/blackbox/this-pc/snapshot", "/api/blackbox/this-pc/snapshot", "POST"},
 	{"/api/blackbox/this-pc/update", "/api/blackbox/this-pc/update", "POST"},
 	{"/api/blackbox/this-pc/sql/setup", "/api/blackbox/this-pc/sql/setup", "POST"},
+	{"/api/blackbox/this-pc/sql/this-pc", "/api/blackbox/this-pc/sql/this-pc", "POST"},
 	{"/api/blackbox/this-pc/sql/login/clear", "/api/blackbox/this-pc/sql/login/clear", "POST"},
 	{"/api/blackbox/this-pc/mongo/check", "/api/blackbox/this-pc/mongo/check", "POST"},
 	{"/api/blackbox/this-pc/redis/check", "/api/blackbox/this-pc/redis/check", "POST"},
