@@ -13,8 +13,9 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 
 export const JOB_ID = /^[a-z0-9][a-z0-9._-]{0,120}$/u;
-export const DEFAULT_HEARTBEAT_MS = 15_000;
-export const DEFAULT_STALE_MS = 3 * 60_000;
+export const DEFAULT_HEARTBEAT_MS = 10_000;
+// A hung supervisor (alive but not beating) is stale after a minute; a dead one is seen at once through its pid (pidAlive).
+export const DEFAULT_STALE_MS = 60_000;
 export const DEFAULT_START_GRACE_MS = 2 * 60_000;
 const LOG_TAIL = 16 * 1024;
 const jobCli = fileURLToPath(new URL('../job.mjs', import.meta.url));
@@ -121,7 +122,8 @@ export async function startJob({ jobsDir, id, command, cwd, revision = null, inp
     supervisorPid: null, supervisorStartedAt: null, childPid: null, childStartedAt: null, log: 'log.txt',
   };
   writeAtomic(path.join(dir, 'job.json'), record);
-  const pid = await launch([process.execPath, jobCli, 'supervise', '--jobs-dir', path.resolve(jobsDir), '--id', id], record.cwd);
+  // The supervisor's own folder is the code's, not the work's: it never holds the work folder open.
+  const pid = await launch([process.execPath, jobCli, 'supervise', '--jobs-dir', path.resolve(jobsDir), '--id', id], path.dirname(jobCli));
   return { id, dir, launcherPid: pid };
 }
 
@@ -172,6 +174,15 @@ export async function supervise(jobsDir, id) {
     artifacts: (record.artifacts ?? []).map((name) => ({ path: name, exists: fs.existsSync(path.resolve(record.cwd, name)) })),
     by: 'supervisor',
   });
+  // Completion is an event: a packet step's supervisor advances its packet at once (the next step starts within seconds), instead of
+  // waiting for the next scheduled pass. A failure here is harmless: the one-minute pulse and the watchdog reconcile it.
+  const packet = /^packet:([a-z0-9-]+):/u.exec(record.kind ?? '')?.[1];
+  if (packet) {
+    try {
+      const { advanceNow } = await import('./packets.mjs');
+      await advanceNow({ stateDir: path.dirname(path.resolve(jobsDir)), only: packet });
+    } catch { /* reconciled by the next pass */ }
+  }
   return 0;
 }
 
@@ -228,11 +239,17 @@ const matches = (starts, pid, recorded) => {
 /** Pids worth looking up for the given job records (the job's own supervisor and command). */
 export const jobPids = (records) => records.flatMap((r) => [r?.supervisorPid, r?.childPid]).filter((pid) => Number.isSafeInteger(pid));
 
+// process.kill(pid, 0) only asks whether the pid exists (no signal is sent, on Windows too).
+export function pidAlive(pid) {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+}
+
 /**
  * State of a job: missing | starting | running | done | stale. `starts` (pid -> start ms, or null when unknown) decides whether a
  * stale job's processes are still there; a stale job is one whose supervisor stopped refreshing the heartbeat.
  */
-export function jobStatus(jobsDir, id, now, { staleMs = DEFAULT_STALE_MS, startGraceMs = DEFAULT_START_GRACE_MS } = {}) {
+export function jobStatus(jobsDir, id, now, { staleMs = DEFAULT_STALE_MS, startGraceMs = DEFAULT_START_GRACE_MS, alive = pidAlive } = {}) {
   const dir = jobDir(jobsDir, id);
   const record = readJson(path.join(dir, 'job.json'));
   const done = readJson(path.join(dir, 'done.json'));
@@ -246,6 +263,13 @@ export function jobStatus(jobsDir, id, now, { staleMs = DEFAULT_STALE_MS, startG
       reason: age > startGraceMs ? `supervisor never started (${Math.round(age / 1000)} s since the job was created)` : null };
   }
   const age = now - beatAt;
+  // The supervisor's pid is gone and it left no done.json (read again: it may have just written it and exited).
+  if (record.state === 'running' && Number.isSafeInteger(record.supervisorPid) && !alive(record.supervisorPid)) {
+    const late = readJson(path.join(dir, 'done.json'));
+    if (late) return { state: 'done', record, done: late };
+    return { state: 'stale', record, done: null, heartbeatAgeMs: age,
+      reason: `worker stopped responding: supervisor process ${record.supervisorPid} is gone (heartbeat ${Math.round(age / 1000)} s old)` };
+  }
   const limit = Math.max(staleMs, 3 * (record.heartbeatMs ?? DEFAULT_HEARTBEAT_MS));
   if (age > limit) {
     return { state: 'stale', record, done: null, heartbeatAgeMs: age,

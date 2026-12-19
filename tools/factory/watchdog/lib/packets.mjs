@@ -13,10 +13,13 @@
 // reset (no attempt used, at most MAX_EXTERNAL waits) instead of retrying in a loop.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { ATTEMPT_DELAYS, withWatchdogLock } from './episodes.mjs';
 import {
-  binding as bindingOf, finishStale, jobPids, jobStatus, logTail, readJson, startJob,
+  binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob,
 } from './jobs.mjs';
+import { probeDependencies } from './deps.mjs';
 
 export const PACKET_ID = /^[a-z0-9][a-z0-9-]{0,60}$/u;
 const STEP_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/u;
@@ -39,8 +42,13 @@ export function validatePacket(packet) {
     if (names.has(step?.name)) errors.push(`${at}.name repeated`);
     names.add(step?.name);
     if (!NEEDS.has(step?.needs)) errors.push(`${at}.needs must be machine, ai or owner`);
-    if (step?.needs === 'machine' && (!Array.isArray(step.command) || !step.command.length || step.command.some((p) => typeof p !== 'string'))) {
-      errors.push(`${at}.command must be a non-empty string array`);
+    const isCommand = (value) => Array.isArray(value) && value.length && value.every((p) => typeof p === 'string');
+    if (step?.needs === 'machine' && !isCommand(step.command) && !isCommand(step.poll?.command)) {
+      errors.push(`${at}.command (or poll.command) must be a non-empty string array`);
+    }
+    if (step?.poll !== undefined && (step.needs !== 'machine' || !isCommand(step.poll?.command) ||
+        (step.poll.pendingExitCodes !== undefined && (!Array.isArray(step.poll.pendingExitCodes) || !step.poll.pendingExitCodes.every(Number.isSafeInteger))))) {
+      errors.push(`${at}.poll needs a command and integer pendingExitCodes, on a machine step`);
     }
     if (step?.needs !== 'machine' && typeof step?.prompt !== 'string') errors.push(`${at}.prompt is required for ${step?.needs} steps`);
     if (step?.maxAttempts !== undefined && !(Number.isSafeInteger(step.maxAttempts) && step.maxAttempts >= 1 && step.maxAttempts <= 5)) {
@@ -120,11 +128,14 @@ export const resumePrompt = (packet, step, dir) => [
  * Returns { rows, actions }: rows are escalation rows for the watchdog's episodes; actions say what ran.
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
-  delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill } = {}) {
+  delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll } = {}) {
   const rows = [];
   const actions = [];
   for (const id of listPackets(packetsDir)) {
+    if (only && id !== only) continue;
     const dir = path.join(packetsDir, id);
+    // The owner's stop: nothing is started, retried or restarted for this packet until the file is removed.
+    if (fs.existsSync(path.join(dir, 'stop'))) { actions.push({ packet: id, result: 'stopped by the owner (stop file); nothing started' }); continue; }
     const packet = readJson(path.join(dir, 'packet.json'));
     const errors = validatePacket(packet);
     if (errors.length || packet.id !== id) {
@@ -133,7 +144,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     }
     const run = async () => {
       const progress = readProgress(dir, packet);
-      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill });
+      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
       actions.push(...out.actions);
@@ -152,7 +163,7 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
   };
 }
 
-async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill }) {
+async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll }) {
   const rows = [];
   const actions = [];
   const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
@@ -167,14 +178,16 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     delete progress.completedAt;
   };
 
-  const fail = (step, s, reason) => {
+  // An interruption (the worker died, a restart) is not the step's fault: the first retry is immediate, later ones back off.
+  const fail = (step, s, reason, interrupted = false) => {
     const max = step.maxAttempts ?? (step.needs === 'ai' ? 1 : 2);
+    const wait = interrupted ? [0, ...delays] : delays;
     if (s.attempts >= max) {
       s.status = 'escalated';
       s.reason = `step ${step.name} failed ${s.attempts} time(s); last: ${reason}`;
     } else {
       s.status = 'retry-wait';
-      s.nextAttemptAt = now + delays[Math.min(s.attempts - 1, delays.length - 1)];
+      s.nextAttemptAt = now + wait[Math.min(s.attempts - 1, wait.length - 1)];
       s.reason = `attempt ${s.attempts} failed: ${reason}; next try after ${new Date(s.nextAttemptAt).toISOString()}`;
     }
     note(step.name, s.reason);
@@ -204,7 +217,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     }
 
     if (s.status === 'running') {
-      const status = jobStatus(jobsDir, s.jobId, now, { staleMs, startGraceMs });
+      const status = jobStatus(jobsDir, s.jobId, now, { staleMs, startGraceMs, ...(alive ? { alive } : {}) });
       if (status.state === 'starting' || status.state === 'running') {
         actions.push({ packet: packet.id, step: step.name, result: `running ${s.jobId}` });
         return { rows, actions };
@@ -221,7 +234,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         }
         if (act) finishStale(jobsDir, s.jobId, status, starts, kill ? { kill, now } : { now });
         actions.push({ packet: packet.id, step: step.name, result: `${act ? 'stopped' : 'would stop'} ${s.jobId}: ${status.reason}` });
-        fail(step, s, status.reason);
+        fail(step, s, status.reason, true);
       } else {
         const done = status.done;
         if (done.revision !== current.revision || done.inputHash !== current.inputHash) {
@@ -250,6 +263,45 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
             note(step.name, s.reason);
           } else fail(step, s, reason);
         }
+      }
+    }
+
+    if (s.status === 'waiting-event') {
+      // Asynchronous hand-over: nothing occupies a worker while CI or Home Stretch runs. Each pass checks the real state once
+      // (reconciling a missed event), and only then moves on.
+      if (now < (s.nextAttemptAt ?? 0)) {
+        actions.push({ packet: packet.id, step: step.name, result: `waiting for ${step.name} (next check ${new Date(s.nextAttemptAt).toISOString()})` });
+        return { rows, actions };
+      }
+      const result = poll(step.poll.command, packet.cwd);
+      const pending = step.poll.pendingExitCodes ?? [8];
+      if (result.code === 0) {
+        s.status = 'done';
+        s.reason = null;
+        s.evidence = { poll: step.poll.command.join(' '), outputHash: createHash('sha256').update(result.output).digest('hex'),
+          revision: s.waitRevision, inputHash: s.waitInputHash, finishedAt: new Date(now).toISOString() };
+        if (!sameBinding(s.evidence)) {
+          s.status = 'pending';
+          s.reason = `refused: ${step.name} passed for ${s.waitRevision}, the packet is now at ${current.revision}`;
+          note(step.name, s.reason);
+        } else {
+          note(step.name, `passed (${step.poll.command.join(' ')})`);
+          actions.push({ packet: packet.id, step: step.name, result: `completed ${step.name} (event)` });
+          continue;
+        }
+      } else if (pending.includes(result.code)) {
+        const limit = (step.poll.maxWaitMinutes ?? 240) * 60_000;
+        if (now - s.waitSince > limit) {
+          s.status = 'escalated';
+          s.reason = `${step.name} still pending after ${step.poll.maxWaitMinutes ?? 240} minutes`;
+          note(step.name, s.reason);
+        } else {
+          s.nextAttemptAt = now + (step.poll.everyMinutes ?? 2) * 60_000;
+          actions.push({ packet: packet.id, step: step.name, result: `waiting for ${step.name} (pending)` });
+          return { rows, actions };
+        }
+      } else {
+        fail(step, s, `${step.poll.command.join(' ')} exited ${result.code}: ${result.output.trim().split('\n').at(-1) ?? ''}`);
       }
     }
 
@@ -290,6 +342,13 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       return { rows, actions };
     }
 
+    if (step.poll && !step.command) {
+      s.attempts++;
+      Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
+      note(step.name, `waiting for the event: ${step.poll.command.join(' ')}`);
+      if (act) writeProgress(dir, progress);
+      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll });
+    }
     const command = step.needs === 'ai' ? [...ai.command, resumePrompt(packet, step, dir)] : step.command;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
@@ -316,7 +375,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
 }
 
 /** Marks a waiting (ai/owner) step done, bound to the packet's current revision and inputs; or re-arms an escalated step. */
-export async function settleStep(packetsDir, id, stepName, verb, note = '', now = Date.now()) {
+export class InvalidTransition extends Error {}
+
+export async function settleStep(packetsDir, id, stepName, verb, note = '', now = Date.now(), revision = null) {
   const dir = path.join(packetsDir, id);
   const packet = readJson(path.join(dir, 'packet.json'));
   if (validatePacket(packet).length) throw new Error(`packet ${id} is missing or invalid`);
@@ -326,8 +387,18 @@ export async function settleStep(packetsDir, id, stepName, verb, note = '', now 
     const progress = readProgress(dir, packet);
     const s = progress.steps[stepName];
     if (verb === 'complete') {
-      if (s.status !== 'waiting-ai' && s.status !== 'waiting-owner') throw new Error(`step ${stepName} is ${s.status}, not waiting for a person or AI`);
+      // Invalid transitions are refused, not reported afterwards.
+      if (s.status === 'done') throw new InvalidTransition(`step ${stepName} is already done (duplicate completion refused)`);
       const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
+      const index = packet.steps.indexOf(step);
+      const open = packet.steps.slice(0, index).filter((earlier) => {
+        const e = progress.steps[earlier.name];
+        return e.status !== 'done' || e.evidence?.revision !== current.revision || e.evidence?.inputHash !== current.inputHash;
+      });
+      if (open.length) throw new InvalidTransition(`step ${stepName} cannot be completed before ${open.map((e) => e.name).join(', ')} (skipped steps refused)`);
+      if (s.status !== 'waiting-ai' && s.status !== 'waiting-owner') throw new InvalidTransition(`step ${stepName} is ${s.status}; only a step waiting for a person or AI is completed by hand`);
+      if (!note.trim()) throw new InvalidTransition('a completion needs --note with what was done (missing evidence refused)');
+      if (revision && revision !== current.revision) throw new InvalidTransition(`evidence for revision ${revision} refused: the packet is at ${current.revision}`);
       Object.assign(s, { status: 'done', reason: null, evidence: { by: 'person-or-ai', note, ...current, finishedAt: new Date(now).toISOString() } });
     } else {
       if (!['escalated', 'blocked-external'].includes(s.status)) throw new Error(`step ${stepName} is ${s.status}, not escalated or blocked`);
@@ -352,4 +423,34 @@ export function addPacket(packetsDir, packet) {
   }
   fs.writeFileSync(path.join(dir, 'packet.json'), JSON.stringify(packet, null, 2) + '\n', { flag: 'wx' });
   return dir;
+}
+
+export function runPoll(command, cwd) {
+  const result = spawnSync(command[0] === 'node' ? process.execPath : command[0], command.slice(1), {
+    cwd, encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 1024 * 1024,
+  });
+  return { code: result.status ?? (result.error ? 127 : 1), output: `${result.stdout ?? ''}${result.stderr ?? ''}` };
+}
+
+/**
+ * The light pass (packet.mjs advance, the one-minute Unravis-FactoryPulse task, and every supervisor when its job ends): packets
+ * only, dependencies probed only when a waiting step needs them, process start times looked up only when a step is running.
+ */
+export async function advanceNow({ stateDir, only = null, act = true, now = Date.now(), env = process.env } = {}) {
+  const packetsDir = path.join(stateDir, 'packets');
+  const jobsDir = path.join(stateDir, 'jobs');
+  const ids = listPackets(packetsDir).filter((id) => !only || id === only);
+  if (!ids.length) return { rows: [], actions: [] };
+  const required = new Set();
+  for (const id of ids) {
+    const packet = readJson(path.join(packetsDir, id, 'packet.json'));
+    const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of step.requires ?? []) required.add(name);
+  }
+  const deps = required.size ? (await probeDependencies([...required], { env, now })).results : {};
+  const pids = packetJobPids(packetsDir, jobsDir);
+  const starts = pids.length ? await processStarts(pids) : new Map();
+  let ai = null;
+  try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
+  return advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only });
 }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { jobStatus, processStarts, readJson, startJob } from './lib/jobs.mjs';
+import { binding, jobStatus, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
 import { addPacket, advancePackets, classifyLimit, packetJobPids, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -24,7 +24,9 @@ function sandbox(t) {
   fs.mkdirSync(s.work, { recursive: true });
   t.after(async () => {
     // Let the last started job finish (its cwd is in the sandbox) before removing the folder.
-    await waitFor(() => (fs.existsSync(s.jobsDir) ? fs.readdirSync(s.jobsDir) : []).every((id) => fs.existsSync(path.join(s.jobsDir, id, 'done.json'))), 10_000);
+    const ids = () => (fs.existsSync(s.jobsDir) ? fs.readdirSync(s.jobsDir) : []);
+    await waitFor(() => ids().every((id) => fs.existsSync(path.join(s.jobsDir, id, 'done.json')) &&
+      !pidAlive(readJson(path.join(s.jobsDir, id, 'job.json'))?.supervisorPid)), 15_000);
     await new Promise((resolve) => setTimeout(resolve, 300));
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   });
@@ -96,8 +98,9 @@ test('starter killed: the job outlives it and writes its done record', { timeout
   assert.equal(fs.existsSync(control), false, 'without the wrapper the work is lost');
 });
 
-// 2. A gate finishes while no AI session exists: the next pass sees done.json and starts the next step by itself.
-test('job completes with no AI around: the next step starts on the next pass, then the packet completes', { timeout: 90_000 }, async (t) => {
+// 2. A gate finishes while no AI session exists. Its supervisor treats completion as an event and advances the packet itself, so
+//    the next step starts within seconds with no scheduled pass and no AI. Without that, the step stays done-but-unseen until someone looks.
+test('job completes with no AI around: the next step starts by itself within seconds, then the packet completes', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'two-step', cwd: s.work, inputs: [], steps: [
     machine('gate', writeLater(path.join(s.work, 'gate.txt'), 800), { check: { exitCode: 0, files: ['gate.txt'] }, heartbeatMs: 200 }),
@@ -107,14 +110,13 @@ test('job completes with no AI around: the next step starts on the next pass, th
   assert.deepEqual(r.actions.map((a) => a.result), ['started two-step.gate.1']);
   r = await pass(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['running two-step.gate.1'], 'one step at a time: nothing else starts while it runs');
-  await doneOf(s, 'two-step.gate.1');
-  r = await pass(s);
-  assert.deepEqual(r.actions.map((a) => a.result), ['completed two-step.gate.1', 'started two-step.report.1']);
-  await doneOf(s, 'two-step.report.1');
-  r = await pass(s);
-  assert.deepEqual(r.actions.map((a) => a.result), ['completed two-step.report.1', 'complete']);
+  // No more passes from here on: only the supervisors act.
+  assert(await waitFor(() => progress(s, 'two-step')?.completedAt, 60_000), 'the packet completed with no pass and no AI');
   const p = progress(s, 'two-step');
-  assert(p.completedAt);
+  const gateDone = Date.parse(readJson(path.join(s.jobsDir, 'two-step.gate.1', 'done.json')).finishedAt);
+  const reportCreated = Date.parse(readJson(path.join(s.jobsDir, 'two-step.report.1', 'job.json')).createdAt);
+  console.log(`# measured: next step created ${reportCreated - gateDone} ms after the gate's done record`);
+  assert(reportCreated - gateDone < 30_000);
   assert.equal(p.steps.gate.evidence.jobId, 'two-step.gate.1');
   assert.equal(typeof p.steps.gate.evidence.inputHash, 'string');
   assert.deepEqual(jobsOf(s), ['two-step.gate.1', 'two-step.report.1'], 'each step ran exactly once');
@@ -131,7 +133,9 @@ test('worker unresponsive: stale heartbeat -> killed, retried once, then escalat
     const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, id, 'job.json')); return j?.childPid && j; });
     orphans.push(record.childPid);
     killOnly(record.supervisorPid); // the worker stops responding; its command is left behind, hung
+    const killedAt = Date.now();
     assert(await waitFor(() => jobStatus(s.jobsDir, id, Date.now(), fast).state === 'stale', 10_000));
+    console.log(`# measured: ${id} seen as stale ${Date.now() - killedAt} ms after its supervisor was killed (pid check)`);
   };
   let r = await passWithStarts(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['started hangs.gate.1']);
@@ -142,13 +146,27 @@ test('worker unresponsive: stale heartbeat -> killed, retried once, then escalat
   await hang('hangs.gate.2');
   const last = await passWithStarts(s);
   const row = last.rows.find((x) => x.class === 'packet-escalated');
-  assert.match(row?.reason ?? '', /step gate failed 2 time\(s\); last: worker stopped responding: heartbeat/u);
+  assert.match(row?.reason ?? '', /step gate failed 2 time\(s\); last: worker stopped responding: supervisor process \d+ is gone/u);
   assert.equal(readJson(path.join(s.jobsDir, 'hangs.gate.1', 'done.json')).status, 'killed');
   const alive = await processStarts(orphans);
   assert.equal(alive.size, 0, 'both orphaned commands were killed');
   const again = await passWithStarts(s);
   assert.deepEqual(jobsOf(s), ['hangs.gate.1', 'hangs.gate.2'], 'escalated: no endless retries');
   assert.equal(again.rows[0].class, 'packet-escalated');
+});
+
+test('hung supervisor (pid still there, heartbeat stopped): seen through the heartbeat age alone', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'frozen', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 1, heartbeatMs: 100 })] });
+  await pass(s);
+  const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'frozen.gate.1', 'job.json')); return j?.childPid && j; });
+  killOnly(record.supervisorPid);
+  const stillThere = () => true; // as if the pid were alive but frozen
+  assert.equal(jobStatus(s.jobsDir, 'frozen.gate.1', Date.now(), { ...fast, alive: stillThere }).state, 'running');
+  assert(await waitFor(() => jobStatus(s.jobsDir, 'frozen.gate.1', Date.now(), { ...fast, alive: stillThere }).state === 'stale', 10_000));
+  const r = await passWithStarts(s, { alive: stillThere });
+  assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
+  assert.equal((await processStarts([record.childPid])).size, 0, 'its hung command was killed');
 });
 
 test('hung command past its time limit: the supervisor stops it and the step fails with the reason', { timeout: 60_000 }, async (t) => {
@@ -261,10 +279,15 @@ test('limit and sign-in classification, and AI off by default: waiting for intel
 // 6. Restart: the runner's state is reloaded from disk and the processes are gone.
 test('restart: a result written while nobody watched is used once; a dead job is retried exactly once; a lost launch starts once', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
-  // (a) the job finished during the "outage": no rerun.
-  addPacket(s.packetsDir, { schema: 1, id: 'finished-offline', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'a.txt'), 10), { heartbeatMs: 200 })] });
-  await pass(s);
-  await doneOf(s, 'finished-offline.gate.1');
+  // (a) the job finished during the "outage" and its completion event was lost: the next pass reconciles it, no rerun.
+  addPacket(s.packetsDir, { schema: 1, id: 'finished-offline', cwd: s.work, steps: [machine('gate', 'process.exit(0)')] });
+  const bound = binding({ cwd: s.work, inputs: [] });
+  const offDir = path.join(s.jobsDir, 'finished-offline.gate.1');
+  fs.mkdirSync(offDir, { recursive: true });
+  fs.writeFileSync(path.join(offDir, 'job.json'), JSON.stringify({ schema: 1, id: 'finished-offline.gate.1', kind: 'packet:finished-offline:gate', command: [node], cwd: s.work, createdAt: new Date().toISOString(), state: 'running', ...bound }));
+  fs.writeFileSync(path.join(offDir, 'done.json'), JSON.stringify({ schema: 1, id: 'finished-offline.gate.1', status: 'passed', exitCode: 0, finishedAt: new Date().toISOString(), ...bound }));
+  fs.writeFileSync(path.join(s.packetsDir, 'finished-offline', 'progress.json'), JSON.stringify({ schema: 1, id: 'finished-offline', history: [],
+    steps: { gate: { status: 'running', attempts: 1, runs: 1, externalWaits: 0, jobId: 'finished-offline.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
   // (b) a job whose processes vanished in the restart: records say running, heartbeat old, no done.json.
   addPacket(s.packetsDir, { schema: 1, id: 'died', cwd: s.work, steps: [machine('gate', writeLater(path.join(s.work, 'b.txt'), 10), { heartbeatMs: 200 })] });
   const old = new Date(Date.now() - 3600_000).toISOString();
@@ -297,19 +320,16 @@ test('stale evidence is refused and finished steps are reopened when inputs chan
   const s = sandbox(t);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v1');
   addPacket(s.packetsDir, { schema: 1, id: 'bound', cwd: s.work, inputs: ['input.txt'], steps: [
-    machine('gate', writeLater(path.join(s.work, 'g.txt'), 300), { heartbeatMs: 200 }),
+    machine('gate', writeLater(path.join(s.work, 'g.txt'), 1500), { heartbeatMs: 200 }),
   ] });
   await pass(s);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v2'); // changed while the gate ran
-  await doneOf(s, 'bound.gate.1');
-  let r = await pass(s);
-  assert.match(progress(s, 'bound').history.at(-2).text, /refused the result of bound\.gate\.1/u);
-  assert.deepEqual(r.actions.map((a) => a.result), ['started bound.gate.2']);
-  await doneOf(s, 'bound.gate.2');
-  r = await pass(s);
-  assert.equal(progress(s, 'bound').steps.gate.status, 'done');
+  assert(await waitFor(() => progress(s, 'bound').steps.gate.status === 'done', 30_000));
+  const history = progress(s, 'bound').history.map((h) => h.text);
+  assert(history.some((text) => /^refused the result of bound\.gate\.1/u.test(text)), history.join('\n'));
+  assert.equal(progress(s, 'bound').steps.gate.evidence.jobId, 'bound.gate.2', 'only the run on the current inputs counts');
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v3');
-  r = await pass(s);
+  const r = await pass(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['started bound.gate.3'], 'old evidence is not reused for new inputs');
 });
 
