@@ -179,8 +179,9 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   `<state>/continuity.json` `{ "ai": { "command": [...] } }` is that command started, once per step. A usage-limit or sign-in failure is an
   external blocker: it waits for the reset (no attempt used, at most 6 waits).
 - **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
-  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason); the app and the dashboard
-  are reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
+  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). The Factory dashboard is
+  restarted through `Unravis-FactoryDashboard` (`Start-Dashboard.ps1 -Install`) and must answer `/api/version`, so an older process left on
+  the port counts as down; the Home Stretch app is reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 

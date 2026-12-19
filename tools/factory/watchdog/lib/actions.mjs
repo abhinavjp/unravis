@@ -1,11 +1,11 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { RC_VERSION, RESUME_TASK } from './release-resume.mjs';
-import { REDEPLOY_TASK } from './deps.mjs';
+import { DASHBOARD_TASK, REDEPLOY_TASK } from './deps.mjs';
 
 export const HOUSEKEEPING = 'Unravis-Housekeeping';
 export const startTask = (name) => ['Start-ScheduledTask', ['-TaskName', name]];
-const allowed = [startTask(HOUSEKEEPING), startTask(RESUME_TASK), startTask(REDEPLOY_TASK)];
+const allowed = [startTask(HOUSEKEEPING), startTask(RESUME_TASK), startTask(REDEPLOY_TASK), startTask(DASHBOARD_TASK)];
 const LOOKUP_TIMEOUT = 15_000;
 const RECOVERY_TIMEOUT = 30_000;
 export const psLiteral = (value) => "'" + value.replaceAll("'", "''") + "'";
@@ -23,7 +23,7 @@ export function powershell(script, timeout = LOOKUP_TIMEOUT, run = command) {
 
 export function executeAllowed(cmd, args, run = command) {
   if (cmd === 'Start-ScheduledTask' && args.length === 2 && args[0] === '-TaskName' &&
-      (args[1] === HOUSEKEEPING || args[1] === RESUME_TASK || args[1] === REDEPLOY_TASK)) {
+      (args[1] === HOUSEKEEPING || args[1] === RESUME_TASK || args[1] === REDEPLOY_TASK || args[1] === DASHBOARD_TASK)) {
     return powershell(`Start-ScheduledTask -TaskName ${psLiteral(args[1])} -ErrorAction Stop`, RECOVERY_TIMEOUT, run);
   }
   throw new BlockedAction('Recovery command is outside the built-in executor');
@@ -47,5 +47,6 @@ export function recoveryFor(row) {
   }
   // Docker and the Home Stretch agent come back through the existing redeploy task (it starts Docker Desktop and the agent).
   if (row.class === 'dependency-down' && row.recoveryTask === REDEPLOY_TASK) return startTask(REDEPLOY_TASK);
+  if (row.class === 'dependency-down' && row.recoveryTask === DASHBOARD_TASK) return startTask(DASHBOARD_TASK);
   return null;
 }
