@@ -21,7 +21,8 @@ const goSource = fs.readFileSync(path.join(repo, 'internal', 'blackbox', 'sqlgra
 const goConst = (name) => {
   const m = goSource.match(new RegExp('const ' + name + ' = ((?:`[^`]*`|\\s*\\+\\s*|SQLLoginPlaceholder)+)'));
   assert.ok(m, 'no Go constant ' + name);
-  return m[1].replace(/`\s*\+\s*SQLLoginPlaceholder\s*\+\s*`/g, '{{login}}').replace(/^`|`$/g, '');
+  // Go drops carriage returns from a raw string, so the constant has none even when the file is checked out with CRLF.
+  return m[1].replace(/\r/g, '').replace(/`\s*\+\s*SQLLoginPlaceholder\s*\+\s*`/g, '{{login}}').replace(/^`|`$/g, '');
 };
 const WINDOWS = goConst('SQLGrantScript');
 const TEMPLATE = goConst('SQLLoginGrantTemplate');
@@ -109,7 +110,7 @@ test('FID-24 the admin note of a No-access card carries the same grant as the gu
 });
 
 test('FID-24 the approved charts prototype uses the same identifier rule as the window and the recorder', () => {
-  const proto = fs.readFileSync(path.join(repo, 'web', 'prototype', 'blackbox-status-charts-PROTOTYPE.html'), 'utf8');
+  const proto = fs.readFileSync(path.join(repo, 'web', 'prototype', 'blackbox-status-charts-PROTOTYPE.html'), 'utf8').replace(/\r\n/g, '\n');
   const line = proto.split('\n').find((l) => l.startsWith('const sqlIdent = '));
   assert.ok(line, 'the prototype has no sqlIdent');
   const protoIdent = new Function('return ' + line.slice('const sqlIdent = '.length).replace(/;\s*$/, ''))();
