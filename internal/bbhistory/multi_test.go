@@ -136,3 +136,44 @@ func TestBL1211FanOut(t *testing.T) {
 		}
 	})
 }
+
+// Found on a live 7-day read of three servers: the coverage pass of the first two spent the request budget, the third was not read, and the
+// first page came back with no rows and no cursor, a dead end. Now the unread server says coverageTo (the range start) and the page hands a
+// cursor at the range start, from which the timeline pages reach every server.
+func TestBL1211RequestBudgetFirstPageIsNotADeadEnd(t *testing.T) {
+	fixture(t, "three servers, the request budget spent by the first two: a start cursor, and the third server is read on the next pages", func(t *testing.T) {
+		rec := twoHours(t)
+		servers := []Server{serverAs(rec, "bb-0000000000000000000000a1", "A"), serverAs(rec, "bb-0000000000000000000000b2", "B"), serverAs(rec, "bb-0000000000000000000000c3", "C")}
+		o := opts()
+		o.MaxReadBytes = 10 << 10 // each server's coverage is cut early ...
+		o.RequestBytes = 16 << 10 // ... and two of them spend the request
+		r := req(at(15, 0, 0), at(17, 0, 0), "cpu")
+		first, err := RunMany(context.Background(), servers, r, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := first.Servers[2]
+		if c.Status != StatusCollectionFailed || c.Reason != "request-budget" || c.CoverageTo == nil || !c.CoverageTo.Equal(at(15, 0, 0)) {
+			t.Fatalf("unread server %+v", c)
+		}
+		if first.Page.NextCursor == "" {
+			t.Fatalf("the first page is a dead end: %d rows and no cursor", len(first.Timeline))
+		}
+		seen := map[string]int{}
+		r.Page.Cursor = first.Page.NextCursor
+		o.MaxReadBytes, o.RequestBytes = 0, 0 // the timeline pages read little
+		for i := 0; i < 50 && r.Page.Cursor != ""; i++ {
+			page, err := RunMany(context.Background(), servers, r, o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, row := range page.Timeline {
+				seen[row.Server]++
+			}
+			r.Page.Cursor = page.Page.NextCursor
+		}
+		if len(seen) != 3 || seen[servers[0].ID] != 120 || seen[servers[1].ID] != 120 || seen[servers[2].ID] != 120 {
+			t.Fatalf("rows per server %v, want 120 each", seen)
+		}
+	})
+}

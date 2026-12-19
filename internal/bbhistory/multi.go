@@ -69,7 +69,13 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			if ctx.Err() != nil {
 				reason = "cancelled"
 			}
-			out.Servers = append(out.Servers, ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader})
+			res := ServerResult{Host: srv.Host, ID: srv.ID, Status: StatusCollectionFailed, Reason: reason, Evidence: EvidenceReader}
+			if q.needCov {
+				// Nothing of it was read, which says nothing about its recording: its coverage starts at the range start (ask again for it).
+				from := q.from
+				res.CoverageTo = &from
+			}
+			out.Servers = append(out.Servers, res)
 			cutNone = true // its rows are unknown: no row of another server can be shown in order
 			lost[serverKey(srv)] = true
 			continue
@@ -156,6 +162,11 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 	if more && kept > 0 {
 		l := rows[kept-1]
 		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: l.T, Srv: l.Server, C: l.Collector, S: l.Seq, Run: l.Run, Lost: sortedKeys(lost)})
+	} else if (more || cutNone) && kept == 0 && q.cur == nil && q.needRows {
+		// A first page whose coverage spent the budget before every server could give rows in order (several servers over a long range): it
+		// has no row to continue from, so it hands a cursor at the range start. It sorts before every row, so the next page (the timeline alone,
+		// which reads little) starts the timeline from the beginning; no row comes before it, so no server has lost rows yet.
+		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: q.from})
 	}
 	return out, nil
 }
