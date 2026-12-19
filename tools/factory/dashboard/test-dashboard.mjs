@@ -54,6 +54,7 @@ function fixture(over = {}) {
     },
     gh: async (args) => ghStub(args),
     listProcesses: async () => procs,
+    developFetchedAt: async () => NOW - 5 * MIN,
     listTasks: async () => [{ name: 'Unravis-FactoryWatchdog', state: 'Ready', lastRun: iso(NOW - 6 * MIN), lastResult: 0, nextRun: iso(NOW + 4 * MIN) },
       { name: 'Unravis rc slot', state: 'Disabled', lastRun: iso(NOW - 9 * 24 * 60 * MIN), lastResult: 1, nextRun: iso(NOW + 60 * MIN) }],
     ...over.ctx,
@@ -371,7 +372,7 @@ beat(); setInterval(beat, 250);`);
   snap = await run(f.ctx);
   const r2 = panel(snap, 'rc');
   assert.equal(r2.data.auto.enabled, true); assert.equal(r2.data.nextAt, NOW + 60 * MIN);
-  assert.match(r2.data.readiness, /^not ready: newest develop push run of ci\.yml is failure \(feedface\)/); assert.equal(r2.health, 'blocked');
+  assert.match(r2.data.readiness, /^not ready: newest finished develop push run of GitHub Actions ci\.yml is failure \(feedface\)/); assert.equal(r2.health, 'blocked');
   write(path.join(f.ctx.rcslotDir, 'rc-auto.json'), { enabled: 'yes' });
   assert.equal(panel(await run(f.ctx), 'rc').data.auto.enabled, false, 'anything but "enabled": true is off, as in Invoke-RcSlot.ps1');
   // Green, 4 commits waiting, 15 h since the last rc and automatic release off: the cadence objective is missed, said plainly.
@@ -380,6 +381,23 @@ beat(); setInterval(beat, 250);`);
   const r3 = panel(await run(f.ctx), 'rc');
   assert.equal(r3.health, 'blocked'); assert.match(r3.data.cadence, /cadence objective is missed: 15 h since v0\.1\.0-rc\.9 with 4 commit\(s\) waiting/);
   ghOverride = {};
+
+  // The installed slot script predates rc-auto.json: the switch is not read, the task state decides, and the page says so.
+  write(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'), '# old slot, inline promote and release');
+  f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Disabled', lastRun: iso(NOW - 60 * MIN), lastResult: 1, nextRun: null }];
+  let r4 = await run(f.ctx);
+  assert.equal(panel(r4, 'rc').data.auto.enabled, false); assert.equal(panel(r4, 'rc').health, 'blocked');
+  assert.ok(r4.failures.some((x) => x.panel === 'rc' && /predates rc-auto\.json/.test(x.text)));
+  f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Ready', lastRun: iso(NOW - 60 * MIN), lastResult: 0, nextRun: iso(NOW + 30 * MIN) }];
+  r4 = await run(f.ctx);
+  assert.equal(panel(r4, 'rc').data.auto.enabled, true, 'an old slot acts whenever its task is enabled, file or not');
+  fs.rmSync(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'));
+  // Backlog freshness is the last fetch of develop: an hour-old fetch is STALE.
+  f.ctx.developFetchedAt = async () => NOW - 60 * MIN;
+  assert.equal(panel(await run(f.ctx), 'backlog').status, 'STALE');
+  f.ctx.developFetchedAt = async () => null;
+  assert.equal(panel(await run(f.ctx), 'backlog').status, 'UNAVAILABLE');
+  f.ctx.developFetchedAt = async () => NOW - 5 * MIN;
 
   // AI usage: a stale reading is unavailable, with its source named; no number from it is shown.
   const status = JSON.parse(fs.readFileSync(path.join(f.factoryDir, 'status.json'), 'utf8'));

@@ -66,7 +66,7 @@ const at = (ms) => ms ? stamp(ms) + ' (' + ago(Date.now() - ms) + ')' : 'no time
 
 const renderers = {
   rc(d, box) {
-    box.append(kv([['latest rc', d.latest.tag], ['hours since', d.latest.sinceHours], ['commits waiting on develop', d.ahead === null ? '?' : d.ahead], ['automatic release', d.auto.enabled ? 'ON' : 'OFF']]));
+    box.append(kv([['latest rc', d.latest.tag], ['hours since', d.latest.sinceHours], ['commits waiting on develop', d.ahead === null ? '?' : d.ahead], ['automatic release', d.auto.enabled === null ? '?' : d.auto.enabled ? 'ON' : 'OFF']]));
     box.append(el('div', '', 'Published ' + at(d.latest.publishedAt) + '.'));
     box.append(el('div', 'sum', 'Readiness: ' + d.readiness));
     if (d.cadence) box.append(el('div', 'warn', d.cadence));
@@ -79,9 +79,9 @@ const renderers = {
     for (const p of ['Must', 'Should']) {
       const t = d.tally[p];
       box.append(el('h2', '', p));
-      box.append(kv([['ticked', t.done + ' / ' + t.total], ['open', t.open], ['built, awaiting live check', t.built], ['partial', t.partial], ['deferred', t.deferred], ['say blocked', t.blocked]]));
+      box.append(kv([['ticked', t.done + ' / ' + t.total], ['open', t.open], ['named by a develop commit', t.built], ['partial', t.partial], ['deferred', t.deferred], ['say blocked', t.blocked]]));
       const b = el('div', 'bar'); const i = el('i'); i.style.width = (t.total ? Math.round(100 * t.done / t.total) : 0) + '%'; b.append(i); box.append(b);
-      if (d.open[p].length) box.append(table(['Item', 'Remaining (not built first, then file order)', 'Section', 'State'], d.open[p], (r, k) => [r.id, r.text, r.section, r.built ? 'built, not ticked' : tag(r.health === 'blocked' ? 'blocked' : 'healthy')][k]));
+      if (d.open[p].length) box.append(table(['Item', 'Remaining (not named by a commit first, then file order)', 'Section', 'State'], d.open[p], (r, k) => [r.id, r.text, r.section, r.built ? 'named by a commit, not ticked' : tag(r.health === 'blocked' ? 'blocked' : 'healthy')][k]));
     }
     box.append(el('div', 'note', 'Rule: ' + d.rule + '. origin/develop ' + d.developSha + ' committed ' + at(d.developAt) + '.'));
   },

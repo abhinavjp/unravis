@@ -36,7 +36,7 @@ export const LIMITS = {
   gate: { ms: 10 * MIN, why: 'a live fidelity gate logs progress at least every 10 min' },
   decisions: { ms: 5 * MIN, why: 'the rounds folder is read on each refresh' },
   resources: { ms: 2 * MIN, why: 'disk and memory are read on each refresh' },
-  backlog: { ms: 5 * MIN, why: 'read from origin/develop on each refresh (cached 60 s)' },
+  backlog: { ms: 30 * MIN, why: 'as of the last fetch of develop; the watchdog fetches every 10 min' },
   work: { ms: 2 * MIN, why: 'job and packet records are read on each refresh' },
   ci: { ms: 5 * MIN, why: 'the Home Stretch agent rewrites its record every few seconds while it runs' },
   rc: { ms: 3 * MIN, why: 'gh is called at most once a minute' },
@@ -123,6 +123,7 @@ export function realContext(env = process.env) {
   };
   ctx.git = async (args) => run('git', ['-C', await repoRoot(), ...args], { timeout: 20_000 });
   ctx.gh = async (args) => run('gh', args, { timeout: 25_000 });
+  ctx.developFetchedAt = async () => { try { return mtime((await run('git', ['-C', path.join(factoryDir, 'runtime'), 'rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'])).trim()); } catch { return null; } };
   ctx.listProcesses = async () => {
     if (process.platform !== 'win32') throw new Error('the process list needs Windows');
     const script = `$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='go.exe' OR Name='claude.exe' OR Name='unravis-ci.exe' OR Name='unravis.exe' OR Name='unravis-blackbox.exe' OR Name='git.exe' OR Name='pwsh.exe'" | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; name=$_.Name; started=$(if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}else{$null}); cmd=$_.CommandLine; rss=[int64]$_.WorkingSetSize; cpuSeconds=[math]::Round(([int64]$_.KernelModeTime+[int64]$_.UserModeTime)/1e7,1) } } | ConvertTo-Json -Compress`;
@@ -499,6 +500,9 @@ async function backlog(ctx) {
   const now = ctx.now();
   const text = await ctx.git(['show', 'origin/develop:docs/BACKLOG.md']);
   const [sha, at] = (await ctx.git(['log', '-1', '--format=%h|%ct', 'origin/develop'])).trim().split('|');
+  // As fresh as the last fetch of develop: the watchdog's refresh step fetches into the factory runtime every 10 min.
+  const fetchedAt = await ctx.developFetchedAt();
+  if (fetchedAt === null) throw new Error('cannot tell when develop was last fetched (no FETCH_HEAD in the factory runtime)');
   const items = parseBacklogText(text);
   // An open item that a develop commit names is built but not yet ticked (the owner rule ticks only after a live-data check).
   const named = new Set((await ctx.git(['log', 'origin/develop', '-E', '--grep=BL-[0-9]', '--format=%s %b'])).match(/\bBL-\d+[a-z]?\b/gu) ?? []);
@@ -514,11 +518,11 @@ async function backlog(ctx) {
       id: safe(i.id, 20), text: plain(i.text, 120), section: safe(i.section, 60), line: i.line, built: named.has(i.id), health: BLOCKED_TEXT.test(i.text) ? 'blocked' : 'healthy' }));
   }
   const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
-  const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} built and awaiting a live check`;
+  const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} named by a develop commit`;
   return {
-    asOf: now, level: 'ok', health: 'healthy',
+    asOf: fetchedAt, level: 'ok', health: 'healthy',
     summary: `${line('Must')}; ${line('Should')}`,
-    data: { tally, open, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; built = open, and a develop commit names its id; deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+    data: { tally, open, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
   };
 }
 
@@ -642,7 +646,11 @@ async function rc(ctx) {
   // The same switch rule as Get-AutoConfig in tools/release/Invoke-RcSlot.ps1.
   const file = path.join(ctx.rcslotDir, 'rc-auto.json');
   let auto; let why;
-  if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
+  // The installed slot script is a copy; one from before BL-1214 never reads rc-auto.json and acts whenever its task runs.
+  let installed = null; try { installed = fs.readFileSync(path.join(ctx.rcslotDir, 'Invoke-RcSlot.ps1'), 'utf8'); } catch { /* not installed */ }
+  const oldSlot = installed !== null && !installed.includes('rc-auto.json');
+  if (oldSlot) { auto = null; why = 'the installed slot script predates rc-auto.json, so the switch is not read: reinstall it (Invoke-RcSlot.ps1 -Install) before enabling the task'; }
+  else if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
   else {
     const value = readOpt(file);
     const mode = value?.mode || 'packet';
@@ -653,6 +661,7 @@ async function rc(ctx) {
   let task = null; let taskError = null;
   try { const t = (await ctx.listTasks()).find((x) => x.name === RC_SLOT_TASK); task = t ? { state: safe(t.state, 20), nextRun: ms(t.nextRun), lastRun: ms(t.lastRun) } : null; }
   catch (error) { taskError = safe(error.message, 100); }
+  if (oldSlot) auto = task ? task.state !== 'Disabled' : false;
   const open = activeRcPackets(path.join(ctx.factoryDir, 'packets')).map((p) => ({ id: safe(p.id, 60), version: safe(p.version, 30), step: safe(p.step, 30), status: safe(p.status, 20), needsPerson: p.needsPerson }));
   let next; let nextAt = null;
   if (!auto) next = `not scheduled: automatic release is OFF (${why}${task ? `; task "${RC_SLOT_TASK}" is ${task.state}` : ''})`;
@@ -666,15 +675,15 @@ async function rc(ctx) {
   if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
   else if (open.length) { readiness = `rc packet ${open[0].id} in progress (step ${open[0].step}, ${open[0].status})`; health = 'healthy'; }
   else if (ahead === 0) { readiness = `nothing new: develop is not ahead of ${tag}`; health = 'healthy'; }
-  else if (ciRun && !green) { readiness = `not ready: newest develop push run of ci.yml is ${ciRun.conclusion} (${ciRun.sha})`; health = 'blocked'; }
-  else if (green) { readiness = `ready to cut: develop is ${ahead ?? '?'} commit(s) ahead of ${tag} and its newest ci.yml push run is green`; health = sinceHours > 3 && !auto ? 'blocked' : 'healthy'; }
+  else if (ciRun && !green) { readiness = `not ready: newest finished develop push run of GitHub Actions ci.yml is ${ciRun.conclusion} (${ciRun.sha})`; health = 'blocked'; }
+  else if (green) { readiness = `ready to cut: develop is ${ahead ?? '?'} commit(s) ahead of ${tag} and its newest finished GitHub Actions ci.yml push run (${ciRun.sha}) is green`; health = sinceHours > 3 && !auto ? 'blocked' : 'healthy'; }
   else { readiness = `unknown: develop CI state unavailable (${ciError ?? 'no run found'})`; health = 'unavailable'; }
   const cadence = sinceHours > 3 && ahead ? `the 2-3 h cadence objective is missed: ${sinceHours} h since ${tag} with ${ahead} commit(s) waiting` : null;
   return {
-    asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: cadence && health === 'healthy' ? 'blocked' : health,
+    asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: (cadence || oldSlot) && health === 'healthy' ? 'blocked' : health,
     summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
     data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, ahead, aheadError, developCi: ciRun, ciError,
-      auto: { enabled: auto, why, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence },
+      auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence },
   };
 }
 
@@ -776,7 +785,7 @@ export function createCollector(ctx) {
     for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`);
     for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`);
     if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
-    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.cadence ?? byId.rc.data.readiness}`);
+    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const notOk = panels.filter((p) => p.status !== 'OK').length;
     const counts = Object.fromEntries(HEALTH.map((h) => [h, panels.filter((p) => p.health === h).length]));
