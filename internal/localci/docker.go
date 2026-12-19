@@ -87,7 +87,7 @@ func containerEnv(items []string, workdir, tmpDir string) []string {
 
 // dockerArgs builds the `docker run` command line for one step.
 func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string, env []string) []string {
-	gitArgs := gitMountArgs(workdir)
+	gitArgs := gitMountArgs(workdir, tmpDir)
 	args := []string{
 		"run", "--rm", "--name", name, "--init", "--user", dockerUser,
 		"-v", workdir + ":" + dockerWork,
@@ -108,9 +108,11 @@ func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string,
 
 // gitMountArgs makes git work inside the container when the checkout is a git worktree. A worktree's .git is a file that names a folder on
 // this PC (C:/.../repo.git/worktrees/name), which does not exist there, so a test that runs git on the repository would fail on Linux here
-// and pass on GitHub. The worktree's own folder is mounted writable (HEAD and the index live there) and the shared repository read-only,
-// and GIT_DIR, GIT_COMMON_DIR and GIT_WORK_TREE point at them. A checkout that is not a worktree needs nothing.
-func gitMountArgs(workdir string) []string {
+// and pass on GitHub. The shared repository is mounted read-only at /gitdir/common, the worktree's own folder writable inside it (HEAD and
+// the index live there; its commondir "../.." then resolves), and a replacement .git file is mounted over the checkout's. No GIT_DIR or
+// GIT_WORK_TREE is set: a step's own `git init` in a temporary folder would inherit them and fail, which it does not on GitHub.
+// A checkout that is not a worktree needs nothing.
+func gitMountArgs(workdir, tmpDir string) []string {
 	data, err := os.ReadFile(filepath.Join(workdir, ".git")) //nolint:gosec // the checkout's own .git file
 	if err != nil {
 		return nil
@@ -127,10 +129,15 @@ func gitMountArgs(workdir string) []string {
 	if _, err := os.Stat(filepath.Join(common, "objects")); err != nil { //nolint:gosec // the path comes from the checkout's own .git file
 		return nil
 	}
+	inside := "/gitdir/common/worktrees/" + filepath.Base(gitdir)
+	dotGit := filepath.Join(tmpDir, "container.git")
+	if err := os.WriteFile(dotGit, []byte("gitdir: "+inside+"\n"), 0o600); err != nil {
+		return nil
+	}
 	return []string{
-		"-v", gitdir + ":/gitdir/wt",
 		"-v", common + ":/gitdir/common:ro",
-		"-e", "GIT_DIR=/gitdir/wt", "-e", "GIT_COMMON_DIR=/gitdir/common", "-e", "GIT_WORK_TREE=" + dockerWork,
+		"-v", gitdir + ":" + inside,
+		"-v", dotGit + ":" + dockerWork + "/.git:ro",
 	}
 }
 

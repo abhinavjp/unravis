@@ -646,7 +646,7 @@ Verbs: version, blackbox (samples, gaps, events or a summary of this server's Bl
 		st.opsEarlyRefusal(c, err)
 		return err
 	})
-	group.AddCommand(st.opsVersionCmd(group), st.opsBlackboxCmd(), st.opsCoverageCmd(), st.opsCaseCmd(), st.opsAuditCmd(), st.opsLiveCmd(), st.opsLogsCmd(), st.opsDiagCmd())
+	group.AddCommand(st.opsVersionCmd(group), st.opsBlackboxCmd(), st.opsCoverageCmd(), st.opsHistoryCmd(), st.opsCaseCmd(), st.opsAuditCmd(), st.opsLiveCmd(), st.opsLogsCmd(), st.opsDiagCmd())
 	for _, mk := range opsExtraVerbs {
 		group.AddCommand(mk(st))
 	}

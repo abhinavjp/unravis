@@ -35,7 +35,7 @@ function taskArguments(vars) {
 
 function argumentsFor(dir) {
   return taskArguments({
-    script: path.join(dir, 'watchdog.mjs'), node: process.execPath,
+    script: path.join(dir, 'watchdog.mjs'), node: process.execPath, depsList: 'docker,homestretch-agent,homestretch-app,factory-dashboard',
     sweepScript: path.join(dir, 'sweep.mjs'), conductScript: path.join(dir, 'conduct.mjs'),
     reportScript: path.join(dir, 'report.mjs'), repo: dir, runtime: dir, refreshCommand: 'exit 0',
   });
@@ -50,7 +50,7 @@ function installedAction(t, options = {}) {
   const hidden = path.join(factory, 'tasklog');
   fs.mkdirSync(dog, { recursive: true });
   fs.cpSync(path.join(here, 'lib'), path.join(dog, 'lib'), { recursive: true });
-  for (const file of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md']) fs.copyFileSync(path.join(here, file), path.join(dog, file));
+  for (const file of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md', 'job.mjs', 'packet.mjs']) fs.copyFileSync(path.join(here, file), path.join(dog, file));
   // WindowsIdentity is the only platform-specific operation in the mocked installer.
   if (process.platform !== 'win32') {
     const file = path.join(dog, 'Install-Watchdog.ps1');
@@ -129,7 +129,7 @@ function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User
 function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable) return @{ StartWhenAvailable = [bool]$StartWhenAvailable; Hours = $ExecutionTimeLimit.TotalHours } }
 function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
 function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }
-function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) if ($TaskName -eq 'Unravis-ReleaseResume') { $global:resumeRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } else { $global:registered = $Action; $global:triggers = @($Trigger); $global:settings = $Settings } }
+function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) if ($TaskName -eq 'Unravis-ReleaseResume') { $global:resumeRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } elseif ($TaskName -eq 'Unravis-FactoryPulse') { $global:pulseRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } else { $global:registered = $Action; $global:triggers = @($Trigger); $global:settings = $Settings } }
 . (Join-Path $env:TEST_REPO 'tools/factory/tasklog/HiddenTask.ps1')
 try {
   & (Join-Path $env:TEST_REPO 'tools/factory/watchdog/Install-Watchdog.ps1') -Install -WhatIf:($env:TEST_WHATIF -eq '1')
@@ -178,7 +178,7 @@ function runWrapped(t, codes) {
 test('task-action-includes-conduct', (t) => {
   const dir = fixture(t);
   const args = argumentsFor(dir);
-  assert.deepEqual(args, [path.join(dir, 'watchdog.mjs'), '--act', '--release-repo', dir, '--then', process.execPath,
+  assert.deepEqual(args, [path.join(dir, 'watchdog.mjs'), '--act', '--deps', 'docker,homestretch-agent,homestretch-app,factory-dashboard', '--release-repo', dir, '--then', process.execPath,
     path.join(dir, 'sweep.mjs'), '--root', dir, '--git-ref', 'origin/develop',
     '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'exit 0',
     '--then', process.execPath, path.join(dir, 'conduct.mjs'), '--scheduled', '--root', dir,
@@ -193,7 +193,7 @@ test('task-action-includes-conduct', (t) => {
     assert.match(refreshCommand, new RegExp(`-C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' fetch --quiet origin develop; if \\(\\$LASTEXITCODE -eq 0\\) \\{ & .* -C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' checkout --quiet --detach FETCH_HEAD \\}; exit \\$LASTEXITCODE`, 'u'));
     assert.deepEqual(rest.slice(1), taskArguments({
       script: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'watchdog', 'watchdog.mjs'),
-      node: rest[0], sweepScript: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'sweep', 'sweep.mjs'),
+      node: rest[0], depsList: 'docker,homestretch-agent,homestretch-app,factory-dashboard', sweepScript: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'sweep', 'sweep.mjs'),
       conductScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'),
       reportScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'hourly-report.mjs'), repo: action.dir,
       runtime: action.runtime, refreshCommand,

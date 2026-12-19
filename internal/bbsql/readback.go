@@ -35,6 +35,9 @@ var SampleKinds = map[string]int{
 	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
 }
 
+// EventKinds are the served kinds whose rows are occurrences (system_health events) rather than readings: a line may rightly hold none.
+var EventKinds = map[string]bool{"health": true, deadlocksKind: true}
+
 // NotServedKinds are the kinds the writer can record that the reader must never serve, each with the reason. A line of such a kind is
 // skipped and counted as not served, never decoded and never counted as damaged. qtext is the scrubbed statement text of the busiest query
 // hashes: it is written to its own file (TextSamplePath), the pull plan refuses that file, and no chart, AI tool or command reads it. Should a

@@ -67,7 +67,7 @@ async function bothButtons(dlg: Locator): Promise<[string, string]> {
 test.describe('1440 px', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('HOTFIX-TRUST another computer, SQL login, Encrypt Mandatory: no tick to make, the failure says to install the certificate, never to tick (Test only and Start recording agree)', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST another computer, SQL login, Encrypt Mandatory: no tick to make, the failure says to install the certificate, never to tick (Test only and Start recording agree)', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -88,7 +88,7 @@ test.describe('1440 px', () => {
     for (const s of sent) { expect(s.server).toBe(REMOTE); expect(s.trustServerCertificate).toBe(false); expect(s.encrypt).toBe('mandatory'); }
   });
 
-  test('HOTFIX-TRUST a tick made while the server was this PC is put back off, and not shown, when the server becomes another computer', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST a tick made while the server was this PC is put back off, and not shown, when the server becomes another computer', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -109,7 +109,7 @@ test.describe('1440 px', () => {
     expect(sent.every((s) => s.trustServerCertificate === false)).toBe(true);
   });
 
-  test('HOTFIX-TRUST a saved connection that holds the tick for another computer comes up with no tick, no box, and is worded for another computer', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST a saved connection that holds the tick for another computer comes up with no tick, no box, and is worded for another computer', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -133,7 +133,7 @@ test.describe('1440 px', () => {
     expect(sent.every((s) => s.trustServerCertificate === false)).toBe(true);
   });
 
-  test('HOTFIX-TRUST this PC: with the box off the failure says to tick it, with the box on it never asks for the tick again, and the tick is sent', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST this PC: with the box off the failure says to tick it, with the box on it never asks for the tick again, and the tick is sent', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -154,7 +154,7 @@ test.describe('1440 px', () => {
     expect(sent.length).toBeGreaterThanOrEqual(2);
     expect(sent.every((s) => s.trustServerCertificate === true)).toBe(true);
   });
-  test('HOTFIX-TRUST (real server) this PC reached by its own IP address: the box shows once the server says so, the tick sticks and is sent, and the failure never asks for it again', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST (real server) this PC reached by its own IP address: the box shows once the server says so, the tick sticks and is sent, and the failure never asks for it again', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -189,7 +189,7 @@ test.describe('1440 px', () => {
     expect(sent.every((x) => x.server === 'sql-alias' && x.trustServerCertificate === true)).toBe(true);
   });
 
-  test('HOTFIX-TRUST (real server) a slow answer never blanks the form: the note shows at once, stays when the answer is no or fails, and the box never appears by itself', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST (real server) a slow answer never blanks the form: the note shows at once, stays when the answer is no or fails, and the box never appears by itself', async ({ page, allow }) => {
     allow(/status of (4|5)\d\d.*this-pc/, 'the stubbed failing this-PC answer');
     await stubWorld(page, 'sql', {});
     const asked = await stubThisPcAnswer(page, [], { delayMs: 2200 });
@@ -204,7 +204,7 @@ test.describe('1440 px', () => {
     await expect(dlg.locator('#f-trust')).toHaveCount(0);
   });
 
-  test('HOTFIX-TRUST (real server) a Test only pressed before the server has answered runs at once, and the certificate failure that follows is worded from the answer', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST (real server) a Test only pressed before the server has answered runs at once, and the certificate failure that follows is worded from the answer', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     const sent = await stubCertificateFailure(page);
@@ -239,7 +239,7 @@ test.describe('1440 px', () => {
     expect(sent.length).toBeGreaterThanOrEqual(2);
     expect(sent.every((x) => x.trustServerCertificate === false)).toBe(true);
   });
-  test('HOTFIX-TRUST (real server) a name the server is slow to look up never holds a check: Test only answers at once, and a certificate failure waits at most about 1.5 s for the this-PC answer', async ({ page, allow }) => {
+  test('BL-1208 HOTFIX-TRUST (real server) a name the server is slow to look up never holds a check: Test only answers at once, and a certificate failure waits at most about 1.5 s for the this-PC answer', async ({ page, allow }) => {
     allow(/status of 400.*sql-connections[/]test/, 'the stubbed certificate failure the flow is meant to handle');
     await stubWorld(page, 'sql', {});
     // The question takes 4 s (an unknown name can take that long to look up); the check itself answers at once.
