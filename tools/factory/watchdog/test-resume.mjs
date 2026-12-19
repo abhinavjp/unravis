@@ -199,6 +199,7 @@ test('finding 1: the AI command takes only allow-listed claude flags, an explici
     [[...SAFE_AI, '--dangerously-skip-permissions'], /not allowed/u],
     [[...SAFE_AI, '--allow-dangerously-skip-permissions'], /not allowed/u],
     [['claude', '-p', '--permission-mode', 'bypassPermissions', '--allowedTools', 'Read'], /permission mode/u],
+    [['claude', '-p', '--permission-mode', 'auto', '--allowedTools', 'Read'], /permission mode/u],
     [['claude', '-p', '--permission-mode=bypassPermissions', '--allowedTools', 'Read'], /permission mode/u],
     [['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash'], /tool/u],
     [['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(git push:*)'], /tool/u],
@@ -229,8 +230,11 @@ test('finding 1: the launched worker always gets the runner\'s deny list (push, 
   const deny = command.slice(command.indexOf('--disallowedTools') + 1);
   for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git tag:*)', 'Bash(gh:*)']) assert(deny.includes(rule), `${rule} denied: ${JSON.stringify(command)}`);
   assert(command.includes('--strict-mcp-config'), 'no MCP servers from settings');
+  assert.equal(command[command.indexOf('--setting-sources') + 1], 'user', 'the repository\'s project settings (allow Bash) are not loaded');
+  assert(deny.includes('Bash(git -C:*)'));
   const record = readJson(path.join(s.jobsDir, 'deny.edit.1', 'job.json'));
   assert.equal(record.inheritEnv, false);
+  assert.deepEqual([record.env.GIT_CONFIG_COUNT, record.env.GIT_CONFIG_KEY_0, record.env.GIT_CONFIG_VALUE_0], ['1', 'credential.helper', ''], 'no git credential helper');
   assert.equal(JSON.stringify(record).includes('GH_TOKEN'), false);
 });
 
@@ -337,7 +341,7 @@ test('finding 4: packet text cannot add flags or widen the worker\'s permissions
   await pass(s, { ai: s.ai(), launch: noLaunch, transcriptExists: () => false });
   let command = jobCommand(s, 'evil.edit.1');
   const fixedFlags = (c) => c.slice(0, -1);
-  const expected = (session) => [...SAFE_AI, '--disallowedTools', ...AI_DENIED_TOOLS, '--strict-mcp-config', ...session];
+  const expected = (session) => [...SAFE_AI, '--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config', ...session];
   assert.deepEqual(fixedFlags(command), expected(['--session-id', stepSessionId('evil', 'edit')]), 'flags are the configured ones plus the runner\'s, nothing from the packet');
   assert.match(command.at(-1), /^Factory packet/u, 'the prompt is one final argument that does not start with a dash');
   // A progress file edited to carry a flag as the session id is ignored: the session id is derived, never read.
@@ -355,4 +359,32 @@ test('finding 4: packet text cannot add flags or widen the worker\'s permissions
   command = jobCommand(s, 'evil.tools.1');
   assert.deepEqual(fixedFlags(command), expected([]));
   assert.equal(command.includes('--dangerously-skip-permissions'), false);
+});
+
+test('finding 3: a retried (not resumable) AI step killed by hand is not run again by itself either', async (t) => {
+  const s = repoSandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'retry2', cwd: s.work, steps: [{ name: 'review', needs: 'ai', prompt: 'x', maxAttempts: 2 }] });
+  const startedAt = new Date().toISOString();
+  await pass(s, { ai: s.ai(), launch: noLaunch });
+  deadJob(s, 'retry2.review.1', startedAt);
+  const r = await pass(s, { ai: s.ai(), launch: noLaunch, alive: () => false, bootAt: Date.parse(startedAt) - 3_600_000 });
+  assert.equal(progress(s, 'retry2').steps.review.status, 'escalated', JSON.stringify(r));
+  assert.equal(fs.readdirSync(s.jobsDir).length, 1, 'no second run');
+});
+
+test('finding 3: packet.mjs stop marks the running step at once; a worker the owner then kills (supervisor survives) is not retried', async (t) => {
+  const s = repoSandbox(t);
+  const { main } = await import('./packet.mjs');
+  addPacket(s.packetsDir, { schema: 1, id: 'killed', cwd: s.work, steps: [{ name: 'review', needs: 'ai', prompt: 'x', maxAttempts: 3 }] });
+  await pass(s, { ai: s.ai(), launch: noLaunch });
+  assert.equal(await main(['stop', 'killed', '--state-dir', s.state, '--note', 'owner'], { print: () => {} }), 0);
+  assert.equal(progress(s, 'killed').steps.review.ownerStopJob, 'killed.review.1', 'marked by the stop itself, before any pass');
+  // Task Manager ends claude.exe; the supervisor lives on and records an ordinary failure. The stop is lifted before the next pass.
+  writeOnce(path.join(s.jobsDir, 'killed.review.1', 'done.json'), { schema: 1, id: 'killed.review.1', status: 'failed', exitCode: 1, revision: null, inputHash: null });
+  fs.rmSync(path.join(s.packetsDir, 'killed', 'stop'));
+  const r = await pass(s, { ai: s.ai({ resumeOnInterruption: true }), launch: noLaunch });
+  const step = progress(s, 'killed').steps.review;
+  assert.equal(step.status, 'escalated', JSON.stringify(r));
+  assert.match(step.reason, /stopped by the owner/u);
+  assert.equal(fs.readdirSync(s.jobsDir).length, 1, 'not retried');
 });

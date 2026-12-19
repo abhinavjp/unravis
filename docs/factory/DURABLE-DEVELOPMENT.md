@@ -46,11 +46,12 @@ Claude session) keeps full autonomy inside its step. No new layer: the existing 
 
 **Review hardening (20 Dec, still off by default):** `continuity.json` `ai` now needs `allowedRoots` (absolute; the worker folder
 must be the top of a git worktree inside one) and a `claude` command from a fixed option list with an explicit `--permission-mode`
-(not bypassPermissions) and `--allowedTools` from a fixed list; the runner appends a deny list (push, merge, tag, gh, release) and
-`--strict-mcp-config`, derives the session id and passes the prompt last, so packet text cannot add options. AI workers get a minimal
-environment. An interruption with no detectable cause (supervisor gone, PC not restarted: a crash or a kill by hand) is escalated
+(acceptEdits, dontAsk, manual or plan) and `--allowedTools` from a fixed list; the runner appends a deny list (push, merge, tag, gh, release),
+`--setting-sources user` and `--strict-mcp-config`, derives the session id and passes the prompt last, so packet text cannot add options. AI workers get a minimal
+environment and no git credential helper. An interruption with no detectable cause (supervisor gone, PC not restarted: a crash or a kill by hand) is escalated
 unless `ai.resumeOnInterruption: true`; a hung worker stopped by the watchdog or a restart is still resumed; a job running when the
-owner stopped its packet is never resumed by itself. Example: `{ "ai": { "command": ["claude", "-p", "--permission-mode",
+owner stopped its packet (marked by `packet.mjs stop` at once) is never resumed or retried by itself. Machine steps keep their
+bounded retry (residual). Example: `{ "ai": { "command": ["claude", "-p", "--permission-mode",
 "acceptEdits", "--allowedTools", "Read Edit Bash(sleep:*)"], "allowedRoots": ["D:\\Projects\\api-audit-explorer\\.claude\\worktrees"] } }`.
 Tests: `test-resume.mjs` "finding 1-4" (each failed against the previous code).
 

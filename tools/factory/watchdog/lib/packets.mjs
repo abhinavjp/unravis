@@ -100,13 +100,14 @@ export function commandProblem(command, cwd, { exes = ALLOWED_EXES } = {}) {
 // the list below; every other option is refused (--dangerously-skip-permissions, --add-dir, --settings, --mcp-config, --resume, ...).
 // The runner adds its own deny list after it (deny rules win over any allow rule in the user's or the project's settings), no MCP
 // servers, the session, and the prompt as one final argument. Nothing in a packet changes any of this.
-export const AI_PERMISSION_MODES = new Set(['default', 'acceptEdits', 'plan']);
+// (claude 2.1.292 accepts acceptEdits, auto, bypassPermissions, manual, dontAsk, plan; auto and bypassPermissions are refused.)
+export const AI_PERMISSION_MODES = new Set(['acceptEdits', 'dontAsk', 'manual', 'plan']);
 const AI_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'NotebookEdit', 'TodoWrite']);
 // Bash rules: read-only git, add and commit; the repository's tests; sleep. No push, merge, tag, release or gh.
 const AI_BASH = /^Bash\((?:git (?:status|diff|log|show|add|commit|rev-parse)|npm test|npm run [\w:.-]+|go (?:test|vet|build)|sleep)(?: [^()*:;&|`$<>]*)?(?::\*)?\)$/u;
 const AI_BASH_REFUSED = /push|merge|\btag\b|release|publish|rebase|reset|config|\s-c\b/iu;
 export const AI_DENIED_TOOLS = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git tag:*)', 'Bash(git rebase:*)', 'Bash(git reset:*)',
-  'Bash(git config:*)', 'Bash(git -c:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Edit(.claude/**)', 'Write(.claude/**)', 'WebFetch', 'WebSearch'];
+  'Bash(git config:*)', 'Bash(git -c:*)', 'Bash(git -C:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Edit(.claude/**)', 'Write(.claude/**)', 'WebFetch', 'WebSearch'];
 const AI_FLAG_ALIASES = { '-p': '--print', '--allowed-tools': '--allowedTools' };
 const AI_FLAGS = {
   '--print': { kind: 'bool' },
@@ -362,7 +363,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     // The owner's stop: nothing is started, retried or restarted for this packet until the file is removed. A step running at the
     // stop is marked with its job: if that worker is gone when the stop is lifted, it was stopped on purpose and is not resumed.
     if (fs.existsSync(path.join(dir, 'stop'))) {
-      if (act) await withPacketLock(path.join(dir, 'progress.json'), async () => markOwnerStop(dir));
+      if (act) await markOwnerStop(packetsDir, id);
       actions.push({ packet: id, result: 'stopped by the owner (stop file); nothing started' });
       continue;
     }
@@ -386,7 +387,11 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
   return { rows, actions };
 }
 
-function markOwnerStop(dir) {
+/** Marks the running steps of a stopped packet with their job (packet.mjs stop, and every pass while the stop file is there). */
+export async function markOwnerStop(packetsDir, id) {
+  return withPacketLock(path.join(packetsDir, id, 'progress.json'), async () => markOwnerStopLocked(path.join(packetsDir, id)));
+}
+function markOwnerStopLocked(dir) {
   const packet = readJson(path.join(dir, 'packet.json'));
   if (validatePacket(packet).length) return;
   const progress = readProgress(dir, packet);
@@ -471,15 +476,16 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       note(step.name, s.reason);
       return;
     }
-    if (!step.resume) { failOrHold(step, s, reason, true); return; }
     const explained = how.cause === 'heartbeat' || how.cause === 'never-started' || how.rebooted === true;
-    if (!explained && ai?.resumeOnInterruption !== true) {
+    // Every AI step (resumable or retried): a person's kill is not undone by the runner. Machine steps keep their bounded retry.
+    if (step.needs === 'ai' && !explained && ai?.resumeOnInterruption !== true) {
       s.status = 'escalated';
       s.reason = `worker of ${jobId} stopped without a detectable cause (${reason}); a crash and a deliberate stop look the same, so it is not resumed by itself. Look at it, then packet.mjs retry ${packet.id} ${step.name} (or set ai.resumeOnInterruption in continuity.json)`;
       s.lastInterruption = { jobId, at: new Date(now).toISOString(), reason, cause: how.cause ?? 'unknown', resumed: false };
       note(step.name, s.reason);
       return;
     }
+    if (!step.resume) { failOrHold(step, s, reason, true); return; }
     s.resumes = (s.resumes ?? 0) + 1;
     s.attempts = Math.max(0, s.attempts - 1);
     s.lastInterruption = { jobId, at: new Date(now).toISOString(), reason };
@@ -570,8 +576,11 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         } else interrupted(step, s, status.reason, s.jobId, how);
       } else {
         const done = status.done;
+        // The owner stopped the packet while this ran: whatever ended it (often only the worker was killed and the supervisor
+        // recorded a failure), it is not retried or resumed by itself.
+        if (s.ownerStopJob === s.jobId && done.status !== 'passed') interrupted(step, s, done.error ?? `ended ${done.status}`, s.jobId, { cause: done.cause, rebooted: done.rebooted });
         // A step that changes the repository is bound to the revision it produced, not the one it started on.
-        if (!produces(step) && (done.revision !== current.revision || done.inputHash !== current.inputHash)) {
+        else if (!produces(step) && (done.revision !== current.revision || done.inputHash !== current.inputHash)) {
           // Counted as an attempt: a step that changes its own inputs is retried a bounded number of times, then escalated.
           fail(step, s, `refused the result of ${s.jobId}: inputs changed while it ran (it ran on ${done.revision ?? 'unknown'} / ${String(done.inputHash).slice(0, 12)}, the packet is now at ${current.revision} / ${current.inputHash.slice(0, 12)})`, true);
         } else {
@@ -593,7 +602,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
-          if (done.status === 'killed' && (step.resume || s.ownerStopJob === s.jobId)) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
+          if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
           else if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
           else if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
           else if (limit?.kind === 'auth') {
@@ -716,7 +725,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
     try {
       await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
-        ...(step.needs === 'ai' ? { inheritEnv: false, envKeep: AI_ENV_KEEP, env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' } } : {}),
+        // No credential helper (an empty credential.helper clears the list): git cannot push over HTTPS even if a deny rule is missed.
+        ...(step.needs === 'ai' ? { inheritEnv: false, envKeep: AI_ENV_KEEP, env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never',
+          GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' } } : {}),
         timeoutMs: step.timeoutMinutes ? step.timeoutMinutes * 60_000 : null, heartbeatMs: step.heartbeatMs, artifacts: step.check?.files ?? [],
         ...(launch ? { launch } : {}) });
       actions.push({ packet: packet.id, step: step.name, result: `started ${s.jobId}` });
@@ -741,7 +752,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     // claude: the configured options (checked above), then the runner's deny list and no MCP servers, then the session, then the
     // prompt as one argument. --strict-mcp-config (no value) ends the variadic --disallowedTools, so neither list can take the prompt
     // as a value, and the prompts above start with a word, never with a dash.
-    const fixed = ai?.command?.[0] === 'claude' ? ['--disallowedTools', ...AI_DENIED_TOOLS, '--strict-mcp-config'] : [];
+    // --setting-sources user: the repository's project and local settings are not loaded (this repository's project settings allow
+    // every Bash command); the deny list above still wins over any allow rule in the user's settings.
+    const fixed = ai?.command?.[0] === 'claude' ? ['--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config'] : [];
     const named = step.needs === 'ai' ? [...ai.command, ...fixed, ...session, prompt.replace(/^[\s-]+/u, '')] : step.command;
     command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
     s.attempts++;
