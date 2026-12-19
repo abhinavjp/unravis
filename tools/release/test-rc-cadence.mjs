@@ -20,7 +20,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 function world(over = {}) {
   const w = {
     head: G, dirty: '', release: { tagName: 'v0.1.0-rc.97', isDraft: false, publishedAt: '2026-12-19T12:00:00Z', url: 'https://x/r' }, releaseCode: 0,
-    contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, ...over,
+    contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
   };
   const calls = []; const logs = [];
   const deps = {
@@ -36,6 +36,8 @@ function world(over = {}) {
       if (j === `merge-base --is-ancestor ${G} v0.1.0-rc.97`) return { code: w.contains ? 0 : 1, out: '' };
       if (j === `rev-list --first-parent --reverse ${G}..origin/develop`) return { code: 0, out: w.later ? `${w.later}\n${'d'.repeat(40)}` : '' };
       if (j === `merge-base --is-ancestor ${NEXT} v0.1.0-rc.97`) return { code: w.laterInTag ? 0 : 1, out: '' };
+      if (j === `merge-base --is-ancestor ${NEXT} origin/master`) return { code: w.laterOnMaster ? 0 : 1, out: '' };
+      if (j === 'ls-remote --tags origin refs/tags/v0.1.0-rc.97') return { code: 0, out: w.tagged ? `${TAGC}\trefs/tags/v0.1.0-rc.97` : '' };
       throw new Error(`unexpected git ${j}`);
     },
     gh: (args) => {
@@ -131,28 +133,41 @@ test('promote: only Promote-Develop.ps1 -UpTo G with fixed arguments, from the f
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-CiWaitMinutes', '60', '-Repo', 'o/r']);
 });
 
-test('release: published is left alone, stopped/withdrawn is a person\'s, else Release.ps1 with the pinned version', () => {
+test('release: only Release.ps1\'s done state skips it; stopped/withdrawn is a person\'s; a later promotion on master is refused', () => {
   const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const ran = (t) => t.calls.some((c) => c[0] === 'pwsh');
   for (const status of ['stopped', 'withdrawn', 'withdraw-pending']) {
     const t = world({ state: { version: '0.1.0-rc.97', status, reason: 'passphrase' } });
     assert.equal(stepRelease(o, t.deps), 9, status);
-    assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), `${status}: not run again`);
+    assert.ok(!ran(t), `${status}: not run again`);
   }
-  let t = world();
+  let t = world({ state: { version: '0.1.0-rc.97', status: 'done' } });
   assert.equal(stepRelease(o, t.deps), 0);
-  assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), 'already published: Release.ps1 not run');
-  t = world({ release: { tagName: 'v0.1.0-rc.97', isDraft: true } });
+  assert.ok(!ran(t), 'done: Release.ps1 not run');
+  // Cut off after Publish: GitHub shows a public release, but Feed and Verify (which withdraws a bad rc) never ran. It must be resumed.
+  t = world({ tagged: true, state: { version: '0.1.0-rc.97', status: 'running', stage: 'Publish' } });
+  assert.equal(stepRelease(o, t.deps), 0);
+  assert.ok(ran(t), 'published but not done: Release.ps1 resumes (Feed, Verify)');
+  assert.ok(!t.calls.some((c) => c[0] === 'gh'), 'a public GitHub release is not taken as done');
+  t = world();
   assert.equal(stepRelease(o, t.deps), 0);
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Release.ps1', '-Channel', 'rc', '-Version', '0.1.0-rc.97', '-Yes',
     '-Requester', 'rc-cadence', '-WaitMinutes', '30', '-CiWaitMinutes', '60', '-Repo', 'o/r']);
-  t = world({ releaseCode: 1, pwshCode: 1, state: { version: '0.1.0-rc.96', status: 'stopped' } });
+  t = world({ pwshCode: 1, state: { version: '0.1.0-rc.96', status: 'stopped' } });
   assert.equal(stepRelease(o, t.deps), 1, 'an older version\'s stop does not block; a failure is passed through');
-  for (const [over, why] of [[{ onMaster: false }, /does not contain the frozen snapshot/u], [{ scriptsDiffer: true }, /differ from the frozen snapshot/u], [{ fetchCode: 1 }, /fetch of master failed/u]]) {
-    t = world({ release: { tagName: 'v0.1.0-rc.97', isDraft: true }, ...over });
+  for (const [over, why] of [[{ onMaster: false }, /does not contain the frozen snapshot/u], [{ scriptsDiffer: true }, /differ from the frozen snapshot/u],
+    [{ fetchCode: 1 }, /fetch of master and develop failed/u], [{ laterOnMaster: true }, /develop merge after the frozen snapshot \(a later promotion\)/u]]) {
+    t = world(over);
     assert.equal(stepRelease(o, t.deps), 1);
     assert.match(t.logs.join('\n'), why);
-    assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), `${why}: Release.ps1 not started`);
+    assert.ok(!ran(t), `${why}: Release.ps1 not started`);
   }
+  // Once tagged, Release.ps1 pins the tag's own commit: a later promotion no longer matters and the resume goes on.
+  t = world({ laterOnMaster: true, tagged: true });
+  assert.equal(stepRelease(o, t.deps), 0);
+  assert.ok(ran(t));
+  t = world({ laterOnMaster: true, later: '' });
+  assert.equal(stepRelease(o, t.deps), 0, 'develop did not move: nothing later to leak');
   t = world({ head: NEXT });
   assert.equal(stepRelease(o, t.deps), 1);
   const joined = t.calls.flat().join(' ');

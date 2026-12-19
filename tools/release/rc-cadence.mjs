@@ -208,16 +208,28 @@ export function stepRelease(opts, deps) {
     deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
     return 9;
   }
-  const seen = deps.gh(['release', 'view', tag, '--repo', opts.repo, '--json', 'tagName,isDraft']);
-  if (seen.code === 0) {
-    let rel = null; try { rel = JSON.parse(seen.out); } catch { /* unreadable: run Release.ps1, it judges */ }
-    if (rel && rel.tagName === tag && rel.isDraft === false) { deps.log(`${tag} is already published; the verify step checks it`); return 0; }
-  }
+  // Only Release.ps1's own record says the release finished: a public GitHub release is not enough (a run cut off after Publish has not
+  // moved the feed or run Verify, and Verify is what withdraws a bad rc). Anything short of done is resumed by Release.ps1 below.
+  if (state && state.version === version && state.status === 'done') { deps.log(`release ${version} is done (Release.ps1 state); the verify step checks it`); return 0; }
   // Release.ps1 runs from this frozen tree; its bootstrap pins the newest green master commit and refuses when its own scripts differ from
   // that commit's. Say so plainly before starting: master must hold G (the promotion merged) and the same three release scripts.
-  if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master']).code !== 0) { deps.log('git fetch of master failed'); return 1; }
+  if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master', '+refs/heads/develop:refs/remotes/origin/develop']).code !== 0) { deps.log('git fetch of master and develop failed'); return 1; }
   const onMaster = deps.git(['merge-base', '--is-ancestor', sha, 'origin/master']);
   if (onMaster.code !== 0) { deps.log(`master does not contain the frozen snapshot ${sha.slice(0, 7)} (promotion not merged?); not releasing`); return 1; }
+  // Not tagged yet: Release.ps1 will pin master's newest green commit, so a later promotion (another harness, a person) would ship in this
+  // rc. Refuse when develop's first merge after G is on master. Once the tag exists Release.ps1 pins the tag's commit instead.
+  const tagged = deps.git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]);
+  if (tagged.code !== 0) { deps.log(`git could not ask GitHub whether ${tag} exists`); return 1; }
+  if (!tagged.out.trim()) {
+    const later = deps.git(['rev-list', '--first-parent', '--reverse', `${sha}..origin/develop`]);
+    if (later.code !== 0) { deps.log('git rev-list of develop after the snapshot failed'); return 1; }
+    const next = later.out.split('\n').find((l) => SHA.test(l.trim()))?.trim() ?? null;
+    if (next) {
+      const leaked = deps.git(['merge-base', '--is-ancestor', next, 'origin/master']);
+      if (leaked.code === 0) { deps.log(`master already holds ${next.slice(0, 7)}, a develop merge after the frozen snapshot (a later promotion): this rc would not be the frozen one; a person decides`); return 1; }
+      if (leaked.code !== 1) { deps.log('git merge-base for the later develop merge failed'); return 1; }
+    }
+  }
   const same = deps.git(['diff', '--quiet', sha, 'origin/master', '--', ...RELEASE_SCRIPTS]);
   if (same.code !== 0) { deps.log(`master's ${RELEASE_SCRIPTS.join(', ')} differ from the frozen snapshot's (a release-script change on master only): a person releases this one`); return 1; }
   deps.log(`release: Release.ps1 -Channel rc -Version ${version} -Yes (master contains ${sha.slice(0, 7)})`);

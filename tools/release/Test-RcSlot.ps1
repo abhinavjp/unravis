@@ -482,11 +482,18 @@ try {
     $script:Promote = Bad @($waiting) 1
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: 2 What''s new note file\(s\) are still waiting' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'waiting notes refusal stays failed'
-    foreach ($code in 2, 5, 7, 127, -1) {
+    foreach ($code in 2, 5, 127, -1) {
         $script:Promote = Bad @('promote said: other refusal') $code
         $r = Act
         Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'promote: promote said: other refusal') "other promote refusal (exit $code) stays failed"
     }
+    # Exit 7 is the completeness check (Invoke-SlotAct names it, and lists the numbered questions when the tail has them): failed, never skipped.
+    $script:Promote = Bad @('promote said: other refusal') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: promote: promote said: other refusal' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'completeness refusal (exit 7) stays failed and names the completeness check'
+    $script:Promote = Bad @('Completeness refused:', '  1. Where does a person click Save?', '  2. Which screen shows it?') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: 1. Where does a person click Save? | 2. Which screen shows it?') 'completeness refusal (exit 7) carries its questions'
     $script:Promote = Bad @($noNotes) 6
     $null = Act
     Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'

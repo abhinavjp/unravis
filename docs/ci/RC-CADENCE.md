@@ -66,11 +66,14 @@ one-minute pulse. No AI is in this path.
   the only way a packet reaches the two release scripts, with fixed arguments):
   1. `snapshot`: the tree is exactly G and clean.
   2. `promote` (changes the repository: one attempt, never re-run by itself): `Promote-Develop.ps1 -UpTo G -CiWaitMinutes 60`.
-  3. `release`: a published `v<version>` is left alone; a `stopped`, `withdrawn` or `withdraw-pending` state for this version exits 9 (a
-     person decides); master must contain G and hold the same `Release.ps1`, `ReleaseLib.ps1`, `ProtonPass.ps1` as G (Release.ps1's
-     bootstrap needs that; else exit 1 for a person); otherwise `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
+  3. `release`: skipped only when Release.ps1's own `state.json` says this version is `done` (a public GitHub release is not enough: a run
+     cut off after Publish has not moved the feed or verified, and Verify is what withdraws a bad rc); a `stopped`, `withdrawn` or
+     `withdraw-pending` state for this version exits 9 (a person decides). Before starting: master must contain G and hold the same
+     `Release.ps1`, `ReleaseLib.ps1`, `ProtonPass.ps1` as G (the bootstrap needs that), and while the tag does not exist yet develop's first
+     merge after G must NOT be on master (Release.ps1 pins master's newest green commit, so a later promotion by anyone would ship). Any of
+     these: exit 1 for a person. Then `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
      Two attempts at most: a cut-off run is continued once by Release.ps1's own resume, under its own locks (the BL-1207 watchdog resume
-     uses the same locks, so the two never run at once).
+     uses the same locks, so the two never run at once). A promotion that lands between this check and the tag is caught by `verify`.
   4. `verify`: `v<version>` is public, newer than the previous release, contains G, and does NOT contain develop's first merge after G
      (printed as evidence: `developMovedPastSnapshot`, `laterMergesInRc: false`).
 - **Never passed:** `-NoUserVisibleChange`, `-Again`, `-From`, `-LastGreen`, `-KeyFile`, `-KeyDir`, `-PassphraseFromProtonPass`, `-SkipVerify`.
