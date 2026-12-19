@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { binding, jobStatus, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
+import { binding, jobStatus, linuxStartMs, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
 import { addPacket, advancePackets, classifyLimit, commandProblem, InvalidTransition, packetJobPids, resumePacket, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -193,7 +193,13 @@ test('frozen worker: seen through the heartbeat age; its command is killed only 
   assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
   assert.deepEqual(readJson(path.join(dir, 'done.json')).killedPids, [hung.pid]);
   const left = await processStarts([hung.pid, stranger.pid]);
-  assert.equal(left.has(hung.pid), false, 'the hung command was killed');
+  const why = () => {
+    let stat = 'gone';
+    try { stat = fs.readFileSync(`/proc/${hung.pid}/stat`, 'utf8').trim(); } catch { /* not linux or gone */ }
+    return `the hung command was killed: hung pid ${hung.pid} start ${left.get(hung.pid)} recorded ${new Date(now).toISOString()}; stranger ${stranger.pid}; `
+      + `done ${JSON.stringify(readJson(path.join(dir, 'done.json')))}; actions ${JSON.stringify(r.actions)}; stat ${stat}`;
+  };
+  assert.equal(left.has(hung.pid), false, why());
   assert.equal(left.has(stranger.pid), true, 'a process whose start time does not match was left alone');
 });
 
@@ -681,4 +687,19 @@ test('watchdog report: an interrupted job is reported without its command line',
   assert.match(text, /job:loose-1/u, 'the interrupted job is reported');
   assert.doesNotMatch(text, /SECRET-ARG-123/u);
   assert.doesNotMatch(text, /private-folder/u);
+});
+
+// Linux start times come from the boot clock (/proc/uptime and the stat starttime), not /proc/stat btime: on GitHub's hosted runners
+// (VMs restored from snapshots) btime is off from the wall clock by more than the 15 s match window, so every process looked like a
+// reused pid and a dead worker's command was never killed.
+test('Linux process start time: from uptime, not btime, and matches this process', { timeout: 30_000 }, async () => {
+  const stat = (state, ticks) => `123 (node (x) y) ${state} ${Array.from({ length: 18 }, () => '0').join(' ')} ${ticks} 0 0`;
+  const now = Date.parse('2026-12-19T10:00:00Z');
+  assert.equal(linuxStartMs(stat('S', 50_000), '1000.50 900.00', now), now - (1_000_500 - 500_000));
+  assert.equal(linuxStartMs(stat('Z', 50_000), '1000.50 900.00', now), null);
+  if (process.platform === 'linux') {
+    const starts = await processStarts([process.pid]);
+    const expected = Date.now() - process.uptime() * 1000;
+    assert(Math.abs(starts.get(process.pid) - expected) < 5_000, `start ${starts.get(process.pid)} vs ${expected}`);
+  }
 });

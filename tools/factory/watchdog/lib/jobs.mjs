@@ -194,6 +194,12 @@ export function killTree(pid) {
       execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15_000 });
     } else {
       try { process.kill(-pid, 'SIGKILL'); } catch { process.kill(pid, 'SIGKILL'); }
+      // SIGKILL is delivered asynchronously: the process can still be running when kill() returns. Wait (up to 5 s) until it is gone
+      // or a zombie, so "killed" means dead and the next look does not find it running.
+      const until = Date.now() + 5_000;
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (pidAlive(pid) && Date.now() < until) Atomics.wait(pause, 0, 0, 20);
+      return !pidAlive(pid);
     }
     return true;
   } catch { return false; }
@@ -217,17 +223,30 @@ export async function processStarts(pids) {
     } catch { return null; }
   }
   try {
-    const btime = Number(/^btime (\d+)$/mu.exec(fs.readFileSync('/proc/stat', 'utf8'))[1]) * 1000;
+    const now = Date.now();
+    const uptime = fs.readFileSync('/proc/uptime', 'utf8');
     for (const pid of pids) {
       try {
-        const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-        const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-        if (fields[0] === 'Z') continue;
-        starts.set(pid, btime + Number(fields[19]) * 10);
+        const at = linuxStartMs(fs.readFileSync(`/proc/${pid}/stat`, 'utf8'), uptime, now);
+        if (at !== null) starts.set(pid, at);
       } catch { /* not running */ }
     }
     return starts;
   } catch { return null; }
+}
+
+/**
+ * Wall-clock start of a Linux process from /proc/<pid>/stat (starttime, clock ticks since boot) and /proc/uptime, both on the boot
+ * clock. Not from /proc/stat btime: on a VM restored from a snapshot or after a clock step (GitHub's hosted runners) btime is off from
+ * the wall clock by far more than the 15 s match window, and every process would look like a reused pid. Null for a zombie.
+ */
+export function linuxStartMs(statText, uptimeText, now) {
+  const fields = statText.slice(statText.lastIndexOf(')') + 2).split(' ');
+  if (fields[0] === 'Z') return null;
+  const uptimeMs = Number.parseFloat(uptimeText) * 1000;
+  const startTicks = Number(fields[19]);
+  if (!Number.isFinite(uptimeMs) || !Number.isFinite(startTicks)) return null;
+  return Math.round(now - (uptimeMs - startTicks * 10)); // USER_HZ is 100 on Linux
 }
 
 const matches = (starts, pid, recorded) => {
