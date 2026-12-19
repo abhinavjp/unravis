@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-15.1"
+_TABLE_REV = "2026-12-18.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -29,7 +29,10 @@ _PATTERNS = {
     "thumbprint": r"[0-9a-fA-F]{40}",
     "utc": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?Z",
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
+    "collector": r"[A-Za-z][A-Za-z0-9.]{0,63}",
+    "cursor": r"[A-Za-z0-9_-]{1,2048}",
 }
+_MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
     "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
     "http", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network",
@@ -53,6 +56,14 @@ _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
     "coverage": {"argv": ("ops", "coverage"), "window": True},
+    # History (BL-1211): the history.v1 answer of the one local recording. The reader checks the collector names against its own list.
+    "history": {
+        "argv": ("ops", "history"), "window": True, "optional": ("limit", "cursor"),
+        "params": {
+            "collector": ("--collector", "collectors"), "limit": ("--limit", range(1, 5001)),
+            "cursor": ("--cursor", "cursor"),
+        },
+    },
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
         "params": {
@@ -221,7 +232,7 @@ def _value(kind, value):
             return value
         if type(value) is str and value in ("true", "false"):
             return value == "true"
-    elif kind in ("id", "name", "zone"):
+    elif kind in ("id", "name", "zone", "cursor"):
         if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
                 and (kind == "name" or ".." not in value)):
             return value
@@ -249,6 +260,12 @@ def _value(kind, value):
                 value = int(digits)
         if type(value) is int and value in kind:
             return value
+    elif kind == "collectors":
+        names = [value] if type(value) is str else value
+        if (type(names) is list and 1 <= len(names) <= _MAX_COLLECTORS
+                and all(type(name) is str and _re.fullmatch(_PATTERNS["collector"], name) for name in names)
+                and len(set(names)) == len(names)):
+            return list(names)
     elif kind == "groups":
         groups = [value] if type(value) is str else value
         if (type(groups) is list and 1 <= len(groups) <= _MAX_GROUPS
@@ -277,7 +294,7 @@ def _command(name, values, limits):
 
     params = []
     for key, (flag, kind) in reader.get("params", {}).items():
-        if kind == "groups" and key not in values:
+        if kind in ("groups", "collectors") and key not in values:
             continue
         if key in reader.get("optional", ()) and values.get(key) is None:
             continue
@@ -287,7 +304,7 @@ def _command(name, values, limits):
         if kind == "flag":
             if value:
                 params.append(flag)
-        elif kind == "groups":
+        elif kind in ("groups", "collectors"):
             for group in value:
                 params.extend((flag, group))
         elif kind == "text":
@@ -1132,6 +1149,11 @@ def health(**kwargs):
 @_endpoint
 def coverage(from_utc, to_utc, **kwargs):
     """Read recording coverage within a UTC window."""
+
+
+@_endpoint
+def history(from_utc, to_utc, collector=None, limit=None, cursor=None, **kwargs):
+    """Read what the Blackbox recorded, and what it could not give, within a UTC window."""
 
 
 @_endpoint
