@@ -1,5 +1,6 @@
 // Release gate for the hosted Blackbox clean-VM reliability harness (BL-1102).
-// Verifies a successful workflow_dispatch run of blackbox-reliability.yml for the exact git tree being released.
+// Verifies a successful workflow_dispatch run of blackbox-reliability.yml for the exact git tree being released
+// (or for a tree that differs from it only in the generated web folders the promotion rebuilds, BL-1209).
 // Reuses a recent verified run (within 7 days, triggered by the repo owner), waits on an in-flight run on the same SHA,
 // or dispatches a new run on --ref. Fail closed on every error.
 import { execFile, execFileSync } from 'node:child_process'
@@ -27,6 +28,20 @@ const RUN_ID_RE = /^[1-9][0-9]{0,19}$/
 const REPO_RE = /^[\w.-]+\/[\w.-]+$/
 const BRANCH_RE = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/
 const EXPECTATION_RE = /^(pass|skip-ok|known-gap:FM-\w+)$/
+
+// BL-1209 (docs/ci/CRITICAL-PATH.md): the promotion to master rebuilds and commits only the generated web folders
+// (docs/pipeline/dist-on-promotion.md), so the master tree never equals the develop tree that the promotion verified and
+// Release.ps1 used to run the ~10 minute harness a second time. A verified run is carried to another tree only when the two
+// trees differ in nothing but these folders (exact case, no renames). None of them is an input of the harness: the workflow
+// builds ./cmd/unravis-blackbox, which embeds nothing from them, and the harness scripts read none of them; the guard in
+// test-check-blackbox-reliability.mjs fails when that stops being true.
+export const CARRY_ONLY_PREFIXES = Object.freeze(['web/dist/', 'cmd/unravis-setup/ui/', 'cmd/unravis-lite/ui/'])
+
+export function onlyGeneratedWebDiff(names) {
+  if (!Array.isArray(names) || names.length === 0) return false
+  return names.every(n => typeof n === 'string' && n.length > 0 && !n.includes('\\') && !n.split('/').includes('..') &&
+    CARRY_ONLY_PREFIXES.some(p => n.startsWith(p) && n.length > p.length))
+}
 
 class CheckError extends Error {
   constructor(message, code = 2) {
@@ -207,13 +222,14 @@ export async function check(api, opts = {}) {
   const sleep = api.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
   const log = opts.log ?? (() => {})
 
-  const result = (exitCode, verified, run, tree, reason) => ({
+  const result = (exitCode, verified, run, tree, reason, carriedFromTree = null) => ({
     exitCode,
     output: {
       verified,
       runId: run ? String(run.id) : null,
       runUrl: run ? (run.html_url || runUrl(repo, run.id)) : null,
       tree: tree ?? null,
+      ...(carriedFromTree ? { carriedFromTree } : {}),
       reason,
     },
   })
@@ -259,23 +275,40 @@ export async function check(api, opts = {}) {
       log(`skip: run ${r.id}: could not resolve tree for head_sha ${r.head_sha}`)
       continue
     }
-    if (!isGitHash(runTree) || runTree !== tree) {
-      log(`skip: run ${r.id}: tree mismatch (${runTree} vs ${tree})`)
+    if (!isGitHash(runTree)) {
+      log(`skip: run ${r.id}: invalid tree for head_sha ${r.head_sha}`)
       continue
     }
-    kept.push(r)
+    if (runTree !== tree) {
+      // Carry only across the promotion's generated-web rebuild; any other difference, or any doubt, is a mismatch.
+      let names = null
+      if (typeof api.diffNames === 'function') {
+        try { names = await api.diffNames(r.head_sha, sha) } catch { names = null }
+      }
+      if (!onlyGeneratedWebDiff(names)) {
+        log(`skip: run ${r.id}: tree mismatch (${runTree} vs ${tree})`)
+        continue
+      }
+      kept.push({ run: r, carriedFromTree: runTree })
+      continue
+    }
+    kept.push({ run: r, carriedFromTree: null })
   }
-  kept.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  // An exact tree beats a carried one; then the newest.
+  kept.sort((a, b) => (a.carriedFromTree ? 1 : 0) - (b.carriedFromTree ? 1 : 0) ||
+    Date.parse(b.run.created_at) - Date.parse(a.run.created_at))
 
   let lastRejectReason = null
   if (kept.length > 0) {
-    const newest = kept[0]
+    const { run: newest, carriedFromTree } = kept[0]
     log(`candidate: checking newest matching run ${newest.id} for tree ${tree}`)
     const checkArtifact = await verifyRunArtifact(api, newest, expectedMap)
     if (checkArtifact.ok) {
-      const reason = `verified run ${newest.id} (${checkArtifact.count} scenarios ok) for tree ${tree}`
+      const reason = carriedFromTree
+        ? `verified run ${newest.id} (${checkArtifact.count} scenarios ok) for tree ${carriedFromTree}, carried to tree ${tree}: the trees differ only in the generated web folders (${CARRY_ONLY_PREFIXES.join(', ')})`
+        : `verified run ${newest.id} (${checkArtifact.count} scenarios ok) for tree ${tree}`
       log(reason)
-      return result(0, true, newest, tree, reason)
+      return result(0, true, newest, tree, reason, carriedFromTree)
     }
     lastRejectReason = checkArtifact.reason
     log(`ruled out newest run ${newest.id}: ${lastRejectReason}`)
@@ -402,6 +435,12 @@ export function createGithubApi(repo = DEFAULT_REPO) {
     repo,
     treeOf: sha => git('rev-parse', `${sha}^{tree}`).trim(),
     expectations: sha => git('show', `${sha}:${EXPECTATIONS_PATH}`),
+    // Every path whose content, mode or presence differs; renames are split into a delete and an add.
+    diffNames: (fromSha, toSha) => {
+      if (!isGitHash(fromSha) || !isGitHash(toSha)) throw new CheckError('invalid sha for diff', 2)
+      return git('-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', '--no-ext-diff', '--name-only', fromSha, toSha, '--')
+        .split('\0').filter(Boolean)
+    },
     runs: async ({ status, event, branch } = {}) => {
       const qs = new URLSearchParams({ per_page: '30' })
       if (status) qs.set('status', status)

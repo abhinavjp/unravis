@@ -16,6 +16,20 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { ATTEMPT_DELAYS, withWatchdogLock } from './episodes.mjs';
+
+// A packet's lock is held for one advance (milliseconds, or a few seconds while a job is launched). A pass or a completion event that
+// finds it busy waits for it instead of skipping: a skipped completion event would leave the next step unstarted until the next pulse,
+// and a skipped pass reports nothing for that packet. A holder that died leaves a stale lock, which withWatchdogLock clears.
+export const PACKET_LOCK_WAIT_MS = 30_000;
+async function withPacketLock(file, run, waitMs = PACKET_LOCK_WAIT_MS) {
+  const until = Date.now() + waitMs;
+  for (;;) {
+    const result = await withWatchdogLock(file, async () => ({ value: await run() }));
+    if (result !== null) return result.value;
+    if (Date.now() >= until) return null;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
 import {
   binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob,
 } from './jobs.mjs';
@@ -194,7 +208,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
       actions.push(...out.actions);
     };
     // The lock makes a second pass (a manual run during the scheduled one) skip this packet rather than start the step twice.
-    if (act) { if ((await withWatchdogLock(path.join(dir, 'progress.json'), async () => { await run(); return true; })) === null) actions.push({ packet: id, result: 'skipped: another pass holds the lock' }); }
+    if (act) { if ((await withPacketLock(path.join(dir, 'progress.json'), async () => { await run(); return true; })) === null) actions.push({ packet: id, result: 'skipped: another pass held the lock for 30 s' }); }
     else await run();
   }
   return { rows, actions };
@@ -481,7 +495,7 @@ export async function settleStep(packetsDir, id, stepName, verb, note = '', now 
   if (validatePacket(packet).length) throw new Error(`packet ${id} is missing or invalid`);
   const step = packet.steps.find((entry) => entry.name === stepName);
   if (!step) throw new Error(`packet ${id} has no step ${stepName}`);
-  const result = await withWatchdogLock(path.join(dir, 'progress.json'), async () => {
+  const result = await withPacketLock(path.join(dir, 'progress.json'), async () => {
     const progress = readProgress(dir, packet);
     const s = progress.steps[stepName];
     if (verb === 'complete') {
