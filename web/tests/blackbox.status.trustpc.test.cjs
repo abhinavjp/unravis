@@ -22,9 +22,11 @@ test('BBC-12 localhost, ".", "(local)", 127.0.0.1 and every name the server list
   assert.equal(W.isThisPcHost('localhost'), true);
 });
 
-test('BBC-14 a typed SQL server: its own name, with a ,port or \\instance or tcp: in front, is this PC; another server is not', () => {
-  for (const s of ['.', '(local)', 'localhost', 'web-a', 'web-a,1433', 'web-a\\SQLEXPRESS', '.\\SQLEXPRESS', 'tcp:web-a,1433', '(local)\\SQLEXPRESS', '192.168.4.2,1655', 'WEB-A\\X']) assert.equal(W.isThisPcServer(s, OWN), true, s);
-  for (const s of ['', 'sql01', 'sql01,1433', 'sql01\\web-a', '192.168.4.9', 'web-a2']) assert.equal(W.isThisPcServer(s, OWN), false, s);
+// HOTFIX-TRUST (BL-1208): a tcp: start is not judged this PC any more, and the server's rule (bbsql.ThisPCServer) does not
+// call them this PC either, and the page never says yes where the server says no (internal/bbsql/testdata/this-pc-table.json holds both). The server answers for addresses and aliases.
+test('BBC-14 a typed SQL server: its own name, with a ,port or \\instance (or lpc: in front), is this PC; another server is not', () => {
+  for (const s of ['.', '(local)', 'localhost', 'web-a', 'web-a,1433', 'web-a\\SQLEXPRESS', '.\\SQLEXPRESS', 'lpc:web-a', '(local)\\SQLEXPRESS', 'WEB-A\\X']) assert.equal(W.isThisPcServer(s, OWN), true, s);
+  for (const s of ['', 'sql01', 'sql01,1433', 'sql01\\web-a', '192.168.4.9', 'web-a2', 'tcp:web-a,1433']) assert.equal(W.isThisPcServer(s, OWN), false, s);
 });
 
 test('BBC-12 the saved Redis picker no longer greys out a host that is this PC’s own name; a replaced regex is a function', () => {
@@ -63,10 +65,12 @@ test('BBC-06 a saved connection that trusts the certificate comes up off when it
   assert.equal(chooseConnection('sql', d, undefined, OWN).trust, false);
 });
 
-test('BBC-06 the box is in the "More settings" fold, always drawn as the prototype draws it (it has no condition on f-trust), never on by default, and says the audit log', () => {
+// HOTFIX-TRUST (BL-1208): the prototype draws the box for every server, which let a person tick it for another computer and then be told to tick it (the tick never
+// leaves the page for another computer). The box is now drawn for this PC (or no server yet) and a note stands in its place for any other server.
+test('BBC-06 the box is in the "More settings" fold, drawn for this PC only (a note for another computer), never on by default, and says the audit log', () => {
   const sql = read('src', 'components', 'BlackboxStatusSqlSetup.svelte');
-  assert.ok(!/trustShown/.test(sql), 'the prototype draws f-trust whatever the server is; the request still carries it only for this PC (trustOf)');
-  assert.match(sql, /<Field id="f-trust" label=\{T\.trust\} type="checkbox" value=\{draft\.trust\}/);
+  assert.match(sql, /\{#if trustShown\}\s*<Field id="f-trust" label=\{T\.trust\} type="checkbox" value=\{draft\.trust\}/, 'the box is drawn only while the server is this PC (or none is typed yet)');
+  assert.match(sql, /id="f-trust-note"[^>]*>\{T\.trustRemote\}/, 'a note stands in its place for another computer');
   assert.equal(connectionDraft(pc, 'sql').trust, false);
   assert.ok(sql.indexOf('id="f-more"') < sql.indexOf('id="f-trust"') && sql.indexOf('id="f-trust"') < sql.indexOf('id="f-db"'));
   assert.ok(!/<Field id="f-trust"[^>]*disabled/.test(sql), 'never shown disabled');
@@ -84,7 +88,7 @@ test('BBC-06 the box is in the "More settings" fold, always drawn as the prototy
 
 test('BBC-06 another server never sends the tick, whatever the draft holds', () => {
   const src = read('src', 'lib', 'blackboxStatusConnection.ts');
-  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && isThisPcServer\(f\.server, ownNames\)/);
+  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && sqlOnThisPc\(f, ownNames\)/);
   assert.match(src, /trustServerCertificate: trustOf\(f, ownNames\)/);
 });
 

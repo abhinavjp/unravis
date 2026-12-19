@@ -11,10 +11,10 @@ import { BB_TEXT } from './copy/blackboxCopy';
 import { capList } from './blackboxListFolds.svelte';
 import { button, screenFor, type Button, type Checked, type Mode, type Next, type Result, type Screen, type SessionState } from './blackboxDetail';
 import { copyStatusText, redisSecurityNote, diskResult, disksCheckResult, folderOf, nextOf, noteFor, snapshotResult } from './blackboxStatusActions';
-import { checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, redisAt, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
+import { certStateOf, checkSaved, connectionDraft, connectionFailure, connectionTestWords, encryptionWords, radioOf, redisAt, saveConnection, shownAddress, testConnection, validateConnection, warnKey, type PartialConnection } from './blackboxStatusConnection';
 import { sqlCheckPassedLine, sqlSignInView, sqlWho } from './blackboxSql';
 import { guideKind, guideWords, startCode, stillLead, type GuideId, type GuideKind, type GuideState } from './blackboxStatusGuide';
-import type { RemoteAsk, WholeKind, WholeProblem } from './blackboxWhole';
+import { outcomeOfSqlFailure, type RemoteAsk, type WholeKind, type WholeProblem } from './blackboxWhole';
 import { canAnswer } from './blackboxWholeAsk';
 import type { ConnectionDraft } from './blackboxStatusConnection';
 import { cancelAllowed, createWatch, failureOf, secondsLeft, timedOut, type Failure, type Watch } from './blackboxApproval';
@@ -35,6 +35,8 @@ interface StatusHost {
   onZone: () => void;
   /** True when this page is opened on a server (the words say "this server" and "remote desktop"). */
   server?: () => boolean;
+  /** Waits until the server has said whether a typed SQL server is this PC (HOTFIX-TRUST, BL-1208). A check never runs on a guess. */
+  settleThisPc?: (server: string) => Promise<void> | undefined;
 }
 
 /** The zone as the status screen names it: the Windows name when it is one of the five, else the app's own short name. */
@@ -189,6 +191,13 @@ export function statusRun(host: StatusHost, session: SessionState) {
       let o = answer.outcome;
       // Prototype `classify`: a failed check of the recorder's own Windows login is a refusal, never a "saved without access", so Save and check stays on the form.
       if (kind === 'sql' && draft.auth === 'windows' && o.r === 'noaccess') o = { r: 'rejected', why: FORM.winRefused, code: o.code };
+      // HOTFIX-TRUST (BL-1208): the check never waits for the server to say whether the typed server is this PC (an unknown name can take seconds to look up).
+      // Only the words of a certificate failure depend on that answer: when it was still to come, they are worded again from it (the wait is capped, and
+      // a missing answer leaves the careful page rule, never "this PC").
+      if (kind === 'sql' && o.r === 'rejected' && (o.code === 'certificate' || o.code === 'trust-not-this-pc')) {
+        const asked = host.settleThisPc?.(draft.server);
+        if (asked) { await asked; o = outcomeOfSqlFailure(o.code, o.why, certStateOf(draft, host.pc().ownNames ?? [])); }
+      }
       const winRefused = kind === 'sql' && draft.auth === 'windows' && o.r === 'rejected' && o.why === FORM.winRefused;
       if (mine_watch?.ended === 'leave') return;
       if (o.r === 'ask') {

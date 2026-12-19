@@ -154,6 +154,8 @@ type blackboxHub struct {
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
 	reveals connectionTestLimiter
+	// thisPCNames is the budget of "is this typed SQL server this PC" answers; the page asks once per typed name.
+	thisPCNames connectionTestLimiter
 	// setup is the app's own record of the set-up it did (nil when none is kept).
 	setup *bbSetupRecord
 }
@@ -164,6 +166,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b.probes.limit = 30
 	b.quietProbes.limit = 12
 	b.reveals.limit = 5
+	b.thisPCNames.limit = 120
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
 	return b
 }
@@ -260,6 +263,7 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/remove", bbExact("/api/blackbox/this-pc/remove"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRemoveThisPC(w, r) })),
 		bbRoute("/api/blackbox/this-pc/update", bbExact("/api/blackbox/this-pc/update"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbUpdate(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/setup", bbExact("/api/blackbox/this-pc/sql/setup"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLSetup(w, r) })),
+		bbRoute("/api/blackbox/this-pc/sql/this-pc", bbExact("/api/blackbox/this-pc/sql/this-pc"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLThisPC(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/login/clear", bbExact("/api/blackbox/this-pc/sql/login/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLClearLogin(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/check", bbExact("/api/blackbox/this-pc/redis/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCheck(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/check", bbExact("/api/blackbox/this-pc/mongo/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCheck(w, r) })),

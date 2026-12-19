@@ -636,6 +636,8 @@ export const blackboxApi = {
    * SQL service's own Windows account and prints a grant script first. A login that is not ready is refused with 409 and its access report.
    */
   sqlSetup: (body: SqlSetupRequest) => call<SqlSetupAnswer>('POST', '/this-pc/sql/setup', body),
+  /** Is this typed SQL server this PC? The server's own rule answers (name, own addresses, aliases): the one flag, nothing else (HOTFIX-TRUST, BL-1208). */
+  sqlThisPc: (server: string) => call<{ thisPc: boolean }>('POST', '/this-pc/sql/this-pc', { server }),
   /** A fresh look at Redis through the recorder on this PC. */
   redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
   /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */
