@@ -482,6 +482,7 @@ if(process.argv[3]==='merge'){console.log('auto-merge enabled');process.exit(0)}
   for (let i = 0; i < 3; i++) await pass(s, { delays: [0, 0, 0] });
   assert.equal(progress(s, 'pr-102').steps.ci.status, 'escalated', 'red CI: two tries, then a person');
   assert.match(progress(s, 'pr-102').steps.ci.reason, /exited 1: fast-gate fail/u);
+  assert.doesNotMatch(JSON.stringify(progress(s, 'pr-102').history) + progress(s, 'pr-102').steps.ci.reason, /gh-stub|checks 102/u, 'no command line in reasons');
   assert.equal(fs.readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('pr checks 102')).length, 2, 'no endless retries');
 });
 
@@ -545,10 +546,12 @@ test('a step that commits runs once, its new revision is accepted, earlier steps
   execFileSync('git', ['init', '-q', s.work]);
   fs.writeFileSync(path.join(s.work, '.gitignore'), 'step-*\ngate-runs.txt\n');
   git('add', '.gitignore'); git('commit', '-q', '-m', 'one');
+  execFileSync('git', ['-C', s.work, 'config', 'user.email', 't@t']);
+  execFileSync('git', ['-C', s.work, 'config', 'user.name', 't']);
   const runs = path.join(s.work, 'gate-runs.txt');
   addPacket(s.packetsDir, { schema: 1, id: 'commits', cwd: s.work, steps: [
     machine(s, 'gate', `require('fs').appendFileSync(${JSON.stringify(runs)},'x')`, { heartbeatMs: 200 }),
-    { name: 'commit', needs: 'machine', mutates: true, heartbeatMs: 200, command: ['git', '-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'made by the packet'] },
+    { name: 'commit', needs: 'machine', mutates: true, heartbeatMs: 200, command: ['git', 'commit', '-q', '--allow-empty', '-m', 'made by the packet'] },
     machine(s, 'after', writeLater(path.join(s.work, 'after.txt'), 10), { heartbeatMs: 200 }),
   ] });
   await pass(s);
@@ -573,6 +576,15 @@ test('a step that commits runs once, its new revision is accepted, earlier steps
   assert.match(r.rows[0].reason, /changes the repository and did not finish cleanly/u);
   assert.deepEqual(jobsOf(s).filter((id) => id.startsWith('merge-dies')), ['merge-dies.merge.1'], 'not run again');
   await assert.rejects(settleStep(s.packetsDir, 'merge-dies', 'merge', 'retry', 'looked'), /owner's confirmation/u);
+
+  // A launch that fails is not retried either: whether it started anything is unknown.
+  addPacket(s.packetsDir, { schema: 1, id: 'launch-fails', cwd: s.work, steps: [{ ...machine(s, 'push', '1'), mutates: true, maxAttempts: 3 }] });
+  let launches = 0;
+  const failing = { only: 'launch-fails', launch: () => { launches++; throw new Error('launcher unavailable'); } };
+  await pass(s, failing);
+  await pass(s, failing);
+  assert.equal(launches, 1);
+  assert.equal(progress(s, 'launch-fails').steps.push.status, 'escalated');
 });
 
 // Review fix 3: after sleep or hibernation the supervisor is alive but its last heartbeat looks old. The pass does not kill it on
@@ -602,7 +614,17 @@ test('commands are allow-listed: no shell, no inline code, no scripts outside th
     [['powershell', '-c', 'x'], /only node, git, gh/u], [['bash', '-c', 'x'], /only node, git, gh/u],
     [['node', path.join(os.tmpdir(), 'x.mjs')], /relative to the packet folder/u], [['node', '../x.mjs'], /relative to the packet folder/u],
     [['node', 'x.txt'], /\.mjs, \.cjs or \.js/u], [['claude', '-p', 'x'], /only node, git, gh/u],
+    [['node', 'D:evil.mjs'], /relative to the packet folder/u], [['node', '\\evil.mjs'], /relative to the packet folder/u],
+    [['git', '-c', 'alias.x=!echo pwned', 'x'], /git "-c" is not allowed/u], [['git', 'config', 'alias.x', '!echo'], /git "config" is not allowed/u],
+    [['git', 'x'], /git "x" is not allowed/u], [['git', 'status', '-c', 'core.fsmonitor=evil'], /option "-c"/u],
+    [['git', 'fetch', '--upload-pack=evil', 'origin'], /option "--upload-pack=evil"/u], [['git', 'pull', 'ext::sh -c evil'], /option "ext::sh -c evil"/u],
+    [['git', 'push', '--receive-pack', 'evil'], /option "--receive-pack"/u], [['git', 'commit', '--template=x'], /option "--template=x"/u],
+    [['gh', 'alias', 'set', 'x', '--shell', 'evil'], /gh "alias set" is not allowed/u], [['gh', 'extension', 'install', 'x'], /not allowed/u],
+    [['gh', 'api', '-X', 'DELETE', 'repos/x'], /not allowed/u],
   ];
+  for (const ok of [['node', 'a.mjs'], ['node', 'sub/a.cjs'], ['git', 'commit', '-m', 'x'], ['gh', 'pr', 'checks', '1'], ['gh', 'pr', 'merge', '1', '--merge']]) {
+    assert.equal(commandProblem(ok, s.work), null, JSON.stringify(ok));
+  }
   for (const [i, [command, why]] of bad.entries()) {
     assert.match(commandProblem(command, s.work) ?? '', why, JSON.stringify(command));
     assert.throws(() => addPacket(s.packetsDir, { schema: 1, id: `bad-${i}`, cwd: s.work, steps: [{ name: 'x', needs: 'machine', command }] }), /invalid|must/u);

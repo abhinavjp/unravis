@@ -57,9 +57,11 @@ writer or a surprise cost. So the factory does not try. Work is kept outside the
   escalated. A completed packet is final: a later commit never runs its merge or release step again.
 - Owner holds and stops need the owner: completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step
   require typing the packet id on an interactive console; a non-interactive process (scheduled task, AI tool shell, pipe) is refused.
-  Residual: the same Windows user can edit the state files by hand.
+  Residual: this is a speed bump, not a security boundary (a pseudo-console can answer, a direct library call can pass
+  `ownerConfirmed`, the same Windows user can edit the state files).
 - Repository-changing steps (`mutates: true`) are bound to the revision they produce and never run twice by themselves.
-- Commands are allow-listed (node with a script inside the packet folder, git, gh; `claude` only for the configured AI command); no
+- Commands are allow-listed (node with a script inside the packet folder, git and gh subcommands from a short list with no option that
+  runs another program; `claude` only for the configured AI command); no
   shell, no inline code. A dry run executes nothing. A late heartbeat on a live supervisor (sleep, clock jump) is confirmed across two
   heartbeat intervals before anything is killed.
 
@@ -69,7 +71,8 @@ writer or a surprise cost. So the factory does not try. Work is kept outside the
 | --- | --- | --- |
 | Next step after a job's `done.json` | 0.4 s (test), 0.08 s (real demo: gate done 07:37:03.316, report started 07:37:03.397) | completion event in the supervisor |
 | Dead worker detected and its step restarted | 0.5 to 0.7 s after the kill when a pass runs (test and real demo) | pid check in the pass |
-| Worst case without a pass running | up to 60 s to detection, restart in the same pass | `Unravis-FactoryPulse` every minute (registered by `-Install`, not installed yet) |
+| Worst case without a pass running, dead worker | up to 60 s to detection, restart in the same pass | `Unravis-FactoryPulse` every minute (registered by `-Install`, not installed yet) |
+| Worst case, frozen but live worker (or a PC that slept) | about 3 minutes: stale after 60 s, confirmed by a later pulse once the heartbeat has stayed unchanged for 20 s, so this case misses the 2-minute resume target | heartbeat confirmation (review fix 3) |
 | Pulse cost, no packets | about 30 to 46 ms CPU, 64 MiB peak, under 0.2 s | `packet.mjs advance` (node start included) |
 | Pulse cost, 3 packets | about 60 to 93 ms CPU, 65 MiB peak, 0.14 to 0.6 s | same |
 | Pulse with the task launcher | 0.19 to 0.22 s wall; launcher 47 to 94 ms CPU plus the pass above; `wscript.exe` not measured | `run-task.mjs --log-dir <scratch> -- node packet.mjs advance`, 3 runs |

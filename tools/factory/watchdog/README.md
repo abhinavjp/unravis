@@ -153,16 +153,20 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   `name`, `needs: machine|ai|owner`, `command` or `poll: { command, pendingExitCodes, everyMinutes, maxWaitMinutes }`, `check`,
   `maxAttempts`, `timeoutMinutes`, `requires`, `prompt`, `mutates`) and `progress.json` (written by the pass only). One step at a time, under a lock.
 - **Commands:** no shell and no inline code. A `command` or `poll.command` is `node <script>` (a .mjs/.cjs/.js file relative to the
-  packet's `cwd`), `git ...` or `gh ...`; anything else is refused when the packet is added and again on every pass. `inputs` are
+  packet's `cwd`), `git <add|commit|merge|pull|fetch|push|status|diff|log|rev-parse|show|switch|checkout|tag>` without `-c`, `--config*`,
+  `--exec*`, `--upload-pack`, `--receive-pack`, `--git-dir`, `--work-tree`, `--template` or `ext::`, or `gh pr checks|merge|view|status` /
+  `gh run view|watch|list`; anything else is refused when the packet is added and again on every pass. `cwd` itself is whatever folder
+  the packet names (whoever writes packets chooses it), and the repository's own git hooks run on commit and merge. `inputs` are
   relative paths inside `cwd`. The headless AI command (`continuity.json`) must be `claude ...` or a node script in the packet folder.
 - **Repository-changing steps** (`mutates: true`: commit, merge, pull, release) are bound to the revision they produce. They run once:
   the steps before them are not reopened by their commit, they are never reopened themselves, and a failure or interruption escalates
   instead of running them again (a retry needs the owner's confirmation).
 - **Owner holds and stops:** completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step need the owner to
-  type the packet id on an interactive console; a piped, scheduled or AI-tool process is refused. Residual: the same Windows user can still
-  edit or delete the files in the state folder by hand; this guards the supported path only.
+  type the packet id on an interactive console (stdin and stdout a TTY); a scheduled task, a pipe and the AI tools' default shells are
+  refused. Residual: a speed bump, not a security boundary: a process that opens a pseudo-console can still answer, a direct library
+  call can pass `ownerConfirmed`, and the same Windows user can edit or delete the files in the state folder.
 - **Sleep and clock jumps:** a live supervisor whose heartbeat looks old is not killed on sight; the heartbeat has to stay unchanged for
-  two of its intervals across passes first (a dead supervisor pid is acted on at once).
+  two of its intervals across passes first (a dead supervisor pid is acted on at once). Escalation reasons name the step, not a command line.
 - **Who advances it:** the supervisor of a finished job (at once), `packet.mjs advance` from the task `Unravis-FactoryPulse` (every
   minute: a dead worker is seen through its pid and its step starts again in the same pass), and `watchdog.mjs --act` (every ten minutes,
   with escalation rows `packet-*`, `job-interrupted` and `dependency-down` in `escalation.json`; a `job-interrupted` row names the job

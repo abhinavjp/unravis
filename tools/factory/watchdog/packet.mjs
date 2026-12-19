@@ -18,9 +18,10 @@ import { readJson } from './lib/jobs.mjs';
 import readline from 'node:readline/promises';
 import { addPacket, advanceNow, listPackets, resumePacket, settleStep } from './lib/packets.mjs';
 
-// The owner's confirmation: typed on an interactive console. A process without one (a scheduled task, an AI tool's shell, a pipe)
-// is refused. Residual, plainly: the same Windows user can still edit or delete the packet files directly; this guards the supported
-// path, not the file system.
+// The owner's confirmation: the packet id typed on an interactive console. stdin and stdout must be a TTY: a scheduled task, a pipe
+// and an AI tool's default shell are not, so they are refused. Residual, plainly: this is a speed bump against unattended and
+// accidental approval, not a security boundary. A process that opens a pseudo-console can still answer (the id it asks for is
+// printed), a direct library call can pass ownerConfirmed, and the same Windows user can edit or delete the packet files.
 export async function ownerConfirms(question, expected, { input = process.stdin, output = process.stdout } = {}) {
   if (!input.isTTY || !output.isTTY) return false;
   const rl = readline.createInterface({ input, output });

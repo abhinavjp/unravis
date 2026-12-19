@@ -30,8 +30,13 @@ const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
 // What a packet may run (packets run unattended, later, from files): no shell, no inline code. node with a script file inside the
-// packet's folder, or git / gh by name. Anything else is refused when the packet is added and again on every pass.
+// packet's folder; git with an allow-listed subcommand and no option that runs another program; gh pr/run read and merge
+// subcommands. Anything else is refused when the packet is added and again on every pass. (The repository's own git hooks still run
+// on commit or merge: they are the repository's code, like the node scripts.)
 export const ALLOWED_EXES = new Set(['node', 'git', 'gh']);
+const GIT_SUBCOMMANDS = new Set(['add', 'commit', 'merge', 'pull', 'fetch', 'push', 'status', 'diff', 'log', 'rev-parse', 'show', 'switch', 'checkout', 'tag']);
+const GIT_REFUSED_ARG = /^(?:-c$|--config|--exec|--upload-pack|--receive-pack|--git-dir|--work-tree|--template|-u$)|ext::|^!/u;
+const GH_SUBCOMMANDS = new Set(['pr checks', 'pr merge', 'pr view', 'pr status', 'run view', 'run watch', 'run list']);
 export function commandProblem(command, cwd, { exes = ALLOWED_EXES } = {}) {
   if (!Array.isArray(command) || !command.length || command.some((part) => typeof part !== 'string')) return 'must be a non-empty string array';
   const exe = command[0] === process.execPath ? 'node' : command[0];
@@ -41,9 +46,19 @@ export function commandProblem(command, cwd, { exes = ALLOWED_EXES } = {}) {
     if (!script || script.startsWith('-')) return 'node must run a script file (no -e, -p or other flags first)';
     const root = path.resolve(cwd);
     const file = path.resolve(root, script);
-    if (path.isAbsolute(script) || path.relative(root, file).startsWith('..') || !/\.(?:mjs|cjs|js)$/u.test(file)) {
+    const rel = path.relative(root, file);
+    // Drive-relative (D:x.mjs), rooted (\\x.mjs) and absolute paths are refused, not only ones that climb with ..
+    if (/^[a-z]:|^[\\/]/iu.test(script) || path.isAbsolute(script) || !rel || rel.startsWith('..') || path.isAbsolute(rel) || !/\.(?:mjs|cjs|js)$/u.test(file)) {
       return `node script ${JSON.stringify(script)} must be a .mjs, .cjs or .js file given relative to the packet folder`;
     }
+  }
+  if (exe === 'git') {
+    if (!GIT_SUBCOMMANDS.has(command[1])) return `git ${JSON.stringify(command[1] ?? '')} is not allowed; allowed: ${[...GIT_SUBCOMMANDS].join(', ')} (no options before the subcommand)`;
+    const bad = command.slice(2).find((arg) => GIT_REFUSED_ARG.test(arg));
+    if (bad) return `git option ${JSON.stringify(bad)} is not allowed (it can run another program or change the configuration)`;
+  }
+  if (exe === 'gh' && !GH_SUBCOMMANDS.has(`${command[1]} ${command[2]}`)) {
+    return `gh ${JSON.stringify(`${command[1] ?? ''} ${command[2] ?? ''}`)} is not allowed; allowed: ${[...GH_SUBCOMMANDS].join(', ')}`;
   }
   return null;
 }
@@ -328,7 +343,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
-          if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
+          if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
+          else if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
           else if (limit?.kind === 'auth') {
             s.status = 'escalated';
             s.reason = `sign-in needed: the ${step.needs === 'ai' ? 'AI' : ''} command reported an authentication failure (${s.jobId}); sign in, then run packet.mjs retry ${packet.id} ${step.name}`;
@@ -357,7 +373,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         if (!sameBinding(s.evidence)) {
           fail(step, s, `refused: ${step.name} passed for ${s.waitRevision}, the packet is now at ${current.revision}`, true);
         } else {
-          note(step.name, `passed (${step.poll.command.join(' ')})`);
+          note(step.name, `passed (check of ${step.name})`);
           actions.push({ packet: packet.id, step: step.name, result: `completed ${step.name} (event)` });
           continue;
         }
@@ -373,7 +389,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           return { rows, actions };
         }
       } else {
-        fail(step, s, `${step.poll.command.join(' ')} exited ${result.code}: ${result.output.trim().split('\n').at(-1) ?? ''}`);
+        // The reason names the step, not the command line: it reaches escalation rows and reports.
+        fail(step, s, `the check for ${step.name} exited ${result.code}: ${result.output.trim().split('\n').at(-1) ?? ''}`);
       }
     }
 
@@ -422,7 +439,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     if (step.poll && !step.command) {
       s.attempts++;
       Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
-      note(step.name, `waiting for the event: ${step.poll.command.join(' ')}`);
+      note(step.name, `waiting for the check of ${step.name}`);
       if (act) writeProgress(dir, progress);
       return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll });
     }
@@ -444,7 +461,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         ...(launch ? { launch } : {}) });
       actions.push({ packet: packet.id, step: step.name, result: `started ${s.jobId}` });
     } catch (error) {
-      fail(step, s, `could not start: ${error.message}`);
+      failOrHold(step, s, `could not start: ${error.message}`);
     }
     return { rows, actions };
   }
