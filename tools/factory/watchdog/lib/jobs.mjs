@@ -194,6 +194,12 @@ export function killTree(pid) {
       execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 15_000 });
     } else {
       try { process.kill(-pid, 'SIGKILL'); } catch { process.kill(pid, 'SIGKILL'); }
+      // SIGKILL is delivered asynchronously: the process can still be running when kill() returns. Wait (up to 5 s) until it is gone
+      // or a zombie, so "killed" means dead and the next look does not find it running.
+      const until = Date.now() + 5_000;
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (pidAlive(pid) && Date.now() < until) Atomics.wait(pause, 0, 0, 20);
+      return !pidAlive(pid);
     }
     return true;
   } catch { return false; }

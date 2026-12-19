@@ -193,7 +193,13 @@ test('frozen worker: seen through the heartbeat age; its command is killed only 
   assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
   assert.deepEqual(readJson(path.join(dir, 'done.json')).killedPids, [hung.pid]);
   const left = await processStarts([hung.pid, stranger.pid]);
-  assert.equal(left.has(hung.pid), false, 'the hung command was killed');
+  const why = () => {
+    let stat = 'gone';
+    try { stat = fs.readFileSync(`/proc/${hung.pid}/stat`, 'utf8').trim(); } catch { /* not linux or gone */ }
+    return `the hung command was killed: hung pid ${hung.pid} start ${left.get(hung.pid)} recorded ${new Date(now).toISOString()}; stranger ${stranger.pid}; `
+      + `done ${JSON.stringify(readJson(path.join(dir, 'done.json')))}; actions ${JSON.stringify(r.actions)}; stat ${stat}`;
+  };
+  assert.equal(left.has(hung.pid), false, why());
   assert.equal(left.has(stranger.pid), true, 'a process whose start time does not match was left alone');
 });
 
