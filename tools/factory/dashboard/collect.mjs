@@ -18,6 +18,8 @@ import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '.
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
+import { listItems, readState } from '../lib/state.mjs';
+import { isDone, readClosed } from '../lib/derived-done.mjs';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -41,6 +43,8 @@ export const LIMITS = {
   ci: { ms: 5 * MIN, why: 'the Home Stretch agent rewrites its record every few seconds while it runs' },
   rc: { ms: 3 * MIN, why: 'gh is called at most once a minute' },
   usage: { ms: 30 * MIN, why: 'the sweep rewrites status.json every 10 min' },
+  stages: { ms: 30 * MIN, why: 'as of the last fetch of develop into the factory runtime; the watchdog fetches every 10 min' },
+  homestretch: { ms: 2 * MIN, why: 'read from Windows on each refresh (cached 10 s)' },
 };
 
 // The five words the page uses for every panel and every listed item. One rule, tested: a source that cannot be read is
@@ -109,6 +113,9 @@ export function realContext(env = process.env) {
     diskPath: env.UNRAVIS_DISK_PATH || 'D:\\',
     ciStore: env.UNRAVIS_CI_STORE ? path.resolve(env.UNRAVIS_CI_STORE) : path.join(local, 'Unravis', 'ci', 'store'),
     rcslotDir: env.UNRAVIS_RCSLOT_DIR ? path.resolve(env.UNRAVIS_RCSLOT_DIR) : path.join(local, 'Unravis', 'rcslot'),
+    // The factory runtime checkout (kept on origin/develop by the watchdog): its .forge folder is what the sweep counts.
+    runtimeDir: env.UNRAVIS_RUNTIME_DIR ? path.resolve(env.UNRAVIS_RUNTIME_DIR) : path.join(factoryDir, 'runtime'),
+    closedFile: path.join(factoryDir, 'closed.json'),
     lockHeld,
     pidAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } },
     mem: () => ({ total: os.totalmem(), free: os.freemem() }),
@@ -123,12 +130,27 @@ export function realContext(env = process.env) {
   };
   ctx.git = async (args) => run('git', ['-C', await repoRoot(), ...args], { timeout: 20_000 });
   ctx.gh = async (args) => run('gh', args, { timeout: 25_000 });
+  // The commit the runtime's working tree is at, and the develop commit last fetched into it: they differ when a fetch ran but the
+  // checkout did not move, and then the work items read from the tree are older than the fetch time says.
+  ctx.runtimeShas = async () => {
+    // The runtime is checked out detached at FETCH_HEAD (develop): the two are compared directly. --short verifies one rev at a time.
+    const sha = async (rev) => (await run('git', ['-C', ctx.runtimeDir, 'rev-parse', '--short=9', rev])).trim();
+    return { head: await sha('HEAD'), develop: await sha('FETCH_HEAD') };
+  };
   ctx.developFetchedAt = async () => { try { return mtime((await run('git', ['-C', path.join(factoryDir, 'runtime'), 'rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'])).trim()); } catch { return null; } };
   ctx.listProcesses = async () => {
     if (process.platform !== 'win32') throw new Error('the process list needs Windows');
-    const script = `$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='go.exe' OR Name='claude.exe' OR Name='unravis-ci.exe' OR Name='unravis.exe' OR Name='unravis-blackbox.exe' OR Name='git.exe' OR Name='pwsh.exe'" | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; name=$_.Name; started=$(if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}else{$null}); cmd=$_.CommandLine; rss=[int64]$_.WorkingSetSize; cpuSeconds=[math]::Round(([int64]$_.KernelModeTime+[int64]$_.UserModeTime)/1e7,1) } } | ConvertTo-Json -Compress`;
+    const script = `$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='go.exe' OR Name='claude.exe' OR Name='unravis-ci.exe' OR Name='unravis.exe' OR Name='unravis-blackbox.exe' OR Name='git.exe' OR Name='pwsh.exe' OR Name='homestretch.exe' OR Name='homestretch-app.exe'" | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; name=$_.Name; started=$(if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}else{$null}); cmd=$_.CommandLine; rss=[int64]$_.WorkingSetSize; cpuSeconds=[math]::Round(([int64]$_.KernelModeTime+[int64]$_.UserModeTime)/1e7,1) } } | ConvertTo-Json -Compress`;
     const out = (await ps(script)).trim();
     return asList(out);
+  };
+  // The loopback ports these processes listen on (Home Stretch picks a new port on every start, so it is found by pid).
+  ctx.listeningPorts = async (pids) => {
+    if (process.platform !== 'win32') throw new Error('the port list needs Windows');
+    const ids = pids.filter((p) => Number.isSafeInteger(p) && p > 0);
+    if (!ids.length) return [];
+    const script = `$ErrorActionPreference='Stop'; @(Get-NetTCPConnection -State Listen -OwningProcess ${ids.join(',')} -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ pid=[int]$_.OwningProcess; port=[int]$_.LocalPort; address=[string]$_.LocalAddress } }) | ConvertTo-Json -Compress`;
+    return asList((await ps(script)).trim());
   };
   // Two panels read the task list (tasks, rc); one PowerShell call serves both for 20 s.
   let taskMemo = null;
@@ -168,6 +190,68 @@ function pipeline(ctx) {
       byStage, blocked: blocked.slice(0, 10).map((b) => ({ item: safe(b.item, 60), blockers: b.blockers })),
       stale: stale.slice(0, 10).map((s) => ({ item: safe(s.item, 60), stage: safe(s.stage, 20), days: s.days })),
     },
+  };
+}
+
+// Every work item with its stage, read from the factory runtime's .forge folder with the sweep's own readers (listItems, readState,
+// isDone over closed.json), so a stage drill-down can list what is in it. The sweep's status.json carries counts only.
+// The page groups stages the same way it counts them: Plan = clarify + spec + plan, Review = review + merge.
+export const STAGE_GROUPS = { discover: 'Discover', prototype: 'Prototype', clarify: 'Plan', spec: 'Plan', plan: 'Plan', implement: 'Build', review: 'Review', merge: 'Review', done: 'Done' };
+async function stages(ctx) {
+  const now = ctx.now();
+  const root = ctx.runtimeDir;
+  if (!fs.existsSync(path.join(root, '.forge'))) throw new Error('the factory runtime has no .forge folder');
+  const fetchedAt = await ctx.developFetchedAt();
+  if (fetchedAt === null) throw new Error('cannot tell when develop was last fetched into the factory runtime (no FETCH_HEAD)');
+  const closed = readClosed(ctx.closedFile);
+  const items = []; let unreadable = 0;
+  for (const name of listItems(root)) {
+    let state;
+    try { state = readState(root, name); } catch { unreadable += 1; continue; }
+    const done = isDone(state, closed);
+    const stage = done ? 'done' : state.stage;
+    const updated = done ? ms(closed.items?.[state.item]?.mergedAt) ?? ms(state.stages?.[state.stage]?.updatedAt) : ms(state.stages?.[state.stage]?.updatedAt);
+    const blockers = done ? [] : (state.blockers ?? []).filter((b) => b.resolvedAt === null).map((b) => ({ text: safe(b.text, 140), since: ms(b.since) }));
+    items.push({ item: safe(state.item, 60), title: safe(state.title, 120), stage: safe(stage, 20), group: STAGE_GROUPS[stage] ?? 'Plan',
+      updatedAt: updated, idleDays: !done && updated !== null ? Math.floor((now - updated) / DAY) : null, blockers,
+      branch: state.links?.branch ? safe(state.links.branch, 70) : null, pr: Number.isSafeInteger(state.links?.pr) ? state.links.pr : null,
+      next: done ? null : state.handoff?.next ? safe(state.handoff.next, 160) : null });
+  }
+  items.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
+  const counts = {};
+  for (const i of items) counts[i.group] = (counts[i.group] ?? 0) + 1;
+  let shas = null;
+  try { shas = await ctx.runtimeShas(); } catch { /* shown as unknown */ }
+  const commit = shas?.head ? safe(shas.head, 12) : null;
+  const behind = !shas?.head || !shas?.develop ? 'the checkout commit cannot be read' : shas.head !== shas.develop ? `the checkout is at ${safe(shas.head, 12)} but develop was fetched at ${safe(shas.develop, 12)}` : null;
+  return {
+    asOf: fetchedAt, level: behind || unreadable ? 'warn' : 'ok', health: behind ? 'stale' : unreadable ? 'blocked' : 'healthy',
+    summary: `${behind ? `OLD: ${behind}, so these items are older than the fetch time; ` : ''}${items.length} work items read from the runtime checkout${commit ? ` (${commit})` : ''}: ${['Discover', 'Prototype', 'Plan', 'Build', 'Review', 'Done'].map((g) => `${g} ${counts[g] ?? 0}`).join(', ')}${unreadable ? `; ${unreadable} unreadable` : ''}`,
+    data: { items, counts, unreadable, commit, developCommit: shas?.develop ? safe(shas.develop, 12) : null, behind, rule: 'Done = the item says done, or closed.json records its merge (the sweep\'s rule). Idle = days since its current stage was last updated.' },
+  };
+}
+
+// Home Stretch, the app: which homestretch processes run and the loopback port each really listens on (the launcher's log can name
+// an old port). The link is the bare port: the session code is never read or passed on, so the browser needs that process's
+// session cookie (from opening it once through its launcher), otherwise Home Stretch answers "Open the link printed".
+async function homestretch(ctx, shared) {
+  const now = ctx.now();
+  if (!Array.isArray(shared.raw)) throw new Error('cannot tell whether Home Stretch runs: the process list is unavailable');
+  const procs = shared.raw.filter((p) => /^homestretch(-app)?\.exe$/iu.test(String(p.name ?? '')));
+  if (!procs.length) {
+    return { asOf: now, level: 'warn', health: 'blocked', summary: 'Home Stretch app is not running on this PC', data: { apps: [], url: null, start: 'D:\\Projects\\unravis-ci-live\\open-homestretch.ps1 (BL-1222: it checks a fixed port and can start a second copy)' } };
+  }
+  const ports = await ctx.listeningPorts(procs.map((p) => p.pid));
+  const apps = procs.map((p) => {
+    const own = ports.filter((x) => x.pid === p.pid && /^(127\.0\.0\.1|::1)$/u.test(String(x.address)));
+    return { pid: p.pid, name: safe(p.name, 30), started: ms(p.started), port: own.length ? own[0].port : null };
+  });
+  const serving = apps.filter((a) => a.port !== null);
+  const url = serving.length === 1 ? `http://127.0.0.1:${serving[0].port}/` : null;
+  return {
+    asOf: now, level: serving.length === 1 ? 'ok' : 'warn', health: serving.length === 1 ? 'healthy' : 'blocked',
+    summary: serving.length === 1 ? `Home Stretch answers on port ${serving[0].port} (pid ${serving[0].pid})` : serving.length ? `${serving.length} Home Stretch copies listen (${serving.map((a) => a.port).join(', ')}): which one is current cannot be told` : `${apps.length} Home Stretch process(es) run but none listens on a loopback port`,
+    data: { apps, url, note: 'The link opens the port the process really listens on. If Home Stretch says "Open the link printed", open it once through its launcher: the session code is not passed through this page.' },
   };
 }
 
@@ -244,6 +328,7 @@ function roleOf(p) {
   if (name === 'claude.exe') return lower.includes('stream-json') ? { role: 'claude: AI session' } : lower.includes('--type=') || lower.includes('--ant-search-server') ? { role: null } : { role: 'Claude Desktop' };
   if (name === 'git.exe') return { role: 'git' };
   if (name === 'pwsh.exe') return { role: 'powershell 7' };
+  if (name === 'homestretch.exe' || name === 'homestretch-app.exe') return { role: 'Home Stretch app' };
   return { role: null };
 }
 
@@ -453,13 +538,24 @@ function decisions(ctx) {
     if (!name.endsWith('.json') || name.endsWith('.answers.json')) continue;
     const base = name.slice(0, -5);
     if (set.has(`${base}.answers.json`)) continue;
-    let title = base; let count = null;
-    try { const round = readJson(path.join(ctx.roundsDir, name)); title = safe(round.title ?? base, 100); count = Array.isArray(round.decisions) ? round.decisions.length : null; } catch { title = `${base} (unreadable)`; }
+    let title = base; let count = null; let asks = []; let holdsRelease = false; let readable = true;
+    try {
+      const round = readJson(path.join(ctx.roundsDir, name)); title = safe(round.title ?? base, 100);
+      const list = Array.isArray(round.decisions) ? round.decisions : null;
+      count = list ? list.length : null;
+      asks = (list ?? []).slice(0, 8).map((d) => safe(d.title ?? d.question ?? d.id, 120));
+      // Only what the round itself says: `holdsRelease: true` on the round or on one of its decisions. Nothing is inferred.
+      holdsRelease = round.holdsRelease === true || (list ?? []).some((d) => d && d.holdsRelease === true);
+    } catch { title = `${base} (unreadable)`; readable = false; }
     const t = mtime(path.join(ctx.roundsDir, name));
-    open.push({ round: safe(base, 60), title, questions: count, waitingDays: t ? Math.round(((now - t) / (24 * HOUR)) * 10) / 10 : null });
+    open.push({ round: safe(base, 60), title, questions: count, asks, holdsRelease, readable, page: set.has(`${base}.html`),
+      waitingDays: t ? Math.round(((now - t) / (24 * HOUR)) * 10) / 10 : null });
   }
-  open.sort((a, b) => (b.waitingDays ?? 0) - (a.waitingDays ?? 0));
-  return { asOf: now, level: open.length ? 'warn' : 'ok', summary: open.length ? `${open.length} round(s) waiting for an answer` : 'no round waits for an answer', data: { open } };
+  // Rounds that hold a release first, then the longest waiting.
+  open.sort((a, b) => Number(b.holdsRelease) - Number(a.holdsRelease) || (b.waitingDays ?? 0) - (a.waitingDays ?? 0));
+  const held = open.filter((o) => o.holdsRelease).length;
+  return { asOf: now, level: open.length ? 'warn' : 'ok', summary: open.length ? `${open.length} round(s) waiting for an answer${held ? `, ${held} holding a release` : ''}` : 'no round waits for an answer',
+    data: { open, rule: 'A round holds a release only when its file says "holdsRelease": true (on the round or a decision); none is guessed.' } };
 }
 
 function resources(ctx) {
@@ -607,21 +703,33 @@ function ci(ctx) {
   for (const q of done.filter((x) => x.kind === 'push' && x.ref === 'develop' && x.conclusion !== 'superseded').sort((a, b) => ms(b.finishedAt) - ms(a.finishedAt))) {
     develop[q.workflow] ??= { workflow: safe(q.workflow, 30), conclusion: safe(q.conclusion, 20), sha: safe(String(q.sha).slice(0, 8), 8), at: ms(q.finishedAt), reason: q.reason ? safe(q.reason, 160) : null };
   }
-  const jobs = [];
-  for (const p of listQ('progress')) {
+  const jobs = []; const stuck = [];
+  // A progress record says "running" only while its request is in queue/running. One whose request is not there any more is a
+  // record the runner never closed (a stopped agent): it is reported as a stuck record and never counted as running.
+  const runningIds = new Set(listQ('running').map((q) => q.id));
+  let progressNames = [];
+  try { progressNames = fs.readdirSync(path.join(store, 'queue', 'progress')).filter((n) => n.endsWith('.json')); } catch { /* none */ }
+  for (const n of progressNames) {
+    const p = readOpt(path.join(store, 'queue', 'progress', n));
+    if (!p) continue;
+    const request = p.request ?? p.id ?? n.slice(0, -5);
     for (const j of p.jobs ?? []) {
       const s = ms(j.start); const e = ms(j.end);
       if (s !== null && e !== null && e > s && j.status !== 'skipped') jobs.push({ job: safe(j.label ?? j.key, 40), status: safe(j.status, 20), minutes: minutes(e - s) });
-      else if (s !== null && j.status === 'running') jobs.push({ job: safe(j.label ?? j.key, 40), status: 'running', minutes: minutes(now - s) });
+      else if (s !== null && (j.status === 'running' || !j.status)) {
+        if (runningIds.has(request)) jobs.push({ job: safe(j.label ?? j.key, 40), status: 'running', minutes: minutes(now - s) });
+        else stuck.push({ request: safe(request, 40), job: safe(j.label ?? j.key, 40), since: s, days: Math.round(((now - s) / DAY) * 10) / 10, health: 'stale' });
+      }
     }
   }
   jobs.sort((a, b) => b.minutes - a.minutes);
+  stuck.sort((a, b) => a.since - b.since);
   const red = Object.values(develop).filter((d) => d.conclusion === 'failure');
   const stopped = agents.filter((a) => a.paused || (a.hold && a.hold !== 'none'));
   return {
     asOf, level: red.length ? 'bad' : stopped.length || queued.some((q) => q.minutes > 60) ? 'warn' : 'ok',
-    summary: `${running.length} running, ${queued.length} queued; 24 h: ${done.length} finished (${workflows.reduce((n, w) => n + w.failure, 0)} failed); develop ${red.length ? `RED on ${red.map((d) => d.workflow).join(', ')}` : Object.keys(develop).length ? 'green on the newest finished runs' : 'not run in 24 h'}`,
-    data: { agents, running, queued, workflows, develop: Object.values(develop), slowestJobs: jobs.slice(0, 8), progressRecords: listQ('progress').length },
+    summary: `${running.length} running, ${queued.length} queued; 24 h: ${done.length} finished (${workflows.reduce((n, w) => n + w.failure, 0)} failed); develop ${red.length ? `RED on ${red.map((d) => d.workflow).join(', ')}` : Object.keys(develop).length ? 'green on the newest finished runs' : 'not run in 24 h'}${stuck.length ? `; ${stuck.length} stuck "running" record(s) the runner never closed` : ''}`,
+    data: { agents, running, queued, workflows, develop: Object.values(develop), slowestJobs: jobs.slice(0, 8), progressRecords: progressNames.length, stuckRecords: stuck.slice(0, 20) },
   };
 }
 
@@ -713,6 +821,8 @@ const SOURCES = [
   { id: 'ci', title: 'Home Stretch CI: queue, stages, durations', source: 'LOCALAPPDATA/Unravis/ci/store: agents/*.json, queue/running, queue/queued, queue/done (24 h), queue/progress', fn: ci, wide: true },
   { id: 'usage', title: 'AI usage', source: 'factory/status.json usage block (the sweep reads the Runner Hub /api/usage)', fn: usage },
   { id: 'pipeline', title: 'Work items by stage', source: 'LOCALAPPDATA/Unravis/factory/status.json (sweep)', fn: pipeline },
+  { id: 'stages', title: 'Work items in each stage', source: 'factory runtime checkout .forge/<item>/state.json and factory/closed.json, read by tools/factory/lib (the sweep\'s readers)', fn: stages, ttl: 60_000, wide: true },
+  { id: 'homestretch', title: 'Home Stretch app', source: 'Windows process list (homestretch.exe, homestretch-app.exe) and their listening ports', fn: homestretch, ttl: 10_000 },
   { id: 'conductor', title: 'Conductor and liveness', source: 'factory/conductor.json, factory/liveness.json', fn: conductor },
   { id: 'claims', title: 'Independent development: worktrees and claims', source: 'git worktree list, branch tips, origin/develop:docs/factory/reservations.json', fn: claims, ttl: 30_000, wide: true },
   { id: 'processes', title: 'Workers and processes', source: 'Windows process list (node, go, claude, unravis, unravis-ci)', fn: processes, ttl: 10_000, wide: true },
@@ -771,20 +881,27 @@ export function createCollector(ctx) {
     const panels = SOURCES.map((s) => byId[s.id]);
     const failures = [];
     // Every listed item carries the five-word label, its panel's source and the time that source was true.
-    const add = (panel, severity, label, text) => { const p = byId[panel]; failures.push({ panel, severity, label, text, source: p.source, asOf: p.asOf }); };
+    const add = (panel, severity, label, text, ref = null) => { const p = byId[panel]; failures.push({ panel, severity, label, text, source: p.source, asOf: p.asOf, ref }); };
     for (const p of panels) {
       if (p.status !== 'OK') add(p.id, p.status === 'UNAVAILABLE' ? 'unavailable' : 'stale', p.health, `${p.title}: ${p.status}. ${p.reason ?? ''}`);
       else if (p.level === 'bad') add(p.id, 'bad', p.health, `${p.title}: ${p.summary}`);
     }
     const ok = (id) => byId[id].status === 'OK';
     const rel = byId.release; if (rel.data?.verdict === 'INTERRUPTED' && !failures.some((f) => f.panel === 'release')) add('release', 'bad', 'failed', `Release: ${rel.summary}`);
-    for (const e of byId.watchdog.data?.open ?? []) add('watchdog', 'warn', 'blocked', `Watchdog episode ${e.class} on ${e.id}: ${e.evidence}`);
-    for (const b of byId.pipeline.data?.blocked ?? []) add('pipeline', 'warn', 'blocked', `Blocked work item ${b.item} (${b.blockers} blocker(s))`);
-    for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`);
-    for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`);
-    for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`);
-    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`);
+    for (const e of byId.watchdog.data?.open ?? []) add('watchdog', 'warn', 'blocked', `Watchdog episode ${e.class} on ${e.id}: ${e.evidence}`, e.id);
+    // One row per blocked item: the sweep's list, with the blocker text from the item itself when the stages panel has it.
+    const staged = new Map((ok('stages') ? byId.stages.data.items : []).map((i) => [i.item, i]));
+    const listed = new Set();
+    for (const b of byId.pipeline.data?.blocked ?? []) { listed.add(b.item); const i = staged.get(b.item); add('pipeline', 'warn', 'blocked', i?.blockers.length ? `Work item ${b.item} (${i.group}) is blocked: ${i.blockers.map((x) => x.text).join('; ')}` : `Blocked work item ${b.item} (${b.blockers} blocker(s))`, b.item); }
+    for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`, h.kind);
+    for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`, `#${r.number}`);
+    for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`, t.name);
+    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
     if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
+    if (ok('ci') && byId.ci.data?.stuckRecords?.length) add('ci', 'warn', 'stale', `Home Stretch store: ${byId.ci.data.stuckRecords.length} job record(s) still say "running" but their request is not running (oldest ${byId.ci.data.stuckRecords[0].days} days): stuck records, not work`, 'stuck-records');
+    // The watchdog's own episode for the app already says it is down: not listed twice.
+    if (ok('homestretch') && byId.homestretch.health !== 'healthy' && !(byId.watchdog.data?.open ?? []).some((e) => e.id === 'dep:homestretch-app')) add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
+    for (const i of staged.values()) if (i.blockers.length && !listed.has(i.item)) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
     if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const notOk = panels.filter((p) => p.status !== 'OK').length;

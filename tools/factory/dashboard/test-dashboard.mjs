@@ -37,12 +37,20 @@ function fixture(over = {}) {
   write(path.join(roundsDir, 'r1.json'), { title: 'Waiting round', decisions: [{}, {}] });
   write(path.join(roundsDir, 'r2.json'), { title: 'Answered round', decisions: [] });
   write(path.join(roundsDir, 'r2.answers.json'), {});
+  const runtimeDir = path.join(factoryDir, 'runtime');
+  for (const [item, stage, updated, blockers] of [['item-a', 'implement', NOW - 9 * 24 * 60 * MIN, [{ id: 'B1', text: 'waits for the runner change', since: iso(NOW - 2e8), resolvedAt: null }]],
+    ['item-b', 'discover', NOW - 60 * MIN, []], ['item-c', 'implement', NOW - 30 * MIN, []]]) write(path.join(runtimeDir, '.forge', item, 'state.json'), forgeState(item, stage, updated, blockers));
+  write(path.join(factoryDir, 'closed.json'), { schema: 1, items: { 'item-c': { pr: 9, mergeSha: 'a'.repeat(40), mergedAt: iso(NOW - 20 * MIN), verifiedAt: iso(NOW - 10 * MIN) } } });
   const procs = over.procs ?? [
     { pid: 111, name: 'node.exe', started: iso(NOW - 50 * MIN), cmd: 'node D:\\x\\tools\\factory\\sweep\\sweep.mjs --token ghp_abcdefghijklmnopqrstuvwxyz0123456789', rss: 80 * 1048576, cpuSeconds: 12 },
     { pid: 112, name: 'unravis-ci.exe', started: iso(NOW - 600 * MIN), cmd: 'unravis-ci serve', rss: 40 * 1048576, cpuSeconds: 300 },
+    { pid: 113, name: 'homestretch.exe', started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
   ];
   const ctx = {
     now: () => NOW, factoryDir, releaseData, roundsDir, repo: 'o/r', gateLog: null, diskPath: 'D:\\', ciStore, rcslotDir,
+    runtimeDir, closedFile: path.join(factoryDir, 'closed.json'), runtimeShas: async () => ({ head: 'abc123456', develop: 'abc123456' }),
+    // The launcher's log names 50882; the process really listens on 63009 (the 19 Dec finding).
+    listeningPorts: async (pids) => (pids.includes(113) ? [{ pid: 113, port: 63009, address: '127.0.0.1' }] : []),
     lockHeld: () => false, pidAlive: () => false,
     mem: () => ({ total: 64 * 2 ** 30, free: 30 * 2 ** 30 }), statfs: () => ({ free: 150 * 2 ** 30, total: 500 * 2 ** 30 }),
     git: async (args) => {
@@ -63,6 +71,14 @@ function fixture(over = {}) {
     ...over.ctx,
   };
   return { ctx, root, factoryDir, releaseData, roundsDir };
+}
+// A work item state in the format tools/factory/lib/state.mjs validates.
+function forgeState(item, stage, updated, blockers) {
+  const order = ['discover', 'prototype', 'clarify', 'spec', 'plan', 'implement', 'review', 'merge'];
+  const at = iso(updated);
+  return { schema: 1, item, title: `Title of ${item}`, stage,
+    stages: Object.fromEntries(order.map((s) => [s, { status: s === stage ? 'active' : order.indexOf(s) < order.indexOf(stage) ? 'skipped' : 'pending', gates: [], updatedAt: at }])),
+    handoff: null, blockers, decisions: [], history: [{ at, event: 'initialized', stage: 'discover', detail: `Title of ${item}` }] };
 }
 // A small backlog in the real format: two Must (one ticked, one open and built), one Should open, one deferred Must, one blocked Must.
 const BACKLOG = ['# Backlog', '## Planned now',
@@ -105,6 +121,53 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   for (const p of snap.panels) { assert.ok(p.source && p.asOf && p.limitMs !== undefined, `${p.id} shows its source, as-of time and limit`); }
   const text = JSON.stringify(snap);
   assert.ok(!text.includes('ghp_abc') && !text.includes('--token'), 'no command line or token reaches the page data');
+}
+
+// 1b. BL-1224, operational data for the drill-downs: items per stage, the Home Stretch port, release-holding rounds, stuck records, item refs.
+{
+  const f = fixture();
+  write(path.join(f.roundsDir, 'r3.json'), { title: 'Holds the rc', holdsRelease: true, decisions: [{ title: 'Ship without BL-105?' }] });
+  write(path.join(f.roundsDir, 'r3.html'), '<!doctype html><title>round r3</title>');
+  touch(path.join(f.roundsDir, 'r3.json'), NOW - 60 * MIN); touch(path.join(f.roundsDir, 'r1.json'), NOW - 3 * 24 * 60 * MIN);
+  const store = f.ctx.ciStore;
+  write(path.join(store, 'queue', 'running', 'q-20261218-170000-1-a.json'), { id: 'q-20261218-170000-1-a', kind: 'pr', number: 5, base: 'develop', workflow: 'fast-gate.yml', sha: 'abcdef12', claimedAt: iso(NOW - 10 * MIN) });
+  write(path.join(store, 'queue', 'progress', 'q-20261218-170000-1-a.json'), { request: 'q-20261218-170000-1-a', jobs: [{ key: 'go', label: 'go', status: 'running', start: iso(NOW - 8 * MIN) }] });
+  write(path.join(store, 'queue', 'progress', 'q-20261126-095235-184-000d8b.json'), { request: 'q-20261126-095235-184-000d8b', jobs: [{ key: 'linux-gates', label: 'linux-gates', status: 'running', start: iso(NOW - 23 * 24 * 60 * MIN) }] });
+  const snap = await run(f.ctx);
+  const st = panel(snap, 'stages');
+  assert.equal(st.status, 'OK', st.reason);
+  assert.deepEqual(st.data.counts, { Build: 1, Discover: 1, Done: 1 }, 'closed.json moves a merged item to Done (the sweep rule)');
+  const a = st.data.items.find((i) => i.item === 'item-a');
+  assert.equal(a.group, 'Build'); assert.equal(a.idleDays, 9); assert.equal(a.blockers[0].text, 'waits for the runner change');
+  assert.ok(snap.failures.some((x) => x.panel === 'stages' && x.ref === 'item-a'), 'a blocked item is listed with its own ref');
+  const hs = panel(snap, 'homestretch');
+  assert.equal(hs.data.url, 'http://127.0.0.1:63009/', 'the link is the port the process listens on, not the launcher\'s 50882');
+  assert.ok(!JSON.stringify(hs).includes('?t='), 'no session code');
+  const open = panel(snap, 'decisions').data.open;
+  assert.deepEqual(open.map((o) => o.round), ['r3', 'r1'], 'a release-holding round comes first even when it waits less');
+  assert.equal(open[0].holdsRelease, true); assert.equal(open[1].holdsRelease, false, 'never inferred');
+  assert.deepEqual(open[0].asks, ['Ship without BL-105?']); assert.equal(open[0].page, true); assert.equal(open[1].page, false);
+  const ci = panel(snap, 'ci').data;
+  assert.equal(ci.slowestJobs.filter((j) => j.status === 'running').length, 1, 'only the job of a running request counts as running');
+  assert.equal(ci.stuckRecords.length, 1); assert.equal(ci.stuckRecords[0].job, 'linux-gates'); assert.equal(ci.stuckRecords[0].days, 23);
+  assert.ok(snap.failures.some((x) => x.ref === 'stuck-records' && x.label === 'stale'));
+  assert.ok(snap.failures.some((x) => x.panel === 'prs' && x.ref === '#7'));
+  // A fetch that did not move the checkout: the items are older than the fetch time, so the panel says stale with both commits.
+  const lag = fixture(); lag.ctx.runtimeShas = async () => ({ head: 'aaa111222', develop: 'bbb333444' });
+  const old = panel(await run(lag.ctx), 'stages');
+  assert.equal(old.health, 'stale'); assert.match(old.summary, /checkout is at aaa111222 but develop was fetched at bbb333444/);
+  // No Home Stretch process: said plainly, no link.
+  const g = fixture({ procs: [] });
+  const none = panel(await run(g.ctx), 'homestretch');
+  assert.equal(none.data.url, null); assert.equal(none.health, 'blocked'); assert.match(none.summary, /not running/);
+  // The round page route serves only a built round page from the rounds folder.
+  const dash = createDashboard({ ctx: f.ctx, collector: async () => snap, stamp: () => 'x' });
+  const { port } = await dash.listen(0);
+  const get = (p) => new Promise((resolve) => http.get({ host: '127.0.0.1', port, path: p, headers: { Host: `127.0.0.1:${port}` } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, body: b, csp: res.headers['content-security-policy'] })); }));
+  const page = await get('/round/r3'); assert.equal(page.status, 200); assert.match(page.body, /round r3/); assert.match(page.csp, /connect-src 'none'/);
+  assert.equal((await get('/round/r1')).status, 404, 'no page built');
+  assert.equal((await get('/round/..%2Fx')).status, 404);
+  await dash.close();
 }
 
 // 2. Stale source: status.json written 3 h ago is STALE, never OK, and the failure list says so.
@@ -313,7 +376,7 @@ beat(); setInterval(beat, 250);`);
   fin(60, 'c', 'ci.yml', 'success', 10, 40);
   fin(70, 'd', 'ci.yml', 'superseded', 0, 0);
   fin(3 * 24 * 60, 'e', 'ci.yml', 'failure', 1, 1);
-  write(path.join(f.root, 'ci', 'queue', 'progress', 'p.json'), { request: 'x', jobs: [{ label: 'go-tests (1/4)', status: 'success', start: iso(NOW - 40 * MIN), end: iso(NOW - 10 * MIN) }, { label: 'lint', status: 'skipped', start: iso(NOW), end: iso(NOW) }, { label: 'web', status: 'running', start: iso(NOW - 3 * MIN), end: '0001-01-01T00:00:00Z' }] });
+  write(path.join(f.root, 'ci', 'queue', 'progress', 'p.json'), { request: qid(12, 'r1'), jobs: [{ label: 'go-tests (1/4)', status: 'success', start: iso(NOW - 40 * MIN), end: iso(NOW - 10 * MIN) }, { label: 'lint', status: 'skipped', start: iso(NOW), end: iso(NOW) }, { label: 'web', status: 'running', start: iso(NOW - 3 * MIN), end: '0001-01-01T00:00:00Z' }] });
   f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Disabled', lastRun: iso(NOW - 9 * 24 * 60 * MIN), lastResult: 1, nextRun: iso(NOW + 60 * MIN) },
     { name: 'Homestretch-AutoRedeploy', state: 'Running', lastRun: iso(NOW - 2 * MIN), lastResult: 2147946720, nextRun: iso(NOW + 3 * MIN) }];
   let snap = await run(f.ctx);
