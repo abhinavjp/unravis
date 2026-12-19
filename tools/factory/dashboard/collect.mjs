@@ -130,7 +130,13 @@ export function realContext(env = process.env) {
   };
   ctx.git = async (args) => run('git', ['-C', await repoRoot(), ...args], { timeout: 20_000 });
   ctx.gh = async (args) => run('gh', args, { timeout: 25_000 });
-  ctx.runtimeHead = () => run('git', ['-C', ctx.runtimeDir, 'rev-parse', '--short', 'HEAD']);
+  // The commit the runtime's working tree is at, and the develop commit last fetched into it: they differ when a fetch ran but the
+  // checkout did not move, and then the work items read from the tree are older than the fetch time says.
+  ctx.runtimeShas = async () => {
+    // The runtime is checked out detached at FETCH_HEAD (develop): the two are compared directly. --short verifies one rev at a time.
+    const sha = async (rev) => (await run('git', ['-C', ctx.runtimeDir, 'rev-parse', '--short=9', rev])).trim();
+    return { head: await sha('HEAD'), develop: await sha('FETCH_HEAD') };
+  };
   ctx.developFetchedAt = async () => { try { return mtime((await run('git', ['-C', path.join(factoryDir, 'runtime'), 'rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'])).trim()); } catch { return null; } };
   ctx.listProcesses = async () => {
     if (process.platform !== 'win32') throw new Error('the process list needs Windows');
@@ -214,12 +220,14 @@ async function stages(ctx) {
   items.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
   const counts = {};
   for (const i of items) counts[i.group] = (counts[i.group] ?? 0) + 1;
-  let commit = null;
-  try { commit = safe((await ctx.runtimeHead()).trim(), 12); } catch { /* shown as unknown */ }
+  let shas = null;
+  try { shas = await ctx.runtimeShas(); } catch { /* shown as unknown */ }
+  const commit = shas?.head ? safe(shas.head, 12) : null;
+  const behind = !shas?.head || !shas?.develop ? 'the checkout commit cannot be read' : shas.head !== shas.develop ? `the checkout is at ${safe(shas.head, 12)} but develop was fetched at ${safe(shas.develop, 12)}` : null;
   return {
-    asOf: fetchedAt, level: unreadable ? 'warn' : 'ok', health: unreadable ? 'blocked' : 'healthy',
-    summary: `${items.length} work items read from the runtime checkout${commit ? ` (${commit})` : ''}: ${['Discover', 'Prototype', 'Plan', 'Build', 'Review', 'Done'].map((g) => `${g} ${counts[g] ?? 0}`).join(', ')}${unreadable ? `; ${unreadable} unreadable` : ''}`,
-    data: { items, counts, unreadable, commit, rule: 'Done = the item says done, or closed.json records its merge (the sweep\'s rule). Idle = days since its current stage was last updated.' },
+    asOf: fetchedAt, level: behind || unreadable ? 'warn' : 'ok', health: behind ? 'stale' : unreadable ? 'blocked' : 'healthy',
+    summary: `${behind ? `OLD: ${behind}, so these items are older than the fetch time; ` : ''}${items.length} work items read from the runtime checkout${commit ? ` (${commit})` : ''}: ${['Discover', 'Prototype', 'Plan', 'Build', 'Review', 'Done'].map((g) => `${g} ${counts[g] ?? 0}`).join(', ')}${unreadable ? `; ${unreadable} unreadable` : ''}`,
+    data: { items, counts, unreadable, commit, developCommit: shas?.develop ? safe(shas.develop, 12) : null, behind, rule: 'Done = the item says done, or closed.json records its merge (the sweep\'s rule). Idle = days since its current stage was last updated.' },
   };
 }
 
@@ -881,15 +889,19 @@ export function createCollector(ctx) {
     const ok = (id) => byId[id].status === 'OK';
     const rel = byId.release; if (rel.data?.verdict === 'INTERRUPTED' && !failures.some((f) => f.panel === 'release')) add('release', 'bad', 'failed', `Release: ${rel.summary}`);
     for (const e of byId.watchdog.data?.open ?? []) add('watchdog', 'warn', 'blocked', `Watchdog episode ${e.class} on ${e.id}: ${e.evidence}`, e.id);
-    for (const b of byId.pipeline.data?.blocked ?? []) add('pipeline', 'warn', 'blocked', `Blocked work item ${b.item} (${b.blockers} blocker(s))`, b.item);
+    // One row per blocked item: the sweep's list, with the blocker text from the item itself when the stages panel has it.
+    const staged = new Map((ok('stages') ? byId.stages.data.items : []).map((i) => [i.item, i]));
+    const listed = new Set();
+    for (const b of byId.pipeline.data?.blocked ?? []) { listed.add(b.item); const i = staged.get(b.item); add('pipeline', 'warn', 'blocked', i?.blockers.length ? `Work item ${b.item} (${i.group}) is blocked: ${i.blockers.map((x) => x.text).join('; ')}` : `Blocked work item ${b.item} (${b.blockers} blocker(s))`, b.item); }
     for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`, h.kind);
     for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`, `#${r.number}`);
     for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`, t.name);
     for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
     if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
     if (ok('ci') && byId.ci.data?.stuckRecords?.length) add('ci', 'warn', 'stale', `Home Stretch store: ${byId.ci.data.stuckRecords.length} job record(s) still say "running" but their request is not running (oldest ${byId.ci.data.stuckRecords[0].days} days): stuck records, not work`, 'stuck-records');
-    if (ok('homestretch') && byId.homestretch.health !== 'healthy') add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
-    for (const i of (ok('stages') ? byId.stages.data.items : [])) if (i.blockers.length) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
+    // The watchdog's own episode for the app already says it is down: not listed twice.
+    if (ok('homestretch') && byId.homestretch.health !== 'healthy' && !(byId.watchdog.data?.open ?? []).some((e) => e.id === 'dep:homestretch-app')) add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
+    for (const i of staged.values()) if (i.blockers.length && !listed.has(i.item)) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
     if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const notOk = panels.filter((p) => p.status !== 'OK').length;

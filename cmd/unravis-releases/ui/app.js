@@ -177,11 +177,18 @@ function coverChip(r, request) {
   return ` <a class="chip" href="#/run/${encodeURIComponent(r.id)}?changes=1" title="${esc(CHANGE_TITLE)}">${esc(coverVerb(request, r))} ${esc(n)} changes</a>`;
 }
 
-// How long a feed has been unknown, from the program's own record of its checks (in memory: a restart starts the count again).
+// What an unknown feed's checks found, from the program's own record of them (kept in memory: a restart starts the count again).
+// An HTTP answer is an answer, not "not reachable": a 404 means the feed was reached and has nothing published for the channel.
+function feedProblem(f) {
+  const code = /^the feed answered (\d+)/.exec((f && f.detail) || '');
+  if (code) return code[1] === '404' ? 'The feed answered 404: nothing is published on this channel there' : `The feed answered ${code[1]}`;
+  return 'Feed not reachable from this PC';
+}
 function feedDownText(f) {
   if (!f || !f.downSince) return '';
-  const since = f.lastOk ? `Every check since ${exact(f.downSince)} failed; it was last reached ${exact(f.lastOk)}.` : `Not reached once since this program started checking ${exact(f.watching || f.downSince)}.`;
-  return since + (f.detail ? ` Reason: ${f.detail}` : '');
+  const since = f.lastOk ? `Every check since ${exact(f.downSince)} failed; the last good answer was ${exact(f.lastOk)}.` : `No good answer since this program started checking ${exact(f.watching || f.downSince)}.`;
+  const code = /^the feed answered \d+/.test(f.detail || '');
+  return since + (f.detail && !code ? ` Reason: ${f.detail}` : '');
 }
 
 // ---------- Overview ----------
@@ -281,7 +288,7 @@ function viewOverview() {
       return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v">${esc(f.version)}</div>
         <div class="s">${st(v ? 'passed' : 'unknown', v ? 'Verified' : 'On feed')} <span class="muted">${when(f.published)}</span></div></div>`;
     }
-    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">Unknown</div><div class="s c-waiting">Feed not reachable from this PC</div>${feedDownText(f) ? `<div class="s muted">${esc(feedDownText(f))} <a href="#/releases">Why</a></div>` : ''}</div>`;
+    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">Unknown</div><div class="s c-waiting">${esc(feedProblem(f))}</div>${feedDownText(f) ? `<div class="s muted">${esc(feedDownText(f))} <a href="#/releases">Why</a></div>` : ''}</div>`;
   };
 
   const latestPulls = new Map();
@@ -383,7 +390,7 @@ function viewOverview() {
       <p class="muted">${D.merged ? 'Merged pull requests are marked from GitHub’s list of recently closed ones and are left out of Needs you.' : 'Merge state could not be read from GitHub yet, so no pull request is treated as merged.'} Release membership is not recorded here yet.</p></section>
     <div class="overview-folds">
       ${fold('overview-releases', 'Releases', feedLine,
-        `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ' The stable feed could not be reached from this PC, so its version is not known here.'}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
+        `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ` ${feedProblem(stable)}, so the stable version is not known here.`}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
       ${fold('overview-local', 'Local checks', shadowSummary, sh.available
         ? `${sh.disagree ? `<p><a href="#/runs?dis=1">See ${sh.disagree} ${sh.disagree === 1 ? 'disagreement' : 'disagreements'}</a></p>` : ''}
           ${streakRows(sh)}
@@ -1067,7 +1074,7 @@ function viewReleases() {
   const lane = (name) => { const f = feeds.find((x) => x.channel === name); const rel0 = f && rs.find((x) => x.version === f.version);
     if (f && f.status === 'ok') return `<div class="lane"><div class="ch">${esc(name)} channel${f.paused ? ' <span class="chip warn">paused</span>' : ''}</div><div class="v">${esc(f.version)}</div><div class="row2">${vst(rel0 ? rel0.verify : 'unknown')} <span class="muted">published ${when(f.published)}</span> <span class="chip ok">Feed OK</span></div>
       <div class="btns"><a class="btn sm" href="#/releases?v=${encodeURIComponent(f.version)}">View release</a>${name === 'rc' ? laterBtn('btn sm', ico('promote'), 'How to promote to stable', 'Promoting runs in PowerShell today.', `data-dlg="promote" data-v="${esc(f.version)}"`) : ''}${laterBtn('btn sm', '', 'How to withdraw', 'Withdrawing runs in PowerShell today.', `data-dlg="withdraw" data-v="${esc(f.version)}" data-ch="${esc(name)}"`)}</div></div>`;
-    return `<div class="lane"><div class="ch">${esc(name)} channel</div><div class="v muted">unknown</div><div class="row2"><span class="chip warn">Feed not reachable from this PC</span> So which version ${esc(name)} users have is unknown here.${feedDownText(f) ? ` ${esc(feedDownText(f))}` : ''}</div><div class="btns"><button type="button" class="btn sm" data-check>Check again</button></div></div>`; };
+    return `<div class="lane"><div class="ch">${esc(name)} channel</div><div class="v muted">unknown</div><div class="row2"><span class="chip warn">${esc(feedProblem(f))}</span> So which version ${esc(name)} users have is unknown here.${feedDownText(f) ? ` ${esc(feedDownText(f))}` : ''}</div><div class="btns"><button type="button" class="btn sm" data-check>Check again</button></div></div>`; };
   let detail = '';
   if (cur) {
     const ss = stepsOf(cur); const ok = ss.filter((x) => isFinite(x.t));

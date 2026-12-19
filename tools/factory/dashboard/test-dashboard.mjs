@@ -48,7 +48,7 @@ function fixture(over = {}) {
   ];
   const ctx = {
     now: () => NOW, factoryDir, releaseData, roundsDir, repo: 'o/r', gateLog: null, diskPath: 'D:\\', ciStore, rcslotDir,
-    runtimeDir, closedFile: path.join(factoryDir, 'closed.json'), runtimeHead: async () => 'abc1234\n',
+    runtimeDir, closedFile: path.join(factoryDir, 'closed.json'), runtimeShas: async () => ({ head: 'abc123456', develop: 'abc123456' }),
     // The launcher's log names 50882; the process really listens on 63009 (the 19 Dec finding).
     listeningPorts: async (pids) => (pids.includes(113) ? [{ pid: 113, port: 63009, address: '127.0.0.1' }] : []),
     lockHeld: () => false, pidAlive: () => false,
@@ -123,7 +123,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.ok(!text.includes('ghp_abc') && !text.includes('--token'), 'no command line or token reaches the page data');
 }
 
-// 1b. Operational data for the drill-downs: items per stage, the Home Stretch port, release-holding rounds, stuck records, item refs.
+// 1b. BL-1224, operational data for the drill-downs: items per stage, the Home Stretch port, release-holding rounds, stuck records, item refs.
 {
   const f = fixture();
   write(path.join(f.roundsDir, 'r3.json'), { title: 'Holds the rc', holdsRelease: true, decisions: [{ title: 'Ship without BL-105?' }] });
@@ -152,6 +152,10 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.equal(ci.stuckRecords.length, 1); assert.equal(ci.stuckRecords[0].job, 'linux-gates'); assert.equal(ci.stuckRecords[0].days, 23);
   assert.ok(snap.failures.some((x) => x.ref === 'stuck-records' && x.label === 'stale'));
   assert.ok(snap.failures.some((x) => x.panel === 'prs' && x.ref === '#7'));
+  // A fetch that did not move the checkout: the items are older than the fetch time, so the panel says stale with both commits.
+  const lag = fixture(); lag.ctx.runtimeShas = async () => ({ head: 'aaa111222', develop: 'bbb333444' });
+  const old = panel(await run(lag.ctx), 'stages');
+  assert.equal(old.health, 'stale'); assert.match(old.summary, /checkout is at aaa111222 but develop was fetched at bbb333444/);
   // No Home Stretch process: said plainly, no link.
   const g = fixture({ procs: [] });
   const none = panel(await run(g.ctx), 'homestretch');
