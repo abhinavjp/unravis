@@ -74,12 +74,12 @@ test('BBCHK-3: a Blackbox on this PC lists SQL Server, Redis and MongoDB, with n
   expect(asked).toHaveLength(0);
 });
 
-test('BBCHK-3 BBFLOW-6: works - the sticker says Passed, the sentence has no leading Works, and the button becomes Check again', async ({ page }) => {
+test('BBCHK-3 BBFLOW-6: works - the sticker says Works, the sentence has no leading Works, and the button becomes Check again', async ({ page }) => {
   const { asked } = await stub(page, () => ANSWERS.works);
   const pop = await openStatus(page, 'web-a');
   const sql = row(pop, 'sql');
   await sql.getByRole('button', { name: pressName('sql') }).click();
-  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Works');
   await expect(sql.locator('[data-check-sentence]')).toHaveText('SQL Server answered and accepted the sign-in. Version 16.0.4135.');
   await expect(sql.locator('[data-check-sentence]')).not.toContainText('Works');
   await expect(sql.locator('[data-check-when]')).toContainText('Last checked');
@@ -88,12 +88,12 @@ test('BBCHK-3 BBFLOW-6: works - the sticker says Passed, the sentence has no lea
   expect(asked).toEqual([{ kind: 'sql', thisPc: true }]);
 });
 
-test('BBCHK-3: login refused - Failed, the lock warning, Check again stays closed for a few seconds', async ({ page }) => {
+test('BBCHK-3 BL-1217: login refused - the sticker says Login refused, the lock warning, Check again stays closed for a few seconds', async ({ page }) => {
   await stub(page, () => ANSWERS.refused);
   const pop = await openStatus(page, 'web-a');
   const sql = row(pop, 'sql');
   await sql.getByRole('button', { name: pressName('sql') }).click();
-  await expect(sql.locator('[data-check-state]').first()).toHaveText('✕Failed');
+  await expect(sql.locator('[data-check-state]').first()).toHaveText('✕Login refused');
   await expect(sql.locator('[data-check-sentence]')).toContainText('Wrong password.');
   await expect(sql.locator('[data-check-sentence]')).toContainText('refused the sign-in');
   await expect(sql.locator('[data-check-fix]')).toContainText('Enter the saved password again, then check.');
@@ -103,12 +103,12 @@ test('BBCHK-3: login refused - Failed, the lock warning, Check again stays close
   await expect(again).toBeEnabled({ timeout: 9000 });
 });
 
-test('BBCHK-3: cannot reach - Failed with Port closed, one Fix line and the step button', async ({ page }) => {
+test('BBCHK-3 BL-1217: cannot reach - the sticker says Cannot reach, with Port closed, one Fix line and the step button', async ({ page }) => {
   await stub(page, () => ANSWERS.unreachable);
   const pop = await openStatus(page, 'web-a');
   const redis = row(pop, 'redis');
   await redis.getByRole('button', { name: pressName('redis') }).click();
-  await expect(redis.locator('[data-check-state]').first()).toHaveText('✕Failed');
+  await expect(redis.locator('[data-check-state]').first()).toHaveText('✕Cannot reach');
   await expect(redis.locator('[data-check-sentence]')).toContainText('Port closed.');
   await expect(redis.locator('[data-check-fix]')).toContainText('Ask the server admin which port is open');
   await expect(redis.locator('[data-check-edit="redis"]')).toHaveText('Change the Redis address'); // the fix opens the real editor, never the Servers screen
@@ -206,7 +206,7 @@ test('BBCHK-3: a typed Redis password goes in the one request and is not kept', 
   const redis = row(pop, 'redis');
   await redis.getByLabel('Server', { exact: true }).fill('redis-b.example.com');
   await redis.getByRole('button', { name: pressName('redis') }).click();
-  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Works');
   // The password box is opened by the sign-in next step, not by the row; here the password stays empty.
   expect(asked[0]).toMatchObject({ kind: 'redis', host: 'redis-b.example.com', port: 6379 });
   const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));

@@ -75,7 +75,13 @@ export const CHK_TEXT = {
 };
 
 /** The sticker word for each state. The same four words in the status pop-up, the chips and the setup boxes. */
-export const CHK_STATE_WORD: Record<CheckState, string> = { idle: 'Not checked yet', run: 'Checking', ok: 'Passed', fail: 'Failed', notset: 'Not set up' };
+// The badge words of the approved check prototype (web/prototype/blackbox-check.html), chosen by the owner on 19 Dec 2026 (BL-1217).
+export const CHK_STATE_WORD: Record<CheckState, string> = { idle: 'Not checked yet', run: 'Checking', ok: 'Works', fail: 'Failed', notset: 'Not set up' };
+/** A failed check's badge says why when the prototype has a word for the reason; any other reason says Failed. */
+export const CHK_FAIL_WORD: Record<string, string> = { login_refused: 'Login refused', cannot_reach: 'Cannot reach' };
+export function chkStateWord(state: CheckState, reason?: string): string {
+  return state === 'fail' && reason && CHK_FAIL_WORD[reason] ? CHK_FAIL_WORD[reason] : CHK_STATE_WORD[state];
+}
 /** A sign that is not the colour alone: a check, a cross, an open circle, a dash. */
 export const CHK_GLYPH: Record<CheckState, string> = { idle: '○', run: '…', ok: '✓', fail: '✕', notset: '–' };
 export const CHK_TONE: Record<CheckState, 'good' | 'bad' | 'idle'> = { idle: 'idle', run: 'idle', ok: 'good', fail: 'bad', notset: 'idle' };
@@ -88,7 +94,7 @@ export const CHK_LABEL: Record<string, string> = {
   blocked_address: 'Address not allowed', too_many: 'Too many checks', keeper_unavailable: 'Key keeper not running', busy: 'Already checking', unavailable: 'Could not read saved connections'
 };
 
-/** The one Fix line for a reason. Empty: the sentence already says it, or the sticker says Passed. */
+/** The one Fix line for a reason. Empty: the sentence already says it, or the sticker says Works. */
 export function chkFix(reason: string, kind: CheckKind, inSetup: boolean): string {
   // A row has the fix button under the answer; a setup step has the boxes above it.
   const how = inSetup ? 'in the boxes above' : 'with the button below';
