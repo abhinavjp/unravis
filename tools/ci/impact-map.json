@@ -30,6 +30,20 @@
  "reads": [
   {
    "paths": [
+    "MCP.md",
+    "docs/llms.txt",
+    "docs/blackbox/HISTORY-EXAMPLES.md",
+    "docs/blackbox/HISTORY-CONTRACT.md",
+    "internal/capdata/llms.txt"
+   ],
+   "dirs": [
+    "internal/bbhistory"
+   ],
+   "web": false,
+   "why": "internal/bbhistory/review_test.go reads these docs (every collector name they show must be accepted)"
+  },
+  {
+   "paths": [
     "MCP.md"
    ],
    "dirs": [
@@ -916,6 +930,7 @@
      "internal/activitylog/**",
      "internal/cicli/**",
      "internal/cliattach/**",
+     "internal/bbhistory/**",
      "internal/clioffline/**",
      "internal/dotnetdiag/**",
      "internal/hsaction/**",
@@ -1117,9 +1132,42 @@
    "bbmx2-blackbox-panel.spec.ts": [
     "blackbox"
    ],
+   "bbmx2-connections-drawer.spec.ts": [
+    "sources",
+    "analysis",
+    "case-home"
+   ],
+   "bbmx2-blackbox-charts.spec.ts": [
+    "blackbox-charts",
+    "blackbox"
+   ],
+   "bbmx2-blackbox-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bbmx2-blackbox-tools.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-lanes.spec.ts": [
+    "blackbox-charts",
+    "timeline",
+    "blackbox"
+   ],
    "bbmx2-saved-connections.spec.ts": [
     "sources",
     "keeper"
+   ],
+   "bbmx2-wizard-cards.spec.ts": [
+    "case-wizard",
+    "sources",
+    "blackbox"
+   ],
+   "bbmx2-wizard.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources",
+    "case-home",
+    "timeline"
    ],
    "bl-aud-078-blackbox-check.spec.ts": [
     "blackbox"

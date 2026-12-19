@@ -147,6 +147,7 @@ var matrix = []Row{
 	// OPS-R2: the two Blackbox verbs of the reader read the recording files of this server and print them; they change nothing.
 	{Op: "ops.blackbox", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.coverage", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.history", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// OPS-R3: the two case verbs of the reader read the case FILES of the account that runs it (no database, no key, no write) and print them.
 	{Op: "ops.case.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.case.show", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
@@ -179,6 +180,7 @@ var matrix = []Row{
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.diagnostics", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_diagnostics (GAP-23): the same
 	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
+	{Op: "blackbox.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},     // blackbox_get_history (BL-1211): the same
 	{Op: "blackbox.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_suspects (BL-1178): the same
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_coverage (RC R7): the same
 	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},      // blackbox_doctor: read-only this-PC dependency check

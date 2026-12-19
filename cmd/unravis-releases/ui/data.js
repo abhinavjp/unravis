@@ -6,6 +6,8 @@
 // poll). Each moves only on a successful read, so when a read fails the old answer stays on screen and its time stays put.
 const D = { projects: [], pid: '', overview: null, runs: [], runsTotal: 0, branchRuns: Object.create(null), machines: null, snapshot: null,
   run: {}, ghrun: {}, logs: {}, at: 0, snapshotAt: 0, snapshotErr: '', err: '', loaded: false, projectsErr: '',
+  // Pull requests GitHub reports as merged (/api/merged, read with the releases). null: not read yet or GitHub not reached.
+  merged: null,
   // The queue, machine rules, holds and activity (BL-706). err holds one plain-words message per answer that failed;
   // old is true when this program is too old to know the four routes (it answered 404 without a message).
   ops: { queue: null, policy: null, holds: null, activity: null, err: {}, old: false, loaded: false } };
@@ -91,7 +93,7 @@ const Data = (() => {
   function pick(id) {
     if (id === D.pid) return;
     D.pid = id; epoch++;
-    D.overview = null; D.runs = []; D.runsTotal = 0; D.branchRuns = Object.create(null); D.machines = null; D.run = {}; D.ghrun = {}; D.logs = {};
+    D.overview = null; D.runs = []; D.runsTotal = 0; D.branchRuns = Object.create(null); D.machines = null; D.run = {}; D.ghrun = {}; D.logs = {}; D.merged = null;
     D.ops = { queue: null, policy: null, holds: null, activity: null, err: {}, old: false, loaded: false };
     for (const k of Object.keys(sig)) if (k !== 'projects' && k !== 'snapshot') delete sig[k];
     try { localStorage.setItem(SAVED, id); } catch (e) { /* not saved */ }
@@ -176,6 +178,11 @@ const Data = (() => {
     const [pr, sn] = await Promise.all([loadProjects().catch(() => false), api('/api/snapshot').catch((e) => { D.snapshotErr = plainReason(e); return null; })]);
     let c = pr;
     if (sn) { D.snapshotErr = ''; D.snapshotAt = Date.now(); const s = { ...sn, at: 0, run: 0 }; if (!same('snapshot', s)) c = true; D.snapshot = sn; }
+    if (D.pid) {
+      const mg = await api('/api/merged', P()).catch(() => null);
+      const next = mg && !mg.err ? mg : null;
+      if (!same('merged', next)) { D.merged = next; c = true; }
+    }
     return c;
   }
 

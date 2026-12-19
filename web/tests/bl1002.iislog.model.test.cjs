@@ -60,7 +60,7 @@ test('BL-AUD-076: one card per site, busiest first, named from the configuration
   assert.deepEqual(model.cover, { lo: 15, hi: 30 });
   assert.equal(m.windowWords(model, 15), 'Every 15 to 30 s.');
   assert.deepEqual(model.leftOut, { notDaily: 2, off: 1, central: 0 });
-  assert.equal(m.leftOutSentence(model.leftOut), 'Not read: 2 sites have no log file for today. 1 site has logging is turned off.');
+  assert.equal(m.leftOutSentence(model.leftOut), 'Not read: 2 sites have no log file for today. 1 site has logging turned off.');
   assert.equal(m.badgeText(model), '2 of 5 sites read');
   assert.equal(m.isIisLogLine(a.lines[0]), true);
   assert.equal(m.isIisLogLine(a.lines[7]), false);

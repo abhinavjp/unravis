@@ -165,6 +165,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "window of at most 24 hours; the recorder reads the facts once an hour", "at most 200 changes and 64 services and 200 certificates", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "certificate subjects, account names, addresses, file contents and paths added in the recorder settings (given as added path N)"},
 	},
+	"blackbox_get_history": {
+		Summary: "Say what up to 16 saved Blackboxes recorded in an absolute UTC range, per server and collector, with a closed status word for every stretch: data, no_events, never_recorded, collector_off, collection_failed, expired or restricted. A missing hour is never healthy and never zero; every server says complete first.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"servers":["UK-WEB-01"],"start":"2026-12-11T15:00:00Z","end":"2026-12-11T17:00:00Z","collectors":["cpu","sqlDmv"]}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "1 to 16 servers by id or host name", "range [start, end) of at most 366 days, times with a zone", "at most 5000 timeline rows a page, coverage on the first page", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "SQL statement text (the qtext collector is restricted)", "paths, addresses and read keys"},
+	},
 	"blackbox_get_suspects": {
 		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
 		Needs:   []string{"app", "blackbox"},
@@ -461,6 +468,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"any folder path (the reader chooses the recording folder itself)"},
 	},
+	"ops history": {
+		NoApp:   true,
+		Example: "unravis ops history --from 2026-12-11T15:00:00Z --to 2026-12-11T17:00:00Z --collector cpu --json",
+		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 rows a page; follow history.page.nextCursor with --cursor", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "SQL statement text (the qtext collector is restricted)", "recorded text values (left out of the rows)"},
+	},
 	"ops case list": {
 		NoApp:   true,
 		Example: "unravis ops case list --json",
@@ -653,6 +666,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox diagnostics --host UK-WEB-01 -o json",
 		Limits:  []string{"id or host, not both", "at most 20 findings and the newest 20 log lines, scrubbed of secrets", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"the full log, paths, host names, queries and read keys"},
+	},
+	"blackbox history": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox history --server UK-WEB-01 --from 2026-12-11T15:00:00Z --to 2026-12-11T17:00:00Z --collector cpu -o json",
+		Limits:  []string{"1 to 16 servers (repeat --server), ids or host names", "range [from, to) of at most 366 days; times need a zone and are answered in UTC", "at most 5000 timeline rows a page; follow the nextCursor", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"SQL statement text (the qtext collector is restricted)", "paths, addresses and read keys"},
 	},
 	"blackbox suspects": {
 		Needs:   []string{"app", "blackbox"},

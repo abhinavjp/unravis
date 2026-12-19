@@ -24,7 +24,8 @@ const apiStub = {
 const C = loadTypeScript('src/lib/blackboxStatusConnection.ts', { './api': apiStub });
 const W = loadTypeScript('src/lib/blackboxWhole.ts');
 const P = loadTypeScript('src/lib/blackboxThisPc.ts');
-const read = (...p) => fs.readFileSync(path.resolve(__dirname, '..', ...p), 'utf8');
+// Windows checkouts may carry CRLF; the wiring checks below match across lines.
+const read = (...p) => fs.readFileSync(path.resolve(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 
 const table = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'internal', 'bbsql', 'testdata', 'this-pc-table.json'), 'utf8'));
 /** What the page is told: the machine's host names only (the server lists no addresses and no aliases). */

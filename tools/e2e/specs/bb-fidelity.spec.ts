@@ -202,7 +202,7 @@ for (const w of WIDTHS) {
     await box.getByLabel('Server', { exact: true }).fill('10.0.0.7');
     await box.getByLabel('Redis password').fill('typed-for-one-check');
     await box.getByRole('button', { name: /^Check connection/ }).click();
-    await expect(box.locator('[data-check-state]').first()).toHaveText('✕Failed');
+    await expect(box.locator('[data-check-state]').first()).toHaveText('✕Login refused');
     await expect(box.locator('[data-check-sentence]')).toContainText('Wrong password.');
     expect(asked).toHaveLength(1);
     expect(asked[0].kind).toBe('redis');

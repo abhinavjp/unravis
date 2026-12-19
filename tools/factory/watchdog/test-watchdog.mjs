@@ -571,7 +571,7 @@ test('installer-copies-and-hashes-sweep-closure', async (t) => {
   const dog = path.join(factory, 'watchdog');
   fs.mkdirSync(dog, { recursive: true });
   fs.cpSync(path.join(here, 'lib'), path.join(dog, 'lib'), { recursive: true });
-  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
+  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md', 'job.mjs', 'packet.mjs']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
   if (process.platform !== 'win32') {
     const installer = path.join(dog, 'Install-Watchdog.ps1');
     fs.writeFileSync(installer, fs.readFileSync(installer, 'utf8').replace('[Security.Principal.WindowsIdentity]::GetCurrent().Name', "'test-user'"));
