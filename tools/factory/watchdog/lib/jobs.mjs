@@ -243,7 +243,12 @@ export const jobPids = (records) => records.flatMap((r) => [r?.supervisorPid, r?
 // process.kill(pid, 0) only asks whether the pid exists (no signal is sent, on Windows too).
 export function pidAlive(pid) {
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
+  try { process.kill(pid, 0); } catch (error) { return error.code === 'EPERM'; }
+  // On Linux a killed process stays a zombie until its parent reaps it: that is not a live worker.
+  if (process.platform === 'linux') {
+    try { const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3) !== 'Z'; } catch { return false; }
+  }
+  return true;
 }
 
 /**

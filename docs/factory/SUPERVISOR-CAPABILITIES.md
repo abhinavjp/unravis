@@ -52,8 +52,9 @@ writer or a surprise cost. So the factory does not try. Work is kept outside the
 - Native auto-merge is off for `abhinavjp/unravis` (`allow_auto_merge: false`, read 19 Dec; not changed). A merge step therefore runs
   `gh pr merge <n> --merge` after the green poll; branch protection still requires `fast-build`.
 - Refused at the moment they are attempted (tested): completing a step before an earlier one, a second completion, a completion
-  without a note, a completion for another revision, a result from another revision or other inputs (step runs again), and reuse of
-  a job id.
+  without a note, a completion for another revision, a result from another revision or other inputs (counted as an attempt, run
+  again), and reuse of a job id. Inputs that keep changing are bounded (a step's own: its attempts; an earlier step's: 3 reopens), then
+  escalated. A completed packet is final: a later commit never runs its merge or release step again.
 
 ## Measured (19 Dec, this PC)
 
@@ -64,7 +65,13 @@ writer or a surprise cost. So the factory does not try. Work is kept outside the
 | Worst case without a pass running | up to 60 s to detection, restart in the same pass | `Unravis-FactoryPulse` every minute (registered by `-Install`, not installed yet) |
 | Pulse cost, no packets | about 30 to 46 ms CPU, 64 MiB peak, under 0.2 s | `packet.mjs advance` (node start included) |
 | Pulse cost, 3 packets | about 60 to 93 ms CPU, 65 MiB peak, 0.14 to 0.6 s | same |
-| Pulse cost per day | about 1.5 min of one core per day (60 x 24 x ~70 ms) | arithmetic |
+| Pulse with the task launcher | 0.19 to 0.22 s wall; launcher 47 to 94 ms CPU plus the pass above; `wscript.exe` not measured | `run-task.mjs --log-dir <scratch> -- node packet.mjs advance`, 3 runs |
+| Pulse cost per day | roughly 3 to 4 min of one core per day (1440 runs x about 150 ms) | arithmetic |
 | Full watchdog pass with 4 dependency probes | 2.45 s, 87 MB peak | real run, `--deps` all four |
 
 Not measured: before/after throughput, CI duration and AI usage over real work (needs the tasks installed and a few days of packets).
+
+Installing: `Unravis-FactoryPulse` is a new scheduled task. It and the watchdog's `--deps` take effect only when the owner re-runs
+`tools/factory/watchdog/Install-Watchdog.ps1 -Install` (not run here). The watchdog's coverage check will list the pulse task as
+`unwatched` (like `Unravis-DiskSweep`). Tests: `test-continuity.mjs` passes on Windows (19/19) and in a Linux `node:22.23.5` container
+(19/19; the Job Object case is Windows only, Linux kills the starter's process group).

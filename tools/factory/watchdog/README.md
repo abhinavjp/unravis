@@ -147,15 +147,18 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
 - **Job** (`lib/jobs.mjs`, `job.mjs`): the supervisor is created through WMI (`Win32_Process.Create`), so its parent is `WmiPrvSE`:
   closing the starter's Job Object or killing its tree does not reach it (a Node `detached` child is not enough: it stays in the Job
   Object). Records in `<state>/jobs/<id>/`: `job.json`, `heartbeat.json` (every 10 s), `log.txt`, `done.json` (written once, by a hard link).
-  The command dies with its supervisor (Node's kill-on-close job object), so a dead worker leaves no half-running command.
+  On Windows the command dies with its supervisor (Node's kill-on-close job object); on Linux the pass kills it (pid and start time
+  checked), so a dead worker leaves no half-running command.
 - **Packet** (`lib/packets.mjs`, `packet.mjs`): `<state>/packets/<id>/packet.json` (`schema`, `id`, `title`, `cwd`, `inputs`, `steps` with
   `name`, `needs: machine|ai|owner`, `command` or `poll: { command, pendingExitCodes, everyMinutes, maxWaitMinutes }`, `check`,
   `maxAttempts`, `timeoutMinutes`, `requires`, `prompt`) and `progress.json` (written by the pass only). One step at a time, under a lock.
 - **Who advances it:** the supervisor of a finished job (at once), `packet.mjs advance` from the task `Unravis-FactoryPulse` (every
   minute: a dead worker is seen through its pid and its step starts again in the same pass), and `watchdog.mjs --act` (every ten minutes,
   with escalation rows `packet-*`, `job-interrupted` and `dependency-down` in `escalation.json`). A dry run reports and writes nothing.
-- **Refused:** a result from another revision or other inputs (rerun), a done step whose inputs changed (reopened), completing a step
-  before an earlier one, a second completion, a completion without a note or for another revision, a job id used twice.
+- **Refused:** a result from another revision or other inputs (an attempt; rerun), a done step whose inputs changed while the packet
+  is in progress (reopened, at most 3 times, then escalated), completing a step before an earlier one, a second completion, a completion
+  without a note or for another revision, a job id used twice. A completed packet is final: nothing in it runs again.
+- **Usage limits and sign-in** are read only from an AI step's output; a test that prints 401 or 429 is an ordinary failure.
 - **AI:** an `ai` step writes `request-<step>.md` with the resume prompt and waits (`packet-waiting-ai`). Only if the owner writes
   `<state>/continuity.json` `{ "ai": { "command": [...] } }` is that command started, once per step. A usage-limit or sign-in failure is an
   external blocker: it waits for the reset (no attempt used, at most 6 waits).
