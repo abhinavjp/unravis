@@ -1,0 +1,35 @@
+name: External2 prototype pictures
+
+# Not for develop. A CI vehicle for the external workstream 2 decision page: photographs the prototypes that
+# external2/shots.json lists and commits the pictures to the external2/evidence branch under runs/<run>/shots/. Nothing else is written.
+on:
+  push:
+    branches: ['external2/shots']
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: tools/uiaudit/package-lock.json
+      - name: Install Playwright and Chromium
+        working-directory: tools/uiaudit
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Take the pictures
+        run: NODE_PATH=tools/uiaudit/node_modules node external2/ci/shots.mjs external2/shots.json "$RUNNER_TEMP/shots"
+      - name: Commit the pictures to external2/evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash external2/ci/push-evidence.sh "$RUNNER_TEMP/shots" shots

@@ -1,0 +1,9 @@
+[
+  { "name": "optable-all", "file": "docs/prototypes/operation-table-twin/operation-table-twin-PROTOTYPE.html", "width": 1280, "height": 900, "clicks": ["#all"], "full": true },
+  { "name": "optable-hover-p95", "file": "docs/prototypes/operation-table-twin/operation-table-twin-PROTOTYPE.html", "width": 1280, "height": 700, "hover": "button.sort:has-text('Δ P95')" },
+  { "name": "mongo-check", "file": "docs/prototypes/mongo-version-offer/mongo-version-offer-PROTOTYPE.html", "width": 1100, "height": 700, "clicks": ["button[data-state=check]"] },
+  { "name": "mongo-offer", "file": "docs/prototypes/mongo-version-offer/mongo-version-offer-PROTOTYPE.html", "width": 1100, "height": 700, "clicks": ["button[data-state=offer]"] },
+  { "name": "mongo-accepted", "file": "docs/prototypes/mongo-version-offer/mongo-version-offer-PROTOTYPE.html", "width": 1100, "height": 700, "clicks": ["button[data-state=accepted]"] },
+  { "name": "mongo-notice", "file": "docs/prototypes/mongo-version-offer/mongo-version-offer-PROTOTYPE.html", "width": 1100, "height": 700, "clicks": ["button[data-state=notice]"] },
+  { "name": "servers-copy-proto", "file": "web/prototype/servers-wizard-copy-progress-PROTOTYPE.html", "width": 1280, "height": 900, "full": true }
+]
