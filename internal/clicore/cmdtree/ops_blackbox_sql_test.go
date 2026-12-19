@@ -314,7 +314,13 @@ func TestBL1170SQLFilesLockedSayInsufficientPermissions(t *testing.T) {
 	// The kinds need a settings file: without this the test reads the one of the machine that runs it.
 	oldCfg := opsConfigPath
 	t.Cleanup(func() { opsConfigPath = oldCfg })
-	cfgPath := writeCfg(t, "standard")
+	cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+	// The settings parser wants full folder paths; they are only parsed, never opened.
+	dir := filepath.ToSlash(t.TempDir())
+	cfg := `{"name":"box","folder":"` + dir + `","logPaths":["` + dir + `"],"sql":{"profile":"standard"}}`
+	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	opsConfigPath = func() string { return cfgPath }
 	inner := opsOpenFile
 	opsOpenFile = func(path string) (*os.File, error) {
