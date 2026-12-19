@@ -307,7 +307,7 @@ func TestOpsBlackboxSQLFilesLockedToTheAccountGiveAWarningAndNoRows(t *testing.T
 }
 
 // BL-1170: files this account may not open say nothing about the service: insufficient_permissions, never service_unavailable.
-func TestOpsCoverageSQLFilesLockedToTheAccountSayInsufficientPermissions(t *testing.T) {
+func TestBL1170SQLFilesLockedSayInsufficientPermissions(t *testing.T) {
 	fx := opsRecordWithSQL(t)
 	e := newOpsEnv(t)
 	e.useRecording(fx.dir)
