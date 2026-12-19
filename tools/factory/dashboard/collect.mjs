@@ -274,6 +274,21 @@ function conductor(ctx) {
 }
 
 const BL = /(?:^|[\/-])bl-?(\d{3,4}[a-z]?)(?![0-9])/iu;
+// Engineering enablement is the factory and its machinery: Factory, Home Stretch, CI, release and repo tooling. Product is the Unravis app
+// (the rc slot's product paths without tools/release). A branch that changes any product file is product; one that changes only
+// enablement files is enablement; one that changes neither (docs, backlog) or cannot be read is unclassified. Never read from its name.
+const ENABLEMENT_PATH = /^(?:tools\/(?:ci|factory|maint|release|requirements|completeness|decisions|dev|instant|uiaudit|prototypes|e2e|screens|security|ops-spike)\/|cmd\/(?:homestretch|unravis-ci|unravis-releases)\/|internal\/(?:cicli|hsaction|hscli|localci|releasedash|releasehold)\/|\.github\/|\.claude\/|docs\/(?:ci|factory)\/|docs\/prototypes\/(?:factory|homestretch)[^/]*\/)/u;
+const PRODUCT_PATH = /^(?:internal\/|cmd\/|web\/|tools\/(?:blackbox|blackbox-reliability|remote|salt|desktop|codemode|icon|whatsnew)\/|go\.(?:mod|sum)$|[^/]+\.go$|docs\/user\/)/u;
+export const WORK_KIND_RULE = 'Product: the branch changes a file of the Unravis app (internal/, cmd/, web/, go.mod, root *.go, its tools and user docs). Enablement: it changes only Factory, Home Stretch, CI, release or repo tooling (tools/ci, tools/factory, tools/release, cmd/homestretch, cmd/unravis-ci, cmd/unravis-releases, .github and the like). Unclassified: neither (docs, backlog) or the change list could not be read. Read from git diff origin/develop...<branch>, never from the branch name.';
+export function workKindOf(files) {
+  let enablement = false;
+  for (const f of files) {
+    const file = f.replace(/\\/gu, '/');
+    if (ENABLEMENT_PATH.test(file)) { enablement = true; continue; }
+    if (PRODUCT_PATH.test(file)) return 'product';
+  }
+  return enablement ? 'enablement' : 'unclassified';
+}
 async function claims(ctx) {
   const now = ctx.now();
   const out = await ctx.git(['worktree', 'list', '--porcelain']);
@@ -296,6 +311,11 @@ async function claims(ctx) {
   }
   // The first block is the main checkout; the factory runtime and detached trees are not work claims.
   const work = trees.slice(1).filter((t) => !t.branch.startsWith('(detached')).sort((a, b) => (b.lastCommit ?? 0) - (a.lastCommit ?? 0));
+  // Product or engineering enablement, from the files the branch changes against develop (only branches with a commit in 24 h).
+  await Promise.all(work.filter((t) => t.lastCommit !== null && now - t.lastCommit <= 24 * HOUR).map(async (t) => {
+    try { t.kind = workKindOf((await ctx.git(['diff', '--name-only', `origin/develop...${t.branch}`])).split(/\r?\n/u).filter(Boolean)); }
+    catch { t.kind = 'unclassified'; }
+  }));
   let reservations = null; let reservationsError = null;
   try {
     const text = await ctx.git(['show', 'origin/develop:docs/factory/reservations.json']);
@@ -306,7 +326,7 @@ async function claims(ctx) {
   return {
     asOf: now, level: reservationsError ? 'warn' : 'ok',
     summary: `${work.length} branch worktrees (${work.filter((t) => t.activity !== 'idle' && t.activity !== 'unknown').length} with a commit in the last 24 h, ${active} in the last 2 h), ${reservations ? reservations.length : '?'} reservation(s) for outside executors`,
-    data: { worktrees: work.slice(0, 40), moreWorktrees: Math.max(0, work.length - 40), totalWorktrees: work.length, reservations, reservationsError },
+    data: { kindRule: WORK_KIND_RULE, worktrees: work.slice(0, 40), moreWorktrees: Math.max(0, work.length - 40), totalWorktrees: work.length, reservations, reservationsError },
   };
 }
 
@@ -528,6 +548,13 @@ export function parseGateLog(file) {
   return { finished, finalLine: finalLine ?? (finished ? 'report written' : null), lastLine: safe(lines.at(-1) ?? '', 120), progress: { captured, total, plan, retries: retried } };
 }
 
+// Where a round sorts: 0 holds the Unravis release, 1 Unravis, 2 its factory (Factory, Home Stretch), 3 no project recorded, 4 another project.
+export const UNRAVIS_FAMILY = { unravis: 1, factory: 2, 'home stretch': 2, homestretch: 2 };
+export function decisionRank({ holdsRelease, project }) {
+  if (holdsRelease) return 0;
+  if (!project) return 3;
+  return UNRAVIS_FAMILY[project.toLowerCase()] ?? 4;
+}
 function decisions(ctx) {
   const now = ctx.now();
   let names;
@@ -538,24 +565,33 @@ function decisions(ctx) {
     if (!name.endsWith('.json') || name.endsWith('.answers.json')) continue;
     const base = name.slice(0, -5);
     if (set.has(`${base}.answers.json`)) continue;
-    let title = base; let count = null; let asks = []; let holdsRelease = false; let readable = true;
+    let title = base; let count = null; let asks = []; let detail = []; let holdsRelease = false; let readable = true; let project = null;
     try {
       const round = readJson(path.join(ctx.roundsDir, name)); title = safe(round.title ?? base, 100);
       const list = Array.isArray(round.decisions) ? round.decisions : null;
       count = list ? list.length : null;
       asks = (list ?? []).slice(0, 8).map((d) => safe(d.title ?? d.question ?? d.id, 120));
+      // Each question with its choices and the recommended ones, so the page can show what is asked before the round page opens.
+      detail = (list ?? []).slice(0, 8).map((d) => {
+        const options = Array.isArray(d?.options) ? d.options : [];
+        const rec = new Set(Array.isArray(d?.recommendation?.optionIds) ? d.recommendation.optionIds : []);
+        return { title: safe(d?.title ?? d?.id, 120), question: safe(d?.question, 240), options: options.slice(0, 6).map((o) => safe(o?.label, 80)), rec: options.filter((o) => rec.has(o?.id)).map((o) => safe(o?.label, 80)) };
+      });
       // Only what the round itself says: `holdsRelease: true` on the round or on one of its decisions. Nothing is inferred.
       holdsRelease = round.holdsRelease === true || (list ?? []).some((d) => d && d.holdsRelease === true);
+      // The project is what the round records ("project": "unravis"); a round without the field says so, it is never guessed from the title.
+      if (typeof round.project === 'string' && round.project.trim()) project = safe(round.project.trim(), 40);
     } catch { title = `${base} (unreadable)`; readable = false; }
     const t = mtime(path.join(ctx.roundsDir, name));
-    open.push({ round: safe(base, 60), title, questions: count, asks, holdsRelease, readable, page: set.has(`${base}.html`),
-      waitingDays: t ? Math.round(((now - t) / (24 * HOUR)) * 10) / 10 : null });
+    open.push({ round: safe(base, 60), title, questions: count, asks, detail, holdsRelease, project, readable, page: set.has(`${base}.html`),
+      rank: decisionRank({ holdsRelease, project }), waitingDays: t ? Math.round(((now - t) / (24 * HOUR)) * 10) / 10 : null });
   }
-  // Rounds that hold a release first, then the longest waiting.
-  open.sort((a, b) => Number(b.holdsRelease) - Number(a.holdsRelease) || (b.waitingDays ?? 0) - (a.waitingDays ?? 0));
+  // Rounds that hold a release first, then Unravis, then its factory (Factory, Home Stretch), then rounds without a project, then
+  // other projects; within a rank the longest waiting.
+  open.sort((a, b) => a.rank - b.rank || (b.waitingDays ?? 0) - (a.waitingDays ?? 0));
   const held = open.filter((o) => o.holdsRelease).length;
   return { asOf: now, level: open.length ? 'warn' : 'ok', summary: open.length ? `${open.length} round(s) waiting for an answer${held ? `, ${held} holding a release` : ''}` : 'no round waits for an answer',
-    data: { open, rule: 'A round holds a release only when its file says "holdsRelease": true (on the round or a decision); none is guessed.' } };
+    data: { open, rule: 'A round holds a release only when its file says "holdsRelease": true (on the round or a decision); its project only when it says "project"; neither is guessed. Order: holding a release, Unravis, Factory or Home Stretch, project not recorded, other projects; then the longest waiting.' } };
 }
 
 function resources(ctx) {
@@ -613,12 +649,14 @@ async function backlog(ctx) {
     open[p] = waiting.filter((i) => !deferred(i)).sort((a, b) => Number(named.has(a.id)) - Number(named.has(b.id)) || a.line - b.line).slice(0, p === 'Must' ? 20 : 12).map((i) => ({
       id: safe(i.id, 20), text: plain(i.text, 120), section: safe(i.section, 60), line: i.line, built: named.has(i.id), health: BLOCKED_TEXT.test(i.text) ? 'blocked' : 'healthy' }));
   }
+  // Every open Must whose text says it waits on something (the tally's own rule), not only the first 20 open items.
+  const mustBlocked = items.filter((i) => i.priority === 'Must' && i.mark === ' ' && !deferred(i) && BLOCKED_TEXT.test(i.text)).map((i) => ({ id: safe(i.id, 20), text: plain(i.text, 160) }));
   const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
   const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} named by a develop commit`;
   return {
     asOf: fetchedAt, level: 'ok', health: 'healthy',
     summary: `${line('Must')}; ${line('Should')}`,
-    data: { tally, open, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+    data: { tally, open, mustBlocked, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
   };
 }
 
@@ -777,6 +815,23 @@ async function rc(ctx) {
   else if (task.state === 'Disabled') next = `not scheduled: automatic release is on but the task "${RC_SLOT_TASK}" is Disabled`;
   else if (task.nextRun === null) next = `not scheduled: the task "${RC_SLOT_TASK}" has no next run time`;
   else { nextAt = task.nextRun; next = `next slot check ${new Date(task.nextRun).toISOString()}: an rc is cut then only if develop CI is green and a product change is waiting`; }
+  // Holds (freeze windows) in Home Stretch's store: Promote-Develop.ps1 step 0 refuses while one covers unravis or all.
+  let holds = null; let holdsError = null;
+  try {
+    const file = path.join(ctx.ciStore, 'holds.json');
+    const list = fs.existsSync(file) ? (readJson(file).holds ?? []) : [];
+    holds = list.filter((h) => ['unravis', 'all'].includes(String(h.project).toLowerCase()) && !h.liftedAt && ms(h.start) !== null && ms(h.start) <= now && (ms(h.end) === null || ms(h.end) > now))
+      .map((h) => ({ id: safe(h.id, 40), project: safe(h.project, 20), reason: safe(h.reason, 120), end: ms(h.end) }));
+  } catch (error) { holdsError = safe(error.message, 100); }
+  // The mandatory release gates: what really refuses a release (Invoke-RcSlot.ps1, Promote-Develop.ps1, Release.ps1). Everything else
+  // the page shows about checks (Home Stretch's own develop runs, pull request checks into develop) is advisory: it holds no release.
+  const gates = [
+    { id: 'github-ci', name: 'GitHub ci.yml passed on develop', source: 'Invoke-RcSlot.ps1 step 4, Release.ps1 Wait-CiGreen', state: ciRun ? (ciRun.conclusion === 'success' ? 'pass' : 'fail') : 'unknown', detail: ciRun ? `${ciRun.conclusion} on ${ciRun.sha}` : (ciError ?? 'no finished run found') },
+    { id: 'auto', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
+    { id: 'slot', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
+    { id: 'hold', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
+    { id: 'packet', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
+  ];
   const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;
   const green = ciRun?.conclusion === 'success';
   let readiness; let health;
@@ -791,7 +846,7 @@ async function rc(ctx) {
     asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: (cadence || oldSlot) && health === 'healthy' ? 'blocked' : health,
     summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
     data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, ahead, aheadError, developCi: ciRun, ciError,
-      auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence },
+      auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence, gates, holds },
   };
 }
 
