@@ -311,6 +311,11 @@ func TestBL1170SQLFilesLockedSayInsufficientPermissions(t *testing.T) {
 	fx := opsRecordWithSQL(t)
 	e := newOpsEnv(t)
 	e.useRecording(fx.dir)
+	// The kinds need a settings file: without this the test reads the one of the machine that runs it.
+	oldCfg := opsConfigPath
+	t.Cleanup(func() { opsConfigPath = oldCfg })
+	cfgPath := writeCfg(t, "standard")
+	opsConfigPath = func() string { return cfgPath }
 	inner := opsOpenFile
 	opsOpenFile = func(path string) (*os.File, error) {
 		if strings.Contains(filepath.Base(path), "bb-sql-") {
