@@ -268,11 +268,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "data-open-for",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/BlackboxPanel.svelte::button {T.snapshotCopyPath}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
@@ -468,61 +463,6 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/ConnectionsDrawer.svelte::button Saved connections",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button New connection",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.sourceBusy || conn.connectionTesting || conn.histor...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button Create a connection",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button Clear certificate",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.connectionTesting ? 'Testing connection…' : 'Test c...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.historyMutationBusy ? 'Saving connection…' : 'Save ...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button Clear connection details",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button Select all",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button Clear selection",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/ConnectionsDrawer.svelte::button {conn.manualDatabase ? 'Choose a discovered database inst...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/blackboxCheck/CheckConnection.svelte::button {CHK_TEXT.help}",
       "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
       "backlogId": "BBMX-1"
@@ -533,263 +473,78 @@
       "backlogId": "BBMX-1"
     },
     {
-      "hook": "components/wizard/ComputerFix.svelte::button {saving ? COMPUTER_FIX_TEXT.saving : COMPUTER_FIX_TEXT.ad...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.rowTry}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.rowLeaveOut}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
       "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.lockedButton}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.openTimeline}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {openLabel}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {COMPUTER_FIX_TEXT.addAll(addableNames.length)}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.retryFailed}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.removeRejected}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/CreateProgress.svelte::button {CREATE_TEXT.addMore}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ImportFilesPanel.svelte::button {card.button}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable in the demo: shown only when the master key locks in the middle of a create run (HTTP 423), and a 423 also switches the app to the unlock screen; the demo has no master key to lock (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.chooseFiles}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: drawer mode of ImportFilesPanel (drawer=true), and no component mounts the panel with drawer set (SourceStep and SourceGallery use the wizard mode) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.chooseFolder}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-remove-row",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
+      "reason": "Unreachable: drawer mode of ImportFilesPanel (drawer=true), and no component mounts the panel with drawer set (SourceStep and SourceGallery use the wizard mode) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ImportFilesPanel.svelte::button {BATCH_TEXT.tryAgain}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: drawer mode of ImportFilesPanel (drawer=true), and no component mounts the panel with drawer set (SourceStep and SourceGallery use the wizard mode) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ImportFilesPanel.svelte::button {busy ? BATCH_TEXT.importing : batchImportText(fresh.leng...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: drawer mode of ImportFilesPanel (drawer=true), and no component mounts the panel with drawer set (SourceStep and SourceGallery use the wizard mode) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.clear}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ImportFilesPanel.svelte::button {addFilesText(ready.length)}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.clear} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.chooseFiles} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ImportFilesPanel.svelte::button {FILES_TEXT.chooseFolder} #2",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "data-cancel-files",
-      "reason": "Has a hook but no click-and-expect test yet (listed when the gate landed; click it in a spec, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/LocateFolder.svelte::button {SOURCES_TEXT.locateOpen}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/LocateFolder.svelte::button {busy ? SOURCES_TEXT.locateChecking : SOURCES_TEXT.locate...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/LocateFolder.svelte::button {SOURCES_TEXT.locateCancel}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/MongoClassify.svelte::button {busy ? SOURCES_TEXT.mongoTesting : SOURCES_TEXT.mongoTest}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/MongoClassify.svelte::button {SOURCES_TEXT.mongoTestAgain}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/MongoClassify.svelte::button {SOURCES_TEXT.mongoRemove}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/MongoClassify.svelte::button {SOURCES_TEXT.mongoChange}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/MongoConnectFields.svelte::button {shown ? SOURCES_TEXT.mongoHidePassword : SOURCES_TEXT.mo...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: drawer mode of ImportFilesPanel (drawer=true), and no component mounts the panel with drawer set (SourceStep and SourceGallery use the wizard mode) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/ReachableCheck.svelte::button {busy ? SOURCES_TEXT.addrChecking : SOURCES_TEXT.addrCheck}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ReviewStep.svelte::button {HOSTS_TEXT.retry}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ReviewStep.svelte::button {changing ? HOSTS_TEXT.done : HOSTS_TEXT.change}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: the address form of ReachableCheck for a kind other than redis; every caller passes kind=redis, which shows RedisCaseCard instead (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.close}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {DISCOVER_TEXT.retry}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {sourcesView.cancelling ? SOURCES_TEXT.scanCancelling : S...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {sourcesView.phase === 'done' ? SOURCES_TEXT.scanAgain : ...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.addMongo}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.addSql}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.addRedis}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     },
     {
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.addFiles}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SourceTagRow.svelte::button {text}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SourceTagRow.svelte::button {SOURCES_TEXT.addrCheckAgain}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SourceTagRow.svelte::button {SOURCES_TEXT.removeSource}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SqlServerForm.svelte::button {SOURCES_TEXT.sqlUse}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SqlServerForm.svelte::button {testing ? SOURCES_TEXT.sqlTesting : SOURCES_TEXT.sqlTest}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SqlServerForm.svelte::button {SOURCES_TEXT.sqlDatabaseTyped}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/SqlServerForm.svelte::button {busy ? SOURCES_TEXT.sqlAdding : SOURCES_TEXT.sqlAdd}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ZoneChoice.svelte::button {ZONE_CHOICE_TEXT.retry}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ZoneChoice.svelte::button {saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.save...",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ZoneChoice.svelte::button {saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.save}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
-      "backlogId": "BBMX-1"
-    },
-    {
-      "hook": "components/wizard/ZoneChoice.svelte::button {ZONE_CHOICE_TEXT.cancel}",
-      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
     }
   ]

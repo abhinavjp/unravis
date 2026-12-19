@@ -1132,9 +1132,26 @@
    "bbmx2-blackbox-panel.spec.ts": [
     "blackbox"
    ],
+   "bbmx2-connections-drawer.spec.ts": [
+    "sources",
+    "analysis",
+    "case-home"
+   ],
    "bbmx2-saved-connections.spec.ts": [
     "sources",
     "keeper"
+   ],
+   "bbmx2-wizard-cards.spec.ts": [
+    "case-wizard",
+    "sources",
+    "blackbox"
+   ],
+   "bbmx2-wizard.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources",
+    "case-home",
+    "timeline"
    ],
    "bl-aud-078-blackbox-check.spec.ts": [
     "blackbox"
