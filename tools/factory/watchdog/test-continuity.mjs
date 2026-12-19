@@ -124,9 +124,8 @@ test('job completes with no AI around: the next step starts by itself within sec
   assert.deepEqual(jobsOf(s), ['two-step.gate.1', 'two-step.report.1'], 'each step ran exactly once');
 });
 
-// 3. A worker becomes unresponsive: its supervisor dies, the command hangs on. The pass sees the stale heartbeat, kills the orphan
-//    (pid and start time checked), retries once, and escalates with the reason after the second hang. Without the heartbeat the step
-//    would show "running" forever.
+// 3. A worker dies mid-step (its supervisor is killed). The pass sees at once that the supervisor's pid is gone, retries once,
+//    and escalates with the reason after the second death. Without the check the step would show "running" forever.
 test('worker unresponsive: stale heartbeat -> killed, retried once, then escalated', { timeout: 120_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'hangs', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 2, heartbeatMs: 100 })] });
@@ -151,24 +150,40 @@ test('worker unresponsive: stale heartbeat -> killed, retried once, then escalat
   assert.match(row?.reason ?? '', /step gate failed 2 time\(s\); last: worker stopped responding: supervisor process \d+ is gone/u);
   assert.equal(readJson(path.join(s.jobsDir, 'hangs.gate.1', 'done.json')).status, 'killed');
   const alive = await processStarts(orphans);
-  assert.equal(alive.size, 0, 'both orphaned commands were killed');
+  assert.equal(alive.size, 0, 'no command of a dead worker is left running');
   const again = await passWithStarts(s);
   assert.deepEqual(jobsOf(s), ['hangs.gate.1', 'hangs.gate.2'], 'escalated: no endless retries');
   assert.equal(again.rows[0].class, 'packet-escalated');
 });
 
-test('hung supervisor (pid still there, heartbeat stopped): seen through the heartbeat age alone', { timeout: 60_000 }, async (t) => {
+// A frozen supervisor (pid there, heartbeat stopped) leaves its command running: the pass kills that command, but only a process
+// whose start time matches the record (a reused pid belongs to someone else and is never touched). (A supervisor that dies takes its
+// command with it: Node puts children in a kill-on-close job object, so no orphan is left in that case.)
+test('frozen worker: seen through the heartbeat age; its command is killed only when pid and start time match', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'frozen', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 1, heartbeatMs: 100 })] });
-  await pass(s);
-  const record = await waitFor(() => { const j = readJson(path.join(s.jobsDir, 'frozen.gate.1', 'job.json')); return j?.childPid && j; });
-  killOnly(record.supervisorPid);
-  const stillThere = () => true; // as if the pid were alive but frozen
-  assert.equal(jobStatus(s.jobsDir, 'frozen.gate.1', Date.now(), { ...fast, alive: stillThere }).state, 'running');
-  assert(await waitFor(() => jobStatus(s.jobsDir, 'frozen.gate.1', Date.now(), { ...fast, alive: stillThere }).state === 'stale', 10_000));
-  const r = await passWithStarts(s, { alive: stillThere });
+  addPacket(s.packetsDir, { schema: 1, id: 'frozen', cwd: s.work, steps: [machine('gate', sleepForever, { maxAttempts: 1 })] });
+  const hung = spawn(node, ['-e', sleepForever], { detached: true, stdio: 'ignore' });
+  const stranger = spawn(node, ['-e', sleepForever], { detached: true, stdio: 'ignore' });
+  t.after(() => { for (const p of [hung, stranger]) try { process.kill(p.pid); } catch { /* gone */ } });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  const now = Date.now();
+  const old = new Date(now - 5 * 60_000).toISOString();
+  const dir = path.join(s.jobsDir, 'frozen.gate.1');
+  fs.mkdirSync(dir, { recursive: true });
+  // supervisorPid is the stranger with a wrong start time (as if the pid had been reused): alive, so only the heartbeat says stale.
+  fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ schema: 1, id: 'frozen.gate.1', kind: 'packet:frozen:gate', command: [node], cwd: s.work,
+    createdAt: old, state: 'running', heartbeatMs: 10_000, supervisorPid: stranger.pid, supervisorStartedAt: old,
+    childPid: hung.pid, childStartedAt: new Date(now).toISOString() }));
+  fs.writeFileSync(path.join(dir, 'heartbeat.json'), JSON.stringify({ at: old }));
+  fs.writeFileSync(path.join(s.packetsDir, 'frozen', 'progress.json'), JSON.stringify({ schema: 1, id: 'frozen', history: [],
+    steps: { gate: { status: 'running', attempts: 1, runs: 1, externalWaits: 0, jobId: 'frozen.gate.1', nextAttemptAt: 0, reason: null, evidence: null } } }));
+  const r = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true,
+    starts: await processStarts(packetJobPids(s.packetsDir, s.jobsDir)) });
   assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
-  assert.equal((await processStarts([record.childPid])).size, 0, 'its hung command was killed');
+  assert.deepEqual(readJson(path.join(dir, 'done.json')).killedPids, [hung.pid]);
+  const left = await processStarts([hung.pid, stranger.pid]);
+  assert.equal(left.has(hung.pid), false, 'the hung command was killed');
+  assert.equal(left.has(stranger.pid), true, 'a process whose start time does not match was left alone');
 });
 
 test('hung command past its time limit: the supervisor stops it and the step fails with the reason', { timeout: 60_000 }, async (t) => {
