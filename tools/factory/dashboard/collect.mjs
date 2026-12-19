@@ -15,6 +15,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '../watchdog/lib/release-resume.mjs';
+import { listPackets } from '../watchdog/lib/packets.mjs';
+import { parseBacklogText } from '../../requirements/lib/sources.mjs';
+import { activeRcPackets } from '../../release/rc-cadence.mjs';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -33,7 +36,30 @@ export const LIMITS = {
   gate: { ms: 10 * MIN, why: 'a live fidelity gate logs progress at least every 10 min' },
   decisions: { ms: 5 * MIN, why: 'the rounds folder is read on each refresh' },
   resources: { ms: 2 * MIN, why: 'disk and memory are read on each refresh' },
+  backlog: { ms: 5 * MIN, why: 'read from origin/develop on each refresh (cached 60 s)' },
+  work: { ms: 2 * MIN, why: 'job and packet records are read on each refresh' },
+  ci: { ms: 5 * MIN, why: 'the Home Stretch agent rewrites its record every few seconds while it runs' },
+  rc: { ms: 3 * MIN, why: 'gh is called at most once a minute' },
+  usage: { ms: 30 * MIN, why: 'the sweep rewrites status.json every 10 min' },
 };
+
+// The five words the page uses for every panel and every listed item. One rule, tested: a source that cannot be read is
+// "unavailable", one older than its limit is "stale"; otherwise the source's own verdict (failed, blocked) or "healthy".
+export const HEALTH = ['healthy', 'failed', 'blocked', 'stale', 'unavailable'];
+export function healthOf({ status, level, health }) {
+  if (status === 'UNAVAILABLE') return 'unavailable';
+  if (status === 'STALE') return 'stale';
+  if (HEALTH.includes(health)) return health;
+  return level === 'bad' ? 'failed' : level === 'warn' ? 'blocked' : 'healthy';
+}
+
+// The factory's own tasks, the Home Stretch redeploy and the rc slot (its Disabled state is how automatic release is shown off).
+export const TASK_NAMES = ['Unravis-*', 'Unravis rc slot', 'Homestretch-AutoRedeploy'];
+export const RC_SLOT_TASK = 'Unravis rc slot';
+// Task Scheduler results that are not failures: 267009 running, 267011 never run. 0x800710E0 is a refused trigger because the last
+// run has not ended; it is shown with that meaning (a run that never ends blocks every later one).
+const TASK_OK = new Set([0, 267009, 267011]);
+const TASK_REFUSED_STILL_RUNNING = 2147946720;
 
 // BL-745: required on master next to `build`. A pull request to another branch may not report them, and then says so.
 export const REQUIRED_CHECKS = ['build', 'linux-gates', 'powershell-syntax'];
@@ -81,6 +107,8 @@ export function realContext(env = process.env) {
     repo: env.UNRAVIS_GH_REPO || 'abhinavjp/unravis',
     gateLog: env.UNRAVIS_GATE_LOG ? path.resolve(env.UNRAVIS_GATE_LOG) : null,
     diskPath: env.UNRAVIS_DISK_PATH || 'D:\\',
+    ciStore: env.UNRAVIS_CI_STORE ? path.resolve(env.UNRAVIS_CI_STORE) : path.join(local, 'Unravis', 'ci', 'store'),
+    rcslotDir: env.UNRAVIS_RCSLOT_DIR ? path.resolve(env.UNRAVIS_RCSLOT_DIR) : path.join(local, 'Unravis', 'rcslot'),
     lockHeld,
     pidAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } },
     mem: () => ({ total: os.totalmem(), free: os.freemem() }),
@@ -101,9 +129,18 @@ export function realContext(env = process.env) {
     const out = (await ps(script)).trim();
     return asList(out);
   };
-  ctx.listTasks = async () => {
+  // Two panels read the task list (tasks, rc); one PowerShell call serves both for 20 s.
+  let taskMemo = null;
+  ctx.listTasks = () => {
+    if (taskMemo && Date.now() - taskMemo.at < 20_000) return taskMemo.promise;
+    const promise = readTasks();
+    taskMemo = { at: Date.now(), promise };
+    promise.catch(() => { taskMemo = null; });
+    return promise;
+  };
+  const readTasks = async () => {
     if (process.platform !== 'win32') throw new Error('Task Scheduler needs Windows');
-    const script = `$ErrorActionPreference='Stop'; @(Get-ScheduledTask -TaskName 'Unravis-*' -ErrorAction SilentlyContinue | ForEach-Object { $i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ name=$_.TaskName; state=[string]$_.State; lastRun=$(if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000){$i.LastRunTime.ToUniversalTime().ToString('o')}else{$null}); lastResult=[int64]$i.LastTaskResult; nextRun=$(if($i.NextRunTime -and $i.NextRunTime.Year -gt 2000){$i.NextRunTime.ToUniversalTime().ToString('o')}else{$null}) } }) | ConvertTo-Json -Compress`;
+    const script = `$ErrorActionPreference='Stop'; @(Get-ScheduledTask -TaskName ${TASK_NAMES.map((n) => `'${n}'`).join(',')} -ErrorAction SilentlyContinue | ForEach-Object { $i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ name=$_.TaskName; state=[string]$_.State; lastRun=$(if($i.LastRunTime -and $i.LastRunTime.Year -gt 2000){$i.LastRunTime.ToUniversalTime().ToString('o')}else{$null}); lastResult=[int64]$i.LastTaskResult; nextRun=$(if($i.NextRunTime -and $i.NextRunTime.Year -gt 2000){$i.NextRunTime.ToUniversalTime().ToString('o')}else{$null}) } }) | ConvertTo-Json -Compress`;
     const out = (await ps(script)).trim();
     return asList(out);
   };
@@ -233,13 +270,21 @@ async function processes(ctx, shared) {
 
 function tasks(ctx) { return ctx.listTasks().then((list) => {
   const now = ctx.now();
-  const rows = list.map((t) => ({ name: safe(t.name, 40), state: safe(t.state, 20), lastRun: ms(t.lastRun), lastResult: t.lastResult, nextRun: ms(t.nextRun) }));
+  const rows = list.map((t) => {
+    const row = { name: safe(t.name, 40), state: safe(t.state, 20), lastRun: ms(t.lastRun), lastResult: t.lastResult, nextRun: ms(t.nextRun) };
+    row.meaning = TASK_OK.has(t.lastResult) ? null : t.lastResult === TASK_REFUSED_STILL_RUNNING
+      ? `trigger refused: the previous run has not ended (task state ${row.state})` : `last result ${t.lastResult}`;
+    // A Disabled task's old result is history, not a current failure (the rc slot is Disabled on purpose while automatic release is off).
+    if (row.state === 'Disabled' && row.meaning) row.meaning = `disabled; ${row.meaning} on its last run`;
+    row.health = row.lastRun === null || TASK_OK.has(t.lastResult) || row.state === 'Disabled' ? 'healthy' : t.lastResult === TASK_REFUSED_STILL_RUNNING ? 'blocked' : 'failed';
+    return row;
+  });
   const dog = rows.find((t) => t.name === 'Unravis-FactoryWatchdog');
   const overdue = dog && dog.lastRun !== null && now - dog.lastRun > 35 * MIN;
-  const failed = rows.filter((t) => t.lastRun !== null && t.lastResult !== 0 && t.lastResult !== 267009 && t.lastResult !== 267011);
+  const failed = rows.filter((t) => t.health !== 'healthy');
   return {
     asOf: now, level: overdue || failed.length ? 'warn' : 'ok',
-    summary: `${rows.length} Unravis-* tasks${overdue ? ', FactoryWatchdog OVERDUE (last run over 35 min ago)' : ''}${failed.length ? `, ${failed.length} with a non-zero last result` : ''}`,
+    summary: `${rows.length} tasks${overdue ? ', FactoryWatchdog OVERDUE (last run over 35 min ago)' : ''}${failed.length ? `, ${failed.length} with a non-zero last result` : ''}`,
     data: { rows },
   };
 }); }
@@ -303,9 +348,16 @@ function watchdog(ctx) {
   };
 }
 
+const REVIEW = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes requested', REVIEW_REQUIRED: 'review required' };
+// Which harness opened a branch, read only from the branch prefix the harnesses use (claude/, factory/, codex/ ...); anything else is "other".
+export function harnessOf(branch) {
+  const m = /^([a-z][a-z0-9-]{1,20})\//u.exec(String(branch ?? ''));
+  return m ? m[1] : 'other';
+}
+
 async function prs(ctx) {
   const now = ctx.now();
-  const fields = 'number,title,headRefName,baseRefName,isDraft,updatedAt,statusCheckRollup';
+  const fields = 'number,title,headRefName,baseRefName,isDraft,updatedAt,statusCheckRollup,reviewDecision,author';
   let text;
   try { text = await ctx.gh(['pr', 'list', '--repo', ctx.repo, '--state', 'open', '--limit', '30', '--json', fields]); }
   catch (error) { throw new Error(`gh unavailable: ${safe(error.message, 120)}`); }
@@ -318,12 +370,16 @@ async function prs(ctx) {
     for (const c of checks) tally[bucket(c)] += 1;
     const toMaster = pr.baseRefName === 'master';
     const required = toMaster ? REQUIRED_CHECKS.map((name) => { const c = checks.find((x) => x.name === name); return { name, state: c ? bucket(c) : 'not reported' }; }) : null;
-    return { number: pr.number, title: safe(pr.title, 90), branch: safe(pr.headRefName, 60), base: safe(pr.baseRefName, 20), draft: !!pr.isDraft, updatedAt: ms(pr.updatedAt), tally, failing: checks.filter((c) => bucket(c) === 'fail').map((c) => safe(c.name, 40)).slice(0, 4), required };
+    const failing = checks.filter((c) => bucket(c) === 'fail').map((c) => safe(c.name, 40));
+    const review = REVIEW[pr.reviewDecision] ?? 'no review required or requested';
+    return { number: pr.number, title: safe(pr.title, 90), branch: safe(pr.headRefName, 60), harness: harnessOf(pr.headRefName), author: safe(pr.author?.login, 30),
+      base: safe(pr.baseRefName, 20), draft: !!pr.isDraft, updatedAt: ms(pr.updatedAt), tally, failing: failing.slice(0, 4), running: checks.filter((c) => bucket(c) === 'wait').map((c) => safe(c.name, 40)).slice(0, 4), required, review,
+      health: failing.length ? 'failed' : pr.reviewDecision === 'CHANGES_REQUESTED' || pr.isDraft ? 'blocked' : 'healthy' };
   });
   const failing = rows.filter((r) => r.tally.fail).length;
   return {
-    asOf: now, level: failing ? 'warn' : 'ok',
-    summary: `${rows.length} open pull request(s), ${failing} with a failing check`,
+    asOf: now, level: failing ? 'warn' : 'ok', health: failing ? 'failed' : 'healthy',
+    summary: `${rows.length} open pull request(s) (${Object.entries(rows.reduce((m, r) => ({ ...m, [r.harness]: (m[r.harness] ?? 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}), ${failing} with a failing check, ${rows.filter((r) => r.running.length).length} with checks running, ${rows.filter((r) => r.review === 'review required').length} waiting for review`,
     data: { rows, requiredNote: `Required on master (BL-745): ${REQUIRED_CHECKS.join(', ')}. Pull requests to other branches show their check tally only.` },
   };
 }
@@ -424,19 +480,239 @@ function resources(ctx) {
   };
 }
 
+// ---- delivery views (BL-1210 visibility) -----------------------------------------------------------------------------------------
+const DAY = 24 * HOUR;
+const readOpt = (file) => { try { return readJson(file); } catch { return null; } };
+const minutes = (value) => (value === null || !Number.isFinite(value) ? null : Math.round((value / MIN) * 10) / 10);
+export function median(values) {
+  const s = values.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+const plain = (text, max) => safe(String(text ?? '').replace(/^\[[^\]]*\]\s*/u, '').replace(/[`*]/gu, ''), max);
+// An open item whose own text says it waits on something. Read from the text only; nothing is guessed beyond these words.
+const BLOCKED_TEXT = /\b(blocked|waiting (for|on)|needs an owner decision|owner's go|parked)\b/iu;
+
+// Must and Should scope from the backlog on origin/develop, parsed by the requirements trace's own parser.
+async function backlog(ctx) {
+  const now = ctx.now();
+  const text = await ctx.git(['show', 'origin/develop:docs/BACKLOG.md']);
+  const [sha, at] = (await ctx.git(['log', '-1', '--format=%h|%ct', 'origin/develop'])).trim().split('|');
+  const items = parseBacklogText(text);
+  // An open item that a develop commit names is built but not yet ticked (the owner rule ticks only after a live-data check).
+  const named = new Set((await ctx.git(['log', 'origin/develop', '-E', '--grep=BL-[0-9]', '--format=%s %b'])).match(/\bBL-\d+[a-z]?\b/gu) ?? []);
+  const deferred = (i) => /deferred/iu.test(i.section);
+  const tally = {}; const open = {};
+  for (const p of ['Must', 'Should']) {
+    const of = items.filter((i) => i.priority === p);
+    const waiting = of.filter((i) => i.mark === ' ');
+    tally[p] = { total: of.length, done: of.filter((i) => i.mark === 'x' || i.mark === 'X').length, partial: of.filter((i) => i.mark === '~').length,
+      open: waiting.length, built: waiting.filter((i) => named.has(i.id)).length, deferred: waiting.filter(deferred).length, blocked: waiting.filter((i) => !deferred(i) && BLOCKED_TEXT.test(i.text)).length };
+    // Remaining work first: not built, not deferred, in file order (the file is the priority order the owner keeps).
+    open[p] = waiting.filter((i) => !deferred(i)).sort((a, b) => Number(named.has(a.id)) - Number(named.has(b.id)) || a.line - b.line).slice(0, p === 'Must' ? 20 : 12).map((i) => ({
+      id: safe(i.id, 20), text: plain(i.text, 120), section: safe(i.section, 60), line: i.line, built: named.has(i.id), health: BLOCKED_TEXT.test(i.text) ? 'blocked' : 'healthy' }));
+  }
+  const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
+  const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} built and awaiting a live check`;
+  return {
+    asOf: now, level: 'ok', health: 'healthy',
+    summary: `${line('Must')}; ${line('Should')}`,
+    data: { tally, open, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; built = open, and a develop commit names its id; deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+  };
+}
+
+// Factory jobs (jobs/<id>/job.json, done.json, heartbeat.json) and work packets (packets/<id>/packet.json, progress.json).
+function work(ctx) {
+  const now = ctx.now();
+  const jobsDir = path.join(ctx.factoryDir, 'jobs'); const packetsDir = path.join(ctx.factoryDir, 'packets');
+  let names = [];
+  try { names = fs.readdirSync(jobsDir); } catch (error) { if (error.code !== 'ENOENT') throw new Error(`jobs folder cannot be read (${error.code ?? 'error'})`); }
+  const jobs = []; let abandoned = 0;
+  for (const id of names) {
+    const job = readOpt(path.join(jobsDir, id, 'job.json'));
+    if (!job) continue;
+    const done = readOpt(path.join(jobsDir, id, 'done.json'));
+    if (done) {
+      const end = ms(done.finishedAt); const start = ms(done.startedAt);
+      if (end !== null && now - end < DAY) jobs.push({ id: safe(id, 60), state: safe(done.status, 20), startedAt: start, at: end, minutes: minutes(start === null ? null : end - start), health: done.status === 'passed' ? 'healthy' : 'failed' });
+      continue;
+    }
+    const beat = ms(readOpt(path.join(jobsDir, id, 'heartbeat.json'))?.at) ?? mtime(path.join(jobsDir, id, 'job.json'));
+    if (beat === null || now - beat > 7 * DAY) { abandoned += 1; continue; }
+    const limit = Math.max(3 * (Number(job.heartbeatMs) || 10_000), MIN);
+    const alive = now - beat <= limit;
+    jobs.push({ id: safe(id, 60), state: alive ? 'running' : 'no heartbeat', at: beat, minutes: null, health: alive ? 'healthy' : 'stale' });
+  }
+  jobs.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  const packets = [];
+  for (const id of listPackets(packetsDir)) {
+    const dir = path.join(packetsDir, id);
+    const packet = readOpt(path.join(dir, 'packet.json'));
+    if (!packet) { packets.push({ id: safe(id, 60), step: null, status: 'packet.json unreadable', needs: null, requires: [], reason: null, health: 'unavailable' }); continue; }
+    const progress = readOpt(path.join(dir, 'progress.json'));
+    const steps = (packet.steps ?? []).map((s) => ({ name: s.name, needs: s.needs, requires: s.requires ?? [], ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
+    const stopped = fs.existsSync(path.join(dir, 'stop'));
+    const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
+    if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
+    const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';
+    const waitsOnPerson = at && at.needs !== 'machine' && at.status !== 'done';
+    const health = !at ? 'healthy' : at.status === 'escalated' ? 'failed' : stopped || waitsOnPerson || ['blocked-external', 'retry-wait'].includes(at.status) ? 'blocked' : 'healthy';
+    packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: at ? safe(at.name, 40) : null, done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+      status, needs: at ? safe(at.needs, 10) : null, requires: (at?.requires ?? []).map((r) => safe(r, 30)), reason: at?.reason ? safe(at.reason, 140) : null, health });
+  }
+  const running = jobs.filter((j) => j.state === 'running').length;
+  const bad = [...jobs, ...packets].filter((x) => x.health === 'failed').length;
+  const held = [...jobs, ...packets].filter((x) => x.health === 'blocked' || x.health === 'stale').length;
+  return {
+    asOf: now, level: bad ? 'bad' : held ? 'warn' : 'ok',
+    summary: `${running} job(s) running, ${jobs.length - running} finished in 24 h, ${packets.length} packet(s) open${held ? `, ${held} blocked or without heartbeat` : ''}${bad ? `, ${bad} failed` : ''}`,
+    data: { jobs: jobs.slice(0, 15), packets, abandoned },
+  };
+}
+
+// Home Stretch (local CI): its agent record, queue and finished items. Job durations come from the progress records still on disk.
+function ci(ctx) {
+  const now = ctx.now();
+  const store = ctx.ciStore;
+  let agentNames;
+  try { agentNames = fs.readdirSync(path.join(store, 'agents')).filter((n) => n.endsWith('.json')); } catch (error) { throw new Error(`Home Stretch store cannot be read (${error.code ?? 'error'})`); }
+  const agents = agentNames.map((n) => readOpt(path.join(store, 'agents', n))).filter(Boolean).map((a) => ({
+    name: safe(a.name, 30), state: safe(a.state, 20), slots: a.slots ?? null, running: (a.jobs ?? []).length, lastSeen: ms(a.lastSeen), started: ms(a.started),
+    paused: a.pausedBy ? safe(a.pausedBy, 40) : null, hold: safe(a.buildHold, 20) }));
+  const asOf = Math.max(0, ...agents.map((a) => a.lastSeen ?? 0));
+  if (!asOf) throw new Error('no Home Stretch agent has written a record');
+  const listQ = (sub, keep = () => true) => { try { return fs.readdirSync(path.join(store, 'queue', sub)).filter((n) => n.endsWith('.json') && keep(n)).map((n) => readOpt(path.join(store, 'queue', sub, n))).filter(Boolean); } catch { return []; } };
+  const label = (q) => (q.kind === 'pr' ? `pr ${q.number ?? '?'} into ${safe(q.base, 20)}` : `${safe(q.kind, 10)} ${safe(q.ref, 30)}`);
+  // A queue id starts with its enqueue time (q-YYYYMMDD-HHMMSS): only the last two days are opened.
+  const recent = (n) => { const m = /^q-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/u.exec(n); return !m || now - Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) < 2 * DAY + 4 * HOUR; };
+  const running = listQ('running').map((q) => ({ id: safe(q.id, 40), what: label(q), workflow: safe(q.workflow, 30), sha: safe(String(q.sha ?? '').slice(0, 8), 8), minutes: minutes(now - ms(q.claimedAt ?? q.enqueuedAt)) }));
+  const queued = listQ('queued').map((q) => ({ id: safe(q.id, 40), what: label(q), workflow: safe(q.workflow, 30), sha: safe(String(q.sha ?? '').slice(0, 8), 8), minutes: minutes(now - ms(q.enqueuedAt)) }));
+  const done = listQ('done', recent).filter((q) => { const t = ms(q.finishedAt); return t !== null && now - t < DAY; });
+  const byWorkflow = {};
+  for (const q of done) {
+    const w = (byWorkflow[q.workflow] ??= { workflow: safe(q.workflow, 30), runs: 0, success: 0, failure: 0, other: 0, waits: [], durations: [] });
+    w.runs += 1;
+    if (q.conclusion === 'success') w.success += 1; else if (q.conclusion === 'failure') w.failure += 1; else w.other += 1;
+    const enq = ms(q.enqueuedAt); const claim = ms(q.claimedAt); const fin = ms(q.finishedAt);
+    if (q.conclusion === 'success' || q.conclusion === 'failure') { if (enq !== null && claim !== null) w.waits.push(claim - enq); if (claim !== null) w.durations.push(fin - claim); }
+  }
+  const workflows = Object.values(byWorkflow).map(({ waits, durations, ...w }) => ({ ...w, medianWaitMin: minutes(median(waits)), medianRunMin: minutes(median(durations)), longestRunMin: minutes(durations.length ? Math.max(...durations) : null) }));
+  // Newest finished push to develop, per workflow: is develop green on Home Stretch?
+  const develop = {};
+  for (const q of done.filter((x) => x.kind === 'push' && x.ref === 'develop' && x.conclusion !== 'superseded').sort((a, b) => ms(b.finishedAt) - ms(a.finishedAt))) {
+    develop[q.workflow] ??= { workflow: safe(q.workflow, 30), conclusion: safe(q.conclusion, 20), sha: safe(String(q.sha).slice(0, 8), 8), at: ms(q.finishedAt), reason: q.reason ? safe(q.reason, 160) : null };
+  }
+  const jobs = [];
+  for (const p of listQ('progress')) {
+    for (const j of p.jobs ?? []) {
+      const s = ms(j.start); const e = ms(j.end);
+      if (s !== null && e !== null && e > s && j.status !== 'skipped') jobs.push({ job: safe(j.label ?? j.key, 40), status: safe(j.status, 20), minutes: minutes(e - s) });
+      else if (s !== null && j.status === 'running') jobs.push({ job: safe(j.label ?? j.key, 40), status: 'running', minutes: minutes(now - s) });
+    }
+  }
+  jobs.sort((a, b) => b.minutes - a.minutes);
+  const red = Object.values(develop).filter((d) => d.conclusion === 'failure');
+  const stopped = agents.filter((a) => a.paused || (a.hold && a.hold !== 'none'));
+  return {
+    asOf, level: red.length ? 'bad' : stopped.length || queued.some((q) => q.minutes > 60) ? 'warn' : 'ok',
+    summary: `${running.length} running, ${queued.length} queued; 24 h: ${done.length} finished (${workflows.reduce((n, w) => n + w.failure, 0)} failed); develop ${red.length ? `RED on ${red.map((d) => d.workflow).join(', ')}` : Object.keys(develop).length ? 'green on the newest finished runs' : 'not run in 24 h'}`,
+    data: { agents, running, queued, workflows, develop: Object.values(develop), slowestJobs: jobs.slice(0, 8), progressRecords: listQ('progress').length },
+  };
+}
+
+// Release readiness, the latest rc and the next one. "Next expected" is only a time when the rc slot would really act; otherwise
+// it says why nothing is scheduled. Never an estimate.
+async function rc(ctx) {
+  const now = ctx.now();
+  let releases;
+  try { releases = JSON.parse(await ctx.gh(['release', 'list', '--repo', ctx.repo, '--limit', '5', '--json', 'tagName,publishedAt,isPrerelease,isDraft'])); }
+  catch (error) { throw new Error(`gh unavailable: ${safe(error.message, 120)}`); }
+  const latest = releases.filter((r) => !r.isDraft && ms(r.publishedAt) !== null).sort((a, b) => ms(b.publishedAt) - ms(a.publishedAt))[0];
+  if (!latest) throw new Error('gh lists no published release');
+  const tag = safe(latest.tagName, 40);
+  let ahead = null; let aheadError = null;
+  try { ahead = Number((await ctx.gh(['api', `repos/${ctx.repo}/compare/${latest.tagName}...develop`, '--jq', '.ahead_by'])).trim()); if (!Number.isInteger(ahead)) throw new Error('not a number'); }
+  catch (error) { ahead = null; aheadError = safe(error.message, 100); }
+  let ciRun = null; let ciError = null;
+  try {
+    const [r] = JSON.parse(await ctx.gh(['run', 'list', '--repo', ctx.repo, '--branch', 'develop', '--workflow', 'ci.yml', '--event', 'push', '--status', 'completed', '--limit', '1', '--json', 'conclusion,status,headSha,createdAt']));
+    if (r) ciRun = { conclusion: safe(r.conclusion || r.status, 20), sha: safe(String(r.headSha).slice(0, 8), 8), at: ms(r.createdAt) };
+  } catch (error) { ciError = safe(error.message, 100); }
+  // The same switch rule as Get-AutoConfig in tools/release/Invoke-RcSlot.ps1.
+  const file = path.join(ctx.rcslotDir, 'rc-auto.json');
+  let auto; let why;
+  if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
+  else {
+    const value = readOpt(file);
+    const mode = value?.mode || 'packet';
+    if (!value || value.enabled !== true) { auto = false; why = 'rc-auto.json does not say "enabled": true'; }
+    else if (!['packet', 'inline'].includes(mode)) { auto = false; why = `rc-auto.json has an unknown mode`; }
+    else { auto = true; why = `rc-auto.json enables it (mode ${mode})`; }
+  }
+  let task = null; let taskError = null;
+  try { const t = (await ctx.listTasks()).find((x) => x.name === RC_SLOT_TASK); task = t ? { state: safe(t.state, 20), nextRun: ms(t.nextRun), lastRun: ms(t.lastRun) } : null; }
+  catch (error) { taskError = safe(error.message, 100); }
+  const open = activeRcPackets(path.join(ctx.factoryDir, 'packets')).map((p) => ({ id: safe(p.id, 60), version: safe(p.version, 30), step: safe(p.step, 30), status: safe(p.status, 20), needsPerson: p.needsPerson }));
+  let next; let nextAt = null;
+  if (!auto) next = `not scheduled: automatic release is OFF (${why}${task ? `; task "${RC_SLOT_TASK}" is ${task.state}` : ''})`;
+  else if (!task) next = `not scheduled: automatic release is on but the task "${RC_SLOT_TASK}" is ${taskError ? `unreadable (${taskError})` : 'not installed'}`;
+  else if (task.state === 'Disabled') next = `not scheduled: automatic release is on but the task "${RC_SLOT_TASK}" is Disabled`;
+  else if (task.nextRun === null) next = `not scheduled: the task "${RC_SLOT_TASK}" has no next run time`;
+  else { nextAt = task.nextRun; next = `next slot check ${new Date(task.nextRun).toISOString()}: an rc is cut then only if develop CI is green and a product change is waiting`; }
+  const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;
+  const green = ciRun?.conclusion === 'success';
+  let readiness; let health;
+  if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
+  else if (open.length) { readiness = `rc packet ${open[0].id} in progress (step ${open[0].step}, ${open[0].status})`; health = 'healthy'; }
+  else if (ahead === 0) { readiness = `nothing new: develop is not ahead of ${tag}`; health = 'healthy'; }
+  else if (ciRun && !green) { readiness = `not ready: newest develop push run of ci.yml is ${ciRun.conclusion} (${ciRun.sha})`; health = 'blocked'; }
+  else if (green) { readiness = `ready to cut: develop is ${ahead ?? '?'} commit(s) ahead of ${tag} and its newest ci.yml push run is green`; health = sinceHours > 3 && !auto ? 'blocked' : 'healthy'; }
+  else { readiness = `unknown: develop CI state unavailable (${ciError ?? 'no run found'})`; health = 'unavailable'; }
+  const cadence = sinceHours > 3 && ahead ? `the 2-3 h cadence objective is missed: ${sinceHours} h since ${tag} with ${ahead} commit(s) waiting` : null;
+  return {
+    asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: cadence && health === 'healthy' ? 'blocked' : health,
+    summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
+    data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, ahead, aheadError, developCi: ciRun, ciError,
+      auto: { enabled: auto, why, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence },
+  };
+}
+
+// AI usage: only what the sweep measured (status.json usage, with its own source and time). Without a current reading it is unavailable.
+function usage(ctx) {
+  const status = readJson(path.join(ctx.factoryDir, 'status.json'));
+  const u = status.usage;
+  if (!u || u.freshness === undefined) throw new Error('status.json carries no usage block with a source and time');
+  const source = `${safe(u.source, 60)} (${safe(u.scope, 80)})`;
+  if (u.freshness !== 'current' || ms(u.observedAt) === null) {
+    throw new Error(`no current AI usage reading: ${source} reports ${safe(u.freshness, 20)}${u.lastReading ? `, last reading ${safe(u.lastReading.observedAt ?? u.lastReading.at, 30)}` : ', no reading at all'}; the owner's own Claude account usage has no source`);
+  }
+  const pct = (v) => (v === null || v === undefined ? '?' : `${v}%`);
+  return {
+    asOf: ms(u.observedAt), level: u.limitFlag ? 'warn' : 'ok',
+    summary: `Runner Hub lanes: 5 h ${pct(u.fiveHourPct)} (${safe(u.fiveHourLane, 30) || 'no lane'}), 7 d ${pct(u.sevenDayPct)} (${safe(u.sevenDayLane, 30) || 'no lane'}); ${u.lanes?.current ?? '?'} of ${u.lanes?.reported ?? '?'} lanes current`,
+    data: { source, fiveHourPct: u.fiveHourPct, sevenDayPct: u.sevenDayPct, limitFlag: u.limitFlag ? safe(u.limitFlag, 60) : null, note: "The owner's own Claude account usage has no source and is not shown." },
+  };
+}
+
 // ---- runner ----------------------------------------------------------------------------------------------------------------------
 const SOURCES = [
+  { id: 'rc', title: 'Release readiness and next rc', source: 'gh release list, gh api compare <latest tag>...develop, gh run list (develop, ci.yml, push), LOCALAPPDATA/Unravis/rcslot/rc-auto.json, task "Unravis rc slot", factory/packets rc-*', fn: rc, ttl: 60_000, wide: true },
+  { id: 'backlog', title: 'Must and Should scope', source: 'git show origin/develop:docs/BACKLOG.md (as last fetched into the main checkout), parsed by tools/requirements/lib/sources.mjs', fn: backlog, ttl: 60_000, wide: true },
+  { id: 'work', title: 'Factory jobs and packets (dependencies, blockers)', source: 'factory/jobs/<id> (job.json, done.json, heartbeat.json), factory/packets/<id> (packet.json, progress.json)', fn: work },
+  { id: 'prs', title: 'Open pull requests, reviews and checks (all harnesses)', source: 'gh pr list (cached 60 s); harness read from the branch prefix', fn: prs, ttl: 60_000, wide: true },
+  { id: 'ci', title: 'Home Stretch CI: queue, stages, durations', source: 'LOCALAPPDATA/Unravis/ci/store: agents/*.json, queue/running, queue/queued, queue/done (24 h), queue/progress', fn: ci, wide: true },
+  { id: 'usage', title: 'AI usage', source: 'factory/status.json usage block (the sweep reads the Runner Hub /api/usage)', fn: usage },
   { id: 'pipeline', title: 'Work items by stage', source: 'LOCALAPPDATA/Unravis/factory/status.json (sweep)', fn: pipeline },
   { id: 'conductor', title: 'Conductor and liveness', source: 'factory/conductor.json, factory/liveness.json', fn: conductor },
-  { id: 'claims', title: 'Active packets and claims', source: 'git worktree list, branch tips, origin/develop:docs/factory/reservations.json', fn: claims, ttl: 30_000 },
-  { id: 'processes', title: 'Workers and processes', source: 'Windows process list (node, go, claude, unravis, unravis-ci)', fn: processes, ttl: 10_000 },
-  { id: 'release', title: 'Release', source: 'release data folder: state.json, run.lock, release.lock, lock-info.json, logs', fn: release },
+  { id: 'claims', title: 'Independent development: worktrees and claims', source: 'git worktree list, branch tips, origin/develop:docs/factory/reservations.json', fn: claims, ttl: 30_000, wide: true },
+  { id: 'processes', title: 'Workers and processes', source: 'Windows process list (node, go, claude, unravis, unravis-ci)', fn: processes, ttl: 10_000, wide: true },
+  { id: 'release', title: 'Release run in progress', source: 'release data folder: state.json, run.lock, release.lock, lock-info.json, logs', fn: release },
   { id: 'watchdog', title: 'Watchdog episodes and escalations', source: 'factory/escalation.json, factory/watchdog.json', fn: watchdog },
-  { id: 'tasks', title: 'Scheduled tasks', source: 'Task Scheduler, Unravis-*', fn: tasks, ttl: 30_000 },
-  { id: 'prs', title: 'Open pull requests and checks', source: 'gh pr list (cached 60 s)', fn: prs, ttl: 60_000 },
+  { id: 'tasks', title: 'Scheduled tasks', source: `Task Scheduler: ${TASK_NAMES.join(', ')}`, fn: tasks, ttl: 30_000 },
   { id: 'gate', title: 'Fidelity gate run', source: 'fidelity-gate.mjs process and its log', fn: gate },
   { id: 'decisions', title: 'Pending owner decisions', source: '~/.claude/decision-pipeline/rounds (no .answers.json)', fn: decisions },
-  { id: 'resources', title: 'Resource use', source: 'disk free, memory, factory/resource/state.json', fn: resources },
+  { id: 'resources', title: 'Machine resources', source: 'disk free, memory, factory/resource/state.json', fn: resources },
 ];
 
 export function createCollector(ctx) {
@@ -456,23 +732,24 @@ export function createCollector(ctx) {
   async function one(def) {
     const now = ctx.now();
     const limit = LIMITS[def.id];
-    const base = { id: def.id, title: def.title, source: def.source, limitMs: limit?.ms ?? null, limitWhy: limit?.why ?? '', checkedAt: now };
+    const base = { id: def.id, title: def.title, source: def.source, wide: !!def.wide, limitMs: limit?.ms ?? null, limitWhy: limit?.why ?? '', checkedAt: now };
     try {
       const result = await readSource(def);
       memo.set(def.id, result);
       const limitMs = result.limitMs ?? limit.ms;
       const age = now - result.asOf;
       const stale = age > limitMs;
-      return { ...base, limitMs: Number.isFinite(limitMs) ? limitMs : null, status: stale ? 'STALE' : 'OK', asOf: result.asOf, ageMs: Math.max(0, age), level: stale ? 'bad' : result.level,
+      const status = stale ? 'STALE' : 'OK'; const level = stale ? 'bad' : result.level;
+      return { ...base, limitMs: Number.isFinite(limitMs) ? limitMs : null, status, asOf: result.asOf, ageMs: Math.max(0, age), level, health: healthOf({ status, level, health: result.health }),
         summary: result.summary, reason: stale ? `source time is ${Math.round(age / MIN)} min old; limit is ${Math.round(limitMs / MIN)} min` : null, data: result.data };
     } catch (error) {
       if (def.id === 'processes') shared.raw = null;
-      const reason = safe(error.message, 200);
+      const reason = safe(error.message, 260);
       const last = memo.get(def.id);
       if (last) {
-        return { ...base, status: 'STALE', asOf: last.asOf, ageMs: Math.max(0, now - last.asOf), level: 'bad', summary: `${last.summary} (OLD: ${reason})`, reason: `refresh failed: ${reason}; showing the last good read`, data: last.data };
+        return { ...base, status: 'STALE', asOf: last.asOf, ageMs: Math.max(0, now - last.asOf), level: 'bad', health: 'stale', summary: `${last.summary} (OLD: ${reason})`, reason: `refresh failed: ${reason}; showing the last good read`, data: last.data };
       }
-      return { ...base, status: 'UNAVAILABLE', asOf: null, ageMs: null, level: 'bad', summary: reason, reason, data: null };
+      return { ...base, status: 'UNAVAILABLE', asOf: null, ageMs: null, level: 'bad', health: 'unavailable', summary: reason, reason, data: null };
     }
   }
 
@@ -484,18 +761,26 @@ export function createCollector(ctx) {
     const byId = Object.fromEntries([procPanel, ...rest].map((p) => [p.id, p]));
     const panels = SOURCES.map((s) => byId[s.id]);
     const failures = [];
+    // Every listed item carries the five-word label, its panel's source and the time that source was true.
+    const add = (panel, severity, label, text) => { const p = byId[panel]; failures.push({ panel, severity, label, text, source: p.source, asOf: p.asOf }); };
     for (const p of panels) {
-      if (p.status !== 'OK') failures.push({ panel: p.id, severity: p.status === 'UNAVAILABLE' ? 'unavailable' : 'stale', text: `${p.title}: ${p.status}. ${p.reason ?? ''}` });
-      else if (p.level === 'bad') failures.push({ panel: p.id, severity: 'bad', text: `${p.title}: ${p.summary}` });
+      if (p.status !== 'OK') add(p.id, p.status === 'UNAVAILABLE' ? 'unavailable' : 'stale', p.health, `${p.title}: ${p.status}. ${p.reason ?? ''}`);
+      else if (p.level === 'bad') add(p.id, 'bad', p.health, `${p.title}: ${p.summary}`);
     }
-    const rel = byId.release; if (rel.data?.verdict === 'INTERRUPTED' && !failures.some((f) => f.panel === 'release')) failures.push({ panel: 'release', severity: 'bad', text: `Release: ${rel.summary}` });
-    for (const e of byId.watchdog.data?.open ?? []) failures.push({ panel: 'watchdog', severity: 'warn', text: `Watchdog episode ${e.class} on ${e.id}: ${e.evidence}` });
-    for (const b of byId.pipeline.data?.blocked ?? []) failures.push({ panel: 'pipeline', severity: 'warn', text: `Blocked work item ${b.item} (${b.blockers} blocker(s))` });
-    for (const h of byId.conductor.data?.health ?? []) failures.push({ panel: 'conductor', severity: 'warn', text: `Conductor: ${h.reason}` });
-    for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) failures.push({ panel: 'prs', severity: 'warn', text: `PR #${r.number} has failing check(s): ${r.failing.join(', ')}` });
-    for (const t of (byId.tasks.data?.rows ?? [])) if (t.lastRun !== null && t.lastResult !== 0 && t.lastResult !== 267009 && t.lastResult !== 267011) failures.push({ panel: 'tasks', severity: 'warn', text: `Task ${t.name} last result ${t.lastResult}` });
+    const ok = (id) => byId[id].status === 'OK';
+    const rel = byId.release; if (rel.data?.verdict === 'INTERRUPTED' && !failures.some((f) => f.panel === 'release')) add('release', 'bad', 'failed', `Release: ${rel.summary}`);
+    for (const e of byId.watchdog.data?.open ?? []) add('watchdog', 'warn', 'blocked', `Watchdog episode ${e.class} on ${e.id}: ${e.evidence}`);
+    for (const b of byId.pipeline.data?.blocked ?? []) add('pipeline', 'warn', 'blocked', `Blocked work item ${b.item} (${b.blockers} blocker(s))`);
+    for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`);
+    for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`);
+    for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`);
+    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`);
+    if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
+    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.cadence ?? byId.rc.data.readiness}`);
+    if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const notOk = panels.filter((p) => p.status !== 'OK').length;
-    return { generatedAt: ctx.now(), tookMs: ctx.now() - started, host: os.hostname().toLowerCase(), overall: { notOk, panels: panels.length, healthy: notOk === 0 && failures.every((f) => f.severity === 'warn') }, panels, failures };
+    const counts = Object.fromEntries(HEALTH.map((h) => [h, panels.filter((p) => p.health === h).length]));
+    return { generatedAt: ctx.now(), tookMs: ctx.now() - started, host: os.hostname().toLowerCase(), overall: { notOk, panels: panels.length, health: counts, healthy: notOk === 0 && failures.every((f) => f.severity === 'warn') }, panels, failures };
   };
 }
 

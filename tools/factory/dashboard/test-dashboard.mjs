@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { createCollector, parseGateLog } from './collect.mjs';
+import { SOURCES, createCollector, harnessOf, healthOf, median, parseGateLog } from './collect.mjs';
 import { createDashboard } from './server.mjs';
 
 const NOW = Date.parse('2026-12-18T18:00:00Z');
@@ -22,12 +22,15 @@ function fixture(over = {}) {
   const root = path.join(tmp, `case${++counter}`);
   const factoryDir = path.join(root, 'factory'); const releaseData = path.join(root, 'release'); const roundsDir = path.join(root, 'rounds');
   fs.mkdirSync(releaseData, { recursive: true }); fs.mkdirSync(roundsDir, { recursive: true });
-  write(path.join(factoryDir, 'status.json'), { generatedAt: iso(NOW - 4 * MIN), items: { total: 10, byStage: { implement: 3, review: 1, done: 6 }, blocked: [], stale: [{ item: 'old-one', stage: 'implement', days: 9 }] } });
+  write(path.join(factoryDir, 'status.json'), { generatedAt: iso(NOW - 4 * MIN), items: { total: 10, byStage: { implement: 3, review: 1, done: 6 }, blocked: [], stale: [{ item: 'old-one', stage: 'implement', days: 9 }] },
+    usage: { freshness: 'current', observedAt: iso(NOW - 5 * MIN), source: 'runner-hub /api/usage', scope: 'hub lanes', fiveHourPct: 40, sevenDayPct: 60, fiveHourLane: 'a', sevenDayLane: 'b', limitFlag: null, lanes: { reported: 3, current: 3 } } });
   write(path.join(factoryDir, 'conductor.json'), { passTime: iso(NOW - 3 * MIN), seconds: 30, peakMemoryBytes: 100 * 1048576, overBudget: false, health: [] });
   write(path.join(factoryDir, 'liveness.json'), { schema: 1, passAt: iso(NOW - 3 * MIN), state: 'success', status: 'written', paused: false });
   write(path.join(factoryDir, 'escalation.json'), { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 });
   write(path.join(factoryDir, 'watchdog.json'), { schema: 1, history: [{ id: 'hub', class: 'hub-unreachable', firstSeen: NOW - 9e6, closedAt: NOW - 8e6, escalations: 2, attempts: 0 }] });
   write(path.join(factoryDir, 'resource', 'state.json'), { ts: iso(NOW - 2 * MIN), level: 'ok', recommendedParallel: 6, cpuPct: 20, commitPct: 30 });
+  const ciStore = path.join(root, 'ci'); const rcslotDir = path.join(root, 'rcslot'); fs.mkdirSync(rcslotDir, { recursive: true });
+  write(path.join(ciStore, 'agents', 'local.json'), { name: 'local', state: 'ready', slots: 2, jobs: [], lastSeen: iso(NOW - 10_000), started: iso(NOW - 99 * MIN), pausedBy: '', buildHold: 'none' });
   write(path.join(roundsDir, 'r1.json'), { title: 'Waiting round', decisions: [{}, {}] });
   write(path.join(roundsDir, 'r2.json'), { title: 'Answered round', decisions: [] });
   write(path.join(roundsDir, 'r2.answers.json'), {});
@@ -36,23 +39,44 @@ function fixture(over = {}) {
     { pid: 112, name: 'unravis-ci.exe', started: iso(NOW - 600 * MIN), cmd: 'unravis-ci serve', rss: 40 * 1048576, cpuSeconds: 300 },
   ];
   const ctx = {
-    now: () => NOW, factoryDir, releaseData, roundsDir, repo: 'o/r', gateLog: null, diskPath: 'D:\\',
+    now: () => NOW, factoryDir, releaseData, roundsDir, repo: 'o/r', gateLog: null, diskPath: 'D:\\', ciStore, rcslotDir,
     lockHeld: () => false, pidAlive: () => false,
     mem: () => ({ total: 64 * 2 ** 30, free: 30 * 2 ** 30 }), statfs: () => ({ free: 150 * 2 ** 30, total: 500 * 2 ** 30 }),
     git: async (args) => {
       const key = args.join(' ');
       if (key.startsWith('worktree list')) return 'worktree D:/main\nHEAD aaaaaaa1\nbranch refs/heads/master\n\nworktree D:/wt/a\nHEAD bbbbbbb2\nbranch refs/heads/claude/bl1210-dashboard\n\nworktree D:/wt/runtime\nHEAD ccccccc3\ndetached\n';
       if (key.startsWith('for-each-ref')) return `claude/bl1210-dashboard|${Math.floor((NOW - 20 * MIN) / 1000)}\nmaster|${Math.floor((NOW - 9e8) / 1000)}\n`;
+      if (key === 'show origin/develop:docs/BACKLOG.md') return BACKLOG;
+      if (key.startsWith('log -1 --format=%h|%ct origin/develop')) return `abc1234|${Math.floor((NOW - 30 * MIN) / 1000)}\n`;
+      if (key.startsWith('log origin/develop -E --grep=BL-[0-9]')) return 'BL-2: build the second thing\nMerge pull request #9 BL-12 \n';
       if (key.startsWith('show origin/develop:docs/factory/reservations.json')) return JSON.stringify({ schema: 1, reservations: [{ package: 'ext-a', executor: 'external', items: ['BL-1'], expiresAt: '2027-01-01' }] });
       throw new Error('unexpected git ' + key);
     },
-    gh: async () => JSON.stringify([{ number: 7, title: 'A change', headRefName: 'b', baseRefName: 'master', isDraft: false, updatedAt: iso(NOW - MIN),
-      statusCheckRollup: [{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'linux-gates', status: 'COMPLETED', conclusion: 'FAILURE' }] }]),
+    gh: async (args) => ghStub(args),
     listProcesses: async () => procs,
-    listTasks: async () => [{ name: 'Unravis-FactoryWatchdog', state: 'Ready', lastRun: iso(NOW - 6 * MIN), lastResult: 0, nextRun: iso(NOW + 4 * MIN) }],
+    listTasks: async () => [{ name: 'Unravis-FactoryWatchdog', state: 'Ready', lastRun: iso(NOW - 6 * MIN), lastResult: 0, nextRun: iso(NOW + 4 * MIN) },
+      { name: 'Unravis rc slot', state: 'Disabled', lastRun: iso(NOW - 9 * 24 * 60 * MIN), lastResult: 1, nextRun: iso(NOW + 60 * MIN) }],
     ...over.ctx,
   };
   return { ctx, root, factoryDir, releaseData, roundsDir };
+}
+// A small backlog in the real format: two Must (one ticked, one open and built), one Should open, one deferred Must, one blocked Must.
+const BACKLOG = ['# Backlog', '## Planned now',
+  '- [x] **BL-1** [Must, ui] First thing.', '- [ ] **BL-2** [Must, ui] Second thing.', '- [ ] **BL-3** [Must, ci] Third thing, blocked on the runner change.',
+  '- [ ] **BL-4** [Should] Nice to have.', '- [~] **BL-5** [Should] Half done.', '## Backlog (deferred)', '- [ ] **BL-6** [Must] Needs a collector.'].join('\n');
+const PRS = [{ number: 7, title: 'A change', headRefName: 'b', baseRefName: 'master', isDraft: false, updatedAt: iso(NOW - MIN), author: { login: 'me' }, reviewDecision: '',
+  statusCheckRollup: [{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'linux-gates', status: 'COMPLETED', conclusion: 'FAILURE' }] },
+{ number: 8, title: 'Other harness', headRefName: 'codex/x', baseRefName: 'develop', isDraft: false, updatedAt: iso(NOW - MIN), author: { login: 'me' }, reviewDecision: 'REVIEW_REQUIRED',
+  statusCheckRollup: [{ name: 'fast-build', status: 'IN_PROGRESS', conclusion: '' }] }];
+let ghOverride = {};
+function ghStub(args) {
+  const key = args.slice(0, 2).join(' ');
+  if (ghOverride[key]) return ghOverride[key](args);
+  if (key === 'pr list') return JSON.stringify(PRS);
+  if (key === 'release list') return JSON.stringify([{ tagName: 'v0.1.0-rc.9', publishedAt: iso(NOW - 90 * MIN), isPrerelease: true, isDraft: false }, { tagName: 'v0.1.0-rc.8', publishedAt: iso(NOW - 900 * MIN), isPrerelease: true, isDraft: false }]);
+  if (args[0] === 'api' && /compare\/v0\.1\.0-rc\.9\.\.\.develop$/u.test(args[1])) return '4\n';
+  if (key === 'run list') return JSON.stringify([{ conclusion: 'success', status: 'completed', headSha: 'deadbeefcafe', createdAt: iso(NOW - 20 * MIN) }]);
+  throw new Error('unexpected gh ' + args.join(' '));
 }
 const run = (ctx) => createCollector(ctx)();
 const panel = (snap, id) => snap.panels.find((p) => p.id === id);
@@ -98,10 +122,11 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   write(path.join(f.factoryDir, 'conductor.json'), '{not json');
   f.ctx.gh = async () => { throw new Error('gh: not logged in'); };
   const snap = await run(f.ctx);
-  for (const id of ['watchdog', 'conductor', 'prs']) { assert.equal(panel(snap, id).status, 'UNAVAILABLE', id); assert.equal(panel(snap, id).data, null); assert.equal(panel(snap, id).asOf, null); }
+  for (const id of ['watchdog', 'conductor', 'prs', 'rc']) { assert.equal(panel(snap, id).status, 'UNAVAILABLE', id); assert.equal(panel(snap, id).data, null); assert.equal(panel(snap, id).asOf, null); }
   assert.match(panel(snap, 'prs').reason, /gh unavailable/);
   assert.match(panel(snap, 'conductor').reason, /not valid JSON/);
-  assert.equal(snap.failures.filter((x) => x.severity === 'unavailable').length, 3);
+  assert.equal(snap.failures.filter((x) => x.severity === 'unavailable').length, 4);
+  assert.ok(snap.failures.filter((x) => x.severity === 'unavailable').every((x) => x.label === 'unavailable' && x.source && x.asOf === null), 'an unreadable source is labelled unavailable, with its source');
   // Process list down: the gate panel must not claim "no gate running".
   const g = fixture({ ctx: { listProcesses: async () => { throw new Error('powershell timed out'); } } });
   const snap2 = await run(g.ctx);
@@ -168,7 +193,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   const f = fixture();
   f.ctx.now = () => clock;
   const base = f.ctx.gh;
-  f.ctx.gh = async (a) => { calls += 1; if (broken) throw new Error('network is unreachable'); return base(a); };
+  f.ctx.gh = async (a) => { if (a[0] === 'pr') calls += 1; if (broken) throw new Error('network is unreachable'); return base(a); };
   const collect = createCollector(f.ctx);
   assert.equal(panel(await collect(), 'prs').status, 'OK'); assert.equal(calls, 1);
   clock += 30_000; await collect(); assert.equal(calls, 1, 'cached for 60 s');
@@ -195,7 +220,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   });
   const page = await get('/'); assert.equal(page.status, 200); assert.match(page.body, /Unravis Factory status/);
   assert.ok(!/innerHTML/.test(page.body), 'the page never writes data as HTML');
-  const api = await get('/api/snapshot'); assert.equal(api.status, 200); assert.equal(JSON.parse(api.body).panels.length, 11);
+  const api = await get('/api/snapshot'); assert.equal(api.status, 200); assert.equal(JSON.parse(api.body).panels.length, SOURCES.length);
   assert.equal((await get('/api/snapshot', { headers: { Host: 'evil.example:80' } })).status, 403);
   assert.equal((await get('/api/snapshot', { headers: { Origin: 'http://evil.example' } })).status, 403);
   assert.equal((await get('/api/snapshot', { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403);
@@ -242,6 +267,126 @@ beat(); setInterval(beat, 250);`);
   assert.equal(panel(await viaHttp(), 'release').status, 'OK');
   child.kill(); await exited(child);
   await dash.close();
+}
+
+// 9. Delivery views (BL-1210 visibility): scope, jobs and packets, Home Stretch CI, release readiness and next rc, AI usage, and the
+//    five labels. Every number below is derived from the fixture files and stubbed git/gh answers, nothing else.
+{
+  // The one label rule.
+  assert.equal(healthOf({ status: 'UNAVAILABLE', level: 'ok', health: 'healthy' }), 'unavailable');
+  assert.equal(healthOf({ status: 'STALE', level: 'ok', health: 'healthy' }), 'stale');
+  assert.equal(healthOf({ status: 'OK', level: 'ok', health: 'blocked' }), 'blocked');
+  assert.equal(healthOf({ status: 'OK', level: 'bad' }), 'failed');
+  assert.equal(healthOf({ status: 'OK', level: 'warn' }), 'blocked');
+  assert.equal(healthOf({ status: 'OK', level: 'idle' }), 'healthy');
+  assert.equal(harnessOf('codex/thing'), 'codex'); assert.equal(harnessOf('main'), 'other');
+  assert.equal(median([3, 1, 2]), 2); assert.equal(median([1, 2, 3, 4]), 2.5); assert.equal(median([]), null);
+
+  const f = fixture();
+  // Jobs: one passed 30 min ago, one failed, one running with a fresh heartbeat, one silent for 10 min, one abandoned weeks ago.
+  const job = (id, extra) => { write(path.join(f.factoryDir, 'jobs', id, 'job.json'), { schema: 1, id, heartbeatMs: 10_000 }); for (const [k, v] of Object.entries(extra)) write(path.join(f.factoryDir, 'jobs', id, k), v); };
+  job('passed-one', { 'done.json': { status: 'passed', startedAt: iso(NOW - 75 * MIN), finishedAt: iso(NOW - 30 * MIN) } });
+  job('failed-one', { 'done.json': { status: 'failed', startedAt: iso(NOW - 20 * MIN), finishedAt: iso(NOW - 10 * MIN) } });
+  job('live-one', { 'heartbeat.json': { at: iso(NOW - 5_000) } });
+  job('silent-one', { 'heartbeat.json': { at: iso(NOW - 10 * MIN) } });
+  job('ancient-one', { 'heartbeat.json': { at: iso(NOW - 30 * 24 * 60 * MIN) } });
+  // Packets: one escalated, one waiting for the owner, one completed long ago (hidden), one rc packet in progress.
+  const packet = (id, steps, progress) => { write(path.join(f.factoryDir, 'packets', id, 'packet.json'), { schema: 1, id, title: id, steps }); write(path.join(f.factoryDir, 'packets', id, 'progress.json'), progress); };
+  packet('stuck', [{ name: 'build', needs: 'machine', requires: ['docker'] }], { steps: { build: { status: 'escalated', reason: 'failed 3 times' } } });
+  packet('ask-owner', [{ name: 'a', needs: 'machine' }, { name: 'b', needs: 'owner' }], { steps: { a: { status: 'done' }, b: { status: 'pending' } } });
+  packet('old-done', [{ name: 'a', needs: 'machine' }], { completedAt: iso(NOW - 3 * 24 * 60 * MIN), steps: { a: { status: 'done' } } });
+  write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'packet.json'), { schema: 1, id: 'rc-0-1-0-rc-10-abcdef1', rcCadence: { version: '0.1.0-rc.10', sha: 'abcdef1234' }, steps: [{ name: 'snapshot', needs: 'machine' }, { name: 'promote', needs: 'machine' }] });
+  write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'progress.json'), { steps: { snapshot: { status: 'done' }, promote: { status: 'running' } } });
+  // Home Stretch: one running PR item, one queued push, finished items in the last day (develop fast-gate red, ci green), one too old.
+  const q = (sub, rec) => write(path.join(f.root, 'ci', 'queue', sub, `${rec.id}.json`), rec);
+  const qid = (minsAgo, n) => { const d = new Date(NOW - minsAgo * MIN); const p = (x) => String(x).padStart(2, '0'); return `q-${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}-${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}-000-${n}`; };
+  q('running', { id: qid(12, 'r1'), kind: 'pr', number: 42, base: 'develop', ref: 'claude/x', sha: '1234567890', workflow: 'fast-gate.yml', enqueuedAt: iso(NOW - 12 * MIN), claimedAt: iso(NOW - 11 * MIN) });
+  q('queued', { id: qid(5, 'q1'), kind: 'push', ref: 'develop', sha: 'abcdef0123', workflow: 'ci.yml', enqueuedAt: iso(NOW - 5 * MIN) });
+  const fin = (minsAgo, n, workflow, conclusion, waitMin, runMin, extra = {}) => q('done', { id: qid(minsAgo + runMin + waitMin, n), kind: 'push', ref: 'develop', sha: `sha${n}aaaaa`, workflow, conclusion,
+    enqueuedAt: iso(NOW - (minsAgo + runMin + waitMin) * MIN), claimedAt: iso(NOW - (minsAgo + runMin) * MIN), finishedAt: iso(NOW - minsAgo * MIN), ...extra });
+  fin(30, 'a', 'fast-gate.yml', 'failure', 4, 20, { reason: 'job ci-tools, step 9: 1 failed' });
+  fin(90, 'b', 'fast-gate.yml', 'success', 2, 18);
+  fin(60, 'c', 'ci.yml', 'success', 10, 40);
+  fin(70, 'd', 'ci.yml', 'superseded', 0, 0);
+  fin(3 * 24 * 60, 'e', 'ci.yml', 'failure', 1, 1);
+  write(path.join(f.root, 'ci', 'queue', 'progress', 'p.json'), { request: 'x', jobs: [{ label: 'go-tests (1/4)', status: 'success', start: iso(NOW - 40 * MIN), end: iso(NOW - 10 * MIN) }, { label: 'lint', status: 'skipped', start: iso(NOW), end: iso(NOW) }, { label: 'web', status: 'running', start: iso(NOW - 3 * MIN), end: '0001-01-01T00:00:00Z' }] });
+  f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Disabled', lastRun: iso(NOW - 9 * 24 * 60 * MIN), lastResult: 1, nextRun: iso(NOW + 60 * MIN) },
+    { name: 'Homestretch-AutoRedeploy', state: 'Running', lastRun: iso(NOW - 2 * MIN), lastResult: 2147946720, nextRun: iso(NOW + 3 * MIN) }];
+  let snap = await run(f.ctx);
+
+  const b = panel(snap, 'backlog');
+  assert.equal(b.status, 'OK'); assert.equal(b.health, 'healthy');
+  assert.deepEqual(b.data.tally.Must, { total: 4, done: 1, partial: 0, open: 3, built: 1, deferred: 1, blocked: 1 });
+  assert.deepEqual(b.data.tally.Should, { total: 2, done: 0, partial: 1, open: 1, built: 0, deferred: 0, blocked: 0 });
+  assert.deepEqual(b.data.open.Must.map((i) => i.id), ['BL-3', 'BL-2'], 'remaining work first, built items after, deferred items left out');
+  assert.equal(b.data.open.Must[0].health, 'blocked'); assert.equal(b.data.open.Must[1].built, true);
+  assert.ok(snap.failures.some((x) => x.panel === 'backlog' && x.label === 'blocked'));
+
+  const w = panel(snap, 'work');
+  const jobBy = Object.fromEntries(w.data.jobs.map((j) => [j.id, j]));
+  assert.equal(jobBy['passed-one'].health, 'healthy'); assert.equal(jobBy['passed-one'].minutes, 45);
+  assert.equal(jobBy['failed-one'].health, 'failed'); assert.equal(jobBy['live-one'].state, 'running');
+  assert.equal(jobBy['silent-one'].health, 'stale', 'a job whose heartbeat stopped is stale, not running');
+  assert.equal(jobBy['ancient-one'], undefined); assert.equal(w.data.abandoned, 1);
+  const packBy = Object.fromEntries(w.data.packets.map((p) => [p.id, p]));
+  assert.equal(packBy.stuck.health, 'failed'); assert.deepEqual(packBy.stuck.requires, ['docker']);
+  assert.equal(packBy['ask-owner'].health, 'blocked'); assert.equal(packBy['ask-owner'].step, 'b'); assert.equal(packBy['ask-owner'].needs, 'owner');
+  assert.equal(packBy['old-done'], undefined, 'a packet completed days ago is history');
+  assert.equal(w.level, 'bad'); assert.equal(w.health, 'failed');
+
+  const c = panel(snap, 'ci');
+  assert.equal(c.status, 'OK'); assert.equal(c.asOf, NOW - 10_000, 'as of the agent record');
+  assert.equal(c.data.running[0].what, 'pr 42 into develop'); assert.equal(c.data.running[0].minutes, 11);
+  assert.equal(c.data.queued[0].minutes, 5);
+  const fg = c.data.workflows.find((x) => x.workflow === 'fast-gate.yml');
+  assert.deepEqual([fg.runs, fg.success, fg.failure, fg.medianWaitMin, fg.medianRunMin, fg.longestRunMin], [2, 1, 1, 3, 19, 20]);
+  assert.equal(c.data.workflows.find((x) => x.workflow === 'ci.yml').runs, 2, 'the item from 3 days ago is outside the 24 h window');
+  assert.equal(c.data.develop.find((x) => x.workflow === 'fast-gate.yml').conclusion, 'failure');
+  assert.equal(c.data.develop.find((x) => x.workflow === 'ci.yml').conclusion, 'success', 'a superseded item is not a result');
+  assert.equal(c.health, 'failed'); assert.match(c.summary, /develop RED on fast-gate\.yml/);
+  assert.deepEqual(c.data.slowestJobs.map((j) => j.job), ['go-tests (1/4)', 'web'], 'skipped jobs are not durations');
+
+  const r = panel(snap, 'rc');
+  assert.equal(r.data.latest.tag, 'v0.1.0-rc.9'); assert.equal(r.data.ahead, 4); assert.equal(r.data.auto.enabled, false);
+  assert.match(r.data.next, /^not scheduled: automatic release is OFF \(rc-auto\.json does not exist; task "Unravis rc slot" is Disabled\)/);
+  assert.equal(r.data.nextAt, null, 'no time is shown when nothing would act');
+  assert.match(r.data.readiness, /rc packet rc-0-1-0-rc-10-abcdef1 in progress \(step promote, running\)/);
+  // The tasks panel: the disabled rc slot's old failure is history; a refused trigger because the last run never ended is blocked.
+  const t = Object.fromEntries(panel(snap, 'tasks').data.rows.map((x) => [x.name, x]));
+  assert.equal(t['Unravis rc slot'].health, 'healthy'); assert.match(t['Unravis rc slot'].meaning, /^disabled; last result 1/);
+  assert.equal(t['Homestretch-AutoRedeploy'].health, 'blocked'); assert.match(t['Homestretch-AutoRedeploy'].meaning, /previous run has not ended/);
+  // PRs: harness, review and running checks.
+  const pr8 = panel(snap, 'prs').data.rows.find((x) => x.number === 8);
+  assert.equal(pr8.harness, 'codex'); assert.equal(pr8.review, 'review required'); assert.deepEqual(pr8.running, ['fast-build']); assert.equal(pr8.health, 'healthy');
+  assert.equal(panel(snap, 'prs').data.rows.find((x) => x.number === 7).health, 'failed');
+  // Every failure line names its label, source and time.
+  for (const x of snap.failures) { assert.ok(['healthy', 'failed', 'blocked', 'stale', 'unavailable'].includes(x.label), x.text); assert.ok(x.source, x.text); }
+  assert.ok(Object.values(snap.overall.health).reduce((a, n) => a + n, 0) === SOURCES.length);
+
+  // Automatic release switched on, task enabled: a real next slot time. Develop CI red and no packet: not ready, blocked.
+  write(path.join(f.rcslot ?? f.ctx.rcslotDir, 'rc-auto.json'), { enabled: true });
+  fs.rmSync(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1'), { recursive: true });
+  f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Ready', lastRun: iso(NOW - 60 * MIN), lastResult: 0, nextRun: iso(NOW + 60 * MIN) }];
+  ghOverride = { 'run list': () => JSON.stringify([{ conclusion: 'failure', status: 'completed', headSha: 'feedface00', createdAt: iso(NOW - 15 * MIN) }]) };
+  snap = await run(f.ctx);
+  const r2 = panel(snap, 'rc');
+  assert.equal(r2.data.auto.enabled, true); assert.equal(r2.data.nextAt, NOW + 60 * MIN);
+  assert.match(r2.data.readiness, /^not ready: newest develop push run of ci\.yml is failure \(feedface\)/); assert.equal(r2.health, 'blocked');
+  write(path.join(f.ctx.rcslotDir, 'rc-auto.json'), { enabled: 'yes' });
+  assert.equal(panel(await run(f.ctx), 'rc').data.auto.enabled, false, 'anything but "enabled": true is off, as in Invoke-RcSlot.ps1');
+  // Green, 4 commits waiting, 15 h since the last rc and automatic release off: the cadence objective is missed, said plainly.
+  fs.rmSync(path.join(f.ctx.rcslotDir, 'rc-auto.json'));
+  ghOverride = { 'release list': () => JSON.stringify([{ tagName: 'v0.1.0-rc.9', publishedAt: iso(NOW - 900 * MIN), isPrerelease: true, isDraft: false }]) };
+  const r3 = panel(await run(f.ctx), 'rc');
+  assert.equal(r3.health, 'blocked'); assert.match(r3.data.cadence, /cadence objective is missed: 15 h since v0\.1\.0-rc\.9 with 4 commit\(s\) waiting/);
+  ghOverride = {};
+
+  // AI usage: a stale reading is unavailable, with its source named; no number from it is shown.
+  const status = JSON.parse(fs.readFileSync(path.join(f.factoryDir, 'status.json'), 'utf8'));
+  status.usage = { freshness: 'stale', observedAt: null, source: 'runner-hub /api/usage', scope: 'hub lanes', fiveHourPct: 96, lastReading: null };
+  write(path.join(f.factoryDir, 'status.json'), status);
+  const u = panel(await run(f.ctx), 'usage');
+  assert.equal(u.health, 'unavailable'); assert.match(u.reason, /runner-hub \/api\/usage .* reports stale, no reading at all/); assert.ok(!JSON.stringify(u).includes('96'));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
