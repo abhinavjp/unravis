@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "headline": "SQL Server connection fix",
+  "highlights": [
+    {
+      "label": "SQL Server",
+      "text": "The Trust server certificate box now shows only for SQL Server on this PC, also when you type its IP address or host name."
+    },
+    {
+      "label": "Other computers",
+      "text": "You are now told to install the server's certificate on this PC, instead of being asked to tick a box."
+    },
+    {
+      "label": "Redis",
+      "text": "A Redis on another computer now asks you to sign in on the whole form."
+    }
+  ]
+}
