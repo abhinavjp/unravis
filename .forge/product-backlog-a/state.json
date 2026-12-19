@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "product-backlog-a",
+  "title": "BL-1170: locked SQL sample files read insufficient_permissions, not service_unavailable",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1170: locked SQL sample files read insufficient_permissions, not service_unavailable"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/product-backlog-a\",\"thread\":null,\"backlog\":[\"BL-1170\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/product-backlog-a",
+    "thread": null,
+    "backlog": [
+      "BL-1170"
+    ]
+  }
+}
