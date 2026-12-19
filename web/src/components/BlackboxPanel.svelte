@@ -592,10 +592,10 @@
   {#if working}<p class="bb-note" role="status">{working}</p>{/if}
   {#if actionNote}<p class="bb-ok" role="status">{actionNote}</p>{/if}
   {#if actionError}<div class="inline-error" role="alert">{actionError}</div>{/if}
-  {#if actionError && reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}
+  {#if actionError && reloadHint}<button type="button" class="secondary-button" data-panel-reload-action onclick={reload}>{T.reload}</button>{/if}
   {#if loadError && view.kind !== 'list'}
     <div class="inline-error" role="alert" data-status-load-error>{T.loadFailed} {loadError}</div>
-    <div class="bb-actions"><button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button></div>
+    <div class="bb-actions"><button type="button" class="secondary-button" data-panel-load-retry onclick={() => load()}>{T.retry}</button></div>
   {/if}
 {/snippet}
 
@@ -685,7 +685,7 @@
 
       <div>
         {#if scanNote}<p class="bb-note" role="status">{scanNote}</p>{/if}
-        {#if scanNote && reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}
+        {#if scanNote && reloadHint}<button type="button" class="secondary-button" data-panel-reload-scan onclick={reload}>{T.reload}</button>{/if}
         {#if thisPc.installed && !thisPc.listed}
           <div class="notice" role="status">
             <p>{thisPc.configUnreadable ? T.thisPcUnreadable : T.thisPcFound}</p>
@@ -698,7 +698,7 @@
         <!-- A failed read keeps the last good list under the error (RV-UI-12); with no list yet, the error is all there is. -->
         <div class="inline-error" role="alert">{T.loadFailed} {loadError}{#if list} {T.loadStale}{/if}</div>
         <div class="bb-actions">
-          {#if reloadHint}<button type="button" class="primary-button" onclick={reload}>{T.reload}</button>{/if}
+          {#if reloadHint}<button type="button" class="primary-button" data-panel-reload-list onclick={reload}>{T.reload}</button>{/if}
           <button type="button" class="secondary-button" data-panel-retry onclick={() => load()}>{T.retry}</button>
         </div>
       {/if}
@@ -768,13 +768,13 @@
             <h3 tabindex="-1">{T.snapshotTitle(current?.name ?? '')}</h3>
             <p role="status">{T.snapshotSaved(view.answer.dir, shownBytes(view.answer.bytes))}</p>
             <div class="bb-actions">
-              <button type="button" class="secondary-button" onclick={() => copyPath(view.kind === 'snapshot' ? view.answer.dir : '')}>{T.snapshotCopyPath}</button>
+              <button type="button" class="secondary-button" data-panel-snapshot-copy onclick={() => copyPath(view.kind === 'snapshot' ? view.answer.dir : '')}>{T.snapshotCopyPath}</button>
               {#if pathNote}<span class="bb-ok" role="status">{pathNote}</span>{/if}
             </div>
             <p class="bb-note">{T.snapshotRecordings(view.answer.recordings)}</p>
             <p class="bb-note">{T.snapshotLogs(view.answer.logs)}</p>
             <p class="bb-note">{T.snapshotNot}</p>
-            <div class="bb-actions"><button type="button" class="primary-button" onclick={() => {
+            <div class="bb-actions"><button type="button" class="primary-button" data-panel-snapshot-done onclick={() => {
               if (view.kind === 'snapshot' && view.fromStatus) {
                 void show({ kind: 'status', id: view.id });
                 statusArea = 'recorder';
@@ -792,7 +792,7 @@
             {/if}
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
-              {#if applyProblem}<div class="inline-error" role="alert">{applyProblem}</div>{#if reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}{/if}
+              {#if applyProblem}<div class="inline-error" role="alert">{applyProblem}</div>{#if reloadHint}<button type="button" class="secondary-button" data-panel-reload-apply onclick={reload}>{T.reload}</button>{/if}{/if}
             </div>
             {#if thisPc.settings}
               <p class="bb-note" id="bb-apply-diff">{applyChanges.length ? T.applyChangedLine(applyChanges.map(applyChangePart)) : T.applyNoChange}</p>
@@ -801,8 +801,8 @@
             {/if}
             <p class="bb-note">{T.adminNote}</p>
             <div class="bb-actions">
-              <button type="button" class="primary-button" disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-apply-why' : undefined} onclick={() => apply(current)}>{T.apply}</button>
-              <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'list' })}>{T.cancel}</button>
+              <button type="button" class="primary-button" data-panel-apply disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-apply-why' : undefined} onclick={() => apply(current)}>{T.apply}</button>
+              <button type="button" class="secondary-button" data-panel-apply-cancel disabled={!!working} onclick={() => show({ kind: 'list' })}>{T.cancel}</button>
               {#if applyWhy && !(applyBlocked === 'unreadable' && applyProblem)}<span class="bb-reason" id="bb-apply-why">{applyWhy}</span>{/if}
             </div>
           </section>
@@ -819,7 +819,7 @@
                 </label>
                 <label class="bb-check"><input type="checkbox" bind:checked={showNewKey} /><span>{T.addKeyShow}</span></label>
                 <p class="bb-note" id="bb-new-key-help">{T.keyFieldHelp}</p>
-                <button type="button" class="secondary-button" disabled={!!working || !newKey} onclick={() => saveKey(item)}>{T.saveKey}</button>
+                <button type="button" class="secondary-button" data-panel-save-key disabled={!!working || !newKey} onclick={() => saveKey(item)}>{T.saveKey}</button>
               </div>
             {:else if view.tool === 'read-key'}
               <ReadKey {item} />
@@ -835,11 +835,11 @@
               <div class="bb-confirm" role="group" aria-label={T.updateTitle}>
                 <strong>{T.updateTitle}</strong>
                 <p class="bb-note">{T.updateText}</p>
-                <div class="bb-actions"><button type="button" class="primary-button" disabled={!!working || !thisPc.updateAvailable} onclick={update}>{T.updateButton}</button></div>
+                <div class="bb-actions"><button type="button" class="primary-button" data-panel-update disabled={!!working || !thisPc.updateAvailable} onclick={update}>{T.updateButton}</button></div>
               </div>
             {:else if view.tool === 'check'}
               <RecorderFacts {item} {checkedAt} />
-              <button type="button" class="primary-button" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
+              <button type="button" class="primary-button" data-panel-check-again disabled={!!working} onclick={() => check(item)}>{T.check}</button>
             {:else if view.tool === 'services'}
               <h3>{T.servicesTitle}</h3>
               <p class="bb-note">{item.state.state === 'running-late' ? T.servicesStepsLate : T.servicesSteps}</p>
@@ -849,7 +849,7 @@
         {/if}
       {/snippet}
       {#snippet footer()}
-        {#if view.kind === 'tool'}<button type="button" class="secondary-button" disabled={!!working} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
+        {#if view.kind === 'tool'}<button type="button" class="secondary-button" data-panel-pop-close disabled={!!working} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
       {/snippet}
     </WizardDialog>
 

@@ -439,7 +439,7 @@
           {#if reviewProblem}
             <div class="problem-box" id={reviewProblemId} role="alert">
               <p class="problem">{reviewProblem}</p>
-              {#if reviewFix}<button type="button" class="secondary-button" onclick={fixRefused}>{W['review.fixAt'](W[('rail.' + reviewFix) as `rail.${StepId}`])}</button>{/if}
+              {#if reviewFix}<button type="button" class="secondary-button" data-place-fix onclick={fixRefused}>{W['review.fixAt'](W[('rail.' + reviewFix) as `rail.${StepId}`])}</button>{/if}
             </div>
           {/if}
         </div>
@@ -450,11 +450,11 @@
 
   {#snippet footer()}
     {#if canBack}
-      <button type="button" class="secondary-button" disabled={busy || checking} onclick={goBack}>{W['footer.back']}</button>
+      <button type="button" class="secondary-button" data-place-back disabled={busy || checking} onclick={goBack}>{W['footer.back']}</button>
     {/if}
     <span class="spacer"></span>
     {#if canDefaults}
-      <button type="button" class="quiet-button" disabled={busy || checking} onclick={useDefaults}>{W['footer.useDefaults']}</button>
+      <button type="button" class="quiet-button" data-place-defaults disabled={busy || checking} onclick={useDefaults}>{W['footer.useDefaults']}</button>
     {/if}
     {#if whereBlocked}
       <p class="saved-note" id={nextReasonId}>{W['where.nextOff']}</p>
@@ -464,6 +464,7 @@
     <button
       type="button"
       class="primary-button"
+      data-place-primary
       disabled={primaryDisabled}
       aria-describedby={primaryDescribedBy}
       onkeydown={primaryKey}

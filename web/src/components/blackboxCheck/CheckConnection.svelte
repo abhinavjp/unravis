@@ -188,7 +188,7 @@
       <div class="actions">
         {#if onEdit}<button type="button" class="secondary-button" data-check-edit={kind} onclick={edit}>{FIX_LABEL[kind]}</button>{/if}
         {#if step}<button type="button" class="secondary-button" data-check-step={step.action} onclick={() => doStep(step)}>{step.label}</button>{/if}
-        <button type="button" class="quiet-button" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
+        <button type="button" class="quiet-button" data-check-what aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
       </div>
     {/if}
     {#if note}<p class="dest" role="status">{note}</p>{/if}
@@ -204,7 +204,7 @@
       <div class="pwd" role="group" aria-label={CHK_TEXT.redisPasswordLabel}>
         <label>{CHK_TEXT.redisPasswordLabel}<input type="password" name="db-cred-check" autocomplete="new-password" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(pw); } }} bind:value={pw} bind:this={pwInput} aria-describedby={'pwn-' + key} /></label>
         <span class="note" id={'pwn-' + key}>{CHK_TEXT.redisPasswordNote}</span>
-        <button type="button" class="secondary-button" onclick={() => go(pw)} disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
+        <button type="button" class="secondary-button" data-check-pw-go onclick={() => go(pw)} disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
       </div>
     {/if}
   </div>
