@@ -53,7 +53,7 @@ test('G3 More settings: the database hint is the prototype one, and the trust ti
 
 test('G3 the trust field is sent only when ticked and only when the server is this PC', () => {
   const src = read('src', 'lib', 'blackboxStatusConnection.ts');
-  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && isThisPcServer\(f\.server, ownNames\)/);
+  assert.match(src, /trustOf = \(f: ConnectionDraft, ownNames: readonly string\[\]\): boolean => f\.trust && sqlOnThisPc\(f, ownNames\)/);
   assert.match(src, /trustServerCertificate: trustOf\(f, ownNames\)/);
   assert.match(src, /trustServerCertificate: trustOf\(f, ownNames\)|trustServerCertificate: trustOf/);
 });

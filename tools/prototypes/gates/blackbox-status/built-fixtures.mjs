@@ -13,7 +13,7 @@ const savedSql = [
   { id: 's1', label: 'Orders reporting (example)', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql',
     username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
   { id: 's2', label: 'Billing server (example)', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql',
-    username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
+    username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: false, hasPassword: true },
   { id: 's3', label: 'This PC (SQL Express) (example)', server: '.\\SQLEXPRESS', host: '.\\SQLEXPRESS', port: 1433, auth: 'windows',
     username: '', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: false }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
@@ -83,6 +83,8 @@ export async function configureBuilt(page, fixture, url) {
       if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
       if (request.method() === 'POST' && address.pathname === '/api/ui/presence') return route.fulfill({ json: { ok: true } });
       if (request.method() === 'POST' && ['/api/analyze', '/api/breakdown'].includes(address.pathname)) return route.fallback();
+      // HOTFIX-TRUST (BL-1208): the form asks the server whether a typed SQL server is this PC. The question is read-only and answers one flag, so the real built server answers it.
+      if (request.method() === 'POST' && address.pathname === '/api/blackbox/this-pc/sql/this-pc') return route.fallback();
     }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });

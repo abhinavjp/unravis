@@ -192,3 +192,25 @@ func TestHealthStoreRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+// HOTFIX-TRUST (BL-1208): a request that skips the certificate check for another computer is refused (BBC-06), and the refusal says what to do instead
+// (the request had the skip on, so asking to turn it off is true). The refusal for this PC is not affected, and a failure that is about the certificate
+// carries its code so the page can word it for what it sent.
+func TestSQLTestRefusalOfCertSkipForAnotherPCSaysTheWayOut(t *testing.T) {
+	fakeServerThisPC(t, "pcname")
+	stubDrivers(t)
+	healthEnv(t, &fakeSavedSQL{}, func(t *testing.T, e *caseEnv, _ string) {
+		res := e.json(http.MethodPost, "/api/sql-connections/test", `{"server":"db01","auth":"sql","username":"u","password":"pw","encrypt":"mandatory","trustServerCertificate":true}`)
+		body := res.Body.String()
+		if res.Code != http.StatusBadRequest || !strings.Contains(body, `"code":"trust-not-this-pc"`) || !strings.Contains(body, skipSentence) {
+			t.Fatalf("refusal = %d %s", res.Code, body)
+		}
+		if !strings.Contains(body, "install") || !strings.Contains(body, "this PC") {
+			t.Fatalf("the refusal names no way out: %s", body)
+		}
+		res = e.json(http.MethodPost, "/api/sql-connections/test", `{"server":"pcname","auth":"sql","username":"u","password":"pw","encrypt":"mandatory","trustServerCertificate":true}`)
+		if res.Code != http.StatusOK {
+			t.Fatalf("this PC with the skip = %d %s", res.Code, res.Body)
+		}
+	})
+}

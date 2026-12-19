@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "ccafddfdca0bf0fc23df0970b983b3b2ea10b798db772d9e3c4da755b537db30",
-  "builtTreeHash": "9a558b19421ab549da9d1aee44fff530d5a13504a5763427bd1bac04e74e965f",
-  "generatedAt": "2026-12-18T11:23:08.853Z",
+  "builtTreeHash": "725e0619412f77414fc50b032b38e4702ae416364ce11b27e955b997f8a50dd8",
+  "generatedAt": "2026-12-19T07:33:37.166Z",
   "gate": {
-    "states": 10780,
-    "pass": 10780,
+    "states": 10792,
+    "pass": 10792,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 732,
-    "verdictsStructural": 10048,
-    "verdictsTotal": 10780,
+    "verdictsMatches": 234,
+    "verdictsStructural": 10558,
+    "verdictsTotal": 10792,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -96,6 +96,18 @@
       "states": 2
     },
     {
+      "id": "DEV-26",
+      "note": "The \"Trust server certificate (this PC only)\" box is drawn by the prototype for every server. The built form draws it only while the typed server is this PC (BBC-06: skipping the certificate check is for this PC only); for another computer a note stands in its place (\"Trust server certificate works only for SQL Server on this PC. For this server, its certificate must be trusted by this PC: install the server’s certificate (or the authority that issued it) on this PC, then press Test only.\"). Reason: the box was drawn and could be ticked for another computer, the tick was never sent, and the failure then told the person to tick it (BL-1208, found live by the owner). Only the box, its hint line and the note are covered, only on the SQL Server form, and only where the typed server is another computer. The exact visual (box hidden, note shown) is Claude’s design under the owner’s hotfix brief of 18 Dec 2026 11:20 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcVPnpvggKwBoG7LxvBqFfPY: never tell a person to do what they already did; make insecure configuration impossible by accident). Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72): \"Approve the hidden box for this hotfix under the existing local-only certificate policy. Approval is limited to DEV-26, DEV-26b and LIM-4 as described.\" Not the final certificate UX. Covered by tools/e2e/specs/blackbox-status-trust-hotfix.spec.ts and web/tests/blackbox.status.advice.test.cjs.",
+      "approved": true,
+      "states": 108
+    },
+    {
+      "id": "DEV-26b",
+      "note": "What DEV-26 pushes around, only in a state where DEV-26 already covers a difference: with one field fewer (and the note line in its place) the numbered elements after it shift (the field, hint and Show password boxes at those places), and the detail box, the field list, the More settings fold and its inner box are shorter or taller by the box and the note. Only those sizes, the numbering of the field, hint and Show password elements, and the note as a classed element. The picture of those states differs for the same reason. Awaits the owner’s confirmation with DEV-26. Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72), limited to DEV-26, DEV-26b and LIM-4; not the final certificate UX.",
+      "approved": true,
+      "states": 108
+    },
+    {
       "id": "DEV-25",
       "note": "The Coverage window itself. The prototype draws a stand-in (a yellow \"PROTOTYPE: the Coverage screen opens here.\" banner); the app opens the real Coverage screen (PR 1167, its own prototype approved on 8 Dec 2026, #814). What is compared is the door: the Coverage button in the status headline and in the head of the charts window (name, order, size) and the screen behind the window. The Coverage window is not compared; its own behaviour is covered by the bb-coverage and bb-coverage-case specs. Approved by the owner on 17 Dec 2026 08:14 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the approval covers \"The Coverage button in the status banner and in the charts head\" and excludes \"The Coverage screen itself (approved 8 Dec, #814)\" and \"The Coverage and chart contents in this file (stand-ins)\".",
       "approved": true,
@@ -112,9 +124,15 @@
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
       "states": 849
+    },
+    {
+      "id": "LIM-4",
+      "note": "NOT EXERCISED: \"tick Trust server certificate on another computer\". The prototype lets a person tick the box for any server; the built form has no box for another computer (see DEV-26), so the step cannot be taken. Only the path through the \"No access\" card, whose form opens on the denied server (another computer), ends on that step; the same step on this PC is still compared. Covered instead by tools/e2e/specs/blackbox-status-trust-hotfix.spec.ts (another computer: no box, a note, never a tick sent; this PC: the tick is offered and sent) and web/tests/blackbox.status.advice.test.cjs (every kind and state: a failure never asks for what is already done). The exact visual is Claude’s design under the owner’s hotfix brief of 18 Dec 2026 11:20 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcVPnpvggKwBoG7LxvBqFfPY) and awaits the owner’s confirmation. Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72), limited to DEV-26, DEV-26b and LIM-4; not the final certificate UX.",
+      "approved": true,
+      "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/bl1205/gate",
+  "reportDir": "D:/Scratch/hotfix-trust/gate7",
   "packets": {
     "count": 14,
     "withHubJob": 5,

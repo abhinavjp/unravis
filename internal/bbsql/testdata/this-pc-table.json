@@ -1,0 +1,217 @@
+{
+ "comment": "HOTFIX-TRUST (BL-1208): one table for both rules. The fake machine is web-a, web-a.corp.example.test, 192.168.4.2 and the alias sql-alias; the page knows only the host names (ownNames). go: bbsql.ThisPCServer; page: web isThisPcServer with those ownNames. A row where page is true and go is false must never exist (the page would send a skip the server refuses). A row where page is false and go is true is covered by the server answer the page asks for. A host\\instance with a port is no this-PC form for the recorder (it refuses an instance and a port together), so both rules say no.",
+ "machine": {
+  "names": [
+   "web-a",
+   "web-a.corp.example.test"
+  ],
+  "addresses": [
+   "192.168.4.2"
+  ],
+  "aliases": [
+   "sql-alias"
+  ]
+ },
+ "rows": [
+  {
+   "input": "localhost",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "LOCALHOST",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": ".",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "(local)",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "127.0.0.1",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "::1",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "[::1]",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "127.0.0.2",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "web-a",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "WEB-A",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "web-a.corp.example.test",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": " web-a ",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "192.168.4.2",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "192.168.4.2,1655",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "sql-alias",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "sql-alias,1433",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "sql-alias\\X",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "web-a,1433",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "web-a:1433",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "web-a\\SQLEXPRESS",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": ".\\SQLEXPRESS",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "(local)\\SQLEXPRESS",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "web-a\\SQLEXPRESS,1433",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "localhost\\SQLEXPRESS,1433",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "lpc:web-a",
+   "go": true,
+   "page": true
+  },
+  {
+   "input": "lpc:",
+   "go": true,
+   "page": false
+  },
+  {
+   "input": "tcp:web-a,1433",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "tcp:web-a",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "tcp:localhost,1433",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "np:web-a",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "sql01",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "sql01,1433",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "sql01\\web-a",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "10.0.0.7",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "web-a2",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "localhost.evil.example.test",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "bg-srv-ext-30",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "   ",
+   "go": false,
+   "page": false
+  },
+  {
+   "input": "web-a;drop",
+   "go": false,
+   "page": false
+  }
+ ]
+}
