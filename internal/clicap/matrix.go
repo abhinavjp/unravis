@@ -125,6 +125,11 @@ var matrix = []Row{
 	// GAP-56 (BL-610 OPS-04): the last known update answer and a fresh look at the signed release feed run the tool update_status. Read only: no download, no install.
 	{Op: "update.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "update.check", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-AUD-061 (BL-1027, BL-1028): the MongoDB version memory. The list runs the tool audit_get_mongo_versions (GET /api/mongo-versions, read only).
+	// The accept is the person's own decision (the owner: a prompt only, never a silent switch), so it is never an MCP tool or a Code Mode
+	// function: the command line posts it through the internal door (POST /api/mongo-versions/accept).
+	{Op: "sources.mongoversions", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.mongoversions.accept", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

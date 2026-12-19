@@ -118,6 +118,27 @@ test('W3 "No access" for reason rights or query names the login, from the app\'s
   }
 });
 
+test('FID-24 the refused name sits in a bidi isolate, so a right-to-left override in it cannot reorder the sentence (no new visible words)', () => {
+  const hostile = 'evil\u202Eabc';
+  const line = DETAIL.sqlDenied(hostile);
+  assert.ok(line.includes('\u2068' + hostile + '\u2069'), JSON.stringify(line));
+  assert.equal(line.replace(/[\u2068\u2069]/g, ''), `The login ${hostile} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`);
+  assert.equal(sqlCard(item(), refused('rights', { ...savedApp, sqlLogin: hostile })).note, line);
+  // A right-to-left letter is isolated too; a plain ASCII name (the usual case, and the prototype's) is left as typed.
+  assert.ok(DETAIL.sqlDenied('\u05d0bc').includes('\u2068\u05d0bc\u2069'));
+  assert.ok(!/[\u2068\u2069]/.test(DETAIL.sqlDenied('NT SERVICE\\UnravisBlackboxSql')));
+});
+
+test('FID-24 a name cannot close or reopen the isolate: its own isolate marks show as U+FFFD, so the sentence after it stays in order', () => {
+  for (const [name, shown] of [['x\u2069\u202Eevil', 'x\ufffd\u202Eevil'], ['x\u2067abc', 'x\ufffdabc'], ['\u2066\u2068a\u2069', '\ufffd\ufffda\ufffd']]) {
+    const line = DETAIL.sqlDenied(name);
+    assert.ok(line.includes('\u2068' + shown + '\u2069'), JSON.stringify(line));
+    // Exactly one isolate opens and one closes, the closing one right after the name.
+    assert.equal((line.match(/[\u2066-\u2068]/g) ?? []).length, 1, JSON.stringify(line));
+    assert.equal((line.match(/\u2069/g) ?? []).length, 1, JSON.stringify(line));
+  }
+});
+
 test('W3 the sentence is never gated on needs-grant: other reasons, no reason, a stopped try and a Windows login are all generic', () => {
   for (const reason of ['connect', 'tls', 'timeout', 'other', undefined]) {
     assert.equal(sqlNoAccessLine(reason, 'blackbox_reader'), BBA_TEXT.sqlNeedsAccess, String(reason));

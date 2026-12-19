@@ -1964,10 +1964,17 @@ func TestBBTargetsByteCap(t *testing.T) {
 func TestBlackboxListCarriesTheHelpScripts(t *testing.T) {
 	b := newBBEnv(t, nil)
 	var got struct {
-		HelpScripts struct{ SQL, Redis, Mongo string } `json:"helpScripts"`
+		HelpScripts struct {
+			SQL, Redis, Mongo string
+			SQLLogin          string `json:"sqlLogin"`
+		} `json:"helpScripts"`
 	}
 	decodeBody(t, b.e.get("/api/blackbox"), &got)
 	h := got.HelpScripts
+	// FID-24: the grant for a recorder that signs in with a SQL login, with the placeholder the window fills in.
+	if h.SQLLogin != blackbox.SQLLoginGrantTemplate || !strings.Contains(h.SQLLogin, blackbox.SQLLoginPlaceholder) {
+		t.Fatalf("the SQL login grant template is missing: %q", h.SQLLogin)
+	}
 	if h.SQL != blackbox.SQLGrantScript || h.Redis != blackbox.RedisAclScript() || h.Mongo != blackbox.MongoAclScript() {
 		t.Fatalf("scripts differ from the recorder's text: %+v", h)
 	}

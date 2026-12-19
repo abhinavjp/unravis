@@ -940,10 +940,11 @@
         {
           "id": "recommended",
           "label": "Recommended",
-          "plain": "Process list, IIS log catalogue, server facts and log paths. Log copies off.",
+          "plain": "Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.",
           "itemIds": [
             "processes",
             "logsCatalogue",
+            "iisLog",
             "facts",
             "paths"
           ]
@@ -1144,7 +1145,28 @@
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
-          "tag": "new"
+          "tag": "new",
+          "collector": "host.facts"
+        },
+        {
+          "id": "iisLog",
+          "kind": "check",
+          "group": "included",
+          "label": "IIS request logs (numbers only)",
+          "plain": "Counts and times of web requests for each website. Numbers only: no address, page name or user name is kept.",
+          "cost": "Light",
+          "cadence": "Every 15 s",
+          "figures": [
+            "Requests and their status classes (2xx to 5xx)",
+            "Exact server error codes (500, 502, 503, 504)",
+            "Requests slower than 1, 5 and 30 seconds",
+            "Typical, slowest 5% and slowest times"
+          ],
+          "needs": [],
+          "needsRight": "Read access to the IIS log folders (daily W3C logs with logging on)",
+          "mergedNote": "",
+          "tag": "new",
+          "collector": "web.iislog"
         },
         {
           "id": "counters",
@@ -1179,7 +1201,8 @@
           "needs": [],
           "needsRight": "",
           "mergedNote": "",
-          "tag": "new"
+          "tag": "new",
+          "collector": "paths.files"
         }
       ]
     }

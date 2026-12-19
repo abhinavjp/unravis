@@ -56,6 +56,7 @@
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import { capList } from '../lib/blackboxListFolds.svelte';
 
   // The Blackbox page: the list with a sticker per state, the Place pop-up, Add by folder, share or address, a status
   // screen per Blackbox with the actions that exist for it, Remove and Snapshot. It is not part of a case.
@@ -471,6 +472,29 @@
       mongoOpener = opener; mongoFix = false; mongoOpen = true;
     }
   }
+  /** "Open What to record" in the charts (the IIS request logs group): the charts close and the status pop-up opens on the recorder's own screen,
+   *  with its list of what to record open and the keyboard on the IIS request logs tick (prototype: goto-check opens the picker on the IIS row). */
+  async function openRecordFromCharts(item: BlackboxItem) {
+    chartsFor = null;
+    capList.recorder = true;
+    await tick();
+    void show({ kind: 'status', id: item.id });
+    statusArea = 'recorder';
+    // The pop-up draws its screen after it opens: look for the row for up to about a second, then leave the focus where the pop-up put it.
+    for (let i = 0; i < 60; i++) {
+      const fold = document.querySelector<HTMLDetailsElement>('.bb-status-pop details[data-record-pick="recorder"]');
+      const list = fold?.querySelector<HTMLDetailsElement>('details.cap-list[data-cl="recorder"]');
+      const row = list?.querySelector<HTMLInputElement>('input[data-tick="iisLog"]');
+      if (fold && list && row) {
+        fold.open = true;
+        list.open = true;
+        row.scrollIntoView({ block: 'center' });
+        row.focus();
+        return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
   const check = (item: BlackboxItem) => {
     feedbackFor = item.id;
     return act(T.checking, async () => { replaceItem(await blackboxApi.check(item.id)); return ''; });
@@ -652,10 +676,10 @@
     {:else}
       <div class="bb-nutshell"><span class="bb-label">{T.nutshellLabel}</span> {T.nutshell}</div>
       <div class="bb-actions bb-top">
-        <button type="button" class="primary-button" onclick={() => { placeOpen = true; }}>{T.place}</button>
-        <button type="button" class="secondary-button" disabled={scanning} onclick={scan}>{T.scanPc}</button>
-        <button type="button" class="quiet-button" onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
-        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
+        <button type="button" class="primary-button" data-panel-place onclick={() => { placeOpen = true; }}>{T.place}</button>
+        <button type="button" class="secondary-button" data-panel-scan disabled={scanning} onclick={scan}>{T.scanPc}</button>
+        <button type="button" class="quiet-button" data-panel-add-existing onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
+        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" data-panel-tour title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
       </div>
       <p class="bb-note">{T.readOnly}</p>
 
@@ -665,7 +689,7 @@
         {#if thisPc.installed && !thisPc.listed}
           <div class="notice" role="status">
             <p>{thisPc.configUnreadable ? T.thisPcUnreadable : T.thisPcFound}</p>
-            {#if thisPc.folder}<button type="button" class="secondary-button" onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
+            {#if thisPc.folder}<button type="button" class="secondary-button" data-panel-this-pc-add onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
           </div>
         {/if}
       </div>
@@ -675,7 +699,7 @@
         <div class="inline-error" role="alert">{T.loadFailed} {loadError}{#if list} {T.loadStale}{/if}</div>
         <div class="bb-actions">
           {#if reloadHint}<button type="button" class="primary-button" onclick={reload}>{T.reload}</button>{/if}
-          <button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button>
+          <button type="button" class="secondary-button" data-panel-retry onclick={() => load()}>{T.retry}</button>
         </div>
       {/if}
       {#if loading && !list}
@@ -688,6 +712,8 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
+        <p class="bb-note" data-recorders-note>{T.recorderIs}</p>
+        {#if thisPc.scanned && !thisPc.installed && scanNote !== T.thisPcNote}<p class="bb-note" data-no-recorder-here>{T.noRecorderHere}</p>{/if}
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
             {@const last = shortReading(item.facts?.lastSample)}
@@ -858,7 +884,7 @@
     {/if}
   </div>
 </Drawer>
-{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} onCoverage={() => { coverageFor = chartsFor; }} />{/key}{/if}
+{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} onCoverage={() => { coverageFor = chartsFor; }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if coverageFor}{#key coverageFor.id}<RecordingCoverage item={coverageFor} onClose={() => { coverageFor = null; }} onOpenCase={openCaseFromCoverage} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 

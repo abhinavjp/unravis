@@ -22,6 +22,12 @@
   import { HAPPENED_STEPS, filterSteps, markTourSeen, saveChartSettings, shouldOpenTour, tourIsOpen, type TourStep } from '../lib/blackboxTour';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
+  import IisLogCards from './BlackboxIisLogCards.svelte';
+  import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
+  import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
+  import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
+  import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
+  import { IIS_LOG_TEXT as IT } from '../lib/copy/blackboxIisLogCopy';
 
   // The Blackbox charts view: what one Blackbox recorded, drawn like Perfmon (pick counters, linear or log scale, a figures bar
   // under the chart). The numbers come from POST /api/blackbox/{id}/series, which reads the recordings with the same reader as the
@@ -29,7 +35,8 @@
   echarts.use([MarkAreaComponent]);
 
   // `inline` puts the same charts in the page instead of a pop-up (Unravis Lite). Nothing closes it, so there is no close button and Esc does nothing.
-  let { item, onClose = () => {}, inline = false, onCoverage }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void } = $props();
+  // onOpenRecord opens What to record for this Blackbox (the IIS request logs group points to it); null where there is none to open.
+  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
 
   const POINTS = 600;
   const STORE = 'unravis.bbCharts.';
@@ -185,10 +192,36 @@
       return answer.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
     const byKey = new Map(answer.lines.map((l) => [l.key, l]));
-    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
+    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
   });
   const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
-  const groups = $derived(answer ? pickerGroups(answer.lines) : []);
+  const groups = $derived(answer ? pickerGroups(answer.lines.filter((l) => !isIisLogLine(l))) : []);
+  // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
+  // picked here per site. iisPicks[site] is the list of ticked fields; the cards fill in the usual lines for a new site.
+  const iis = $derived(iisLogModel(answer));
+  const httpPools = $derived(httpPoolsModel(answer));
+  const HTTP_RANGE_WORDS = HTTP_POOL_TEXT.rangeWords;
+  const iisShown = $derived(!!answer && answer.samples > 0 && (iis.present || iisOnServer(answer)));
+  let iisPicks = $state<Record<string, string[]>>({});
+  let iisGroupOpen = $state(true);
+  let iisQuick = $state(false);
+  const iisRows = $derived.by(() => {
+    const q = search.trim().toLowerCase();
+    return iis.sites.map((s) => ({ s, rows: IIS_STRIPS.flatMap((st) => st.keys).map((k) => IIS_FIELD[k]).filter((f) => s.series[f.k] && (!q || (f.name + ' ' + s.title + ' ' + s.id + ' ' + f.k + ' ' + IT.group).toLowerCase().includes(q))) }))
+      .filter((x) => !q || x.rows.length);
+  });
+  // Which site folds the person opened: kept here so a new answer (it redraws the rows) does not fold them shut again.
+  let iisSiteOpen = $state<Record<string, boolean>>({});
+  function iisToggle(site: string, k: string) {
+    const cur = iisPicks[site] ?? [];
+    iisPicks = { ...iisPicks, [site]: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] };
+  }
+  function iisAskQuick() {
+    const first = iis.sites[0];
+    iisQuick = !iisQuick;
+    if (!first) return;
+    iisPicks = { ...iisPicks, [first.id]: iisQuick ? IIS_QUICK.filter((k) => first.series[k]) : [...iisDefaultPicks(first)] };
+  }
   const shownGroups = $derived.by(() => {
     const q = search.trim().toLowerCase();
     if (!q) return groups;
@@ -547,6 +580,12 @@
               {/each}
             </div>
           {/if}
+          {#if iis.sites.length}
+            <div class="bbc-quick" role="group" aria-label={IT.group}>
+              <button type="button" class="bbc-q" data-testid="bb-iislog-quick" aria-pressed={iisQuick} title={IT.quickHint} onclick={iisAskQuick}>{IT.quick}</button>
+              {#if iisQuick}<span class="bbc-iis-chip">{IT.quickShowing(iis.sites[0].title.slice(0, 30))}</span>{/if}
+            </div>
+          {/if}
           <input class="bbc-search" type="search" placeholder={T.search} aria-label={T.search} title={T.searchHint} bind:value={search} />
           <div class="bbc-pick-actions">
             <button type="button" class="quiet-button" title={T.resetHint} onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.reset}</button>
@@ -566,9 +605,29 @@
                 {/each}
               </details>
             {:else}
-              {#if answer}<p class="bbc-note">{T.noMatch}</p>{/if}
+              {#if answer && !iisRows.length}<p class="bbc-note">{T.noMatch}</p>{/if}
             {/each}
+            {#if iisRows.length}
+              {@const total = iisRows.reduce((n, x) => n + x.rows.length, 0)}
+              <details data-testid="bb-iislog-picker" open={iisGroupOpen || !!search} ontoggle={(e) => { if (!search) iisGroupOpen = (e.currentTarget as HTMLDetailsElement).open; }}>
+                <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
+                {#each iisRows as x (x.s.id)}
+                  <details class="bbc-iis-site" open={!!search || !!iisSiteOpen[x.s.id]} ontoggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (!search && o !== !!iisSiteOpen[x.s.id]) iisSiteOpen = { ...iisSiteOpen, [x.s.id]: o }; }}>
+                    <summary><span title={siteFullLabel(x.s)}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
+                    {#each x.rows as f (f.k)}
+                      <label class="bbc-pick" title={f.mean}>
+                        <input type="checkbox" data-testid="bb-iislog-pick" data-site={x.s.id} data-key={f.k} checked={(iisPicks[x.s.id] ?? []).includes(f.k)} onchange={() => iisToggle(x.s.id, f.k)} />
+                        <span>{f.name}</span>
+                      </label>
+                    {/each}
+                  </details>
+                {/each}
+              </details>
+            {/if}
           </div>
+          {#if iisShown && !iis.present && answer}
+            <div class="bbc-notread" data-testid="bb-iislog-notread"><strong>{IT.notReadTitle}</strong><ul><li>{IT.notReadNone(answer.samples)}</li></ul></div>
+          {/if}
           {#if notRead.length || sqlNoteText}
             <div class="bbc-notread">
               <strong>{T.notReadGroups}</strong>
@@ -650,6 +709,13 @@
                 <p><strong>{focusLine.title}.</strong> {tab === 'processes' ? meaningOf(procMetric === 'cpu' ? 'cpuPct' : procMetric, '') : meaningOf(focusLine.key, lineByKey.get(focusLine.key)?.unit ?? '')}</p>
               {:else}<p class="bbc-note">{T.meaningEmpty}</p>{/if}
             </section>
+          {/if}
+
+          {#if answer && !problem && iisShown && iis.present}
+            <IisLogCards {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
+          {/if}
+          {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
+            <HttpPoolCards {answer} zone={timeZone.zone} {log} range={preset === 'detail' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()} />
           {/if}
 
         {:else if view === 'happened'}
@@ -742,7 +808,7 @@
                   <div class="bbc-lane"><span class="bbc-lane-name">{T.laneRestarts}</span><div class="bbc-lane-track">
                     {#each happened.drawn.restarts as it (it.id)}
                       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={whenText(it.t) + ': ' + it.title + ' ' + it.detail} tabindex="0" role="img" aria-label={whenText(it.t) + ': ' + it.title + ' ' + it.detail}></span>
+                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={T.restartMark(whenText(it.t), it.title, it.detail)} tabindex="0" role="img" aria-label={T.restartMark(whenText(it.t), it.title, it.detail)}></span>
                     {/each}
                   </div></div>
                 </div>
@@ -916,6 +982,10 @@
   .bbc-quick strong { font-size: 12px; color: var(--text-2); font-weight: 600; }
   .bbc-q { text-align: left; padding: 5px 8px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
   .bbc-q:hover { border-color: var(--control-line); }
+  .bbc-q[aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); }
+  .bbc-iis-chip { align-self: flex-start; font-size: 11.5px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .bbc-iis-site { margin-left: var(--space-2); }
+  .bbc-iis-site > summary { font-size: 12.5px; }
   .bbc-verdict { margin: var(--space-2) 0 0; font-size: 14px; font-weight: 600; color: var(--text); }
   .bbc-explain { display: grid; gap: 4px; margin-top: var(--space-2); padding: var(--space-2) var(--space-3); font-size: 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .bbc-explain p { margin: 0; max-width: 66ch; }

@@ -444,7 +444,8 @@ for (const vp of VIEWPORTS) {
     // LIVE-DEMO: the full tour of the Blackbox panel on the demo's web-a.
     await page.setViewportSize(vp);
     const drawer = await openDrawer(page);
-    const start = drawer.getByRole('button', { name: 'Start the tutorial', exact: true });
+    const start = drawer.locator('[data-panel-tour]');
+    await expect(start).toHaveText('Start the tutorial');
     await start.click();
     const tour = tourOf(page);
     const title = () => tour.getByRole('heading').innerText();

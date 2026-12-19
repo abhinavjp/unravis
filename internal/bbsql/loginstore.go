@@ -38,6 +38,9 @@ func (s StoredLogin) Validate() error {
 	if err := s.Login.Validate(); err != nil {
 		return err
 	}
+	if CheckLocalTarget(s.Server) == errIPv6ThisPC {
+		return errIPv6ThisPC // its own reason, not the general "settings are invalid"
+	}
 	if s.TrustServerCertificate && !ThisPCServer(s.Server) {
 		return errTrustNotThisPC
 	}

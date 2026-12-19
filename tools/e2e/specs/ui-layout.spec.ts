@@ -633,7 +633,10 @@ test('UIFIX-16b Blackbox charts: nothing outside the side column moves, and the 
   const facts = await page.locator('dialog.bbc[open]').evaluate((dlg) => {
     const side = dlg.querySelector('.bbc-side') as HTMLElement;
     const tabs = dlg.querySelector('.bbc-tabs') as HTMLElement;
-    const snap = () => [...dlg.querySelectorAll('*')].filter((e) => !side.contains(e) && !e.closest('svg')).map((e) => {
+    // Only boxes a person can see: the content of a closed <details> is skipped by layout (content-visibility), so the box Chrome reports
+    // for it is a stale guess that can change with any style change, though nothing on the screen moved.
+    const shown = [...dlg.querySelectorAll('*')].filter((e) => !side.contains(e) && !e.closest('svg') && e.checkVisibility());
+    const snap = () => shown.map((e) => {
       const r = e.getBoundingClientRect();
       return { name: e.tagName.toLowerCase() + '.' + (e.getAttribute('class') ?? '').split(' ')[0] + ' ' + (e.textContent ?? '').trim().slice(0, 20), box: [r.left, r.top, r.width, r.height] };
     });

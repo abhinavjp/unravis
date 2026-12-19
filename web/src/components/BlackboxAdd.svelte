@@ -136,15 +136,15 @@
       <div class="notice" role="status">
         <strong>{T.duplicateTitle}</strong>
         <p>{T.duplicateText(outcome.existing.name)}</p>
-        <button type="button" class="secondary-button" onclick={() => { if (outcome.kind === 'duplicate') onOpen(outcome.existing); }}>{T.duplicateOpen}</button>
+        <button type="button" class="secondary-button" data-add-open-existing onclick={() => { if (outcome.kind === 'duplicate') onOpen(outcome.existing); }}>{T.duplicateOpen}</button>
       </div>
     {/if}
   </div>
 
   <div class="bb-actions">
-    <button type="button" class="primary-button" disabled={busy} onclick={add}>{T.addButton}</button>
-    <button type="button" class="secondary-button" disabled={busy} onclick={check}>{outcome.kind === 'checked' || outcome.kind === 'failed' ? T.addLookAgain : T.check}</button>
-    <button type="button" class="secondary-button" onclick={onCancel}>{T.cancel}</button>
+    <button type="button" class="primary-button" data-add-confirm disabled={busy} onclick={add}>{T.addButton}</button>
+    <button type="button" class="secondary-button" data-add-check disabled={busy} onclick={check}>{outcome.kind === 'checked' || outcome.kind === 'failed' ? T.addLookAgain : T.check}</button>
+    <button type="button" class="secondary-button" data-add-cancel onclick={onCancel}>{T.cancel}</button>
   </div>
 </div>
 

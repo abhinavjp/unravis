@@ -29,14 +29,15 @@ async function closePop(page: Page) {
 
 async function openAdd(page: Page) {
   const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
+  await expect(dialog.locator('[data-panel-add-existing]')).toHaveText('Add one by folder, share or address');
+  await dialog.locator('[data-panel-add-existing]').click();
   await expect(dialog.getByRole('heading', { name: 'Add a Blackbox' })).toBeVisible();
   return dialog;
 }
 
 /** The text a person would type for a share: two backslashes, the server, one backslash, the share. */
 /** The retry button says Check again at first and Look again after a refusal. */
-const again = (dialog: Locator) => dialog.getByRole('button', { name: /^(Check|Look) again$/ });
+const again = (dialog: Locator) => dialog.locator('[data-add-check]');
 
 const share = (server: string, name: string) => String.raw`\\` + server + '\\' + name;
 
@@ -45,9 +46,11 @@ test('BB-04: a local folder needs no read key, is found, and is refused as a dup
   const dialog = await openAdd(page);
   await dialog.getByLabel(PLACE).fill(String.raw`D:\Boxes\web-old`);
   await expect(dialog.getByLabel(ADDRESS_KEY)).toHaveCount(0);
+  await expect(again(dialog)).toHaveText('Check again');
   await again(dialog).click();
   await expect(dialog.getByText('web-old').first()).toBeVisible();
-  await dialog.getByRole('button', { name: 'Add to the list' }).click();
+  await expect(dialog.locator('[data-add-confirm]')).toHaveText('Add to the list');
+  await dialog.locator('[data-add-confirm]').click();
   await expect(dialog.getByText(DUP_TITLE)).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Open the one in the list' })).toBeVisible();
 });
@@ -62,13 +65,16 @@ test('BB-04a: an empty place, and a folder that does not exist, are refused in p
   await expect(dialog.getByText('Nothing could be read there')).toBeVisible();
   await expect(dialog.getByText('Nothing was changed on that server.')).toBeVisible();
   await expect(dialog.getByText('The most likely reasons:')).toBeVisible();
+  // After a refusal the check button reads Look again.
+  await expect(again(dialog)).toHaveText(/^(Check|Look) again$/);
 });
 
 test('BB-04b: Cancel leaves the add form, and the next time it opens it is empty', async ({ page }) => {
   const dialog = await openAdd(page);
   await dialog.getByLabel(PLACE).fill(String.raw`D:\Boxes\web-old`);
   await dialog.getByLabel('Name', { exact: true }).fill('half-way');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog.locator('[data-add-cancel]')).toHaveText('Cancel');
+  await dialog.locator('[data-add-cancel]').click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
   await dialog.getByRole('button', { name: 'Add one by folder, share or address' }).click();
   await expect(dialog.getByLabel(PLACE)).toHaveValue('');
@@ -160,7 +166,8 @@ test('BB-07: a place that is already listed is refused on Add with the way to op
   await dialog.getByRole('button', { name: 'Add to the list' }).click();
   await expect(dialog.getByText(DUP_TITLE)).toBeVisible();
   await expect(dialog.getByText('It is listed as web-b. It was not added a second time.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Open the one in the list' }).click();
+  await expect(dialog.locator('[data-add-open-existing]')).toHaveText('Open the one in the list');
+  await dialog.locator('[data-add-open-existing]').click();
   await expect(statusOf(page, 'web-b')).toBeVisible();
   await closePop(page);
   await expect(dialog.getByRole('button', { name: 'Open status: web-b' })).toHaveCount(1);
@@ -228,7 +235,8 @@ const stepTitle = (page: Page) => pop(page).locator('h2').first();
 /** Opens Place, types the name and goes on to Where. */
 async function placeTo(page: Page, name: string, where: 'pack' | 'pc' = 'pack') {
   const dialog = await openDrawer(page);
-  await dialog.getByRole('button', { name: 'Place a Blackbox' }).click();
+  await expect(dialog.locator('[data-panel-place]')).toHaveText('Place a Blackbox');
+  await dialog.locator('[data-panel-place]').click();
   await expect(stepTitle(page)).toHaveText('What do you call this Blackbox?');
   await pop(page).getByLabel('Name', { exact: true }).fill(name);
   await pop(page).getByRole('button', { name: 'Next', exact: true }).click();

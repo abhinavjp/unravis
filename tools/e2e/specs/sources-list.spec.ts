@@ -103,8 +103,9 @@ test('SRCLIST-02: the environment filter shows one environment, the same button 
   const list = await openSourcesTab(page);
   await expect(list.getByTestId('srclist-counts')).toContainText('3 known, 1 assumed UTC, 1 to check');
   const filter = list.getByTestId('srclist-filter');
-  const all = filter.getByRole('button', { name: 'Show all' });
-  const uat = filter.getByRole('button', { name: 'UAT', exact: true });
+  const all = filter.getByTestId('srclist-filter-all');
+  await expect(all).toHaveText('Show all');
+  const uat = filter.getByTestId('srclist-filter-env').and(filter.getByRole('button', { name: 'UAT', exact: true }));
   await expect(all).toHaveAttribute('aria-pressed', 'true');
   await uat.click();
   await expect(uat).toHaveAttribute('aria-pressed', 'true');
@@ -114,7 +115,7 @@ test('SRCLIST-02: the environment filter shows one environment, the same button 
   await uat.click();
   await expect(uat).toHaveAttribute('aria-pressed', 'false');
   await expect(list.locator('[data-source-row]')).toHaveCount(5);
-  await filter.getByRole('button', { name: 'Production', exact: true }).click();
+  await filter.getByTestId('srclist-filter-env').and(filter.getByRole('button', { name: 'Production', exact: true })).click();
   await expect(list.locator('[data-source-row]')).toHaveCount(3);
   await all.click();
   await expect(list.locator('[data-source-row]')).toHaveCount(5);
@@ -127,17 +128,20 @@ test('SRCLIST-03: details say why a state is what it is, the list can change not
   page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(cases|hosts|sources)/.test(r.url())) writes.push(r.method() + ' ' + r.url()); });
   const list = await openSourcesTab(page);
   const old = rowOf(list, 'f13');
-  const more = old.locator('button[aria-controls="srclist-d-f13"]');
+  const more = old.getByTestId('srclist-more');
+  await expect(more).toHaveAttribute('aria-controls', 'srclist-d-f13');
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await more.click();
   await expect(more).toHaveAttribute('aria-expanded', 'true');
   await expect(old.getByTestId('srclist-why')).toContainText('no computer was named');
   await expect(old).toContainText('Its time zone was fixed when the file was read.');
   await shot(page, 'srclist-3-details-open');
-  await old.getByRole('button', { name: 'Hide details' }).click();
+  await expect(more).toContainText('Hide details');
+  await more.click();
   await expect(old.getByTestId('srclist-why')).toHaveCount(0);
   await more.click();
-  await old.getByRole('button', { name: 'Add files again' }).click();
+  await expect(old.getByTestId('srclist-add-files')).toHaveText('Add files again');
+  await old.getByTestId('srclist-add-files').click();
   await expect(page.getByRole('heading', { name: 'Add files' }).first()).toBeVisible();
   expect(writes).toEqual([]);
 });
@@ -173,6 +177,40 @@ test('SRCLIST-04b: with every lane read, no notice is shown', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Investigation timeline' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Start tracing' })).toBeVisible();
   await expect(page.getByTestId('tp-tz-notice')).toHaveCount(0);
+});
+
+// BBMX-2: the two buttons that read the list again. Try again shows only after a failed read; Read the list again is under a full list.
+test('SRCLIST-06: Try again after a failed read lists the sources, and Read the list again reads all three lists once more', async ({ page, allow }) => {
+  allow(/status of 500/, 'the first read of the sources fails on purpose to show Try again');
+  // Playwright runs the newest matching route first: the shared answers go in first, so this one sees every read and falls back to them.
+  await mockSourceLists(page);
+  let failSources = true;
+  let sourceReads = 0;
+  await page.route(/\/api\/cases\/[^/]+\/sources$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    sourceReads++;
+    if (failSources) return route.fulfill({ status: 500, json: { error: 'The sources could not be read (test).' } });
+    return route.fallback();
+  });
+  await goHome(page);
+  await openCase(page, CASE);
+  await page.getByRole('tab', { name: 'Sources', exact: true }).click();
+  const list = page.locator('[data-sources-list]');
+  const retry = list.getByTestId('srclist-retry');
+  await expect(retry).toHaveText('Try again');
+  await expect(list.getByTestId('srclist-rows')).toHaveCount(0);
+  failSources = false;
+  await retry.click();
+  await expect(list.getByTestId('srclist-rows')).toBeVisible();
+  await expect(list.locator('[data-source-row]')).toHaveCount(5);
+  await expect(retry).toHaveCount(0);
+
+  const before = sourceReads;
+  const again = list.getByTestId('srclist-refresh');
+  await expect(again).toHaveText('Read the list again');
+  await again.click();
+  await expect.poll(() => sourceReads).toBeGreaterThan(before);
+  await expect(list.locator('[data-source-row]')).toHaveCount(5);
 });
 
 // ---------------------------------------------------------------- Add data > MongoDB

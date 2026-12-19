@@ -48,7 +48,7 @@ async function readHost(region: Locator, incident: [string, string], reference?:
   if ((await details.getAttribute('open')) === null) await details.locator('summary').click();
   await setInlineWindow(details, 'Incident', incident);
   if (reference) await setInlineWindow(details, 'Reference', reference);
-  await details.getByRole('button', { name: 'Read the host for these windows' }).click();
+  await details.locator('[data-host-read]').click();
 }
 
 const WINDOW_PROBLEM = 'Each window needs an end after its start, and no window may be longer than 7 days.';
@@ -56,7 +56,8 @@ const WINDOW_PROBLEM = 'Each window needs an end after its start, and no window 
 test('BB-11: Use in this case shows Stop using it, survives closing the drawer, and Stop puts it back', async ({ page }) => {
   await openCase(page, CASE);
   const { dialog, region } = await openStatus(page, 'web-a', 'case');
-  await region.getByRole('button', { name: 'Use in this case' }).click();
+  await expect(region.locator('[data-case-use-add]')).toHaveText('Use in this case');
+  await region.locator('[data-case-use-add]').click();
   // Right after the press the line says what was done (BLACKBOX-27: the standing line is not repeated beside it).
   await expect(region.getByText(/^Added\. Step 9 reads this Blackbox/)).toBeVisible();
   await expect(region.getByRole('button', { name: 'Stop using it in this case' })).toBeVisible();
@@ -67,7 +68,8 @@ test('BB-11: Use in this case shows Stop using it, survives closing the drawer, 
   await expect(dialog).toHaveCount(0);
   const again = await openStatus(page, 'web-a', 'case');
   await expect(again.region.getByText('This case uses this Blackbox for Step 9.')).toBeVisible();
-  await again.region.getByRole('button', { name: 'Stop using it in this case' }).click();
+  await expect(again.region.locator('[data-case-use-stop]')).toHaveText('Stop using it in this case');
+  await again.region.locator('[data-case-use-stop]').click();
   await expect(again.region.getByText('Removed from this case. The Blackbox and its recordings are as they were.')).toBeVisible();
   await expect(again.region.getByRole('button', { name: 'Use in this case' })).toBeEnabled();
 });
@@ -147,7 +149,8 @@ test('BB-12b: empty windows and a window longer than seven days are refused the 
   await expect(region.getByText(WINDOW_PROBLEM)).toBeVisible();
   const inc = details.getByRole('group', { name: 'Incident window', exact: true });
   await inc.getByRole('textbox', { name: 'Incident window start date', exact: true }).fill('');
-  await details.getByRole('button', { name: 'Read the host for these windows' }).click();
+  await expect(details.locator('[data-host-read]')).toHaveText('Read the host for these windows');
+  await details.locator('[data-host-read]').click();
   await expect(region.getByText(WINDOW_PROBLEM)).toBeVisible();
 });
 
@@ -189,15 +192,18 @@ test('BB-10: Cancel keeps web-d; Forget this place removes only it, says nothing
   await openForget.click();
   await expect(confirmation.getByRole('heading', { name: 'Remove web-d', exact: true })).toBeVisible();
   await expect(confirmation.getByText('Forget removes the saved place and its sealed read key from this PC. The Blackbox and its recordings are not touched.', { exact: true })).toBeVisible();
-  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation.locator('[data-forget-cancel]')).toHaveText('Cancel');
+  await confirmation.locator('[data-forget-cancel]').click();
   await expect(confirmation).toHaveCount(0);
   await expect(region).toBeVisible();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(9);
 
   await openForget.click();
-  await confirmation.getByRole('button', { name: 'Forget this place', exact: true }).click();
+  await expect(confirmation.locator('[data-forget-place]')).toHaveText('Forget this place');
+  await confirmation.locator('[data-forget-place]').click();
   await expect(confirmation.getByRole('status').filter({ hasText: 'Removed from the list. The Blackbox and its recordings were not touched.' })).toBeVisible();
-  await confirmation.getByRole('button', { name: 'Back to the list', exact: true }).click();
+  await expect(confirmation.locator('[data-remove-back]')).toHaveText('Back to the list');
+  await confirmation.locator('[data-remove-back]').click();
   await expect(dialog.getByRole('button', { name: /^Open status: / })).toHaveCount(8);
   await expect(dialog.getByRole('button', { name: 'Open status: web-d' })).toHaveCount(0);
 });
@@ -228,7 +234,8 @@ test('BB-18a: Remove on this PC defaults to keeping the recordings, and Esc or C
   await expect(dialog.getByRole('heading', { name: 'Remove web-a' })).toBeVisible();
   await expect(dialog.getByRole('radio', { name: /Keep the recordings/ })).toBeChecked();
   await expect(dialog.getByRole('radio', { name: /Delete the recordings too/ })).not.toBeChecked();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog.locator('[data-remove-cancel]')).toHaveText('Cancel');
+  await dialog.locator('[data-remove-cancel]').click();
   await expect(region).toBeVisible();
   await region.locator('[data-recorder-tool="remove"]').click();
   await page.keyboard.press('Escape');
@@ -241,7 +248,8 @@ test('BB-18: deleting the recordings needs the exact name, case and all, and rem
   await region.getByRole('button', { name: 'Remove', exact: true }).click();
   await dialog.getByRole('radio', { name: /Delete the recordings too/ }).check();
   await expect(dialog.getByText('Type the name web-a to turn the button on')).toBeVisible();
-  const confirm = dialog.getByRole('button', { name: 'Remove and delete recordings' });
+  const confirm = dialog.locator('[data-remove-confirm]');
+  await expect(confirm).toHaveText('Remove and delete recordings');
   const name = dialog.getByLabel('Name', { exact: true });
   await expect(confirm).toBeDisabled();
   for (const wrong of ['web-', 'WEB-A', 'web-A', 'web-aa', 'web-b', ' web-a']) {
@@ -257,4 +265,42 @@ test('BB-18: deleting the recordings needs the exact name, case and all, and rem
   await expect(dialog.getByText(/The service was removed and \d+ files? (was|were) deleted\./)).toBeVisible();
   await page.locator('dialog.pop[open]').getByRole('button', { name: 'Back to the list' }).click();
   await expect(dialog.getByRole('button', { name: 'Open status: web-a' })).toHaveCount(0);
+});
+
+// BBMX-2: the two ways on that only show after a failure. They run last and change nothing: the failures are answered by page.route.
+test('BB-10b: when another window already forgot the place, Back to the list is the only way on and the list is read again', async ({ page, allow }) => {
+  allow(/status of 404/, 'the forget is answered as already gone on purpose');
+  await page.route(/\/api\/blackbox\/[^/?]+$/, (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: 'That Blackbox is not in the list any more (test).', reason: 'not-listed' }) });
+  });
+  const { dialog, region } = await openStatus(page, 'web-b');
+  await region.getByRole('button', { name: 'Forget this place', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: /^web-b\b/ });
+  await confirmation.locator('[data-forget-place]').click();
+  await expect(confirmation.getByRole('alert')).toContainText('not in the list any more (test).');
+  await expect(confirmation.locator('[data-forget-place]')).toHaveCount(0);
+  const back = confirmation.locator('[data-forget-missing-back]');
+  await expect(back).toHaveText('Back to the list');
+  await back.click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Open status: web-b', exact: true })).toBeVisible();
+});
+
+test('BB-11c: when the case sources cannot be read, Look again reads them and the Use button comes back', async ({ page, allow }) => {
+  allow(/status of 500/, 'the case sources fail once on purpose to show Look again');
+  let fail = true;
+  await page.route(/\/api\/cases\/[^/]+\/sources$/, (route) => {
+    if (!fail || route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The case sources could not be read (test).' }) });
+  });
+  await openCase(page, CASE);
+  const { region } = await openStatus(page, 'web-b', 'case');
+  const retry = region.locator('[data-case-use-retry]');
+  await expect(retry).toHaveText('Look again');
+  await expect(region.getByRole('alert')).toContainText('could not be read (test).');
+  fail = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(region.locator('[data-case-use-add], [data-case-use-stop]')).toBeVisible();
 });

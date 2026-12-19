@@ -261,7 +261,8 @@ export interface FolderCandidate { path: string; drive: string; recordings: numb
 export interface FoldersAnswer { folders: FolderCandidate[]; complete: boolean }
 
 /** The three owner-run admin texts, as the recorder words them (one source: the Go side). Shown for a Blackbox on another server. */
-export interface HelpScripts { sql: string; redis: string; mongo: string }
+/** `sqlLogin` (FID-24) is the grant for a recorder that signs in with a SQL login: `{{login}}` marks where the login goes (sqlGrantForLogin). */
+export interface HelpScripts { sql: string; redis: string; mongo: string; sqlLogin?: string }
 
 export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean; helpScripts?: HelpScripts }
 

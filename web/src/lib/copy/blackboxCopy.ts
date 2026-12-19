@@ -28,6 +28,9 @@ export const BB_TEXT = {
   close: 'Close the Blackbox panel',
   nutshellLabel: 'In a nutshell',
   nutshell: 'Think of the black box in an aeroplane. It records quietly all the time. When something goes wrong, you open the recording and look. Unravis reads what it has recorded. It never changes your server.',
+  /** BL-AUD-078 (web/prototype/blackbox-check.html): the line over the recorder list, and the one when this PC was asked and has none. */
+  recorderIs: "A recorder is the small program that watches a server's databases.",
+  noRecorderHere: 'No recorder is installed here. You can still check each database.',
   readOnly: 'Unravis reads your servers. It never changes them. On this PC it can start, stop, change or remove its own Blackbox, and Windows asks you first.',
 
   place: 'Place a Blackbox',

@@ -54,12 +54,12 @@ const (
 // It runs only the shapes of allowedServersCall, and it sets the actor "cli" on the request's context.
 type InternalCall func(ctx context.Context, method, path string, body []byte) (status int, respBody []byte, err error)
 
-// allowedServersCall says whether method and path are one of the four shapes: start a pull, list the pulls, read one, and stop one. (The
+// allowedServersCall says whether method and path are one of the four shapes (and the MongoDB version accept, BL-AUD-061): start a pull, list the pulls, read one, and stop one. (The
 // dry run asks for the plan through the read-only 'servers.plan' operation, not through this door.) Nothing else reaches the handler: not another Servers route, not a query, not a file download.
 func allowedServersCall(method, path string) bool {
 	switch method {
 	case http.MethodPost:
-		return srvPullsPath.MatchString(path)
+		return srvPullsPath.MatchString(path) || path == mongoVersionsAcceptPath
 	case http.MethodGet:
 		return srvPullsPath.MatchString(path) || srvPullPath.MatchString(path)
 	case http.MethodDelete:

@@ -29,7 +29,7 @@ unravis blackbox disks |
 unravis blackbox doctor | --only string
 unravis blackbox events | --end string, --host string, --id string, --start string
 unravis blackbox facts | --end string, --host string, --id string, --start string
-unravis blackbox fix-script | --why string
+unravis blackbox fix-script | --login string, --why string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
 unravis blackbox record get | --area string
@@ -106,6 +106,9 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources mongo-versions accept | --key string
+unravis sources mongo-versions list | 
+unravis sources mongo-versions | 
 unravis sources scan | 
 unravis sources show | 
 unravis sources | 
