@@ -46,6 +46,18 @@ export const MAX_REOPENS = 3;
 // A resumable AI step (needs: ai, resume: true) whose worker was interrupted is continued in the same Claude session, at most this often.
 export const MAX_RESUMES = 2;
 export const LANES = new Set(['product', 'enablement']);
+
+/** Running headless AI steps in every packet but `except`, read from the progress files. */
+function runningAi(packetsDir, except) {
+  let used = 0;
+  for (const id of listPackets(packetsDir)) {
+    if (id === except) continue;
+    const packet = readJson(path.join(packetsDir, id, 'packet.json'));
+    const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    for (const step of packet?.steps ?? []) if (step.needs === 'ai' && progress?.steps?.[step.name]?.status === 'running') used++;
+  }
+  return used;
+}
 const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
@@ -141,6 +153,12 @@ export function classifyLimit(text, now) {
     return { kind: 'auth' };
   }
   return null;
+}
+
+// Claude's stream-json output reports the rate-limit window on every run ("rate_limit_event", "rateLimitType", "resetsAt") even
+// when nothing is limited: only plain text lines and the final result line are read for limits and sign-in failures.
+export function aiOutcomeText(text) {
+  return String(text ?? '').split(/\r?\n/u).filter((line) => !line.trimStart().startsWith('{') || /"type"\s*:\s*"result"/u.test(line)).join('\n');
 }
 
 const freshStep = () => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null });
@@ -430,7 +448,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
             continue;
           }
           // Only an AI command's output is read for usage limits and sign-in failures: a failing test that prints 401 is a failure.
-          const limit = step.needs === 'ai' ? classifyLimit(logTail(jobsDir, s.jobId), now) : null;
+          const limit = step.needs === 'ai' ? classifyLimit(aiOutcomeText(logTail(jobsDir, s.jobId)), now) : null;
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
@@ -536,23 +554,49 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       if (act) writeProgress(dir, progress);
       return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists });
     }
-    if (step.needs === 'ai' && slots.used >= slots.max) {
+    let session = [];
+    let command = null;
+    // The slot is claimed under one lock shared by every pass (pulse, watchdog, completion events) and recounted from the files,
+    // so two passes advancing different packets at the same moment cannot both take the last slot.
+    if (step.needs === 'ai' && act) {
+      const claimed = await withPacketLock(path.join(path.dirname(dir), '.ai-slots'), async () => {
+        slots.used = Math.max(slots.used, runningAi(path.dirname(dir), packet.id));
+        if (slots.used >= slots.max) return false;
+        return prepareLaunch();
+      });
+      if (!claimed) {
+        actions.push({ packet: packet.id, step: step.name, result: `waiting for an AI worker slot (${slots.used} of ${slots.max} in use)` });
+        return { rows, actions };
+      }
+    } else if (step.needs === 'ai' && slots.used >= slots.max) {
       actions.push({ packet: packet.id, step: step.name, result: `waiting for an AI worker slot (${slots.used} of ${slots.max} in use)` });
       return { rows, actions };
+    } else prepareLaunch();
+    if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
+    try {
+      await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
+        timeoutMs: step.timeoutMinutes ? step.timeoutMinutes * 60_000 : null, heartbeatMs: step.heartbeatMs, artifacts: step.check?.files ?? [],
+        ...(launch ? { launch } : {}) });
+      actions.push({ packet: packet.id, step: step.name, result: `started ${s.jobId}` });
+    } catch (error) {
+      failOrHold(step, s, `could not start: ${error.message}`);
     }
-    // A resumable step names its session: the first run creates it (--session-id), every later run continues it (--resume), decided
-    // by whether its transcript exists, not by the attempt count (a worker killed before it wrote anything simply starts).
-    let session = [];
-    let prompt = step.needs === 'ai' && !step.resume ? resumePrompt(packet, step, dir) : workerPrompt(packet, step);
-    if (step.resume) {
-      s.sessionId ??= stepSessionId(packet.id, step.name);
-      const resuming = transcriptExists(transcriptPath(packet.cwd, s.sessionId));
-      session = [resuming ? '--resume' : '--session-id', s.sessionId];
-      if (resuming) prompt = continuePrompt(packet, step, s.lastInterruption);
+    return { rows, actions };
+
+    function prepareLaunch() {
+      // A resumable step names its session: the first run creates it (--session-id), every later run continues it (--resume), decided
+      // by whether its transcript exists, not by the attempt count (a worker killed before it wrote anything simply starts).
+      session = [];
+      let prompt = step.needs === 'ai' && !step.resume ? resumePrompt(packet, step, dir) : workerPrompt(packet, step);
+      if (step.resume) {
+        s.sessionId ??= stepSessionId(packet.id, step.name);
+        const resuming = transcriptExists(transcriptPath(packet.cwd, s.sessionId));
+        session = [resuming ? '--resume' : '--session-id', s.sessionId];
+        if (resuming) prompt = continuePrompt(packet, step, s.lastInterruption);
     }
     // 'node' is this Node (a scheduled task's PATH may not have one); the command was checked against the rules above.
     const named = step.needs === 'ai' ? [...ai.command, ...session, prompt] : step.command;
-    const command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
+    command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
     s.jobId = `${packet.id}.${step.name}.${s.runs}`;
@@ -566,18 +610,10 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     }
     if (step.needs === 'ai') slots.used++;
     note(step.name, `starting ${s.jobId}${session.length ? ` (${session[0] === '--resume' ? 'resumes' : 'opens'} session ${s.sessionId})` : ''}`);
-    if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
     // Recorded before the launch: a pass that dies in between finds the job missing and starts it again, never twice.
-    writeProgress(dir, progress);
-    try {
-      await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
-        timeoutMs: step.timeoutMinutes ? step.timeoutMinutes * 60_000 : null, heartbeatMs: step.heartbeatMs, artifacts: step.check?.files ?? [],
-        ...(launch ? { launch } : {}) });
-      actions.push({ packet: packet.id, step: step.name, result: `started ${s.jobId}` });
-    } catch (error) {
-      failOrHold(step, s, `could not start: ${error.message}`);
+    if (act) writeProgress(dir, progress);
+    return true;
     }
-    return { rows, actions };
   }
   if (!progress.completedAt) { progress.completedAt = new Date(now).toISOString(); note('*', 'all steps done'); }
   actions.push({ packet: packet.id, result: 'complete' });
@@ -618,7 +654,7 @@ export async function settleStep(packetsDir, id, stepName, verb, note = '', now 
     } else {
       if (!['escalated', 'blocked-external'].includes(s.status)) throw new Error(`step ${stepName} is ${s.status}, not escalated or blocked`);
       if (step.mutates && !ownerConfirmed) throw new InvalidTransition(`step ${stepName} changes the repository: running it again needs the owner's confirmation on an interactive console`);
-      Object.assign(s, { status: 'pending', attempts: 0, externalWaits: 0, nextAttemptAt: 0, reason: `re-armed by hand: ${note}` });
+      Object.assign(s, { status: 'pending', attempts: 0, externalWaits: 0, resumes: 0, nextAttemptAt: 0, reason: `re-armed by hand: ${note}` });
     }
     progress.history.push({ at: new Date(now).toISOString(), step: stepName, text: `${verb}: ${note}` });
     writeProgress(dir, progress);
@@ -656,7 +692,11 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   const packetsDir = path.join(stateDir, 'packets');
   const jobsDir = path.join(stateDir, 'jobs');
   const ids = listPackets(packetsDir).filter((id) => !only || id === only);
-  if (!ids.length) return { rows: [], actions: [] };
+  if (!ids.length) {
+    // No packets is a state too: the dashboard tells "idle" from "never written" by the time stamp.
+    if (act && !only) { try { writeWorkers(stateDir, workerState(stateDir, Date.now(), null)); } catch { /* view only */ } }
+    return { rows: [], actions: [] };
+  }
   const required = new Set();
   for (const id of ids) {
     const packet = readJson(path.join(packetsDir, id, 'packet.json'));

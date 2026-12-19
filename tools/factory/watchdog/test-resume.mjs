@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { pidAlive, processStarts, readJson, writeOnce } from './lib/jobs.mjs';
 import {
-  addPacket, advancePackets, MAX_RESUMES, packetJobPids, stepSessionId, transcriptPath, validatePacket, workerState,
+  addPacket, advancePackets, aiOutcomeText, classifyLimit, settleStep, MAX_RESUMES, packetJobPids, stepSessionId, transcriptPath, validatePacket, workerState,
 } from './lib/packets.mjs';
 
 const fast = { delays: [0, 0, 0], staleMs: 1500, startGraceMs: 20_000 };
@@ -50,7 +50,9 @@ test('stable session id per packet step, transcript path as Claude Code stores i
   assert.match(a, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
   assert.equal(stepSessionId('doc-fix', 'edit'), a, 'same packet and step, same session: every runner names one conversation');
   assert.notEqual(stepSessionId('doc-fix', 'review'), a);
-  assert.equal(path.basename(path.dirname(transcriptPath('D:\\Projects\\x y', a, { CLAUDE_CONFIG_DIR: 'C:\\h' }))), 'D--Projects-x-y');
+  const [cwd, folder] = process.platform === 'win32' ? ['D:\\Projects\\x y', 'D--Projects-x-y'] : ['/home/u/x y', '-home-u-x-y'];
+  assert.equal(path.basename(path.dirname(transcriptPath(cwd, a, { CLAUDE_CONFIG_DIR: path.resolve('h') }))), folder);
+  assert.equal(path.basename(transcriptPath(cwd, a, {})), `${a}.jsonl`);
 });
 
 test('validation: resume only on an ai step that is not mutates; lane is product or enablement', () => {
@@ -81,10 +83,8 @@ if(process.argv.includes('--session-id')){setInterval(()=>{},1e6)}else{fs.writeF
   r = await pass(s, { ai, transcriptExists });
   assert.match(r.actions[0].result, /^stopped doc-fix\.edit\.1: worker stopped responding/u);
   assert.equal(r.actions[1].result, 'started doc-fix.edit.2', 'resumed in the same pass, no person involved');
-  const lines = fs.readFileSync(calls, 'utf8').trim().split('\n');
   await waitFor(() => fs.readFileSync(calls, 'utf8').trim().split('\n').length === 2);
   const [first, second] = fs.readFileSync(calls, 'utf8').trim().split('\n').map((line) => JSON.parse(line));
-  assert.equal(lines.length >= 1, true);
   assert.deepEqual(first.slice(0, 2), ['--session-id', session]);
   assert.deepEqual(second.slice(0, 2), ['--resume', session], 'continued the same conversation, not a fresh one');
   assert.match(second[2], /You were interrupted/u);
@@ -135,4 +135,45 @@ test('one AI worker slot: the product packet claims it before an engineering-ena
   assert.deepEqual(state.aiSlots, { max: 1, used: 1, headless: true });
   assert.deepEqual(state.workers.map((w) => [w.packet, w.lane, w.actor, w.status]),
     [['a-factory', 'enablement', 'ai-worker', 'pending'], ['z-unravis', 'product', 'ai-worker', 'running']]);
+});
+
+test('stream-json rate-limit status on a normal run is not a usage limit; a real limit in the result line still is', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z');
+  const normal = [
+    '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797733200,"rateLimitType":"five_hour"}}',
+    '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Edit failed"}',
+  ].join('\n');
+  assert.equal(classifyLimit(normal, now)?.kind, 'usage-limit', 'read whole, this ordinary failure looks like a usage limit (the filter is needed)');
+  assert.equal(classifyLimit(aiOutcomeText(normal), now), null);
+  const limited = '{"type":"result","is_error":true,"result":"Claude AI usage limit reached|1797733200"}';
+  assert.deepEqual(classifyLimit(aiOutcomeText(limited), now), { kind: 'usage-limit', resetAt: 1797733200000 });
+  assert.match(aiOutcomeText('plain text: 401 Unauthorized'), /401/u);
+});
+
+test('the AI slot holds across two passes running at the same moment on different packets', async (t) => {
+  const s = sandbox(t);
+  for (const id of ['p-one', 'p-two']) addPacket(s.packetsDir, { schema: 1, id, cwd: s.work, steps: [{ name: 'edit', needs: 'ai', resume: true, prompt: 'x' }] });
+  const ai = { command: ['claude', '-p'], maxConcurrent: 1 };
+  const slow = async () => { await new Promise((resolve) => setTimeout(resolve, 200)); return 4242; };
+  // Two passes started together, each limited to one packet (as a pulse and a completion event would be).
+  const [a, b] = await Promise.all(['p-one', 'p-two'].map((only) => pass(s, { ai, only, launch: slow, transcriptExists: () => false })));
+  const started = [...a.actions, ...b.actions].filter((x) => x.result.startsWith('started'));
+  assert.equal(started.length, 1, `exactly one worker started: ${JSON.stringify([...a.actions, ...b.actions])}`);
+});
+
+test('a re-armed step gets its resumes back', async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'rearm', cwd: s.work, steps: [{ name: 'edit', needs: 'ai', resume: true, prompt: 'x' }] });
+  const ai = { command: ['claude', '-p'] };
+  for (let i = 1; i <= MAX_RESUMES + 1; i++) {
+    await pass(s, { ai, launch: noLaunch, transcriptExists: () => i > 1 });
+    writeOnce(path.join(s.jobsDir, `rearm.edit.${i}`, 'done.json'), { schema: 1, id: `rearm.edit.${i}`, status: 'killed', exitCode: null, error: 'killed' });
+  }
+  await pass(s, { ai, launch: noLaunch });
+  assert.equal(progress(s, 'rearm').steps.edit.status, 'escalated');
+  await settleStep(s.packetsDir, 'rearm', 'edit', 'retry', 'checked the worker log');
+  assert.equal(progress(s, 'rearm').steps.edit.resumes, 0);
+  const r = await pass(s, { ai, launch: noLaunch, transcriptExists: () => true });
+  assert.equal(r.actions.at(-1).result, `started rearm.edit.${MAX_RESUMES + 2}`);
+  assert(readJson(path.join(s.jobsDir, `rearm.edit.${MAX_RESUMES + 2}`, 'job.json')).command.includes('--resume'), 'still the same session');
 });

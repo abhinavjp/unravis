@@ -32,7 +32,12 @@ Claude session) keeps full autonomy inside its step. No new layer: the existing 
   using an attempt, at most `MAX_RESUMES` (2) times, then escalated. It is not resumed while the old worker process could not be
   stopped (one writer per session). Its evidence is bound to the revision it produced (it edits the tree), like `mutates`.
 - **Allocation:** packets carry `lane: product | enablement` (default product); product packets are advanced first and claim AI slots
-  first; `continuity.json` `ai.maxConcurrent` (default 1) caps headless AI workers across packets.
+  first; `continuity.json` `ai.maxConcurrent` (default 1) caps headless AI workers across packets. The slot is claimed under one
+  lock shared by every pass (pulse, watchdog, completion events) and recounted from the progress files, so two concurrent passes
+  cannot both take the last slot (tested).
+- Claude's `stream-json` output carries a `rate_limit_event` on every run; only plain lines and the final `result` line are read for
+  usage-limit and sign-in failures, so an ordinary failed worker is not parked for an hour as "limited" (found in the proof logs).
+- `packet.mjs retry` on an escalated resumable step also gives it its resumes back; it still continues the same session.
 - **State for the dashboard:** every acting pass writes `<state>/workers.json` (also `packet.mjs workers --json`): per packet its lane,
   current step, actor (`ai-worker` = headless Claude, `runner` = unattended machine step, `owner`, `person-or-thread`), status, claim,
   session, attempts, resumes, and each interruption with the job that resumed it; plus AI slot use and counts.
@@ -64,7 +69,8 @@ in both logs, `attempts` 1, `resumes` 1, `workers.json` shows the recovery `edit
 
 Tests: `tools/factory/watchdog/test-resume.mjs` (stable session id and transcript path; validation; a real killed worker resumed with
 `--resume`, attempt not used, both runs' evidence kept, no third run; resumes bounded then escalated; one AI slot taken by the product
-packet before the enablement one). `test-continuity.mjs` still passes (27/27).
+packet before the enablement one; the slot under two concurrent passes; the stream-json limit filter; re-arm), 8/8 on Windows and in
+a Linux `node:22.23.5` container. `test-continuity.mjs` still passes (27/27).
 
 ## Not done / not proven
 
