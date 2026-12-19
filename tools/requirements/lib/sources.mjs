@@ -41,14 +41,19 @@ export function blCommits(ref, rcMap) {
 }
 
 export function parseBacklog(path = 'docs/BACKLOG.md') {
-  const lines = readFileSync(path, 'utf8').split(/\r?\n/); let sec = ''; const items = [];
+  return parseBacklogText(readFileSync(path, 'utf8'));
+}
+
+// Same parse from text, so a reader of `git show <ref>:docs/BACKLOG.md` (the factory status page) counts items the same way.
+export function parseBacklogText(text) {
+  const lines = String(text).split(/\r?\n/); let sec = ''; const items = [];
   lines.forEach((l, i) => {
     if (/^#{1,4} /.test(l)) { sec = l.replace(/^#+ /, ''); return; }
     const m = l.match(/^- \[([ xX~])\] \*\*(BL-[\w.-]+)\*\*\s*(.*)$/);
     if (!m) return;
     const body = m[3];
     const tag = body.match(/^\[([^\]]*)\]/)?.[1] ?? '';
-    items.push({ id: m[2], line: i + 1, section: sec, ticked: m[1] !== ' ', tag, text: body,
+    items.push({ id: m[2], line: i + 1, section: sec, ticked: m[1] !== ' ', mark: m[1], tag, text: body,
       ownerAsk: /owner (ask|request|decision|order|rule|wish)|nachi (said|asked)|approved/i.test(body),
       targetRc: Number(body.match(/\brc\.(\d+)/)?.[1] ?? NaN) || null,
       priority: tag.match(/Must|Should|Could|Won't/)?.[0] ?? '' });
