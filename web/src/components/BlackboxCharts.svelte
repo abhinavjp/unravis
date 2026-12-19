@@ -507,12 +507,12 @@
       {/if}
     </div>
     <div class="bbc-head-actions">
-      {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
-      {#if !showIntro}<button type="button" class="quiet-button" title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
+      {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" data-bbc-tour title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
+      {#if !showIntro}<button type="button" class="quiet-button" data-bbc-help-show title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
       {#if onCoverage || !inline}
         <span class="chd-acts">
           {#if onCoverage}<button type="button" class="secondary-button" data-act="open-coverage" title={COVERAGE_TEXT.openHint} onclick={onCoverage}>{COVERAGE_TEXT.open}</button>{/if}
-          {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
+          {#if !inline}<button type="button" class="bbc-close" data-bbc-close aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
         </span>
       {/if}
     </div>
@@ -525,41 +525,41 @@
       <section class="bbc-intro" aria-labelledby="bbc-intro-title">
         <h3 id="bbc-intro-title">{T.introTitle}</h3>
         <ol><li>{T.intro1}</li><li>{T.intro2}</li><li>{T.intro3}</li></ol>
-        <button type="button" class="secondary-button" title={T.introDismissHint} onclick={() => setIntro(false)}>{T.introDismiss}</button>
+        <button type="button" class="secondary-button" data-bbc-intro-dismiss title={T.introDismissHint} onclick={() => setIntro(false)}>{T.introDismiss}</button>
       </section>
     {/if}
     <div class="bbc-bar">
       <div class="bbc-seg" role="group" aria-label={T.window}>
         {#each Object.keys(PRESET_LABELS) as p (p)}
-          <button type="button" class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
+          <button type="button" data-bbc-preset={p} class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
         {/each}
       </div>
       <div class="bbc-seg bbc-views" role="group" aria-label={T.viewLabel}>
-        <button type="button" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
-        <button type="button" class:on={view === 'happened'} aria-pressed={view === 'happened'} title={T.viewHappenedHint} onclick={() => { view = 'happened'; }}>{T.viewHappened}</button>
-        <button type="button" class:on={view === 'latest'} aria-pressed={view === 'latest'} title={T.viewLatestHint} onclick={() => { view = 'latest'; }}>{T.viewLatest}</button>
-        <button type="button" class:on={view === 'everything'} aria-pressed={view === 'everything'} title={T.viewEverythingHint} onclick={() => { view = 'everything'; }}>{T.viewEverything}</button>
+        <button type="button" data-bbc-view="charts" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
+        <button type="button" data-bbc-view="happened" class:on={view === 'happened'} aria-pressed={view === 'happened'} title={T.viewHappenedHint} onclick={() => { view = 'happened'; }}>{T.viewHappened}</button>
+        <button type="button" data-bbc-view="latest" class:on={view === 'latest'} aria-pressed={view === 'latest'} title={T.viewLatestHint} onclick={() => { view = 'latest'; }}>{T.viewLatest}</button>
+        <button type="button" data-bbc-view="everything" class:on={view === 'everything'} aria-pressed={view === 'everything'} title={T.viewEverythingHint} onclick={() => { view = 'everything'; }}>{T.viewEverything}</button>
       </div>
       {#if view === 'charts'}
         <div class="bbc-labelled">
           <span class="bbc-seg-label" aria-hidden="true" title={T.scaleHint}>{T.scale}</span>
           <div class="bbc-seg" role="group" aria-label={T.scale}>
-            <button type="button" class:on={!log} aria-pressed={!log} title={T.linearHelp} onclick={() => { log = false; }}>{T.linear}</button>
-            <button type="button" class:on={log} aria-pressed={log} title={T.logHelp} onclick={() => { log = true; }}>{T.log}</button>
+            <button type="button" data-bbc-scale="linear" class:on={!log} aria-pressed={!log} title={T.linearHelp} onclick={() => { log = false; }}>{T.linear}</button>
+            <button type="button" data-bbc-scale="log" class:on={log} aria-pressed={log} title={T.logHelp} onclick={() => { log = true; }}>{T.log}</button>
           </div>
         </div>
         {#if answer && drawn.length}
           <div class="bbc-seg" role="group" aria-label={T.zoomGroup}>
-            <button type="button" title={T.zoomEarlierHint} onclick={() => moveZoom('earlier')}>{T.zoomEarlier}</button>
-            <button type="button" title={T.zoomLaterHint} onclick={() => moveZoom('later')}>{T.zoomLater}</button>
-            <button type="button" title={T.zoomInHint} onclick={() => moveZoom('in')}>{T.zoomIn}</button>
-            <button type="button" title={T.zoomOutHint} onclick={() => moveZoom('out')}>{T.zoomOut}</button>
+            <button type="button" data-bbc-zoom="earlier" title={T.zoomEarlierHint} onclick={() => moveZoom('earlier')}>{T.zoomEarlier}</button>
+            <button type="button" data-bbc-zoom="later" title={T.zoomLaterHint} onclick={() => moveZoom('later')}>{T.zoomLater}</button>
+            <button type="button" data-bbc-zoom="in" title={T.zoomInHint} onclick={() => moveZoom('in')}>{T.zoomIn}</button>
+            <button type="button" data-bbc-zoom="out" title={T.zoomOutHint} onclick={() => moveZoom('out')}>{T.zoomOut}</button>
           </div>
         {/if}
-        {#if zoom}<button type="button" class="secondary-button" title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
-        {#if narrow}<button type="button" class="secondary-button" aria-expanded={sideOpen} title={T.sideToggleHint} onclick={() => { sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
+        {#if zoom}<button type="button" class="secondary-button" data-bbc-zoom-read title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
+        {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen} title={T.sideToggleHint} onclick={() => { sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
       {/if}
-      {#if back.length}<button type="button" class="quiet-button" title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
+      {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
     </div>
     <!-- What the log scale means is written out while it is chosen, not only in a tooltip that keyboard and touch users never see (SWEEP-F2-S7). -->
     {#if view === 'charts' && log}<p class="bbc-note">{T.scaleHint}</p>{/if}
@@ -568,15 +568,15 @@
       {#if view === 'charts'}
       <aside class="bbc-side" class:folded={narrow && !sideOpen}>
         <div class="bbc-tabs" role="group" aria-label={T.sideLabel}>
-          <button type="button" aria-pressed={tab === 'counters'} class:on={tab === 'counters'} title={T.tabCountersHint} onclick={() => { tab = 'counters'; }}>{T.tabCounters}</button>
-          <button type="button" aria-pressed={tab === 'processes'} class:on={tab === 'processes'} title={T.tabProcessesHint} onclick={() => { tab = 'processes'; }}>{T.tabProcesses}</button>
+          <button type="button" data-bbc-tab="counters" aria-pressed={tab === 'counters'} class:on={tab === 'counters'} title={T.tabCountersHint} onclick={() => { tab = 'counters'; }}>{T.tabCounters}</button>
+          <button type="button" data-bbc-tab="processes" aria-pressed={tab === 'processes'} class:on={tab === 'processes'} title={T.tabProcessesHint} onclick={() => { tab = 'processes'; }}>{T.tabProcesses}</button>
         </div>
         {#if tab === 'counters'}
           {#if quick.length}
             <div class="bbc-quick">
               <strong>{T.quickTitle}</strong>
               {#each quick as x (x.q.id)}
-                <button type="button" class="bbc-q" title={x.q.hint} onclick={() => ask(x.q, x.keys)}>{x.q.label}</button>
+                <button type="button" class="bbc-q" data-bbc-quick={x.q.id} title={x.q.hint} onclick={() => ask(x.q, x.keys)}>{x.q.label}</button>
               {/each}
             </div>
           {/if}
@@ -588,8 +588,8 @@
           {/if}
           <input class="bbc-search" type="search" placeholder={T.search} aria-label={T.search} title={T.searchHint} bind:value={search} />
           <div class="bbc-pick-actions">
-            <button type="button" class="quiet-button" title={T.resetHint} onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.reset}</button>
-            <button type="button" class="quiet-button" title={T.clearHint} onclick={() => { keys = []; }}>{T.clear}</button>
+            <button type="button" class="quiet-button" data-bbc-reset title={T.resetHint} onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.reset}</button>
+            <button type="button" class="quiet-button" data-bbc-clear title={T.clearHint} onclick={() => { keys = []; }}>{T.clear}</button>
           </div>
           <div class="bbc-list" role="group" aria-label={T.pickerTitle}>
             {#each shownGroups as g (g.group)}
@@ -650,7 +650,7 @@
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
           {#if busy}<p class="bbc-note" role="status">{T.reading}</p>{/if}
-          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
+          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
         {#if view === 'charts'}
@@ -661,7 +661,7 @@
                 <p class="bbc-empty-title">{tab === 'processes' ? T.procNone : T.pickSome}</p>
                 {#if tab !== 'processes'}
                   <p class="bbc-empty-help">{T.pickSomeHelp}</p>
-                  <button type="button" class="secondary-button" onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.useDefault}</button>
+                  <button type="button" class="secondary-button" data-bbc-use-default onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.useDefault}</button>
                 {/if}
               </div>
             {/if}
@@ -695,10 +695,10 @@
                   {@const c = colourOf.get(d.key)}
                   <tr class:focus={focusKey === d.key}>
                     <td><span class="bbc-swatch {c?.dash ?? 'solid'}" style:--sw={c?.color ?? 'transparent'} aria-hidden="true"></span></td>
-                    <th scope="row"><button type="button" class="bbc-rowbtn" aria-pressed={focusKey === d.key} title={T.rowHint(d.title)} onclick={() => pickFocus(d.key)}>{d.title}</button></th>
+                    <th scope="row"><button type="button" class="bbc-rowbtn" data-bbc-row={d.key} aria-pressed={focusKey === d.key} title={T.rowHint(d.title)} onclick={() => pickFocus(d.key)}>{d.title}</button></th>
                     <td>{formatValue(d.unit, f.last)}</td><td>{formatValue(d.unit, f.avg)}</td><td>{formatValue(d.unit, f.min)}</td><td>{formatValue(d.unit, f.max)}</td>
                     <td class="bbc-when">{whenText(f.maxAt)}</td>
-                    <td>{#if tab === 'counters'}<button type="button" class="bbc-x" aria-label={T.remove(d.title)} title={T.remove(d.title)} onclick={() => toggle(d.key)}>×</button>{/if}</td>
+                    <td>{#if tab === 'counters'}<button type="button" class="bbc-x" data-bbc-remove={d.key} aria-label={T.remove(d.title)} title={T.remove(d.title)} onclick={() => toggle(d.key)}>×</button>{/if}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -763,7 +763,7 @@
                             <strong>{it.title}</strong>
                             {#if it.kind === 'held'}
                               {#if it.chip}<span class="bbc-tag">{it.chip}</span>{/if}
-                              <button type="button" class="bbc-qmark" aria-label={T.helpOpen} title={T.helpOpenHint} aria-expanded={helpOpen === it.id} aria-controls={helpId(it.id)} onclick={() => toggleHelp(it.id)}>?</button>
+                              <button type="button" class="bbc-qmark" data-bbc-held-help aria-label={T.helpOpen} title={T.helpOpenHint} aria-expanded={helpOpen === it.id} aria-controls={helpId(it.id)} onclick={() => toggleHelp(it.id)}>?</button>
                             {/if}
                           </div>
                           {#if it.kind === 'held'}
@@ -771,7 +771,7 @@
                           {:else if (it.kind === 'restart' || it.kind === 'crash') && it.end}
                             <div class="bbc-sub">{T.gapVerdict(clock(it.t), clock(it.end), lengthWords((it.end - it.t) / 1000))}{#if it.clean} {T.gapClean}{/if}</div>
                             {#if near.length}
-                              <button type="button" class="secondary-button bbc-gap-action" title={T.showNearHint} onclick={() => showNearbyEvents(near)}>{T.showNear(andList(near.map(clock)))}</button>
+                              <button type="button" class="secondary-button bbc-gap-action" data-bbc-show-near title={T.showNearHint} onclick={() => showNearbyEvents(near)}>{T.showNear(andList(near.map(clock)))}</button>
                             {/if}
                           {:else if it.detail}<div class="bbc-sub">{it.detail}</div>{/if}
                         </div>

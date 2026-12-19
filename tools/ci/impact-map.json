@@ -1137,6 +1137,22 @@
     "analysis",
     "case-home"
    ],
+   "bbmx2-blackbox-charts.spec.ts": [
+    "blackbox-charts",
+    "blackbox"
+   ],
+   "bbmx2-blackbox-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bbmx2-blackbox-tools.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-lanes.spec.ts": [
+    "blackbox-charts",
+    "timeline",
+    "blackbox"
+   ],
    "bbmx2-saved-connections.spec.ts": [
     "sources",
     "keeper"
