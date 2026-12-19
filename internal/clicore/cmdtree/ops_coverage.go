@@ -11,6 +11,7 @@ import (
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	bbstate "api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/clioffline"
 	"api-audit-explorer/internal/mcp"
@@ -278,6 +279,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				SQLStale:         ct.Stale,
 				AgeSeconds:       age,
 				Truncated:        truncated,
+				Locked:           sqlRead.Report.Locked,
 				Now:              now,
 				WindowEnd:        end,
 			})
@@ -292,6 +294,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				Rows:           sqlRowsByKind,
 				Service:        out.ServiceState,
 				Readable:       out.Readable,
+				Locked:         sqlRead.Report.Locked,
 				Profile:        out.Profile,
 				Known:          sqlProfileKnown,
 				ChecksExplicit: sqlChecksExplicit,
@@ -304,8 +307,12 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		if !ct.Recorded {
 			ct.Reason = mcp.BlackboxTypeReason(kind, nil, truncated)
 		}
+		sqlWord := sqlVerdictOf(kind, sqlServiceState)
+		if kind == mcp.BlackboxTypeSQL && sqlWord == "" && sqlRead.Report.Locked && ct.State == string(bbstate.StateInsufficientPermissions) {
+			sqlWord = "not-reported" // locked sample files: the row cannot tell, it never says nothing was recorded
+		}
 		verdict := coverage.RowVerdict(coverage.Input{Type: kind, Last: ct.Last, Heartbeat: hostLast, Now: end, Truncated: truncated,
-			SQLVerdict: sqlVerdictOf(kind, sqlServiceState)})
+			SQLVerdict: sqlWord})
 		ct.Status, ct.StatusSay, ct.BehindHostSeconds = verdict.Status, verdict.Say, verdict.BehindHostSeconds
 		data.DataTypes = append(data.DataTypes, ct)
 	}

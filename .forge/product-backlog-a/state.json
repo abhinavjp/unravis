@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "product-backlog-a",
+  "title": "BL-1170: locked SQL sample files read insufficient_permissions, not service_unavailable",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9333f76"
+          ],
+          "rev": "9333f76dc509eb8c99a79903464c4dfb65899072",
+          "at": "2026-12-19T21:28:34.600Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9333f76"
+          ],
+          "rev": "9333f76dc509eb8c99a79903464c4dfb65899072",
+          "at": "2026-12-19T21:28:46.657Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5bf04f2"
+          ],
+          "rev": "5bf04f20aba543d345ebac65cb7236ab5b3dcedc",
+          "at": "2026-12-19T22:03:03.295Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5bf04f2"
+          ],
+          "rev": "5bf04f20aba543d345ebac65cb7236ab5b3dcedc",
+          "at": "2026-12-19T22:03:27.002Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ef673f9"
+          ],
+          "rev": "ef673f9647b2e3d734494f30bc57884888588b8e",
+          "at": "2026-12-19T22:27:52.355Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ef673f9"
+          ],
+          "rev": "ef673f9647b2e3d734494f30bc57884888588b8e",
+          "at": "2026-12-19T22:28:13.266Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-19T22:28:13.266Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:18:57.550Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1170: locked SQL sample files read insufficient_permissions, not service_unavailable"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:18:57.550Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/product-backlog-a\",\"thread\":null,\"backlog\":[\"BL-1170\"]}"
+    },
+    {
+      "at": "2026-12-19T21:28:34.600Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-19T21:28:46.657Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T22:03:03.295Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T22:03:27.002Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T22:27:52.355Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T22:28:13.266Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/product-backlog-a",
+    "thread": null,
+    "backlog": [
+      "BL-1170"
+    ]
+  }
+}

@@ -603,7 +603,11 @@ type bbSeriesIn struct {
 	Gaps           []BlackboxGap     `json:"gaps"`
 	HostBreaks     []BlackboxGap     `json:"hostBreaks"`
 	Markers        []bbMarkerIn      `json:"markers"`
-	Read           struct {
+	// SQL is what the app's read of the SQL sample files rests on: Locked means the reading account may not open them.
+	SQL *struct {
+		Locked bool `json:"locked"`
+	} `json:"sql"`
+	Read struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
 		Torn    int               `json:"torn"`

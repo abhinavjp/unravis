@@ -51,6 +51,8 @@ type SQLKindInput struct {
 	Service string
 	// Readable says whether the SQL service's own files were read in this window (the sql entry's own Readable).
 	Readable bool
+	// Locked is SQLStateInput.Locked: the sample files may not be opened by this account.
+	Locked bool
 	// Profile is the sql.profile word (standard, everything, deep or unknown), named in a disabled kind's Say.
 	Profile string
 	// Known is false when the settings file that lists the recorded kinds could not be read: then nothing can be
@@ -153,6 +155,9 @@ func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
 		// fresh rows the same priority over a stale service word). There is no per-kind timestamp to give
 		// state.Observed, so the shared state word is reported without forging one.
 		return SQLKindState{Kind: kind, State: string(state.StateObserved), Say: state.SayFor(state.StateObserved)}
+	}
+	if lockedOut(in.Locked, in.Rows[kind], svc) {
+		return SQLKindState{Kind: kind, State: string(state.StateInsufficientPermissions), Say: sqlLockedSay}
 	}
 	if svc != ServiceWorking {
 		ans, err := sqlStateFromService(SQLStateInput{ServiceState: in.Service}, svc, -1)
