@@ -1,6 +1,6 @@
 import type { SavedSqlConnection, SavedRedisConnection, RedisConnectionInput, RecentConnection, RememberConnectionInput, SqlConnectionInput, SqlTestRequest, CheckConnectionRequest, CheckConnectionAnswer, SqlAccessReport } from './types';
 import type { Settings, ThisPc, RedisCredentialRequest, MongoCredentialRequest, SqlSetupRequest, SqlSetupAnswer } from './blackbox';
-import { outcomeOfAnswer, outcomeOfSqlFailure, type MongoWhole, type Outcome, type RemoteAsk, type RedisWhole, type SqlWhole } from './blackboxWhole';
+import { outcomeOfAnswer, outcomeOfSqlFailure, type MongoWhole, type Outcome, type RemoteAsk, type RedisWhole, type SqlCertState, type SqlWhole } from './blackboxWhole';
 import { redisCredentialBody, redisEncrypted, redisHostKey, redisSavedBody, redisSectionOf } from './blackboxRedis';
 import { mongoCredentialBody, mongoSectionOf } from './blackboxMongo';
 import { BBW_TEXT as T } from './copy/blackboxWholeCopy';
@@ -182,21 +182,22 @@ export async function runSql(f: SqlWhole, name: string, savedId: string, deps: D
       if (o.r !== 'ok') return { outcome: o };
       done = await deps.sqlSetup({ mode: 'windows', enable: true, ...(trust ? { trustServerCertificate: true } : {}) });
       if (trust) audit = auditOf(done);
-    } catch (e) { return { outcome: noAccessOr(e, deps) }; }
+    } catch (e) { return { outcome: noAccessOr(e, deps, f.cert) }; }
     const entry: SqlConnectionInput = { ...input, auth: 'windows', username: '', password: '', rememberPassword: false, server: input.server.trim() || '.', label: input.label.trim() || FORM.thisPcLabel };
     const listed = await listIt(f.keep, reuse, entry, deps.saveSql);
     return { outcome: done.grantScript ? { r: 'noaccess', why: T.nextAccess } : { r: 'ok' }, audit, ...listed };
   }
   if (!anyway) {
-    try { await deps.testSql(reuse ? { savedId } : input); }
-    catch (e) { return { outcome: outcomeOfSqlFailure(deps.codeOf(e), deps.say(e) || T.checkFailed) }; }
+    // A picked connection is tested with the same fields as Test only sends (HOTFIX-TRUST): the same settings give the same answer.
+    try { await deps.testSql(reuse ? { savedId, database: input.database, encrypt: input.encrypt, trustServerCertificate: input.trustServerCertificate } : input); }
+    catch (e) { return { outcome: outcomeOfSqlFailure(deps.codeOf(e), deps.say(e) || T.checkFailed, f.cert) }; }
   }
   const keep = f.keep ?? input.rememberPassword;
   const trust = input.trustServerCertificate === true && !reuse;
   // Nothing is kept: the recorder is set up with the typed login and the connection is not added to the saved list.
   if (!keep && !reuse && !anyway) {
     try { const done = await deps.sqlSetup({ mode: 'login', ...input, enable: true }); return { outcome: { r: 'ok' }, audit: trust ? auditOf(done) : undefined, listed: f.keep === undefined ? undefined : 'not' }; }
-    catch (e) { return { outcome: noAccessOr(e, deps) }; }
+    catch (e) { return { outcome: noAccessOr(e, deps, f.cert) }; }
   }
   let id = savedId;
   let listed: Listed | undefined = reuse ? 'already' : f.keep === undefined ? undefined : 'kept';
@@ -214,13 +215,15 @@ export async function runSql(f: SqlWhole, name: string, savedId: string, deps: D
     const done = reuse || (id && input.rememberPassword) ? await deps.sqlSetup({ mode: 'login', savedId: id, enable: true }) : await deps.sqlSetup({ mode: 'login', ...input, enable: true });
     return { outcome: { r: 'ok' }, savedId: id || undefined, listed, listedId: listed === 'kept' ? id : undefined, audit: trust ? auditOf(done) : undefined };
   }
-  catch (e) { return { outcome: noAccessOr(e, deps), savedId: id || undefined, listed, listedId: listed === 'kept' ? id : undefined }; }
+  catch (e) { return { outcome: noAccessOr(e, deps, f.cert), savedId: id || undefined, listed, listedId: listed === 'kept' ? id : undefined }; }
 }
 
 /** A refused "turn on" with a report that says the login cannot read enough is "no access"; any other refusal says why. */
-function noAccessOr(e: unknown, deps: Deps): Outcome {
+function noAccessOr(e: unknown, deps: Deps, cert?: SqlCertState): Outcome {
   const report = deps.reportOf(e);
   const why = deps.say(e);
   if (report && (report.verdict === 'needs-grant' || report.verdict === 'too-many-rights')) return { r: 'noaccess', why };
+  // The recorder's own set-up can fail on the certificate too: the same words as the test, by what was sent.
+  if (cert && ['certificate', 'trust-not-this-pc'].includes(deps.codeOf(e) ?? '')) return outcomeOfSqlFailure(deps.codeOf(e), why, cert);
   return { r: 'rejected', why: why || T.checkFailed };
 }
