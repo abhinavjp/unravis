@@ -120,7 +120,7 @@ func TestBL1211CollectorNamesInDocsAreAccepted(t *testing.T) {
 		name := regexp.MustCompile(`[A-Za-z][A-Za-z0-9.]*`)
 		checked := map[string]bool{}
 		for _, f := range files {
-			raw, rerr := os.ReadFile(f)
+			raw, rerr := os.ReadFile(f) //nolint:gosec // fixed repo doc paths
 			if rerr != nil {
 				t.Fatal(rerr)
 			}

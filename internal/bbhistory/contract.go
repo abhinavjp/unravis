@@ -283,11 +283,8 @@ const qtextCollector = "sqlDmv.qtext"
 // here, together with every "never served" guard it names (bbsql.NotServedKinds, the pull plan, ops untrusted rule, Code Mode scrub).
 func statementTextServed() bool { return false }
 
-// mainCollectors are the groups one hourly file's samples carry (the names of clioffline.GroupValues).
-var mainCollectors = []string{
-	"cpu", "memory", "disk", "network", "volumes", "procs", "logs", "http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO",
-	"events", "tcp", "aspnet", "memPressure", "vm", "dumps", "sqlLog", "extraCounters", "paths", "facts", "redis", "mongo", "mongoOps",
-}
+// mainCollectors are the groups one hourly file's samples carry, as the reader names them.
+var mainCollectors = clioffline.GroupNames()
 
 // sqlPrefix starts every SQL collector name.
 const sqlPrefix = "sqlDmv."

@@ -249,7 +249,7 @@ func (e *engine) intern(status, reason, evidence string) uint16 {
 		return c
 	}
 	e.table = append(e.table, ci)
-	c := uint16(len(e.table)) // 0 is "not set"
+	c := uint16(len(e.table)) //nolint:gosec // distinct triples of fixed words (plus one caller off-reason per collector), far under 65535; 0 is "not set"
 	e.codes[ci] = c
 	return c
 }
@@ -376,12 +376,12 @@ type ref struct {
 	sql  int // index in the hour's SQL samples, or -1
 }
 
+// eventLike says whether a collector records occurrences rather than readings: an hour with none of them is "no events", not a gap.
 func eventLike(c string) bool {
-	switch c {
-	case "events", "dumps", "sqlDmv.health", "sqlDmv.deadlocks":
-		return true
+	if isSQL(c) {
+		return bbsql.EventKinds[strings.TrimPrefix(c, sqlPrefix)]
 	}
-	return false
+	return hasContent[c] != nil
 }
 
 var hostWords = map[string]bool{blackbox.MissingHostSlow: true, blackbox.MissingHostBusy: true, blackbox.MissingHostError: true}
@@ -410,14 +410,18 @@ func missesCollector(s *blackbox.Sample, c string) bool {
 	return false
 }
 
-func contentful(s *blackbox.Sample, c string) bool {
-	switch c {
-	case "events":
+// hasContent holds, for each event collector of a main sample, whether a sample carries an occurrence of it.
+var hasContent = map[string]func(s *blackbox.Sample) bool{
+	"events": func(s *blackbox.Sample) bool {
 		return s.Events != nil && (len(s.Events.Events) > 0 || s.Events.Lost > 0 || s.Events.Unreadable > 0)
-	case "dumps":
-		return s.Dumps != nil && len(s.Dumps.Dumps) > 0
-	}
-	return true
+	},
+	"dumps": func(s *blackbox.Sample) bool { return s.Dumps != nil && len(s.Dumps.Dumps) > 0 },
+}
+
+// contentful says whether a sample that holds the collector also holds something of it.
+func contentful(s *blackbox.Sample, c string) bool {
+	has := hasContent[c]
+	return has == nil || has(s)
 }
 
 func (e *engine) run() *Error {

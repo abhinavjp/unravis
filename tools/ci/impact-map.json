@@ -30,6 +30,20 @@
  "reads": [
   {
    "paths": [
+    "MCP.md",
+    "docs/llms.txt",
+    "docs/blackbox/HISTORY-EXAMPLES.md",
+    "docs/blackbox/HISTORY-CONTRACT.md",
+    "internal/capdata/llms.txt"
+   ],
+   "dirs": [
+    "internal/bbhistory"
+   ],
+   "web": false,
+   "why": "internal/bbhistory/review_test.go reads these docs (every collector name they show must be accepted)"
+  },
+  {
+   "paths": [
     "MCP.md"
    ],
    "dirs": [

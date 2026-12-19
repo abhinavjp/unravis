@@ -61,7 +61,7 @@ func (r *recFixture) hour(hs time.Time, offset, step time.Duration, n int, mod f
 	var b strings.Builder
 	for i := 0; i < n; i++ {
 		at := hs.Add(offset + time.Duration(i)*step)
-		s := cpuSample(at, uint64(i+1), func(s *blackbox.Sample) {
+		s := cpuSample(at, uint64(i+1), func(s *blackbox.Sample) { //nolint:gosec // small test values
 			if mod != nil {
 				mod(i, s)
 			}
@@ -713,7 +713,7 @@ func TestBL1211SevenDaysStaysInsideMemoryBound(t *testing.T) {
 		if rd.Files != days*24 || rd.Samples != days*24*perHour || !rd.Complete {
 			t.Fatalf("read %+v", rd)
 		}
-		if grew := int64(peak.Load()) - int64(base.HeapAlloc); grew > heapBound {
+		if grew := int64(peak.Load()) - int64(base.HeapAlloc); grew > heapBound { //nolint:gosec // small test values
 			t.Errorf("heap grew by %d bytes, bound %d", grew, heapBound)
 		}
 		if len(resp.Timeline) != 1000 || resp.Page.NextCursor == "" {
