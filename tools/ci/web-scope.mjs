@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 // Paths outside web/ that web/tests/*.cjs or web/scripts read. When a web test starts reading another file, add it here
 // (test-web-scope.mjs fails until you do). Keep the entries as narrow as the test's read: a wider entry only costs CI time.
 export const WEB_READS = [
+  /^internal\/bbsql\/testdata\/this-pc-table\.json$/, // blackbox.status.thispc (the page rule and the server rule agree)
   /^docs\/user\//,                                   // help pages (helpLinks, helpMarkdown, sweep.f2, p2.cases); also read by the web build (BL-031)
   /^\.gitattributes$/,                               // checkDist.test.cjs
   /^cmd\/unravis-(setup|lite|releases)\/ui\//,       // generated builds (check-dist) and the releases dashboard sources (ui-sweep-f4)
