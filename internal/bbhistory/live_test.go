@@ -155,4 +155,36 @@ func TestLiveSevenDayRead(t *testing.T) {
 	if !last.T.Before(to) || last.T.Before(to.Add(-time.Hour)) {
 		t.Fatalf("the last row (%s) is not in the last hour of the range: the pages did not reach the end", last.T.Format(time.RFC3339))
 	}
+
+	// 3. Three servers over the 7 days (the same recording under three ids): the coverage of the first two spends the request budget, so
+	// the first page must still hand a cursor, and the next pages must give rows of every server.
+	var three []Server
+	for _, id := range []string{"live-a", "live-b", "live-c"} {
+		three = append(three, Server{ID: id, Host: id, Source: src, Manifest: m})
+	}
+	first, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}}, Options{})
+	if herr != nil {
+		t.Fatal(herr)
+	}
+	for _, s := range first.Servers {
+		t.Logf("three servers, first page: %s status %s %s, %d bytes read, coverageTo %v", s.ID, s.Status, s.Reason, s.Read.BytesRead, s.CoverageTo)
+		if s.CoverageTo == nil {
+			t.Errorf("%s: a 7-day first page over three servers is cut somewhere, so it must say coverageTo", s.ID)
+		}
+	}
+	if first.Page.NextCursor == "" {
+		t.Fatalf("three servers: the first page has %d rows and no cursor, a dead end", len(first.Timeline))
+	}
+	next, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}, Page: PageReq{Limit: MaxPageLimit, Cursor: first.Page.NextCursor}}, Options{})
+	if herr != nil {
+		t.Fatal(herr)
+	}
+	per := map[string]int{}
+	for _, r := range next.Timeline {
+		per[r.Server]++
+	}
+	t.Logf("three servers, second page: %d rows %v, next cursor %v", len(next.Timeline), per, next.Page.NextCursor != "")
+	if len(per) != 3 || next.Page.NextCursor == "" {
+		t.Fatalf("three servers: the second page must give rows of every server and go on: %v", per)
+	}
 }

@@ -52,6 +52,7 @@ Older rule: the manifest keeps its newest 200 events, so the housekeeping record
 - `page.limit` rows (default 500, at most 5000) and at most `Options.MaxPageBytes` of row JSON (default 1 MiB); a page always holds at least one row.
 - Rows are ordered by `(t, collector, seq, run)`. `nextCursor` is the position after the last row; it is empty on the last page. The cursor is tied to the query (server, range, collectors); another query's cursor is refused. A page after the first is the timeline alone.
 - A timeline-only page stops reading once it knows there is one more row (read stopped `page-full`).
+- A first page can hold no rows when the coverage of several servers spent the request budget (a server it left no room for is `collection_failed` / `request-budget` with `coverageTo` at the range start). It then still has a `nextCursor`, at the range start: the timeline pages that follow read little and give every server's rows.
 
 ## Memory and time bounds
 

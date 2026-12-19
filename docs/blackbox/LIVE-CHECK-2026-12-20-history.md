@@ -36,6 +36,10 @@ After: hours the read never reached get no word. The server says `coverageTo` (h
 
 Each page re-reads only from its cursor's hour (about 1.8 MB a page here). No page went over the read budget or the wall cap.
 
+**Second defect, several servers, found and fixed.** The same recording under three server ids, 7 days, one request: the coverage of the first two spent the 256 MiB request budget, the third was answered `collection_failed` / `request-budget`, and the first page came back with **no rows and no cursor**: a dead end, no way to page the timeline. Now the unread server says `coverageTo` (the range start) and the first page hands a cursor at the range start; the second page gave rows of all three servers (1,724 rows) and a cursor onwards.
+
+Scope of this measurement: this PC records about 1 MB an hour. The `all` process scope (about 20 MB an hour, `HISTORY-CONTRACT.md`) was not run; at that size 7 days would take about 27 coverage requests of 128 MiB each.
+
 ## 3. Not run here
 
 - The app chain (CLI `blackbox history` / MCP / Code Mode through `POST /api/blackbox/history`): the app was not running, and the local recorder's web reader needs its read key (HTTP 401), which was not looked for. These share the engine measured above; their own wiring is fixture-verified.
