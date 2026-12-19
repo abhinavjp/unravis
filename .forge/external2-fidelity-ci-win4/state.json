@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-19T08:49:40.736Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f0ab710"
+          ],
+          "rev": "f0ab7105e6f3583b44c12153e0024984619ff5c1",
+          "at": "2026-12-19T08:56:21.289Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f0ab710"
+          ],
+          "rev": "f0ab7105e6f3583b44c12153e0024984619ff5c1",
+          "at": "2026-12-19T08:56:27.814Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-19T08:56:27.814Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"external2/fidelity-ci-win4\",\"thread\":null,\"backlog\":[\"BL-1002\",\"BL-1003\",\"BL-1005\",\"BL-1045\",\"BL-1178\",\"BL-1208\",\"BL-1212\"]}"
+    },
+    {
+      "at": "2026-12-19T08:56:21.289Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T08:56:27.814Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
