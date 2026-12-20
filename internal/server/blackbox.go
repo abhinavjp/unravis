@@ -2247,7 +2247,8 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 		if rerr != nil {
 			return blackbox.Reading{}, nil, blackbox.ReadReport{}, rerr
 		}
-		// Lines the read checked but did not keep (opts.Groups) still count as recorded samples.
+		// Lines the read checked but did not keep (opts.Groups) still count as recorded samples. They are not de-duplicated across
+		// windows as kept samples are, so overlapping windows would count a line twice; the facts route passes one window.
 		skipped += r.Samples - len(part)
 		all = append(all, part...)
 		rep.Files += r.Files

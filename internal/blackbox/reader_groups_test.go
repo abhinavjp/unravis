@@ -80,7 +80,7 @@ func TestFactsReadDecodesOnlyTheHourlyLinesAndGivesTheSameAnswer(t *testing.T) {
 func TestFactsReadStillReportsTornCorruptAndNewerLines(t *testing.T) {
 	name := FileNameFor(t0)
 	good := func(i int, facts bool) string {
-		s := Sample{V: FormatVersion, Run: "r1", Seq: uint64(i + 1), T: t0.Add(time.Duration(i) * 15 * time.Second)}
+		s := Sample{V: FormatVersion, Run: "r1", Seq: 1, T: t0.Add(time.Duration(i) * 15 * time.Second)}
 		if facts {
 			s.Facts = &FactsGroup{OS: "Windows"}
 		}
@@ -170,5 +170,20 @@ func TestFactsReadStopsAtTheCheckBudget(t *testing.T) {
 	}
 	if !rep.Limited || !rep.CoverageIncomplete() {
 		t.Fatalf("the check budget must stop the read as Limited: %+v", rep)
+	}
+}
+
+// A read with no options never spends the check budget, even when it is spent out.
+func TestFullReadIgnoresTheCheckBudget(t *testing.T) {
+	old := maxReadTotalChecks
+	maxReadTotalChecks = 0
+	t.Cleanup(func() { maxReadTotalChecks = old })
+	src, m, from, to := groupsRecording(t, 1)
+	got, rep, err := ReadSamples(context.Background(), src, m, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Limited || len(got) != 240 {
+		t.Fatalf("kept %d, limited %v: a full read must not use the check budget", len(got), rep.Limited)
 	}
 }
