@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Clearer answers about past recordings",
+  "highlights": [
+    {
+      "label": "SQL Server",
+      "text": "When the SQL recorder is running but this account may not read its files, you are now told so, and how to fix it, instead of being told nothing was recorded."
+    },
+    {
+      "label": "Past recordings",
+      "text": "A long look back at a recording now says how far it got, so hours it did not read are no longer reported as failures, and the next page always carries on where the last one stopped."
+    }
+  ]
+}
