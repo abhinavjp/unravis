@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-20T00:04:28.730Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0a03544"
+          ],
+          "rev": "0a03544102aff38da45b9d865d42bab98c9ec7e7",
+          "at": "2026-12-20T00:21:02.821Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0a03544"
+          ],
+          "rev": "0a03544102aff38da45b9d865d42bab98c9ec7e7",
+          "at": "2026-12-20T00:21:12.668Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-20T00:21:12.668Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"external2/rescase-05-flake\",\"thread\":null,\"backlog\":[\"BL-1002\",\"BL-1003\",\"BL-1005\",\"BL-1045\",\"BL-1178\",\"BL-1208\",\"BL-1209\",\"BL-1211\",\"BL-1212\",\"BL-1216\",\"BL-1217\",\"BL-1218\"]}"
+    },
+    {
+      "at": "2026-12-20T00:21:02.821Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-20T00:21:12.668Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
