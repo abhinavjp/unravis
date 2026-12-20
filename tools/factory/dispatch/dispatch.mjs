@@ -38,7 +38,7 @@ const reviewLabel = 'deterministic diff check, independent review TSK-11.2 pendi
 const refusal = (reason) => ({ result: 'refused', reason: `diff check failed: ${reason}` });
 // The bundle scrubber is private; mirror its credential patterns, including
 // quoted JSON property names, without truncating long added lines.
-const secretPattern = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{10,}|AKIA[A-Z0-9]{16})\b|\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b|\b(?:Bearer|Basic)\s+[^\s,;]+|(?:["']?\b(?:[A-Za-z0-9_-]{0,40}[_-])?(?:password|passwd|secret|token|key|credential|authorization|apiKey|privateKey|clientSecret|accessToken|pwd|auth|cookie)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+))|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/iu;
+export const secretPattern = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----|\b(?:gh[pousr]_[A-Za-z0-9_]{10,}|github_pat_[A-Za-z0-9_]{10,}|glpat-[A-Za-z0-9_-]{10,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9_-]{10,}|AKIA[A-Z0-9]{16})\b|\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b|\b(?:Bearer|Basic)\s+[^\s,;]+|(?:["']?\b(?:[A-Za-z0-9_-]{0,40}[_-])?(?:password|passwd|secret|token|key|credential|authorization|apiKey|privateKey|clientSecret|accessToken|pwd|auth|cookie)["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+))|\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@/iu;
 
 // Check only additions, without disclosing matched material in the result.
 function patchCheck(patch, env) {
