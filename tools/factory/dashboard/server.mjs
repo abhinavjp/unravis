@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCollector, realContext } from './collect.mjs';
 import { createActions } from './actions.mjs';
+import { createTracer } from './trace.mjs';
 
 const pageFile = fileURLToPath(new URL('./index.html', import.meta.url));      // the full status page, at /status
 const homeFile = fileURLToPath(new URL('./home.html', import.meta.url));       // the home page, at /
@@ -88,6 +89,7 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
   const token = randomBytes(24).toString('hex');
   const tokenOk = (value) => { if (typeof value !== 'string') return false; const a = Buffer.from(value); const b = Buffer.from(token); return a.length === b.length && timingSafeEqual(a, b); };   // byte lengths: a non-ASCII header must not throw
   const readBody = (req) => new Promise((resolve, reject) => { let size = 0; const parts = []; req.on('data', (c) => { size += c.length; if (size > 4096) { reject(new Error('too large')); req.destroy(); } else parts.push(c); }); req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject); });
+  const tracer = createTracer(ctx);
   const snapshot = () => {
     const now = Date.now();
     if (cache && now - cache.at < 4000) return Promise.resolve(cache.value);
@@ -135,6 +137,14 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
       if (route === '/api/snapshot') {
         try { return send(res, 200, JSON.stringify(await snapshot()), 'application/json; charset=utf-8'); }
         catch (error) { return send(res, 503, JSON.stringify({ error: 'collector failed' }), 'application/json; charset=utf-8'); }
+      }
+      // One backlog item traced across its records, read on demand so the snapshot stays small.
+      const traced = /^\/api\/item(?:\/(BL-[A-Za-z0-9.-]{1,30}))?$/u.exec(route);
+      if (traced) {
+        try {
+          const value = traced[1] ? await tracer.item(traced[1]) : await tracer.list();
+          return send(res, value ? 200 : 404, JSON.stringify(value ?? { error: 'no such backlog item' }), 'application/json; charset=utf-8');
+        } catch { return send(res, 503, JSON.stringify({ error: 'the backlog records cannot be read' }), 'application/json; charset=utf-8'); }
       }
       // An open decision round's own page (the standalone wizard the decision pipeline built), read-only from the rounds folder.
       // The id must be an open round's file name as listed by the folder; the page keeps its answers in this origin's storage.
