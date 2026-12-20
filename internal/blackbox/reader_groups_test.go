@@ -172,3 +172,18 @@ func TestFactsReadStopsAtTheCheckBudget(t *testing.T) {
 		t.Fatalf("the check budget must stop the read as Limited: %+v", rep)
 	}
 }
+
+// A read with no options never spends the check budget, even when it is spent out.
+func TestFullReadIgnoresTheCheckBudget(t *testing.T) {
+	old := maxReadTotalChecks
+	maxReadTotalChecks = 0
+	t.Cleanup(func() { maxReadTotalChecks = old })
+	src, m, from, to := groupsRecording(t, 1)
+	got, rep, err := ReadSamples(context.Background(), src, m, from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Limited || len(got) != 240 {
+		t.Fatalf("kept %d, limited %v: a full read must not use the check budget", len(got), rep.Limited)
+	}
+}
