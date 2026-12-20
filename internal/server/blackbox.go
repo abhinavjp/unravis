@@ -2220,6 +2220,30 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 	return hostRead{Input: hi, Report: rep, State: b.savedState(e, state, rd.Manifest.LastSample)}, nil
 }
 
+// readPacked is readSamples for one window with the samples kept packed, so a
+// long window is not all in memory at once (BL-AUD-075).
+func (b *blackboxHub) readPacked(ctx context.Context, e bbsaved.Entry, w investigate.Window) (blackbox.Reading, *blackbox.PackedSamples, blackbox.ReadReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	defer cancel()
+	var none blackbox.ReadReport
+	src, err := b.source(e)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	rd, err := blackbox.ProbeSource(ctx, src, b.now)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	if !w.Valid() {
+		return rd, &blackbox.PackedSamples{}, none, nil
+	}
+	packed, rep, err := blackbox.ReadPacked(ctx, src, rd.Manifest, w.Start, w.End)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	return rd, packed, rep, nil
+}
+
 // readSamples is the read under readHost: the samples of the windows, in time
 // order with repeats removed, with the manifest and the report of what could not
 // be read. The charts view uses it too, so both see the same recording.
