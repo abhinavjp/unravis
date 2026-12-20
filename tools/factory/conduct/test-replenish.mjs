@@ -5,7 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildQueue } from '../queue.mjs';
-import { branchOf, DEFAULTS, measureEffort, packetFor, packetIdOf, planReplenish, publishPacket, replenish, runGit, tokensOf } from './replenish.mjs';
+import { actorAllowed, LEVEL_TWO_ACTORS } from '../lib/control.mjs';
+import { branchOf, copyWorkerFile, DEFAULTS, measureEffort, packetFor, packetIdOf, planReplenish, publishIsolated, readLevelTwo, replenish, runGit, tokensOf } from './replenish.mjs';
+import { submit as submitIsolated } from '../isolation/isolation.mjs';
+import { launchOne } from '../isolation/launcher.mjs';
 import { validatePacket } from '../watchdog/lib/packets.mjs';
 
 const NOW = Date.parse('2026-12-20T10:00:00Z');
@@ -134,7 +137,27 @@ test('off by default: the conductor pays nothing (no git, no gh)', async () => {
 });
 
 // A real repository, a real worktree, real git push to a local bare origin; gh and the prepush job are stand-ins.
-test('select, claim, dispatch (packet), no duplicate, then verify and open one PR', async () => {
+test('isolation absent or unverified: nothing is published or started, and nothing runs as the owner', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-closed-'));
+  try {
+    const state = path.join(tmp, 'Unravis', 'factory');
+    fs.mkdirSync(state, { recursive: true });
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ isolation: { claude: ['claude', '-p'] }, replenish: { enabled: true } }));
+    const calls = [];
+    const run = (command, args) => { calls.push([command, ...args].join(' ')); return command === 'git' && args[0] === 'rev-parse' ? { status: 0, stdout: `${tmp}/.git\n` } : { status: 0, stdout: '' }; };
+    const submitted = [];
+    const out = await replenish({ root: tmp, env: { LOCALAPPDATA: tmp }, run, act: true, now: NOW, pulls: [], submit: (iso, r) => submitted.push(r) });
+    assert.match(out.stop, /^worker isolation: worker isolation is not configured/u);
+    assert.deepEqual(submitted, []);
+    assert.equal(calls.some((c) => /worktree add|bundle create|push|pr create/u.test(c)), false, `no start, no publish: ${calls.join('; ')}`);
+    const unverified = await replenish({ root: tmp, env: { LOCALAPPDATA: tmp }, run, act: true, now: NOW, pulls: [],
+      isolation: () => ({ problem: 'the probe failed: cannot read D:\\secret', iso: { root: tmp } }), submit: (iso, r) => submitted.push(r) });
+    assert.equal(unverified.stop, 'worker isolation: the probe failed: cannot read D:\\secret');
+    assert.deepEqual(submitted, []);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('isolated: select, claim, queue for the worker, bundle across, check, prepush as worker, one PR, nothing merged', async () => {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-e2e-')));
   const sh = (cwd, ...args) => { const r = runGit('git', args, cwd); assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
   try {
@@ -142,8 +165,8 @@ test('select, claim, dispatch (packet), no duplicate, then verify and open one P
     const repo = path.join(tmp, 'repo');
     const local = path.join(tmp, 'local');
     const state = path.join(local, 'Unravis', 'factory');
-    const roots = path.join(tmp, 'workers');
-    fs.mkdirSync(roots, { recursive: true });
+    const root = path.join(tmp, 'UnravisWorker');
+    for (const d of ['inbox', 'outbox', 'workspace', 'runtime', 'home']) fs.mkdirSync(path.join(root, d), { recursive: true });
     sh(tmp, 'init', '--bare', '-b', 'develop', origin);
     sh(tmp, 'init', '-b', 'develop', repo);
     for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test'], ['commit.gpgsign', 'false']]) sh(repo, 'config', k, v);
@@ -152,8 +175,7 @@ test('select, claim, dispatch (packet), no duplicate, then verify and open one P
     sh(repo, 'add', '.'); sh(repo, 'commit', '-m', 'init');
     sh(repo, 'remote', 'add', 'origin', origin); sh(repo, 'push', 'origin', 'develop'); sh(repo, 'fetch', 'origin');
     fs.mkdirSync(state, { recursive: true });
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['node', 'worker.mjs'], allowedRoots: [roots] },
-      replenish: { enabled: true } }));
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ replenish: { enabled: true }, isolation: { root, claude: ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit'] } }));
     const prs = [];
     const run = (command, args, cwd) => {
       if (command !== 'gh') return runGit(command, args, cwd);
@@ -161,86 +183,125 @@ test('select, claim, dispatch (packet), no duplicate, then verify and open one P
       prs.push({ url: 'https://github.com/o/r/pull/1', headRefOid: sh(repo, 'rev-parse', `refs/remotes/origin/${args[args.indexOf('--head') + 1]}`) });
       return { status: 0, stdout: 'https://github.com/o/r/pull/1\n' };
     };
+    const iso = { root, maxProbeAgeHours: 24 };
+    const isolation = () => ({ problem: null, iso });
+    const wakes = [];
+    const submit = (i, request) => { const r = submitIsolated(i, request, { run: () => { wakes.push(request.jobId); return { status: 0 }; } }); return r; };
     const env = { LOCALAPPDATA: local };
-    const first = await replenish({ root: repo, env, run, act: true, now: NOW, pulls: [] });
-    assert.deepEqual(first.started, [{ id: 'BL-11', lane: 'product', result: 'packet added' }]);
+    const first = await replenish({ root: repo, env, run, act: true, now: NOW, pulls: [], isolation, submit });
+    assert.deepEqual(first.started, [{ id: 'BL-11', lane: 'product', result: 'queued for the isolated worker' }]);
     const id = packetIdOf('BL-11');
-    const worktree = path.join(roots, id);
-    assert.equal(sh(worktree, 'rev-parse', '--abbrev-ref', 'HEAD'), branchOf('BL-11'));
-    const second = await replenish({ root: repo, env, run, act: true, now: NOW + 60_000, pulls: [] });
-    // A failed worktree add leaves no branch or claim behind (it would claim the item for good).
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['node', 'worker.mjs'], allowedRoots: [roots] },
-      replenish: { enabled: true, maxActive: 2, maxStartsPer5h: 2 } }));
-    const failed = await replenish({ root: repo, env, run, act: true, now: NOW + 120_000, pulls: [],
-      addRun: (c, a, cwd) => { runGit(c, ['branch', branchOf('BL-10'), 'origin/develop'], cwd); return { status: 128, stdout: '' }; } });
-    assert.deepEqual(failed.started, [{ id: 'BL-10', result: 'worktree could not be created' }]);
-    assert.equal(runGit('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branchOf('BL-10')}`], repo).status, 1);
-    assert.equal(fs.existsSync(path.join(state, 'replenish', 'claims', packetIdOf('BL-10'), 'owner')), false);
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['node', 'worker.mjs'], allowedRoots: [roots] },
-      replenish: { enabled: true } }));
+    const request = JSON.parse(fs.readFileSync(path.join(root, 'inbox', `${id}.implement.1.json`), 'utf8'));
+    assert.equal(request.claude[0], 'claude');
+    assert.ok(request.claude.includes('Bash(git push:*)'), 'the runner\'s deny list goes with the request');
+    assert.deepEqual(wakes, [`${id}.implement.1`]);
+    assert.equal(fs.existsSync(path.join(state, 'packets')), false, 'no owner-run packet, no owner worktree');
+    const second = await replenish({ root: repo, env, run, act: true, now: NOW + 60_000, pulls: [], isolation, submit });
     assert.equal(second.stop, 'all replenish slots are in flight');
-    assert.equal(fs.readFileSync(path.join(state, 'replenish', 'claims.jsonl'), 'utf8').trim().split('\n').length, 1);
 
-    // The worker's turn: it commits on its branch and the packet runner marks the packet complete.
-    fs.mkdirSync(path.join(worktree, 'internal'));
-    fs.writeFileSync(path.join(worktree, 'internal', 'queue.go'), 'package internal\n');
-    for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test']]) sh(worktree, 'config', k, v);
-    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: keep the queue');
-    fs.writeFileSync(path.join(state, 'packets', id, 'progress.json'), JSON.stringify({ schema: 1, id, steps: { implement: { status: 'done' } }, history: [], completedAt: new Date(NOW).toISOString() }));
+    // The worker's turn, through the real launcher: it clones from the inbox bundle into its own workspace, "claude" commits there.
+    const cfg = { root, home: path.join(root, 'home'), account: 'unravis-worker', sid: 'S-1-5-21-1', path: [], claude: 'claude', git: 'git', bash: 'bash', node: process.execPath };
+    const exec = async (argv, { cwd, log }) => {
+      if (argv[0] === 'claude') {
+        fs.mkdirSync(path.join(cwd, 'internal'));
+        fs.writeFileSync(path.join(cwd, 'internal', 'queue.go'), 'package internal\n');
+        for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'w'], ['commit.gpgsign', 'false']]) sh(cwd, 'config', k, v);
+        sh(cwd, 'add', '.'); sh(cwd, 'commit', '-q', '-m', 'BL-11: keep the queue');
+        return 0;
+      }
+      if (argv[0] === 'bash') return 0;
+      const r = runGit(argv[0], argv.slice(1), cwd); fs.writeSync(log, r.stderr ?? ''); return r.status;
+    };
+    const read = (argv, cwd) => { const r = runGit(argv[0], argv.slice(1), cwd); return r.status === 0 ? r.stdout.trim() : null; };
+    assert.equal(await launchOne(path.join(root, 'runtime'), { cfg, run: exec, read }), `${id}.implement.1`);
+    const workHead = sh(path.join(root, 'workspace', id), 'rev-parse', 'HEAD');
 
-    const entry = { id, item: 'BL-11', ours: true, packet: JSON.parse(fs.readFileSync(path.join(state, 'packets', id, 'packet.json'), 'utf8')) };
-    const started = [];
-    const opts = { repo, stateDir: state, dir: path.join(state, 'replenish'), run, now: NOW,
-      start: async (job) => { started.push(job); }, status: () => ({ state: 'done', done: { status: 'passed' } }) };
-    assert.equal(await publishPacket(entry, opts), 'prepush');
-    assert.equal(started.length, 1);
-    assert.equal(started[0].inheritEnv, false, 'the worktree\'s prepush runs without credentials');
-    entry.publish = JSON.parse(fs.readFileSync(path.join(state, 'replenish', `${id}.json`), 'utf8'));
-    assert.equal(await publishPacket(entry, opts), 'pr');
-    assert.equal(sh(repo, 'ls-remote', 'origin', `refs/heads/${branchOf('BL-11')}`).split('\t')[0], sh(worktree, 'rev-parse', 'HEAD'));
+    // Owner side: the bundle is fetched into quarantine and checked; prepush is queued for the worker at that head.
+    const third = await replenish({ root: repo, env, run, act: true, now: NOW + 120_000, pulls: [], isolation, submit });
+    assert.deepEqual(third.published, [{ id, stage: 'prepush' }]);
+    assert.equal(sh(repo, 'rev-parse', `refs/factory/quarantine/${id}`), workHead);
+    assert.equal(await launchOne(path.join(root, 'runtime'), { cfg, run: exec, read }), `${id}.prepush.1`);
+    const fourth = await replenish({ root: repo, env, run, act: true, now: NOW + 180_000, pulls: [], isolation, submit });
+    assert.deepEqual(fourth.published, [{ id, stage: 'pr' }]);
+    assert.equal(sh(repo, 'ls-remote', 'origin', `refs/heads/${branchOf('BL-11')}`).split('\t')[0], workHead);
     assert.equal(prs.length, 1);
     assert.equal(sh(origin, 'rev-parse', 'develop'), sh(repo, 'rev-parse', 'develop'), 'develop is untouched: nothing merged');
+    const effort = measureEffort(state, NOW + 180_000, 7, iso);
+    assert.equal(effort.product.jobs, 1, 'the isolated implement job counts as product effort');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 
-    // Denied paths are refused before any check runs.
-    const bad = { ...entry, publish: undefined };
-    fs.mkdirSync(path.join(worktree, 'tools', 'factory'), { recursive: true });
-    fs.writeFileSync(path.join(worktree, 'tools', 'factory', 'x.mjs'), '');
-    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: touch factory');
-    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
-    assert.equal(await publishPacket(bad, opts), 'failed');
-    assert.match(JSON.parse(fs.readFileSync(path.join(state, 'replenish', `${id}.json`), 'utf8')).reason, /denied path/u);
+test('isolated publish refuses denied paths and secrets in any pushed commit, before prepush', async () => {
+  const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-deny-')));
+  const sh = (cwd, ...args) => { const r = runGit('git', args, cwd); assert.equal(r.status, 0, `${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+  try {
+    const repo = path.join(tmp, 'repo');
+    const root = path.join(tmp, 'w');
+    const dir = path.join(tmp, 'state');
+    fs.mkdirSync(dir);
+    sh(tmp, 'init', '-b', 'develop', repo);
+    for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test'], ['commit.gpgsign', 'false']]) sh(repo, 'config', k, v);
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n'); sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'init');
+    sh(repo, 'update-ref', 'refs/remotes/origin/develop', 'HEAD');
+    const iso = { root };
+    const cases = [
+      [(ws) => { fs.mkdirSync(path.join(ws, '.github')); fs.writeFileSync(path.join(ws, '.github', 'x.yml'), 'a: 1\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
+        sh(ws, 'rm', '-q', '.github/x.yml'); sh(ws, 'commit', '-q', '-m', 'drop'); }, /denied path \(\.github\/x\.yml\)/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'conf.go'), 'const apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
+        fs.writeFileSync(path.join(ws, 'conf.go'), 'package x\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'rm'); }, /secret/u],
+    ];
+    let n = 0;
+    for (const [work, reason] of cases) {
+      n++;
+      const ws = path.join(tmp, `ws${n}`);
+      sh(tmp, 'clone', '-q', '-b', 'develop', repo, ws);
+      for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'w'], ['commit.gpgsign', 'false']]) sh(ws, 'config', k, v);
+      sh(ws, 'switch', '-q', '-c', branchOf('BL-11'));
+      work(ws);
+      const jobId = `rp-bl-11.implement.${n}`;
+      fs.mkdirSync(path.join(root, 'outbox', 'jobs', jobId), { recursive: true });
+      sh(ws, 'bundle', 'create', path.join(root, 'outbox', 'jobs', jobId, 'work.bundle'), `origin/develop..${branchOf('BL-11')}`);
+      const entry = { id: 'rp-bl-11', publish: { id: 'rp-bl-11', isolated: true, item: 'BL-11', branch: branchOf('BL-11'), stage: 'implement', jobId } };
+      const submitted = [];
+      const stage = await publishIsolated(entry, { repo, dir, run: runGit, now: NOW, iso, submit: (i, r) => submitted.push(r),
+        state: () => ({ state: 'done', done: { status: 'passed' } }) });
+      assert.equal(stage, 'failed');
+      assert.match(JSON.parse(fs.readFileSync(path.join(dir, 'rp-bl-11.json'), 'utf8')).reason, reason);
+      assert.deepEqual(submitted, [], 'no prepush for refused work');
+    }
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 
-    // Every pushed commit is checked: a secret or denied path added and then removed again still fails.
-    const reason = () => JSON.parse(fs.readFileSync(path.join(state, 'replenish', `${id}.json`), 'utf8')).reason;
-    sh(worktree, 'reset', '--hard', entry.publish.head);
-    fs.writeFileSync(path.join(worktree, 'internal', 'conf.go'), 'package internal\nconst apiKey = "sk-abcdefghijklmnop1234"\n');
-    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: add');
-    fs.writeFileSync(path.join(worktree, 'internal', 'conf.go'), 'package internal\n');
-    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: remove');
-    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
-    assert.equal(await publishPacket(bad, opts), 'failed');
-    assert.match(reason(), /secret/u);
-    sh(worktree, 'reset', '--hard', entry.publish.head);
-    fs.mkdirSync(path.join(worktree, '.github'));
-    fs.writeFileSync(path.join(worktree, '.github', 'x.yml'), 'a: 1\n');
-    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: add workflow');
-    sh(worktree, 'rm', '-q', '.github/x.yml'); sh(worktree, 'commit', '-m', 'BL-11: drop workflow');
-    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
-    assert.equal(await publishPacket(bad, opts), 'failed');
-    assert.match(reason(), /denied path \(\.github\/x\.yml\)/u);
+test('level-two switches narrow, never raise: absent keys keep today\'s behaviour, an unreadable file switches all off', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-l2-'));
+  const all = (v) => Object.fromEntries(LEVEL_TWO_ACTORS.map((k) => [k, v]));
+  try {
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(true));
+    const state = path.join(tmp, 'Unravis', 'factory');
+    fs.mkdirSync(state, { recursive: true });
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ levelTwo: all(false), replenish: { enabled: true } }));
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(false), 'only replenishment on: every other L2 actor asleep');
+    for (const actor of ['check', 'verify', 'implement', 'dispatch', 'merge']) assert.equal(actorAllowed({ LOCALAPPDATA: tmp }, actor), false);
+    fs.writeFileSync(path.join(state, 'continuity.json'), '{ broken');
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(false));
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
 
-    // A worktree whose .git points at a git folder the worker wrote is refused before git runs there.
-    sh(worktree, 'reset', '--hard', entry.publish.head);
-    const fake = path.join(tmp, 'fake-repo');
-    sh(tmp, 'init', '-b', 'develop', fake);
-    const dotgit = path.join(worktree, '.git');
-    const original = fs.readFileSync(dotgit, 'utf8');
-    // Git marks .git hidden on Windows, where a plain write is refused: rewrite it in place.
-    const rewrite = (text) => { const fd = fs.openSync(dotgit, 'r+'); fs.ftruncateSync(fd, 0); fs.writeSync(fd, text, 0); fs.closeSync(fd); };
-    rewrite(`gitdir: ${path.join(fake, '.git')}\n`);
-    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
-    assert.equal(await publishPacket(bad, opts), 'failed');
-    assert.match(reason(), /git folder is not this repository's/u);
-    rewrite(original);
+test('the worker\'s bundle is copied only as the plain file lstat saw, never followed', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-copy-'));
+  try {
+    const src = path.join(tmp, 'work.bundle');
+    fs.writeFileSync(src, 'bundle bytes');
+    const out = copyWorkerFile(src, path.join(tmp, 'q', 'x.bundle'));
+    assert.equal(fs.readFileSync(out, 'utf8'), 'bundle bytes');
+    fs.mkdirSync(path.join(tmp, 'dir.bundle'));
+    assert.throws(() => copyWorkerFile(path.join(tmp, 'dir.bundle'), path.join(tmp, 'q', 'y')), /not a plain file/u);
+    const link = path.join(tmp, 'link.bundle');
+    let linked = true;
+    try { fs.symlinkSync(src, link, 'file'); } catch { linked = false; } // creating links may need a privilege on Windows
+    if (linked) assert.throws(() => copyWorkerFile(link, path.join(tmp, 'q', 'z')), /not a plain file/u);
+    const junction = path.join(tmp, 'j.bundle');
+    fs.symlinkSync(path.join(tmp, 'q'), junction, 'junction');
+    assert.throws(() => copyWorkerFile(junction, path.join(tmp, 'q', 'w')), /not a plain file/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

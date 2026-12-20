@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { createStore } from '../dispatch/store.mjs';
-import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 
 const hex64 = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 const rev = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
@@ -102,6 +102,7 @@ function directory(env) {
 function authority(root, env, run) {
   if (isPaused(env)) return 'paused';
   if (effectiveLevel({ root, run }) < 2) return 'effective autonomy below level 2';
+  if (!actorAllowed(env, 'check')) return 'switched off (continuity.json levelTwo.check)';
   return isPaused(env) ? 'paused' : null;
 }
 

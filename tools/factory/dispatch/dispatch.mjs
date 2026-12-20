@@ -8,7 +8,7 @@ import { attest, resultPath, validResult } from '../attest/attest.mjs';
 import { buildJudgeBundle, requireJudgeSpec } from '../attest/bundle.mjs';
 import { signResult } from '../attest/sign.mjs';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
-import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { readUsage } from '../observe/usage.mjs';
 import { fetchUsage } from '../sweep/hub-jobs.mjs';
 import { createStore, isWorkRequest } from './store.mjs';
@@ -793,6 +793,7 @@ export async function main(args, options = {}) {
   const run = options.run ?? runCommand;
   if (isPaused(env)) return { result: 'refused', reason: 'paused' };
   if (effectiveLevel({ root, run }) < 2) return { result: 'refused', reason: 'effective autonomy below level 2' };
+  if (!actorAllowed(env, 'dispatch')) return { result: 'refused', reason: 'switched off (continuity.json levelTwo.dispatch)' };
   if (isPaused(env)) return { result: 'refused', reason: 'paused' };
   const { dispatchWithRecovery } = await import('./checkpoint.mjs');
   const transport = options.transport ?? createHubTransport({ client: createHubClient({ env, root }),
