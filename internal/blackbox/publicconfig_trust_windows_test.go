@@ -24,29 +24,30 @@ func TestPublicConfigCheckRefusesACopyInAFolderAPersonControls(t *testing.T) {
 	}
 }
 
-// The folder the recorder makes (CreateSecureDir, then SecureDir with Users reading) and a copy written into it pass. Needs an
-// elevated test run, as the recorder's install is; skipped otherwise.
-func TestPublicConfigCheckAcceptsTheFolderTheRecorderMakes(t *testing.T) {
+// The folder and the copy PublishThisPC writes (CreateSecureDir, SecureDir with Users reading, then the copy given to the
+// Administrators group) pass, also when the elevated account that writes it would own the file itself. Needs an elevated test run,
+// as the recorder's install is; skipped otherwise.
+func TestPublicConfigCheckAcceptsTheCopyTheRecorderWrites(t *testing.T) {
 	if !(&OSDoctorEnv{}).IsAdmin() {
 		t.Skip("needs an elevated test run to lock a folder as the installer does")
 	}
 	// The long spelling of the temporary folder: the lock checks the real path of the folder it opened (a runner's TEMP can be an 8.3
 	// short name such as RUNNER~1).
 	dir := filepath.Join(longTempDir(t), "Unravis Blackbox")
-	if err := (OSEnv{}).CreateSecureDir(dir, true); err != nil {
-		t.Fatal(err)
+	old := PublicConfigDir
+	PublicConfigDir = func() string { return dir }
+	t.Cleanup(func() { PublicConfigDir = old })
+	err := PublishThisPC(OSEnv{}, packCfg())
+	if _, serr := os.Stat(dir); serr == nil {
+		giveBack(t, dir)
 	}
-	giveBack(t, dir)
-	if err := (OSEnv{}).SecureDir(dir, true); err != nil {
+	if err != nil {
 		if isInvalidOwnerRefusal(err) {
 			t.Skipf("this account cannot hand the folder to Administrators: %v", err)
 		}
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, PublicConfigName)
-	if err := SaveConfig(p, packCfg(), false); err != nil {
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { _ = os.Remove(p) })
 	if err := publicConfigCheck(p); err != nil {
 		t.Fatalf("the recorder's own folder and copy must be trusted: %v", err)

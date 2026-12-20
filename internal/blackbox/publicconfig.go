@@ -78,8 +78,17 @@ func PublishThisPC(env interface {
 	if err := env.SecureDir(dir, true); err != nil {
 		return err
 	}
-	return SaveConfig(filepath.Join(dir, PublicConfigName), cfg, false)
+	p := filepath.Join(dir, PublicConfigName)
+	if err := SaveConfig(p, cfg, false); err != nil {
+		return err
+	}
+	// The readers believe the copy only when the administrators or the system own it (SWP-1213-1).
+	return ownPublicCopyFn(p)
 }
+
+// ownPublicCopyFn is ownPublicCopy; a variable so a test that writes the copy into its own temporary folder, without an elevated run,
+// can skip the change of owner.
+var ownPublicCopyFn = ownPublicCopy
 
 // RemovePublicThisPC deletes the copy (and its folder when it is empty). Best effort.
 func RemovePublicThisPC() {
