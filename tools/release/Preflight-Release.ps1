@@ -424,6 +424,18 @@ function Test-PreflightCachedTreeGate {
     return New-GateResult $GateName 'INFO' $WillRunDetail $ManualCmd
 }
 
+# BL-1171: the release check judges the whole tree of Blackbox collection expectations (the fast gate judges only the change).
+function Test-PreflightBlackboxExpectations {
+    param([string]$RepoRoot, [string]$Sha, [int]$TimeoutSec)
+    $script = Join-Path $RepoRoot 'tools/ci/check-blackbox-expectations.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return New-GateResult 'Blackbox expectations' 'FAIL' 'tools/ci/check-blackbox-expectations.mjs not found' 'Restore tools/ci/check-blackbox-expectations.mjs' }
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($script, '--full', '--ref', $Sha) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    if ($r.ExitCode -eq 0) { return New-GateResult 'Blackbox expectations' 'OK' 'every expected collection cell is implemented or a known gap' '' }
+    $msg = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+    if ($msg.Length -gt 600) { $msg = $msg.Substring(0, 600) + '...' }
+    return New-GateResult 'Blackbox expectations' 'FAIL' $msg "node tools/ci/check-blackbox-expectations.mjs --full --ref $Sha"
+}
+
 # The completeness rules that need no test run (backlog ids in the release notes, partly merged groups, ticked items without proof):
 # seconds here instead of half an hour into the promotion.
 function Test-PreflightCompletenessStatic {
@@ -719,6 +731,7 @@ try {
         (Invoke-PreflightGate 'Untagged commitments' { Test-PreflightUntaggedCommitments $repoRoot $targetVersion $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Feature groups' { Test-PreflightFeatureGroups $repoRoot $sha $backlogFile $allowFile $notesFile $newestTag $fragmentFiles $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness static' { Test-PreflightCompletenessStatic $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Blackbox expectations' { Test-PreflightBlackboxExpectations $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness' { Test-PreflightCachedTreeGate $repoRoot 'completeness-release' 'Completeness' 'will run, about 30 minutes, on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check.mjs --mode release --run-tests' } $CheckOverrides),
         (Invoke-PreflightGate 'Click matrix' { Test-PreflightCachedTreeGate $repoRoot 'click-matrix' 'Click matrix' 'will run on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check-click-matrix.mjs' } $CheckOverrides),
         (Invoke-PreflightGate 'Blackbox reliability' { Test-PreflightReliability $repoRoot $sha $refBranch $Repo } $CheckOverrides),
