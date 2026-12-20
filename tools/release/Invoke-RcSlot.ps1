@@ -420,6 +420,8 @@ function Invoke-SlotHandOff {
         New-Item -ItemType Directory -Force -Path $Auto.WorkRoot | Out-Null
         $null = Invoke-RcGit $rf @('worktree', 'prune')
         if ((Invoke-RcGit $rf @('-c', 'core.longpaths=true', 'worktree', 'add', '--detach', $wt, $g)).Code -ne 0) { return (New-SlotResult 'failed' "git worktree add of $(Get-ShortSha $g) failed" '' $prev $g) }
+        # A work tree added from a sparse checkout (the factory runtime is one) is sparse too: the release needs every file.
+        if ((Invoke-RcGit $wt @('sparse-checkout', 'disable')).Code -ne 0) { return (New-SlotResult 'failed' "git sparse-checkout disable in $wt failed" '' $prev $g) }
     }
     $cad = Join-Path $wt 'tools\release\rc-cadence.mjs'
     if (-not (Test-Path -LiteralPath $cad -PathType Leaf)) { return (New-SlotResult 'failed' "the snapshot $(Get-ShortSha $g) has no tools/release/rc-cadence.mjs (older than BL-1214)" '' $prev $g) }
@@ -491,6 +493,10 @@ function Step-Scope {
     $r = Invoke-RcNode $statusArgs $dir
     $preflight = (@($r.Lines | Select-Object -First 10) -join "`n")
     $reportNote = if ($script:Cfg.DryRun) { "full report would be written to $statusFile (dry run)" } else { "full report: $statusFile" }
+    # Exit 1 is "constraints" only when rc-status said so. A node crash (a module missing in an old checkout) also exits 1, and must not read as scope.
+    if ($r.Code -eq 1 -and -not @($r.Lines | Where-Object { $_ -match '^(Blockers without a commit:|## Preflight approvals)' }).Count) {
+        return (New-Refusal 'failed' ('release scope status could not judge (exit 1 without its report): ' + (Format-OneLine (($r.Lines | Select-Object -First 3) -join ' ') 300)))
+    }
     if ($r.Code -eq 1) { return (New-Refusal 'skipped' "release status constraints:`n$preflight`n$reportNote") }
     if ($r.Code -ne 0) { return (New-Refusal 'failed' ('release scope status could not judge: ' + ($r.Lines -join ' '))) }
     $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
@@ -567,6 +573,7 @@ function Update-WorkTree {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $wt) | Out-Null
         $null = Invoke-RcGit $rf @('worktree', 'prune')
         if ((Invoke-RcGit $rf @('worktree', 'add', '--detach', $wt, $Sha)).Code -ne 0) { return 'git worktree add failed' }
+        if ((Invoke-RcGit $wt @('sparse-checkout', 'disable')).Code -ne 0) { return 'git sparse-checkout disable failed' }
     } else {
         $why = Clear-WorkTree
         if ($why) { return $why }

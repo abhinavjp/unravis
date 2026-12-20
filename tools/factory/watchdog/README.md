@@ -73,6 +73,11 @@ is held. A lock older than 10 minutes can be reclaimed.
 
 Re-run `-Install` after pulling this change: it adds the on-demand task `Unravis-ReleaseResume` and a log-on trigger (2 minutes after log-on, then every 5 minutes for 30 minutes, besides the ten-minute repeat; the longer 5-minute repeat is left out because every run also chains the sweep, a fetch, the conductor and the report; missed runs start when the PC is back).
 
+Installed-file drift is a repair job. When the installed watchdog files differ from the runtime (develop, which the watchdog task itself
+refreshes), the run opens a `hash-drift` episode. It starts the on-demand task `Unravis-WatchdogRefresh`, which runs `Install-Watchdog.ps1 -Install`
+from the runtime, and the next run hashes the files again. The usual backoff applies (5, 15 and 45 minutes, three starts), then the episode names
+the manual step. Run `-Install` once after pulling this change to register that task. The old watchdog only reports drift, so it cannot repair itself.
+
 The installer mirrors the relative module layout under
 `%LOCALAPPDATA%\Unravis\factory\watchdog`. The task launcher calls the
 installed `watchdog\watchdog.mjs --act` every ten minutes while the user
