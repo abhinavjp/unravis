@@ -931,13 +931,38 @@ func (r ReadReport) CoverageIncomplete() bool {
 // when it is the only file read, its head is kept as before. The parts are then
 // put together oldest first into one slice sized once.
 func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time) ([]Sample, ReadReport, error) {
+	var parts [][]Sample // newest file first
+	var cur []Sample
+	rep, err := readWindow(ctx, src, m, from, to,
+		func(s Sample, _ []byte) { cur = append(cur, s) },
+		func(keep bool) {
+			if keep {
+				parts = append(parts, cur)
+			}
+			cur = nil
+		})
+	n := 0
+	for _, p := range parts {
+		n += len(p)
+	}
+	out := make([]Sample, 0, n)
+	for i := len(parts) - 1; i >= 0; i-- {
+		out = mergeSamples(out, parts[i])
+	}
+	rep.Samples = len(out)
+	return out, rep, err
+}
+
+// readWindow reads the window's files newest first under the cumulative budgets.
+// line is called for every sample of a file (with its raw line, valid only during
+// the call), then done says whether that file's samples are part of the read.
+func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time, line func(Sample, []byte), done func(keep bool)) (ReadReport, error) {
 	var rep ReadReport
 	release, ok := acquireSlot(ctx, readAdmit)
 	if !ok {
-		return nil, rep, readErr(ReadBusy, "Too many Blackbox reads are running at once. Try again in a moment.", ctx.Err())
+		return rep, readErr(ReadBusy, "Too many Blackbox reads are running at once. Try again in a moment.", ctx.Err())
 	}
 	defer release()
-	var out []Sample
 	var names []FileEntry
 	for _, f := range m.Files {
 		end := f.Hour.Add(time.Hour)
@@ -953,35 +978,24 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		names = names[len(names)-MaxReadFiles:]
 	}
 	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples}
-	parts := make([][]Sample, 0, len(names)) // newest file first
-	assemble := func() []Sample {
-		n := 0
-		for _, p := range parts {
-			n += len(p)
-		}
-		res := make([]Sample, 0, n)
-		for i := len(parts) - 1; i >= 0; i-- {
-			res = mergeSamples(res, parts[i])
-		}
-		rep.Samples = len(res)
-		return res
-	}
+	kept := 0
 	for i := len(names) - 1; i >= 0; i-- {
 		f := names[i]
 		if err := ctx.Err(); err != nil {
-			out = assemble()
-			return out, rep, readErr(ReadUnreachable, "The read was cancelled.", err)
+			return rep, readErr(ReadUnreachable, "The read was cancelled.", err)
 		}
-		samples, st, err := readFile(ctx, src, f.Name, from, to, bud)
+		st, err := readFile(ctx, src, f.Name, from, to, bud, line)
 		rep.Files++
-		if st.limited && len(parts) > 0 {
+		if st.limited && kept > 0 {
+			done(false)
 			// The budget ran out inside this file: drop its head and leave it,
 			// with every older file, out (see above).
 			rep.Limited = true
 			rep.OmittedFiles += i + 1
 			break
 		}
-		parts = append(parts, samples)
+		kept++
+		done(true)
 		rep.Newer = rep.Newer || st.newer
 		if st.torn {
 			rep.Torn = append(rep.Torn, f.Name)
@@ -994,8 +1008,7 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		}
 		if err != nil {
 			if ctx.Err() != nil {
-				out = assemble()
-				return out, rep, readErr(ReadUnreachable, "The read was cancelled.", ctx.Err())
+				return rep, readErr(ReadUnreachable, "The read was cancelled.", ctx.Err())
 			}
 			if KindOf(err) == ReadNotFound {
 				rep.Missing = append(rep.Missing, f.Name)
@@ -1008,8 +1021,7 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 			break
 		}
 	}
-	out = assemble()
-	return out, rep, nil
+	return rep, nil
 }
 
 // mergeSamples merges one file's sorted samples into the running sorted result,
@@ -1074,10 +1086,10 @@ type fileReadStatus struct {
 // readFile reads one hourly file under the read's cumulative budgets. On a
 // failure after some lines were read the samples so far are returned with the
 // error; a budget stop is not an error but a limited status.
-func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget) (samples []Sample, st fileReadStatus, err error) {
+func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget, emit func(Sample, []byte)) (st fileReadStatus, err error) {
 	rc, err := src.OpenFile(ctx, name)
 	if err != nil {
-		return nil, st, err
+		return st, err
 	}
 	defer rc.Close()
 	br := bufio.NewReaderSize(&budgetReader{r: rc, bud: bud}, 64<<10)
@@ -1089,7 +1101,7 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		// large file must not hold a cancelled read (W12-04).
 		if lines%32 == 1 {
 			if cerr := ctx.Err(); cerr != nil {
-				return samples, st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+				return st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
 			}
 		}
 		lines++
@@ -1119,34 +1131,34 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 				bud.samplesLeft--
 				if bud.samplesLeft < 0 {
 					st.limited = true
-					return samples, st, nil
+					return st, nil
 				}
 				if s.V > FormatVersion {
 					st.newer = true
 				} else if !s.T.Before(from) && s.T.Before(to) {
 					s.T = s.T.UTC()
-					samples = append(samples, s)
+					emit(s, line)
 				}
 			}
 		}
 		if rerr == io.EOF {
 			st.torn = pendingBad
-			return samples, st, nil
+			return st, nil
 		}
 		if rerr != nil {
 			if errors.Is(rerr, errReadLimited) {
 				st.limited = true
 				st.torn = pendingBad
-				return samples, st, nil
+				return st, nil
 			}
 			if cerr := ctx.Err(); cerr != nil {
-				return samples, st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+				return st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
 			}
 			var re *ReadError
 			if errors.As(rerr, &re) {
-				return samples, st, rerr
+				return st, rerr
 			}
-			return samples, st, readErr(ReadUnreachable, "The connection dropped while reading "+name+".", rerr)
+			return st, readErr(ReadUnreachable, "The connection dropped while reading "+name+".", rerr)
 		}
 	}
 }

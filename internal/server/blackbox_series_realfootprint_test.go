@@ -50,25 +50,47 @@ func TestRealWeekSeriesFootprint(t *testing.T) {
 			}
 		}
 	})
+	// UNRAVIS_REAL_BB_TO fixes the window's end so two runs answer the same question;
+	// UNRAVIS_REAL_BB_PACKED=1 measures the streamed build the chart route uses.
 	to := time.Now().UTC()
+	if v := os.Getenv("UNRAVIS_REAL_BB_TO"); v != "" {
+		if to, err = time.Parse(time.RFC3339, v); err != nil {
+			t.Fatal(err)
+		}
+	}
 	win := bbWindow{Start: to.Add(-7 * 24 * time.Hour), End: to}
 	t0 := time.Now()
-	samples, rep, err := blackbox.ReadSamples(ctx, src, rd.Manifest, win.Start, win.End)
-	if err != nil {
-		t.Fatal(err)
+	var ans bbSeriesAnswer
+	var rep blackbox.ReadReport
+	if os.Getenv("UNRAVIS_REAL_BB_PACKED") == "1" {
+		var packed *blackbox.PackedSamples
+		if packed, rep, err = blackbox.ReadPacked(ctx, src, rd.Manifest, win.Start, win.End); err != nil {
+			t.Fatal(err)
+		}
+		ans = buildBBSeriesPacked(rd.Manifest, packed, rep, func(blackbox.ReadReport) blackbox.StateInfo { return blackbox.StateInfo{} }, win, 600, true, true, nil)
+	} else {
+		var samples []blackbox.Sample
+		if samples, rep, err = blackbox.ReadSamples(ctx, src, rd.Manifest, win.Start, win.End); err != nil {
+			t.Fatal(err)
+		}
+		ans = buildBBSeriesWith(rd.Manifest, samples, rep, blackbox.StateInfo{}, win, 600, true, true, nil)
 	}
-	ans := buildBBSeriesWith(rd.Manifest, samples, rep, blackbox.StateInfo{}, win, 600, true, true, nil)
 	el := time.Since(t0)
 	close(stop)
 	wg.Wait()
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
 	last := time.Time{}
-	if len(samples) > 0 {
-		last = samples[len(samples)-1].T
+	if ans.Last != nil {
+		last = *ans.Last
 	}
+	whole, err := json.Marshal(ans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("window answerBytes=%d answerSHA=%x", len(whole), sha256.Sum256(whole))
 	t.Logf("samples=%d lines=%d lastSample=%s behindNow=%s limited=%v elapsed=%s heapPeakMB=%.0f allocTotalMB=%.0f gcRuns=%d",
-		len(samples), len(ans.Lines), last.Format(time.RFC3339), to.Sub(last).Round(time.Minute), rep.Limited, el,
+		ans.Samples, len(ans.Lines), last.Format(time.RFC3339), to.Sub(last).Round(time.Minute), rep.Limited, el,
 		float64(peak.Load())/(1<<20), float64(after.TotalAlloc-base.TotalAlloc)/(1<<20), after.NumGC-base.NumGC)
 
 	// The same answer before and after the change: one fixed, fully read day.
