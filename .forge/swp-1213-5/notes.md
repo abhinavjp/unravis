@@ -13,4 +13,10 @@ Tests: Windows `TestOpenCAFileOpensOnlyAFileOnALocalDisk` (local file opens; C:\
 symlink when the run may make one are refused); `TestOpenCAFileOffWindowsIsAnOrdinaryOpen`. Not testable on CI: a real mapped
 network drive (DRIVE_REMOTE); old code also refused a device after opening it (not a regular file), so the gain is not opening it.
 
+Review (fresh, 20 Dec): 2 medium fixed: SECURITY_SQOS_PRESENT|SECURITY_IDENTIFICATION on the open (a link earlier in the path to a
+named pipe let the pipe server impersonate the elevated helper; existed with os.Open too), and the real path of the handle must not
+be a share (a folder link to \\server\share passed GetDriveType). Lows: FILE_SHARE_WRITE kept as os.Open had; a stream case added to
+the test. Left: any reparse file (OneDrive placeholder, dedup, WOF) is refused (fails closed); the open of a folder link to a share
+can still stall before the final-path check.
+
 Contracts: none changed; same fixed reasons (reasonMongoCAFile, reasonRedisCAFile). No UI change.

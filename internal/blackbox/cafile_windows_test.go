@@ -27,6 +27,7 @@ func TestOpenCAFileOpensOnlyAFileOnALocalDisk(t *testing.T) {
 		"a folder":                 dir,
 		"a share":                  `\\server\share\ca.pem`,
 		"a missing drive":          `B:\ca.pem`,
+		"a stream":                 ca + ":s",
 	} {
 		if f, err := OpenCAFile(p); err == nil {
 			_ = f.Close()
