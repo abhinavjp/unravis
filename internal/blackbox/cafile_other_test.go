@@ -9,7 +9,7 @@ import (
 )
 
 // SWP-1213-5: off Windows the helper's CA file open is an ordinary open; the local-disk rules are tested on Windows.
-func TestOpenCAFileOffWindowsIsAnOrdinaryOpen(t *testing.T) {
+func TestSWP12135OpenCAFileOffWindowsIsAnOrdinaryOpen(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "ca.pem")
 	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
