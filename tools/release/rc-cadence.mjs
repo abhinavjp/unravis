@@ -267,11 +267,37 @@ export function stepVerify(opts, deps) {
 
 // ---- freeze (called by the rc slot) ---------------------------------------------------------------------------------------
 
-export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`) } = {}) {
+/**
+ * Release reconciliation (tools/release/reconcile.mjs, BL-1213) as part of the freeze: what really goes into this rc, read from GitHub,
+ * written to <stateDir>/release-reconcile/<packet id>/ (one folder per packet, so an older freeze can never stand in for this one).
+ * Returns null when the reconciliation froze exactly G, else the reason the freeze is refused (it fails closed: unreadable is a refusal).
+ */
+export async function reconcileFreeze({ sha, previous, repo, out }, run = runReconcile) {
+  const lines = [];
+  let code;
+  try { code = await run(['--from', previous, '--head', sha, '--out', out, '--repo', repo], (l) => lines.push(String(l))); }
+  catch (error) { return `release reconciliation failed: ${error.message}`; }
+  if (code !== 0) return `release reconciliation refused (exit ${code}): ${lines.at(-1) ?? 'no output'}`.slice(0, 400);
+  const snap = readJson(path.join(out, 'snapshot.json'));
+  if (snap?.frozen?.sha !== sha) return `release reconciliation froze ${String(snap?.frozen?.sha ?? 'nothing').slice(0, 7)}, not ${sha.slice(0, 7)}`;
+  if (snap.from !== previous) return `release reconciliation counted from ${snap.from}, not ${previous}`;
+  return null;
+}
+
+async function runReconcile(argv, log) {
+  const { main } = await import(pathToFileURL(path.join(path.dirname(self), 'reconcile.mjs')).href);
+  return main(argv, { log });
+}
+
+export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile } = {}) {
   const packetsDir = path.join(stateDir, 'packets');
   const open = activeRcPackets(packetsDir);
   if (open.length) { log(JSON.stringify({ frozen: false, reason: `rc packet ${open[0].id} is still open (${open[0].step}: ${open[0].status})`, open })); return 1; }
   const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  const out = path.join(stateDir, 'release-reconcile', packet.id);
+  const refused = await reconcileFreeze({ sha: packet.rcCadence.sha, previous: packet.rcCadence.previous, repo: packet.rcCadence.repo, out }, reconcile);
+  if (refused) { log(JSON.stringify({ frozen: false, reason: refused })); return 1; }
+  packet.rcCadence.reconcile = path.join(out, 'report.md');
   const lib = path.join(path.dirname(self), '..', 'factory', 'watchdog', 'lib', 'packets.mjs');
   const { addPacket, advanceNow } = await import(pathToFileURL(lib).href);
   let dir;

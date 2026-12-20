@@ -129,7 +129,7 @@ function New-ScheduledTaskTrigger { param([switch]$Once, [switch]$AtLogOn, $User
 function New-ScheduledTaskSettingsSet { param($ExecutionTimeLimit, $MultipleInstances, [switch]$Hidden, [switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, [switch]$StartWhenAvailable) return @{ StartWhenAvailable = [bool]$StartWhenAvailable; Hours = $ExecutionTimeLimit.TotalHours } }
 function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) return @{} }
 function New-ScheduledTaskAction { param($Execute, $Argument) return @{ Execute = $Execute; Arguments = $Argument } }
-function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) if ($TaskName -eq 'Unravis-ReleaseResume') { $global:resumeRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } elseif ($TaskName -eq 'Unravis-FactoryPulse') { $global:pulseRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } else { $global:registered = $Action; $global:triggers = @($Trigger); $global:settings = $Settings } }
+function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger, $Settings, $Principal, [switch]$Force) if ($TaskName -eq 'Unravis-ReleaseResume') { $global:resumeRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } elseif ($TaskName -eq 'Unravis-FactoryPulse') { $global:pulseRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } elseif ($TaskName -eq 'Unravis-WatchdogRefresh') { $global:refreshRegistered = @{ Action = $Action; Trigger = $Trigger; Settings = $Settings } } else { $global:registered = $Action; $global:triggers = @($Trigger); $global:settings = $Settings } }
 . (Join-Path $env:TEST_REPO 'tools/factory/tasklog/HiddenTask.ps1')
 try {
   & (Join-Path $env:TEST_REPO 'tools/factory/watchdog/Install-Watchdog.ps1') -Install -WhatIf:($env:TEST_WHATIF -eq '1')
@@ -137,7 +137,7 @@ try {
     $global:noRepo = $true
     & (Join-Path $env:LOCALAPPDATA 'Unravis/factory/watchdog/watchdog/Install-Watchdog.ps1') -Install
   }
-  $result = @{ registered = $null -ne $global:registered; execute = $global:registered.Execute; arguments = $global:registered.Arguments; tokens = @(Split-HiddenArgumentLine $global:registered.Arguments); calls = @($global:gitCalls); triggers = @($global:triggers | ForEach-Object { $_.AtLogOn }); startWhenAvailable = $global:settings.StartWhenAvailable; resume = if ($global:resumeRegistered) { @{ tokens = @(Split-HiddenArgumentLine $global:resumeRegistered.Action.Arguments); triggers = @($global:resumeRegistered.Trigger).Where({ $_ }).Count; hours = $global:resumeRegistered.Settings.Hours } } else { $null } }
+  $result = @{ registered = $null -ne $global:registered; execute = $global:registered.Execute; arguments = $global:registered.Arguments; tokens = @(Split-HiddenArgumentLine $global:registered.Arguments); calls = @($global:gitCalls); triggers = @($global:triggers | ForEach-Object { $_.AtLogOn }); startWhenAvailable = $global:settings.StartWhenAvailable; resume = if ($global:resumeRegistered) { @{ tokens = @(Split-HiddenArgumentLine $global:resumeRegistered.Action.Arguments); triggers = @($global:resumeRegistered.Trigger).Where({ $_ }).Count; hours = $global:resumeRegistered.Settings.Hours } } else { $null }; refresh = if ($global:refreshRegistered) { @{ tokens = @(Split-HiddenArgumentLine $global:refreshRegistered.Action.Arguments); triggers = @($global:refreshRegistered.Trigger).Where({ $_ }).Count } } else { $null } }
 } catch {
   $result = @{ registered = $null -ne $global:registered; error = $_.Exception.Message; calls = @($global:gitCalls) }
 }
@@ -204,6 +204,11 @@ test('task-action-includes-conduct', (t) => {
     assert.equal(action.resume.triggers, 0);
     assert.equal(action.resume.hours, 6);
     assert.deepEqual(action.resume.tokens.slice(action.resume.tokens.indexOf('--task') + 1).slice(0, 2), ['release-resume', '--']);
+    // The hash-drift repair job: on demand (no trigger), the runtime's installer, never this copy.
+    assert.equal(action.refresh.triggers, 0);
+    assert.deepEqual(action.refresh.tokens.slice(action.refresh.tokens.indexOf('--task') + 1).slice(0, 2), ['watchdog-refresh', '--']);
+    assert.ok(action.refresh.tokens.includes(path.join(action.runtime, 'tools', 'factory', 'watchdog', 'Install-Watchdog.ps1')), action.refresh.tokens.join(' '));
+    assert.equal(action.refresh.tokens.at(-1), '-Install');
     assert.ok(action.resume.tokens.includes(path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'watchdog', 'resume-release.mjs')));
     assert.deepEqual(action.resume.tokens.slice(-2), ['--release-repo', action.dir]);
     assert.ok(action.arguments.includes(`"${path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs')}"`));
