@@ -615,16 +615,28 @@ try {
         $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; NodeDir = 'N'; StateDir = (New-StateDir); DryRun = [bool]$Dry }
     }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); return $script:RollOut }
+    $script:InFlightNo = $null; $script:ProductNo = $null
+    function Step-InFlight { param($c) $script:RollCalls.Add('inflight'); return $script:InFlightNo }
+    function Step-Product { param($c) $script:RollCalls.Add('product'); return $script:ProductNo }
+    Set-Roll '{"state":"opened","pr":1,"moves":1}'
+    $script:InFlightNo = New-Refusal 'skipped' 'promotion pull request open (promote/abc)'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Reason -eq 'promotion pull request open (promote/abc)' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: never while a release is in flight (open promote pull request or held lock)'
+    $script:InFlightNo = $null; $script:ProductNo = New-Refusal 'skipped' 'only docs/tests changed since v0.1.0-rc.96'
+    Set-Roll '{"state":"opened","pr":1,"moves":1}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Reason -match 'only docs/tests changed' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: never when no product change waits for a release'
+    $script:ProductNo = $null
     Set-Roll '{}' -Auto $null
     Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal -and $script:RollCalls.Count -eq 0) 'roll: automatic rc off (no rc-auto.json) keeps the refusal, runs nothing'
     Set-Roll '{}' -Auto ([pscustomobject]@{ Enabled = $true; AutoRoll = $false })
     Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal -and $script:RollCalls.Count -eq 0) 'roll: "autoRoll": false keeps the refusal'
     Set-Roll '{}' -Dry
     $r = Invoke-ScopeRoll $rctx 97 $refusal
-    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'rc-roll\.mjs ensure --target 97' -and $script:RollCalls.Count -eq 0) 'roll: a dry run says what it would do and runs nothing'
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'rc-roll\.mjs ensure --target 97' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: a dry run says what it would do and runs nothing'
     Set-Roll '{"state":"opened","pr":12,"moves":58}'
     $r = Invoke-ScopeRoll $rctx 97 $refusal
-    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12 opened \(58 item\(s\) to rc\.98\)' -and $script:RollCalls[0] -eq 'R|tools/release/rc-roll.mjs ensure --target 97 --repo o/r --wait-minutes 30') 'roll: opened is skipped with the pull request, run from the repository folder'
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12 opened \(58 item\(s\) to rc\.98\)' -and $script:RollCalls[-1] -eq 'R|tools/release/rc-roll.mjs ensure --target 97 --repo o/r --wait-minutes 30') 'roll: opened is skipped with the pull request, run from the repository folder'
     Set-Roll '{"state":"merged","pr":12,"moves":58}'
     Check ((Invoke-ScopeRoll $rctx 97 $refusal).Reason -match 'merged .* next slot freezes') 'roll: merged says the next slot freezes'
     Set-Roll '{"state":"waiting","pr":12,"reason":"fast-build"}'

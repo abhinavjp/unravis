@@ -548,6 +548,12 @@ function Invoke-ScopeRoll {
     param($c, [long]$Next, $Refusal)
     $auto = $script:Auto
     if (-not $auto -or -not $auto.Enabled -or -not $auto.AutoRoll) { return $Refusal }
+    # Never roll while a release is in flight (open promote/* pull request, held release lock) or when nothing a release would carry changed:
+    # the later checks of the slot say so first.
+    foreach ($first in @({ param($x) Step-InFlight $x }, { param($x) Step-Product $x })) {
+        $no = @(& $first $c) | Where-Object { $_ -and $_.PSObject.Properties['Outcome'] } | Select-Object -First 1
+        if ($no) { return $no }
+    }
     if ($script:Cfg.DryRun) { return (New-Refusal $Refusal.Outcome ("$($Refusal.Reason)`n(automatic rc is on: a real slot carries the unfinished items forward with tools/release/rc-roll.mjs ensure --target $Next)")) }
     $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
     $j = $null

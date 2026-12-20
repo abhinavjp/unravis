@@ -1,4 +1,4 @@
-// Tests for tools/release/rc-roll.mjs (rolling rc scope, owner standing policy 20 Dec 2026).
+// BL-1234: tests for tools/release/rc-roll.mjs (rolling rc scope, owner standing policy 20 Dec 2026).
 // Pure planner cases, then an end-to-end run in a scratch repository: a bare "origin", the factory's checkout, real git, and a fake GitHub
 // (pull requests, required checks, merges done with real git, releases). The publish is stubbed: no real promote, release or tag on GitHub.
 // Run: node --test tools/release/test-rc-roll.mjs
@@ -54,7 +54,7 @@ test('plan: every unfinished non-blocker item rc<=N moves to N+1, history and pr
   assert.equal(after.get('BL-3').ownerDelegation, ROLLING_POLICY_ID);
   assert.deepEqual(after.get('BL-3').depends, ['BL-1'], 'Depends survives');
   assert.match(p.backlogText, /\[Should, P1, rc\.7\]/);
-  assert.match(p.backlogText.split('\n').find((l) => l.startsWith('  continued')), /^ {2}continued on a second line with Depends: BL-1; Moved: rc\.6 -> rc\.7; carried forward/, 'appended to the last line of the item');
+  assert.match(p.backlogText.split('\n').find((l) => l.startsWith('  continued')), /^ {2}continued on a second line with Depends: BL-1; Moved: rc\.6 -> rc\.7; rolled at the rc\.6 freeze/, 'appended to the last line of the item');
   for (const id of ['BL-1', 'BL-5', 'BL-6', 'BL-7']) assert.equal(after.get(id).body, parseScopeItems(BASE).find((x) => x.id === id).body, `${id} untouched`);
   assert.equal(p.self.ok, true, p.self.errors.join('\n'));
   // rc-scope: rc.6 declared with only recorded approvals (BL-1 shipped in rc.6 under its rc.5 approval); none invented; every move is a cited deferral.
@@ -155,6 +155,12 @@ function fakeGh(s) {
       const n = st.next++; const pr = { number: n, headRefName: val('--head'), createdAt: st.clock().toISOString(), url: `https://github.test/pull/${n}`, state: 'open', title: val('--title') };
       st.prs.push(pr); st.checks[n] = 'pending';
       return { code: 0, out: `${pr.url}\n`, err: '' };
+    }
+    if (args[0] === 'pr' && args[1] === 'view') {
+      const pr = st.prs.find((p) => p.number === Number(args[2]));
+      git(s.merger, 'fetch', '-q', 'origin');
+      const files = pr.files ?? git(s.merger, 'diff', '--name-only', `origin/develop...origin/${pr.headRefName}`).split('\n').filter(Boolean);
+      return { code: 0, out: JSON.stringify({ headRefName: pr.headRefName, files: files.map((f) => ({ path: f })) }), err: '' };
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
       const b = st.checks[Number(args[2])];
@@ -273,7 +279,7 @@ test('e2e: release notes pull request (whatsnew/<version>) is merged only when i
   try {
     const o = { repo: 'acme/app', base: 'develop', head: 'whatsnew/0.1.0-rc.6', waitMinutes: 30 };
     assert.equal(mergeGreen(o, deps).state, 'none');
-    fs.mkdirSync(path.join(s.merger, 'web'), { recursive: true }); fs.writeFileSync(path.join(s.merger, 'web', 'notes.json'), '{}\n');
+    fs.mkdirSync(path.join(s.merger, 'web', 'public', 'releases'), { recursive: true }); fs.writeFileSync(path.join(s.merger, 'web', 'public', 'releases', 'notes.json'), '{}\n');
     git(s.merger, 'checkout', '-q', '-b', 'whatsnew/0.1.0-rc.6'); git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', 'notes'); git(s.merger, 'push', '-q', 'origin', 'HEAD');
     fake.st.clock = () => new Date(clock.t);
     fake.gh(['pr', 'create', '--head', 'whatsnew/0.1.0-rc.6', '--title', 't']);
@@ -281,8 +287,12 @@ test('e2e: release notes pull request (whatsnew/<version>) is merged only when i
     const waited = mergeGreen(o, deps);
     assert.equal(waited.state, 'waiting'); assert.ok(clock.t - Date.parse('2026-12-20T10:00:00Z') >= 30 * 60_000, 'bounded wait used');
     fake.st.checks[pr.number] = 'pass';
+    pr.files = ['web/public/releases/notes.json', 'internal/app/x.go'];
+    const stray = mergeGreen(o, deps);
+    assert.equal(stray.state, 'failed', 'a file outside the notes paths is never merged automatically'); assert.match(stray.reason, /internal\/app\/x\.go/);
+    delete pr.files;
     assert.equal(mergeGreen(o, deps).state, 'merged');
-    assert.equal(atDevelop(s, 'web/notes.json'), '{}');
+    assert.equal(atDevelop(s, 'web/public/releases/notes.json'), '{}');
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 

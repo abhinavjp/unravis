@@ -1,4 +1,4 @@
-// Rolling rc scope (owner standing policy, 20 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT): at the freeze of rc.N every
+// BL-1234. Rolling rc scope (owner standing policy, 20 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT): at the freeze of rc.N every
 // unfinished item tagged rc.M (M <= N) that is not a designated blocker is carried forward to rc.(N+1). No AI: the edits are fixed text.
 //
 //   node tools/release/rc-roll.mjs plan   --target <N> [--backlog f] [--scope f] [--base-backlog f] [--date YYYY-MM-DD] [--json]
@@ -43,8 +43,8 @@ export class Usage extends Error {}
 const scopeBlockerIds = (scope) => new Set(Object.values(scope ?? {}).flatMap((v) => (v && typeof v === 'object' ? [...(v.items ?? []), ...(v.deferrals ?? [])] : []))
   .filter((x) => x?.blocker === true).map((x) => x.id));
 
-export const reasonText = (target, date) =>
-  `carried forward at the rc.${target} freeze: not merged when rc.${target} was frozen; priority, history and requirements unchanged (rolling rc policy ${ROLLING_POLICY_ID}, ${date})`;
+// Short on purpose (one per item per freeze): the policy is cited by the Owner-Delegation field and by the rc-scope deferral.
+export const reasonText = (target, date) => `rolled at the rc.${target} freeze on ${date}, not merged then`;
 
 /** Index of the last line of the item that starts at 0-based line i (continuation lines are indented and are not items). */
 function endOf(lines, i) {
@@ -171,8 +171,21 @@ function checksOf(deps, repo, number) {
   return { state: 'pending', detail: list.filter((c) => c.bucket === 'pending').map((c) => c.name).join(', ') };
 }
 
-/** Waits (bounded) for the required checks of an open roll pull request, merges it when they pass. */
+// The only paths each automatic pull request may change: naming a branch auto-roll/ or whatsnew/ is not enough to get anything merged.
+export const OWNED = {
+  roll: (f) => f === BACKLOG || f === SCOPE,
+  notes: (f) => f.startsWith('docs/whatsnew/fragments/') || f === 'web/public/releases/notes.json' || f.startsWith('web/public/whatsnew/'),
+};
+const ownerOf = (head) => (String(head).startsWith(BRANCH_PREFIX) ? OWNED.roll : OWNED.notes);
+
+/** Waits (bounded) for the required checks of an open roll pull request, merges it when they pass and it changes only its own paths. */
 function settle(deps, { repo, pr, waitMs, now0 }) {
+  const view = ghJson(deps.gh(['pr', 'view', String(pr.number), '--repo', repo, '--json', 'files,headRefName']));
+  const files = Array.isArray(view?.files) ? view.files.map((f) => String(f.path)) : null;
+  if (!files) return { state: 'failed', pr: pr.number, url: pr.url, reason: 'the changed files of the pull request cannot be read' };
+  const own = ownerOf(view.headRefName ?? pr.headRefName);
+  const stray = files.filter((f) => !own(f));
+  if (!files.length || stray.length) return { state: 'failed', pr: pr.number, url: pr.url, reason: `pull request #${pr.number} changes ${stray.length ? `files it does not own (${stray.slice(0, 3).join(', ')})` : 'nothing'}: a person looks; never merged automatically` };
   for (;;) {
     const c = checksOf(deps, repo, pr.number);
     if (c.state === 'fail') return { state: 'failed', pr: pr.number, url: pr.url, reason: `required check failed on the roll pull request: ${c.detail}` };
@@ -250,7 +263,7 @@ export function ensure(opts, deps) {
   const url = pr.out.trim().split('\n').at(-1);
   const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]);
   if (!waitMs || !number) return { state: 'opened', ...info, branch, url, pr: number || null };
-  const settled = settle(deps, { repo, pr: { number, url, createdAt: deps.now().toISOString() }, waitMs, now0 });
+  const settled = settle(deps, { repo, pr: { number, url, headRefName: branch, createdAt: deps.now().toISOString() }, waitMs, now0 });
   return { ...info, branch, ...settled, state: settled.state === 'waiting' ? 'opened' : settled.state };
 }
 
