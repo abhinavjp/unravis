@@ -5,8 +5,8 @@
   Prepares the restricted Unravis factory worker (BL-1238). The OWNER runs this once, elevated. Threat model: docs/factory/WORKER-ISOLATION.md.
 
 .DESCRIPTION
-  1. Creates the local standard account (default unravis-worker) with a random password generated here, used for nothing and never
-     shown, logged or stored. Nobody can sign in with it; the worker runs only through an S4U scheduled task (no stored password).
+  1. Creates the local standard account (default unravis-worker). Every install sets a fresh random password, handed only to Task
+     Scheduler (which keeps it as an LSA secret) and never shown, logged or stored by us. The worker runs only through that task.
   2. Logon rights: batch only. Interactive, remote desktop and network logon are denied.
   3. <Root>\{runtime,inbox,outbox,workspace,home} with explicit ACLs (inheritance removed): the worker reads runtime and inbox,
      writes outbox, workspace and home; the owner writes inbox, reads outbox and workspace; home is the worker's alone.
@@ -14,7 +14,7 @@
   5. Copies launcher.mjs and probe.mjs from the repository's HEAD (byte for byte) and claude.exe into runtime; writes worker.json.
   6. Optionally stores the worker's OWN Claude credential (a dedicated API key, or a token) in home\claude.env, readable only by
      the worker. Typed hidden; never the owner's sign-in.
-  7. Registers \Unravis\Unravis-Worker (principal: the worker, S4U, limited) and lets the owner start it.
+  7. Registers \Unravis\Unravis-Worker (principal: the worker, password logon, limited) and lets the owner start it.
   It does not enable replenishment, raise the autonomy level or touch any other task.
 
 .EXAMPLE
@@ -39,6 +39,23 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
 $TaskPath = '\Unravis\'; $TaskName = 'Unravis-Worker'
 $runtime = Join-Path $Root 'runtime'; $home_ = Join-Path $Root 'home'
+
+function New-RandomPassword {
+  $bytes = New-Object byte[] 48
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+  $secure = New-Object Security.SecureString
+  foreach ($c in ([Convert]::ToBase64String($bytes) + 'a1!').ToCharArray()) { $secure.AppendChar($c) }
+  [Array]::Clear($bytes, 0, $bytes.Length)
+  $secure
+}
+
+# True when the folder or file already carries the explicit full deny for the worker (inherited by children for a folder).
+function Test-WorkerDeny([string]$Path, [string]$Sid) {
+  $inherit = if (Test-Path -LiteralPath $Path -PathType Container) { 3 } else { 0 }
+  $rules = (Get-Acl -LiteralPath $Path).GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier])
+  [bool]($rules | Where-Object { $_.IdentityReference.Value -eq $Sid -and $_.AccessControlType -eq 'Deny' -and
+      ([int]$_.FileSystemRights -band 0x1F01FF) -eq 0x1F01FF -and ([int]$_.InheritanceFlags -band $inherit) -eq $inherit -and [int]$_.PropagationFlags -eq 0 })
+}
 
 function Get-WorkerSid { $u = Get-LocalUser -Name $Account -ErrorAction SilentlyContinue; if ($u) { $u.SID.Value } }
 
@@ -124,14 +141,10 @@ $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
 foreach ($t in $node, $git, $bash) { if ($t.StartsWith($OwnerProfile, [StringComparison]::OrdinalIgnoreCase)) { throw "$t is inside the owner's profile; install it for all users first" } }
 if (-not (Test-Path $bash)) { throw "bash not found next to git ($bash)" }
 
-# 1. Account. The password is random, assigned once and dropped: S4U needs none, and nobody is meant to sign in.
+# 1. Account. The first password is a throwaway; step 7 sets the one the task uses. Nobody is meant to sign in.
 $sid = Get-WorkerSid
 if (-not $sid) {
-  $bytes = New-Object byte[] 48
-  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-  $secure = New-Object Security.SecureString
-  foreach ($c in ([Convert]::ToBase64String($bytes) + 'a1!').ToCharArray()) { $secure.AppendChar($c) }
-  [Array]::Clear($bytes, 0, $bytes.Length)
+  $secure = New-RandomPassword
   New-LocalUser -Name $Account -Password $secure -PasswordNeverExpires -UserMayNotChangePassword -AccountNeverExpires `
     -Description 'Unravis factory worker (restricted; no sign-in)' | Out-Null
   $secure.Dispose()
@@ -158,7 +171,12 @@ Invoke-Icacls $home_ @base '/grant:r' "*${sid}:(OI)(CI)M"
 # 4. Deny entries (applied with inheritance; a large profile takes a few minutes).
 $denied = @(Get-Denied)
 # A locked file below (NTUSER.DAT) can make icacls report errors; the probe and the status check verify the effect, not this exit code.
-foreach ($p in $denied) { if (Test-Path -LiteralPath $p) { Write-Host "deny $p"; & icacls.exe $p /deny "*${sid}:(OI)(CI)F" /Q | Out-Null; if ($LASTEXITCODE) { Write-Warning "icacls reported errors on $p" } } }
+# A path that already has the worker's deny is skipped (re-applying it walks the whole tree). After an interrupted run, -Uninstall first.
+foreach ($p in $denied) {
+  if (-not (Test-Path -LiteralPath $p)) { continue }
+  if (Test-WorkerDeny $p $sid) { Write-Host "deny already set $p"; continue }
+  Write-Host "deny $p"; & icacls.exe $p /deny "*${sid}:(OI)(CI)F" /Q | Out-Null; if ($LASTEXITCODE) { Write-Warning "icacls reported errors on $p" }
+}
 
 # 5. Runtime and worker.json.
 Copy-Runtime
@@ -175,7 +193,7 @@ Write-Utf8 (Join-Path $home_ '.gitconfig') "[user]`n`tname = Unravis factory wor
 #    its own); -Credential ApiKey only if the owner chooses paid API usage. Never the owner's login.
 if ($Credential -ne 'None') {
   $name = if ($Credential -eq 'ApiKey') { 'ANTHROPIC_API_KEY' } else { 'CLAUDE_CODE_OAUTH_TOKEN' }
-  $secret = Read-Host -AsSecureString "Paste the worker's dedicated $name (Enter to skip)"
+  $secret = Read-Host -AsSecureString "Paste the worker's dedicated $name (Enter to skip and keep any existing one)"
   if ($secret.Length -gt 0) {
     $file = Join-Path $home_ 'claude.env'
     $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
@@ -185,13 +203,26 @@ if ($Credential -ne 'None') {
   $secret.Dispose()
 }
 
-# 7. The task: the worker as principal, S4U (no stored password), limited; every 5 minutes as a backstop, woken by the owner's runner.
-# hidden-windows: allow an S4U task runs non-interactively in session 0, so it has no desktop to flash a window on
+# 7. The task: the worker as principal, password logon (S4U is refused for another account), limited; every 5 minutes as a backstop,
+# woken by the owner's runner.
+# hidden-windows: allow a password-logon task of another, signed-out account runs non-interactively in session 0, so it has no desktop to flash a window on
 $action = New-ScheduledTaskAction -Execute $node -Argument "`"$(Join-Path $runtime 'launcher.mjs')`"" -WorkingDirectory $runtime
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
-$principal = New-ScheduledTaskPrincipal -UserId $Account -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Hours 4) -StartWhenAvailable
-Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+# A fresh password each install. Register-ScheduledTask takes only a string: keep it as briefly as possible.
+$secure = New-RandomPassword
+$ptr = [IntPtr]::Zero; $plain = $null
+try {
+  Set-LocalUser -Name $Account -Password $secure
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+  Register-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
+    -User "$env:COMPUTERNAME\$Account" -Password $plain -RunLevel Limited -Force | Out-Null
+} finally {
+  $plain = $null
+  if ($ptr -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+  $secure.Dispose()
+}
 $svc = New-Object -ComObject Schedule.Service; $svc.Connect()
 $task = $svc.GetFolder('\Unravis').GetTask($TaskName)
 $task.SetSecurityDescriptor($task.GetSecurityDescriptor(4) + "(A;;GRGX;;;$OwnerSid)", 0)

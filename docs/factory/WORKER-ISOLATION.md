@@ -13,15 +13,15 @@ The attacker is whatever runs as the worker: the headless Claude session (steere
 | Threat | Control | Enforced by |
 |---|---|---|
 | Worker reads or uses the owner's credentials | Separate standard account with its own profile. Full DENY entries on the owner's profile, the repository, every fixed non-system drive (Windows gives Authenticated Users Modify on `D:\`), `D:\secret` and the factory state. The probe also opens single high-value files directly (Claude and GitHub CLI credentials, SSH keys, `.git\config`, `continuity.json`). The environment is built from `worker.json` and never inherited. No credential helper. Its own empty Windows vault. | Installer ACLs. The probe tries every path as the worker. The owner-side static check reads the deny entries. |
-| Worker signs in or is reached interactively | The password is random, assigned once and never stored or shown. Interactive, RDP and network logon are denied. Batch logon only. | Installer (user rights). |
-| A stored password could be stolen | The task uses S4U, so Task Scheduler keeps no password. | Status check: LogonType must be S4U. |
+| Worker signs in or is reached interactively | Each install sets a fresh random password that is never shown, logged or stored by our code. Interactive, RDP and network logon are denied. Batch logon only. | Installer (user rights). |
+| The stored password is stolen | A password is stored: Task Scheduler keeps it as an LSA secret, readable only by SYSTEM and administrators, who already control this PC. S4U would store none, but registering it for another account is refused with "Access is denied" on this PC. The password opens only the restricted worker, and every install replaces it. | Installer. Status check: LogonType must be Password. |
 | Worker plants a program the owner later runs | The worker cannot write to, or create, any folder on the owner's PATH or any folder the factory tasks run executables from (`ownerExecDirs` in `worker.json`). | Probe, which tries each folder. |
 | Worker elevates | Users group only, and the task runs at the Limited run level. | Static check plus probe (`whoami /groups`). |
 | Worker alters its own launcher, the request queue or the switches | `runtime` and `inbox` are read-only to the worker. The state folder sits in the owner's profile, which the worker is denied. The runtime must match the reviewed blobs at HEAD. | ACLs, the probe, the runtime hash check. |
 | Owner's git runs worker-planted config or hooks | The worker has its own clones in `workspace`. Code crosses only as bundle files. The owner fetches the worker's bundle into `refs/factory/quarantine/<id>` in its own repo and checks it there. The owner never runs git in a worker folder. | `replenish.mjs` `publishIsolated`. |
 | Worker pushes, merges or publishes | The worker has no GitHub credential. Push and PR creation run in the owner's runner, after the path and secret checks on every commit. Nothing merges. | Code plus probe (`git credential fill`, `gh auth status`). |
 | Owner acts on worker-written data | `done.json`, logs and `probe.json` are read as data. No pid from the worker is ever killed or trusted. Effort times are bounded by when the owner queued the job. | `isolation.mjs` `jobState`. |
-| Isolation silently missing | Every replenish pass checks: account, task principal (S4U, Limited, runtime launcher), deny entries, runtime hashes, a probe under 24 h old, and an independent review bound to the hashes of the isolation code, `replenish.mjs` and `conduct.mjs`. Any unknown means stop. There is no fallback to running as the owner. | `isolationStatus`. Tests: `test-isolation.mjs`, `test-replenish.mjs`. |
+| Isolation silently missing | Every replenish pass checks: account, task principal (password logon, Limited, runtime launcher), deny entries, runtime hashes, a probe under 24 h old, and an independent review bound to the hashes of the isolation code, `replenish.mjs` and `conduct.mjs`. Any unknown means stop. There is no fallback to running as the owner. | `isolationStatus`. Tests: `test-isolation.mjs`, `test-replenish.mjs`. |
 
 ## Claude authentication (honest)
 
@@ -40,7 +40,7 @@ Default: a `claude setup-token` token (`-Credential OAuthToken`). The owner runs
 - **Untrusted output.** Worker output (logs, PR text) can carry prompt injection to whoever reads it.
 - **Admin bypass.** An administrator, or the owner elevated, can read everything. The isolation protects the owner from the worker, not the reverse.
 - **Network.** Network egress is open. The worker can send its own workspace and key anywhere. It never holds the owner's secrets.
-- **Unconfirmed on this PC.** S4U task launch and the effective denials are confirmed only by the probe after install.
+- **Unconfirmed on this PC.** A password-logon task for another account registered and ran (result 0) with the deny logon rights in place. This installer and the effective denials are confirmed only by the probe after install.
 
 ## Switches
 
@@ -52,7 +52,7 @@ Default: a `claude setup-token` token (`-Credential OAuthToken`). The owner runs
 ## Owner steps
 
 1. Merge this change.
-2. Run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste a fresh `claude setup-token` token when it asks.
+2. Run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste a fresh `claude setup-token` token when it asks. Re-running is safe: it sets a new task password, skips deny entries already in place, and Enter at the token prompt keeps the existing `claude.env`. After a run interrupted while applying deny entries, run `-Uninstall` first.
 3. Not elevated: add `"isolation": { "root": "C:\\UnravisWorker", "claude": ["claude", "-p", "--permission-mode", "acceptEdits", "--allowedTools", "..."] }` to `continuity.json`. The command is checked by the same rules as the watchdog's.
 4. Run `node tools/factory/isolation/isolation.mjs probe`, then `status`.
 5. Have the code at HEAD independently security-reviewed. The reviewer commits `docs/factory/isolation-review.json` containing `{ "verdict": "pass", "independent": true, "reviewer": "...", "hashes": { "<path>": "<git rev-parse HEAD:<path>>" } }` for each path in `REVIEW_PATHS`: `tools/factory/isolation`, `tools/factory/conduct/replenish.mjs` and `tools/factory/conduct/conduct.mjs`. The factory never writes this file.
