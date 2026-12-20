@@ -1,4 +1,4 @@
-// Product replenishment (BL-1235): selection, claims, capacity, usage, effort share, and one claim-to-PR cycle in a temporary repository.
+// Product replenishment (BL-1236): selection, claims, capacity, usage, effort share, and one claim-to-PR cycle in a temporary repository.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

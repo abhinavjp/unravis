@@ -1,4 +1,4 @@
-// Product replenishment (BL-1235): when a durable AI worker slot is free, the scheduled conductor pass turns the next eligible backlog
+// Product replenishment (BL-1236): when a durable AI worker slot is free, the scheduled conductor pass turns the next eligible backlog
 // row into a work packet for the headless workers in tools/factory/watchdog (lib/packets.mjs), and opens a pull request when one is done.
 //
 //   node tools/factory/conduct/replenish.mjs [--json] [--root <dir>]     dry run on the real backlog, branches and PRs: writes nothing

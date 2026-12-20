@@ -908,7 +908,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         }
       }
     }
-    // Product replenishment (BL-1235): the scheduled pass fills free durable-worker slots from the queue. Off unless continuity.json
+    // Product replenishment (BL-1236): the scheduled pass fills free durable-worker slots from the queue. Off unless continuity.json
     // enables it; it creates packets only while this pass acts at level 2 or more and nothing is paused, and never merges.
     let replenished = null;
     if (scheduled || act) {
