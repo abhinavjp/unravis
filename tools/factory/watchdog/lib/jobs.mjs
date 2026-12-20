@@ -214,7 +214,11 @@ export function killTree(pid) {
       return !pidAlive(pid);
     }
     return true;
-  } catch { return false; }
+  } catch {
+    // The process may have died and been reaped between the caller's process lookup and this kill (ESRCH, or taskkill finding no
+    // such process): gone counts as stopped. Only a process that is still there was not stopped.
+    return !pidAlive(pid);
+  }
 }
 
 /** Process start times in ms for the given pids; a pid that is not running is absent. Returns null when the lookup failed. */
