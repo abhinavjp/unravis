@@ -8,7 +8,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { LAUNCH_PORT, anyFreePort, hsPaths, hsState, portFree, sessionLink, tail } from './homestretch.mjs';
+import { LAUNCH_PORT, anyFreePort, hsPaths, hsState, ms, portFree, samePath, sessionLink, tail } from './homestretch.mjs';
 
 const LOCK_STALE_MS = 2 * 60_000;
 export const ACTIONS = {
@@ -90,10 +90,19 @@ export function createActions(ctx, {
       const foreign = s.copies.filter((c) => c !== keep && c.installed !== true);
       if (s.state === 'stopped' || s.state === 'not-installed') return { outcome: 'refused', detail: `nothing runs to recover (${s.state}); use Start`, state: s };
       if (!stop.length && s.ready) return { outcome: 'noop', detail: `nothing to recover: ${s.why}`, state: s };
-      const stopped = [];
-      for (const c of stop) { try { kill(c.pid); stopped.push(c.pid); } catch (e) { if (e.code !== 'ESRCH') return { outcome: 'failed', detail: `could not stop pid ${c.pid} (${e.code ?? e.message})`, state: s }; } }
-      const note = `${stopped.length ? `stopped pid ${stopped.join(', ')}` : 'stopped nothing'}${foreign.length ? `; left ${foreign.length} copy(ies) not started from ${s.install.exe}` : ''}`;
+      const stopped = []; const skipped = [];
+      for (const c of stop) {
+        // The state was read seconds ago (HTTP probes run in between): a pid that exited may now belong to another process. Re-read
+        // the process list just before the kill and stop only the same process: same pid, the installed exe, the same start time.
+        // A copy whose start time is unknown cannot be proven to be the same one, so it is left running.
+        const now = (await ctx.listProcesses()).find((x) => x.pid === c.pid);
+        if (!now) continue;   // already gone
+        if (c.started == null || ms(now.started) !== c.started || !samePath(now.path, s.install.exe)) { skipped.push(c.pid); continue; }
+        try { kill(c.pid); stopped.push(c.pid); } catch (e) { if (e.code !== 'ESRCH') return { outcome: 'failed', detail: `could not stop pid ${c.pid} (${e.code ?? e.message})`, state: s }; }
+      }
+      const note = `${stopped.length ? `stopped pid ${stopped.join(', ')}` : 'stopped nothing'}${skipped.length ? `; left pid ${skipped.join(', ')}: not provably the copy that was read (identity changed or start time unknown)` : ''}${foreign.length ? `; left ${foreign.length} copy(ies) not started from ${s.install.exe}` : ''}`;
       if (keep) return { ...(await waitReady(`${note}; kept pid ${keep.pid} on port ${keep.port}`)) };
+      if (skipped.length) return { outcome: 'failed', detail: `${note}; nothing started, so no second copy runs beside it: run Diagnose`, state: s };
       await sleep(pollMs);
       const r = await start();
       return { ...r, detail: `${note}; ${r.detail}` };

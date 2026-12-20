@@ -136,16 +136,27 @@ test('readings say live, stale, last-known or missing', async () => {
   assert.deepEqual(reconcileRelease({}).currentExecution.state, 'unknown', 'no release reading: unknown, never "none"');
 });
 
+test('a reused holder pid is not a running release', async () => {
+  // rc.97 crashed: lock-info.json stayed, nothing holds the lock, and Windows gave pid 54608 to a pwsh started later.
+  const procs = [{ pid: 54608, name: 'pwsh.exe', started: iso(NOW - 3 * MIN), cmd: 'pwsh' }];
+  const p = panel(await createCollector(collectorCtx({ releaseData: releaseDir(), listProcesses: async () => procs }))(), 'release');
+  assert.equal(p.data.verdict, 'INTERRUPTED', p.summary); assert.equal(p.data.lockHolder.reused, true);
+  // The real holder (started before it took the lock) is still running.
+  const same = [{ pid: 54608, name: 'pwsh.exe', started: iso(NOW - 16 * MIN), cmd: 'pwsh' }];
+  assert.equal(panel(await createCollector(collectorCtx({ releaseData: releaseDir(), listProcesses: async () => same }))(), 'release').data.verdict, 'running');
+});
+
 // ---- Home Stretch -----------------------------------------------------------------------------------------------------------------
 function hsWorld({ copies = [], installed = true, portTaken = false } = {}) {
   const root = path.join(tmp, `hs${++n}`);
   const hsDir = path.join(root, 'hs');
   fs.mkdirSync(hsDir, { recursive: true });
   if (installed) write(path.join(hsDir, 'homestretch.exe'), EXE);
-  const world = { copies: [...copies], spawned: 0, killed: [], portTaken };
+  const t0 = Date.now() - MIN;   // a copy's start time is fixed, as the real process list reports it
+  const world = { copies: copies.map((c) => ({ started: t0, ...c })), spawned: 0, killed: [], portTaken };
   const ctx = {
     now: Date.now, hsDir, factoryDir: path.join(root, 'factory'), pidAlive: (pid) => pid === process.pid || pid === 4242,
-    listProcesses: async () => world.copies.map((c) => ({ pid: c.pid, name: 'homestretch.exe', started: iso(c.started ?? Date.now() - MIN), path: c.path ?? path.join(hsDir, 'homestretch.exe') })),
+    listProcesses: async () => world.copies.map((c) => ({ pid: c.pid, name: 'homestretch.exe', started: c.started == null ? null : iso(c.started), path: c.path ?? path.join(hsDir, 'homestretch.exe') })),
     listeningPorts: async (pids) => world.copies.filter((c) => pids.includes(c.pid) && c.port).map((c) => ({ pid: c.pid, port: c.port, address: '127.0.0.1' })),
     httpProbe: async (port) => { const c = world.copies.find((x) => x.port === port); return c?.answers === false ? { error: 'no answer in 2500 ms' } : { status: 401, auth: true }; },
   };
@@ -155,8 +166,8 @@ function hsWorld({ copies = [], installed = true, portTaken = false } = {}) {
     setImmediate(() => {
       if (behaviour === 'error') return child.emit('error', Object.assign(new Error('spawn failed'), { code: 'ENOENT' }));
       child.emit('spawn');
-      if (behaviour === 'ok') setTimeout(() => world.copies.push({ pid: 7000 + world.spawned, port: Number(args[1]) }), 30);
-      if (behaviour === 'silent') world.copies.push({ pid: 7000 + world.spawned, port: null });
+      if (behaviour === 'ok') setTimeout(() => world.copies.push({ pid: 7000 + world.spawned, port: Number(args[1]), started: Date.now() }), 30);
+      if (behaviour === 'silent') world.copies.push({ pid: 7000 + world.spawned, port: null, started: Date.now() });
     });
     return child;
   };
@@ -257,6 +268,26 @@ test('recover stops only the installed exe\'s extra copies, then verifies', asyn
   assert.deepEqual(dead.world.killed, [31]); assert.equal(dead.world.spawned, 1); assert.equal(r2.body.outcome, 'ready', r2.body.detail);
 });
 
+test('recover never kills a pid that now belongs to another process, or one it cannot identify', async () => {
+  // pid 22 exits while the state is read (the HTTP probe of the serving copy takes up to 2.5 s) and Windows hands its pid to a new
+  // process of the same name: a later start time. Recover must not kill it.
+  const w = hsWorld({ copies: [{ pid: 21, port: 50882 }, { pid: 22, port: null }] });
+  const probe = w.ctx.httpProbe;
+  w.ctx.httpProbe = async (port) => { const c = w.world.copies.find((x) => x.pid === 22); if (c) c.started = Date.now() + 5000; return probe(port); };
+  const r = await w.actions('ok')('homestretch.recover', { confirm: true });
+  assert.deepEqual(w.world.killed, [], r.body.detail); assert.match(r.body.detail, /left pid 22: not provably the copy that was read/u);
+  // The same pid, now another program's exe.
+  const v = hsWorld({ copies: [{ pid: 21, port: 50882 }, { pid: 22, port: null }] });
+  const probe2 = v.ctx.httpProbe;
+  v.ctx.httpProbe = async (port) => { const c = v.world.copies.find((x) => x.pid === 22); if (c) c.path = 'C:\\Other\\homestretch.exe'; return probe2(port); };
+  await v.actions('ok')('homestretch.recover', { confirm: true });
+  assert.deepEqual(v.world.killed, []);
+  // No start time: identity cannot be proven, so nothing is killed and no second copy is started beside it.
+  const u = hsWorld({ copies: [{ pid: 31, port: 1234, answers: false, started: null }] });
+  const r3 = await u.actions('ok')('homestretch.recover', { confirm: true });
+  assert.deepEqual(u.world.killed, []); assert.equal(u.world.spawned, 0); assert.equal(r3.body.outcome, 'failed', r3.body.detail);
+});
+
 test('open gives the sign-in link only when hs.log belongs to the serving copy', async () => {
   const started = Date.now() - 10 * MIN;
   const w = hsWorld({ copies: [{ pid: 41, port: 50882, started }] });
@@ -289,6 +320,7 @@ test('the server guards actions: token, Origin, Content-Type; reads are unchange
     assert.match(token, /^[0-9a-f]{48}$/u);
     const good = { Origin: origin, 'Sec-Fetch-Site': 'same-origin', 'Content-Type': 'application/json', 'X-Factory-Token': token };
     assert.equal((await req('POST', '/api/action/homestretch.start', { ...good, 'X-Factory-Token': 'x'.repeat(48) }, '{}')).status, 403);
+    assert.equal((await req('POST', '/api/action/homestretch.start', { ...good, 'X-Factory-Token': '\u00e9'.repeat(48) }, '{}')).status, 403, 'a non-ASCII token is refused, not an error');
     assert.equal((await req('POST', '/api/action/homestretch.start', { ...good, Origin: 'http://evil.example' }, '{}')).status, 403);
     assert.equal((await req('POST', '/api/action/homestretch.start', { ...good, Origin: undefined }, '{}')).status, 403, 'Origin is required');
     assert.equal((await req('POST', '/api/action/homestretch.start', { ...good, 'Sec-Fetch-Site': 'cross-site' }, '{}')).status, 403);

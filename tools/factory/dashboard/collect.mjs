@@ -422,7 +422,7 @@ export function auditTail(file) {
 // The release run, reconciled (BL-1235). state.json is written when a stage finishes, so it lags: on 20 Dec it said "rc.96 done"
 // while rc.97 ran. The run in progress is proven by execution state instead: a held lock or a live lock-info.json holder, and an audit
 // run with no lock-released. state.json is then reported as the last finished record, never as the current state.
-function release(ctx) {
+function release(ctx, shared = {}) {
   const dir = ctx.releaseData;
   const now = ctx.now();
   const file = path.join(dir, 'state.json');
@@ -434,7 +434,14 @@ function release(ctx) {
   const held = ctx.lockHeld(path.join(dir, 'run.lock')) || ctx.lockHeld(path.join(dir, 'release.lock'));
   let info = null;
   try { info = readJson(path.join(dir, 'lock-info.json')); } catch { /* no lock-info.json: a clean exit removes it */ }
-  const holder = info && Number.isSafeInteger(info.pid) ? { pid: info.pid, started: ms(info.started), alive: ctx.pidAlive(info.pid) } : null;
+  let holder = info && Number.isSafeInteger(info.pid) ? { pid: info.pid, started: ms(info.started), alive: ctx.pidAlive(info.pid) } : null;
+  // A live pid is not proof: after a crash lock-info.json stays and Windows reuses pids. A process in the process list that started
+  // after the lock was taken cannot be the holder (2 s for clock rounding), so the run is not shown as running on its account.
+  if (holder?.alive && holder.started != null && Array.isArray(shared.raw)) {
+    const now = shared.raw.find((x) => x.pid === holder.pid);
+    const began = now ? ms(now.started) : null;
+    if (began != null && began > holder.started + 2000) holder = { ...holder, alive: false, reused: true };
+  }
   let audit = null; let auditError = null;
   try { audit = auditTail(path.join(dir, 'audit.jsonl')); } catch (error) { auditError = safe(error.message, 100); }
   const status = state ? safe(state.status, 30) : '';

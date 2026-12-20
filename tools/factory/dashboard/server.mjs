@@ -86,7 +86,7 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
   let cache = null; let inFlight = null;
   let actions0 = actions; const act = (...args) => (actions0 ??= createActions(ctx))(...args);   // made on first use
   const token = randomBytes(24).toString('hex');
-  const tokenOk = (value) => typeof value === 'string' && value.length === token.length && timingSafeEqual(Buffer.from(value), Buffer.from(token));
+  const tokenOk = (value) => { if (typeof value !== 'string') return false; const a = Buffer.from(value); const b = Buffer.from(token); return a.length === b.length && timingSafeEqual(a, b); };   // byte lengths: a non-ASCII header must not throw
   const readBody = (req) => new Promise((resolve, reject) => { let size = 0; const parts = []; req.on('data', (c) => { size += c.length; if (size > 4096) { reject(new Error('too large')); req.destroy(); } else parts.push(c); }); req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject); });
   const snapshot = () => {
     const now = Date.now();

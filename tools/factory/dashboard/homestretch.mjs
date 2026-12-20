@@ -12,8 +12,8 @@ import path from 'node:path';
 
 export const LAUNCH_PORT = 50882;   // open-homestretch.ps1's fixed port; start uses the launcher's own command line
 const safe = (text, max = 160) => String(text ?? '').replace(/[^\p{L}\p{N} ._:@/+\-,()#=;'%*\\]/gu, '?').replace(/[A-Za-z0-9_\-]{24,}/g, '[hidden]').slice(0, max);
-const ms = (v) => { const t = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(t) ? t : null; };
-const samePath = (a, b) => !!a && !!b && path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
+export const ms = (v) => { const t = typeof v === 'number' ? v : Date.parse(v); return Number.isFinite(t) ? t : null; };
+export const samePath = (a, b) => !!a && !!b && path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
 
 // The Go build info (path, vcs.revision, vcs.time, vcs.modified) from the binary's bytes, cached by size and mtime.
 const buildCache = new Map();
