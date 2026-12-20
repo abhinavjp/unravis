@@ -32,7 +32,7 @@ func TestBBSeriesLeanRoundTripKeepsEveryReading(t *testing.T) {
 		{
 			T: start, Run: "r", CPU: f64(12),
 			Procs:          []blackbox.ProcRow{{PID: 7, Name: "w3wp.exe", CPUPct: f64(40), WS: &ws, Private: &priv}},
-			Logs:           []blackbox.LogEntry{{Path: `C:\inetpub\logs\u_ex.log`, Size: 10, MTime: start}},
+			Logs:           []blackbox.LogEntry{{Path: `C:\inetpub\logs\u_ex.log`, Size: 10, MTime: start}}, // winok: a recorded name only, never opened
 			ProcStartNames: []string{"sqlservr.exe"},
 			Missing:        []string{"tcp: slow"},
 		},
