@@ -35,6 +35,9 @@ const plan = (over = {}) => planReplenish({ ready: ready(), refs: ['develop', 'c
   packets: [], claims: [], effort: none, config, now: NOW, ...over });
 const skipped = (out, id) => Object.entries(out.skipped).find(([, ids]) => ids.includes(id))?.[0];
 
+// A temp folder left behind is harmless; git can still be writing .git when the test ends.
+const cleanUp = (dir) => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* leave it */ } };
+
 test('queue order is kept: the starving Must comes first, enablement waits for measured product effort', () => {
   const out = plan();
   // BL-12 (moved twice, factory) leads the queue, but nothing measured yet means product first.
@@ -113,7 +116,7 @@ test('effort and tokens come from the worker job records', () => {
     assert.equal(effort.enablement.ms, HOUR() / 2);
     assert.equal(effort.enablement.tokensUnknown, 1);
     assert.equal(tokensOf('{"type":"rate_limit_event"}'), null);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(dir); }
 });
 
 test('the packet is valid, has one AI step and no merge, push or PR step', () => {
@@ -133,7 +136,7 @@ test('off by default: the conductor pays nothing (no git, no gh)', async () => {
     assert.equal(calls, 0);
     assert.equal(out.enabled, false);
     assert.equal(fs.existsSync(path.join(dir, 'Unravis', 'factory', 'replenish')), false);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(dir); }
 });
 
 // A real repository, a real worktree, real git push to a local bare origin; gh and the prepush job are stand-ins.
@@ -154,7 +157,7 @@ test('isolation absent or unverified: nothing is published or started, and nothi
       isolation: () => ({ problem: 'the probe failed: cannot read D:\\secret', iso: { root: tmp } }), submit: (iso, r) => submitted.push(r) });
     assert.equal(unverified.stop, 'worker isolation: the probe failed: cannot read D:\\secret');
     assert.deepEqual(submitted, []);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(tmp); }
 });
 
 test('isolated: select, claim, queue for the worker, bundle across, check, prepush as worker, one PR, nothing merged', async () => {
@@ -228,7 +231,7 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     assert.equal(sh(origin, 'rev-parse', 'develop'), sh(repo, 'rev-parse', 'develop'), 'develop is untouched: nothing merged');
     const effort = measureEffort(state, NOW + 180_000, 7, iso);
     assert.equal(effort.product.jobs, 1, 'the isolated implement job counts as product effort');
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(tmp); }
 });
 
 test('isolated publish refuses denied paths and secrets in any pushed commit, before prepush', async () => {
@@ -269,7 +272,7 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
       assert.match(JSON.parse(fs.readFileSync(path.join(dir, 'rp-bl-11.json'), 'utf8')).reason, reason);
       assert.deepEqual(submitted, [], 'no prepush for refused work');
     }
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(tmp); }
 });
 
 test('level-two switches narrow, never raise: absent keys keep today\'s behaviour, an unreadable file switches all off', () => {
@@ -284,7 +287,7 @@ test('level-two switches narrow, never raise: absent keys keep today\'s behaviou
     for (const actor of ['check', 'verify', 'implement', 'dispatch', 'merge']) assert.equal(actorAllowed({ LOCALAPPDATA: tmp }, actor), false);
     fs.writeFileSync(path.join(state, 'continuity.json'), '{ broken');
     assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(false));
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(tmp); }
 });
 
 test('the worker\'s bundle is copied only as the plain file lstat saw, never followed', () => {
@@ -303,5 +306,5 @@ test('the worker\'s bundle is copied only as the plain file lstat saw, never fol
     const junction = path.join(tmp, 'j.bundle');
     fs.symlinkSync(path.join(tmp, 'q'), junction, 'junction');
     assert.throws(() => copyWorkerFile(junction, path.join(tmp, 'q', 'w')), /not a plain file/u);
-  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
+  } finally { cleanUp(tmp); }
 });
