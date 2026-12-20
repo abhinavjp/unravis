@@ -122,8 +122,15 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
   const panel = panelOf(page);
   const requests: URL[] = [];
   const responses: Response[] = [];
+  // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
+  // it later fails with "No data found for resource" (seen on develop 5f5cc7e79, e2e run 50556675648).
+  const bodies = new Map<Response, Promise<Buffer | null>>();
   page.on('request', (request) => { if (new URL(request.url()).pathname === `/api/cases/${id}/series`) requests.push(new URL(request.url())); });
-  page.on('response', (response) => { if (new URL(response.url()).pathname === `/api/cases/${id}/series`) responses.push(response); });
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname !== `/api/cases/${id}/series`) return;
+    responses.push(response);
+    bodies.set(response, response.body().catch(() => null));
+  });
   const waitForRead = async (count: number) => {
     await expect.poll(() => responses.length).toBeGreaterThanOrEqual(count);
     await expect(panel.getByText('Reading the lines for this window.')).toHaveCount(0);
@@ -145,7 +152,9 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
   expect(url.searchParams.get('bucket')).toBe('1');
   expect(Number(url.searchParams.get('width'))).toBeGreaterThan(0);
   expect(binary.headers()['content-type']).toContain('application/octet-stream');
-  const frame = await binary.body();
+  const read = await bodies.get(binary);
+  expect(read, 'the binary answer has a body').toBeTruthy();
+  const frame = read as Buffer;
   expect(frame.subarray(0, 4).toString('ascii')).toBe('URS1');
   const headBytes = frame.readUInt32LE(4);
   expect(headBytes % 8).toBe(0);
