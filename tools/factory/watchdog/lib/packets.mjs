@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { ATTEMPT_DELAYS, withWatchdogLock } from './episodes.mjs';
 
 // A packet's lock is held for one advance (milliseconds, or a few seconds while a job is launched). A pass or a completion event that
@@ -94,6 +94,111 @@ export function commandProblem(command, cwd, { exes = ALLOWED_EXES } = {}) {
   }
   return null;
 }
+
+// The headless AI worker (continuity.json ai.command): claude with a fixed set of options, or a node script in the packet folder (a
+// stand-in for tests). The configuration must name -p, one --permission-mode that is not bypassPermissions and --allowedTools from
+// the list below; every other option is refused (--dangerously-skip-permissions, --add-dir, --settings, --mcp-config, --resume, ...).
+// The runner adds its own deny list after it (deny rules win over any allow rule in the user's or the project's settings), no MCP
+// servers, the session, and the prompt as one final argument. Nothing in a packet changes any of this.
+// (claude 2.1.292 accepts acceptEdits, auto, bypassPermissions, manual, dontAsk, plan; auto and bypassPermissions are refused.)
+export const AI_PERMISSION_MODES = new Set(['acceptEdits', 'dontAsk', 'manual', 'plan']);
+const AI_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'NotebookEdit', 'TodoWrite']);
+// Bash rules: read-only git, add and commit; the repository's tests; sleep. No push, merge, tag, release or gh.
+const AI_BASH = /^Bash\((?:git (?:status|diff|log|show|add|commit|rev-parse)|npm test|npm run [\w:.-]+|go (?:test|vet|build)|sleep)(?: [^()*:;&|`$<>]*)?(?::\*)?\)$/u;
+const AI_BASH_REFUSED = /push|merge|\btag\b|release|publish|rebase|reset|config|\s-c\b/iu;
+export const AI_DENIED_TOOLS = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git tag:*)', 'Bash(git rebase:*)', 'Bash(git reset:*)',
+  'Bash(git config:*)', 'Bash(git -c:*)', 'Bash(git -C:*)', 'Bash(gh:*)', 'Bash(npm publish:*)', 'Edit(.claude/**)', 'Write(.claude/**)', 'WebFetch', 'WebSearch'];
+const AI_FLAG_ALIASES = { '-p': '--print', '--allowed-tools': '--allowedTools' };
+const AI_FLAGS = {
+  '--print': { kind: 'bool' },
+  '--verbose': { kind: 'bool' },
+  '--output-format': { kind: 'one', check: (v) => (['text', 'json', 'stream-json'].includes(v) ? null : `output format ${JSON.stringify(v)} is not allowed`) },
+  '--model': { kind: 'one', check: (v) => (/^[A-Za-z0-9][\w.[\]-]{0,60}$/u.test(v) ? null : `model ${JSON.stringify(v)} is not a model name`) },
+  '--max-turns': { kind: 'one', check: (v) => (/^[1-9]\d{0,2}$/u.test(v) ? null : '--max-turns must be 1 to 999') },
+  '--permission-mode': { kind: 'one', check: (v) => (AI_PERMISSION_MODES.has(v) ? null : `permission mode ${JSON.stringify(v)} is not allowed; allowed: ${[...AI_PERMISSION_MODES].join(', ')}`) },
+  '--allowedTools': { kind: 'many', check: aiToolsProblem },
+};
+function aiToolsProblem(values) {
+  for (const value of values) {
+    const entries = value.match(/[A-Za-z_]+(?:\([^()]*\))?/gu) ?? [];
+    if (!entries.length || value.replace(/[A-Za-z_]+(?:\([^()]*\))?/gu, '').replace(/[\s,]/gu, '') !== '') return `allowed tool ${JSON.stringify(value)} cannot be read`;
+    for (const entry of entries) {
+      if (AI_TOOLS.has(entry)) continue;
+      if (AI_BASH.test(entry) && !AI_BASH_REFUSED.test(entry)) continue;
+      return `allowed tool ${JSON.stringify(entry)} is not allowed; allowed: ${[...AI_TOOLS].join(', ')} and Bash rules for git status/diff/log/show/add/commit, npm test, go test, sleep`;
+    }
+  }
+  return null;
+}
+export function aiCommandProblem(command, cwd) {
+  if (!Array.isArray(command) || !command.length || command.some((part) => typeof part !== 'string')) return 'must be a non-empty string array';
+  if (command[0] !== 'claude') {
+    const problem = commandProblem(command, cwd, { exes: new Set(['node']) });
+    return problem ?? (command.length > 2 ? 'a node AI command is the script only, with no arguments' : null);
+  }
+  const seen = new Map();
+  for (let i = 1; i < command.length; i++) {
+    let token = command[i];
+    let inline = null;
+    const eq = token.indexOf('=');
+    if (token.startsWith('--') && eq > 2) { inline = token.slice(eq + 1); token = token.slice(0, eq); }
+    const flag = AI_FLAG_ALIASES[token] ?? token;
+    const spec = Object.hasOwn(AI_FLAGS, flag) ? AI_FLAGS[flag] : null;
+    if (!spec) return `claude option ${JSON.stringify(command[i])} is not allowed; allowed: -p, ${Object.keys(AI_FLAGS).filter((f) => f !== '--print').join(', ')}`;
+    if (seen.has(flag)) return `claude option ${flag} is given twice`;
+    const values = [];
+    if (spec.kind === 'bool') {
+      if (inline !== null) return `claude option ${flag} takes no value`;
+    } else if (spec.kind === 'one') {
+      const value = inline ?? command[++i];
+      if (value === undefined || value.startsWith('-')) return `claude option ${flag} needs a value`;
+      values.push(value);
+    } else {
+      if (inline !== null) values.push(inline);
+      while (i + 1 < command.length && !command[i + 1].startsWith('-')) values.push(command[++i]);
+      if (!values.length) return `claude option ${flag} needs a value`;
+    }
+    const problem = spec.check?.(spec.kind === 'one' ? values[0] : values);
+    if (problem) return problem;
+    seen.set(flag, values);
+  }
+  if (!seen.has('--print')) return 'the claude command must run headless (-p)';
+  if (!seen.has('--permission-mode')) return 'the claude command must name --permission-mode (default, acceptEdits or plan)';
+  if (!seen.has('--allowedTools')) return 'the claude command must name --allowedTools';
+  return null;
+}
+
+// A worker edits files and runs commands in its folder: only the top folder of a git repository or worktree that lies inside one of
+// the owner's allowed roots (continuity.json ai.allowedRoots, absolute; none = no AI worker). Links are resolved before comparing.
+export function gitTopLevel(dir) {
+  try {
+    return execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim();
+  } catch { return null; }
+}
+export function workerCwdProblem(cwd, roots, { gitTop = gitTopLevel } = {}) {
+  if (!Array.isArray(roots) || !roots.length || roots.some((root) => typeof root !== 'string' || !path.isAbsolute(root))) {
+    return 'not configured: continuity.json ai.allowedRoots (absolute folders) must name where workers may run';
+  }
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+  const same = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const dir = typeof cwd === 'string' ? real(cwd) : null;
+  if (!dir) return `worker folder ${JSON.stringify(cwd)} does not exist`;
+  const inside = roots.some((root) => {
+    const r = real(root);
+    if (!r) return false;
+    const rel = path.relative(same(r), same(dir));
+    return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+  });
+  if (!inside) return `worker folder ${dir} is not inside an allowed root (${roots.join(', ')})`;
+  const top = gitTop(dir);
+  const topReal = top ? real(top) : null;
+  if (!topReal || same(topReal) !== same(dir)) return `worker folder ${dir} is not the top folder of a git repository or worktree`;
+  return null;
+}
+
+// Variables an AI worker keeps; everything else (GH_TOKEN, GITHUB_TOKEN, cloud keys, ...) is left out.
+export const AI_ENV_KEEP = ['PATH', 'PATHEXT', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA',
+  'LOCALAPPDATA', 'HOMEDRIVE', 'HOMEPATH', 'USERNAME', 'LANG', 'CLAUDE_CONFIG_DIR'];
 
 export function validatePacket(packet) {
   const errors = [];
@@ -237,7 +342,8 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  * Returns { rows, actions }: rows are escalation rows for the watchdog's episodes; actions say what ran.
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
-  delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists } = {}) {
+  delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
+  bootAt = Date.now() - os.uptime() * 1000 } = {}) {
   const rows = [];
   const actions = [];
   // Product packets first: they claim the AI worker slots before engineering-enablement ones. Within a lane, by id.
@@ -254,8 +360,13 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
   for (const id of ids) {
     if (only && id !== only) continue;
     const dir = path.join(packetsDir, id);
-    // The owner's stop: nothing is started, retried or restarted for this packet until the file is removed.
-    if (fs.existsSync(path.join(dir, 'stop'))) { actions.push({ packet: id, result: 'stopped by the owner (stop file); nothing started' }); continue; }
+    // The owner's stop: nothing is started, retried or restarted for this packet until the file is removed. A step running at the
+    // stop is marked with its job: if that worker is gone when the stop is lifted, it was stopped on purpose and is not resumed.
+    if (fs.existsSync(path.join(dir, 'stop'))) {
+      if (act) await markOwnerStop(packetsDir, id);
+      actions.push({ packet: id, result: 'stopped by the owner (stop file); nothing started' });
+      continue;
+    }
     const packet = readJson(path.join(dir, 'packet.json'));
     const errors = validatePacket(packet);
     if (errors.length || packet.id !== id) {
@@ -264,7 +375,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     }
     const run = async () => {
       const progress = readProgress(dir, packet);
-      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists });
+      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
       actions.push(...out.actions);
@@ -276,6 +387,21 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
   return { rows, actions };
 }
 
+/** Marks the running steps of a stopped packet with their job (packet.mjs stop, and every pass while the stop file is there). */
+export async function markOwnerStop(packetsDir, id) {
+  return withPacketLock(path.join(packetsDir, id, 'progress.json'), async () => markOwnerStopLocked(path.join(packetsDir, id)));
+}
+function markOwnerStopLocked(dir) {
+  const packet = readJson(path.join(dir, 'packet.json'));
+  if (validatePacket(packet).length) return;
+  const progress = readProgress(dir, packet);
+  let changed = false;
+  for (const s of Object.values(progress.steps)) {
+    if (s.status === 'running' && s.jobId && s.ownerStopJob !== s.jobId) { s.ownerStopJob = s.jobId; changed = true; }
+  }
+  if (changed) writeProgress(dir, progress);
+}
+
 function row(packetId, classification, reason, suggestedAction, dir, extra = {}) {
   return {
     id: `packet:${packetId}${extra.step ? ':' + extra.step : ''}`, kind: 'packet', subject: { id: packetId, step: extra.step ?? null, dir },
@@ -284,7 +410,7 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 }
 
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll,
-  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file) }) {
+  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0 }) {
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
@@ -339,7 +465,26 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
 
   // An interrupted resumable AI step is continued in its own session (the transcript records what already ran, so this is not a
   // blind repeat of an unknown change), without using an attempt; at most MAX_RESUMES times, then a person looks.
-  const interrupted = (step, s, reason, jobId) => {
+  // A worker that is gone is resumed only when the cause is known not to be a person: the watchdog stopped a hung worker, the
+  // supervisor never started, or the PC restarted after the worker started. A kill by hand (Task Manager, taskkill) looks the same
+  // as a crash, so such a stop is resumed only when the owner opted in (continuity.json ai.resumeOnInterruption: true). A step whose
+  // packet the owner stopped while it ran is never continued by itself.
+  const interrupted = (step, s, reason, jobId, how = {}) => {
+    if (s.ownerStopJob && s.ownerStopJob === jobId) {
+      s.status = 'escalated';
+      s.reason = `${step.name} was stopped by the owner (packet stop while ${jobId} ran); not continued by itself. To continue: packet.mjs retry ${packet.id} ${step.name}`;
+      note(step.name, s.reason);
+      return;
+    }
+    const explained = how.cause === 'heartbeat' || how.cause === 'never-started' || how.rebooted === true;
+    // Every AI step (resumable or retried): a person's kill is not undone by the runner. Machine steps keep their bounded retry.
+    if (step.needs === 'ai' && !explained && ai?.resumeOnInterruption !== true) {
+      s.status = 'escalated';
+      s.reason = `worker of ${jobId} stopped without a detectable cause (${reason}); a crash and a deliberate stop look the same, so it is not resumed by itself. Look at it, then packet.mjs retry ${packet.id} ${step.name} (or set ai.resumeOnInterruption in continuity.json)`;
+      s.lastInterruption = { jobId, at: new Date(now).toISOString(), reason, cause: how.cause ?? 'unknown', resumed: false };
+      note(step.name, s.reason);
+      return;
+    }
     if (!step.resume) { failOrHold(step, s, reason, true); return; }
     s.resumes = (s.resumes ?? 0) + 1;
     s.attempts = Math.max(0, s.attempts - 1);
@@ -416,7 +561,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           rows.push(row(packet.id, 'packet-blocked', `cannot tell whether ${s.jobId} still runs (process lookup failed)`, 'nothing to do; the next pass looks again', dir, { step: step.name }));
           return { rows, actions };
         }
-        const killed = act ? finishStale(jobsDir, s.jobId, status, starts, kill ? { kill, now } : { now }) : [];
+        const startedAt = Date.parse(status.record?.supervisorStartedAt ?? status.record?.createdAt ?? '');
+        const how = { cause: status.cause ?? 'never-started', rebooted: Number.isFinite(startedAt) && Number.isFinite(bootAt) && bootAt > startedAt };
+        const killed = act ? finishStale(jobsDir, s.jobId, status, starts, { ...(kill ? { kill } : {}), now, extra: how }) : [];
         actions.push({ packet: packet.id, step: step.name, result: `${act ? 'stopped' : 'would stop'} ${s.jobId}: ${status.reason}` });
         delete s.suspect;
         // One writer per session: a worker process that is still there and could not be stopped blocks the resume.
@@ -426,11 +573,14 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           s.status = 'escalated';
           s.reason = `worker ${child} of ${s.jobId} is still running and could not be stopped; not resumed (it would be a second writer to session ${s.sessionId})`;
           note(step.name, s.reason);
-        } else interrupted(step, s, status.reason, s.jobId);
+        } else interrupted(step, s, status.reason, s.jobId, how);
       } else {
         const done = status.done;
+        // The owner stopped the packet while this ran: whatever ended it (often only the worker was killed and the supervisor
+        // recorded a failure), it is not retried or resumed by itself.
+        if (s.ownerStopJob === s.jobId && done.status !== 'passed') interrupted(step, s, done.error ?? `ended ${done.status}`, s.jobId, { cause: done.cause, rebooted: done.rebooted });
         // A step that changes the repository is bound to the revision it produced, not the one it started on.
-        if (!produces(step) && (done.revision !== current.revision || done.inputHash !== current.inputHash)) {
+        else if (!produces(step) && (done.revision !== current.revision || done.inputHash !== current.inputHash)) {
           // Counted as an attempt: a step that changes its own inputs is retried a bounded number of times, then escalated.
           fail(step, s, `refused the result of ${s.jobId}: inputs changed while it ran (it ran on ${done.revision ?? 'unknown'} / ${String(done.inputHash).slice(0, 12)}, the packet is now at ${current.revision} / ${current.inputHash.slice(0, 12)})`, true);
         } else {
@@ -452,7 +602,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
-          if (done.status === 'killed' && step.resume) interrupted(step, s, reason, s.jobId);
+          if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
           else if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
           else if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
           else if (limit?.kind === 'auth') {
@@ -535,7 +685,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     // The headless AI command runs only when the owner configured one and it passes the same command rules (claude by name, or
     // node with a script in the packet folder).
     const aiProblem = step.needs !== 'ai' ? null : !ai?.command?.length ? 'not configured'
-      : commandProblem(ai.command, packet.cwd, { exes: new Set(['claude', 'node']) });
+      : aiCommandProblem(ai.command, packet.cwd) ?? workerCwdProblem(packet.cwd, ai.allowedRoots);
     if (step.needs === 'owner' || aiProblem) {
       if (aiProblem && aiProblem !== 'not configured') note(step.name, `headless AI command refused: ${aiProblem}`);
       if (act) fs.writeFileSync(path.join(dir, `request-${step.name}.md`), resumePrompt(packet, step, dir) + '\n');
@@ -552,7 +702,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
       note(step.name, `waiting for the check of ${step.name}`);
       if (act) writeProgress(dir, progress);
-      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists });
+      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
     }
     let session = [];
     let command = null;
@@ -575,6 +725,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
     try {
       await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
+        // No credential helper (an empty credential.helper clears the list): git cannot push over HTTPS even if a deny rule is missed.
+        ...(step.needs === 'ai' ? { inheritEnv: false, envKeep: AI_ENV_KEEP, env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never',
+          GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' } } : {}),
         timeoutMs: step.timeoutMinutes ? step.timeoutMinutes * 60_000 : null, heartbeatMs: step.heartbeatMs, artifacts: step.check?.files ?? [],
         ...(launch ? { launch } : {}) });
       actions.push({ packet: packet.id, step: step.name, result: `started ${s.jobId}` });
@@ -589,13 +742,20 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       session = [];
       let prompt = step.needs === 'ai' && !step.resume ? resumePrompt(packet, step, dir) : workerPrompt(packet, step);
       if (step.resume) {
-        s.sessionId ??= stepSessionId(packet.id, step.name);
+        // Derived, never read back: a progress file edited to carry a flag cannot reach the command line.
+        s.sessionId = stepSessionId(packet.id, step.name);
         const resuming = transcriptExists(transcriptPath(packet.cwd, s.sessionId));
         session = [resuming ? '--resume' : '--session-id', s.sessionId];
         if (resuming) prompt = continuePrompt(packet, step, s.lastInterruption);
     }
     // 'node' is this Node (a scheduled task's PATH may not have one); the command was checked against the rules above.
-    const named = step.needs === 'ai' ? [...ai.command, ...session, prompt] : step.command;
+    // claude: the configured options (checked above), then the runner's deny list and no MCP servers, then the session, then the
+    // prompt as one argument. --strict-mcp-config (no value) ends the variadic --disallowedTools, so neither list can take the prompt
+    // as a value, and the prompts above start with a word, never with a dash.
+    // --setting-sources user: the repository's project and local settings are not loaded (this repository's project settings allow
+    // every Bash command); the deny list above still wins over any allow rule in the user's settings.
+    const fixed = ai?.command?.[0] === 'claude' ? ['--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config'] : [];
+    const named = step.needs === 'ai' ? [...ai.command, ...fixed, ...session, prompt.replace(/^[\s-]+/u, '')] : step.command;
     command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;

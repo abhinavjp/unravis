@@ -290,7 +290,9 @@ test('usage limit: classified as an external blocker, resumed after the reset, n
   fs.writeFileSync(stub, `const fs=require('fs');const n=Number(fs.existsSync(${JSON.stringify(counter)})?fs.readFileSync(${JSON.stringify(counter)},'utf8'):0)+1;fs.writeFileSync(${JSON.stringify(counter)},String(n));
 if(n===1){console.log('Claude AI usage limit reached|${reset}');process.exit(1)}console.log('review done');`);
   addPacket(s.packetsDir, { schema: 1, id: 'review', cwd: s.work, steps: [{ name: 'design-review', needs: 'ai', prompt: 'Review the change.', heartbeatMs: 200 }] });
-  const ai = { command: ['node', 'stub-ai.cjs'] };
+  // A worker runs only in a git worktree under an allowed root.
+  execFileSync('git', ['init', '-q', s.work], { windowsHide: true });
+  const ai = { command: ['node', 'stub-ai.cjs'], allowedRoots: [s.dir] };
   await pass(s, { ai });
   await doneOf(s, 'review.design-review.1');
   let r = await pass(s, { ai });

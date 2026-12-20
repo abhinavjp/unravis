@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { stateDir } from './job.mjs';
 import { readJson } from './lib/jobs.mjs';
 import readline from 'node:readline/promises';
-import { addPacket, advanceNow, listPackets, resumePacket, settleStep, workerState } from './lib/packets.mjs';
+import { addPacket, advanceNow, listPackets, markOwnerStop, resumePacket, settleStep, workerState } from './lib/packets.mjs';
 
 // The owner's confirmation: the packet id typed on an interactive console. stdin and stdout must be a TTY: a scheduled task, a pipe
 // and an AI tool's default shell are not, so they are refused. Residual, plainly: this is a speed bump against unattended and
@@ -71,6 +71,9 @@ export async function main(args, { print = console.log, env = process.env } = {}
   if (verb === 'stop' && a) {
     if (!listPackets(packetsDir).includes(a)) throw new Error(`no packet ${a}`);
     fs.writeFileSync(path.join(packetsDir, a, 'stop'), `${new Date().toISOString()} ${values.note ?? 'stopped by the owner'}\n`);
+    // The running step is marked at once: a worker killed right after this is never resumed by itself, even if the stop is lifted
+    // before the next pass.
+    await markOwnerStop(packetsDir, a);
     print(`${a}: stopped; a running step finishes, nothing new starts`);
     return 0;
   }
