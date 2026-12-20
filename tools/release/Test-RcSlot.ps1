@@ -194,6 +194,8 @@ try {
     Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('## Preflight approvals', '1. BL-1: Owner-ack', '2. BL-2: Owner-ack') + @(4..12 | ForEach-Object { "line $_" })
     $r = Get-Decision
     Check ($r.D.Reason -match '1\. BL-1: Owner-ack' -and $r.D.Reason -match 'RC-STATUS.md' -and $r.D.Reason -notmatch 'line 12') 'scope: refusal contains preflight and report path, limited to ten lines'
+    Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('node:internal/modules/cjs/loader:1433', "Error: Cannot find module 'x'")
+    Expect-No (Get-Decision) 'failed' 'could not judge' 'scope: a crash with exit 1 is not a scope refusal'
     Reset-World; $script:W.ScopeCode = 2; $script:W.ScopeLines = @('unreadable ref')
     Expect-No (Get-Decision) 'failed' 'unreadable ref' 'scope: cannot judge fails closed'
     Reset-World; $r = Get-Decision
@@ -394,6 +396,7 @@ try {
     Check ($null -eq (Clear-WorkTree) -and $script:GitLog.Count -eq 0) 'work tree: a missing folder needs no cleaning and runs no git'
     $script:GitLog.Clear()
     Check ($null -eq (Update-WorkTree $sha) -and ($script:GitLog | Where-Object { $_ -like "$repoDir :: worktree add --detach $wtDir $sha" })) 'work tree: created with worktree add --detach when missing'
+    Check ([bool]@($script:GitLog | Where-Object { $_ -like "$wtDir :: sparse-checkout disable" }).Count) 'work tree: sparse checkout turned off in a new work tree'
     New-Item -ItemType Directory -Force -Path $wtDir | Out-Null; Set-Content -LiteralPath (Join-Path $wtDir 'stray.txt') -Value 'x'
     Check ((Update-WorkTree $sha) -match 'is not a work tree') 'work tree: a non-empty folder that is not a work tree is left alone'
     Set-Content -LiteralPath (Join-Path $wtDir '.git') -Value 'gitdir: x'
@@ -545,7 +548,7 @@ try {
     function Reset-HandOff {
         param([switch]$Existing, [string]$Head = $sha, [string[]]$Dirty = @(), [switch]$NoCadence, [int]$DryCode = 0, [string[]]$FreezeLines = @('{"frozen":true,"packet":"rc-0-1-0-rc-97-aaaaaaa","version":"0.1.0-rc.97"}'), [int]$FreezeCode = 0)
         $wr = Join-Path (New-StateDir) 'wr'
-        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0 }
+        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
         if ($Existing) { New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'; if (-not $NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' } }
         $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'x'; DryRun = $false }
         return [pscustomobject]@{ Enabled = $true; Mode = 'packet'; WorkRoot = $wr; FactoryStateDir = 'F' }
@@ -561,6 +564,7 @@ try {
             if (-not $script:H.NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' }
             return (Ok)
         }
+        if ($j -eq 'sparse-checkout disable' -and $Dir -eq $script:H.Wt) { $script:H.Unsparse++; return (Ok) }
         throw "unexpected git call: $j"
     }
     function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
@@ -570,6 +574,7 @@ try {
     $auto = Reset-HandOff
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'frozen' -and $r.Reason -match 'v0\.1\.0-rc\.97' -and $script:H.Added -eq 1) 'hand-off: new work tree at G, promote dry run, packet frozen'
+    Check ($script:H.Unsparse -eq 1) 'hand-off: the new work tree is never sparse (a sparse repository folder makes sparse work trees)'
     Check ($script:H.Scripts.Count -eq 1 -and $script:H.Scripts[0] -eq "Promote-Develop.ps1 -UpTo $sha -DryRun -Repo o/r") 'hand-off: the promotion is checked with -DryRun and nothing else'
     Check ($script:H.Node[0] -match "^tools/release/rc-cadence\.mjs freeze --sha $sha --previous v0\.1\.0-rc\.96 --work-tree .+aaaaaaa --repo o/r --state-dir F$") 'hand-off: freeze gets the snapshot, previous tag, work tree and factory state'
     $auto = Reset-HandOff -Existing

@@ -62,7 +62,7 @@ one-minute pulse. No AI is in this path.
   (exit 6 = nothing a person can see changed: skipped; 5 = a hold: skipped; anything else: failed), then
   `node tools/release/rc-cadence.mjs freeze` from that tree first runs the release reconciliation (`reconcile.mjs --from <previous> --head G`,
   read-only toward GitHub, written to `<factoryStateDir>\release-reconcile\<packet id>\report.md`, one folder per packet). The packet records
-  that path in `rcCadence.reconcile`. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
+  that path in `rcCadence.reconcile`. The repository folder may be the factory runtime (`%LOCALAPPDATA%\Unravis\factory\runtime`, which tracks develop). It is a sparse checkout, so every work tree the slot adds has its sparse checkout turned off. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
   freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
   The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
 - **Steps** (all `node tools/release/rc-cadence.mjs <step>` in the frozen tree; the packet allow-list is unchanged, and these wrappers are
