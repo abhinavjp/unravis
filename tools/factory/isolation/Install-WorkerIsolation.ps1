@@ -178,6 +178,7 @@ if ($Credential -ne 'None') {
 }
 
 # 7. The task: the worker as principal, S4U (no stored password), limited; every 5 minutes as a backstop, woken by the owner's runner.
+# hidden-windows: allow an S4U task runs non-interactively in session 0, so it has no desktop to flash a window on
 $action = New-ScheduledTaskAction -Execute $node -Argument "`"$(Join-Path $runtime 'launcher.mjs')`"" -WorkingDirectory $runtime
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
 $principal = New-ScheduledTaskPrincipal -UserId $Account -LogonType S4U -RunLevel Limited
