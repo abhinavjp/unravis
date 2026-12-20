@@ -88,7 +88,7 @@ const STATES = {
   stress: (s) => { const now = s.generatedAt;
     const long = 'A very long decision title that keeps going to see that the inbox wraps it rather than pushing the page past the fold';
     P(s)('decisions').data.open = [
-      ...['unravis', 'factory', null, null, 'project-x', 'project-y', 'home stretch', 'unravis'].map((project, i) => ({ round: `r-${i}`, title: `${i}. ${long}`, questions: 3, waitingDays: 8 - i, holdsRelease: i === 7, project, rank: i === 7 ? 0 : project === 'unravis' ? 1 : project === 'factory' || project === 'home stretch' ? 2 : project ? 4 : 3, page: i % 2 === 0, detail: [] }))];
+      ...['unravis', 'factory', null, null, 'project-x', 'project-y', 'home stretch', 'unravis'].map((project, i) => ({ round: `r-${i}`, title: `${i}. ${long}`, questions: 3, waitingDays: 8 - i, holdsRelease: i === 7, project, rank: i === 7 ? 0 : project === 'unravis' ? 1 : project === 'factory' || project === 'home stretch' ? 2 : project ? 3 : 4, page: i % 2 === 0, detail: [] }))];
     P(s)('watchdog').data.open = Array.from({ length: 9 }, (_, i) => ({ id: `dep:thing-${i}`, class: 'dependency-down', since: now - i * MIN, escalations: 0, attempts: 0, action: 'no scheduled task starts it', evidence: `thing ${i} is down with a long explanation of why it is down and what was probed` }));
     P(s)('claims').data.worktrees.forEach((w, i) => { w.ageHours = 0.3; w.kind = ['product', 'enablement', 'unclassified'][i % 3]; w.branch = `claude/a-very-long-branch-name-number-${i}-for-layout`; });
     return s; },
@@ -258,21 +258,28 @@ test('the home page', { skip }, async (t) => {
     await rec.page.close();
   });
 
-  await sub(t, 'decisions name their project; release-holding and Unravis rounds first, other projects collapsed', async () => {
+  await sub(t, 'decisions name their project; only Unravis-family rounds are counted, other projects and unrecorded ones apart', async () => {
     const { page } = await open('stress', { width: 1920, height: 1080 });
     const asks = await page.$$eval('.inbox .ask', (a) => a.map((x) => x.innerText.replace(/\s+/g, ' ')));
     assert.match(asks[0], /^7\. .*Unravis · 3 choices .* holds the release/);
     assert.match(asks[1], /^0\. .*Unravis ·/);
     assert.match(asks[2], /Factory ·|Home Stretch ·/);
     assert.ok(asks.every((x) => !/project-x|project-y/i.test(x)), 'other projects are not in the first rows');
-    assert.match(await page.textContent('.inbox'), /2 from other projects/);
-    assert.equal((await page.textContent('.inbox .count')).trim(), '8');
+    assert.ok(asks.every((x) => !/Project not recorded/.test(x)), 'rounds without a project are not in the inbox');
+    assert.match(await page.textContent('.inbox'), /4 from other projects or not classified/);
+    assert.equal((await page.textContent('.inbox .count')).trim(), '4', 'only Unravis, Factory and Home Stretch rounds are counted');
     assert.match(await page.textContent('.inbox .sub'), /^decisions wait for your answer\.$/, 'one is marked as holding the release, so no "none is marked"');
     await page.click('.inbox .ask >> nth=0');
     assert.match(await page.textContent('#dBody'), /Project\s*Unravis/);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(30);
+    await page.click('.inbox .more[data-open="list:youOther"]');
+    assert.match(await page.textContent('#dTitle'), /^Other projects · 4$/);
+    assert.match(await page.textContent('#dBody'), /not Unravis decisions/);
     await page.close();
+    // The 20 Dec reading: three open rounds recorded no project (the live ones were PMS/DSR rounds) and were shown as Unravis's.
     const today = await open('today');
-    assert.match(await today.page.textContent('.inbox .ask >> nth=0'), /No project recorded/, 'a round without the field says so; nothing is guessed');
+    assert.equal(await today.page.locator('.inbox .ask').count(), 0, 'no round without a project in the Unravis inbox');
+    assert.match(await today.page.textContent('.inbox'), /Nothing needs you\.\s*3 from other projects or not classified/);
     await today.page.close();
   });
 
@@ -292,8 +299,8 @@ test('the home page', { skip }, async (t) => {
 
   await sub(t, 'hostile text from any reading stays text', async () => {
     const { page, errors } = await open('hostile');
-    assert.match(await page.textContent('.inbox'), /1 from other projects/);
-    await page.click('.inbox .more[data-open="list:you"]'); await page.click('#dBody .row >> nth=1'); await page.waitForTimeout(20);
+    assert.match(await page.textContent('.inbox'), /1 from other projects or not classified/);
+    await page.click('.inbox .more[data-open="list:youOther"]'); await page.click('#dBody .row >> nth=0'); await page.waitForTimeout(20);
     assert.match(await page.textContent('#dTitle'), /^Round <img src=x onerror="window\.__xss=1">/, 'shown as text');
     await page.keyboard.press('Escape'); await page.waitForTimeout(30);
     for (const sel of ['.inbox .ask >> nth=0', 'section.fac .row >> nth=0', '.stop[data-open="ci"] .hb', '.stop[data-open="stage:implement"] .hb', '.stop[data-open="rc"] .hb']) {

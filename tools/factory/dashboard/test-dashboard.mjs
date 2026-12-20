@@ -127,7 +127,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
 // 1b. BL-1224, operational data for the drill-downs: items per stage, the Home Stretch port, release-holding rounds, stuck records, item refs.
 {
   const f = fixture();
-  write(path.join(f.roundsDir, 'r3.json'), { title: 'Holds the rc', holdsRelease: true, decisions: [{ title: 'Ship without BL-105?' }] });
+  write(path.join(f.roundsDir, 'r3.json'), { title: 'Holds the rc', project: 'unravis', holdsRelease: true, decisions: [{ title: 'Ship without BL-105?' }] });
   write(path.join(f.roundsDir, 'r3.html'), '<!doctype html><title>round r3</title>');
   touch(path.join(f.roundsDir, 'r3.json'), NOW - 60 * MIN); touch(path.join(f.roundsDir, 'r1.json'), NOW - 3 * 24 * 60 * MIN);
   const store = f.ctx.ciStore;
@@ -150,14 +150,18 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.deepEqual(open[0].asks, ['Ship without BL-105?']); assert.equal(open[0].page, true); assert.equal(open[1].page, false);
   assert.equal(open[1].project, null, 'a round without "project" says none; never guessed from the title');
   assert.equal(open[0].detail[0].title, 'Ship without BL-105?');
-  // Projects: holding the release, Unravis, its factory, not recorded, other projects.
-  assert.deepEqual([{ holdsRelease: true, project: 'project-y' }, { project: 'Unravis' }, { project: 'Home Stretch' }, { project: null }, { project: 'project-x' }].map(decisionRank), [0, 1, 2, 3, 4]);
+  // Projects (framework 1.3): holding the release or blocking Unravis, Unravis, its factory, other projects, not recorded. Another
+  // project's or an unrecorded round never holds this release, even when its file says so.
+  assert.deepEqual([{ holdsRelease: true, project: 'unravis' }, { project: 'Unravis' }, { project: 'Home Stretch' }, { project: 'home-stretch' }, { project: 'project-x' }, { project: null }, { project: 'unclassified' },
+    { holdsRelease: true, project: 'project-y' }, { holdsRelease: true, project: null }, { blocksUnravis: true, project: 'factory' }].map(decisionRank), [0, 1, 2, 2, 3, 4, 4, 3, 4, 0]);
   write(path.join(f.roundsDir, 'r4.json'), { title: 'Unravis question', project: 'unravis', decisions: [{ title: 'Q', question: 'Which?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommendation: { optionIds: ['b'] } }] });
   touch(path.join(f.roundsDir, 'r4.json'), NOW - 10 * MIN);
   write(path.join(f.roundsDir, 'r5.json'), { title: 'Other project', project: 'project-x', decisions: [{}] });
   touch(path.join(f.roundsDir, 'r5.json'), NOW - 9 * 24 * 60 * MIN);
-  const ranked = panel(await run(f.ctx), 'decisions').data.open;
-  assert.deepEqual(ranked.map((o) => o.round), ['r3', 'r4', 'r1', 'r5'], 'an Unravis round before an older one without a project, another project last');
+  const dp = panel(await run(f.ctx), 'decisions'); const ranked = dp.data.open;
+  assert.deepEqual(ranked.map((o) => o.round), ['r3', 'r4', 'r5', 'r1'], 'Unravis rounds first, another project next, a round without a project last');
+  assert.equal(dp.data.own, 2, 'only the two Unravis rounds are this page\'s own'); assert.equal(dp.data.others, 2);
+  assert.match(dp.summary, /^2 Unravis round\(s\) waiting for an answer, 1 holding a release; 2 from other projects or not classified, not counted$/u);
   assert.deepEqual(ranked[1].detail[0], { title: 'Q', question: 'Which?', options: ['A', 'B'], rec: ['B'] });
   // Work kind: from the files a recently committed branch changes, never from its name.
   assert.equal(panel(snap, 'claims').data.worktrees[0].kind, 'enablement');
@@ -540,6 +544,39 @@ beat(); setInterval(beat, 250);`);
   assert.equal(headCommit(work), 'a'.repeat(40));
   write(path.join(gitDir, 'HEAD'), 'ref: refs/heads/b\n'); write(path.join(tmp, 'repo.git', 'packed-refs'), `${'b'.repeat(40)} refs/heads/b\n`);
   assert.equal(headCommit(work), 'b'.repeat(40));
+}
+
+// 1c. Cross-project isolation (framework 1.3). The shared rounds folder holds every project's rounds; on 20 Dec two PMS/DSR rounds
+// showed in the Unravis inbox because they recorded no project. Shapes below are the migrated real files.
+{
+  const f = fixture();
+  for (const n of fs.readdirSync(f.roundsDir)) fs.rmSync(path.join(f.roundsDir, n));
+  const dsr = (id, title) => ({ schemaVersion: 1, roundId: id, project: 'unclassified', projectEvidence: 'about DSR entries written to the BTL PMS (not Unravis)', createdAt: iso(NOW - 2 * 24 * 60 * MIN), revision: 1, title, decisions: [{ id: 'W-1', title: 'Which day?' }] });
+  write(path.join(f.roundsDir, '2026-12-18-dsr-reminder.json'), dsr('2026-12-18-dsr-reminder', 'DSR reminder: two choices before I build'));
+  write(path.join(f.roundsDir, '2026-12-18-dsr-reminder-2.json'), dsr('2026-12-18-dsr-reminder-2', 'DSR reminder, part 2'));
+  // Another project's round claiming to hold "the release" holds its own release, not Unravis's.
+  write(path.join(f.roundsDir, '2026-12-19-pms-scope.json'), { project: 'pms', title: 'PMS release scope', holdsRelease: true, blocks: [{ project: 'pms', ref: 'v2' }], decisions: [{}] });
+  // A legacy round with no project at all, an answered Unravis round, a withdrawn Factory round and an open Factory round.
+  write(path.join(f.roundsDir, '2026-12-10-legacy.json'), { title: 'Unravis-looking legacy title', decisions: [{}] });
+  write(path.join(f.roundsDir, '2026-12-17-unravis-overnight.json'), { project: 'unravis', title: 'Unravis: answered', decisions: [{}] });
+  write(path.join(f.roundsDir, '2026-12-17-unravis-overnight.answers.json'), { roundId: '2026-12-17-unravis-overnight', answers: [] });
+  write(path.join(f.roundsDir, '2026-12-19-factory-old.json'), { project: 'factory', status: 'withdrawn', title: 'Withdrawn', decisions: [{}] });
+  write(path.join(f.roundsDir, '2026-12-20-factory-x.json'), { project: 'factory', createdAt: iso(NOW - 6 * 60 * MIN), title: 'Factory choice', blocks: [{ project: 'unravis', ref: 'rc.98', reason: 'scope' }], decisions: [{}] });
+  touch(path.join(f.roundsDir, '2026-12-20-factory-x.json'), NOW - MIN); // rewritten a minute ago: the wait still counts from createdAt
+  const dp = panel(await run(f.ctx), 'decisions');
+  const by = Object.fromEntries(dp.data.open.map((o) => [o.round, o]));
+  assert.deepEqual(Object.keys(by).sort(), ['2026-12-10-legacy', '2026-12-18-dsr-reminder', '2026-12-18-dsr-reminder-2', '2026-12-19-pms-scope', '2026-12-20-factory-x'], 'answered and withdrawn rounds wait for nobody');
+  assert.equal(dp.data.own, 1, 'only the Factory round is this page\'s own'); assert.equal(dp.data.others, 4);
+  for (const r of ['2026-12-18-dsr-reminder', '2026-12-18-dsr-reminder-2', '2026-12-10-legacy']) assert.equal(by[r].rank, 4, `${r} is not classified, never Unravis's`);
+  assert.equal(by['2026-12-19-pms-scope'].rank, 3); assert.equal(by['2026-12-19-pms-scope'].holdsRelease, false, 'another project never holds the Unravis release');
+  assert.equal(by['2026-12-20-factory-x'].rank, 0, 'an explicit block on Unravis ranks first'); assert.equal(by['2026-12-20-factory-x'].blocksUnravis, true);
+  assert.equal(by['2026-12-20-factory-x'].waitingDays, 0.3, 'waiting counts from createdAt, not the file time');
+  assert.equal(by['2026-12-10-legacy'].project, null, 'never guessed from an Unravis-looking title');
+  assert.match(dp.summary, /^1 Unravis round\(s\) waiting for an answer; 4 from other projects or not classified, not counted$/u);
+  assert.equal(dp.level, 'warn');
+  for (const n of ['2026-12-20-factory-x.json']) fs.rmSync(path.join(f.roundsDir, n));
+  const only = panel(await run(f.ctx), 'decisions');
+  assert.equal(only.level, 'ok', 'other projects\' rounds alone never raise a warning here'); assert.equal(only.data.own, 0);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
