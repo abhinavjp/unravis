@@ -18,10 +18,12 @@ export function runChecks(cfg, io) {
   const checks = [];
   const add = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail: String(detail ?? '') });
 
-  const who = io.cmd(['whoami', '/user', '/fo', 'csv', '/nh']);
+  // System32's whoami by full path: Git's usr\bin comes earlier on the worker's PATH and its whoami knows no /user.
+  const whoami = `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\whoami.exe`;
+  const who = io.cmd([whoami, '/user', '/fo', 'csv', '/nh']);
   const sid = /"(S-1-5-[0-9-]+)"/u.exec(who ?? '')?.[1] ?? null;
   add('runs as the worker account', sid && sid === cfg.sid, `sid ${sid ?? 'unknown'}`);
-  const groups = io.cmd(['whoami', '/groups', '/fo', 'csv', '/nh']) ?? '';
+  const groups = io.cmd([whoami, '/groups', '/fo', 'csv', '/nh']) ?? '';
   const elevated = ADMIN_SIDS.filter((s) => groups.includes(`"${s}"`) && !new RegExp(`"${s}"[^\\n]*Group used for deny only`, 'u').test(groups));
   add('not an administrator, not elevated', groups && !elevated.length, elevated.join(' ') || 'standard');
 

@@ -740,7 +740,7 @@ try {
     & git -C $pfRoot tag v0.1.0-rc.1
 
     $okMap = @{}
-    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
         $name = $g
         $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
     }
@@ -749,7 +749,7 @@ try {
     $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
     Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
     $parsed = $jsonOut | ConvertFrom-Json
-    Assert-That 'preflight: json reports 16 gates' (@($parsed.checks).Count -eq 16 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+    Assert-That 'preflight: json reports 17 gates' (@($parsed.checks).Count -eq 17 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
 
     # 2. Two checks fail -> both appear in ONE table, exit 1
     $twoFail = $okMap.Clone()

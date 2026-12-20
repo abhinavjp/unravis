@@ -1,5 +1,5 @@
 // Worker launcher (BL-1238). Runs ONLY as the restricted worker account: the elevated installer (Install-WorkerIsolation.ps1)
-// registers the task \Unravis\Unravis-Worker with that account as its principal (S4U: no password is stored anywhere) and copies
+// registers the task \Unravis\Unravis-Worker with that account as its principal (password logon: Windows keeps the random password as an LSA secret) and copies
 // this file to <root>\runtime, where the worker can read but not write. Each run claims at most one request and exits.
 //
 //   <root>\inbox      requests the owner's runner writes (<jobId>.json, <id>.bundle); the worker reads only

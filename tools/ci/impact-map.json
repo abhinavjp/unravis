@@ -30,6 +30,14 @@
  "reads": [
   {
    "paths": [
+    "tools/release/Preflight-Release.ps1"
+   ],
+   "dirs": [
+    "internal/blackbox/matrix"
+   ]
+  },
+  {
+   "paths": [
     "MCP.md",
     "docs/llms.txt",
     "docs/blackbox/HISTORY-EXAMPLES.md",

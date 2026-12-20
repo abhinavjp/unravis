@@ -13,7 +13,7 @@ const root = path.resolve('C:/UnravisWorker');
 const runtimeDir = path.join(root, 'runtime');
 const worker = { root, account: 'unravis-worker', sid: 'S-1-5-21-9-1001', node: path.join(runtimeDir, 'node', 'node.exe'),
   denied: ['C:\\Users\\Owner', 'D:\\secret'], secretFiles: ['C:\\Users\\Owner\\.ssh\\id_ed25519'], ownerExecDirs: ['D:\\Scratch\\node'] };
-const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'S4U', runLevel: 'Limited',
+const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited',
   execute: [worker.node], arguments: [`"${path.join(runtimeDir, 'launcher.mjs')}"`],
   paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
@@ -74,13 +74,13 @@ test('the launcher claims a request once and refuses a bad one without running a
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('static checks: account, task principal, S4U, limited, launcher, deny entries; unknown fails', () => {
+test('static checks: account, task principal, password logon, limited, launcher, deny entries; unknown fails', () => {
   assert.deepEqual(staticProblems(goodFacts(), worker, runtimeDir), []);
   assert.deepEqual(staticProblems(null, worker, runtimeDir), ['account, task or deny entries could not be read']);
   const bad = (patch) => staticProblems({ ...goodFacts(), ...patch }, worker, runtimeDir);
   assert.ok(bad({ admin: true }).includes('the worker account is an administrator'));
   assert.ok(bad({ principal: 'PC\\Owner' }).includes('the worker task does not run as the worker account'));
-  assert.ok(bad({ logon: 'Password' }).includes('the worker task does not use S4U (a stored password)'));
+  assert.ok(bad({ logon: 'S4U' }).includes('the worker task does not use password logon'));
   assert.ok(bad({ runLevel: 'Highest' }).includes('the worker task runs elevated'));
   assert.ok(bad({ execute: ['C:\\Users\\Owner\\node.exe'] }).includes('the worker task does not run the runtime launcher'));
   assert.ok(bad({ paths: [{ path: 'C:\\Users\\Owner', present: true, deny: false, allow: false }] }).some((p) => /D:\\secret/u.test(p)));

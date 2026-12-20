@@ -6,7 +6,7 @@
 // Unattended product work (replenish.mjs) starts only when isolationStatus().problem is null; any unknown is a problem (fail closed):
 // 1. continuity.json names the isolation root, and <root>\runtime\worker.json (written by the elevated installer) is readable;
 // 2. static checks the owner runs itself: the account exists, is enabled, is not an administrator; the task's principal is that
-//    account with S4U and limited run level, running this runtime's launcher; every protected path has a deny entry for its SID;
+//    account with password logon and limited run level, running this runtime's launcher; every protected path has a deny entry for its SID;
 // 3. the runtime copy of launcher.mjs and probe.mjs is byte for byte the reviewed code at HEAD;
 // 4. a probe that ran as the worker within maxProbeAgeHours passed every check (worker-written: needed, not sufficient);
 // 5. docs/factory/isolation-review.json, committed at HEAD, records an independent pass for exactly this tools/factory/isolation tree.
@@ -83,7 +83,7 @@ export function staticProblems(facts, worker, runtimeDir) {
   if (facts.admin !== false) problems.push('the worker account is an administrator');
   const principal = String(facts.principal ?? '').split('\\').pop().toLowerCase();
   if (principal !== String(worker.account).toLowerCase()) problems.push('the worker task does not run as the worker account');
-  if (facts.logon !== 'S4U') problems.push('the worker task does not use S4U (a stored password)');
+  if (facts.logon !== 'Password') problems.push('the worker task does not use password logon');
   if (facts.runLevel !== 'Limited') problems.push('the worker task runs elevated');
   const exe = [].concat(facts.execute ?? []), args = [].concat(facts.arguments ?? []);
   if (exe.length !== 1 || path.resolve(exe[0] ?? '') !== path.resolve(worker.node)
