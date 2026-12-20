@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
-import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 import { resultPath as gateResultPath, historyDir, logDir } from '../lib/gate-result.mjs';
 import { readAutoLedger, readLedger } from '../lib/ledger.mjs';
 import { createStatuses } from '../lib/statuses.mjs';
@@ -792,7 +792,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
     const results = acting ? await bounded(() => runActions(actions.filter((entry) =>
       entry.kind !== 'note' && entry.kind !== 'claude' && entry.command?.type !== 'merge'),
       { root, env, run, act: true, facts: snapshot, signal: controller.signal })) : [];
-    if (act && !isPaused(env) && !isPaused(process.env) && local === localDir(process.env)) {
+    if (act && actorAllowed(env, 'merge') && !isPaused(env) && !isPaused(process.env) && local === localDir(process.env)) {
       for (const selected of actions.filter((entry) => entry.kind === 'auto' && entry.command?.type === 'merge')) {
         const planned = mergePlans.find((entry) => entry.pr === selected.command.pr && entry.head === selected.command.head);
         const original = mergeContexts.get(selected.command.pr);

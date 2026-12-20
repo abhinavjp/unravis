@@ -286,17 +286,8 @@ const writeAtomic = (file, value) => {
   fs.renameSync(temp, file);
 };
 
-/**
- * The owner's per-actor switches for what autonomy level 2 allows (continuity.json "levelTwo"). Level 2 itself is the policy
- * (docs/factory/vision/SPEC.md 2.6: Claude jobs need L2); these only narrow it, so replenishment can run at L2 while the other L2
- * actors stay asleep. An absent key keeps today's behaviour (on); replenish has its own switch ("replenish".enabled, off by default).
- */
-export function readLevelTwo(env = process.env) {
-  let file = null;
-  try { file = JSON.parse(fs.readFileSync(path.join(stateDirOf(env), 'continuity.json'), 'utf8')); } catch { /* absent: defaults */ }
-  const l2 = file?.levelTwo ?? {};
-  return { claudeRequests: l2.claudeRequests !== false, implement: l2.implement !== false };
-}
+// The per-actor L2 switches live in lib/control.mjs (every L2 actor reads them); re-exported for the conductor and tests.
+export { levelTwoSwitches as readLevelTwo } from '../lib/control.mjs';
 
 /** The worker's request for one pick: the claude command the owner configured, checked, plus the runner's own deny list. */
 export function implementRequest(pick, ai, attempt = 1) {
@@ -316,7 +307,32 @@ export function implementRequest(pick, ai, attempt = 1) {
  * The worker's commits arrive as a bundle and are fetched into a quarantine ref of the owner's repository; the path and secret checks,
  * the push and the PR run there, with the owner's credentials, and never inside a folder the worker can write.
  */
-export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState }) {
+const MAX_BUNDLE = 512 * 1024 * 1024;
+/** Copies a file from a worker-writable folder: a regular file, not a link, the same file when opened, at most MAX_BUNDLE bytes. */
+export function copyWorkerFile(source, target) {
+  const seen = fs.lstatSync(source, { bigint: true });
+  if (!seen.isFile() || seen.isSymbolicLink()) throw new Error('not a plain file');
+  if (seen.size > BigInt(MAX_BUNDLE)) throw new Error('too large');
+  const fd = fs.openSync(source, 'r');
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (!opened.isFile() || opened.ino !== seen.ino || opened.dev !== seen.dev) throw new Error('the file changed while it was opened');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const out = fs.openSync(target, 'w');
+    try {
+      const buffer = Buffer.alloc(1024 * 1024);
+      let total = 0, n;
+      while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+        total += n;
+        if (total > MAX_BUNDLE) throw new Error('too large');
+        fs.writeSync(out, buffer, 0, n);
+      }
+    } finally { fs.closeSync(out); }
+  } finally { fs.closeSync(fd); }
+  return target;
+}
+
+export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState, stateDir = path.dirname(dir) }) {
   const file = path.join(dir, `${entry.id}.json`);
   const current = entry.publish;
   const save = (value) => { writeAtomic(file, { ...current, ...value, at: new Date(now).toISOString() }); return value.stage; };
@@ -328,7 +344,11 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
     if (job.state !== 'done') return fail(`implement ${job.state}`);
     if (job.done.status === 'no-change') return save({ stage: 'no-change', reason: 'the worker committed nothing' });
     if (job.done.status !== 'passed') return fail(`implement ${job.done.status}: ${job.done.reason ?? `exit ${job.done.code}`}`);
-    const bundle = outboxFile(iso, current.jobId, 'work.bundle');
+    // The bundle sits in a folder the worker writes: copy it first, through one handle checked to be the plain file lstat saw
+    // (no link, no swap), into an owner-only temp folder; git only ever reads the copy.
+    let bundle;
+    try { bundle = copyWorkerFile(outboxFile(iso, current.jobId, 'work.bundle'), path.join(stateDir, 'quarantine', `${entry.id}.bundle`)); }
+    catch (error) { return fail(`the worker's bundle was refused: ${error.message}`); }
     const quarantine = `refs/factory/quarantine/${entry.id}`;
     if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
     if (git(run, repo, ['-c', 'fetch.fsckObjects=true', 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');

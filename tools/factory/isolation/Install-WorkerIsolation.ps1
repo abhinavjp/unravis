@@ -1,4 +1,5 @@
 #Requires -RunAsAdministrator
+#Requires -Version 7.0
 <#
 .SYNOPSIS
   Prepares the restricted Unravis factory worker (BL-1238). The OWNER runs this once, elevated. Threat model: docs/factory/WORKER-ISOLATION.md.
@@ -30,7 +31,7 @@ param(
   [string]$OwnerSid = ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value),
   [string[]]$Protect = @('D:\secret', 'D:\Projects'),
   [string[]]$ExtraPath = @(),
-  [ValidateSet('ApiKey', 'OAuthToken', 'None')][string]$Credential = 'ApiKey',
+  [ValidateSet('OAuthToken', 'ApiKey', 'None')][string]$Credential = 'OAuthToken',
   [switch]$RefreshRuntime,
   [switch]$Uninstall
 )
@@ -103,7 +104,13 @@ if ($Uninstall) {
     foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $sid -Remove }
     Remove-LocalUser -Name $Account
   }
-  if (Test-Path $Root) { Remove-Item -Recurse -Force $Root }
+  # The worker could leave junctions or links in its folders: remove the links themselves first, so the elevated delete below never
+  # follows one into the owner's files (PowerShell 7 does not recurse through them; this also holds if that ever changes).
+  if (Test-Path $Root) {
+    Get-ChildItem -LiteralPath $Root -Recurse -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending |
+      ForEach-Object { if ($_.PSIsContainer) { [IO.Directory]::Delete($_.FullName, $false) } else { [IO.File]::Delete($_.FullName) } }
+    Remove-Item -LiteralPath $Root -Recurse -Force
+  }
   Write-Host "Removed the worker account, its task, its deny entries and $Root."
   return
 }
@@ -164,7 +171,8 @@ $worker = [ordered]@{ root = $Root; account = $Account; sid = $sid; home = $home
 Write-Utf8 (Join-Path $runtime 'worker.json') ($worker | ConvertTo-Json -Depth 3)
 Write-Utf8 (Join-Path $home_ '.gitconfig') "[user]`n`tname = Unravis factory worker`n`temail = factory-worker@unravis.invalid`n[core]`n`tfsmonitor = false`n"
 
-# 6. The worker's own Claude credential: a dedicated key (Console workspace with a spend limit) or a setup-token; never the owner's login.
+# 6. The worker's own Claude credential: by default a `claude setup-token` token (the owner's plan, no extra paid usage, revocable on
+#    its own); -Credential ApiKey only if the owner chooses paid API usage. Never the owner's login.
 if ($Credential -ne 'None') {
   $name = if ($Credential -eq 'ApiKey') { 'ANTHROPIC_API_KEY' } else { 'CLAUDE_CODE_OAUTH_TOKEN' }
   $secret = Read-Host -AsSecureString "Paste the worker's dedicated $name (Enter to skip)"

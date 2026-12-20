@@ -27,9 +27,9 @@ The attacker is whatever runs as the worker: the headless Claude session (steere
 
 Nobody can sign in as the worker, so `claude /login` as that account is not possible. The worker uses its own credential, which the owner pastes once into the elevated installer through a hidden prompt. The installer stores it in `home\claude.env`, readable only by the worker, SYSTEM and Administrators.
 
-Recommended: a dedicated Anthropic Console API key in its own workspace, with a spend limit. It is billed per token, separately from the owner's plan.
+Default: a `claude setup-token` token (`-Credential OAuthToken`). The owner runs `claude setup-token` in their own session and pastes the result into the installer. It draws on the owner's existing plan, so there is no extra paid usage. It can do inference only and can be revoked on its own. The variable name `CLAUDE_CODE_OAUTH_TOKEN` comes from Claude Code's documentation and was not verified on this PC.
 
-The alternative is a `claude setup-token` token (`-Credential OAuthToken`). It draws on the owner's subscription, but it can do inference only and can be revoked on its own. The variable name `CLAUDE_CODE_OAUTH_TOKEN` comes from Claude Code's documentation. It was not verified on this PC.
+`-Credential ApiKey`, a Console API key billed per token, is available only if the owner chooses paid usage.
 
 ## Residual risk
 
@@ -45,14 +45,14 @@ The alternative is a `claude setup-token` token (`-Credential OAuthToken`). It d
 ## Switches
 
 - **Level 2 is required by policy.** SPEC 2.6 puts Claude implement jobs at autonomy level 2. Replenishment does not run below it, and there is no workaround.
-- **Each actor has its own switch.** Raising to L2 need not wake the other L2 actors. In `continuity.json`, `"levelTwo": { "claudeRequests": false, "implement": false }` keeps the conductor's judge requests and hub implement dispatch asleep. Replenishment keeps its own `"replenish": { "enabled": true }`, which is off by default.
+- **Each actor has its own switch.** Raising to L2 need not wake the other L2 actors. In `continuity.json`, `"levelTwo": { "claudeRequests": false, "implement": false, "check": false, "verify": false, "dispatch": false, "merge": false }` keeps the conductor's judge requests and implement dispatch, the check, implement and verify actors, the dispatcher and PC transport, and the merge executor asleep (`lib/control.mjs` `actorAllowed`, read by each of them). Replenishment keeps its own `"replenish": { "enabled": true }`, which is off by default. An unreadable `continuity.json` switches every actor off.
 - **Absent keys keep today's behaviour.**
 - **Re-attestation after merge.** These files are in the L1 and L2 evidence paths, so effective L2 needs the usual re-attestation after merge.
 
 ## Owner steps
 
 1. Merge this change.
-2. Run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste the worker's dedicated key when it asks.
+2. Run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste a fresh `claude setup-token` token when it asks.
 3. Not elevated: add `"isolation": { "root": "C:\\UnravisWorker", "claude": ["claude", "-p", "--permission-mode", "acceptEdits", "--allowedTools", "..."] }` to `continuity.json`. The command is checked by the same rules as the watchdog's.
 4. Run `node tools/factory/isolation/isolation.mjs probe`, then `status`.
 5. Have the code at HEAD independently security-reviewed. The reviewer commits `docs/factory/isolation-review.json` containing `{ "verdict": "pass", "independent": true, "reviewer": "...", "hashes": { "<path>": "<git rev-parse HEAD:<path>>" } }` for each path in `REVIEW_PATHS`: `tools/factory/isolation`, `tools/factory/conduct/replenish.mjs` and `tools/factory/conduct/conduct.mjs`. The factory never writes this file.

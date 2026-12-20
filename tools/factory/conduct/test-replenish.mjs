@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildQueue } from '../queue.mjs';
-import { branchOf, DEFAULTS, measureEffort, packetFor, packetIdOf, planReplenish, publishIsolated, readLevelTwo, replenish, runGit, tokensOf } from './replenish.mjs';
+import { actorAllowed, LEVEL_TWO_ACTORS } from '../lib/control.mjs';
+import { branchOf, copyWorkerFile, DEFAULTS, measureEffort, packetFor, packetIdOf, planReplenish, publishIsolated, readLevelTwo, replenish, runGit, tokensOf } from './replenish.mjs';
 import { submit as submitIsolated } from '../isolation/isolation.mjs';
 import { launchOne } from '../isolation/launcher.mjs';
 import { validatePacket } from '../watchdog/lib/packets.mjs';
@@ -271,13 +272,36 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
-test('level-two switches narrow, never raise: absent keys keep today\'s behaviour', () => {
+test('level-two switches narrow, never raise: absent keys keep today\'s behaviour, an unreadable file switches all off', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-l2-'));
+  const all = (v) => Object.fromEntries(LEVEL_TWO_ACTORS.map((k) => [k, v]));
   try {
-    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), { claudeRequests: true, implement: true });
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(true));
     const state = path.join(tmp, 'Unravis', 'factory');
     fs.mkdirSync(state, { recursive: true });
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ levelTwo: { claudeRequests: false, implement: false } }));
-    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), { claudeRequests: false, implement: false });
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ levelTwo: all(false), replenish: { enabled: true } }));
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(false), 'only replenishment on: every other L2 actor asleep');
+    for (const actor of ['check', 'verify', 'implement', 'dispatch', 'merge']) assert.equal(actorAllowed({ LOCALAPPDATA: tmp }, actor), false);
+    fs.writeFileSync(path.join(state, 'continuity.json'), '{ broken');
+    assert.deepEqual(readLevelTwo({ LOCALAPPDATA: tmp }), all(false));
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('the worker\'s bundle is copied only as the plain file lstat saw, never followed', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-copy-'));
+  try {
+    const src = path.join(tmp, 'work.bundle');
+    fs.writeFileSync(src, 'bundle bytes');
+    const out = copyWorkerFile(src, path.join(tmp, 'q', 'x.bundle'));
+    assert.equal(fs.readFileSync(out, 'utf8'), 'bundle bytes');
+    fs.mkdirSync(path.join(tmp, 'dir.bundle'));
+    assert.throws(() => copyWorkerFile(path.join(tmp, 'dir.bundle'), path.join(tmp, 'q', 'y')), /not a plain file/u);
+    const link = path.join(tmp, 'link.bundle');
+    let linked = true;
+    try { fs.symlinkSync(src, link, 'file'); } catch { linked = false; } // creating links may need a privilege on Windows
+    if (linked) assert.throws(() => copyWorkerFile(link, path.join(tmp, 'q', 'z')), /not a plain file/u);
+    const junction = path.join(tmp, 'j.bundle');
+    fs.symlinkSync(path.join(tmp, 'q'), junction, 'junction');
+    assert.throws(() => copyWorkerFile(junction, path.join(tmp, 'q', 'w')), /not a plain file/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
