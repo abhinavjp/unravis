@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "item": "product-musts-b",
+  "title": "Blackbox week chart: newest hours kept under the read budget, half the allocations (BL-AUD-075)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e76e7f4"
+          ],
+          "rev": "e76e7f46c321828a0db6a667e012c8c527fc92d1",
+          "at": "2026-12-20T11:21:33.936Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e76e7f4"
+          ],
+          "rev": "e76e7f46c321828a0db6a667e012c8c527fc92d1",
+          "at": "2026-12-20T11:21:43.703Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6314704"
+          ],
+          "rev": "631470430cec23c426a88ffdc5bc5bb23d1090dd",
+          "at": "2026-12-20T11:24:24.689Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6314704"
+          ],
+          "rev": "631470430cec23c426a88ffdc5bc5bb23d1090dd",
+          "at": "2026-12-20T11:24:40.847Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c4dfba7"
+          ],
+          "rev": "c4dfba7ee3120c4e6f9f3dbe1785e61a6f6c66e1",
+          "at": "2026-12-20T11:38:46.778Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c4dfba7"
+          ],
+          "rev": "c4dfba7ee3120c4e6f9f3dbe1785e61a6f6c66e1",
+          "at": "2026-12-20T11:39:01.934Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-20T11:39:01.934Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T11:09:22.754Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox week chart: newest hours kept under the read budget, half the allocations (BL-AUD-075)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T11:09:22.754Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/product-musts-b\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-20T11:21:33.936Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-20T11:21:43.703Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T11:24:24.689Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T11:24:40.847Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T11:38:46.778Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T11:39:01.934Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/product-musts-b",
+    "thread": null,
+    "backlog": []
+  }
+}
