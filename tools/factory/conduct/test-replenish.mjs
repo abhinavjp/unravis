@@ -209,5 +209,38 @@ test('select, claim, dispatch (packet), no duplicate, then verify and open one P
     fs.rmSync(path.join(state, 'replenish', `${id}.json`));
     assert.equal(await publishPacket(bad, opts), 'failed');
     assert.match(JSON.parse(fs.readFileSync(path.join(state, 'replenish', `${id}.json`), 'utf8')).reason, /denied path/u);
+
+    // Every pushed commit is checked: a secret or denied path added and then removed again still fails.
+    const reason = () => JSON.parse(fs.readFileSync(path.join(state, 'replenish', `${id}.json`), 'utf8')).reason;
+    sh(worktree, 'reset', '--hard', entry.publish.head);
+    fs.writeFileSync(path.join(worktree, 'internal', 'conf.go'), 'package internal\nconst apiKey = "sk-abcdefghijklmnop1234"\n');
+    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: add');
+    fs.writeFileSync(path.join(worktree, 'internal', 'conf.go'), 'package internal\n');
+    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: remove');
+    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
+    assert.equal(await publishPacket(bad, opts), 'failed');
+    assert.match(reason(), /secret/u);
+    sh(worktree, 'reset', '--hard', entry.publish.head);
+    fs.mkdirSync(path.join(worktree, '.github'));
+    fs.writeFileSync(path.join(worktree, '.github', 'x.yml'), 'a: 1\n');
+    sh(worktree, 'add', '.'); sh(worktree, 'commit', '-m', 'BL-11: add workflow');
+    sh(worktree, 'rm', '-q', '.github/x.yml'); sh(worktree, 'commit', '-m', 'BL-11: drop workflow');
+    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
+    assert.equal(await publishPacket(bad, opts), 'failed');
+    assert.match(reason(), /denied path \(\.github\/x\.yml\)/u);
+
+    // A worktree whose .git points at a git folder the worker wrote is refused before git runs there.
+    sh(worktree, 'reset', '--hard', entry.publish.head);
+    const fake = path.join(tmp, 'fake-repo');
+    sh(tmp, 'init', '-b', 'develop', fake);
+    const dotgit = path.join(worktree, '.git');
+    const original = fs.readFileSync(dotgit, 'utf8');
+    // Git marks .git hidden on Windows, where a plain write is refused: rewrite it in place.
+    const rewrite = (text) => { const fd = fs.openSync(dotgit, 'r+'); fs.ftruncateSync(fd, 0); fs.writeSync(fd, text, 0); fs.closeSync(fd); };
+    rewrite(`gitdir: ${path.join(fake, '.git')}\n`);
+    fs.rmSync(path.join(state, 'replenish', `${id}.json`));
+    assert.equal(await publishPacket(bad, opts), 'failed');
+    assert.match(reason(), /git folder is not this repository's/u);
+    rewrite(original);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

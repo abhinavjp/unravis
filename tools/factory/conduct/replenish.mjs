@@ -266,17 +266,30 @@ export async function publishPacket(entry, { repo, stateDir, dir, run, now, star
   const cwd = entry.packet.cwd;
   const branch = branchOf(entry.item);
   const fail = (reason) => save({ stage: 'failed', reason });
-  const head = git(run, cwd, ['rev-parse', 'HEAD'])?.trim();
-  const base = git(run, cwd, ['merge-base', 'origin/develop', 'HEAD'])?.trim();
+  // The worktree is the worker's: its .git file could point at a git folder it wrote, whose config runs commands (core.fsmonitor on
+  // status, hooks). Before any other git call there, its git folder must be this repository's own worktree entry; fsmonitor stays off.
+  const common = git(run, repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])?.trim();
+  const gitDir = git(run, cwd, ['rev-parse', '--path-format=absolute', '--git-dir'])?.trim();
+  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
+  const entries = common && real(path.join(common, 'worktrees'));
+  const rel = entries && gitDir && real(gitDir) ? path.relative(entries, real(gitDir)) : null;
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep)) return fail('the worktree\'s git folder is not this repository\'s');
+  const wgit = (args) => git(run, cwd, ['-c', 'core.fsmonitor=false', ...args]);
+  const head = wgit(['rev-parse', 'HEAD'])?.trim();
+  const base = wgit(['merge-base', 'origin/develop', 'HEAD'])?.trim();
   if (!head || !base) return fail('worktree unreadable');
-  if (git(run, cwd, ['status', '--porcelain', '--untracked-files=all']) !== '') return fail('worktree has uncommitted changes');
+  if (wgit(['status', '--porcelain', '--untracked-files=all']) !== '') return fail('worktree has uncommitted changes');
   if (!entry.publish?.stage) {
     if (head === base) return save({ stage: 'no-change', reason: 'the worker committed nothing' });
-    const files = (git(run, cwd, ['diff', '--no-renames', '--name-only', '-z', base, head, '--']) ?? '').split('\0').filter(Boolean);
+    // Every commit is pushed, not only the net diff: a path or secret added in one commit and removed in a later one still reaches
+    // GitHub's history, so each commit's files and added lines are checked.
+    const listed = wgit(['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
+    const files = (listed ?? '').split('\0').map((f) => f.replace(/^\n+/u, '')).filter(Boolean);
     if (!files.length) return fail('diff unreadable');
     const denied = files.find((f) => DENIED_PATH.test(f));
     if (denied) return fail(`diff touches a denied path (${denied})`);
-    const patch = git(run, cwd, ['diff', '--no-ext-diff', '--no-textconv', base, head, '--']) ?? '';
+    const patch = wgit(['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
+    if (patch === null) return fail('diff unreadable');
     if (patch.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && secretPattern.test(line.slice(1)))) {
       return fail('diff adds a secret-like value');
     }
