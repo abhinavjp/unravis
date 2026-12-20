@@ -1,0 +1,1789 @@
+# Gate summary
+
+```
+{"states":11114,"pass":11020,"fail":1,"missing":93}
+```
+
+## 18 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Log folders"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 3, recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 3
+- 234 - controls in order: summary What is recorded
+- 234 - details and summaries: summary What is recorded
+- 234 - visible text lines: What is recorded
+- 108 - visible text lines: always on
+- 72 - visible text lines: when present
+- 72 - visible text lines: new
+- 63 - visible text lines: 4 of 4
+- 36 - visible text lines: Recording
+- 36 - visible text lines: 2 of 2
+- 36 - visible text lines: 0 of 1
+- 18 - headings in order: Recorder
+- 18 - headings in order: Choose what to record
+- 18 + headings in order: Redis
+- 18 + headings in order: Enter the Redis password
+- 18 + headings in order: Redis needs a look
+- 18 - controls in order: button What is Recorder?
+- 18 - controls in order: summary What to record Now: Recommended, every 15 s
+- 18 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 18 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 18 - controls in order: radio Custom Tick the groups you want.
+- 18 - controls in order: button Start over from Recommended
+- 18 - controls in order: summary Pick items one by one
+- 18 - controls in order: radio Top 5 7 MB a day
+- 18 - controls in order: radio Top 10 (default) 14 MB a day
+- 18 - controls in order: radio Top 20 26 MB a day
+- 18 - controls in order: radio Top 50 61 MB a day
+- 18 - controls in order: radio Top 100 117 MB a day
+- 18 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 18 - controls in order: summary Cost and history details
+- 18 - controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- sample 20b81401c40404f9d887ddc7 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/20b81401c40404f9d887ddc7-dark-1440-pair.png
+- sample 625bf27bb09ec27b677fd70e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/625bf27bb09ec27b677fd70e-dark-1440-pair.png
+- sample ac299eb81988706dff7390f3 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","textbox Log folders"] shots/ac299eb81988706dff7390f3-dark-1440-pair.png
+- sample 37c03da05d761d876af3565d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","textbox Log folders"] shots/37c03da05d761d876af3565d-dark-1440-pair.png
+
+## 11 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "summary What is recorded"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 11
+- 143 - controls in order: summary What is recorded
+- 143 - details and summaries: summary What is recorded
+- 143 - visible text lines: What is recorded
+- 66 - visible text lines: always on
+- 44 - visible text lines: when present
+- 44 - visible text lines: 4 of 4
+- 44 - visible text lines: new
+- 22 - visible text lines: Recording
+- 22 - visible text lines: 2 of 2
+- 22 - visible text lines: 0 of 1
+- 11 - headings in order: Recorder
+- 11 - headings in order: Choose what to record
+- 11 + headings in order: Redis
+- 11 + headings in order: Enter the Redis password
+- 11 + headings in order: Redis needs a look
+- 11 - controls in order: button What is Recorder?
+- 11 - controls in order: summary What to record Now: Recommended, every 15 s
+- 11 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 11 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 11 - controls in order: radio Custom Tick the groups you want.
+- 11 - controls in order: button Start over from Recommended
+- 11 - controls in order: summary Pick items one by one
+- 11 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 11 - controls in order: radio Top 5 7 MB a day
+- 11 - controls in order: radio Top 10 (default) 14 MB a day
+- 11 - controls in order: radio Top 20 26 MB a day
+- 11 - controls in order: radio Top 50 61 MB a day
+- 11 - controls in order: radio Top 100 117 MB a day
+- 11 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 11 - controls in order: summary Cost and history details
+- sample 7c0afdd1753f2da3a2e29ba2 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/7c0afdd1753f2da3a2e29ba2-dark-1440-pair.png
+- sample e2bf7e4a044a0eb0012e3bfd dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/e2bf7e4a044a0eb0012e3bfd-dark-1440-pair.png
+- sample b829b16384149ebd418a01c2 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/b829b16384149ebd418a01c2-dark-1440-pair.png
+- sample 18f375797dfea2bf30290b49 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary What is recorded"] shots/18f375797dfea2bf30290b49-dark-1440-pair.png
+
+## 9 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 6, sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 3
+- 9 - headings in order: SQL Server
+- 9 + headings in order: MongoDB
+- 9 + headings in order: Enter the MongoDB sign-in
+- 9 + headings in order: MongoDB needs a look
+- 9 - controls in order: button What is SQL Server?
+- 9 - controls in order: combobox Use a saved connection
+- 9 - controls in order: option Type a new connection
+- 9 - controls in order: textbox Server name
+- 9 - controls in order: combobox Authentication
+- 9 - controls in order: option Windows account of the recorder (suggested)
+- 9 - controls in order: option My own SQL login
+- 9 - controls in order: summary More settings
+- 9 - controls in order: textbox Connection name (optional)
+- 9 - controls in order: checkbox Save this connection
+- 9 - controls in order: button Test only
+- 9 - controls in order: button Start recording
+- 9 + controls in order: button What is MongoDB?
+- 9 + controls in order: button Save and check
+- 9 + controls in order: button Change the whole connection
+- 9 + controls in order: button Done
+- 9 + controls in order: button Skip tour
+- 9 - details and summaries: summary More settings
+- 9 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 9 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 9 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 9 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 9 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 9 - visible text lines: SQL Server
+- 9 - visible text lines: Off
+- 9 - visible text lines: Use a saved connection
+- sample 4dbe5f5160df6069c1d12dba dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/4dbe5f5160df6069c1d12dba-dark-1440-pair.png
+- sample 13a0e5fcd983d78e4ec1ad06 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/13a0e5fcd983d78e4ec1ad06-dark-1440-pair.png
+- sample 5265e835924c8bb6d837cbc1 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","textbox Server name","textbox User name","textbox Password","textbox Connection name (optional)"] shots/5265e835924c8bb6d837cbc1-dark-1440-pair.png
+- sample 323b3f575dc0001585ce589e dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","textbox Server name","textbox Database (optional)","textbox Connection name (optional)"] shots/323b3f575dc0001585ce589e-dark-1440-pair.png
+
+## 6 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Counters"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8 4, recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 2
+- 78 - controls in order: summary What is recorded
+- 78 - details and summaries: summary What is recorded
+- 78 - visible text lines: What is recorded
+- 36 - visible text lines: always on
+- 24 - visible text lines: when present
+- 24 - visible text lines: 4 of 4
+- 24 - visible text lines: new
+- 12 - visible text lines: Recording
+- 12 - visible text lines: 2 of 2
+- 8 - visible text lines: 0 of 1
+- 6 - headings in order: Recorder
+- 6 - headings in order: Choose what to record
+- 6 + headings in order: Redis
+- 6 + headings in order: Enter the Redis password
+- 6 + headings in order: Redis needs a look
+- 6 - controls in order: button What is Recorder?
+- 6 - controls in order: summary What to record Now: Recommended, every 15 s
+- 6 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 6 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 6 - controls in order: radio Custom Tick the groups you want.
+- 6 - controls in order: button Start over from Recommended
+- 6 - controls in order: summary Pick items one by one
+- 6 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 6 - controls in order: radio Top 5 7 MB a day
+- 6 - controls in order: radio Top 10 (default) 14 MB a day
+- 6 - controls in order: radio Top 20 26 MB a day
+- 6 - controls in order: radio Top 50 61 MB a day
+- 6 - controls in order: radio Top 100 117 MB a day
+- 6 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 6 - controls in order: summary Cost and history details
+- sample d8cc18cd53cc05cbc5c1287e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/d8cc18cd53cc05cbc5c1287e-dark-1440-pair.png
+- sample 21de042fae985e72b2c34cf8 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/21de042fae985e72b2c34cf8-dark-1440-pair.png
+- sample 1128c525add8f188d12fe38e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters"] shots/1128c525add8f188d12fe38e-dark-1440-pair.png
+- sample 5894ba4b75dfb88ec56b1277 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","textbox Log folders","textbox Counters"] shots/5894ba4b75dfb88ec56b1277-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (13) + form fields + headings in order + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: MongoDB
+- 3 + headings in order: Enter the MongoDB sign-in
+- 3 + headings in order: MongoDB needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is MongoDB?
+- 3 + controls in order: textbox User name
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- 3 - details and summaries: summary What can it do?
+- 3 - details and summaries: summary If the test fails, copy this script
+- 3 - details and summaries: summary More settings
+- 3 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample 37e2407c346f23487623bdb8 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/37e2407c346f23487623bdb8-dark-1440-pair.png
+- sample 796bf6e1c18a08b9555f2058 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/796bf6e1c18a08b9555f2058-dark-1440-pair.png
+- sample 4397c19b1c436a47c6628b73 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","textbox Server name","textbox Connection name (optional)"] shots/4397c19b1c436a47c6628b73-dark-1440-pair.png
+
+## 3 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "textbox Connection name (optional)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 3
+- 3 - headings in order: SQL Server
+- 3 + headings in order: MongoDB
+- 3 + headings in order: Enter the MongoDB sign-in
+- 3 + headings in order: MongoDB needs a look
+- 3 - controls in order: button What is SQL Server?
+- 3 - controls in order: combobox Use a saved connection
+- 3 - controls in order: option Type a new connection
+- 3 - controls in order: textbox Server name
+- 3 - controls in order: combobox Authentication
+- 3 - controls in order: option Windows account of the recorder (suggested)
+- 3 - controls in order: option My own SQL login
+- 3 - controls in order: summary What can it do?
+- 3 - controls in order: summary If the test fails, copy this script
+- 3 - controls in order: radio SQL Server 2022 or newer
+- 3 - controls in order: radio SQL Server 2019 or older
+- 3 - controls in order: button Copy script
+- 3 - controls in order: button Test again
+- 3 - controls in order: summary More settings
+- 3 - controls in order: textbox Connection name (optional)
+- 3 - controls in order: checkbox Save this connection
+- 3 - controls in order: button Test only
+- 3 - controls in order: button Start recording
+- 3 + controls in order: button What is MongoDB?
+- 3 + controls in order: textbox User name
+- 3 + controls in order: textbox Password
+- 3 + controls in order: checkbox Show password
+- 3 + controls in order: button Save and check
+- 3 + controls in order: button Change the whole connection
+- 3 + controls in order: button Done
+- 3 + controls in order: button Skip tour
+- sample f0d8899c01bafbc88b9f5dba dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/f0d8899c01bafbc88b9f5dba-dark-1440-pair.png
+- sample 169fe2808534a1dbf7c42b2f dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/169fe2808534a1dbf7c42b2f-dark-1440-pair.png
+- sample f33d7a595e451ce9ee9758f6 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","textbox Server name","textbox Connection name (optional)"] shots/f33d7a595e451ce9ee9758f6-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1 1, recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 26 - controls in order: summary What is recorded
+- 26 - details and summaries: summary What is recorded
+- 26 - visible text lines: What is recorded
+- 12 - visible text lines: always on
+- 8 - visible text lines: when present
+- 8 - visible text lines: new
+- 7 - visible text lines: 4 of 4
+- 4 - visible text lines: Recording
+- 4 - visible text lines: 2 of 2
+- 4 - visible text lines: 0 of 1
+- 2 - headings in order: Recorder
+- 2 - headings in order: Choose what to record
+- 2 + headings in order: Redis
+- 2 + headings in order: Enter the Redis password
+- 2 + headings in order: Redis needs a look
+- 2 - controls in order: button What is Recorder?
+- 2 - controls in order: summary What to record Now: Recommended, every 15 s
+- 2 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 2 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 2 - controls in order: radio Custom Tick the groups you want.
+- 2 - controls in order: button Start over from Recommended
+- 2 - controls in order: summary Pick items one by one
+- 2 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 2 - controls in order: radio Top 5 7 MB a day
+- 2 - controls in order: radio Top 10 (default) 14 MB a day
+- 2 - controls in order: radio Top 20 26 MB a day
+- 2 - controls in order: radio Top 50 61 MB a day
+- 2 - controls in order: radio Top 100 117 MB a day
+- 2 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 2 - controls in order: summary Cost and history details
+- sample eb904c9988126f6fda963eb4 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/eb904c9988126f6fda963eb4-dark-1440-pair.png
+- sample 9928a3a61514d84a7d526916 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user ","checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user "] shots/9928a3a61514d84a7d526916-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Mandatory"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: MongoDB
+- 2 + headings in order: Enter the MongoDB sign-in
+- 2 + headings in order: MongoDB needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: summary More settings
+- 2 - controls in order: combobox Encrypt
+- 2 - controls in order: option Mandatory
+- 2 - controls in order: option Optional
+- 2 - controls in order: option Strict
+- 2 - controls in order: checkbox Trust server certificate (this PC only)
+- 2 - controls in order: textbox Database (optional)
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 - controls in order: button Start recording
+- 2 + controls in order: button What is MongoDB?
+- 2 + controls in order: textbox User name
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Save and check
+- 2 + controls in order: button Change the whole connection
+- sample e23a945e504aff6c0e2fe4a2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Mandatory"] shots/e23a945e504aff6c0e2fe4a2-dark-1440-pair.png
+- sample e98d37e7efbfb4264eb2b889 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Mandatory"] shots/e98d37e7efbfb4264eb2b889-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Strict"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: MongoDB
+- 2 + headings in order: Enter the MongoDB sign-in
+- 2 + headings in order: MongoDB needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: summary More settings
+- 2 - controls in order: combobox Encrypt
+- 2 - controls in order: option Mandatory
+- 2 - controls in order: option Optional
+- 2 - controls in order: option Strict
+- 2 - controls in order: checkbox Trust server certificate (this PC only)
+- 2 - controls in order: textbox Database (optional)
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 - controls in order: button Start recording
+- 2 + controls in order: button What is MongoDB?
+- 2 + controls in order: textbox User name
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Save and check
+- 2 + controls in order: button Change the whole connection
+- sample 6b2df4fb2f0b771e7be196eb dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Strict"] shots/6b2df4fb2f0b771e7be196eb-dark-1440-pair.png
+- sample c78176da0778566b54d7e628 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Strict"] shots/c78176da0778566b54d7e628-dark-1440-pair.png
+
+## 2 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Trust server certificate (this PC only)"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 2
+- 2 - headings in order: SQL Server
+- 2 + headings in order: MongoDB
+- 2 + headings in order: Enter the MongoDB sign-in
+- 2 + headings in order: MongoDB needs a look
+- 2 - controls in order: button What is SQL Server?
+- 2 - controls in order: combobox Use a saved connection
+- 2 - controls in order: option Type a new connection
+- 2 - controls in order: textbox Server name
+- 2 - controls in order: combobox Authentication
+- 2 - controls in order: option Windows account of the recorder (suggested)
+- 2 - controls in order: option My own SQL login
+- 2 - controls in order: summary What can it do?
+- 2 - controls in order: summary If the test fails, copy this script
+- 2 - controls in order: summary More settings
+- 2 - controls in order: combobox Encrypt
+- 2 - controls in order: option Mandatory
+- 2 - controls in order: option Optional
+- 2 - controls in order: option Strict
+- 2 - controls in order: checkbox Trust server certificate (this PC only)
+- 2 - controls in order: textbox Database (optional)
+- 2 - controls in order: textbox Connection name (optional)
+- 2 - controls in order: checkbox Save this connection
+- 2 - controls in order: button Test only
+- 2 - controls in order: button Start recording
+- 2 + controls in order: button What is MongoDB?
+- 2 + controls in order: textbox User name
+- 2 + controls in order: textbox Password
+- 2 + controls in order: checkbox Show password
+- 2 + controls in order: button Save and check
+- 2 + controls in order: button Change the whole connection
+- sample 05e99f6ad0d05c8035ae7084 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","checkbox Trust server certificate (this PC only)"] shots/05e99f6ad0d05c8035ae7084-dark-1440-pair.png
+- sample 6f565508288d837c23827e8a dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"other","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","checkbox Trust server certificate (this PC only)"] shots/6f565508288d837c23827e8a-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Top 5 7 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample e8c2fd88d0a77dcdaf47b864 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Top 5 7 MB a day"] shots/e8c2fd88d0a77dcdaf47b864-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Top 20 26 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 3058250e60724ea8b0cf38b6 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Top 20 26 MB a day"] shots/3058250e60724ea8b0cf38b6-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Top 50 61 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample ca59e3449d533382121edade dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Top 50 61 MB a day"] shots/ca59e3449d533382121edade-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Top 100 117 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample e4b818cb03dfa2668c1ab3da dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Top 100 117 MB a day"] shots/e4b818cb03dfa2668c1ab3da-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "radio Every program (safety limit 600) 490 MB a day"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 604f1fe76c470dad763a6a42 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","radio Every program (safety limit 600) 490 MB a day"] shots/604f1fe76c470dad763a6a42-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Cost and history details"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 5 - visible text lines: 7 days
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: Top 5
+- 2 - visible text lines: Top 10 (default)
+- 2 - visible text lines: Top 20
+- 2 - visible text lines: Top 50
+- 2 - visible text lines: Top 100
+- 2 - visible text lines: Every program (safety limit 600)
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- sample 4a502ef0e1edd6c22bc98ec2 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details"] shots/4a502ef0e1edd6c22bc98ec2-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-787388 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 3 - visible text lines: 0 of 1
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 1fcd1da5b3a2fedc424f9163 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1"] shots/1fcd1da5b3a2fedc424f9163-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- 1 - controls in order: checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- sample 654ff153305261498c6107f3 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1"] shots/654ff153305261498c6107f3-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: new
+- 3 - visible text lines: 4 of 4
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample fcaad5febe71b7287a1855ca dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4"] shots/fcaad5febe71b7287a1855ca-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-944139 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample bf3d9b1c8f4a6798d3a13021 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1"] shots/bf3d9b1c8f4a6798d3a13021-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: new
+- 3 - visible text lines: 4 of 4
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 12b521bcef2ffcea14f94d44 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4"] shots/12b521bcef2ffcea14f94d44-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox How often"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample cee6a5432f08b161c0a3ba3d dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","combobox How often"] shots/cee6a5432f08b161c0a3ba3d-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 5 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 579f3cd7316ef0b5ca3eb653 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 5 s"] shots/579f3cd7316ef0b5ca3eb653-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 15 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample bea96abfd883a05f9badd29c dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 15 s"] shots/bea96abfd883a05f9badd29c-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 30 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d991ef6b3aaa4e36c4628488 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 30 s"] shots/d991ef6b3aaa4e36c4628488-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "option 60 s"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 988010f03aefe5b1e1633b10 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","option 60 s"] shots/988010f03aefe5b1e1633b10-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (6) + form fields + headings in order + visible text lines at step "summary What to record Now: Light, every 15 s"
+Screens: recorder 1
+- 2 - visible text lines: Restarting
+- 1 - headings in order: Recorder
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Light, every 15 s
+- 1 - controls in order: button Take a snapshot
+- 1 - controls in order: button Stop recorder
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What to record Now: Light, every 15 s
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Applying your change. The recorder is restarting. This usually takes under a minute. You do not need to do anything. Started 0 s ago
+- 1 - visible text lines: Recorder
+- 1 - visible text lines: State
+- 1 - visible text lines: Reads
+- 1 - visible text lines: every # seconds when running
+- 1 - visible text lines: Last reading
+- 1 - visible text lines: # Dec, #:#
+- 1 - visible text lines: Program version
+- 1 - visible text lines: #.#.#-rc.#
+- 1 - visible text lines: Computer
+- 1 - visible text lines: DESKTOP-QQDVSD#
+- sample 90f04398e4a215aa4547a039 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Light Only what is recorded on its own. All the extras off.","button Save and restart","summary What to record Now: Light, every 15 s"] shots/90f04398e4a215aa4547a039-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Process list The busiest programs, plus any you watch. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d0217ca4bea8828d6e43a2b9 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Process list The busiest programs, plus any you watch. 1 of 1","checkbox Process list The busiest programs, plus any you watch. 0 of 1"] shots/d0217ca4bea8828d6e43a2b9-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "summary Less detail"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample fbf146bdaa34ef823ff20753 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","summary Cost and history details","summary Less detail"] shots/fbf146bdaa34ef823ff20753-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 6cdf62725bbc40a63389ae8e dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1","checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1"] shots/6cdf62725bbc40a63389ae8e-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample d2b6893522e4b399bb85893f dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1","checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1"] shots/d2b6893522e4b399bb85893f-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 2eb7a10401dc8b72c4d0e532 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4","checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4"] shots/2eb7a10401dc8b72c4d0e532-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample 6d810ccf8a7c556677058c78 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4","checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4"] shots/6d810ccf8a7c556677058c78-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (8) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"
+Screens: recorder-form-recommended-process-list-iis-log-catalogue-iis-280111 1
+- 13 - controls in order: summary What is recorded
+- 13 - details and summaries: summary What is recorded
+- 13 - visible text lines: What is recorded
+- 6 - visible text lines: always on
+- 4 - visible text lines: when present
+- 4 - visible text lines: 4 of 4
+- 4 - visible text lines: new
+- 2 - visible text lines: Recording
+- 2 - visible text lines: 2 of 2
+- 2 - visible text lines: 0 of 1
+- 1 - headings in order: Recorder
+- 1 - headings in order: Choose what to record
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button What is Recorder?
+- 1 - controls in order: summary What to record Now: Recommended, every 15 s
+- 1 - controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 1 - controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 1 - controls in order: radio Custom Tick the groups you want.
+- 1 - controls in order: button Start over from Recommended
+- 1 - controls in order: summary Pick items one by one
+- 1 - controls in order: checkbox Process list The busiest programs, plus any you watch. 1 of 1
+- 1 - controls in order: radio Top 5 7 MB a day
+- 1 - controls in order: radio Top 10 (default) 14 MB a day
+- 1 - controls in order: radio Top 20 26 MB a day
+- 1 - controls in order: radio Top 50 61 MB a day
+- 1 - controls in order: radio Top 100 117 MB a day
+- 1 - controls in order: radio Every program (safety limit 600) 490 MB a day
+- 1 - controls in order: summary Cost and history details
+- sample db5adcc82419b37c6ff7e6e1 dark 1440 {"who":"pc","data":"real","prob":"redis","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web","button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.","summary What to record Now: Recommended, every 15 s","radio Custom Tick the groups you want.","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1","textbox Log folders","textbox Counters","checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1"] shots/db5adcc82419b37c6ff7e6e1-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "summary If the test fails, copy this script"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample a1de1bd373e370396026dc63 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script"] shots/a1de1bd373e370396026dc63-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (13) + form fields + headings in order + visible text lines at step "button Test only"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- 1 - details and summaries: summary If the test fails, copy this script
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample e971da04cab4415af843faca dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","button Test only"] shots/e971da04cab4415af843faca-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (13) + form fields + headings in order + visible text lines at step "button Start recording"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-7be07c 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary What can it do?
+- 1 - details and summaries: summary If the test fails, copy this script
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- sample 60fb3e7fa8401f9a37d18873 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","button Start recording"] shots/60fb3e7fa8401f9a37d18873-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Show password"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"Password","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.","type":"checkbox
+- sample 19524697e4a25a844832ef9b dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","checkbox Show password"] shots/19524697e4a25a844832ef9b-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-b915cc 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 - details and summaries: summary More settings
+- 1 - form fields: {"label":"Use a saved connection","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Type
+- 1 - form fields: {"label":"Server name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Authentication","type":"select","required":false,"readonly":false,"placeholder":"","invalid":null,"options":[{"name":"Windows acco
+- 1 - form fields: {"label":"Connection name (optional)","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Save this connection","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - form fields: {"label":"Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.","type":"checkbox
+- 1 - visible text lines: SQL Server
+- sample e1070e2f599778b94f06ee17 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","option My own SQL login","checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time."] shots/e1070e2f599778b94f06ee17-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2022 or newer"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 76128176a1ede33da8b6b4a7 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","radio SQL Server 2022 or newer"] shots/76128176a1ede33da8b6b4a7-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "radio SQL Server 2019 or older"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample e4bd52859d9f8e188d403368 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","radio SQL Server 2019 or older"] shots/e4bd52859d9f8e188d403368-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "button Copy script"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 2f211be83d3471b364473fa0 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Copy script"] shots/2f211be83d3471b364473fa0-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (20) + form fields + headings in order + nested scroll areas + visible text lines at step "button Test again"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-e3e265 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: radio SQL Server 2022 or newer
+- 1 - controls in order: radio SQL Server 2019 or older
+- 1 - controls in order: button Copy script
+- 1 - controls in order: button Test again
+- 1 - controls in order: summary More settings
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- sample 7dbbf7f9efc768264f9c8ba2 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary If the test fails, copy this script","button Test again"] shots/7dbbf7f9efc768264f9c8ba2-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "combobox Encrypt"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample 1d3cd780eafdc56b33360765 dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","combobox Encrypt"] shots/1d3cd780eafdc56b33360765-dark-1440-pair.png
+
+## 1 x MISSING (not compared): built path + controls in order + details and summaries + element styles (12) + form fields + headings in order + nested scroll areas + visible text lines at step "option Optional"
+Screens: sql-server-form-use-a-saved-connection-server-name-authentic-644f15 1
+- 1 - headings in order: SQL Server
+- 1 + headings in order: MongoDB
+- 1 + headings in order: Enter the MongoDB sign-in
+- 1 + headings in order: MongoDB needs a look
+- 1 - controls in order: button What is SQL Server?
+- 1 - controls in order: combobox Use a saved connection
+- 1 - controls in order: option Type a new connection
+- 1 - controls in order: textbox Server name
+- 1 - controls in order: combobox Authentication
+- 1 - controls in order: option Windows account of the recorder (suggested)
+- 1 - controls in order: option My own SQL login
+- 1 - controls in order: summary What can it do?
+- 1 - controls in order: summary If the test fails, copy this script
+- 1 - controls in order: summary More settings
+- 1 - controls in order: combobox Encrypt
+- 1 - controls in order: option Mandatory
+- 1 - controls in order: option Optional
+- 1 - controls in order: option Strict
+- 1 - controls in order: checkbox Trust server certificate (this PC only)
+- 1 - controls in order: textbox Database (optional)
+- 1 - controls in order: textbox Connection name (optional)
+- 1 - controls in order: checkbox Save this connection
+- 1 - controls in order: button Test only
+- 1 - controls in order: button Start recording
+- 1 + controls in order: button What is MongoDB?
+- 1 + controls in order: textbox User name
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- sample acd0ae76ece1078ce12bc5de dark 1440 {"who":"pc","data":"real","prob":"mongo","outcome":"same","drives":"real","screen":"status"} path ["button Open status: web","button SQL Server Off Optional. You have not turned this on.","button Set up SQL recording","summary More settings","option Optional"] shots/acd0ae76ece1078ce12bc5de-dark-1440-pair.png
+
+## 1 x FAIL: controls in order + element styles (9) + form fields + headings in order + picture + visible text lines
+Screens: overview 1
+- 2 + controls in order: button Back
+- 2 - visible text lines: All fine
+- 2 + visible text lines: Back
+- 1 - headings in order: Recording has stopped
+- 1 + headings in order: Redis
+- 1 + headings in order: Enter the Redis password
+- 1 + headings in order: Redis needs a look
+- 1 - controls in order: button Open charts: web
+- 1 - controls in order: button Coverage
+- 1 - controls in order: button Recorder Stopped Stopped. The drive is nearly full. Free space on drive D first.
+- 1 - controls in order: button SQL Server No access The login NT SERVICE\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang
+- 1 - controls in order: button Redis Refused Redis refused the saved password.
+- 1 - controls in order: button MongoDB No answer Nothing answered at localhost:27017.
+- 1 - controls in order: button Disk space Too full 8% free. Recording stopped.
+- 1 - controls in order: button Gaps Old gaps 682 gaps, longest 21.6 h.
+- 1 - controls in order: button Files All fine 149 files, kept 7 days.
+- 1 - controls in order: button Time zone All fine Arabian Standard Time
+- 1 + controls in order: button What is Redis?
+- 1 + controls in order: textbox Password
+- 1 + controls in order: checkbox Show password
+- 1 + controls in order: button Save and check
+- 1 + controls in order: button Change the whole connection
+- 1 + controls in order: button Done
+- 1 + controls in order: button Skip tour
+- 1 + form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 + form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 1 - visible text lines: Recording has stopped
+- 1 - visible text lines: Also needs you: SQL Server, Redis, MongoDB, Disk space.
+- 1 - visible text lines: Open charts
+- 1 - visible text lines: Coverage
+- sample a7bdaa1dd7dd81dc8899c6c4 light 1440 {"who":"pc","data":"many","prob":"none","outcome":"pass","drives":"real","screen":"status"} path ["button Open status: web"] shots/a7bdaa1dd7dd81dc8899c6c4-light-1440-pair.png
+
+## Only in the prototype
+- 780 controls in order: summary What is recorded
+- 780 details and summaries: summary What is recorded
+- 780 visible text lines: What is recorded
+- 360 visible text lines: always on
+- 240 visible text lines: when present
+- 240 visible text lines: new
+- 228 visible text lines: 4 of 4
+- 120 visible text lines: Recording
+- 120 visible text lines: 2 of 2
+- 116 visible text lines: 0 of 1
+- 62 visible text lines: Recorder
+- 61 headings in order: Recorder
+- 61 controls in order: button What is Recorder?
+- 61 controls in order: button Take a snapshot
+- 61 controls in order: button Stop recorder
+- 61 visible text lines: State
+- 61 visible text lines: Reads
+- 61 visible text lines: every # seconds when running
+- 61 visible text lines: Last reading
+- 61 visible text lines: # Dec, #:#
+- 61 visible text lines: Program version
+- 61 visible text lines: #.#.#-rc.#
+- 61 visible text lines: Computer
+- 61 visible text lines: DESKTOP-QQDVSD#
+- 61 visible text lines: Also watching
+- 61 visible text lines: a network service
+- 61 visible text lines: What to record
+- 61 visible text lines: Top 5
+- 61 visible text lines: Top 10 (default)
+- 61 visible text lines: Top 20
+- 61 visible text lines: Top 50
+- 61 visible text lines: Top 100
+- 61 visible text lines: Every program (safety limit 600)
+- 61 visible text lines: Take a snapshot
+- 61 visible text lines: Saves the current state to a file.
+- 61 visible text lines: Stop recorder
+- 60 headings in order: Choose what to record
+- 60 controls in order: summary What to record Now: Recommended, every 15 s
+- 60 controls in order: radio Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.
+- 60 controls in order: radio Light Only what is recorded on its own. All the extras off.
+- 60 controls in order: radio Custom Tick the groups you want.
+- 60 controls in order: button Start over from Recommended
+- 60 controls in order: summary Pick items one by one
+- 60 controls in order: radio Top 5 7 MB a day
+- 60 controls in order: radio Top 10 (default) 14 MB a day
+- 60 controls in order: radio Top 20 26 MB a day
+- 60 controls in order: radio Top 50 61 MB a day
+- 60 controls in order: radio Top 100 117 MB a day
+- 60 controls in order: radio Every program (safety limit 600) 490 MB a day
+- 60 controls in order: checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 60 controls in order: combobox How often
+- 60 controls in order: option 5 s
+- 60 controls in order: option 15 s
+- 60 controls in order: option 30 s
+- 60 controls in order: option 60 s
+- 60 controls in order: button Save and restart
+- 60 controls in order: button Discard
+- 60 details and summaries: summary What to record Now: Recommended, every 15 s
+- 60 details and summaries: summary Pick items one by one
+- 60 form fields: {"label":"Recommended Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.","type":"radio",
+
+## Only in the built screen
+- 94 controls in order: button Save and check
+- 94 controls in order: button Change the whole connection
+- 94 controls in order: button Done
+- 94 controls in order: button Skip tour
+- 94 visible text lines: Step 1
+- 94 visible text lines: Save and check
+- 94 visible text lines: Change the whole connection
+- 94 visible text lines: Done
+- 94 visible text lines: Skip tour
+- 93 visible text lines: Refused
+- 90 form fields: {"label":"Password","type":"password","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 89 controls in order: textbox Password
+- 89 controls in order: checkbox Show password
+- 89 form fields: {"label":"Show password","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 89 visible text lines: Password
+- 89 visible text lines: Show password
+- 62 headings in order: Redis
+- 62 headings in order: Enter the Redis password
+- 62 headings in order: Redis needs a look
+- 62 controls in order: button What is Redis?
+- 62 visible text lines: Enter the Redis password
+- 62 visible text lines: Type the password Redis expects for Unravis. Ask whoever runs Redis if you do not have one.
+- 62 visible text lines: This could also be the wrong server name or port.
+- 62 visible text lines: Redis needs a look
+- 62 visible text lines: Redis refused the recorder’s password. Press Save and check.
+- 61 visible text lines: Redis
+- 61 visible text lines: Redis refused the saved password.
+- 60 element styles (8): div.pop-body[0] size: 978x484
+- 60 element styles (8): div.detail-wrap[0] size: 640x400
+- 60 element styles (8): h3#dt[0] size: 52x30
+- 60 element styles (8): div.fld[0] size: 606x108
+- 60 element styles (8): button.btn.primary[0] size: 131x40
+- 60 element styles (8): button.btn[0] size: 215x40
+- 60 element styles (8): div.pop-foot[0] size: 978x65
+- 60 element styles (8): div.foot-row[0] size: 938x40
+- 34 visible text lines: 1 of 1
+- 32 headings in order: MongoDB
+- 32 headings in order: Enter the MongoDB sign-in
+- 32 headings in order: MongoDB needs a look
+- 32 controls in order: button What is MongoDB?
+- 32 visible text lines: MongoDB
+- 32 visible text lines: Enter the MongoDB sign-in
+- 32 visible text lines: MongoDB refused the saved login.
+- 32 visible text lines: Type the user name and password MongoDB expects.
+- 32 visible text lines: Ask whoever runs MongoDB for the recorder’s password.
+- 32 visible text lines: This could also be the wrong address or port. Change the whole connection to fix it.
+- 32 visible text lines: MongoDB needs a look
+- 32 visible text lines: MongoDB refused the recorder’s password. Press Save and check.
+- 27 controls in order: textbox User name
+- 27 form fields: {"label":"User name","type":"text","required":false,"readonly":false,"placeholder":"","invalid":null}
+- 27 visible text lines: User name
+- 19 element styles (12): div.pop-body[0] size: 978x535
+- 19 element styles (12): div.detail-wrap[0] size: 640x495
+- 19 element styles (12): h3#dt[0] size: 88x30
+- 19 element styles (12): div.fields[0] size: 606x203
+- 19 element styles (12): div.fld[0] size: 606x60
+- 19 element styles (12): span.hint[0] size: 606x20
+- 19 element styles (12): div.fld[1] size: 606x131
+- 19 element styles (12): label.showpw[0] size: 606x44
+- 19 element styles (12): div.pop-foot[0] size: 978x65
+
+## Missing steps
+- 18 textbox Log folders
+- 15 textbox Connection name (optional)
+- 11 summary What is recorded
+- 6 textbox Counters
+- 2 checkbox IIS request logs (numbers only) new Counts and times of web requests for each website. Numbers only: no address, page name or user 
+- 2 option Mandatory
+- 2 option Strict
+- 2 checkbox Trust server certificate (this PC only)
+- 1 radio Top 5 7 MB a day
+- 1 radio Top 20 26 MB a day
+- 1 radio Top 50 61 MB a day
+- 1 radio Top 100 117 MB a day
+- 1 radio Every program (safety limit 600) 490 MB a day
+- 1 summary Cost and history details
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 1 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 0 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 4 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 0 of 1
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 4 of 4
+- 1 combobox How often
+- 1 option 5 s
+- 1 option 15 s
+- 1 option 30 s
+- 1 option 60 s
+- 1 summary What to record Now: Light, every 15 s
+- 1 checkbox Process list The busiest programs, plus any you watch. 0 of 1
+- 1 summary Less detail
+- 1 checkbox IIS log catalogue A list of log files, not what is in them. 0 of 1
+- 1 checkbox Log copies in a snapshot Copies the log files only when you take a snapshot. 1 of 1
+- 1 checkbox Server facts new Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour. 0 of 4
+- 1 checkbox Log and config file paths new Where the logs and settings files are. Path, size and time only, never what is in them. 0 of 4
+- 1 checkbox Extra Windows counters new Any counter you name, read the same way Performance Monitor reads it. 1 of 1
+- 1 summary If the test fails, copy this script
+- 1 button Test only
+- 1 button Start recording
+- 1 checkbox Show password
+- 1 checkbox Also keep the password Kept on this PC, sealed to your Windows account, never shown. Off: you type it each time.
+- 1 radio SQL Server 2022 or newer
+- 1 radio SQL Server 2019 or older
+- 1 button Copy script
+
+## By screen
+- 33 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-280111
+- 14 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-644f15
+- 8 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-e3e265
+- 5 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-7be07c
+- 5 MISSING sql-server-form-use-a-saved-connection-server-name-authentic-b915cc
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f
+- 4 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-944139
+- 3 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc
+- 1 MISSING recorder-form-recommended-process-list-iis-log-catalogue-iis-787388
+- 1 MISSING recorder
+- 1 FAIL overview
+
+## By fixture value
+- 93 MISSING who=pc
+- 93 MISSING data=real
+- 93 MISSING drives=real
+- 93 MISSING screen=status
+- 61 MISSING prob=redis
+- 61 MISSING outcome=pass
+- 32 MISSING prob=mongo
+- 26 MISSING outcome=same
+- 6 MISSING outcome=other
+- 1 FAIL who=pc
+- 1 FAIL data=many
+- 1 FAIL prob=none
+- 1 FAIL outcome=pass
+- 1 FAIL drives=real
+- 1 FAIL screen=status
