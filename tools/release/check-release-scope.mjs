@@ -14,6 +14,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseScopeItems } from './backlog-parser.mjs';
 
 export const OWNER_DELEGATION_ID = 'cmsg_0154i2a1DFEjyop1DCimMhQM1odxLWgC1WBjGmf9zjNvP1';
+// Owner standing policy, 20 Dec 2026: at each freeze unfinished non-blocker items roll forward by themselves (tools/release/rc-roll.mjs).
+// Same authority as the delegation above and the same limits: never a designated blocker, never a drop.
+export const ROLLING_POLICY_ID = 'cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT';
+export const DELEGATION_IDS = new Set([OWNER_DELEGATION_ID, ROLLING_POLICY_ID]);
 
 export function scopeItems(text) {
   return parseScopeItems(text);
@@ -72,9 +76,9 @@ export function checkReleaseScope({ backlogText, baseText = null, target, scopeD
   // Validate Owner-Delegation, blocker move authority, and repeat-move limits.
   const delegationFailed = new Set();
   for (const it of items) {
-    if (it.ownerDelegation && it.ownerDelegation !== OWNER_DELEGATION_ID) {
+    if (it.ownerDelegation && !DELEGATION_IDS.has(it.ownerDelegation)) {
       delegationFailed.add(it.id);
-      errors.push(`${it.id} has invalid Owner-Delegation "${it.ownerDelegation}" (expected ${OWNER_DELEGATION_ID})`);
+      errors.push(`${it.id} has invalid Owner-Delegation "${it.ownerDelegation}" (expected ${[...DELEGATION_IDS].join(' or ')})`);
       continue;
     }
     const blocker = isBlocker(it);
@@ -87,7 +91,7 @@ export function checkReleaseScope({ backlogText, baseText = null, target, scopeD
       }
       continue;
     }
-    if (it.ownerDelegation === OWNER_DELEGATION_ID && !hasAckDate(it)) {
+    if (DELEGATION_IDS.has(it.ownerDelegation) && !hasAckDate(it)) {
       if (it.movedCount >= 3) {
         warnings.push(`REPEAT-DEFER ${it.id}: moved ${it.movedCount} times under Owner-Delegation (goes first in the next cycle)`);
       } else if (it.movedCount === 2) {
@@ -126,7 +130,7 @@ export function checkReleaseScope({ backlogText, baseText = null, target, scopeD
         }
       } else if (c.must || c.ownerAsk || b.must || b.ownerAsk) {
         const ackOk = hasAckDate(c);
-        const delOk = viaMoved && c.ownerDelegation === OWNER_DELEGATION_ID && !delegationFailed.has(b.id);
+        const delOk = viaMoved && DELEGATION_IDS.has(c.ownerDelegation) && !delegationFailed.has(b.id);
         if (!ackOk && !delOk && !delegationFailed.has(b.id)) {
           probs.push('needs Owner-ack: <date> (descoping a Must or an owner ask is the owner\'s call)');
         }

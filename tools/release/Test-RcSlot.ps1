@@ -94,6 +94,10 @@ try {
     Write-Auto $ad '{"enabled":true,"mode":"inline","factoryStateDir":"X:\\f","workRoot":"X:\\w"}'
     $a = Get-AutoConfig $ad
     Check ($a.Enabled -and $a.Mode -eq 'inline' -and $a.FactoryStateDir -eq 'X:\f' -and $a.WorkRoot -eq 'X:\w') 'auto: inline mode and folders are read'
+    Check (-not $a.AutoRoll) 'auto: rolling scope is OFF unless rc-auto.json also says "autoRoll": true'
+    Write-Auto $ad '{"enabled":true,"autoRoll":true}'
+    Check ((Get-AutoConfig $ad).Enabled -and (Get-AutoConfig $ad).AutoRoll) 'auto: "autoRoll": true turns the scope roll on'
+    foreach ($t in '{"enabled":true,"autoRoll":false}', '{"enabled":true,"autoRoll":"yes"}', '{"enabled":false,"autoRoll":true}') { Write-Auto $ad $t; Check (-not (Get-AutoConfig $ad).AutoRoll) "auto: $t has no scope roll" }
 
     function New-RcPacket {
         param([string]$Packets, [string]$Id, [hashtable]$Steps, [string]$CompletedAt = '', [switch]$Stop, [switch]$NoCadence)
@@ -603,6 +607,77 @@ try {
     $auto = Reset-HandOff
     $r = Invoke-SlotHandOff @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $true } $auto
     Check ($r.Outcome -eq 'frozen' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node[0] -match '--release-only$') 'hand-off: release-only skips the promote check and freezes a release-only packet'
+
+    # ---- rolling scope (owner standing policy 20 Dec 2026): a refused scope gate becomes ONE roll pull request, never a weaker gate
+    $refusal = New-Refusal 'skipped' 'release scope is not reconciled: BL-1 is promised to rc.97'
+    $rctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
+    function Set-Roll { param([string]$Json, [int]$Code = 0, $Auto = [pscustomobject]@{ Enabled = $true; AutoRoll = $true }, [switch]$Dry)
+        $script:RollCalls = [System.Collections.Generic.List[string]]::new(); $script:RollOut = [pscustomobject]@{ Code = $Code; Lines = @($Json) }; $script:Auto = $Auto
+        $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; NodeDir = 'N'; StateDir = (New-StateDir); DryRun = [bool]$Dry }
+    }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); return $script:RollOut }
+    $script:InFlightNo = $null; $script:ProductNo = $null
+    function Step-InFlight { param($c) $script:RollCalls.Add('inflight'); return $script:InFlightNo }
+    function Step-Product { param($c) $script:RollCalls.Add('product'); return $script:ProductNo }
+    Set-Roll '{"state":"opened","pr":1,"moves":1}'
+    $script:InFlightNo = New-Refusal 'skipped' 'promotion pull request open (promote/abc)'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Reason -eq 'promotion pull request open (promote/abc)' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: never while a release is in flight (open promote pull request or held lock)'
+    $script:InFlightNo = $null; $script:ProductNo = New-Refusal 'skipped' 'only docs/tests changed since v0.1.0-rc.96'
+    Set-Roll '{"state":"opened","pr":1,"moves":1}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Reason -match 'only docs/tests changed' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: never when no product change waits for a release'
+    $script:ProductNo = $null
+    Set-Roll '{}' -Auto $null
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal -and $script:RollCalls.Count -eq 0) 'roll: automatic rc off (no rc-auto.json) keeps the refusal, runs nothing'
+    Set-Roll '{}' -Auto ([pscustomobject]@{ Enabled = $true; AutoRoll = $false })
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal -and $script:RollCalls.Count -eq 0) 'roll: "autoRoll": false keeps the refusal'
+    Set-Roll '{}' -Dry
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'rc-roll\.mjs ensure --target 97' -and -not ($script:RollCalls -match 'rc-roll')) 'roll: a dry run says what it would do and runs nothing'
+    Set-Roll '{"state":"opened","pr":12,"moves":58}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12 opened \(58 item\(s\) to rc\.98\)' -and $script:RollCalls[-1] -eq 'R|tools/release/rc-roll.mjs ensure --target 97 --repo o/r --wait-minutes 30') 'roll: opened is skipped with the pull request, run from the repository folder'
+    Set-Roll '{"state":"merged","pr":12,"moves":58}'
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Reason -match 'merged .* next slot freezes') 'roll: merged says the next slot freezes'
+    Set-Roll '{"state":"waiting","pr":12,"reason":"fast-build"}'
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Outcome -eq 'busy') 'roll: checks still running is busy'
+    Set-Roll ('{"state":"clean","tip":"' + $sha2 + '"}')
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'already rolled on develop bbbbbbb; waiting for a green develop run') 'roll: rolled on develop but not yet green is a skip that says so'
+    Set-Roll ('{"state":"clean","tip":"' + $sha + '"}')
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal) 'roll: nothing to roll at G keeps the real refusal (not rollable: a failed check)'
+    Set-Roll '{"state":"blocked","reason":"Designated blockers (not moved; they hold the release): BL-9 (rc.97)","blockers":["BL-9"]}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'designated release blockers hold rc\.97: .*BL-9') 'roll: designated blockers hold the release and are named'
+    foreach ($st in 'failed', 'refused') {
+        Set-Roll ('{"state":"' + $st + '","reason":"why ' + $st + '"}') -Code 1
+        $r = Invoke-ScopeRoll $rctx 97 $refusal
+        Check ($r.Outcome -eq 'failed' -and $r.Reason -match "rolling scope ${st}: why $st") "roll: $st is a failed run with its reason"
+    }
+    Set-Roll 'Error: Cannot find module rc-roll.mjs' -Code 1
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Outcome -eq 'failed') 'roll: a crashed roll (old checkout without rc-roll.mjs) is failed, never a pass'
+
+    # ---- release notes through a pull request: waiting note files make ONE whatsnew/<version> pull request; a later slot merges it on green
+    Same (Get-NextRcVersion 'v0.1.0-rc.96') '0.1.0-rc.97' 'notes: next rc version'
+    Same (Get-NextRcVersion 'v0.1.0') '0.1.1-rc.1' 'notes: next rc after a stable'
+    $auto = Reset-HandOff -DryCode 1
+    $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("3 What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json). Run tools\release\Prepare-WhatsNew.ps1"); Last = 'waiting' } }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = 0; Lines = @($script:H.MergeJson) } }
+    $script:H.MergeJson = '{"state":"none"}'; $script:H.PrepCode = 0
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'whatsnew/0\.1\.0-rc\.97 opened' -and $script:H.Scripts[-1] -eq 'Prepare-WhatsNew.ps1 -Version 0.1.0-rc.97 -Repo o/r' -and -not ($script:H.Node -match 'freeze')) 'notes: waiting note files run Prepare-WhatsNew for the next version, no packet'
+    $auto = Reset-HandOff -DryCode 1; $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
+    $script:H.MergeJson = '{"state":"merged","pr":5}'; $script:H.PrepCode = 0
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'merged \(pull request #5\)' -and -not ($script:H.Scripts -match 'Prepare-WhatsNew')) 'notes: an open notes pull request is merged on green, not made twice'
+    $auto = Reset-HandOff -DryCode 1; $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
+    $script:H.MergeJson = '{"state":"waiting","pr":5}'
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'busy') 'notes: checks still running is busy'
+    $auto = Reset-HandOff -DryCode 1; $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
+    $script:H.MergeJson = '{"state":"none"}'; $script:H.PrepCode = 1
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed') 'notes: a failed Prepare-WhatsNew is failed'
 
     $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
     Check ($src -match [regex]::Escape('if ($MyInvocation.InvocationName -ne ''.'')')) 'Invoke-RcSlot.ps1 has the dot-source guard'

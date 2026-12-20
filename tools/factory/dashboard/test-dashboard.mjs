@@ -83,7 +83,7 @@ function forgeState(item, stage, updated, blockers) {
 }
 // A small backlog in the real format: two Must (one ticked, one open and built), one Should open, one deferred Must, one blocked Must.
 const BACKLOG = ['# Backlog', '## Planned now',
-  '- [x] **BL-1** [Must, ui] First thing.', '- [ ] **BL-2** [Must, ui] Second thing.', '- [ ] **BL-3** [Must, ci] Third thing, blocked on the runner change.',
+  '- [x] **BL-1** [Must, ui] First thing.', '- [ ] **BL-2** [Must, ui, rc.9] Second thing.; Moved: rc.7 -> rc.8; not merged at the rc.7 freeze; Moved: rc.8 -> rc.9; not merged at the rc.8 freeze', '- [ ] **BL-3** [Must, ci] Third thing, blocked on the runner change.',
   '- [ ] **BL-4** [Should] Nice to have.', '- [~] **BL-5** [Should] Half done.', '## Backlog (deferred)', '- [ ] **BL-6** [Must] Needs a collector.'].join('\n');
 const PRS = [{ number: 7, title: 'A change', headRefName: 'b', baseRefName: 'master', isDraft: false, updatedAt: iso(NOW - MIN), author: { login: 'me' }, reviewDecision: '',
   statusCheckRollup: [{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'linux-gates', status: 'COMPLETED', conclusion: 'FAILURE' }] },
@@ -429,6 +429,9 @@ beat(); setInterval(beat, 250);`);
   assert.deepEqual(b.data.open.Must.map((i) => i.id), ['BL-3', 'BL-2'], 'remaining work first, built items after, deferred items left out');
   assert.equal(b.data.open.Must[0].health, 'blocked'); assert.equal(b.data.open.Must[1].built, true);
   assert.ok(snap.failures.some((x) => x.panel === 'backlog' && x.label === 'blocked'));
+  // Ageing and repeated deferrals for the drill-down: original rc kept, moves counted, never counted as done.
+  assert.deepEqual(b.data.deferrals.map((d) => [d.id, d.moved, d.since, d.now]), [['BL-2', 2, 'rc.7', 'rc.9']]);
+  assert.deepEqual(b.data.deferralCounts, { total: 1, repeat: 1, must: 1 });
 
   const w = panel(snap, 'work');
   const jobBy = Object.fromEntries(w.data.jobs.map((j) => [j.id, j]));

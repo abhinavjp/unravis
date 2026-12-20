@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scopeItems, parseTarget, checkReleaseScope, OWNER_DELEGATION_ID } from './check-release-scope.mjs';
+import { scopeItems, parseTarget, checkReleaseScope, DELEGATION_IDS } from './check-release-scope.mjs';
 import { groupItems, checkFeatureGroups } from './check-feature-groups.mjs';
 import { blCommits, git } from '../requirements/lib/sources.mjs';
 import { loadHaystack } from '../requirements/proto-coverage.mjs';
@@ -86,7 +86,7 @@ export function buildPreflight({ backlogText, baseText, scope, target, items, un
     const ack = /\d{4}-\d{2}-\d{2}/.test(it.ownerAck);
     // docs/releases/SCHEDULING-AUTHORITY.md: a move under the owner's delegation needs no Owner-ack unless the item is a designated
     // blocker, and a repeat deferral is a flag (REPEAT-DEFER, the "Moved twice" list), never an approval. Same rule as check-release-scope.
-    const delegated = it.ownerDelegation === OWNER_DELEGATION_ID && !it.blocker && !old?.blocker && !scopeBlockers.has(it.id);
+    const delegated = DELEGATION_IDS.has(it.ownerDelegation) && !it.blocker && !old?.blocker && !scopeBlockers.has(it.id);
     if (!it.merged && !it.dropped && !delegated && (item.state === 'moved' || (old && old.rc !== null && old.rc <= target && (it.rc === null || it.rc > target))) && (it.must || it.ownerAsk || old?.must || old?.ownerAsk) && !ack)
       add(it.id, 'move', `Owner-ack: YYYY-MM-DD for ${it.id} moved rc.${last?.[1] ?? old?.rc ?? target} -> rc.${last?.[2] ?? it.rc}`, `docs/BACKLOG.md:${it.line}`);
     if (!it.merged && item.movedTwice && !delegated)
