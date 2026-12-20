@@ -1,5 +1,15 @@
 # rc.97 scope: one batched owner decision
 
+> **Superseded 20 Dec 2026.** The 72 approvals below were an out-of-date preflight list. A move under the owner's 15 Dec delegation needs no
+> Owner-ack, and moving an item twice is a flag, not an approval (`SCHEDULING-AUTHORITY.md`). `rc-status.mjs` now honours that. At develop
+> `bebf36b` the gates that really hold rc.97 are these three:
+> - release scope: 57 open rc.97 items, none `Blocker: true`;
+> - requirements chain: no `rc.97` entry in `rc-scope.json` (S0), and the same items again (S1);
+> - What's new: no notes for rc.97.
+>
+> rc-status's own exit names BL-AUD-005, BL-AUD-009 and BL-AUD-075 (Musts with no commit). The one remaining policy question, whether the Factory
+> may roll unfinished items forward by itself at each release, is decision round `2026-12-20-rolling-rc-scope` (project unravis).
+
 Written 2026-12-19 from `node tools/release/rc-status.mjs --target 97 --preflight --base-ref v0.1.0-rc.96` on develop `ef04dd72f` (the newest green develop push; rc.96 is the last release). `Invoke-RcSlot.ps1 -DryRun` says the same: `skipped: release status constraints`, and `automatic rc: off` (no `rc-auto.json`; the "Unravis rc slot" task is disabled). Nothing here was changed in `docs/BACKLOG.md`, `rc-scope.json` or any Owner-ack.
 
 The preflight asks for 72 approvals (21 untagged, 51 moved twice); 6 more items are promised to rc.97, not merged, and need a move. This file lists all 78. `rc-scope.json` also has no `rc.97` entry yet. An Owner-ack must carry your own message; none is written for you.

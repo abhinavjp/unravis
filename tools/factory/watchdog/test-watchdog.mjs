@@ -488,6 +488,8 @@ function hashFixture(t) {
     checkHub: () => ({ status: 'ok', total: 0, jobs: [] }),
     resourceUsage: () => ({ maxRSS: 1024 }),
     monotonicNow: () => 0,
+    // The repair start (Unravis-WatchdogRefresh) is recorded, never run against the real Task Scheduler.
+    starts: [], execute: async (...action) => { options.starts.push(action.flat().join(' ')); },
   };
   return { dir, source, installed, manifestFile, runtimeDir, runtimeSource, paths, options };
 }
@@ -831,4 +833,25 @@ test('over-budget-finding', async (t) => {
 test('the installed task has a fifteen minute limit, longer than the watchdog and conductor steps together', () => {
   const install = fs.readFileSync(fileURLToPath(new URL('./Install-Watchdog.ps1', import.meta.url)), 'utf8');
   assert.match(install, /New-ScheduledTaskSettingsSet -ExecutionTimeLimit \(New-TimeSpan -Minutes 15\)/u);
+});
+
+test('hash-drift is a repair job: the refresh task starts with backoff, three times at most, then a person is named', async (t) => {
+  const f = hashFixture(t);
+  fs.writeFileSync(f.installed, 'changed');
+  let clock = base;
+  const paths = { ...f.paths, now: () => clock };
+  const first = await runWatchdog(paths, f.options);
+  assert.deepEqual(first.actions, [{ command: 'Start-ScheduledTask -TaskName Unravis-WatchdogRefresh', result: 'ran' }]);
+  assert.match(first.open.find((e) => e.id === 'task:watchdog-hash').suggestedAction, /Unravis-WatchdogRefresh ran/u);
+  clock += 60_000;
+  assert.deepEqual((await runWatchdog(paths, f.options)).actions, [], 'backoff: no second start within 5 minutes');
+  for (const minutes of [5, 15, 45]) { clock += minutes * 60_000; await runWatchdog(paths, f.options); }
+  assert.equal(f.options.starts.length, 3, 'three starts at most');
+  const last = await runWatchdog(paths, f.options);
+  assert.equal(last.open.find((e) => e.id === 'task:watchdog-hash').attempts, 3);
+  assert.match(last.open.find((e) => e.id === 'task:watchdog-hash').suggestedAction, /still differ after 3 starts/u);
+  // Repaired (the installer copied develop's file): the episode closes on the next run.
+  fs.writeFileSync(f.installed, 'original');
+  clock += 60_000;
+  assert.equal((await runWatchdog(paths, f.options)).open.find((e) => e.id === 'task:watchdog-hash'), undefined);
 });

@@ -60,7 +60,10 @@ one-minute pulse. No AI is in this path.
   `"factoryStateDir"` (default `%LOCALAPPDATA%\Unravis\factory`)). Off, a slot that would go records outcome `off` with what it would have done.
 - **Freeze.** On a "go" the slot makes a detached work tree at exactly G (`<workRoot>\<g7>`), runs `Promote-Develop.ps1 -UpTo G -DryRun` there
   (exit 6 = nothing a person can see changed: skipped; 5 = a hold: skipped; anything else: failed), then
-  `node tools/release/rc-cadence.mjs freeze` from that tree writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
+  `node tools/release/rc-cadence.mjs freeze` from that tree first runs the release reconciliation (`reconcile.mjs --from <previous> --head G`,
+  read-only toward GitHub, written to `<factoryStateDir>\release-reconcile\<packet id>\report.md`, one folder per packet). The packet records
+  that path in `rcCadence.reconcile`. The repository folder may be the factory runtime (`%LOCALAPPDATA%\Unravis\factory\runtime`, which tracks develop). It is a sparse checkout, so every work tree the slot adds has its sparse checkout turned off. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
+  freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
   The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
 - **Steps** (all `node tools/release/rc-cadence.mjs <step>` in the frozen tree; the packet allow-list is unchanged, and these wrappers are
   the only way a packet reaches the two release scripts, with fixed arguments):
@@ -81,9 +84,10 @@ one-minute pulse. No AI is in this path.
 - **One at a time, no endless retry:** an open rc packet makes every slot `busy`; an escalated one makes it `failed` ("needs a person at step
   ...") until a person settles it (`packet.mjs retry <id> <step>`, or `packet.mjs stop <id> --note "<why>"` to end it). The slot never freezes
   a newer commit over an unsettled packet. Later merges into develop are not in the frozen rc; the next slot after the packet completes picks them up.
-- **Stops for a person:** untagged or unapproved scope items, a missing rc-scope entry, Owner-ack (slot outcome `skipped` with the RC-STATUS
-  report; this code never edits BACKLOG.md, rc-scope.json or an Owner-ack); waiting What's new note files (failed: run Prepare-WhatsNew.ps1
-  and merge its pull request); the completeness check (exit 7) and any other promote refusal; a release that stopped itself.
+- **Stops for a person:** a designated blocker (`Blocker: true`), an item whose rc tag the roll cannot edit, a roll pull request a person
+  closed, a red required check on a roll or notes pull request, Owner-ack for a blocker; the completeness check (exit 7) and any other promote
+  refusal; a release that stopped itself. Unfinished non-blocker items and a missing rc-scope entry no longer stop it: see "Rolling scope"
+  below. This code never writes an Owner-ack, an approvedRef or a drop.
 - **Turn on:** from a normal terminal (not the Claude app): `pwsh tools/release/Invoke-RcSlot.ps1 -Install` (refreshes the installed copy and
   the 2-hourly task), write `rc-auto.json` as above, then `Enable-ScheduledTask -TaskName 'Unravis rc slot'`. The factory pulse
   (`Unravis-FactoryPulse`) and watchdog must be installed (they advance the packet). Turn off: delete `rc-auto.json` (or set `enabled` false);
@@ -91,6 +95,42 @@ one-minute pulse. No AI is in this path.
 - **Check first:** `pwsh tools/release/Invoke-RcSlot.ps1 -DryRun` prints the decision and `automatic rc: on|off`;
   `node tools/release/rc-cadence.mjs plan --sha <G> --previous <tag>` prints the packet it would freeze; `node tools/release/rc-cadence.mjs active`
   lists open rc packets. Tests: `node --test tools/release/test-rc-cadence.mjs`, `pwsh -File tools/release/Test-RcSlot.ps1`.
+
+## Rolling scope (owner standing policy, 20 Dec 2026, BL-1234)
+
+Owner answer `cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT` (round `2026-12-20-rolling-rc-scope`, R1 "Roll them forward automatically"):
+at each freeze, unfinished non-blocking items carry forward with their priority, history and requirements; repeated deferrals are tracked
+and go first; no recurring scope approvals. Excluded: `Blocker: true` items, drops, security/credential/rights/deletion approvals, and the CI,
+completeness, feature-group, What's new and drift gates (unchanged).
+
+- **When:** in the slot's scope step (`Step-Scope`), when `rc-status.mjs --preflight` or `check-release-scope.mjs` refuses rc.N, automatic rc
+  is on and `rc-auto.json` also says `"autoRoll": true` (off by default), no release is in flight and a product change waits. The gates are not weakened: they run again on the next green G.
+- **What:** `node tools/release/rc-roll.mjs ensure --target N --wait-minutes 30` from the repository folder. On the tip of `origin/develop`,
+  every item tagged rc.M (M <= N) that is not merged, not dropped and not a designated blocker gets its tag changed to rc.(N+1) and
+  `; Moved: rc.M -> rc.(N+1); carried forward at the rc.N freeze ...` appended (plus `Owner-Delegation: <policy id>` when it has none).
+  Earlier `Moved:` entries stay, so the first promised rc (age) and the number of moves stay readable. `rc-scope.json`: an absent `rc.N`
+  entry is declared (`declaredBy`, no items: no approval is ever copied from another rc), each move is a deferral citing the policy,
+  and an approved rc.N item takes its approval record to rc.(N+1). No AI; the commit is made without a work tree (the checkout is not touched).
+- **Through the gates:** one pull request `auto-roll/rc.N-<sha7>` into develop. The same command later waits (bounded) for develop's
+  required checks (`fast-build`) and merges it when they pass, and only when its head is one commit on develop whose content equals what the
+  roll of its parent writes (notes: the Prepare-WhatsNew shape, only its version's entry changed); the merge is pinned to that verified
+  head (`--match-head-commit`). Anything else is left for a person. develop needs no review (0 approvals) and repository auto-merge is off, so
+  the slot merges it itself. Outcomes: `opened`/`merged` (slot `skipped`, next slot freezes at a green develop commit that holds the roll),
+  `waiting` (`busy`), `clean` (nothing to roll: the real refusal stands, or "waiting for a green develop run that contains it"), `blocked`
+  (designated blockers only: they hold the release and are named), `failed`/`refused` (slot `failed`: red required check, push or
+  pull request failure, a roll pull request open over 3 hours, or one a person closed; delete its branch to allow a new one).
+- **Interruption:** the branch name is fixed per develop tip, so a run cut off after the push only opens the pull request next time; one cut
+  off after the merge finds nothing left to roll. One roll pull request at a time.
+- **Release notes:** when `Promote-Develop.ps1 -DryRun` refuses because note files wait in `docs/whatsnew/fragments`, the hand-off runs the
+  existing `Prepare-WhatsNew.ps1 -Version <next>` (one pull request `whatsnew/<version>`), and a later slot merges it once its required checks
+  pass (`rc-roll.mjs merge-green`). No notes at all stays the "nothing a person can see changed" skip: the What's new gate is unchanged.
+- **Must-haves are not hidden:** the factory queue (`tools/factory/queue.mjs`, used by the starter) puts every eligible Must moved at least
+  once first (most moves, then oldest first promised rc), then the ready items a moved Must waits for; the Factory backlog drill-down lists
+  ageing and repeat deferrals. Progress is the ticked (verified) count, never moves or releases.
+- **Check first:** `node tools/release/rc-roll.mjs plan --target N` (what it would move, and check-release-scope on the result).
+  Tests: `node --test tools/release/test-rc-roll.mjs` (planner, gates before and after, and a scratch-repository run through roll, merge,
+  freeze and the packet steps with a stubbed publish, including failed push, cut-off before the pull request, red checks, stuck, closed by a
+  person, killed after merge, and a cut-off release), `pwsh -File tools/release/Test-RcSlot.ps1`.
 
 ## What can go wrong, and what to do
 
