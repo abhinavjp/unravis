@@ -2221,6 +2221,11 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 // order with repeats removed, with the manifest and the report of what could not
 // be read. The charts view uses it too, so both see the same recording.
 func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
+	return b.readSamplesWith(ctx, e, blackbox.ReadOptions{}, windows...)
+}
+
+// readSamplesWith is readSamples that decodes only the sample groups opts names (blackbox.ReadOptions).
+func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts blackbox.ReadOptions, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
@@ -2233,14 +2238,17 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 	}
 	var all []blackbox.Sample
 	var rep blackbox.ReadReport
+	skipped := 0
 	for _, w := range windows {
 		if !w.Valid() {
 			continue
 		}
-		part, r, rerr := blackbox.ReadSamples(ctx, src, rd.Manifest, w.Start, w.End)
+		part, r, rerr := blackbox.ReadSamplesWith(ctx, src, rd.Manifest, w.Start, w.End, opts)
 		if rerr != nil {
 			return blackbox.Reading{}, nil, blackbox.ReadReport{}, rerr
 		}
+		// Lines the read checked but did not keep (opts.Groups) still count as recorded samples.
+		skipped += r.Samples - len(part)
 		all = append(all, part...)
 		rep.Files += r.Files
 		rep.Torn = addNames(rep.Torn, r.Torn)
@@ -2262,7 +2270,7 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 		}
 		kept = append(kept, s)
 	}
-	rep.Samples = len(kept)
+	rep.Samples = len(kept) + skipped
 	return rd, kept, rep, nil
 }
 

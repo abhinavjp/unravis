@@ -90,6 +90,9 @@ var (
 	// call (every decoded line counts, even one outside the window: decoding is
 	// the cost being bounded).
 	maxReadTotalSamples = 100000
+	// maxReadTotalChecks bounds the lines ONE ReadSamplesWith call checks without decoding (ReadOptions.Groups): about 25 times a
+	// 7-day window at the shortest interval.
+	maxReadTotalChecks = 1000000
 )
 
 // Read admission (W12-04). A folder read runs its file-system calls on helper
@@ -149,6 +152,9 @@ var errReadLimited = errors.New("the read reached its byte or sample budget")
 type readBudget struct {
 	bytesLeft   int64
 	samplesLeft int
+	// checksLeft bounds the lines that are only checked, not decoded (ReadOptions.Groups): cheaper than a sample, so a larger budget,
+	// but a recording of millions of tiny lines still stops (Limited) instead of costing one parse each until the timeout.
+	checksLeft int
 }
 
 // budgetReader counts input bytes against the budget and stops one byte past
@@ -910,7 +916,36 @@ func (r ReadReport) CoverageIncomplete() bool {
 // as they are read instead of accumulating every file first. Every one of these
 // limits makes CoverageIncomplete true: a limit is lost coverage, never EOF.
 func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time) ([]Sample, ReadReport, error) {
+	return ReadSamplesWith(ctx, src, m, from, to, ReadOptions{})
+}
+
+// ReadOptions narrows what a read decodes.
+type ReadOptions struct {
+	// Groups, when not empty, names the only sample groups the caller uses, by their JSON names ("facts", "paths"). A line that holds
+	// none of them is still checked (its version, its time, a torn or corrupt line are reported as for any read) and counted in
+	// ReadReport.Samples when it is inside the window, but it is not decoded into a Sample, not returned and does not spend the sample
+	// budget (SWP-1213-3: the hourly facts are about 168 lines in a 7-day window of about 40,000). The byte budget still applies.
+	Groups []string
+}
+
+// groupMarkers are the bytes a line holds when it carries one of groups: the recorder writes a group as `"name":` (encoding/json
+// writes no space after the colon). A line that only mentions the name inside a string value is decoded too, which is harmless.
+func (o ReadOptions) groupMarkers() [][]byte {
+	if len(o.Groups) == 0 {
+		return nil
+	}
+	out := make([][]byte, 0, len(o.Groups))
+	for _, g := range o.Groups {
+		out = append(out, []byte(`"`+g+`":`))
+	}
+	return out
+}
+
+// ReadSamplesWith is ReadSamples with options; ReadOptions{} reads everything.
+func ReadSamplesWith(ctx context.Context, src Source, m Manifest, from, to time.Time, opts ReadOptions) ([]Sample, ReadReport, error) {
 	var rep ReadReport
+	markers := opts.groupMarkers()
+	skipped := 0
 	release, ok := acquireSlot(ctx, readAdmit)
 	if !ok {
 		return nil, rep, readErr(ReadBusy, "Too many Blackbox reads are running at once. Try again in a moment.", ctx.Err())
@@ -931,13 +966,14 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
-	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples}
+	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks}
 	for _, f := range names {
 		if err := ctx.Err(); err != nil {
 			return out, rep, readErr(ReadUnreachable, "The read was cancelled.", err)
 		}
-		samples, st, err := readFile(ctx, src, f.Name, from, to, bud)
+		samples, st, err := readFile(ctx, src, f.Name, from, to, bud, markers)
 		rep.Files++
+		skipped += st.skipped
 		out = mergeSamples(out, samples)
 		rep.Newer = rep.Newer || st.newer
 		if st.torn {
@@ -963,7 +999,7 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 			break // the budget is spent: later files would only be refused too
 		}
 	}
-	rep.Samples = len(out)
+	rep.Samples = len(out) + skipped
 	return out, rep, nil
 }
 
@@ -1024,12 +1060,29 @@ type fileReadStatus struct {
 	newer   bool // a line said it was written by a newer version
 	corrupt bool // a line in the MIDDLE did not parse
 	limited bool // a cumulative budget stopped this file
+	skipped int  // lines inside the window that held none of the asked groups (ReadOptions.Groups): checked, not decoded
+}
+
+// sampleHead is what a read checks of a line it does not decode (ReadOptions.Groups): the version and the time.
+type sampleHead struct {
+	V int       `json:"v"`
+	T time.Time `json:"t"`
+}
+
+func holdsAny(line []byte, markers [][]byte) bool {
+	for _, m := range markers {
+		if bytes.Contains(line, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // readFile reads one hourly file under the read's cumulative budgets. On a
 // failure after some lines were read the samples so far are returned with the
 // error; a budget stop is not an error but a limited status.
-func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget) (samples []Sample, st fileReadStatus, err error) {
+// markers, when not nil, limits decoding to the lines that hold one of them (ReadOptions.Groups).
+func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget, markers [][]byte) (samples []Sample, st fileReadStatus, err error) {
 	rc, err := src.OpenFile(ctx, name)
 	if err != nil {
 		return nil, st, err
@@ -1048,7 +1101,34 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		}
 		lines++
 		line, rerr := readLine(br)
-		if len(bytes.TrimSpace(line)) > 0 {
+		if len(bytes.TrimSpace(line)) > 0 && markers != nil && !holdsAny(line, markers) {
+			// A line the caller does not need: check it as any line is checked (torn, corrupt, newer), count it when it is inside
+			// the window, but decode only its version and time and keep nothing. Such a line spends the check budget, not the
+			// sample budget. Only v and t are checked, so a line whose other fields have the wrong type counts as good here
+			// where a full read would call it corrupt.
+			bud.checksLeft--
+			if bud.checksLeft < 0 {
+				st.limited = true
+				return samples, st, nil
+			}
+			var h sampleHead
+			if jerr := json.Unmarshal(line, &h); jerr != nil {
+				if pendingBad {
+					st.corrupt = true
+				}
+				pendingBad = true
+			} else {
+				if pendingBad {
+					st.corrupt = true
+					pendingBad = false
+				}
+				if h.V > FormatVersion {
+					st.newer = true
+				} else if !h.T.Before(from) && h.T.Before(to) {
+					st.skipped++
+				}
+			}
+		} else if len(bytes.TrimSpace(line)) > 0 {
 			var s Sample
 			if jerr := json.Unmarshal(line, &s); jerr != nil {
 				// A line that does not parse is the cut end of a file being
