@@ -38,7 +38,7 @@ function claim(id, text, panel, field, how) {
 
 // ---------- derive: the only place that turns readings into what the page says ----------
 const SHORTN = {ci:'local checks', prs:'pull requests', usage:'AI usage', rc:'release', backlog:'scope', pipeline:'work items', stages:'work item list', homestretch:'Home Stretch app', watchdog:'watchdog', tasks:'scheduled tasks', conductor:'conductor', processes:'processes', claims:'branches', resources:'machine', work:'factory jobs', release:'release run', gate:'fidelity gate', decisions:'decisions'};
-const PROJECT = (y) => !y.project ? 'No project recorded' : /^unravis$/i.test(y.project) ? 'Unravis' : /^factory$/i.test(y.project) ? 'Factory' : /^home ?stretch$/i.test(y.project) ? 'Home Stretch' : y.project;
+const PROJECT = (y) => !y.project || /^unclassified$/i.test(y.project) ? 'Project not recorded' : /^unravis$/i.test(y.project) ? 'Unravis' : /^factory$/i.test(y.project) ? 'Factory' : /^home[ -]?stretch$/i.test(y.project) ? 'Home Stretch' : y.project;
 const GATE_FIX = {
   'github-ci':(g) => `Develop failed ci.yml on GitHub (${g.detail})`,
   auto:(g, rc) => rc.auto && rc.auto.oldSlot ? 'Automatic release is off: release slot script is old' : 'Automatic release is off',
@@ -85,9 +85,10 @@ function derive(s, lostMs) {
   else rel = {s:'blocked', word:'Not scheduled'};
   const relWhy = !live('rc') ? 'no release reading' : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].name : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
 
-  // Needs you: open decision rounds. Holding the release first, then Unravis, its factory, no project recorded, other projects.
-  const youAll = live('decisions') ? (P('decisions').data.open || []).map((d, i) => ({i, ...d, rank:d.rank ?? (d.holdsRelease ? 0 : 3)})).sort((a, b) => a.rank - b.rank || (b.waitingDays ?? 0) - (a.waitingDays ?? 0)) : [];
-  const you = youAll.filter((y) => y.rank < 4), youOther = youAll.filter((y) => y.rank >= 4);
+  // Needs you: open Unravis-family decision rounds (ranks 0-2: holding the release or blocking Unravis, Unravis, its factory).
+  // Other projects' rounds and rounds with no recorded project (ranks 3-4) are listed apart, never counted as this page's own.
+  const youAll = live('decisions') ? (P('decisions').data.open || []).map((d, i) => ({i, ...d, rank:d.rank ?? 4})).sort((a, b) => a.rank - b.rank || (b.waitingDays ?? 0) - (a.waitingDays ?? 0)) : [];
+  const you = youAll.filter((y) => y.rank <= 2), youOther = youAll.filter((y) => y.rank > 2);
 
   // For the factory: problems that are not owner decisions. "Started" only with evidence of an attempt. gate: holds the release or advisory.
   const fixes = [];
@@ -258,8 +259,9 @@ function factoryBlock() {
 function inboxBlock() {
   const max = innerHeight < 600 ? 2 : innerHeight < 900 ? 3 : 4, list = M.you.slice(0, max), rest = M.you.length - list.length;
   const youF = M.fresh(M.P('decisions'));
-  const marked = M.youAll.some((y) => y.holdsRelease);
-  const total = M.youAll.length;
+  const marked = M.you.some((y) => y.holdsRelease);
+  const total = M.you.length;
+  const otherBtn = M.youOther.length ? `<button type="button" class="more" data-open="list:youOther">${claim('you-other', `${M.youOther.length} from other projects or not classified`, 'decisions', 'data.open[].project')}</button>` : '';
   return `<section class="card inbox" aria-label="Needs you"><h2 class="h">${IC.you.replace('<svg', '<svg style="width:14px;height:14px"')}Needs you</h2>
     ${youF !== 'live' ? `<div class="empty">${stc('unknown', 'No current reading of your decisions.', 'you-none', 'decisions', 'status')}</div>` : total ? `
     <div class="count num">${claim('you-n', String(total), 'decisions', 'data.open.length')}</div>
@@ -267,8 +269,8 @@ function inboxBlock() {
     <ul class="asks">${list.map((y, k) => `<li><button type="button" class="ask${y.holdsRelease ? ' rel' : ''}" data-open="you:${y.i}"><span class="t">${claim('you-' + k, y.title, 'decisions', `data.open[${y.i}].title`)}</span>
       <span class="go"><span class="m">${claim('you-m-' + k, `${PROJECT(y)} · ${plural(y.questions ?? 0, 'choice')} · waiting ${waitTxt(y.waitingDays)}${y.holdsRelease ? ' · holds the release' : ''}`, 'decisions', `data.open[${y.i}].project/questions/waitingDays`)}</span><span class="abtn${k ? ' ghost' : ''}" aria-hidden="true">Answer</span></span></button></li>`).join('')}</ul>
     ${rest > 0 ? `<button type="button" class="more" data-open="list:you">${claim('you-more', `${rest} more`, 'decisions', 'data.open.length')}</button>` : ''}
-    ${M.youOther.length ? `<button type="button" class="more" data-open="list:you">${claim('you-other', `${M.youOther.length} from other projects`, 'decisions', 'data.open[].project')}</button>` : ''}`
-    : `<div class="empty">${IC.verified}${claim('you-none', 'Nothing needs you.', 'decisions', 'data.open.length = 0')}</div>`}</section>`;
+    ${otherBtn}`
+    : `<div class="empty">${IC.verified}${claim('you-none', 'Nothing needs you.', 'decisions', 'data.own = 0')}</div>${otherBtn}`}</section>`;
 }
 const PART_IDS = ['ci', 'prs', 'usage', 'watchdog', 'tasks', 'conductor', 'resources', 'processes', 'work', 'release', 'gate', 'claims', 'homestretch'];
 function partsBlock() {
@@ -354,13 +356,14 @@ function openDrawer(key, from, nested) {
     const hs = M.P('homestretch');
     title = 'Home Stretch'; state = freshPill(hs);
     body = `<p class="lead">Home Stretch runs the checks on this PC and shows every run, the queue, the machines and the releases. The Factory links to it instead of copying its tables.</p><div class="callout">${esc(M.fresh(hs) === 'unknown' ? 'No reading of the Home Stretch app.' : hs.summary || '')}${hs.data?.start ? esc(` Start it with ${hs.data.start}.`) : ''}</div>`;
-  } else if (key === 'list:you') {
-    title = `Needs you · ${M.youAll.length}`;
-    body = `<p class="lead">Every decision round waiting for your answer: holding the release first, then Unravis, then Factory and Home Stretch, then rounds that record no project, then other projects. Within each, the longest waiting first.</p><ul class="drows">${M.youAll.map((y) => `<li><button type="button" class="row" data-open="you:${y.i}">${st(y.holdsRelease ? 'blocked' : 'todo', '')}<span class="t">${esc(y.title)}</span><span class="m">${esc(`${PROJECT(y)} · waiting ${waitTxt(y.waitingDays)}`)}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`;
+  } else if (key === 'list:you' || key === 'list:youOther') {
+    const other = key === 'list:youOther', rows = other ? M.youOther : M.you;
+    title = other ? `Other projects · ${rows.length}` : `Needs you · ${rows.length}`;
+    body = `<p class="lead">${other ? 'Rounds in the shared decision folder that belong to another project, or that do not record their project. They are not Unravis decisions and are not counted here; answer them in their own project.' : 'Every Unravis, Factory and Home Stretch round waiting for your answer: holding the release or blocking Unravis first, then Unravis, then Factory and Home Stretch. Within each, the longest waiting first.'}</p><ul class="drows">${rows.map((y) => `<li><button type="button" class="row" data-open="you:${y.i}">${st(y.holdsRelease ? 'blocked' : 'todo', '')}<span class="t">${esc(y.title)}</span><span class="m">${esc(`${PROJECT(y)} · waiting ${waitTxt(y.waitingDays)}`)}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`;
   } else if (key.startsWith('you:')) {
     const y = (M.P('decisions').data?.open || [])[+key.slice(4)] || {};
     title = y.title || 'Decision'; state = pill('blocked', 'Waiting for you');
-    body = `<dl class="kv"><dt>Project</dt><dd>${esc(y.project ? PROJECT(y) : 'Not recorded by this round')}</dd><dt>Choices</dt><dd>${esc(y.questions ?? 'unknown')}</dd><dt>Waiting</dt><dd>${waitTxt(y.waitingDays)}</dd><dt>Holds the release</dt><dd>${y.holdsRelease ? 'Yes: the next release waits for this answer' : 'Not marked by this round'}</dd><dt>Round</dt><dd class="mono">${esc(y.round)}</dd></dl>
+    body = `<dl class="kv"><dt>Project</dt><dd>${esc(y.project ? PROJECT(y) : 'Not recorded by this round')}</dd><dt>Choices</dt><dd>${esc(y.questions ?? 'unknown')}</dd><dt>Waiting</dt><dd>${waitTxt(y.waitingDays)}</dd><dt>Holds the release</dt><dd>${y.holdsRelease ? 'Yes: the next release waits for this answer' : (y.rank ?? 4) > 2 ? 'No: not an Unravis round' : 'Not marked by this round'}</dd>${(y.blocks || []).length ? `<dt>Blocks</dt><dd>${esc(y.blocks.map((b) => `${b.ref}${b.reason ? ` (${b.reason})` : ''}`).join('; '))}</dd>` : ''}${y.purpose ? `<dt>Purpose</dt><dd>${esc(y.purpose)}</dd>` : ''}<dt>Round</dt><dd class="mono">${esc(y.round)}</dd></dl>
       ${(y.detail || []).map((q, n) => `<div class="callout"><b>${n + 1}. ${esc(q.title)}</b>${q.question ? `<div>${esc(q.question)}</div>` : ''}${q.options && q.options.length ? `<div class="muted" style="margin-top:4px">Choices: ${esc(q.options.join(' · '))}</div>` : ''}${q.rec && q.rec.length ? `<div style="margin-top:4px">Recommended: <b>${esc(q.rec.join(', '))}</b></div>` : ''}</div>`).join('')}
       ${y.page ? `<div><a class="btn" href="/round/${encodeURIComponent(y.round)}" target="_blank" rel="noopener">Answer on the decision page</a></div><div class="muted" style="font-size:12.5px">The page cannot send anything itself: after Submit, copy the answers and paste them into the project thread.</div>` : '<div class="callout">This round has no decision page on this PC yet. Answer it in the project thread.</div>'}`;
   } else if (key.startsWith('fix:') || key === 'list:fixes') {
