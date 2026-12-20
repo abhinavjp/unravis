@@ -41,7 +41,8 @@ for (const size of SIZES) {
 
     test(`BL-1216 a separator in a non-ASCII login name shows as a replacement mark and cannot end the isolate (${size.name})`, async ({ page }) => {
       const world = await stubWorld(page, 'sql', { ok: false, reasonCode: 'permission_missing', plain: 'Still needs read access.' });
-      world.patch = { ...SQL_LOGIN, sqlLogin: 'l\u00e9cteur\u2029reader' };
+      // sqlReason rights: the login signed in and the read was refused, the one case where the card names the login (sqlNoAccessLine).
+      world.patch = { ...SQL_LOGIN, sqlLogin: 'l\u00e9cteur\u2029reader', sqlReason: 'rights' };
       const pop = await openStatus(page, 'web-a');
       await openArea(pop, 'sql');
       // The SQL card's note names the login (DETAIL.sqlDenied); read the whole page so the check does not depend on which part shows it.
