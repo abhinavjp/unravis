@@ -47,6 +47,26 @@ function loadDis() {
 }
 const disFor = (r) => (r.pr ? DIS.find((d) => d.pr === r.pr && (r.headSha || r.sha || '').startsWith(d.sha)) || null : null);
 
+// The agreement cell names the commit each side judged (the comparison's own rows). A row for another commit of the same pull
+// request is said to be another commit; no row is "not compared yet". Never a bare "agrees".
+const OUT = { pass: 'passed', fail: 'failed', pending: 'running', none: 'no result' };
+function agreementHtml(r) {
+  if (!r.pr) return '';
+  const rows = ((D.overview && D.overview.shadow && D.overview.shadow.rows) || []).filter((x) => x.kind === 'pr' && x.number === r.pr);
+  const sha = r.headSha || r.sha || '';
+  const mine = rows.filter((x) => sha && (x.sha.startsWith(sha) || sha.startsWith(x.sha)));
+  const c = (s) => `<span class="mono">${esc(short(s))}</span>`;
+  if (mine.length) {
+    const bad = mine.find((x) => x.verdict === 'disagree') || mine[0];
+    const both = `Local ${esc(OUT[bad.local] || bad.local)} · GitHub ${esc(OUT[bad.github] || bad.github)} on ${c(bad.sha)}`;
+    return bad.verdict === 'agree' ? `<span class="muted">Agree on ${c(bad.sha)}</span>` : `<span class="muted">${both}</span>`;
+  }
+  if (rows.length) return `<span class="muted">Compared on ${c(rows[0].sha)}, a different commit from this run (${c(sha)})</span>`;
+  return `<span class="muted">Not compared yet (${c(sha)})</span>`;
+}
+// A pull request GitHub reports as merged (null when GitHub has not been read: then nothing is treated as merged).
+const mergedPR = (n) => (D.merged && D.merged.merged || []).find((m) => m.pr === n) || null;
+
 // How often the same step failed in the last 12 finished runs of this workflow (counts only).
 function stepRate(r) {
   const w = parseWhy(r.reason); if (!w) return null;
@@ -148,12 +168,27 @@ function runLocation(r, request = queueRequest(r)) {
   if (norm(r.status) === 'waiting') return Ops.waitForRun(r);
   const placement = runPlacement(r, request);
   const offline = norm(r.status) === 'running' ? Ops.stoppedReporting(r.agent || request?.claimedBy) : '';
-  return `${placement ? `<span class="why">${placement}</span>` : ''}${offline}${request ? Ops.replacement(request) : ''}`;
+  const stuck = r.stuck ? `<span class="why"><span class="chip warn">Stuck record</span> ${esc(r.note || '')}</span>` : '';
+  return `${placement ? `<span class="why">${placement}</span>` : ''}${stuck}${offline}${request ? Ops.replacement(request) : ''}`;
 }
 function coverChip(r, request) {
   const n = changeCount(request);
   if (n <= 1 || request.state === 'superseded') return '';
   return ` <a class="chip" href="#/run/${encodeURIComponent(r.id)}?changes=1" title="${esc(CHANGE_TITLE)}">${esc(coverVerb(request, r))} ${esc(n)} changes</a>`;
+}
+
+// What an unknown feed's checks found, from the program's own record of them (kept in memory: a restart starts the count again).
+// An HTTP answer is an answer, not "not reachable": a 404 means the feed was reached and has nothing published for the channel.
+function feedProblem(f) {
+  const code = /^the feed answered (\d+)/.exec((f && f.detail) || '');
+  if (code) return code[1] === '404' ? 'The feed answered 404: nothing is published on this channel there' : `The feed answered ${code[1]}`;
+  return 'Feed not reachable from this PC';
+}
+function feedDownText(f) {
+  if (!f || !f.downSince) return '';
+  const since = f.lastOk ? `Every check since ${exact(f.downSince)} failed; the last good answer was ${exact(f.lastOk)}.` : `No good answer since this program started checking ${exact(f.watching || f.downSince)}.`;
+  const code = /^the feed answered \d+/.test(f.detail || '');
+  return since + (f.detail && !code ? ` Reason: ${f.detail}` : '');
 }
 
 // ---------- Overview ----------
@@ -172,10 +207,10 @@ function overviewVerdict(branches) {
   const running = branches.filter((b) => norm(b.run?.status) === 'running');
   if (failed.length) return {
     state: 'failed', title: 'A main branch failed its last full check',
+    // Plain words only: the step that failed is in the branch's row below, not in the headline.
     detail: failed.map(({ branch, finished, run }) => {
-      const reason = parseWhy(finished.reason)?.name || finished.reason;
       const again = norm(run?.status) === 'running' && run.id !== finished.id;
-      return `<a href="#/runs?branch=${encodeURIComponent(branch)}">${esc(branch)}</a>${again ? `: <a href="#/run/${encodeURIComponent(run.id)}">re-checking</a>` : ` failed ${esc(rel(finished.end || finished.start))}${reason ? ` (${esc(reason)})` : ''}`}`;
+      return `<a href="#/runs?branch=${encodeURIComponent(branch)}">${esc(branch)}</a>${again ? `: <a href="#/run/${encodeURIComponent(run.id)}">re-checking</a>` : ` failed its last full check ${esc(rel(finished.end || finished.start))}`}`;
     }).join('; '),
   };
   if (running.length) return {
@@ -253,7 +288,7 @@ function viewOverview() {
       return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v">${esc(f.version)}</div>
         <div class="s">${st(v ? 'passed' : 'unknown', v ? 'Verified' : 'On feed')} <span class="muted">${when(f.published)}</span></div></div>`;
     }
-    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">Unknown</div><div class="s c-waiting">Feed not reachable from this PC</div></div>`;
+    return `<div class="lane"><div class="ch">${esc(name)}</div><div class="v muted">Unknown</div><div class="s c-waiting">${esc(feedProblem(f))}</div>${feedDownText(f) ? `<div class="s muted">${esc(feedDownText(f))} <a href="#/releases">Why</a></div>` : ''}</div>`;
   };
 
   const latestPulls = new Map();
@@ -266,12 +301,14 @@ function viewOverview() {
   for (const r of pulls) {
     const failed = norm(r.status) === 'failed', d = disFor(r);
     if (!failed && !d) continue;
+    if (mergedPR(r.pr)) continue; // merged: nothing is left to do on it
     const w = parseWhy(r.reason);
     const log = runHref({ name: 'run', id: r.id }, w?.job, w?.n);
     const denied = /^(.+) is not in the allow-list of authors who may run code on this PC$/.exec(r.reason || '');
     const reason = denied ? `${denied[1].replace(/^app\//, '')} needs permission to run checks.` : r.reason;
-    const description = failed ? (w ? `${esc(w.job)} failed at ${esc(w.name)}` : esc(reason || 'Check failed')) : esc(disagreementText(d));
-    const extra = failed ? [failureHistory(r), d ? esc(disagreementText(d)) : ''].filter(Boolean).join(' · ') : '';
+    const on = ` on <span class="mono">${esc(short(r.headSha || r.sha))}</span>`;
+    const description = failed ? (w ? `${esc(w.job)} failed at ${esc(w.name)}` : esc(reason || 'Check failed')) : esc(disagreementText(d)) + on;
+    const extra = failed ? [failureHistory(r), d ? esc(disagreementText(d)) + on : ''].filter(Boolean).join(' · ') : '';
     attention.push(`<li>${sic(failed ? 'failed' : 'waiting')}<div><strong>PR ${esc(r.pr)}</strong> <span>${description}</span>
       ${extra ? `<small>${extra}</small>` : ''}</div><a href="${esc(log)}"${failed ? ` aria-label="See the log for PR ${esc(r.pr)}"` : ''}>${failed ? 'Log' : 'Run'}</a></li>`);
   }
@@ -301,11 +338,11 @@ function viewOverview() {
       <td class="hide-s">${branchHist(b.branch)}</td></tr>${reason}`;
   };
   const pullRow = (r) => {
-    const d = disFor(r);
-    const hay = [r.pr, r.author, r.branch, short(r.headSha || r.sha), norm(r.status), WORD[norm(r.status)], r.reason, wfName(r.workflow)].join(' ').toLowerCase();
+    const m = mergedPR(r.pr);
+    const hay = [r.pr, r.author, r.branch, short(r.headSha || r.sha), norm(r.status), WORD[norm(r.status)], r.reason, wfName(r.workflow), m ? 'merged' : ''].join(' ').toLowerCase();
     return `<tr class="row" tabindex="0" data-href="#/run/${encodeURIComponent(r.id)}" data-q="${esc(hay)}"><td class="w-st">${st(r.status)}</td>
-      <td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}">PR ${esc(r.pr)}</a><small>${r.author ? `${esc(r.author)} · ` : ''}<span class="mono" title="${esc(r.branch)}">${esc(r.branch)}</span></small></td>
-      <td>${['failed', 'running'].includes(norm(r.status)) ? whereHtml(r) : ''}</td><td class="hide-s">${d ? `<span class="muted">${esc(disagreementText(d))}</span>` : ''}</td><td class="num">${when(r.start)}</td></tr>`;
+      <td><a class="rl title" href="#/run/${encodeURIComponent(r.id)}">PR ${esc(r.pr)}</a>${m ? ` <span class="chip" title="GitHub reports it merged ${esc(exact(m.at))}">Merged</span>` : ''}<small>${r.author ? `${esc(r.author)} · ` : ''}<span class="mono" title="${esc(r.branch)}">${esc(r.branch)}</span></small></td>
+      <td>${['failed', 'running'].includes(norm(r.status)) ? whereHtml(r) : ''}</td><td class="hide-s">${agreementHtml(r)}</td><td class="num">${when(r.start)}</td></tr>`;
   };
   const pullCounts = ['failed', 'running', 'waiting', 'stopped', 'passed', 'skipped', 'unknown']
     .map((s) => [s, pulls.filter((r) => norm(r.status) === s).length]).filter(([, n]) => n)
@@ -350,10 +387,10 @@ function viewOverview() {
     <section class="sec overview-branches overview-prs"><div class="sh"><h2>Pull requests</h2><span class="muted">${esc(pullCounts || 'No runs yet')}</span><a href="#/runs?ev=pr">All pull request runs</a></div>
       ${pulls.length ? `<div class="cq-bar"><label class="field">${ico('search')}<input id="cq" type="search" placeholder="Search PR, author, branch or commit" value="${esc(S.cq)}" aria-label="Search these pull requests" title="Searches only the latest run of each pull request shown here. Older runs are under All pull request runs."></label><span class="muted" id="cq-note" role="status"></span></div>
       <table class="tbl qt" id="overview-pr-table"><thead><tr><th>Result</th><th>Pull request</th><th>Where it failed</th><th class="hide-s">GitHub agrees?</th><th class="num">Started</th></tr></thead><tbody>${pulls.map(pullRow).join('')}<tr class="cq-none" hidden><td colspan="5" class="muted">No pull request here matches.</td></tr></tbody></table>` : ''}
-      <p class="muted">Merge state and release membership are not recorded here yet.</p></section>
+      <p class="muted">${D.merged ? 'Merged pull requests are marked from GitHub’s list of recently closed ones and are left out of Needs you.' : 'Merge state could not be read from GitHub yet, so no pull request is treated as merged.'} Release membership is not recorded here yet.</p></section>
     <div class="overview-folds">
       ${fold('overview-releases', 'Releases', feedLine,
-        `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ' The stable feed could not be reached from this PC, so its version is not known here.'}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
+        `<p><a href="#/releases">All releases</a></p><p class="muted">Verified means the release's own smoke test passed. It says nothing about code checks on that commit.${stable?.status === 'ok' ? '' : ` ${feedProblem(stable)}, so the stable version is not known here.`}</p><div class="lanes">${lane(rc, 'rc')}<div class="arrow" aria-hidden="true">→</div>${lane(stable, 'stable')}</div>${!snap ? `<p>${esc(D.snapshotErr || 'Release data is still loading.')}</p>` : ''}`)}
       ${fold('overview-local', 'Local checks', shadowSummary, sh.available
         ? `${sh.disagree ? `<p><a href="#/runs?dis=1">See ${sh.disagree} ${sh.disagree === 1 ? 'disagreement' : 'disagreements'}</a></p>` : ''}
           ${streakRows(sh)}
@@ -1037,7 +1074,7 @@ function viewReleases() {
   const lane = (name) => { const f = feeds.find((x) => x.channel === name); const rel0 = f && rs.find((x) => x.version === f.version);
     if (f && f.status === 'ok') return `<div class="lane"><div class="ch">${esc(name)} channel${f.paused ? ' <span class="chip warn">paused</span>' : ''}</div><div class="v">${esc(f.version)}</div><div class="row2">${vst(rel0 ? rel0.verify : 'unknown')} <span class="muted">published ${when(f.published)}</span> <span class="chip ok">Feed OK</span></div>
       <div class="btns"><a class="btn sm" href="#/releases?v=${encodeURIComponent(f.version)}">View release</a>${name === 'rc' ? laterBtn('btn sm', ico('promote'), 'How to promote to stable', 'Promoting runs in PowerShell today.', `data-dlg="promote" data-v="${esc(f.version)}"`) : ''}${laterBtn('btn sm', '', 'How to withdraw', 'Withdrawing runs in PowerShell today.', `data-dlg="withdraw" data-v="${esc(f.version)}" data-ch="${esc(name)}"`)}</div></div>`;
-    return `<div class="lane"><div class="ch">${esc(name)} channel</div><div class="v muted">unknown</div><div class="row2"><span class="chip warn">Feed not reachable from this PC</span> So which version ${esc(name)} users have is unknown here.</div><div class="btns"><button type="button" class="btn sm" data-check>Check again</button></div></div>`; };
+    return `<div class="lane"><div class="ch">${esc(name)} channel</div><div class="v muted">unknown</div><div class="row2"><span class="chip warn">${esc(feedProblem(f))}</span> So which version ${esc(name)} users have is unknown here.${feedDownText(f) ? ` ${esc(feedDownText(f))}` : ''}</div><div class="btns"><button type="button" class="btn sm" data-check>Check again</button></div></div>`; };
   let detail = '';
   if (cur) {
     const ss = stepsOf(cur); const ok = ss.filter((x) => isFinite(x.t));

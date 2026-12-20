@@ -6,6 +6,8 @@
 //   node tools/factory/watchdog/packet.mjs retry <id> <step> --note "<why>"               re-arm an escalated or blocked step
 //   node tools/factory/watchdog/packet.mjs stop <id> --note "<why>" | resume <id>       the owner's stop: nothing runs until resume
 //   node tools/factory/watchdog/packet.mjs advance [--packet <id>] [--json]             one light pass now (what the pulse task runs)
+//   node tools/factory/watchdog/packet.mjs pulse [--every 15] [--for-minutes 10] [--until-complete]  a short-lived pass loop
+//   node tools/factory/watchdog/packet.mjs workers [--json]                              worker and recovery state (also workers.json)
 //
 // complete refuses a skipped step, a second completion, a missing --note and --revision <sha> that is not the packet's revision.
 // The scheduled watchdog (Unravis-FactoryWatchdog, `watchdog.mjs --act`) advances packets every ten minutes; run it by hand to
@@ -16,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 import { stateDir } from './job.mjs';
 import { readJson } from './lib/jobs.mjs';
 import readline from 'node:readline/promises';
-import { addPacket, advanceNow, listPackets, resumePacket, settleStep } from './lib/packets.mjs';
+import { addPacket, advanceNow, listPackets, markOwnerStop, resumePacket, settleStep, workerState } from './lib/packets.mjs';
 
 // The owner's confirmation: the packet id typed on an interactive console. stdin and stdout must be a TTY: a scheduled task, a pipe
 // and an AI tool's default shell are not, so they are refused. Residual, plainly: this is a speed bump against unattended and
@@ -33,6 +35,7 @@ export async function main(args, { print = console.log, env = process.env } = {}
   const positional = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--json') values.json = true;
+    else if (args[i] === '--until-complete') values['until-complete'] = true;
     else if (args[i].startsWith('--')) values[args[i].slice(2)] = args[++i];
     else positional.push(args[i]);
   }
@@ -68,6 +71,9 @@ export async function main(args, { print = console.log, env = process.env } = {}
   if (verb === 'stop' && a) {
     if (!listPackets(packetsDir).includes(a)) throw new Error(`no packet ${a}`);
     fs.writeFileSync(path.join(packetsDir, a, 'stop'), `${new Date().toISOString()} ${values.note ?? 'stopped by the owner'}\n`);
+    // The running step is marked at once: a worker killed right after this is never resumed by itself, even if the stop is lifted
+    // before the next pass.
+    await markOwnerStop(packetsDir, a);
     print(`${a}: stopped; a running step finishes, nothing new starts`);
     return 0;
   }
@@ -76,6 +82,28 @@ export async function main(args, { print = console.log, env = process.env } = {}
     resumePacket(packetsDir, a, { ownerConfirmed: true });
     print(`${a}: resumed`);
     return 0;
+  }
+  if (verb === 'workers') {
+    let ai = null;
+    try { ai = JSON.parse(fs.readFileSync(path.join(stateDir(values, env), 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off */ }
+    const state = workerState(stateDir(values, env), Date.now(), ai);
+    if (values.json) print(JSON.stringify(state));
+    else for (const w of state.workers) print(`${w.packet} [${w.lane}] ${w.step ?? '-'} ${w.actor ?? ''} ${w.status}${w.jobId ? ` ${w.jobId}` : ''}${w.resumes ? ` resumed ${w.resumes}x` : ''}`);
+    return 0;
+  }
+  // A short-lived runner loop (for a proof, or while the scheduled pulse task is not installed): one pass every --every seconds for
+  // --for-minutes, then exit. Run it as a durable job (job.mjs run) so it does not depend on the shell that started it.
+  if (verb === 'pulse') {
+    const every = Math.max(1, Number(values.every ?? 15)) * 1000;
+    const until = Date.now() + Math.min(120, Math.max(1, Number(values['for-minutes'] ?? 10))) * 60_000;
+    for (;;) {
+      const result = await advanceNow({ stateDir: stateDir(values, env), only: values.packet ?? null, env });
+      for (const action of result.actions) print(`${new Date().toISOString()} ${action.packet}${action.step ? ' ' + action.step : ''}: ${action.result}`);
+      const ids = listPackets(packetsDir).filter((id) => !values.packet || id === values.packet);
+      if (values['until-complete'] !== undefined && ids.length && ids.every((id) => readJson(path.join(packetsDir, id, 'progress.json'))?.completedAt)) { print('all packets complete'); return 0; }
+      if (Date.now() + every > until) return 0;
+      await new Promise((resolve) => setTimeout(resolve, every));
+    }
   }
   if (verb === 'advance') {
     const started = performance.now();

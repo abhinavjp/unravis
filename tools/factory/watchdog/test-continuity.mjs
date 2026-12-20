@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { binding, jobStatus, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
+import { binding, jobStatus, linuxStartMs, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
 import { addPacket, advancePackets, classifyLimit, commandProblem, InvalidTransition, packetJobPids, resumePacket, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -45,17 +45,29 @@ async function waitFor(check, ms = 20_000, every = 100) {
   }
 }
 
+// A kill returns before the process is gone (SIGKILL is delivered asynchronously; taskkill too can return first): wait until it is
+// dead (or a zombie), so the next step of a test sees the state it is about.
+function untilGone(pid) {
+  const until = Date.now() + 10_000;
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  while (pidAlive(pid) && Date.now() < until) Atomics.wait(pause, 0, 0, 20);
+  assert(!pidAlive(pid), `process ${pid} is still alive 10 s after it was killed`);
+}
 function killTreeOf(pid) {
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
   else try { process.kill(-pid, 'SIGKILL'); } catch { process.kill(pid, 'SIGKILL'); }
+  untilGone(pid);
 }
 function killOnly(pid) {
   if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/F'], { stdio: 'ignore', windowsHide: true });
   else process.kill(pid, 'SIGKILL');
+  untilGone(pid);
 }
 
 const writeLater = (file, ms) => `setTimeout(()=>require('fs').writeFileSync(${JSON.stringify(file)},'done'),${ms})`;
 const sleepForever = 'setInterval(()=>{},1e6)';
+// Waits for the test to write `go`, then writes `file`: ordering by an event, not by a timer, so a slow CI machine cannot reorder it.
+const writeOnGo = (go, file) => `const fs=require('fs');const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(go)})){clearInterval(t);fs.writeFileSync(${JSON.stringify(file)},'done')}},20)`;
 // Packets may run node only with a script file inside the packet folder (no -e): each step's code is written to one.
 let scriptSeq = 0;
 const machine = (s, name, code, extra = {}) => {
@@ -92,17 +104,21 @@ test('starter killed: the job outlives it and writes its done record', { timeout
   const state = path.dirname(s.jobsDir);
   const out = path.join(s.work, 'with-wrapper.txt');
   const control = path.join(s.work, 'without-wrapper.txt');
-  await runAndEndStarter(s, `require('child_process').spawnSync(${JSON.stringify(node)},[${JSON.stringify(jobCli)},'run','--state-dir',${JSON.stringify(state)},'--id','gate-1','--heartbeat-ms','200','--',${JSON.stringify(node)},'-e',${JSON.stringify(writeLater(out, 6000))}],{stdio:'ignore'})`,
+  const go = path.join(s.work, 'go');
+  const goControl = path.join(s.work, 'go-control');
+  await runAndEndStarter(s, `require('child_process').spawnSync(${JSON.stringify(node)},[${JSON.stringify(jobCli)},'run','--state-dir',${JSON.stringify(state)},'--id','gate-1','--heartbeat-ms','200','--',${JSON.stringify(node)},'-e',${JSON.stringify(writeOnGo(go, out))}],{stdio:'ignore'})`,
     path.join(s.work, 'ready1'));
   assert.equal(fs.existsSync(out), false, 'the starter was ended before the job finished');
+  fs.writeFileSync(go, '1');
   const done = await doneOf(s, 'gate-1');
   assert.equal(done?.status, 'passed');
   assert.equal(fs.readFileSync(out, 'utf8'), 'done');
 
   // Control: the same command as a plain child of the starter (what the AI session's background shell did) dies with it.
-  await runAndEndStarter(s, `require('child_process').spawn(${JSON.stringify(node)},['-e',${JSON.stringify(writeLater(control, 3000))}],{stdio:'ignore'})`,
+  await runAndEndStarter(s, `require('child_process').spawn(${JSON.stringify(node)},['-e',${JSON.stringify(writeOnGo(goControl, control))}],{stdio:'ignore'})`,
     path.join(s.work, 'ready2'));
-  await new Promise((resolve) => setTimeout(resolve, 4000));
+  fs.writeFileSync(goControl, '1');
+  await new Promise((resolve) => setTimeout(resolve, 3000)); // a live child polls every 20 ms; 3 s is ample for it to have written
   assert.equal(fs.existsSync(control), false, 'without the wrapper the work is lost');
 });
 
@@ -111,13 +127,14 @@ test('starter killed: the job outlives it and writes its done record', { timeout
 test('job completes with no AI around: the next step starts by itself within seconds, then the packet completes', { timeout: 90_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, { schema: 1, id: 'two-step', cwd: s.work, inputs: [], steps: [
-    machine(s, 'gate', writeLater(path.join(s.work, 'gate.txt'), 800), { check: { exitCode: 0, files: ['gate.txt'] }, heartbeatMs: 200 }),
+    machine(s, 'gate', writeOnGo(path.join(s.work, 'go'), path.join(s.work, 'gate.txt')), { check: { exitCode: 0, files: ['gate.txt'] }, heartbeatMs: 200 }),
     machine(s, 'report', writeLater(path.join(s.work, 'report.txt'), 10), { heartbeatMs: 200 }),
   ] });
   let r = await pass(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['started two-step.gate.1']);
   r = await pass(s);
   assert.deepEqual(r.actions.map((a) => a.result), ['running two-step.gate.1'], 'one step at a time: nothing else starts while it runs');
+  fs.writeFileSync(path.join(s.work, 'go'), '1');
   // No more passes from here on: only the supervisors act.
   assert(await waitFor(() => progress(s, 'two-step')?.completedAt, 60_000), 'the packet completed with no pass and no AI');
   const p = progress(s, 'two-step');
@@ -193,7 +210,13 @@ test('frozen worker: seen through the heartbeat age; its command is killed only 
   assert.match(r.rows[0].reason, /worker stopped responding: heartbeat \d+ s old/u);
   assert.deepEqual(readJson(path.join(dir, 'done.json')).killedPids, [hung.pid]);
   const left = await processStarts([hung.pid, stranger.pid]);
-  assert.equal(left.has(hung.pid), false, 'the hung command was killed');
+  const why = () => {
+    let stat = 'gone';
+    try { stat = fs.readFileSync(`/proc/${hung.pid}/stat`, 'utf8').trim(); } catch { /* not linux or gone */ }
+    return `the hung command was killed: hung pid ${hung.pid} start ${left.get(hung.pid)} recorded ${new Date(now).toISOString()}; stranger ${stranger.pid}; `
+      + `done ${JSON.stringify(readJson(path.join(dir, 'done.json')))}; actions ${JSON.stringify(r.actions)}; stat ${stat}`;
+  };
+  assert.equal(left.has(hung.pid), false, why());
   assert.equal(left.has(stranger.pid), true, 'a process whose start time does not match was left alone');
 });
 
@@ -267,7 +290,9 @@ test('usage limit: classified as an external blocker, resumed after the reset, n
   fs.writeFileSync(stub, `const fs=require('fs');const n=Number(fs.existsSync(${JSON.stringify(counter)})?fs.readFileSync(${JSON.stringify(counter)},'utf8'):0)+1;fs.writeFileSync(${JSON.stringify(counter)},String(n));
 if(n===1){console.log('Claude AI usage limit reached|${reset}');process.exit(1)}console.log('review done');`);
   addPacket(s.packetsDir, { schema: 1, id: 'review', cwd: s.work, steps: [{ name: 'design-review', needs: 'ai', prompt: 'Review the change.', heartbeatMs: 200 }] });
-  const ai = { command: ['node', 'stub-ai.cjs'] };
+  // A worker runs only in a git worktree under an allowed root.
+  execFileSync('git', ['init', '-q', s.work], { windowsHide: true });
+  const ai = { command: ['node', 'stub-ai.cjs'], allowedRoots: [s.dir] };
   await pass(s, { ai });
   await doneOf(s, 'review.design-review.1');
   let r = await pass(s, { ai });
@@ -348,10 +373,11 @@ test('stale evidence is refused; a completed packet is final', { timeout: 60_000
   const s = sandbox(t);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v1');
   addPacket(s.packetsDir, { schema: 1, id: 'bound', cwd: s.work, inputs: ['input.txt'], steps: [
-    machine(s, 'gate', writeLater(path.join(s.work, 'g.txt'), 1500), { heartbeatMs: 200 }),
+    machine(s, 'gate', writeOnGo(path.join(s.dir, 'go'), path.join(s.work, 'g.txt')), { heartbeatMs: 200 }),
   ] });
   await pass(s);
   fs.writeFileSync(path.join(s.work, 'input.txt'), 'v2'); // changed while the gate ran
+  fs.writeFileSync(path.join(s.dir, 'go'), '1');
   assert(await waitFor(() => progress(s, 'bound').steps.gate.status === 'done', 30_000));
   const history = progress(s, 'bound').history.map((h) => h.text);
   assert(history.some((text) => /refused the result of bound\.gate\.1: inputs changed while it ran/u.test(text)), history.join('\n'));
@@ -372,12 +398,17 @@ test('inputs that keep changing are bounded: a step that writes its own inputs, 
   addPacket(s.packetsDir, { schema: 1, id: 'later', cwd: s.work, inputs: ['input.txt'], steps: [
     machine(s, 'a', 'process.exit(0)', { heartbeatMs: 200 }), machine(s, 'b', append, { heartbeatMs: 200 }),
   ] });
-  const escalated = new Set();
-  for (let i = 0; i < 40 && escalated.size < 2; i++) {
+  // Driven by state, not by a count of passes: the jobs' own completion events also advance the packets, so how many passes it takes
+  // depends on timing. The bound is on jobs (asserted below), and the time limit only stops a test that would loop.
+  const escalatedIds = () => ['later', 'self'].filter((id) => Object.values(progress(s, id)?.steps ?? {}).some((x) => x.status === 'escalated'));
+  const deadline = Date.now() + 90_000;
+  while (escalatedIds().length < 2 && Date.now() < deadline) {
     await waitFor(() => jobsOf(s).every((id) => fs.existsSync(path.join(s.jobsDir, id, 'done.json'))), 10_000);
-    for (const row of (await pass(s)).rows) if (row.class === 'packet-escalated') escalated.add(row.subject.id);
+    await pass(s);
   }
-  assert.deepEqual([...escalated].sort(), ['later', 'self'], 'both end with a person, not a loop');
+  assert.deepEqual(escalatedIds(), ['later', 'self'], `both end with a person, not a loop: ${jobsOf(s).join(', ')}`);
+  const rows = (await pass(s)).rows.filter((row) => row.class === 'packet-escalated').map((row) => row.subject.id).sort();
+  assert.deepEqual(rows, ['later', 'self'], 'and the pass reports both');
   assert.equal(jobsOf(s).filter((id) => id.startsWith('self.')).length, 2, 'a step changing its own inputs: two tries');
   assert(jobsOf(s).filter((id) => id.startsWith('later.')).length <= 12, `bounded: ${jobsOf(s).join(', ')}`);
 });
@@ -591,7 +622,7 @@ test('a step that commits runs once, its new revision is accepted, earlier steps
 // sight; it waits until the heartbeat has stayed unchanged for two of its intervals, and a heartbeat that moves clears the suspicion.
 test('sleep/resume: a live job with an old heartbeat is not killed on the first look', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
-  addPacket(s.packetsDir, { schema: 1, id: 'sleepy', cwd: s.work, steps: [machine(s, 'gate', 'setTimeout(()=>{},4000)', { heartbeatMs: 1000 })] });
+  addPacket(s.packetsDir, { schema: 1, id: 'sleepy', cwd: s.work, steps: [machine(s, 'gate', writeOnGo(path.join(s.dir, 'go'), path.join(s.dir, 'slept.txt')), { heartbeatMs: 1000 })] });
   await pass(s);
   const dir = path.join(s.jobsDir, 'sleepy.gate.1');
   const record = await waitFor(() => { const j = readJson(path.join(dir, 'job.json')); return j?.childPid && j; });
@@ -599,6 +630,7 @@ test('sleep/resume: a live job with an old heartbeat is not killed on the first 
   const r = await passWithStarts(s, { now: Date.now() + 10 * 60_000, staleMs: 60_000 });
   assert.deepEqual(r.actions.map((a) => a.result), ['heartbeat of sleepy.gate.1 is late; confirming before acting']);
   assert(pidAlive(record.supervisorPid), 'the supervisor was not killed');
+  fs.writeFileSync(path.join(s.dir, 'go'), '1');
   const done = await doneOf(s, 'sleepy.gate.1');
   assert.equal(done?.status, 'passed', 'the job finished normally');
   await pass(s);
@@ -681,4 +713,36 @@ test('watchdog report: an interrupted job is reported without its command line',
   assert.match(text, /job:loose-1/u, 'the interrupted job is reported');
   assert.doesNotMatch(text, /SECRET-ARG-123/u);
   assert.doesNotMatch(text, /private-folder/u);
+});
+
+// Linux start times come from the boot clock (/proc/uptime and the stat starttime), not /proc/stat btime: on GitHub's hosted runners
+// (VMs restored from snapshots) btime is off from the wall clock by more than the 15 s match window, so every process looked like a
+// reused pid and a dead worker's command was never killed.
+test('Linux process start time: from uptime, not btime, and matches this process', { timeout: 30_000 }, async () => {
+  const stat = (state, ticks) => `123 (node (x) y) ${state} ${Array.from({ length: 18 }, () => '0').join(' ')} ${ticks} 0 0`;
+  const now = Date.parse('2026-12-19T10:00:00Z');
+  assert.equal(linuxStartMs(stat('S', 50_000), '1000.50 900.00', now), now - (1_000_500 - 500_000));
+  assert.equal(linuxStartMs(stat('Z', 50_000), '1000.50 900.00', now), null);
+  if (process.platform === 'linux') {
+    const starts = await processStarts([process.pid]);
+    const expected = Date.now() - process.uptime() * 1000;
+    assert(Math.abs(starts.get(process.pid) - expected) < 5_000, `start ${starts.get(process.pid)} vs ${expected}`);
+  }
+});
+
+// A pass or a completion event that finds the packet lock busy (another advance is launching a job) waits for it instead of
+// skipping the packet. Skipping lost completion events and made a polling loop spin through its passes (test 12 on CI).
+test('a busy packet lock is waited for, not skipped', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'busy', cwd: s.work, steps: [{ name: 'approve', needs: 'owner', prompt: 'Approve.' }] });
+  const { withWatchdogLock } = await import('./lib/episodes.mjs');
+  let release;
+  const held = withWatchdogLock(path.join(s.packetsDir, 'busy', 'progress.json'), () => new Promise((resolve) => { release = resolve; }));
+  await waitFor(() => release);
+  setTimeout(() => release(true), 700);
+  const started = Date.now();
+  const r = await pass(s);
+  await held;
+  assert(Date.now() - started >= 600, 'the pass waited for the lock');
+  assert.equal(r.rows[0]?.class, 'packet-waiting-owner', JSON.stringify(r));
 });

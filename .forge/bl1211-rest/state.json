@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "item": "bl1211-rest",
+  "title": "BL-1211 H11: live 7-day read on this PC; unread hours are no longer called failures",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7c8bb8f"
+          ],
+          "rev": "7c8bb8f268e33198a3c364790a22eaf44555dfd3",
+          "at": "2026-12-19T21:53:12.725Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7c8bb8f"
+          ],
+          "rev": "7c8bb8f268e33198a3c364790a22eaf44555dfd3",
+          "at": "2026-12-19T21:53:30.658Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:96c3f9d"
+          ],
+          "rev": "96c3f9dbc57157cd8825a817c30253a8d45a3650",
+          "at": "2026-12-19T22:13:09.614Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:96c3f9d"
+          ],
+          "rev": "96c3f9dbc57157cd8825a817c30253a8d45a3650",
+          "at": "2026-12-19T22:13:37.654Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e70301c"
+          ],
+          "rev": "e70301c701ae772054c971cc282903629c20a5c7",
+          "at": "2026-12-19T22:23:59.943Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e70301c"
+          ],
+          "rev": "e70301c701ae772054c971cc282903629c20a5c7",
+          "at": "2026-12-19T22:24:18.457Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-19T22:24:18.457Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:28:32.030Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1211 H11: live 7-day read on this PC; unread hours are no longer called failures"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:28:32.030Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1211-rest\",\"thread\":null,\"backlog\":[\"BL-1211\",\"BL-1224\"]}"
+    },
+    {
+      "at": "2026-12-19T21:53:12.725Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T21:53:30.658Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T22:13:09.614Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T22:13:37.654Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T22:23:59.943Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-19T22:24:18.457Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1211-rest",
+    "thread": null,
+    "backlog": [
+      "BL-1211",
+      "BL-1224"
+    ]
+  }
+}

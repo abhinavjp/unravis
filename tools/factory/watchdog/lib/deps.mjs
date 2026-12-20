@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 export const REDEPLOY_TASK = 'Homestretch-AutoRedeploy';
+export const DASHBOARD_TASK = 'Unravis-FactoryDashboard';
 const AGENT_FRESH_MS = 5 * 60_000;
 const run = promisify(execFile);
 
@@ -65,8 +66,17 @@ export function probeHttp(url, timeoutMs = 3000) {
   });
 }
 
-// What each dependency is, how to probe it and what (if anything) restarts it. Only REDEPLOY_TASK is started: it runs
-// auto-redeploy.ps1, which starts Docker Desktop when it is not running and restarts the agent.
+// The status page must answer and be a build that reports its version: an older process left on the port is not the merged page.
+export async function probeDashboard({ env = process.env, http: probe = probeHttp } = {}) {
+  const base = `http://127.0.0.1:${env?.UNRAVIS_DASHBOARD_PORT ?? 8791}`;
+  const health = await probe(`${base}/healthz`);
+  if (!health.ok) return health;
+  const version = await probe(`${base}/api/version`);
+  return version.ok ? health : { ok: false, reason: `an older status page build answers on ${base} (no /api/version)` };
+}
+
+// What each dependency is, how to probe it and what (if anything) restarts it. REDEPLOY_TASK runs auto-redeploy.ps1, which starts
+// Docker Desktop when it is not running and restarts the agent; DASHBOARD_TASK (Start-Dashboard.ps1 -Install) serves the status page.
 export const DEPENDENCIES = {
   docker: {
     probe: (ctx) => probeDocker(ctx), recovery: REDEPLOY_TASK,
@@ -81,8 +91,8 @@ export const DEPENDENCIES = {
     exhausted: null, manual: 'Home Stretch app is not running: start it with D:\\Projects\\unravis-ci-live\\open-homestretch.ps1 (no scheduled task starts it).',
   },
   'factory-dashboard': {
-    probe: (ctx) => probeHttp(`http://127.0.0.1:${ctx.env?.UNRAVIS_DASHBOARD_PORT ?? 8791}/healthz`), recovery: null,
-    exhausted: null, manual: 'Factory dashboard is not answering: start it with tools/factory/dashboard/Start-Dashboard.ps1 (no scheduled task starts it).',
+    probe: (ctx) => probeDashboard(ctx), recovery: DASHBOARD_TASK,
+    exhausted: 'Factory dashboard still not the merged build after 3 starts of Unravis-FactoryDashboard: run Start-Dashboard.ps1 -Status (it names an older process holding the port); -Install registers the task when it is missing.',
   },
 };
 

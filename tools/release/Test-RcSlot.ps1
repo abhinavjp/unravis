@@ -76,7 +76,70 @@ try {
     Check ($d.Reason -eq 'reason 2') 'decision: with several "no" the first one wins'
     $d = Get-SlotDecision -Steps (New-FakeSteps) -Ctx @{}
     Check ($d.Go -and $calls.Count -ge 7) 'decision: all seven yes gives go'
-    Check ((Get-SlotSteps).Count -eq 8) 'the real decision has eight steps'
+    Check ((Get-SlotSteps).Count -eq 9) 'the real decision has nine steps (BL-1214 added the open rc packet check)'
+
+    # ---- BL-1214: rc-auto.json (automation OFF unless it says so) and open rc packets
+    function Write-Auto { param([string]$Dir, [string]$Text) New-Item -ItemType Directory -Force -Path $Dir | Out-Null; Set-Content -LiteralPath (Join-Path $Dir 'rc-auto.json') -Value $Text -Encoding utf8 }
+    $ad = New-StateDir
+    Check (-not (Get-AutoConfig $ad).Enabled -and (Get-AutoConfig $ad).Why -match 'does not exist') 'auto: no rc-auto.json is OFF'
+    Write-Auto $ad '{ not json'
+    Check (-not (Get-AutoConfig $ad).Enabled -and (Get-AutoConfig $ad).Why -match 'not readable') 'auto: unreadable rc-auto.json is OFF'
+    foreach ($t in '{"enabled":"true"}', '{"enabled":1}', '{"enabled":false}', '{}', 'null', '{"enabled":true,"mode":"yolo"}') {
+        Write-Auto $ad $t
+        Check (-not (Get-AutoConfig $ad).Enabled) "auto: $t is OFF"
+    }
+    Write-Auto $ad '{"enabled":true}'
+    $a = Get-AutoConfig $ad
+    Check ($a.Enabled -and $a.Mode -eq 'packet' -and $a.WorkRoot -eq 'D:\Scratch\rc-cadence') 'auto: {"enabled":true} is ON in packet mode with the default work root'
+    Write-Auto $ad '{"enabled":true,"mode":"inline","factoryStateDir":"X:\\f","workRoot":"X:\\w"}'
+    $a = Get-AutoConfig $ad
+    Check ($a.Enabled -and $a.Mode -eq 'inline' -and $a.FactoryStateDir -eq 'X:\f' -and $a.WorkRoot -eq 'X:\w') 'auto: inline mode and folders are read'
+
+    function New-RcPacket {
+        param([string]$Packets, [string]$Id, [hashtable]$Steps, [string]$CompletedAt = '', [switch]$Stop, [switch]$NoCadence)
+        $d = Join-Path $Packets $Id; New-Item -ItemType Directory -Force -Path $d | Out-Null
+        $p = @{ schema = 1; id = $Id; cwd = 'C:\x'; steps = @(@{ name = 'snapshot' }, @{ name = 'promote' }, @{ name = 'release' }, @{ name = 'verify' }) }
+        if (-not $NoCadence) { $p.rcCadence = @{ version = '0.1.0-rc.97'; sha = $sha } }
+        $p | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $d 'packet.json') -Encoding utf8
+        $g = @{ schema = 1; id = $Id; steps = $Steps; history = @() }
+        if ($CompletedAt) { $g.completedAt = $CompletedAt }
+        $g | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $d 'progress.json') -Encoding utf8
+        if ($Stop) { Set-Content -LiteralPath (Join-Path $d 'stop') -Value 'owner' }
+    }
+    $fs = New-StateDir; $pk = Join-Path $fs 'packets'
+    function Cadence-Refusal { $script:Cfg = @{ FactoryStateDir = $fs }; return (Step-Cadence @{}) }
+    Check ($null -eq (Cadence-Refusal)) 'cadence: no packets folder, no refusal'
+    New-RcPacket $pk 'rc-0-1-0-rc-96-aaaaaaa' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'done' }; release = @{ status = 'done' }; verify = @{ status = 'done' } } -CompletedAt '2026-12-19T10:00:00Z'
+    New-RcPacket $pk 'rc-0-1-0-rc-95-bbbbbbb' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'escalated'; reason = 'x' } } -Stop
+    New-RcPacket $pk 'bl1212-other' @{ a = @{ status = 'escalated' } }
+    New-RcPacket $pk 'rc-not-cadence' @{ snapshot = @{ status = 'running' } } -NoCadence
+    Check ($null -eq (Cadence-Refusal)) 'cadence: completed, owner-stopped, non-rc and non-cadence packets do not block'
+    New-RcPacket $pk 'rc-0-1-0-rc-97-ccccccc' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'running' } }
+    $r = Cadence-Refusal
+    Check ($r.Outcome -eq 'busy' -and $r.Reason -match 'rc-0-1-0-rc-97-ccccccc' -and $r.Reason -match 'promote \(running\)') 'cadence: an rc packet in progress makes the slot busy (one release at a time)'
+    New-RcPacket $pk 'rc-0-1-0-rc-97-ccccccc' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'done' }; release = @{ status = 'escalated'; reason = "step release failed 2 time(s); last: exit code 1`nsecond line" } }
+    $r = Cadence-Refusal
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'needs a person at step release' -and $r.Reason -notmatch "`n" -and $r.Reason -match 'packet.mjs status') 'cadence: an escalated rc packet stops the slot as failed (no retry, no newer packet) and names the command'
+    $script:Cfg = @{}; Check ($null -eq (Step-Cadence @{})) 'cadence: no factory state configured (tests, old callers) skips the check'
+
+    # The act phase follows rc-auto.json when no Act is injected: OFF never promotes or releases, ON hands off to the packet.
+    $goOnly = { param($c) $c.Tag = 'v0.1.0-rc.96'; $c.GSha = $sha }
+    $od = New-StateDir
+    $out = & { Invoke-SlotRun -Cfg @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = $od; Requester = 'x'; DryRun = $false } -Steps @($goOnly) -AfterRelease { throw 'no' } } 6>&1
+    $st = Get-Content -LiteralPath (Join-Path $od 'status.json') -Raw | ConvertFrom-Json
+    Check ($st.outcome -eq 'off' -and $st.reason -match 'would promote up to aaaaaaa' -and $st.reason -match 'automatic rc is off' -and [int]($out | Where-Object { $_ -is [int] } | Select-Object -Last 1) -eq 0) 'auto off: go decision is recorded as off, exit 0, nothing run'
+    $script:HandOff = 0
+    function Invoke-SlotHandOff { param($Ctx, $Auto) $script:HandOff++; $script:HandOffAuto = $Auto; return (New-SlotResult 'frozen' 'froze aaaaaaa as v0.1.0-rc.97 in packet p' '' $Ctx.Tag $Ctx.GSha) }
+    Write-Auto $od '{"enabled":true}'
+    $null = & { Invoke-SlotRun -Cfg @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = $od; Requester = 'x'; DryRun = $false } -Steps @($goOnly) } 6>&1
+    $st = Get-Content -LiteralPath (Join-Path $od 'status.json') -Raw | ConvertFrom-Json
+    Check ($script:HandOff -eq 1 -and $script:HandOffAuto.Mode -eq 'packet' -and $st.outcome -eq 'frozen') 'auto on (packet): the go decision is handed to the packet once'
+    $null = & { Invoke-SlotRun -Cfg @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = $od; Requester = 'x'; DryRun = $false } -Steps @({ param($c) New-Refusal 'skipped' 'nothing' }) } 6>&1
+    Check ($script:HandOff -eq 1) 'auto on: a refused decision never hands off'
+    $dOut = & { Invoke-SlotRun -Cfg @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = $od; Requester = 'x'; DryRun = $true } -Steps @($goOnly) } 6>&1
+    Check ($script:HandOff -eq 1 -and (($dOut | Out-String) -match 'as a factory packet') -and (($dOut | Out-String) -match 'automatic rc: on, mode packet')) 'auto on, -DryRun: says it would make a packet, hands off nothing'
+    Remove-Item Function:\Invoke-SlotHandOff
+    . $script:RcSlotPath
 
     # ---- the real steps against a fake world (git/gh/node/tool wrappers replaced)
     $script:W = $null
@@ -131,6 +194,8 @@ try {
     Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('## Preflight approvals', '1. BL-1: Owner-ack', '2. BL-2: Owner-ack') + @(4..12 | ForEach-Object { "line $_" })
     $r = Get-Decision
     Check ($r.D.Reason -match '1\. BL-1: Owner-ack' -and $r.D.Reason -match 'RC-STATUS.md' -and $r.D.Reason -notmatch 'line 12') 'scope: refusal contains preflight and report path, limited to ten lines'
+    Reset-World; $script:W.ScopeCode = 1; $script:W.ScopeLines = @('node:internal/modules/cjs/loader:1433', "Error: Cannot find module 'x'")
+    Expect-No (Get-Decision) 'failed' 'could not judge' 'scope: a crash with exit 1 is not a scope refusal'
     Reset-World; $script:W.ScopeCode = 2; $script:W.ScopeLines = @('unreadable ref')
     Expect-No (Get-Decision) 'failed' 'unreadable ref' 'scope: cannot judge fails closed'
     Reset-World; $r = Get-Decision
@@ -331,6 +396,7 @@ try {
     Check ($null -eq (Clear-WorkTree) -and $script:GitLog.Count -eq 0) 'work tree: a missing folder needs no cleaning and runs no git'
     $script:GitLog.Clear()
     Check ($null -eq (Update-WorkTree $sha) -and ($script:GitLog | Where-Object { $_ -like "$repoDir :: worktree add --detach $wtDir $sha" })) 'work tree: created with worktree add --detach when missing'
+    Check ([bool]@($script:GitLog | Where-Object { $_ -like "$wtDir :: sparse-checkout disable" }).Count) 'work tree: sparse checkout turned off in a new work tree'
     New-Item -ItemType Directory -Force -Path $wtDir | Out-Null; Set-Content -LiteralPath (Join-Path $wtDir 'stray.txt') -Value 'x'
     Check ((Update-WorkTree $sha) -match 'is not a work tree') 'work tree: a non-empty folder that is not a work tree is left alone'
     Set-Content -LiteralPath (Join-Path $wtDir '.git') -Value 'gitdir: x'
@@ -419,11 +485,18 @@ try {
     $script:Promote = Bad @($waiting) 1
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: 2 What''s new note file\(s\) are still waiting' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'waiting notes refusal stays failed'
-    foreach ($code in 2, 5, 7, 127, -1) {
+    foreach ($code in 2, 5, 127, -1) {
         $script:Promote = Bad @('promote said: other refusal') $code
         $r = Act
         Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'promote: promote said: other refusal') "other promote refusal (exit $code) stays failed"
     }
+    # Exit 7 is the completeness check (Invoke-SlotAct names it, and lists the numbered questions when the tail has them): failed, never skipped.
+    $script:Promote = Bad @('promote said: other refusal') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: promote: promote said: other refusal' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'completeness refusal (exit 7) stays failed and names the completeness check'
+    $script:Promote = Bad @('Completeness refused:', '  1. Where does a person click Save?', '  2. Which screen shows it?') 7
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: 1. Where does a person click Save? | 2. Which screen shows it?') 'completeness refusal (exit 7) carries its questions'
     $script:Promote = Bad @($noNotes) 6
     $null = Act
     Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'
@@ -470,6 +543,67 @@ try {
     Check ($Repo -eq 'mine' -and -not $Install.IsPresent -and -not (Get-Variable -Name Event -ErrorAction SilentlyContinue) -and -not (Get-Variable -Name Worker -ErrorAction SilentlyContinue)) 'install: the Housekeeping parameters do not leak into this script'
     $o = @(& { . (Join-Path $here '..\maint\Housekeeping.ps1'); (Get-Command Get-InstallRefusal -CommandType Function).Name })
     Check ($o.Count -eq 1 -and $o[0] -eq 'Get-InstallRefusal') 'dot-sourcing Housekeeping.ps1 defines functions only (no output, no side effects, no exit)'
+    # ---- BL-1214 hand-off (freeze) with git, the promote dry run and node faked: each refusal, and the one success
+    $script:H = $null
+    function Reset-HandOff {
+        param([switch]$Existing, [string]$Head = $sha, [string[]]$Dirty = @(), [switch]$NoCadence, [int]$DryCode = 0, [string[]]$FreezeLines = @('{"frozen":true,"packet":"rc-0-1-0-rc-97-aaaaaaa","version":"0.1.0-rc.97"}'), [int]$FreezeCode = 0)
+        $wr = Join-Path (New-StateDir) 'wr'
+        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
+        if ($Existing) { New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'; if (-not $NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' } }
+        $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'x'; DryRun = $false }
+        return [pscustomobject]@{ Enabled = $true; Mode = 'packet'; WorkRoot = $wr; FactoryStateDir = 'F' }
+    }
+    function Invoke-RcGit {
+        param([string]$Dir, [string[]]$GitArgs)
+        $j = $GitArgs -join ' '
+        if ($j -eq 'rev-parse HEAD') { return (Ok @($script:H.Head)) }
+        if ($j -eq 'status --porcelain') { return (Ok $script:H.Dirty) }
+        if ($j -eq 'worktree prune') { return (Ok) }
+        if ($j -like '-c core.longpaths=true worktree add --detach *') {
+            $script:H.Added++; New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'
+            if (-not $script:H.NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' }
+            return (Ok)
+        }
+        if ($j -eq 'sparse-checkout disable' -and $Dir -eq $script:H.Wt) { $script:H.Unsparse++; return (Ok) }
+        throw "unexpected git call: $j"
+    }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
+    $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
+
+    $auto = Reset-HandOff
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'frozen' -and $r.Reason -match 'v0\.1\.0-rc\.97' -and $script:H.Added -eq 1) 'hand-off: new work tree at G, promote dry run, packet frozen'
+    Check ($script:H.Unsparse -eq 1) 'hand-off: the new work tree is never sparse (a sparse repository folder makes sparse work trees)'
+    Check ($script:H.Scripts.Count -eq 1 -and $script:H.Scripts[0] -eq "Promote-Develop.ps1 -UpTo $sha -DryRun -Repo o/r") 'hand-off: the promotion is checked with -DryRun and nothing else'
+    Check ($script:H.Node[0] -match "^tools/release/rc-cadence\.mjs freeze --sha $sha --previous v0\.1\.0-rc\.96 --work-tree .+aaaaaaa --repo o/r --state-dir F$") 'hand-off: freeze gets the snapshot, previous tag, work tree and factory state'
+    $auto = Reset-HandOff -Existing
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'frozen' -and $script:H.Added -eq 0) 'hand-off: a clean existing tree at G is reused'
+    $auto = Reset-HandOff -Existing -Head $sha2
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'not a clean tree' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node.Count -eq 0) 'hand-off: an existing tree at another commit is refused, nothing run'
+    $auto = Reset-HandOff -Existing -Dirty @(' M a.go')
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: an existing tree with changes is refused'
+    $auto = Reset-HandOff -NoCadence
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'no tools/release/rc-cadence\.mjs' -and $script:H.Scripts.Count -eq 0) 'hand-off: a snapshot older than BL-1214 is refused'
+    $auto = Reset-HandOff -DryCode 6
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'Nothing a person can see' -and $script:H.Node.Count -eq 0) 'hand-off: promote dry run exit 6 is skipped, no packet'
+    $auto = Reset-HandOff -DryCode 5
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'hold' -and $script:H.Node.Count -eq 0) 'hand-off: promote dry run exit 5 (hold) is skipped, no packet'
+    $auto = Reset-HandOff -DryCode 1
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: any other promote refusal is failed, no packet'
+    $auto = Reset-HandOff -FreezeCode 1 -FreezeLines @('{"frozen":false,"reason":"rc packet rc-x is still open"}')
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'freeze refused: rc packet rc-x is still open') 'hand-off: a refused freeze is failed with its reason'
+    $auto = Reset-HandOff -FreezeLines @('not json')
+    Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed') 'hand-off: unreadable freeze output is failed'
+    $auto = Reset-HandOff
+    $r = Invoke-SlotHandOff @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $true } $auto
+    Check ($r.Outcome -eq 'frozen' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node[0] -match '--release-only$') 'hand-off: release-only skips the promote check and freezes a release-only packet'
+
     $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
     Check ($src -match [regex]::Escape('if ($MyInvocation.InvocationName -ne ''.'')')) 'Invoke-RcSlot.ps1 has the dot-source guard'
     Check ($src -notmatch "'PUT'|'POST'|Write-RemoteLock|--method|-X'") 'Invoke-RcSlot.ps1 has no write call to GitHub (the lock branch is only read)'

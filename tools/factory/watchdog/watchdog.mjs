@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FactoryError } from '../lib/cli-util.mjs';
-import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor } from './lib/actions.mjs';
+import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor, REFRESH_TASK } from './lib/actions.mjs';
 import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify.mjs';
 import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
@@ -187,9 +187,7 @@ function finding(id, classification, evidence, at, previous) {
   const since = previous?.find((entry) => entry.id === id && Number.isFinite(Date.parse(entry.since)))?.since ?? at;
   return {
     id, kind: 'task', subject: { name: 'Unravis-FactoryWatchdog' }, class: classification, since,
-    evidence, suggestedAction: classification === 'hash-drift'
-      ? 'Review and reinstall the watchdog task from the repository.'
-      : 'Investigate the scheduled task resource budget.',
+    evidence, suggestedAction: 'Investigate the scheduled task resource budget.',
     attempts: 0, lastAttemptAt: null, escalations: 1, lastEscalatedAt: at,
   };
 }
@@ -217,6 +215,13 @@ export async function runWatchdog(paths, options = {}) {
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
     const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies } = await observe(paths, now, probes);
+    // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
+    // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
+    const checked = installCheck(manifestFile, runtimeDir);
+    if (checked.drift.length) rows.push({ id: 'task:watchdog-hash', kind: 'task', subject: { name: 'Unravis-FactoryWatchdog' }, class: 'hash-drift', openAfter: 1,
+      evidence: [checked.drift[0] === 'manifest missing or invalid' ? checked.drift[0] : `${checked.drift.length} installed task file(s) differ or are unavailable`],
+      suggestedAction: `the watchdog starts scheduled task ${REFRESH_TASK} (Install-Watchdog.ps1 -Install from the runtime) and checks the hashes again`,
+      exhaustedAction: `Installed watchdog files still differ after 3 starts of ${REFRESH_TASK}: run tools/factory/watchdog/Install-Watchdog.ps1 -Status, then -Install from the runtime, and read its task log (watchdog-refresh).` });
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);
@@ -263,7 +268,6 @@ export async function runWatchdog(paths, options = {}) {
       entry.lastAttemptResult = `${name} ${result}`;
       actions.push({ command: name, result });
     }
-    const checked = installCheck(manifestFile, runtimeDir);
     const reportFile = path.join(paths.stateDir, `escalation${suffix}.json`);
     let previous = [];
     try { previous = JSON.parse(fs.readFileSync(reportFile, 'utf8')).open; } catch { /* first run */ }
@@ -279,9 +283,6 @@ export async function runWatchdog(paths, options = {}) {
       if (taskSeconds === null) unknown.push('unknown: previous scheduled task duration unavailable');
     }
     const findings = [];
-    if (checked.drift.length) findings.push(finding('task:watchdog-hash', 'hash-drift',
-      [checked.drift[0] === 'manifest missing or invalid' ? checked.drift[0]
-        : `${checked.drift.length} installed task file(s) differ or are unavailable`], generatedAt, previous));
     // Enforcement beyond the scheduled task's fifteen-minute ExecutionTimeLimit belongs to TSK-14.5.
     if (taskLogIndex && (seconds > 120 || taskSeconds > 120 || watchdogPeakBytes > 100 * 1024 * 1024 ||
         task.conductorPeakBytes > 100 * 1024 * 1024)) {

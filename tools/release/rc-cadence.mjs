@@ -1,0 +1,343 @@
+// Automatic rc as factory packet steps (BL-1214). The rc slot (Invoke-RcSlot.ps1) decides; this file freezes its decision into a
+// BL-1212 work packet and holds the fixed-shape steps that packet runs. No AI, no free text: every argument is checked here.
+//
+//   node tools/release/rc-cadence.mjs plan     --sha <G> --previous <tag> [--release-only] [--work-tree <dir>] [--repo o/n]
+//   node tools/release/rc-cadence.mjs freeze   --sha <G> --previous <tag> [--release-only] --work-tree <dir> [--repo o/n] [--state-dir <dir>] [--no-advance]
+//   node tools/release/rc-cadence.mjs active   [--state-dir <dir>]                  rc packets still open (exit 0 none, 1 some)
+// Packet steps (run by the packet, in the frozen work tree; cwd is that tree):
+//   node tools/release/rc-cadence.mjs snapshot --sha <G>                             the tree is exactly G, nothing changed
+//   node tools/release/rc-cadence.mjs promote  --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G>
+//   node tools/release/rc-cadence.mjs release  --sha <G> --version <V> [--repo o/n]  Release.ps1 -Channel rc -Version <V> -Yes
+//   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
+//
+// Why node wrappers and not pwsh in the packet allow-list: the allow-list stays as it is (node scripts inside the packet folder), and
+// the only PowerShell these steps can start is the two repository scripts below with the arguments built here. Never passed:
+// -NoUserVisibleChange, -Again, -From, -LastGreen, -KeyFile, -KeyDir, -PassphraseFromProtonPass, -SkipVerify (a person's calls).
+// No passphrase or key is read here: Release.ps1 fetches its own from Proton Pass. Exit codes: 0 ok, 1 refused or failed, 2 usage,
+// 9 the release stopped itself or was withdrawn (a person decides; never re-run by this script).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const DEFAULT_REPO = 'abhinavjp/unravis';
+export const REQUESTER = 'rc-cadence';
+const SHA = /^[0-9a-f]{40}$/u;
+const REPO = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/u;
+const RC_VERSION = /^(\d{1,4})\.(\d{1,4})\.(\d{1,4})-rc\.(\d{1,5})$/u;
+const TAG = /^v(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:-rc\.(\d{1,5}))?$/u;
+// Release.ps1 states after which a person decides (release-resume.mjs reports them; nothing resumes them by itself).
+const PERSON_STATES = new Set(['stopped', 'withdrawn', 'withdraw-pending']);
+const self = fileURLToPath(import.meta.url);
+const SCRIPT = 'tools/release/rc-cadence.mjs';
+const RELEASE_SCRIPTS = ['tools/release/Release.ps1', 'tools/release/ReleaseLib.ps1', 'tools/release/ProtonPass.ps1'];
+
+export class Usage extends Error {}
+
+/** The rc after a release tag: v0.1.0-rc.96 -> 0.1.0-rc.97; a stable v0.1.0 -> 0.1.1-rc.1 (numbering restarts after a stable). */
+export function nextRcVersion(previous) {
+  const m = TAG.exec(String(previous ?? ''));
+  if (!m) throw new Usage(`--previous must be a release tag like v0.1.0-rc.96, got ${JSON.stringify(previous)}`);
+  const [, a, b, c, rc] = m;
+  return rc === undefined ? `${a}.${b}.${Number(c) + 1}-rc.1` : `${a}.${b}.${c}-rc.${Number(rc) + 1}`;
+}
+
+/** Version key for ordering tags: [x, y, z, rc] with a stable above every rc of its version. */
+export function tagKey(tag) {
+  const m = TAG.exec(String(tag ?? ''));
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? Infinity : Number(m[4])];
+}
+export function tagNewer(a, b) {
+  const x = tagKey(a); const y = tagKey(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+
+/** One packet id per (version, snapshot): a second freeze of the same pair is refused by addPacket (packets are written once). */
+export const packetIdFor = (version, sha) => `rc-${version.replace(/[^0-9a-z]+/gu, '-')}-${sha.slice(0, 7)}`;
+
+/**
+ * The packet that carries one frozen rc. cwd is a detached work tree at exactly G that nothing writes to, so the evidence binding
+ * (HEAD plus uncommitted changes) stays the same through every step and nothing is reopened. Promote merges G on GitHub; later
+ * merges into develop are not part of it and wait for the next slot.
+ */
+export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo = DEFAULT_REPO, now = new Date() }) {
+  if (!SHA.test(sha ?? '')) throw new Usage('--sha must be a full 40-character commit id');
+  if (!REPO.test(repo ?? '')) throw new Usage('--repo must be owner/name');
+  if (typeof workTree !== 'string' || !path.isAbsolute(workTree)) throw new Usage('--work-tree must be an absolute folder');
+  const version = nextRcVersion(previous);
+  const node = (...args) => ['node', SCRIPT, ...args];
+  const steps = [
+    { name: 'snapshot', needs: 'machine', command: node('snapshot', '--sha', sha), maxAttempts: 2, timeoutMinutes: 5 },
+  ];
+  // Merges into master: never run twice by the factory (mutates). A refusal or a cut-off waits for a person.
+  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240 });
+  // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
+  // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
+  steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
+  steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
+  return {
+    schema: 1, id: packetIdFor(version, sha), title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
+    rcCadence: { version, tag: `v${version}`, sha, previous, releaseOnly: Boolean(releaseOnly), repo, frozenAt: now.toISOString() },
+  };
+}
+
+/** rc packets that are not finished. A completed packet is done; one the owner stopped (stop file) is ended by the owner. */
+export function activeRcPackets(packetsDir, read = readJson) {
+  const open = [];
+  let names = [];
+  try { names = fs.readdirSync(packetsDir); } catch { return open; }
+  for (const id of names.filter((n) => /^rc-[a-z0-9-]+$/u.test(n))) {
+    const dir = path.join(packetsDir, id);
+    const packet = read(path.join(dir, 'packet.json'));
+    if (!packet?.rcCadence) continue;
+    if (fs.existsSync(path.join(dir, 'stop'))) continue;
+    const progress = read(path.join(dir, 'progress.json'));
+    if (progress?.completedAt) continue;
+    const steps = (packet.steps ?? []).map((s) => ({ name: s.name, ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
+    const stuck = steps.find((s) => s.status === 'escalated');
+    const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
+    open.push({ id, version: packet.rcCadence.version, sha: packet.rcCadence.sha, step: at?.name ?? null, status: at?.status ?? 'pending',
+      needsPerson: Boolean(stuck), reason: stuck?.reason ?? at?.reason ?? null });
+  }
+  return open;
+}
+
+function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
+
+export function defaultStateDir(env = process.env) {
+  return env.WATCHDOG_STATE_DIR || path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Unravis', 'factory');
+}
+export function releaseDataDir(env = process.env) {
+  return env.UNRAVIS_RELEASE_DATA || path.join(env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'Unravis', 'release');
+}
+
+// ---- argument parsing: known flags only, each once, values checked -----------------------------------------------------------
+
+const FLAGS = {
+  plan: { values: ['--sha', '--previous', '--work-tree', '--repo'], switches: ['--release-only', '--json'] },
+  freeze: { values: ['--sha', '--previous', '--work-tree', '--repo', '--state-dir'], switches: ['--release-only', '--no-advance'] },
+  active: { values: ['--state-dir'], switches: ['--json'] },
+  snapshot: { values: ['--sha'], switches: [] },
+  promote: { values: ['--sha', '--repo'], switches: [] },
+  release: { values: ['--sha', '--version', '--repo'], switches: [] },
+  verify: { values: ['--sha', '--version', '--previous', '--repo'], switches: [] },
+};
+
+export function parseArgs(argv) {
+  const [verb, ...rest] = argv;
+  const spec = FLAGS[verb];
+  if (!spec) throw new Usage(`unknown command ${JSON.stringify(verb ?? '')}; one of ${Object.keys(FLAGS).join(', ')}`);
+  const opts = { verb };
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i];
+    if (Object.hasOwn(opts, flag)) throw new Usage(`${flag} given twice`);
+    if (spec.switches.includes(flag)) { opts[flag] = true; continue; }
+    if (!spec.values.includes(flag)) throw new Usage(`${verb}: ${JSON.stringify(flag)} is not accepted`);
+    const value = rest[++i];
+    if (value === undefined || value.startsWith('--')) throw new Usage(`${flag} needs a value`);
+    opts[flag] = value;
+  }
+  const repo = opts['--repo'] ?? DEFAULT_REPO;
+  if (!REPO.test(repo)) throw new Usage('--repo must be owner/name');
+  opts.repo = repo;
+  if (spec.values.includes('--sha') && !SHA.test(opts['--sha'] ?? '')) throw new Usage('--sha must be a full 40-character lowercase commit id');
+  if (spec.values.includes('--version') && verb !== 'plan' && !RC_VERSION.test(opts['--version'] ?? '')) throw new Usage('--version must be X.Y.Z-rc.N');
+  if (['plan', 'freeze', 'verify'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
+  return opts;
+}
+
+// ---- the outside world (replaced in tests) ----------------------------------------------------------------------------------
+
+export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
+  const quiet = { cwd, encoding: 'utf8', windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, env: { ...env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } };
+  const run = (exe, args, options = quiet) => {
+    // hidden-windows: allow every options object passed here sets windowsHide: true (quiet above, and the pwsh call below)
+    const r = spawnSync(exe, args, options);
+    return { code: r.status ?? (r.error ? 127 : 1), out: `${r.stdout ?? ''}`.trim(), err: `${r.stderr ?? ''}`.trim() };
+  };
+  return {
+    git: (args) => run('git', ['--no-optional-locks', ...args]),
+    gh: (args) => run('gh', args),
+    // The release scripts print to the job log (inherit) and decide their own waits; the packet step's timeout bounds them.
+    pwsh: (script, args) => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(cwd, script), ...args],
+      { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env }),
+    readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
+    log: (line) => process.stdout.write(`${line}\n`),
+  };
+}
+
+// ---- packet steps ---------------------------------------------------------------------------------------------------------
+
+function headIs(deps, sha) {
+  const head = deps.git(['rev-parse', 'HEAD']);
+  if (head.code !== 0) return 'git could not read HEAD of the work tree';
+  if (head.out !== sha) return `the work tree is at ${head.out.slice(0, 7)}, not the frozen snapshot ${sha.slice(0, 7)}`;
+  return null;
+}
+
+export function stepSnapshot(opts, deps) {
+  const sha = opts['--sha'];
+  const why = headIs(deps, sha);
+  if (why) { deps.log(why); return 1; }
+  const dirty = deps.git(['status', '--porcelain', '--untracked-files=all']);
+  if (dirty.code !== 0) { deps.log('git status failed in the work tree'); return 1; }
+  if (dirty.out) { deps.log(`the frozen work tree has changes; refusing (${dirty.out.split('\n').length} path(s))`); return 1; }
+  const tree = deps.git(['rev-parse', 'HEAD^{tree}']);
+  deps.log(JSON.stringify({ snapshot: sha, tree: tree.code === 0 ? tree.out : null }));
+  return 0;
+}
+
+export function stepPromote(opts, deps) {
+  const sha = opts['--sha'];
+  const why = headIs(deps, sha);
+  if (why) { deps.log(why); return 1; }
+  deps.log(`promote: Promote-Develop.ps1 -UpTo ${sha} (frozen snapshot)`);
+  return deps.pwsh('tools/release/Promote-Develop.ps1', ['-UpTo', sha, '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;
+}
+
+export function stepRelease(opts, deps) {
+  const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`;
+  const why = headIs(deps, sha);
+  if (why) { deps.log(why); return 1; }
+  const state = deps.readState();
+  if (state && state.version === version && PERSON_STATES.has(state.status)) {
+    deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
+    return 9;
+  }
+  // Only Release.ps1's own record says the release finished: a public GitHub release is not enough (a run cut off after Publish has not
+  // moved the feed or run Verify, and Verify is what withdraws a bad rc). Anything short of done is resumed by Release.ps1 below.
+  if (state && state.version === version && state.status === 'done') { deps.log(`release ${version} is done (Release.ps1 state); the verify step checks it`); return 0; }
+  // Release.ps1 runs from this frozen tree; its bootstrap pins the newest green master commit and refuses when its own scripts differ from
+  // that commit's. Say so plainly before starting: master must hold G (the promotion merged) and the same three release scripts.
+  if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master', '+refs/heads/develop:refs/remotes/origin/develop']).code !== 0) { deps.log('git fetch of master and develop failed'); return 1; }
+  const onMaster = deps.git(['merge-base', '--is-ancestor', sha, 'origin/master']);
+  if (onMaster.code !== 0) { deps.log(`master does not contain the frozen snapshot ${sha.slice(0, 7)} (promotion not merged?); not releasing`); return 1; }
+  // Not tagged yet: Release.ps1 will pin master's newest green commit, so a later promotion (another harness, a person) would ship in this
+  // rc. Refuse when develop's first merge after G is on master. Once the tag exists Release.ps1 pins the tag's commit instead.
+  const tagged = deps.git(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]);
+  if (tagged.code !== 0) { deps.log(`git could not ask GitHub whether ${tag} exists`); return 1; }
+  if (!tagged.out.trim()) {
+    const later = deps.git(['rev-list', '--first-parent', '--reverse', `${sha}..origin/develop`]);
+    if (later.code !== 0) { deps.log('git rev-list of develop after the snapshot failed'); return 1; }
+    const next = later.out.split('\n').find((l) => SHA.test(l.trim()))?.trim() ?? null;
+    if (next) {
+      const leaked = deps.git(['merge-base', '--is-ancestor', next, 'origin/master']);
+      if (leaked.code === 0) { deps.log(`master already holds ${next.slice(0, 7)}, a develop merge after the frozen snapshot (a later promotion): this rc would not be the frozen one; a person decides`); return 1; }
+      if (leaked.code !== 1) { deps.log('git merge-base for the later develop merge failed'); return 1; }
+    }
+  }
+  const same = deps.git(['diff', '--quiet', sha, 'origin/master', '--', ...RELEASE_SCRIPTS]);
+  if (same.code !== 0) { deps.log(`master's ${RELEASE_SCRIPTS.join(', ')} differ from the frozen snapshot's (a release-script change on master only): a person releases this one`); return 1; }
+  deps.log(`release: Release.ps1 -Channel rc -Version ${version} -Yes (master contains ${sha.slice(0, 7)})`);
+  return deps.pwsh('tools/release/Release.ps1', ['-Channel', 'rc', '-Version', version, '-Yes', '-Requester', REQUESTER,
+    '-WaitMinutes', '30', '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;
+}
+
+/** The published rc is the frozen snapshot: an rc newer than the previous release, public, containing G and not develop's next merge. */
+export function stepVerify(opts, deps) {
+  const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`; const previous = opts['--previous'];
+  const fail = (text) => { deps.log(`verify: ${text}`); return 1; };
+  if (!tagNewer(tag, previous)) return fail(`${tag} is not newer than ${previous}`);
+  const view = deps.gh(['release', 'view', tag, '--repo', opts.repo, '--json', 'tagName,isDraft,isPrerelease,publishedAt,url']);
+  if (view.code !== 0) return fail(`no GitHub release ${tag}`);
+  let rel; try { rel = JSON.parse(view.out); } catch { return fail('gh release view gave unreadable output'); }
+  if (rel.tagName !== tag || rel.isDraft !== false) return fail(`${tag} is not published (draft or missing)`);
+  if (deps.git(['fetch', '--quiet', '--force', 'origin', `+refs/tags/${tag}:refs/tags/${tag}`, '+refs/heads/develop:refs/remotes/origin/develop']).code !== 0) return fail('git fetch failed');
+  const tagCommit = deps.git(['rev-list', '-n', '1', tag]);
+  if (tagCommit.code !== 0 || !SHA.test(tagCommit.out)) return fail(`cannot read the commit of ${tag}`);
+  const has = deps.git(['merge-base', '--is-ancestor', sha, tag]);
+  if (has.code !== 0) return fail(`${tag} does not contain the frozen snapshot ${sha.slice(0, 7)}`);
+  // Develop's next merge after G (if any) must not be in the rc: later merges belong to the next slot.
+  const later = deps.git(['rev-list', '--first-parent', '--reverse', `${sha}..origin/develop`]);
+  if (later.code !== 0) return fail('git rev-list of develop after the snapshot failed');
+  const next = later.out.split('\n').find((l) => SHA.test(l.trim()))?.trim() ?? null;
+  if (next) {
+    const leaked = deps.git(['merge-base', '--is-ancestor', next, tag]);
+    if (leaked.code === 0) return fail(`${tag} contains ${next.slice(0, 7)}, a develop merge after the frozen snapshot`);
+    if (leaked.code !== 1) return fail('git merge-base for the later develop merge failed');
+  }
+  deps.log(JSON.stringify({ verified: tag, tagCommit: tagCommit.out, snapshot: sha, previous, publishedAt: rel.publishedAt ?? null, url: rel.url ?? null,
+    developMovedPastSnapshot: Boolean(next), firstLaterDevelopMerge: next, laterMergesInRc: false }));
+  return 0;
+}
+
+// ---- freeze (called by the rc slot) ---------------------------------------------------------------------------------------
+
+/**
+ * Release reconciliation (tools/release/reconcile.mjs, BL-1213) as part of the freeze: what really goes into this rc, read from GitHub,
+ * written to <stateDir>/release-reconcile/<packet id>/ (one folder per packet, so an older freeze can never stand in for this one).
+ * Returns null when the reconciliation froze exactly G, else the reason the freeze is refused (it fails closed: unreadable is a refusal).
+ */
+export async function reconcileFreeze({ sha, previous, repo, out }, run = runReconcile) {
+  const lines = [];
+  let code;
+  try { code = await run(['--from', previous, '--head', sha, '--out', out, '--repo', repo], (l) => lines.push(String(l))); }
+  catch (error) { return `release reconciliation failed: ${error.message}`; }
+  if (code !== 0) return `release reconciliation refused (exit ${code}): ${lines.at(-1) ?? 'no output'}`.slice(0, 400);
+  const snap = readJson(path.join(out, 'snapshot.json'));
+  if (snap?.frozen?.sha !== sha) return `release reconciliation froze ${String(snap?.frozen?.sha ?? 'nothing').slice(0, 7)}, not ${sha.slice(0, 7)}`;
+  if (snap.from !== previous) return `release reconciliation counted from ${snap.from}, not ${previous}`;
+  return null;
+}
+
+async function runReconcile(argv, log) {
+  const { main } = await import(pathToFileURL(path.join(path.dirname(self), 'reconcile.mjs')).href);
+  return main(argv, { log });
+}
+
+export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile } = {}) {
+  const packetsDir = path.join(stateDir, 'packets');
+  const open = activeRcPackets(packetsDir);
+  if (open.length) { log(JSON.stringify({ frozen: false, reason: `rc packet ${open[0].id} is still open (${open[0].step}: ${open[0].status})`, open })); return 1; }
+  const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  const out = path.join(stateDir, 'release-reconcile', packet.id);
+  const refused = await reconcileFreeze({ sha: packet.rcCadence.sha, previous: packet.rcCadence.previous, repo: packet.rcCadence.repo, out }, reconcile);
+  if (refused) { log(JSON.stringify({ frozen: false, reason: refused })); return 1; }
+  packet.rcCadence.reconcile = path.join(out, 'report.md');
+  const lib = path.join(path.dirname(self), '..', 'factory', 'watchdog', 'lib', 'packets.mjs');
+  const { addPacket, advanceNow } = await import(pathToFileURL(lib).href);
+  let dir;
+  try { dir = addPacket(packetsDir, packet); } catch (error) { log(JSON.stringify({ frozen: false, reason: error.message })); return 1; }
+  let first = null;
+  // The first step starts now; every later step starts when the one before writes its completion record (the job supervisor).
+  if (advance) { try { first = (await advanceNow({ stateDir, only: packet.id })).actions.map((a) => a.result); } catch (error) { first = [`not started yet (${error.message}); the pulse starts it`]; } }
+  log(JSON.stringify({ frozen: true, packet: packet.id, dir, version: packet.rcCadence.version, sha: packet.rcCadence.sha, releaseOnly: packet.rcCadence.releaseOnly, started: first }));
+  return 0;
+}
+
+export async function main(argv = process.argv.slice(2), deps = null) {
+  let opts;
+  try { opts = parseArgs(argv); } catch (error) { if (error instanceof Usage) { process.stderr.write(`rc-cadence: ${error.message}\n`); return 2; } throw error; }
+  const d = deps ?? realDeps();
+  switch (opts.verb) {
+    case 'plan': {
+      const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']),
+        workTree: opts['--work-tree'] ?? path.join('D:\\Scratch\\rc-cadence', opts['--sha'].slice(0, 7)), repo: opts.repo });
+      if (opts['--json']) d.log(JSON.stringify(packet, null, 2));
+      else {
+        d.log(`would freeze ${packet.rcCadence.sha.slice(0, 7)} as ${packet.rcCadence.tag} (after ${packet.rcCadence.previous}) in packet ${packet.id}, work tree ${packet.cwd}`);
+        for (const s of packet.steps) d.log(`  ${s.name.padEnd(8)} ${s.command.join(' ')}${s.mutates ? '   (changes the repository: never re-run by itself)' : ''}`);
+      }
+      return 0;
+    }
+    case 'freeze': return freeze(opts);
+    case 'active': {
+      const open = activeRcPackets(path.join(opts['--state-dir'] ?? defaultStateDir(), 'packets'));
+      d.log(opts['--json'] ? JSON.stringify(open) : open.length ? open.map((o) => `${o.id} ${o.step} ${o.status}${o.needsPerson ? ' (needs a person)' : ''}`).join('\n') : 'no open rc packet');
+      return open.length ? 1 : 0;
+    }
+    case 'snapshot': return stepSnapshot(opts, d);
+    case 'promote': return stepPromote(opts, d);
+    case 'release': return stepRelease(opts, d);
+    case 'verify': return stepVerify(opts, d);
+    default: return 2;
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === self) {
+  main().then((code) => { process.exitCode = code; }, (error) => { process.stderr.write(`rc-cadence: ${error.message}\n`); process.exitCode = 1; });
+}

@@ -152,6 +152,8 @@ node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
 node tools/requirements/test-check.mjs
 node tools/release/test-check-release-scope.mjs
+node --test tools/release/test-reconcile.mjs
+node --test tools/release/test-rc-cadence.mjs
 node tools/factory/test-usage-report.mjs
 node tools/prototypes/test-check-contract-paths.mjs
 node tools/prototypes/check-contract-paths.mjs
@@ -169,3 +171,6 @@ node tools/factory/conduct/test-hourly-report.mjs
 node tools/ci/test-instruction-pointers.mjs
 @30 node tools/factory/watchdog/test-release-resume.mjs
 @60 node tools/factory/watchdog/test-continuity.mjs
+@15 node tools/factory/watchdog/test-resume.mjs
+@12 node tools/factory/dashboard/test-dashboard.mjs
+@60 node tools/factory/dashboard/test-home.mjs

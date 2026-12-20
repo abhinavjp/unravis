@@ -73,6 +73,11 @@ is held. A lock older than 10 minutes can be reclaimed.
 
 Re-run `-Install` after pulling this change: it adds the on-demand task `Unravis-ReleaseResume` and a log-on trigger (2 minutes after log-on, then every 5 minutes for 30 minutes, besides the ten-minute repeat; the longer 5-minute repeat is left out because every run also chains the sweep, a fetch, the conductor and the report; missed runs start when the PC is back).
 
+Installed-file drift is a repair job. When the installed watchdog files differ from the runtime (develop, which the watchdog task itself
+refreshes), the run opens a `hash-drift` episode. It starts the on-demand task `Unravis-WatchdogRefresh`, which runs `Install-Watchdog.ps1 -Install`
+from the runtime, and the next run hashes the files again. The usual backoff applies (5, 15 and 45 minutes, three starts), then the episode names
+the manual step. Run `-Install` once after pulling this change to register that task. The old watchdog only reports drift, so it cannot repair itself.
+
 The installer mirrors the relative module layout under
 `%LOCALAPPDATA%\Unravis\factory\watchdog`. The task launcher calls the
 installed `watchdog\watchdog.mjs --act` every ten minutes while the user
@@ -157,7 +162,18 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   `--exec*`, `--upload-pack`, `--receive-pack`, `--git-dir`, `--work-tree`, `--template` or `ext::`, or `gh pr checks|merge|view|status` /
   `gh run view|watch|list`; anything else is refused when the packet is added and again on every pass. `cwd` itself is whatever folder
   the packet names (whoever writes packets chooses it), and the repository's own git hooks run on commit and merge. `inputs` are
-  relative paths inside `cwd`. The headless AI command (`continuity.json`) must be `claude ...` or a node script in the packet folder.
+  relative paths inside `cwd`. The headless AI command (`continuity.json`) must be a node script in the packet folder (tests) or
+  `claude` with only `-p`, `--permission-mode acceptEdits|dontAsk|manual|plan` (required; never auto or bypassPermissions), `--allowedTools` (required; Read, Edit, Write, Glob,
+  Grep and Bash rules for git status/diff/log/show/add/commit, npm test, go test, sleep), `--model`, `--output-format`, `--verbose` and
+  `--max-turns`; anything else (`--dangerously-skip-permissions`, `--add-dir`, `--settings`, `--mcp-config`, ...) is refused and the step
+  waits for a person. The runner appends its own `--disallowedTools` (git push/merge/tag/rebase/reset/config, `git -C`, gh, npm publish,
+  edits under `.claude/`, web tools; deny wins over any allow rule), `--setting-sources user` (the repository's project settings allow
+  every Bash command, so project and local settings are not loaded) and `--strict-mcp-config`, then the session
+  and the prompt as one argument; the session id is derived, never read from `progress.json`. The worker gets only a short list of
+  environment variables (no GH_TOKEN or GITHUB_TOKEN), git with its credential helper cleared (`credential.helper` set empty through
+  `GIT_CONFIG_*`: an HTTPS push has no credentials; `git credential fill` returns nothing, checked 20 Dec), and runs only in the top
+  folder of a git worktree inside `ai.allowedRoots`. Residual: a worker that can edit files and run the tests can still run code it
+  wrote; an SSH remote with an agent key would not be covered by the cleared helper (this repository's remote is HTTPS).
 - **Repository-changing steps** (`mutates: true`: commit, merge, pull, release) are bound to the revision they produce. They run once:
   the steps before them are not reopened by their commit, they are never reopened themselves, and a failure or interruption escalates
   instead of running them again (a retry needs the owner's confirmation).
@@ -177,10 +193,16 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
 - **Usage limits and sign-in** are read only from an AI step's output; a test that prints 401 or 429 is an ordinary failure.
 - **AI:** an `ai` step writes `request-<step>.md` with the resume prompt and waits (`packet-waiting-ai`). Only if the owner writes
   `<state>/continuity.json` `{ "ai": { "command": [...] } }` is that command started, once per step. A usage-limit or sign-in failure is an
-  external blocker: it waits for the reset (no attempt used, at most 6 waits).
+  external blocker: it waits for the reset (no attempt used, at most 6 waits). A resumable worker that vanished is continued only when the cause is known
+  not to be a person (the watchdog stopped it as hung, it never started, or the PC restarted after it started); a kill by hand looks
+  like a crash, so that is resumed (or, for a retried AI step, run again) only with `ai.resumeOnInterruption: true`. A step whose
+  packet the owner stopped while it ran (`packet.mjs stop` marks it at once) is never continued or retried by itself, however its
+  job ended (`packet.mjs retry`). Residual: machine steps keep their bounded retry after an unexplained stop, and a worker killed by
+  hand without a packet stop, while its supervisor lives on, is recorded as an ordinary failure (retried only up to `maxAttempts`, 1 for AI).
 - **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
-  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason); the app and the dashboard
-  are reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
+  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). The Factory dashboard is
+  restarted through `Unravis-FactoryDashboard` (`Start-Dashboard.ps1 -Install`) and must answer `/api/version`, so an older process left on
+  the port counts as down; the Home Stretch app is reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 

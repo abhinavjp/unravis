@@ -27,7 +27,12 @@
   code 6; waiting note files and every other refusal stay exit 1 = failed), the slot is "skipped" ("Nothing a person can see has changed since
   <last release>; no release cut."), exit 0, silent, no Release.ps1. This script never passes -NoUserVisibleChange: that declaration is a person's.
 
-  status.json: { at (UTC), outcome running|released|skipped|failed|busy, reason, rc, previous, gSha, carries[] }. It is written for EVERY run; 'running' is written before the promote/release and overwritten at the end (a killed run leaves it).
+  BL-1214: the act phase is OFF unless <StateDir>\rc-auto.json says { "enabled": true } (outcome 'off', nothing promoted or released). On, mode
+  "packet" (default) freezes G into a factory work packet (tools/release/rc-cadence.mjs: snapshot, promote, release, verify; outcome 'frozen'),
+  mode "inline" runs the old in-process promote and release. An open rc packet makes the slot 'busy'; an escalated one makes it 'failed' until a
+  person settles it, so a failed release is never retried by the slot. docs/ci/RC-CADENCE.md "Automatic rc as factory packets".
+
+  status.json: { at (UTC), outcome running|released|frozen|off|skipped|failed|busy, reason, rc, previous, gSha, carries[] }. It is written for EVERY run; 'running' is written before the promote/release and overwritten at the end (a killed run leaves it).
 
 .PARAMETER Repo        GitHub repository (default abhinavjp/unravis).
 .PARAMETER RepoFolder  The checkout used to read git. Default: "repo" in <StateDir>\rcslot.json, else the checkout this script is in.
@@ -242,6 +247,7 @@ function Get-SlotSteps {
     return @(
         { param($c) Step-Busy $c },
         { param($c) Step-Tools $c },
+        { param($c) Step-Cadence $c },
         { param($c) Step-LastTag $c },
         { param($c) Step-Green $c },
         { param($c) Step-Scope $c },
@@ -339,6 +345,105 @@ function Step-Tools {
     Set-NodePath
 }
 
+# ---- Automatic rc through factory packets (BL-1214) ------------------------------------------------------------------------------
+
+# rc-auto.json in the state folder turns the act phase on. Missing, unreadable or not exactly { "enabled": true }: OFF. Then the slot still
+# decides (and logs what it would do) but promotes and releases nothing. mode "packet" (default when on): the decision is frozen into a
+# BL-1212 work packet (tools/release/rc-cadence.mjs) that the factory advances step by step; mode "inline": the old in-process run.
+function Get-AutoConfig {
+    param([string]$Dir)
+    $file = Join-Path $Dir 'rc-auto.json'
+    $off = { param($why) [pscustomobject]@{ Enabled = $false; Mode = ''; File = $file; Why = $why; FactoryStateDir = ''; WorkRoot = '' } }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return (& $off "$file does not exist") }
+    try { $j = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { return (& $off "$file is not readable JSON") }
+    if ($null -eq $j -or -not ($j.PSObject.Properties['enabled'] -and $j.enabled -is [bool] -and $j.enabled)) { return (& $off "$file does not say `"enabled`": true") }
+    $mode = if ($j.PSObject.Properties['mode'] -and $j.mode) { [string]$j.mode } else { 'packet' }
+    if ($mode -notin 'packet', 'inline') { return (& $off "$file has an unknown mode '$(Format-OneLine $mode 20)'") }
+    $fs = if ($j.PSObject.Properties['factoryStateDir'] -and $j.factoryStateDir) { [string]$j.factoryStateDir } else { Get-FactoryStateDir }
+    $wr = if ($j.PSObject.Properties['workRoot'] -and $j.workRoot) { [string]$j.workRoot } else { 'D:\Scratch\rc-cadence' }
+    return [pscustomobject]@{ Enabled = $true; Mode = $mode; File = $file; Why = ''; FactoryStateDir = $fs; WorkRoot = $wr }
+}
+
+function Get-FactoryStateDir { if ($env:WATCHDOG_STATE_DIR) { return $env:WATCHDOG_STATE_DIR } return (Join-Path $env:LOCALAPPDATA 'Unravis\factory') }
+
+# Open rc packets (rc-*/packet.json with an rcCadence block, not completed, no owner stop file). Same rule as activeRcPackets in rc-cadence.mjs.
+function Get-OpenRcPackets {
+    param([string]$PacketsDir)
+    $open = @()
+    if (-not $PacketsDir -or -not (Test-Path -LiteralPath $PacketsDir -PathType Container)) { return $open }
+    foreach ($d in Get-ChildItem -LiteralPath $PacketsDir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^rc-[a-z0-9-]+$' }) {
+        $p = $null; $g = $null
+        try { $p = Get-Content -LiteralPath (Join-Path $d.FullName 'packet.json') -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+        if (-not $p.PSObject.Properties['rcCadence']) { continue }
+        if (Test-Path -LiteralPath (Join-Path $d.FullName 'stop')) { continue }
+        try { $g = Get-Content -LiteralPath (Join-Path $d.FullName 'progress.json') -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { $g = $null }
+        if ($g -and $g.PSObject.Properties['completedAt'] -and $g.completedAt) { continue }
+        $at = $null; $stuck = $null
+        foreach ($s in @($p.steps)) {
+            $st = if ($g -and $g.steps -and $g.steps.PSObject.Properties[$s.name]) { $g.steps.($s.name) } else { [pscustomobject]@{ status = 'pending'; reason = $null } }
+            if ($st.status -eq 'escalated' -and -not $stuck) { $stuck = [pscustomobject]@{ Step = $s.name; Status = 'escalated'; Reason = [string]$st.reason } }
+            if ($st.status -ne 'done' -and -not $at) { $at = [pscustomobject]@{ Step = $s.name; Status = [string]$st.status; Reason = [string]$st.reason } }
+        }
+        $pick = if ($stuck) { $stuck } elseif ($at) { $at } else { [pscustomobject]@{ Step = ''; Status = 'finishing'; Reason = '' } }
+        $open += [pscustomobject]@{ Id = $d.Name; Version = [string]$p.rcCadence.version; Step = $pick.Step; Status = $pick.Status; Reason = $pick.Reason; NeedsPerson = [bool]$stuck }
+    }
+    return $open
+}
+
+# One release at a time across the slot and the packets: an open rc packet means busy; one that escalated means a person looks first (no
+# new rc packet for a newer commit, so a failed release is never retried by the slot). Skipped when no factory state folder is configured.
+function Step-Cadence {
+    param($c)
+    $fs = [string]$script:Cfg.FactoryStateDir
+    if (-not $fs) { return }
+    $open = @(Get-OpenRcPackets (Join-Path $fs 'packets'))
+    if ($open.Count -eq 0) { return }
+    $o = $open[0]
+    if ($o.NeedsPerson) { return (New-Refusal 'failed' ("rc packet $($o.Id) ($($o.Version)) needs a person at step $($o.Step): " + (Format-OneLine $o.Reason 240) + " (node tools/factory/watchdog/packet.mjs status $($o.Id))")) }
+    return (New-Refusal 'busy' "rc packet $($o.Id) ($($o.Version)) is in progress at step $($o.Step) ($($o.Status))")
+}
+
+# Freezes the decision: a detached work tree at exactly G (one per snapshot), the promotion's own read-only check, then the packet. Returns a
+# slot result. Exit codes of Promote-Develop.ps1 -DryRun: 6 = nothing a person can see changed (skipped), 5 = a hold covers the project
+# (skipped); any other refusal is failed. The packet is made by rc-cadence.mjs from the frozen tree itself.
+function Invoke-SlotHandOff {
+    param([hashtable]$Ctx, $Auto)
+    $prev = [string]$Ctx.Tag; $g = [string]$Ctx.GSha
+    $wt = Join-Path $Auto.WorkRoot (Get-ShortSha $g)
+    $rf = $script:Cfg.RepoFolder
+    if (Test-Path -LiteralPath (Join-Path $wt '.git')) {
+        $h = Invoke-RcGit $wt @('rev-parse', 'HEAD')
+        $dirty = Invoke-RcGit $wt @('status', '--porcelain')
+        if ($h.Code -ne 0 -or [string]($h.Lines | Select-Object -First 1) -ne $g -or $dirty.Code -ne 0 -or @($dirty.Lines | Where-Object { $_ }).Count) { return (New-SlotResult 'failed' "work tree $wt exists but is not a clean tree at $(Get-ShortSha $g)" '' $prev $g) }
+    } else {
+        if ((Test-Path -LiteralPath $wt) -and (Get-ChildItem -LiteralPath $wt -Force | Select-Object -First 1)) { return (New-SlotResult 'failed' "work tree folder $wt exists and is not a work tree" '' $prev $g) }
+        New-Item -ItemType Directory -Force -Path $Auto.WorkRoot | Out-Null
+        $null = Invoke-RcGit $rf @('worktree', 'prune')
+        if ((Invoke-RcGit $rf @('-c', 'core.longpaths=true', 'worktree', 'add', '--detach', $wt, $g)).Code -ne 0) { return (New-SlotResult 'failed' "git worktree add of $(Get-ShortSha $g) failed" '' $prev $g) }
+        # A work tree added from a sparse checkout (the factory runtime is one) is sparse too: the release needs every file.
+        if ((Invoke-RcGit $wt @('sparse-checkout', 'disable')).Code -ne 0) { return (New-SlotResult 'failed' "git sparse-checkout disable in $wt failed" '' $prev $g) }
+    }
+    $cad = Join-Path $wt 'tools\release\rc-cadence.mjs'
+    if (-not (Test-Path -LiteralPath $cad -PathType Leaf)) { return (New-SlotResult 'failed' "the snapshot $(Get-ShortSha $g) has no tools/release/rc-cadence.mjs (older than BL-1214)" '' $prev $g) }
+    if (-not $Ctx.ReleaseOnly) {
+        $chk = Invoke-RcScript $wt (Join-Path $wt 'tools\release\Promote-Develop.ps1') @('-UpTo', $g, '-DryRun', '-Repo', $script:Cfg.Repo)
+        Save-LastOutput 'promote check' $chk
+        if ($chk.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
+        if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
+        if ($chk.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'promote check' $chk) '' $prev $g) }
+    }
+    $fArgs = @('tools/release/rc-cadence.mjs', 'freeze', '--sha', $g, '--previous', $prev, '--work-tree', $wt, '--repo', $script:Cfg.Repo, '--state-dir', $Auto.FactoryStateDir)
+    if ($Ctx.ReleaseOnly) { $fArgs += '--release-only' }
+    $fr = Invoke-RcNode $fArgs $wt
+    $j = $null
+    try { $j = (@($fr.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+    if ($fr.Code -ne 0 -or -not $j -or -not $j.frozen) {
+        $why = if ($j -and $j.reason) { [string]$j.reason } else { ($fr.Lines | Select-Object -Last 2) -join ' ' }
+        return (New-SlotResult 'failed' ('freeze refused: ' + (Format-OneLine $why 240)) '' $prev $g)
+    }
+    return (New-SlotResult 'frozen' "froze $(Get-ShortSha $g) as v$($j.version) in packet $($j.packet); the factory runs promote, release and verify" '' $prev $g)
+}
+
 function Step-LastTag {
     param($c)
     $rf = $script:Cfg.RepoFolder
@@ -388,6 +493,10 @@ function Step-Scope {
     $r = Invoke-RcNode $statusArgs $dir
     $preflight = (@($r.Lines | Select-Object -First 10) -join "`n")
     $reportNote = if ($script:Cfg.DryRun) { "full report would be written to $statusFile (dry run)" } else { "full report: $statusFile" }
+    # Exit 1 is "constraints" only when rc-status said so. A node crash (a module missing in an old checkout) also exits 1, and must not read as scope.
+    if ($r.Code -eq 1 -and -not @($r.Lines | Where-Object { $_ -match '^(Blockers without a commit:|## Preflight approvals)' }).Count) {
+        return (New-Refusal 'failed' ('release scope status could not judge (exit 1 without its report): ' + (Format-OneLine (($r.Lines | Select-Object -First 3) -join ' ') 300)))
+    }
     if ($r.Code -eq 1) { return (New-Refusal 'skipped' "release status constraints:`n$preflight`n$reportNote") }
     if ($r.Code -ne 0) { return (New-Refusal 'failed' ('release scope status could not judge: ' + ($r.Lines -join ' '))) }
     $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
@@ -464,6 +573,7 @@ function Update-WorkTree {
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $wt) | Out-Null
         $null = Invoke-RcGit $rf @('worktree', 'prune')
         if ((Invoke-RcGit $rf @('worktree', 'add', '--detach', $wt, $Sha)).Code -ne 0) { return 'git worktree add failed' }
+        if ((Invoke-RcGit $wt @('sparse-checkout', 'disable')).Code -ne 0) { return 'git sparse-checkout disable failed' }
     } else {
         $why = Clear-WorkTree
         if ($why) { return $why }
@@ -610,23 +720,36 @@ function Invoke-PostReleaseHousekeeping {
 
 # ---- One slot ---------------------------------------------------------------------------------------------------------------------
 
+function Get-GoText {
+    param($Ctx)
+    if ($Ctx.ReleaseOnly) { return "release an rc only (master already has $(Get-ShortSha $Ctx.GSha), the newest tag $($Ctx.Tag) does not)" }
+    return "promote up to $(Get-ShortSha $Ctx.GSha) and release an rc (last tag $($Ctx.Tag))"
+}
+
 # Returns the exit code. Steps, Act and AfterRelease can be injected (tests).
 function Invoke-SlotRun {
     param([hashtable]$Cfg, [scriptblock[]]$Steps = $null, [scriptblock]$Act = $null, [scriptblock]$AfterRelease = $null)
     $script:Cfg = $Cfg
     if (-not $Steps) { $Steps = Get-SlotSteps }
-    if (-not $Act) { $Act = { param($c) Invoke-SlotAct $c } }
+    # The act phase is chosen by rc-auto.json (BL-1214) unless a test injects one. OFF unless the file enables it.
+    $auto = $null
+    if (-not $Act) {
+        $auto = Get-AutoConfig $Cfg.StateDir
+        if (-not $auto.Enabled) { $Act = { param($c) New-SlotResult 'off' "would $(Get-GoText $c); automatic rc is off ($($auto.Why))" '' $c.Tag $c.GSha } }
+        elseif ($auto.Mode -eq 'packet') { $Act = { param($c) Invoke-SlotHandOff $c $auto } }
+        else { $Act = { param($c) Invoke-SlotAct $c } }
+    }
     if (-not $AfterRelease) { $AfterRelease = { Invoke-PostReleaseHousekeeping } }
     $ctx = @{ Tag = ''; GSha = ''; Lock = $null; ReleaseOnly = $false }
     try {
         try {
             $d = Get-SlotDecision -Steps $Steps -Ctx $ctx
             if ($d.Go -and $Cfg.DryRun) {
-                $what = if ($ctx.ReleaseOnly) { "release an rc only (master already has $(Get-ShortSha $ctx.GSha), the newest tag $($ctx.Tag) does not)" } else { "promote up to $(Get-ShortSha $ctx.GSha) and release an rc (last tag $($ctx.Tag))" }
-                $res = New-SlotResult 'go' "would $what" '' $ctx.Tag $ctx.GSha
+                $how = if (-not $auto) { '' } elseif (-not $auto.Enabled) { " (automatic rc is off: $($auto.Why))" } elseif ($auto.Mode -eq 'packet') { ' (as a factory packet: snapshot, promote, release, verify)' } else { ' (inline)' }
+                $res = New-SlotResult 'go' "would $(Get-GoText $ctx)$how" '' $ctx.Tag $ctx.GSha
             } elseif ($d.Go) {
-                # A killed run leaves this trace; the final status overwrites it.
-                Write-SlotStatus -Dir $Cfg.StateDir -Result (New-SlotResult 'running' "started $(Get-UtcStamp)" '' $ctx.Tag $ctx.GSha)
+                # A killed run leaves this trace; the final status overwrites it. Nothing runs while automation is off, so nothing to trace.
+                if (-not $auto -or $auto.Enabled) { Write-SlotStatus -Dir $Cfg.StateDir -Result (New-SlotResult 'running' "started $(Get-UtcStamp)" '' $ctx.Tag $ctx.GSha) }
                 $res = @(& $Act $ctx) | Select-Object -Last 1
             } else {
                 $res = New-SlotResult $d.Outcome $d.Reason '' $ctx.Tag $ctx.GSha
@@ -634,10 +757,14 @@ function Invoke-SlotRun {
         } catch {
             $res = New-SlotResult 'failed' ('error: ' + $_.Exception.Message) '' $ctx.Tag $ctx.GSha
         }
-        if ($Cfg.DryRun) { Write-Host "rc slot dry run: $($res.Outcome): $(Protect-Text $res.Reason)"; return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 }) }
+        if ($Cfg.DryRun) {
+            Write-Host "rc slot dry run: $($res.Outcome): $(Protect-Text $res.Reason)"
+            if ($auto) { Write-Host ('automatic rc: ' + $(if ($auto.Enabled) { "on, mode $($auto.Mode) ($($auto.File))" } else { "off ($($auto.Why))" })) }
+            return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
+        }
         try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason; Write-SlotStatus -Dir $Cfg.StateDir -Result $res } catch { }
         if ($res.Outcome -eq 'released') { try { & $AfterRelease } catch { } }
-        if ($res.Outcome -in 'released', 'failed') { Write-Host "rc slot: $($res.Outcome): $(Format-OneLine $res.Reason 300)" }
+        if ($res.Outcome -in 'released', 'failed', 'frozen') { Write-Host "rc slot: $($res.Outcome): $(Format-OneLine $res.Reason 300)" }
         return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
     } finally { if ($ctx.Lock) { $ctx.Lock.Dispose() } }
 }
@@ -710,7 +837,9 @@ if ($MyInvocation.InvocationName -ne '.') {
             exit 0
         }
         $env:GIT_TERMINAL_PROMPT = '0'; $env:GH_PROMPT_DISABLED = '1'
-        $code = Invoke-SlotRun -Cfg @{ Repo = $Repo; RepoFolder = $folder; WorkTree = $WorkTree; NodeDir = $NodeDir; StateDir = $state; Requester = $Requester; DryRun = [bool]$DryRun }
+        $autoCfg = Get-AutoConfig $state
+        $factory = if ($autoCfg.FactoryStateDir) { $autoCfg.FactoryStateDir } else { Get-FactoryStateDir }
+        $code = Invoke-SlotRun -Cfg @{ Repo = $Repo; RepoFolder = $folder; WorkTree = $WorkTree; NodeDir = $NodeDir; StateDir = $state; Requester = $Requester; DryRun = [bool]$DryRun; FactoryStateDir = $factory }
         exit ([int]($code | Select-Object -Last 1))
     } catch {
         Write-Host "error: $(Format-OneLine $_.Exception.Message 300)"

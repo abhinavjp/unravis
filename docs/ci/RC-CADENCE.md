@@ -49,6 +49,52 @@ pwsh tools/release/Invoke-RcSlot.ps1 -Uninstall  # removes the task only
 - **When it stops:** a `failed` run says why in `reason` (exit 1). A signing passphrase, Proton Pass or UAC stop shows as `failed` with `release: <that text>`; do that step by hand, the next slot continues. The script never writes the `release-lock` branch, never installs anything, and deletes files only inside `-WorkTree` (through git).
 - **Housekeeping:** `Housekeeping.ps1` removes a registered worktree under `D:\Scratch` that has been idle for a day and is merged. The slot re-creates its work tree when that happens.
 
+## Automatic rc as factory packets (BL-1214)
+
+The slot above still decides; the factory's work packets (BL-1212, `tools/factory/watchdog/README.md`) do the work, so a promote or release
+outlives the slot process, each step starts the moment the one before writes its completion record, and a cut-off step is seen by the
+one-minute pulse. No AI is in this path.
+
+- **Off by default.** Nothing is promoted or released unless `%LOCALAPPDATA%\Unravis\rcslot\rc-auto.json` is exactly `{ "enabled": true }`
+  (optional `"mode": "packet"` (default) or `"inline"` (the old in-process run), `"workRoot"` (default `D:\Scratch\rc-cadence`),
+  `"factoryStateDir"` (default `%LOCALAPPDATA%\Unravis\factory`)). Off, a slot that would go records outcome `off` with what it would have done.
+- **Freeze.** On a "go" the slot makes a detached work tree at exactly G (`<workRoot>\<g7>`), runs `Promote-Develop.ps1 -UpTo G -DryRun` there
+  (exit 6 = nothing a person can see changed: skipped; 5 = a hold: skipped; anything else: failed), then
+  `node tools/release/rc-cadence.mjs freeze` from that tree first runs the release reconciliation (`reconcile.mjs --from <previous> --head G`,
+  read-only toward GitHub, written to `<factoryStateDir>\release-reconcile\<packet id>\report.md`, one folder per packet). The packet records
+  that path in `rcCadence.reconcile`. The repository folder may be the factory runtime (`%LOCALAPPDATA%\Unravis\factory\runtime`, which tracks develop). It is a sparse checkout, so every work tree the slot adds has its sparse checkout turned off. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
+  freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
+  The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
+- **Steps** (all `node tools/release/rc-cadence.mjs <step>` in the frozen tree; the packet allow-list is unchanged, and these wrappers are
+  the only way a packet reaches the two release scripts, with fixed arguments):
+  1. `snapshot`: the tree is exactly G and clean.
+  2. `promote` (changes the repository: one attempt, never re-run by itself): `Promote-Develop.ps1 -UpTo G -CiWaitMinutes 60`.
+  3. `release`: skipped only when Release.ps1's own `state.json` says this version is `done` (a public GitHub release is not enough: a run
+     cut off after Publish has not moved the feed or verified, and Verify is what withdraws a bad rc); a `stopped`, `withdrawn` or
+     `withdraw-pending` state for this version exits 9 (a person decides). Before starting: master must contain G and hold the same
+     `Release.ps1`, `ReleaseLib.ps1`, `ProtonPass.ps1` as G (the bootstrap needs that), and while the tag does not exist yet develop's first
+     merge after G must NOT be on master (Release.ps1 pins master's newest green commit, so a later promotion by anyone would ship). Any of
+     these: exit 1 for a person. Then `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
+     Two attempts at most: a cut-off run is continued once by Release.ps1's own resume, under its own locks (the BL-1207 watchdog resume
+     uses the same locks, so the two never run at once). A promotion that lands between this check and the tag is caught by `verify`.
+  4. `verify`: `v<version>` is public, newer than the previous release, contains G, and does NOT contain develop's first merge after G
+     (printed as evidence: `developMovedPastSnapshot`, `laterMergesInRc: false`).
+- **Never passed:** `-NoUserVisibleChange`, `-Again`, `-From`, `-LastGreen`, `-KeyFile`, `-KeyDir`, `-PassphraseFromProtonPass`, `-SkipVerify`.
+  No passphrase or key is read by this code; Release.ps1 fetches its own.
+- **One at a time, no endless retry:** an open rc packet makes every slot `busy`; an escalated one makes it `failed` ("needs a person at step
+  ...") until a person settles it (`packet.mjs retry <id> <step>`, or `packet.mjs stop <id> --note "<why>"` to end it). The slot never freezes
+  a newer commit over an unsettled packet. Later merges into develop are not in the frozen rc; the next slot after the packet completes picks them up.
+- **Stops for a person:** untagged or unapproved scope items, a missing rc-scope entry, Owner-ack (slot outcome `skipped` with the RC-STATUS
+  report; this code never edits BACKLOG.md, rc-scope.json or an Owner-ack); waiting What's new note files (failed: run Prepare-WhatsNew.ps1
+  and merge its pull request); the completeness check (exit 7) and any other promote refusal; a release that stopped itself.
+- **Turn on:** from a normal terminal (not the Claude app): `pwsh tools/release/Invoke-RcSlot.ps1 -Install` (refreshes the installed copy and
+  the 2-hourly task), write `rc-auto.json` as above, then `Enable-ScheduledTask -TaskName 'Unravis rc slot'`. The factory pulse
+  (`Unravis-FactoryPulse`) and watchdog must be installed (they advance the packet). Turn off: delete `rc-auto.json` (or set `enabled` false);
+  a packet already frozen carries on unless stopped with `packet.mjs stop`.
+- **Check first:** `pwsh tools/release/Invoke-RcSlot.ps1 -DryRun` prints the decision and `automatic rc: on|off`;
+  `node tools/release/rc-cadence.mjs plan --sha <G> --previous <tag>` prints the packet it would freeze; `node tools/release/rc-cadence.mjs active`
+  lists open rc packets. Tests: `node --test tools/release/test-rc-cadence.mjs`, `pwsh -File tools/release/Test-RcSlot.ps1`.
+
 ## What can go wrong, and what to do
 
 | Case | What to do |
