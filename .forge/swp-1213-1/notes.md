@@ -19,5 +19,12 @@ Tests: `TestPublicCopyIsReadOnlyFromAnAdministratorOnlyFolder` (fallback, scan, 
 `TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly` (ops reader), Windows-only `TestPublicFolderCheckRefusesAFolderAPersonControls`
 and `...AMissingFolder`. Mutation-checked: reverting any one reader to `PublicConfigPath()` fails the test.
 
+Review fixes (fresh reviewer, 20 Dec, medium): the folder rule alone let a system-owned folder renamed into place with an
+'add file' entry pass, with a planted file. Now the folder must pass `datadir.CheckReadOnlyFolder` (nobody else may add a file or a
+folder) and the file itself `datadir.ReadFileSecurity` + `CheckReadOnlyFile` (owned by SY/BA/TI, nobody else may write it). Off
+Windows the check fails closed. Left as lows: `PublicConfigDir` takes ProgramData from the environment (logread uses the known folder;
+the writers use the same variable, so changing it is a separate item); a copy written by a specific administrator account (owner = that
+user, not BUILTIN\Administrators) is not trusted until the service rewrites it at its next start (owner SYSTEM).
+
 Contracts: no route, CLI verb, MCP tool or state format changes; no UI change. Windows: the real check runs only on Windows (CI
 go-tests-windows); not run on a real PC here (Linux build box).
