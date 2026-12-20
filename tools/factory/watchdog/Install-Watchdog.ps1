@@ -13,6 +13,10 @@ $resumeTaskName = 'Unravis-ReleaseResume'
 # BL-1212: the light one-minute pass over work packets (packet.mjs advance). It detects a dead worker within a minute and starts the
 # step again in the same pass; a finished job does not wait for it (its supervisor advances the packet itself).
 $pulseTaskName = 'Unravis-FactoryPulse'
+# Repair job for hash drift: on demand, no trigger. The watchdog starts it when the installed watchdog files differ from the runtime (develop,
+# refreshed by the watchdog task itself) for two runs in a row; it runs this installer from the runtime, and the next watchdog run re-hashes.
+# Bounded by the watchdog's episodes (5/15/45 minutes, three starts), then reported for a person (lib/actions.mjs).
+$refreshTaskName = 'Unravis-WatchdogRefresh'
 $destination = Join-Path $env:LOCALAPPDATA 'Unravis\factory\watchdog'
 $runtime = Join-Path $env:LOCALAPPDATA 'Unravis\factory\runtime'
 $code = Join-Path $destination 'watchdog'
@@ -111,6 +115,13 @@ if ($Status) {
     } else {
         Write-Output "$pulseTaskName is missing: work packets advance only on completion events and the ten-minute watchdog. Run -Install again."
     }
+    $refreshTask = Get-ScheduledTask -TaskName $refreshTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue
+    if ($refreshTask) {
+        $refreshInfo = $refreshTask | Get-ScheduledTaskInfo
+        Write-Output "$refreshTaskName is $($refreshTask.State) (on demand: the watchdog starts it when the installed files drift from develop). Last run $($refreshInfo.LastRunTime), result $($refreshInfo.LastTaskResult)."
+    } else {
+        Write-Output "$refreshTaskName is missing: installed watchdog drift would only be reported, not repaired. Run -Install again."
+    }
     return
 }
 
@@ -124,6 +135,9 @@ if ($Uninstall) {
         }
         if (Get-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
             Unregister-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -Confirm:$false
+        }
+        if (Get-ScheduledTask -TaskName $refreshTaskName -TaskPath $taskPath -ErrorAction SilentlyContinue) {
+            Unregister-ScheduledTask -TaskName $refreshTaskName -TaskPath $taskPath -Confirm:$false
         }
         foreach ($file in (@($files | ForEach-Object { Join-Path $code $_ }) + $utility + (Join-Path $code 'HiddenTask.ps1'))) {
             if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }
@@ -261,6 +275,12 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     $resumeScript = Join-Path $code 'resume-release.mjs'
     $resumeAction = New-HiddenTaskAction -Task 'release-resume' -Exe $node -ArgumentList @($resumeScript, '--release-repo', $repo) -Launcher $launcher
     $pulseAction = New-HiddenTaskAction -Task 'factory-pulse' -Exe $node -ArgumentList @((Join-Path $code 'packet.mjs'), 'advance') -Launcher $launcher
+    # Always the runtime's installer (develop), never this copy: the repair installs what develop holds. Windows PowerShell, like the watchdog's
+    # own refresh command, so no pwsh install is assumed.
+    $refreshArgs = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $runtime 'tools\factory\watchdog\Install-Watchdog.ps1'), '-Install')
+    $refreshAction = New-HiddenTaskAction -Task 'watchdog-refresh' -Exe 'powershell.exe' -ArgumentList $refreshArgs -Launcher $launcher
+    $refreshSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) -MultipleInstances IgnoreNew `
+        -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
     $pulseTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 1)
     $pulseLogon = New-ScheduledTaskTrigger -AtLogOn -User $user
     $pulseLogon.Delay = 'PT1M'
@@ -316,5 +336,7 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
         -Settings $resumeSettings -Principal $principal -Force | Out-Null
     Register-ScheduledTask -TaskName $pulseTaskName -TaskPath $taskPath -Action $pulseAction -Trigger @($pulseTrigger, $pulseLogon) `
         -Settings $pulseSettings -Principal $principal -Force | Out-Null
-    Write-Output "Installed $taskName using $script, $resumeTaskName (on demand) for a release that was cut off, and $pulseTaskName (every minute) for work packets."
+    Register-ScheduledTask -TaskName $refreshTaskName -TaskPath $taskPath -Action $refreshAction `
+        -Settings $refreshSettings -Principal $principal -Force | Out-Null
+    Write-Output "Installed $taskName using $script, $resumeTaskName (on demand) for a release that was cut off, $pulseTaskName (every minute) for work packets, and $refreshTaskName (on demand) to repair installed-file drift."
 }

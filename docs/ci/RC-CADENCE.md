@@ -60,7 +60,10 @@ one-minute pulse. No AI is in this path.
   `"factoryStateDir"` (default `%LOCALAPPDATA%\Unravis\factory`)). Off, a slot that would go records outcome `off` with what it would have done.
 - **Freeze.** On a "go" the slot makes a detached work tree at exactly G (`<workRoot>\<g7>`), runs `Promote-Develop.ps1 -UpTo G -DryRun` there
   (exit 6 = nothing a person can see changed: skipped; 5 = a hold: skipped; anything else: failed), then
-  `node tools/release/rc-cadence.mjs freeze` from that tree writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
+  `node tools/release/rc-cadence.mjs freeze` from that tree first runs the release reconciliation (`reconcile.mjs --from <previous> --head G`,
+  read-only toward GitHub, written to `<factoryStateDir>\release-reconcile\<packet id>\report.md`, one folder per packet). The packet records
+  that path in `rcCadence.reconcile`. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
+  freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
   The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
 - **Steps** (all `node tools/release/rc-cadence.mjs <step>` in the frozen tree; the packet allow-list is unchanged, and these wrappers are
   the only way a packet reaches the two release scripts, with fixed arguments):

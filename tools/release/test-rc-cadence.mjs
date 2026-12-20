@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  activeRcPackets, buildPacket, freeze, nextRcVersion, packetIdFor, parseArgs, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
+  activeRcPackets, buildPacket, freeze as freezeReal, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -204,10 +204,13 @@ test('freeze: writes the packet once; a duplicate snapshot and a second open rc 
   try {
     const opts = (sha, previous = 'v0.1.0-rc.96') => parseArgs(['freeze', '--sha', sha, '--previous', previous, '--work-tree', WT, '--state-dir', state, '--no-advance']);
     const logs = [];
+    const freeze = (o, d) => freezeReal(o, { reconcile: fakeReconcile(), ...d });
     assert.equal(await freeze(opts(G), { log: (l) => logs.push(l) }), 0);
     const first = JSON.parse(logs.at(-1));
     assert.equal(first.frozen, true);
     assert.equal(first.packet, 'rc-0-1-0-rc-97-aaaaaaa');
+    const written = JSON.parse(fs.readFileSync(path.join(state, 'packets', first.packet, 'packet.json'), 'utf8'));
+    assert.equal(written.rcCadence.reconcile, path.join(state, 'release-reconcile', first.packet, 'report.md'), 'the packet names its reconciliation');
     assert.ok(fs.existsSync(path.join(state, 'packets', first.packet, 'packet.json')));
     assert.equal(await freeze(opts(G), { log: (l) => logs.push(l) }), 1);
     assert.match(JSON.parse(logs.at(-1)).reason, /still open/u);
@@ -239,4 +242,36 @@ test('source: no passphrase or key is read or passed by this script', () => {
   const code = src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
   assert.doesNotMatch(code, /ProtonPass(?!\.ps1)|passref|\.key\.json|D:\\\\secret|PASSPHRASE/iu);
   assert.doesNotMatch(code, /'-(?:NoUserVisibleChange|Again|LastGreen|KeyFile|KeyDir|PassphraseFromProtonPass|SkipVerify|From)'/u);
+});
+
+// The reconciliation stand-in: writes snapshot.json the way reconcile.mjs does (frozen at --head, or at `frozenAt`), or fails with `code`.
+function fakeReconcile({ code = 0, frozenAt = null, calls = [] } = {}) {
+  return async (argv, log) => {
+    calls.push(argv);
+    const at = (n) => argv[argv.indexOf(n) + 1];
+    if (code !== 0) { log('reconcile: refused, nothing written: open pull request list is truncated or unreadable'); return code; }
+    fs.mkdirSync(at('--out'), { recursive: true });
+    fs.writeFileSync(path.join(at('--out'), 'snapshot.json'), JSON.stringify({ from: at('--from'), frozen: { sha: frozenAt ?? at('--head'), tree: 't' } }));
+    log('reconcile: ok');
+    return 0;
+  };
+}
+
+test('freeze: the release reconciliation runs first, per packet, and a refusal or another frozen commit writes no packet', async () => {
+  const state = tmp();
+  try {
+    const opts = parseArgs(['freeze', '--sha', G, '--previous', 'v0.1.0-rc.96', '--work-tree', WT, '--state-dir', state, '--no-advance']);
+    const logs = []; const calls = [];
+    assert.equal(await freezeReal(opts, { log: (l) => logs.push(l), reconcile: fakeReconcile({ code: 2 }) }), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /reconciliation refused \(exit 2\).*truncated/u);
+    assert.equal(fs.existsSync(path.join(state, 'packets')), false, 'no packet when GitHub cannot be read');
+    assert.equal(await freezeReal(opts, { log: (l) => logs.push(l), reconcile: fakeReconcile({ frozenAt: NEXT }) }), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /froze bbbbbbb, not aaaaaaa/u);
+    assert.equal(await freezeReal(opts, { log: (l) => logs.push(l), reconcile: async () => { throw new Error('gh missing'); } }), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /gh missing/u);
+    assert.equal(await freezeReal(opts, { log: (l) => logs.push(l), reconcile: fakeReconcile({ calls }) }), 0);
+    assert.deepEqual(calls[0].slice(0, 4), ['--from', 'v0.1.0-rc.96', '--head', G]);
+    assert.equal(calls[0][5], path.join(state, 'release-reconcile', 'rc-0-1-0-rc-97-aaaaaaa'), 'one folder per packet');
+    assert.equal(await reconcileFreeze({ sha: G, previous: 'v0.1.0-rc.95', repo: 'a/b', out: path.join(state, 'release-reconcile', 'rc-0-1-0-rc-97-aaaaaaa') }, async () => 0), 'release reconciliation counted from v0.1.0-rc.96, not v0.1.0-rc.95');
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
 });
