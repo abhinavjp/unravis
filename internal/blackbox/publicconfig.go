@@ -43,8 +43,10 @@ var PublicConfigTrustCheck = publicConfigCheck
 
 // TrustedPublicConfigPath is the copy's full path when PublicConfigTrustCheck passes, and "" when the PC has no ProgramData folder or
 // the copy may not be trusted. Every reader of the copy goes through it; PublishThisPC and RemovePublicThisPC use PublicConfigPath,
-// because writing locks the folder first. The check and the read are two opens of the same path; nobody but an administrator can
-// rename, delete or add a file in a folder that passed, so the file cannot be swapped between them.
+// because writing locks the folder first. The check and the read are two opens of the same path: nobody but an administrator can
+// add, delete or replace a file in a folder that passed, but a PC whose C:\ProgramData itself lets everyone delete what is in it (some
+// third-party installers widen it) could have the folder renamed away between the two. Reading the bytes from the checked handle would
+// close that; it is left as a follow-up on SWP-1213-1.
 func TrustedPublicConfigPath() string {
 	p := PublicConfigPath()
 	if p == "" || PublicConfigTrustCheck == nil || PublicConfigTrustCheck(p) != nil {
