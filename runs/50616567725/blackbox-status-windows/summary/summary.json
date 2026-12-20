@@ -1,0 +1,133 @@
+{
+ "summary": {
+  "states": 10942,
+  "pass": 10941,
+  "fail": 1,
+  "missing": 0
+ },
+ "protoSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
+ "builtCommit": "9e54ad880d5f920383d51ece7ddd29550b40e856",
+ "generatedAt": "2026-12-20T11:03:04.819Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "controls in order + details and summaries + picture + visible text lines",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "mongodb",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "713c42f9ae4460eb2a09097f",
+     "screenId": "mongodb",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "service",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button MongoDB Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up MongoDB recording",
+      "button Start recording",
+      "button Back to status"
+     ],
+     "shot": "shots/713c42f9ae4460eb2a09097f-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What to record Now: Standard",
+     1
+    ],
+    [
+     "+ controls in order: summary What to record",
+     1
+    ],
+    [
+     "- details and summaries: summary What to record Now: Standard",
+     1
+    ],
+    [
+     "+ details and summaries: summary What to record",
+     1
+    ],
+    [
+     "- visible text lines: Now: Standard",
+     1
+    ],
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "controls in order: summary What to record Now: Standard",
+   1
+  ],
+  [
+   "details and summaries: summary What to record Now: Standard",
+   1
+  ],
+  [
+   "visible text lines: Now: Standard",
+   1
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "controls in order: summary What to record",
+   1
+  ],
+  [
+   "details and summaries: summary What to record",
+   1
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL mongodb",
+   1
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL who=pc",
+   1
+  ],
+  [
+   "FAIL data=real",
+   1
+  ],
+  [
+   "FAIL prob=service",
+   1
+  ],
+  [
+   "FAIL outcome=same",
+   1
+  ],
+  [
+   "FAIL drives=real",
+   1
+  ],
+  [
+   "FAIL screen=status",
+   1
+  ]
+ ]
+}
