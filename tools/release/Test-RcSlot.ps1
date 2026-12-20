@@ -94,9 +94,10 @@ try {
     Write-Auto $ad '{"enabled":true,"mode":"inline","factoryStateDir":"X:\\f","workRoot":"X:\\w"}'
     $a = Get-AutoConfig $ad
     Check ($a.Enabled -and $a.Mode -eq 'inline' -and $a.FactoryStateDir -eq 'X:\f' -and $a.WorkRoot -eq 'X:\w') 'auto: inline mode and folders are read'
-    Check ($a.AutoRoll) 'auto: rolling scope is on with automatic rc unless the file says otherwise'
-    Write-Auto $ad '{"enabled":true,"autoRoll":false}'
-    Check ((Get-AutoConfig $ad).Enabled -and -not (Get-AutoConfig $ad).AutoRoll) 'auto: "autoRoll": false turns only the scope roll off'
+    Check (-not $a.AutoRoll) 'auto: rolling scope is OFF unless rc-auto.json also says "autoRoll": true'
+    Write-Auto $ad '{"enabled":true,"autoRoll":true}'
+    Check ((Get-AutoConfig $ad).Enabled -and (Get-AutoConfig $ad).AutoRoll) 'auto: "autoRoll": true turns the scope roll on'
+    foreach ($t in '{"enabled":true,"autoRoll":false}', '{"enabled":true,"autoRoll":"yes"}', '{"enabled":false,"autoRoll":true}') { Write-Auto $ad $t; Check (-not (Get-AutoConfig $ad).AutoRoll) "auto: $t has no scope roll" }
 
     function New-RcPacket {
         param([string]$Packets, [string]$Id, [hashtable]$Steps, [string]$CompletedAt = '', [switch]$Stop, [switch]$NoCadence)

@@ -57,8 +57,8 @@ test('plan: every unfinished non-blocker item rc<=N moves to N+1, history and pr
   assert.match(p.backlogText.split('\n').find((l) => l.startsWith('  continued')), /^ {2}continued on a second line with Depends: BL-1; Moved: rc\.6 -> rc\.7; rolled at the rc\.6 freeze/, 'appended to the last line of the item');
   for (const id of ['BL-1', 'BL-5', 'BL-6', 'BL-7']) assert.equal(after.get(id).body, parseScopeItems(BASE).find((x) => x.id === id).body, `${id} untouched`);
   assert.equal(p.self.ok, true, p.self.errors.join('\n'));
-  // rc-scope: rc.6 declared with only recorded approvals (BL-1 shipped in rc.6 under its rc.5 approval); none invented; every move is a cited deferral.
-  assert.deepEqual(p.scope['rc.6'].items.map((x) => [x.id, x.approvedRef, x.approvedIn]), [['BL-1', 'cmsg_approvedOne', 'rc.5']]);
+  // rc-scope: rc.6 declared with no owner-approved item; the rc.5 approval of BL-1 is never copied into rc.6; every move is a cited deferral.
+  assert.deepEqual(p.scope['rc.6'].items, []);
   assert.equal(p.scope['rc.6'].declaredBy.policy, ROLLING_POLICY_ID);
   assert.deepEqual(p.scope['rc.6'].deferrals.map((d) => [d.id, d.ref, d.to]), [['BL-2', ROLLING_POLICY_ID, 'rc.7'], ['BL-3', ROLLING_POLICY_ID, 'rc.7'], ['BL-4', ROLLING_POLICY_ID, 'rc.7']]);
   assert.deepEqual(p.scope['rc.5'], SCOPE['rc.5']);
@@ -80,7 +80,10 @@ test('plan: before the roll the gates refuse; after it the release scope and the
     const before = run(BASE, SCOPE), after = run(p.backlogText, p.scope);
     const rules = (r) => (r.problems ?? r).map((x) => `${x.rule} ${x.id}`);
     assert.ok(rules(before).includes('S0 rc.6'), JSON.stringify(rules(before)));
-    assert.deepEqual(rules(after), [], 'S0, S1, S4, S7 pass after the roll');
+    // Only BL-1 is left: ticked for rc.6 with its approval recorded under rc.5. The roll never copies an approval, so a person records it.
+    assert.deepEqual(rules(after), ['S7 BL-1'], 'S0, S1 and S4 pass after the roll');
+    const recorded = { ...p.scope, 'rc.6': { ...p.scope['rc.6'], items: [{ id: 'BL-1', approvedRef: 'cmsg_ownerSaysRc6', markers: ['m1'] }] } };
+    assert.deepEqual(rules(run(p.backlogText, recorded)), [], 'with the owner approval recorded by a person everything passes');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -160,14 +163,19 @@ function fakeGh(s) {
       const pr = st.prs.find((p) => p.number === Number(args[2]));
       git(s.merger, 'fetch', '-q', 'origin');
       const files = pr.files ?? git(s.merger, 'diff', '--name-only', `origin/develop...origin/${pr.headRefName}`).split('\n').filter(Boolean);
-      return { code: 0, out: JSON.stringify({ headRefName: pr.headRefName, files: files.map((f) => ({ path: f })) }), err: '' };
+      const headRefOid = git(s.merger, 'rev-parse', `origin/${pr.headRefName}`);
+      return { code: 0, out: JSON.stringify({ headRefName: pr.headRefName, headRefOid, files: files.map((f) => ({ path: f })) }), err: '' };
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
+      if (st.onChecks) { const f = st.onChecks; st.onChecks = null; f(Number(args[2])); }
       const b = st.checks[Number(args[2])];
       return { code: b === 'pending' ? 8 : b === 'fail' ? 1 : 0, out: JSON.stringify([{ name: 'fast-build', bucket: b }]), err: '' };
     }
     if (args[0] === 'pr' && args[1] === 'merge') {
       const pr = st.prs.find((p) => p.number === Number(args[2]));
+      st.mergeArgs = args;
+      git(s.merger, 'fetch', '-q', 'origin');
+      if (args.includes('--match-head-commit') && git(s.merger, 'rev-parse', `origin/${pr.headRefName}`) !== val('--match-head-commit')) return { code: 1, out: '', err: 'Head branch was modified. Review and try the merge again.' };
       if (st.mergeFails > 0) { st.mergeFails -= 1; merge(pr); return { code: 1, out: '', err: 'killed after the merge' }; }
       merge(pr); pr.state = 'merged'; pr.mergedAt = st.clock().toISOString();
       return { code: 0, out: '', err: '' };
@@ -279,20 +287,35 @@ test('e2e: release notes pull request (whatsnew/<version>) is merged only when i
   try {
     const o = { repo: 'acme/app', base: 'develop', head: 'whatsnew/0.1.0-rc.6', waitMinutes: 30 };
     assert.equal(mergeGreen(o, deps).state, 'none');
-    fs.mkdirSync(path.join(s.merger, 'web', 'public', 'releases'), { recursive: true }); fs.writeFileSync(path.join(s.merger, 'web', 'public', 'releases', 'notes.json'), '{}\n');
-    git(s.merger, 'checkout', '-q', '-b', 'whatsnew/0.1.0-rc.6'); git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', 'notes'); git(s.merger, 'push', '-q', 'origin', 'HEAD');
+    const notesFile = path.join(s.merger, 'web', 'public', 'releases', 'notes.json');
+    const old = { schema: 1, releases: [{ version: '0.1.0-rc.5', headline: 'old' }] };
+    fs.mkdirSync(path.dirname(notesFile), { recursive: true }); fs.writeFileSync(notesFile, JSON.stringify(old));
+    fs.mkdirSync(path.join(s.merger, 'docs', 'whatsnew', 'fragments'), { recursive: true }); fs.writeFileSync(path.join(s.merger, 'docs', 'whatsnew', 'fragments', 'a.json'), '{}');
+    git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', 'note file'); git(s.merger, 'push', '-q', 'origin', 'HEAD:develop');
+    const notesCommit = (releases) => {
+      git(s.merger, 'checkout', '-q', '-B', 'whatsnew/0.1.0-rc.6', 'origin/develop');
+      fs.writeFileSync(notesFile, JSON.stringify({ schema: 1, releases })); fs.rmSync(path.join(s.merger, 'docs', 'whatsnew', 'fragments', 'a.json'));
+      git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', "What's new: notes and pictures for 0.1.0-rc.6"); git(s.merger, 'push', '-q', '-f', 'origin', 'HEAD');
+    };
+    git(s.merger, 'fetch', '-q', 'origin');
+    notesCommit([{ version: '0.1.0-rc.6', headline: 'new' }, ...old.releases]);
     fake.st.clock = () => new Date(clock.t);
     fake.gh(['pr', 'create', '--head', 'whatsnew/0.1.0-rc.6', '--title', 't']);
     const pr = fake.st.prs[0];
     const waited = mergeGreen(o, deps);
     assert.equal(waited.state, 'waiting'); assert.ok(clock.t - Date.parse('2026-12-20T10:00:00Z') >= 30 * 60_000, 'bounded wait used');
     fake.st.checks[pr.number] = 'pass';
+    // A notes commit that also rewrites another release's entry is not what Prepare-WhatsNew.ps1 makes: never merged.
+    notesCommit([{ version: '0.1.0-rc.6', headline: 'new' }, { version: '0.1.0-rc.5', headline: 'rewritten' }]);
+    const rewritten = mergeGreen(o, deps);
+    assert.equal(rewritten.state, 'failed'); assert.match(rewritten.reason, /notes\.json changes more than the entry of 0\.1\.0-rc\.6/);
+    notesCommit([{ version: '0.1.0-rc.6', headline: 'new' }, ...old.releases]);
     pr.files = ['web/public/releases/notes.json', 'internal/app/x.go'];
     const stray = mergeGreen(o, deps);
     assert.equal(stray.state, 'failed', 'a file outside the notes paths is never merged automatically'); assert.match(stray.reason, /internal\/app\/x\.go/);
     delete pr.files;
     assert.equal(mergeGreen(o, deps).state, 'merged');
-    assert.equal(atDevelop(s, 'web/public/releases/notes.json'), '{}');
+    assert.equal(JSON.parse(atDevelop(s, 'web/public/releases/notes.json')).releases[0].version, '0.1.0-rc.6');
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
 
@@ -341,4 +364,37 @@ test('e2e: after the roll the slot freezes develop and the packet steps publish 
     assert.equal(stepVerify(o('verify', ['--version', '0.1.0-rc.6', '--previous', 'v0.1.0-rc.5']), step), 0);
     assert.match(git(s.runtime, 'show', 'v0.1.0-rc.6:docs/BACKLOG.md'), /\*\*BL-3\*\* \[Should, P1, rc\.7\]/, 'the published rc carries the rolled scope');
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+test('e2e: a roll pull request whose content is not what the roll writes is never merged', () => {
+  const s = scratch(); const clock = { t: Date.parse('2026-12-20T10:00:00Z') }; const fake = fakeGh(s); const deps = rollDeps(s, fake, clock);
+  try {
+    const a = ensure(opts(), deps);
+    assert.equal(a.state, 'opened');
+    // Same parent, owned file, different content (someone pushed over the branch).
+    git(s.merger, 'fetch', '-q', 'origin'); git(s.merger, 'checkout', '-q', '-B', 'tamper', `origin/${a.branch}`);
+    fs.appendFileSync(path.join(s.merger, 'docs', 'BACKLOG.md'), '- [x] **BL-99** [Must, rc.6] ticked by hand\n');
+    git(s.merger, 'commit', '-q', '--amend', '-a', '--no-edit'); git(s.merger, 'push', '-q', '-f', 'origin', `HEAD:${a.branch}`);
+    fake.st.checks[a.pr] = 'pass';
+    const r = ensure(opts(), deps);
+    assert.equal(r.state, 'failed', JSON.stringify(r)); assert.match(r.reason, /not what the roll of its parent writes/);
+    assert.equal(fake.st.prs[0].state, 'open'); assert.equal(fake.st.mergeArgs, undefined, 'merge never called');
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test('e2e: a push to the roll branch after its content was checked makes the merge refuse (pinned head commit)', () => {
+  const s = scratch(); const clock = { t: Date.parse('2026-12-20T10:00:00Z') }; const fake = fakeGh(s); const deps = rollDeps(s, fake, clock);
+  try {
+    const a = ensure(opts(), deps);
+    fake.st.checks[a.pr] = 'pass';
+    fake.st.onChecks = () => {
+      git(s.merger, 'fetch', '-q', 'origin'); git(s.merger, 'checkout', '-q', '-B', 'late', `origin/${a.branch}`);
+      fs.writeFileSync(path.join(s.merger, 'app.go'), 'package main\n// slipped in\n'); git(s.merger, 'commit', '-qam', 'late'); git(s.merger, 'push', '-q', 'origin', `HEAD:${a.branch}`);
+    };
+    const r = ensure(opts(), deps);
+    assert.equal(r.state, 'failed', JSON.stringify(r)); assert.match(r.reason, /Head branch was modified/);
+    assert.ok(fake.st.mergeArgs.includes('--match-head-commit'));
+    assert.equal(fake.st.prs[0].state, 'open');
+    assert.doesNotMatch(atDevelop(s, 'app.go'), /slipped in/);
+  } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });

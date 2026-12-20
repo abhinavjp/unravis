@@ -362,8 +362,8 @@ function Get-AutoConfig {
     if ($mode -notin 'packet', 'inline') { return (& $off "$file has an unknown mode '$(Format-OneLine $mode 20)'") }
     $fs = if ($j.PSObject.Properties['factoryStateDir'] -and $j.factoryStateDir) { [string]$j.factoryStateDir } else { Get-FactoryStateDir }
     $wr = if ($j.PSObject.Properties['workRoot'] -and $j.workRoot) { [string]$j.workRoot } else { 'D:\Scratch\rc-cadence' }
-    # Rolling scope (owner standing policy 20 Dec 2026, tools/release/rc-roll.mjs): on unless the file says "autoRoll": false.
-    $roll = -not ($j.PSObject.Properties['autoRoll'] -and $j.autoRoll -is [bool] -and -not $j.autoRoll)
+    # Rolling scope (owner standing policy 20 Dec 2026, tools/release/rc-roll.mjs): OFF unless the file also says "autoRoll": true.
+    $roll = [bool]($j.PSObject.Properties['autoRoll'] -and $j.autoRoll -is [bool] -and $j.autoRoll)
     return [pscustomobject]@{ Enabled = $true; Mode = $mode; File = $file; Why = ''; FactoryStateDir = $fs; WorkRoot = $wr; AutoRoll = $roll }
 }
 

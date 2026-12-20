@@ -97,12 +97,10 @@ export function planRoll({ backlogText, scope, target, date, baseText = null }) 
   const key = `rc.${target}`, nextKey = `rc.${next}`;
   let declared = false;
   if (!out[key]) {
-    out[key] = { declaredBy: { policy: ROLLING_POLICY_ID, at: date, note: `Declared at the rc.${target} freeze by tools/release/rc-roll.mjs: only approvals already recorded for an item are listed; unfinished items were carried forward (deferrals).` }, items: [], deferrals: [] };
+    // The policy covers an rc entry only when no owner-approved item is in it: the declared entry lists none, and no approval is ever copied
+    // from another rc. A ticked item tagged rc.N without its own record stays a finding of the requirements chain (S7) for a person.
+    out[key] = { declaredBy: { policy: ROLLING_POLICY_ID, at: date, note: `Declared at the rc.${target} freeze by tools/release/rc-roll.mjs: no owner-approved item; unfinished items were carried forward (deferrals).` }, items: [], deferrals: [] };
     declared = true;
-    // A ticked item tagged rc.target needs its scope record (S7). Only an approval already recorded for that id is copied; none is invented.
-    const approvals = new Map();
-    for (const [k, v] of Object.entries(scope ?? {})) if (/^rc\.\d+$/.test(k)) for (const x of v?.items ?? []) if (/^cmsg_[A-Za-z0-9]+$/.test(x?.approvedRef ?? '') && !approvals.has(x.id)) approvals.set(x.id, { ...x, approvedIn: k });
-    for (const it of parsed) if (it.rc === target && it.ticked && !it.dropped && approvals.has(it.id) && !out[key].items.some((x) => x.id === it.id)) out[key].items.push(approvals.get(it.id));
   }
   out[key].items ??= []; out[key].deferrals ??= [];
   for (const m of moves) {
@@ -179,18 +177,66 @@ export const OWNED = {
 const ownerOf = (head) => (String(head).startsWith(BRANCH_PREFIX) ? OWNED.roll : OWNED.notes);
 
 /** Waits (bounded) for the required checks of an open roll pull request, merges it when they pass and it changes only its own paths. */
-function settle(deps, { repo, pr, waitMs, now0 }) {
-  const view = ghJson(deps.gh(['pr', 'view', String(pr.number), '--repo', repo, '--json', 'files,headRefName']));
+const git1 = (deps, args) => { const r = deps.git(args); return r.code === 0 ? r.out : null; };
+const showAt = (deps, rev, file) => git1(deps, ['show', `${rev}:${file}`]);
+
+/**
+ * The pull request's head commit is exactly what this automation would write: one commit on a commit of origin/<base>, changing only its
+ * own paths, and (roll) equal to planRoll of its parent, or (notes) the Prepare-WhatsNew.ps1 shape: fragments only deleted, pictures only
+ * added or changed, notes.json changed only in the entry of its version. Returns null when it is, else why not (a person looks).
+ */
+export function verifyContent(deps, { head, oid, base }) {
+  if (!/^[0-9a-f]{40}$/.test(oid ?? '')) return 'the head commit of the pull request cannot be read';
+  if (deps.git(['fetch', '--quiet', 'origin', `+refs/heads/${head}:refs/remotes/origin/${head}`, `+refs/heads/${base}:refs/remotes/origin/${base}`]).code !== 0) return `git fetch of ${head} failed`;
+  if ((git1(deps, ['rev-parse', `refs/remotes/origin/${head}`]) ?? '').trim() !== oid) return `branch ${head} is not at the head commit GitHub reported`;
+  const parents = (git1(deps, ['rev-list', '--parents', '-n', '1', oid]) ?? '').trim().split(/\s+/).slice(1);
+  if (parents.length !== 1) return 'the pull request is not one commit on develop';
+  const [p] = parents;
+  if (deps.git(['merge-base', '--is-ancestor', p, `refs/remotes/origin/${base}`]).code !== 0) return `its parent ${p.slice(0, 7)} is not on ${base}`;
+  const status = (git1(deps, ['-c', 'core.quotepath=off', 'diff', '--name-status', '--no-renames', p, oid]) ?? '').trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
+  if (!status.length) return 'it changes nothing';
+  const message = git1(deps, ['log', '-1', '--format=%B', oid]) ?? '';
+  const roll = /^auto-roll\/rc\.(\d+)-([0-9a-f]{7})$/.exec(head);
+  if (roll) {
+    if (!p.startsWith(roll[2])) return 'its parent is not the develop commit its branch names';
+    const date = /^Roll-Date: (\d{4}-\d{2}-\d{2})$/m.exec(message)?.[1];
+    if (!date) return 'its commit has no Roll-Date';
+    if (status.some(([, f]) => !OWNED.roll(f))) return 'it changes files a roll does not own';
+    const b = showAt(deps, p, BACKLOG), sc = showAt(deps, p, SCOPE);
+    let scope; try { scope = JSON.parse(sc); } catch { return `${SCOPE} at its parent is not JSON`; }
+    const plan = planRoll({ backlogText: b ?? '', scope, target: Number(roll[1]), date });
+    if (showAt(deps, oid, BACKLOG) !== plan.backlogText || showAt(deps, oid, SCOPE) !== scopeJson(plan.scope)) return 'its content is not what the roll of its parent writes';
+    return null;
+  }
+  const notes = /^whatsnew\/(\d+\.\d+\.\d+(?:-rc\.\d+)?)$/.exec(head);
+  if (!notes) return 'not a branch this automation owns';
+  if (message.split('\n')[0] !== `What's new: notes and pictures for ${notes[1]}`) return 'its commit is not the one Prepare-WhatsNew.ps1 makes';
+  for (const [st, f] of status) {
+    if (f.startsWith('docs/whatsnew/fragments/') ? st !== 'D' : f.startsWith('web/public/whatsnew/') ? !['A', 'M'].includes(st) : f !== 'web/public/releases/notes.json' || st !== 'M') return `it changes ${f} (${st}) in a way Prepare-WhatsNew.ps1 does not`;
+  }
+  let before, after;
+  try { before = JSON.parse(showAt(deps, p, 'web/public/releases/notes.json')); after = JSON.parse(showAt(deps, oid, 'web/public/releases/notes.json')); } catch { return 'notes.json cannot be read'; }
+  const others = (n) => JSON.stringify({ ...n, releases: (n?.releases ?? []).filter((r) => r?.version !== notes[1]) });
+  if (others(before) !== others(after) || !(after?.releases ?? []).some((r) => r?.version === notes[1])) return `notes.json changes more than the entry of ${notes[1]}`;
+  return null;
+}
+
+function settle(deps, { repo, pr, waitMs, now0, base = 'develop' }) {
+  const view = ghJson(deps.gh(['pr', 'view', String(pr.number), '--repo', repo, '--json', 'files,headRefName,headRefOid']));
   const files = Array.isArray(view?.files) ? view.files.map((f) => String(f.path)) : null;
   if (!files) return { state: 'failed', pr: pr.number, url: pr.url, reason: 'the changed files of the pull request cannot be read' };
   const own = ownerOf(view.headRefName ?? pr.headRefName);
   const stray = files.filter((f) => !own(f));
   if (!files.length || stray.length) return { state: 'failed', pr: pr.number, url: pr.url, reason: `pull request #${pr.number} changes ${stray.length ? `files it does not own (${stray.slice(0, 3).join(', ')})` : 'nothing'}: a person looks; never merged automatically` };
+  const oid = String(view.headRefOid ?? '');
+  const wrong = verifyContent(deps, { head: view.headRefName ?? pr.headRefName, oid, base });
+  if (wrong) return { state: 'failed', pr: pr.number, url: pr.url, reason: `pull request #${pr.number}: ${wrong}; a person looks, never merged automatically` };
   for (;;) {
     const c = checksOf(deps, repo, pr.number);
     if (c.state === 'fail') return { state: 'failed', pr: pr.number, url: pr.url, reason: `required check failed on the roll pull request: ${c.detail}` };
     if (c.state === 'pass') {
-      const m = deps.gh(['pr', 'merge', String(pr.number), '--repo', repo, '--merge', '--delete-branch']);
+      // Only the commit verified above: a push to the branch after the check makes GitHub refuse the merge.
+      const m = deps.gh(['pr', 'merge', String(pr.number), '--repo', repo, '--merge', '--delete-branch', '--match-head-commit', oid]);
       if (m.code !== 0) return { state: 'failed', pr: pr.number, url: pr.url, reason: `merge of the roll pull request failed: ${(m.err || m.out).slice(0, 200)}` };
       return { state: 'merged', pr: pr.number, url: pr.url, checks: c.detail };
     }
@@ -210,7 +256,7 @@ export function ensure(opts, deps) {
   const open = ghJson(deps.gh(['pr', 'list', '--repo', repo, '--state', 'open', '--base', base, '--limit', '100', '--json', 'number,headRefName,createdAt,url']));
   if (!Array.isArray(open)) return { state: 'failed', reason: 'gh pr list failed' };
   const mine = open.filter((p) => String(p.headRefName).startsWith(BRANCH_PREFIX)).sort((a, b) => a.number - b.number);
-  if (mine.length) return settle(deps, { repo, pr: mine[0], waitMs, now0 });
+  if (mine.length) return settle(deps, { repo, pr: mine[0], waitMs, now0, base });
   // 2. A person closed one for this rc without merging: respected until its branch is deleted.
   const closed = ghJson(deps.gh(['pr', 'list', '--repo', repo, '--state', 'closed', '--base', base, '--limit', '100', '--json', 'number,headRefName,mergedAt,url']));
   if (!Array.isArray(closed)) return { state: 'failed', reason: 'gh pr list (closed) failed' };
@@ -248,7 +294,7 @@ export function ensure(opts, deps) {
       const tree = deps.git(['write-tree'], { env });
       if (tree.code !== 0) return { state: 'failed', ...info, reason: 'git write-tree failed' };
       const msg = [`Roll rc.${target} scope forward: ${plan.moves.length} unfinished item(s) to rc.${target + 1}`, '', ...summaryLines(plan, target), '',
-        `Made by tools/release/rc-roll.mjs under the rolling rc policy ${ROLLING_POLICY_ID} (no AI). Nothing is dropped; priorities, history and requirements are unchanged.`].join('\n');
+        `Roll-Date: ${date}`, '', `Made by tools/release/rc-roll.mjs under the rolling rc policy ${ROLLING_POLICY_ID} (no AI). Nothing is dropped; priorities, history and requirements are unchanged.`].join('\n');
       const commit = deps.git(['commit-tree', tree.out.trim(), '-p', tip, '-m', msg]);
       if (commit.code !== 0) return { state: 'failed', ...info, reason: 'git commit-tree failed' };
       const push = deps.git(['push', 'origin', `${commit.out.trim()}:refs/heads/${branch}`]);
@@ -263,7 +309,7 @@ export function ensure(opts, deps) {
   const url = pr.out.trim().split('\n').at(-1);
   const number = Number(/\/pull\/(\d+)/.exec(url)?.[1]);
   if (!waitMs || !number) return { state: 'opened', ...info, branch, url, pr: number || null };
-  const settled = settle(deps, { repo, pr: { number, url, headRefName: branch, createdAt: deps.now().toISOString() }, waitMs, now0 });
+  const settled = settle(deps, { repo, pr: { number, url, headRefName: branch, createdAt: deps.now().toISOString() }, waitMs, now0, base });
   return { ...info, branch, ...settled, state: settled.state === 'waiting' ? 'opened' : settled.state };
 }
 
@@ -272,7 +318,7 @@ export function mergeGreen(opts, deps) {
   if (!Array.isArray(open)) return { state: 'failed', reason: 'gh pr list failed' };
   const pr = open.find((p) => p.headRefName === opts.head);
   if (!pr) return { state: 'none', head: opts.head };
-  return { head: opts.head, ...settle(deps, { repo: opts.repo, pr, waitMs: Math.max(0, opts.waitMinutes ?? 0) * 60_000, now0: deps.now() }) };
+  return { head: opts.head, ...settle(deps, { repo: opts.repo, pr, waitMs: Math.max(0, opts.waitMinutes ?? 0) * 60_000, now0: deps.now(), base: opts.base }) };
 }
 
 // ---- command line -------------------------------------------------------------------------------------------------------------

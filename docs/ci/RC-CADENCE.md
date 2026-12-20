@@ -103,16 +103,18 @@ at each freeze, unfinished non-blocking items carry forward with their priority,
 and go first; no recurring scope approvals. Excluded: `Blocker: true` items, drops, security/credential/rights/deletion approvals, and the CI,
 completeness, feature-group, What's new and drift gates (unchanged).
 
-- **When:** in the slot's scope step (`Step-Scope`), when `rc-status.mjs --preflight` or `check-release-scope.mjs` refuses rc.N and automatic rc
-  is on (`rc-auto.json` enabled; `"autoRoll": false` turns only this off). The gates are not weakened: they run again on the next green G.
+- **When:** in the slot's scope step (`Step-Scope`), when `rc-status.mjs --preflight` or `check-release-scope.mjs` refuses rc.N, automatic rc
+  is on and `rc-auto.json` also says `"autoRoll": true` (off by default), no release is in flight and a product change waits. The gates are not weakened: they run again on the next green G.
 - **What:** `node tools/release/rc-roll.mjs ensure --target N --wait-minutes 30` from the repository folder. On the tip of `origin/develop`,
   every item tagged rc.M (M <= N) that is not merged, not dropped and not a designated blocker gets its tag changed to rc.(N+1) and
   `; Moved: rc.M -> rc.(N+1); carried forward at the rc.N freeze ...` appended (plus `Owner-Delegation: <policy id>` when it has none).
   Earlier `Moved:` entries stay, so the first promised rc (age) and the number of moves stay readable. `rc-scope.json`: an absent `rc.N`
-  entry is declared (`declaredBy`, items only from approvals already recorded for the same id), each move is a deferral citing the policy,
+  entry is declared (`declaredBy`, no items: no approval is ever copied from another rc), each move is a deferral citing the policy,
   and an approved rc.N item takes its approval record to rc.(N+1). No AI; the commit is made without a work tree (the checkout is not touched).
 - **Through the gates:** one pull request `auto-roll/rc.N-<sha7>` into develop. The same command later waits (bounded) for develop's
-  required checks (`fast-build`) and merges it when they pass. develop needs no review (0 approvals) and repository auto-merge is off, so
+  required checks (`fast-build`) and merges it when they pass, and only when its head is one commit on develop whose content equals what the
+  roll of its parent writes (notes: the Prepare-WhatsNew shape, only its version's entry changed); the merge is pinned to that verified
+  head (`--match-head-commit`). Anything else is left for a person. develop needs no review (0 approvals) and repository auto-merge is off, so
   the slot merges it itself. Outcomes: `opened`/`merged` (slot `skipped`, next slot freezes at a green develop commit that holds the roll),
   `waiting` (`busy`), `clean` (nothing to roll: the real refusal stands, or "waiting for a green develop run that contains it"), `blocked`
   (designated blockers only: they hold the release and are named), `failed`/`refused` (slot `failed`: red required check, push or
