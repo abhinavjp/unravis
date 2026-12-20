@@ -84,6 +84,19 @@ const STATES = {
     P(s)('ci').data.running = [{ what: 're-check develop (full CI)', workflow: 'ci.yml', sha: 'f7f7a678', minutes: 4, recheck: true }];
     P(s)('watchdog').data.open = P(s)('watchdog').data.open.map((e) => ({ ...e, attempts: 1 }));
     return s; },
+  // BL-1235: the 20 Dec reality. rc.97 runs (state.json still says rc.96 done); the switch and slot gates fail; Home Stretch is stopped.
+  releasing: (s) => { calm(s); const now = s.generatedAt;
+    gate(s, 'auto', 'fail', 'rc-auto.json does not exist'); gate(s, 'slot', 'fail', 'Disabled');
+    // The 20 Dec live shape: the sweep's count is old, the item records are current. That is not a missing reading.
+    Object.assign(P(s)('pipeline'), { status: 'STALE', reading: 'stale', asOf: now - 2 * H });
+    for (const g of P(s)('rc').data.gates) g.scope = ['auto', 'slot'].includes(g.id) ? 'next' : 'cut';
+    const live = { reading: 'live', source: 'release data folder', asOf: now - MIN };
+    s.releaseTruth = { latestPublished: { ...live, tag: 'v0.1.0-rc.96', publishedAt: now - 23 * H }, currentExecution: { ...live, version: '0.1.0-rc.97', stage: 'Pinned', state: 'running', holder: { pid: 54608, alive: true }, candidate: '95b8b31640d3' },
+      frozenCandidate: { ...live, commit: '95b8b31640d3', why: 'master head has green CI' }, nextScheduled: { ...live, at: null, text: 'not scheduled: automatic release is OFF' }, mandatory: [], advisory: [] };
+    Object.assign(P(s)('homestretch'), { health: 'blocked', summary: 'Home Stretch app is not running on this PC', data: { state: 'stopped', why: 'homestretch.exe is not running', ready: false, url: null, apps: [],
+      install: { exe: 'D:\\Projects\\unravis-ci-live\\homestretch.exe', build: { revision: '8c67a8c33', time: '2026-12-02T09:57:02Z', modified: false } },
+      actions: [{ id: 'homestretch.open', label: 'Open Home Stretch', consent: false, enabled: false, why: 'it is not ready' }, { id: 'homestretch.start', label: 'Start Home Stretch', consent: true, enabled: true, why: 'starts it and checks it answers' }, { id: 'homestretch.diagnose', label: 'Diagnose', consent: false, enabled: true, why: 'read-only' }] } });
+    return s; },
   // Long text and many rows: the layout must still fit, and projects sort and collapse.
   stress: (s) => { const now = s.generatedAt;
     const long = 'A very long decision title that keeps going to see that the inbox wraps it rather than pushing the page past the fold';
@@ -102,7 +115,7 @@ const STATES = {
     gate(s, 'hold', 'fail', x);
     return s; },
 };
-const FIT = ['today', 'normal', 'blocked', 'degraded', 'recovery', 'stress'];
+const FIT = ['today', 'normal', 'blocked', 'degraded', 'recovery', 'stress', 'releasing'];
 // Design text that is not a claim (the claims check fails anything else that has no reading).
 const LABELS = [/^Factory$/, /^Home Stretch ↗$/, /^All details$/, /^\?$/, /^·$/, /^Scope$/, /^Build$/, /^Check$/, /^Release$/, /^›$/, /^Needs you$/, /^See why ›$/, /^Answer$/,
   /^Must-haves verified$/, /^work items$/, /^For the factory ·$/, /^Factory parts ·$/, /^Workers$/, /^Runner$/, /^Advisory: holds no release$/, /^holds the release$/, /^advisory$/];
@@ -162,6 +175,33 @@ test('the home page', { skip }, async (t) => {
       if (process.env.SHOTS) { fs.mkdirSync(process.env.SHOTS, { recursive: true }); await page.screenshot({ path: path.join(process.env.SHOTS, `${state}-${width}x${height}.png`) }); }
       await page.close();
     }
+  });
+
+  await sub(t, 'BL-1235: a run in progress is the release state; Home Stretch actions ask first and report the verified result', async () => {
+    const { page, errors } = await open('releasing');
+    assert.equal((await page.textContent('.verdict h1')).trim(), '0.1.0-rc.97 is being released');
+    assert.match(await page.textContent('.verdict p'), /Stage Pinned, frozen candidate 95b8b31\. The next cut waits: automatic release is off, the rc slot task will not run\./);
+    assert.match(await page.textContent('.line'), /Releasing rc\.97/);
+    await page.click('.verdict h1 button');
+    const rc = await page.textContent('#dBody');
+    assert.match(rc, /Latest published\s*v0\.1\.0-rc\.96/); assert.match(rc, /Running now\s*0\.1\.0-rc\.97: running at Pinned, pid 54608 alive/); assert.match(rc, /Frozen candidate\s*95b8b31/);
+    await page.keyboard.press('Escape');
+    await page.click('header [data-open="link:hs"]');
+    assert.match(await page.textContent('#dBody'), /Not running.*Installed\s*build 8c67a8c33 of 2026-12-02/s);
+    assert.deepEqual(await page.$$eval('#dBody [data-act]', (b) => b.map((x) => x.textContent.trim())), ['Start Home Stretch', 'Diagnose'], 'only what fits the state');
+    const posts = [];
+    await page.route('**/api/action/**', (route) => { posts.push(route.request().postDataJSON()); route.fulfill({ json: { outcome: 'ready', detail: 'started: verified ready, answers on port 60801' } }); });
+    page.once('dialog', (d) => d.dismiss());
+    await page.click('#dBody [data-act="homestretch.start"]');
+    await page.waitForTimeout(100);
+    assert.equal(posts.length, 0, 'declining the question sends nothing');
+    page.once('dialog', (d) => d.accept());
+    await page.click('#dBody [data-act="homestretch.start"]');
+    await page.waitForFunction(() => /ready/.test(document.getElementById('actOut')?.textContent || ''));
+    assert.equal(posts.length, 1); assert.equal(posts[0].confirm, true);
+    assert.match(await page.textContent('#actOut'), /Start Home Stretch: ready\. started: verified ready, answers on port 60801/);
+    assert.deepEqual(errors, []);
+    await page.close();
   });
 
   await sub(t, 'every visible text is a claim with a reading, or a fixed label', async () => {
