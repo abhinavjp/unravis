@@ -38,10 +38,12 @@ const HOUR = 3_600_000;
 export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7 };
 const PREFIX = 'rp-';
 // Needs the owner, a prototype or a new collector/agent (CLAUDE.md: deferred without the owner's go).
-const OWNER_GATE = /needs? (?:an? )?(?:owner(?:['’]s)? )?(?:decision|go|answer|approval)|owner (?:decision|go) (?:needed|first)|waits? for the owner|awaiting the owner|prototype first|design changes need a prototype|new (?:collector|agent)\b/iu;
+const OWNER_GATE = /needs? (?:an? )?(?:owner(?:['’]s)? )?(?:decision|go|answer|approval)|owner (?:decision|go) (?:needed|first)|waits? for the owner|awaiting the owner|prototype first|design changes need a prototype|new (?:collector|agent)\b|\bnachi\b|\bdeferred\b|\bowner go\b|\bowner action\b|\b(?:the )?owner (?:runs|changes|enters|connects|checks|tests|tries|confirms)\b/iu;
 // Starter's unsafe classes plus UI work, which goes through the prototype pipeline and fidelity gate with a person.
 // Read from the section, the row's tags and its first sentence (what the row is), not from prose that only mentions a word.
 const UNSAFE = /(?:^|[^a-z])(?:ui|ux|screens?|prototypes?|wireframe|svelte|css|security|secure|crypto(?:graphy)?|auth|password|secrets?|releases?|promotion|promote|delet(?:e|ion|ing)|purge|wipe)(?:[^a-z]|$)/iu;
+// UI work said anywhere in the row: it goes through the prototype pipeline with a person.
+const UI_WORK = /\b(?:UI|copy)(?: and copy)? only\b|\bwizard steps?\b|\bbuttons?\b|\bpop-?ups?\b|\bdisclosure\b|\bdialogs?\b|\btray\b|\bweb\/src\b|\.svelte\b/iu;
 const ENABLEMENT = /factory|home ?stretch|homestretch|(?:^|[^a-z])ci(?:[^a-z]|$)|pipeline|prepush|(?:^|[^a-z])gates?(?:[^a-z]|$)|runner hub|watchdog|conductor|tooling|github actions|forge/iu;
 const DENIED_PATH = /^(?:tools\/(?:factory|ci|release)|\.github|\.githooks|\.claude|sql|docs\/factory)(?:\/|$)/iu;
 const BRANCH_IN_TEXT = /`((?:claude|fix|feat|feature|chore|hs|ops)\/[A-Za-z0-9._/-]+)`/gu;
@@ -50,7 +52,7 @@ const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 const names = (id, text) => new RegExp(`(?<![a-z0-9])${escape(id)}(?![a-z0-9])`, 'iu').test(text ?? '');
 export const packetIdOf = (id) => `${PREFIX}${id.toLowerCase()}`;
 export const branchOf = (id) => `claude/${id.toLowerCase()}-factory`;
-export const laneOf = (row) => (ENABLEMENT.test(`${row.section} ${tagsOf(row.body)}`) ? 'enablement' : 'product');
+export const laneOf = (row) => (ENABLEMENT.test(`${row.section} ${tagsOf(row.body)} ${sentenceOf(row.body)}`) ? 'enablement' : 'product');
 const tagsOf = (body = '') => /^\s*\[([^\]]*)\]/u.exec(body)?.[1] ?? '';
 const sentenceOf = (body = '') => body.replace(/^\s*\[[^\]]*\]\s*/u, '').split(/(?<=[.!?])\s/u)[0];
 const titleOf = (body = '') => sentenceOf(body).slice(0, 120);
@@ -109,9 +111,14 @@ export function planReplenish({ ready, refs, pulls, pullsComplete, packets, clai
     if (!/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+[a-z]?$/u.test(id)) { skip('unparsable id', id); continue; }
     if (packetIds.has(packetIdOf(id))) { skip('already has a packet', id); continue; }
     // Completion evidence first: a row whose work already merged is waiting for its live check, not for another worker.
-    if (/(?:^|[;\s])Merged:\s*#?\d/u.test(row.body)) { skip('merged, awaiting its live check', id); continue; }
+    if (/(?:^|[;\s])Merged:\s*#?\d/u.test(row.body) || /\bnot (?:yet )?live[- ]verified\b|\bbuilt(?:,| and)[^.;]{0,40}not (?:yet )?(?:live[- ])?(?:verified|checked)/iu.test(row.body)) {
+      skip('built or merged, awaiting its live check', id); continue;
+    }
+    if (/\bverified live\b|(?<!not (?:yet )?)\blive[- ]verified\b/iu.test(row.body)) { skip('verified, awaiting its tick', id); continue; }
+    // An unattended worker needs a concrete target: a one-line row with no tags, path or detail is for a person to groom first.
+    if (sentenceOf(row.body).length < 60 && !/[`\/]|\.(?:go|ts|mjs)\b/u.test(row.body) && !tagsOf(row.body)) { skip('too vague to act on unattended', id); continue; }
     if (OWNER_GATE.test(`${row.section} ${row.body}`)) { skip('needs the owner', id); continue; }
-    if (UNSAFE.test(`${row.section} ${tagsOf(row.body)} ${sentenceOf(row.body)}`)) { skip('UI, security, release or data class: needs a person', id); continue; }
+    if (UNSAFE.test(`${row.section} ${tagsOf(row.body)} ${sentenceOf(row.body)}`) || UI_WORK.test(row.body)) { skip('UI, security, release or data class: needs a person', id); continue; }
     if (refs.some((ref) => names(id, ref))) { skip('a branch or worktree names it', id); continue; }
     if (pulls.some((pr) => (pr.state === 'open' || pr.merged_at) && names(id, `${pr.head?.ref ?? ''} ${pr.title ?? ''} ${pr.body ?? ''}`))) {
       skip('an open or merged PR names it', id); continue;
@@ -307,7 +314,8 @@ export async function publishPacket(entry, { repo, stateDir, dir, run, now, star
 
 /** One replenish pass: publish finished packets, then fill free slots. act=false writes nothing. */
 export async function replenish({ root = process.cwd(), env = process.env, run = runGit, facts, act = false, now = Date.now(),
-  pulls: suppliedPulls, readUsageFacts, preview = false } = {}) {
+  pulls: suppliedPulls, readUsageFacts, preview = false,
+  addRun = (command, args, cwd) => runGit(command, args, cwd, 180_000) } = {}) {
   const stateDir = stateDirOf(env);
   const config = readConfig(stateDir);
   const report = { generatedAt: new Date(now).toISOString(), enabled: config.enabled, acting: act && config.enabled, published: [] };
@@ -337,9 +345,10 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const refs = refsOut === null || trees === null ? null : [
     ...refsOut.split(/\r?\n/u).filter(Boolean).map((r) => r.replace(/^origin\//u, '')),
     ...trees.split(/\r?\n/u).filter((l) => l.startsWith('branch refs/heads/')).map((l) => l.slice('branch refs/heads/'.length))];
-  const github = facts?.github?.value ?? facts?.github;
-  const pulls = suppliedPulls ?? (github && !github.unknown && !facts?.github?.unknown ? github.pulls : null);
-  const pullsComplete = suppliedPulls ? true : github?.truncated?.pulls === false;
+  // Its own complete PR list (every open and every merged PR), the same in the scheduled pass and the dry run: the conductor's
+  // observation only keeps recently merged PRs, which would let an older merged item be picked again.
+  const pulls = suppliedPulls ?? readPulls(run, root);
+  const pullsComplete = Array.isArray(pulls);
   // The hub reading is not the local plan's, but a fresh one at its reserve still holds new work; a stale one is reported, not used.
   let usageStop = null, usageNote = 'no supported local usage source; configured start budget applies';
   const usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
@@ -367,7 +376,12 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
     const claimDir = path.join(dir, 'claims', id);
     try { fs.mkdirSync(claimDir, { recursive: true }); fs.mkdirSync(path.join(claimDir, 'owner')); } catch { continue; } // claimed already
     const worktree = path.join(config.worktreeRoot, id);
-    if (git(run, repo, ['worktree', 'add', '-b', branchOf(pick.id), worktree, 'origin/develop']) === null) {
+    // A full checkout takes about 10 s here: its own bound, longer than the conductor's 30 s per-command cap leaves under load.
+    if (git(addRun, repo, ['worktree', 'add', '-b', branchOf(pick.id), worktree, 'origin/develop']) === null) {
+      // A half-made add can leave the branch or folder behind; either would claim the item for good.
+      git(run, repo, ['worktree', 'remove', '--force', worktree]);
+      git(run, repo, ['worktree', 'prune']);
+      git(run, repo, ['branch', '-D', branchOf(pick.id)]);
       fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
       report.started.push({ id: pick.id, result: 'worktree could not be created' });
       continue;
@@ -393,22 +407,24 @@ function writeStatus(dir, report) {
   return report;
 }
 
-export function runGit(command, args, cwd) {
-  return spawnSync(command, args, { cwd, encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 32 * 1024 * 1024,
+export function runGit(command, args, cwd, timeout = 60_000) {
+  return spawnSync(command, args, { cwd, encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 32 * 1024 * 1024,
     env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } });
 }
 
 // Dry run: the open and merged PR lists come from gh (the conductor passes its own observation instead).
-export function readPulls(run, root, limit = 1000) {
+export function readPulls(run, root, limit = 5000) {
   const list = (state) => {
     const r = run('gh', ['pr', 'list', '--state', state, '--limit', String(limit), '--json', 'headRefName,title,body,state,mergedAt'], root);
     if (r?.status !== 0) return null;
-    const rows = JSON.parse(r.stdout);
+    let rows;
+    try { rows = JSON.parse(r.stdout); } catch { return null; }
+    if (!Array.isArray(rows)) return null;
     return { rows, truncated: rows.length >= limit };
   };
   const open = list('open');
   const merged = list('merged');
-  if (!open || open.truncated || !merged) return null;
+  if (!open || open.truncated || !merged || merged.truncated) return null;
   return [...open.rows, ...merged.rows].map((pr) => ({ head: { ref: pr.headRefName }, title: pr.title, body: pr.body ?? '',
     state: pr.state === 'OPEN' ? 'open' : 'closed', merged_at: pr.mergedAt || null }));
 }

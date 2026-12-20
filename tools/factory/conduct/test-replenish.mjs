@@ -13,16 +13,19 @@ const config = { ...DEFAULTS, enabled: true, maxActive: 2, maxStartsPer5h: 2, ma
 const none = { product: { ms: 0, tokens: 0 }, enablement: { ms: 0, tokens: 0 } };
 const BACKLOG = [
   '## Planned now (owner wants these built)',
-  '- [ ] **BL-10** Parse the recorder timestamps in UTC.',
+  '- [ ] **BL-10** Parse the recorder timestamps in UTC in `internal/recorder/clock.go` and keep the offset.',
   '- [ ] **BL-11** [Must] Recorder keeps its queue across restarts. Moved: rc.90 -> rc.91',
   '- [ ] **BL-12** [Must, factory] Watchdog names the stalled job. Moved: rc.90 -> rc.91; Moved: rc.91 -> rc.92',
   '- [ ] **BL-13** [Must, UI] Status screen says stopped.',
-  '- [ ] **BL-14** Collector retries; needs an owner decision on the limit.',
-  '- [ ] **BL-15** Export keeps column order.',
+  '- [ ] **BL-14** Collector retries in `internal/collect`; needs an owner decision on the limit.',
+  '- [ ] **BL-15** Export keeps the column order of `internal/export` when a column is hidden.',
+  '- [ ] **BL-18** Inline fixes still owed.',
   '- [ ] **BL-16** Import dedupes rows. Merged: #900',
   '- [ ] **BL-17** Depends on BL-99. Something blocked.',
+  '- [ ] **BL-21** Reader for `internal/x`. Verified LIVE on 2026-11-25 against the real store.',
+  '- [ ] **BL-19** Deep sampler in `internal/bbsql/x.go`, written and unit-tested, NOT live-verified.',
   '## Side work (branch `claude/side-stream`)',
-  '- [ ] **BL-20** Side stream item.',
+  '- [ ] **BL-20** Side stream item in `internal/side`.',
 ].join('\n');
 const ready = () => buildQueue({ backlogText: BACKLOG, limit: 100 }).ready;
 const plan = (over = {}) => planReplenish({ ready: ready(), refs: ['develop', 'claude/side-stream'], pulls: [], pullsComplete: true,
@@ -39,9 +42,12 @@ test('approval boundaries, completion evidence, dependencies and another workstr
   const out = plan({ config: { ...config, maxActive: 4, maxStartsPer5h: 4 } });
   assert.match(skipped(out, 'BL-13'), /UI/u);
   assert.equal(skipped(out, 'BL-14'), 'needs the owner');
-  assert.equal(skipped(out, 'BL-16'), 'merged, awaiting its live check');
+  assert.equal(skipped(out, 'BL-16'), 'built or merged, awaiting its live check');
+  assert.equal(skipped(out, 'BL-19'), 'built or merged, awaiting its live check');
+  assert.equal(skipped(out, 'BL-21'), 'verified, awaiting its tick');
   assert.equal(skipped(out, 'BL-20'), 'its section belongs to an existing branch');
   assert.ok(!out.picks.some((p) => p.id === 'BL-17'), 'open dependency is not ready');
+  assert.equal(skipped(out, 'BL-18'), 'too vague to act on unattended');
 });
 
 test('one claim per item: packet, branch, worktree branch, open or merged PR', () => {
@@ -162,6 +168,16 @@ test('select, claim, dispatch (packet), no duplicate, then verify and open one P
     const worktree = path.join(roots, id);
     assert.equal(sh(worktree, 'rev-parse', '--abbrev-ref', 'HEAD'), branchOf('BL-11'));
     const second = await replenish({ root: repo, env, run, act: true, now: NOW + 60_000, pulls: [] });
+    // A failed worktree add leaves no branch or claim behind (it would claim the item for good).
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['node', 'worker.mjs'], allowedRoots: [roots] },
+      replenish: { enabled: true, maxActive: 2, maxStartsPer5h: 2 } }));
+    const failed = await replenish({ root: repo, env, run, act: true, now: NOW + 120_000, pulls: [],
+      addRun: (c, a, cwd) => { runGit(c, ['branch', branchOf('BL-10'), 'origin/develop'], cwd); return { status: 128, stdout: '' }; } });
+    assert.deepEqual(failed.started, [{ id: 'BL-10', result: 'worktree could not be created' }]);
+    assert.equal(runGit('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branchOf('BL-10')}`], repo).status, 1);
+    assert.equal(fs.existsSync(path.join(state, 'replenish', 'claims', packetIdOf('BL-10'), 'owner')), false);
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['node', 'worker.mjs'], allowedRoots: [roots] },
+      replenish: { enabled: true } }));
     assert.equal(second.stop, 'all replenish slots are in flight');
     assert.equal(fs.readFileSync(path.join(state, 'replenish', 'claims.jsonl'), 'utf8').trim().split('\n').length, 1);
 
