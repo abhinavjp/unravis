@@ -42,7 +42,7 @@ var (
 	// FILE_SHARE_READ|WRITE|DELETE, so the live recorder is never blocked. A test wraps it to prove that nothing is opened any other way.
 	opsOpenFile = guard.OpenShared
 	// opsConfigPath says where the recorder's settings file is for reading the SQL profile. A test points it at a temp file.
-	opsConfigPath = func() string { return blackbox.PublicConfigPath() }
+	opsConfigPath = func() string { return blackbox.TrustedPublicConfigPath() }
 )
 
 const (
@@ -67,7 +67,7 @@ func opsDenied(words string) *clicore.Error {
 // defaultRecordingsFolder reads the public copy of the recorder's settings and returns its "folder". Any failure is "no recording": the
 // path is never put into a message.
 func defaultRecordingsFolder() (string, error) {
-	p := blackbox.PublicConfigPath()
+	p := blackbox.TrustedPublicConfigPath()
 	if p == "" {
 		return "", errors.New("no settings copy")
 	}

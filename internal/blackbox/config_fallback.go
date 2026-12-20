@@ -149,7 +149,7 @@ func (s StartSettings) PromoteWhenHealthy(path string, after time.Duration, runn
 // LoadConfigWithFallback loads the settings file at path, retrying the primary
 // file up to 3 attempts with a short pause between attempts. If loading or
 // validation still fails, it keeps that error as loadErr and tries path+".lkg",
-// path+".bak", and PublicConfigPath() in order. It never writes or deletes any
+// path+".bak", and TrustedPublicConfigPath() in order (the copy only when its folder passes the administrator-only check). It never writes or deletes any
 // file.
 func LoadConfigWithFallback(path string) (cfg Config, fellBackTo string, loadErr error, err error) {
 	for attempt := 0; attempt < primaryLoadAttempts; attempt++ {
@@ -173,7 +173,7 @@ func LoadConfigWithFallback(path string) (cfg Config, fellBackTo string, loadErr
 		{kind: "lkg", path: path + LastKnownGoodSuffix},
 		{kind: "bak", path: path + ".bak"},
 	}
-	if p := PublicConfigPath(); p != "" {
+	if p := TrustedPublicConfigPath(); p != "" {
 		candidates = append(candidates, struct {
 			kind string
 			path string

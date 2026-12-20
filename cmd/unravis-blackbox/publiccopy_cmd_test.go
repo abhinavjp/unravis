@@ -27,6 +27,10 @@ func publicCopyRig(t *testing.T) (*rig, string) {
 	old := blackbox.PublicConfigDir
 	blackbox.PublicConfigDir = func() string { return pub }
 	t.Cleanup(func() { blackbox.PublicConfigDir = old })
+	// The temporary folder stands for the administrator-only folder the installer makes (SWP-1213-1 checks it on Windows).
+	oldCheck := blackbox.PublicConfigTrustCheck
+	blackbox.PublicConfigTrustCheck = func(string) error { return nil }
+	t.Cleanup(func() { blackbox.PublicConfigTrustCheck = oldCheck })
 	writeRedisStatusFile(t, r, path, "password-needed", 7, false, r.d.now())
 	writeMongoStatusFile(t, path, "credential-needed", 7, false, r.d.now())
 	return r, filepath.Join(t.TempDir(), "blackbox.json") // does not exist
