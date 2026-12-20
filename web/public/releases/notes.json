@@ -2,6 +2,44 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.97",
+      "date": "2026-12-20",
+      "headline": "Clearer answers about past recordings",
+      "highlights": [
+        {
+          "label": "SQL Server",
+          "text": "When the SQL recorder is running but this account may not read its files, you are now told so, and how to fix it, instead of being told nothing was recorded."
+        },
+        {
+          "label": "Past recordings",
+          "text": "A long look back at a recording now says how far it got, so hours it did not read are no longer reported as failures, and the next page always carries on where the last one stopped."
+        }
+      ],
+      "changes": [
+        "factory: start ops-repair",
+        "factory: sync gates for ops-repair",
+        "Re-run checks: name the backlog items in the pull request",
+        "Factory status page: items per stage, Home Stretch real port, release-holding rounds, stuck CI records, item refs",
+        "Home Stretch: commit in every agreement cell, plain headline, merged PRs leave Needs you, stuck records, feed unknown since when",
+        "factory: start home-ops",
+        "Status claims checked against evidence: feed HTTP answers, stale runtime checkout, one row per item",
+        "factory: sync gates for home-ops",
+        "factory: start product-backlog-a",
+        "factory: start bl1211-rest",
+        "factory: sync gates for product-backlog-a",
+        "factory: sync gates for bl1211-rest",
+        "Factory durable workers: slot claimed under a shared lock, stream-json not read as a usage limit, re-arm resets resumes",
+        "Factory home tests: neutral names for other projects",
+        "Re-run checks after the pull request text change",
+        "factory: harden durable AI workers (review findings, still off by default)",
+        "factory: close durable-worker hardening gaps (owner stop, settings, credentials)",
+        "Factory home: show only Unravis-family decision rounds as Unravis's own",
+        "Factory detail page: list only Unravis-family rounds; drawer says why another project's round holds nothing",
+        "factory: a worker gone before the kill counts as stopped (fix resume race)",
+        "rc.97 scope: unfinished items move to rc.98, rc.97 scope declared, What's new note"
+      ]
+    },
+    {
       "version": "0.1.0-rc.96",
       "date": "2026-12-19",
       "headline": "SQL Server connection fix",

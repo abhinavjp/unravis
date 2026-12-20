@@ -178,8 +178,11 @@ const renderers = {
     } else if (d.finalLine) box.append(el('div', '', 'Last result: ' + d.finalLine));
   },
   decisions(d, box) {
-    if (!d.open.length) return box.append(none('Nothing waiting.'));
-    box.append(table(['Round', 'Holds a release', 'Questions', 'Waiting', 'Page'], d.open, (r, i) => {
+    // Only Unravis, Factory and Home Stretch rounds (rank 0-2) are listed as this project's; other projects and unclassified apart.
+    const own = d.open.filter((r) => (r.rank ?? 4) <= 2), other = d.open.filter((r) => (r.rank ?? 4) > 2);
+    const others = () => { if (other.length) box.append(el('div', 'note', other.length + ' from other projects or not classified, not counted: ' + other.map((r) => r.title + ' (' + (r.project && r.project !== 'unclassified' ? r.project : 'project not recorded') + ')').join(' · '))); };
+    if (!own.length) { box.append(none('Nothing waiting.')); return others(); }
+    box.append(table(['Round', 'Holds a release', 'Questions', 'Waiting', 'Page'], own, (r, i) => {
       if (i === 0) { const s = el('div'); s.append(el('div', '', r.title)); if (r.asks && r.asks.length) s.append(el('div', 'note', r.asks.join(' · '))); return s; }
       if (i === 1) return r.holdsRelease ? lv('warn', 'yes') : 'no';
       if (i === 2) return r.questions ?? '?';
@@ -187,6 +190,7 @@ const renderers = {
       if (!r.page) return 'no page built';
       const a = el('a', '', 'Open the decision page'); a.href = '/round/' + encodeURIComponent(r.round); a.target = '_blank'; a.rel = 'noopener'; return a;
     }));
+    others();
     if (d.rule) box.append(el('div', 'note', d.rule));
   },
   stages(d, box) {
