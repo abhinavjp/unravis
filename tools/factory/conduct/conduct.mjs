@@ -34,6 +34,7 @@ import { recordLiveness } from './liveness.mjs';
 import { recordPass, shadowDir } from './shadow.mjs';
 import { readDailySnapshot, writeDailySnapshot } from './snapshot.mjs';
 import { starter } from './starter.mjs';
+import { replenish } from './replenish.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
@@ -617,7 +618,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
   closedPath = closedFile(env), initialClosed, verifyAncestor,
   getFacts, getLedger = ledger, getRequests = readRequests, getRounds = readRounds,
   readers = {}, hubs, makePlan = plan, runActions = execute, run = runCommand, now = Date.now, lockMaxAgeMs = maxLockAgeMs,
-  getStarter = starter, getFailureHistory = failureHistory, recordShadow = recordPass, heartbeat = recordLiveness,
+  getStarter = starter, getReplenish = replenish, getFailureHistory = failureHistory, recordShadow = recordPass, heartbeat = recordLiveness,
   snapshotDay = writeDailySnapshot, measure = measurePass, touches = readTouches, deadlineMs = passDeadlineMs, onDeadline } = {}) {
   const started = performance.now();
   const passStart = now();
@@ -907,7 +908,19 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         }
       }
     }
-    result = { plan: actions, results, cacheHit, roundsHit,
+    // Product replenishment (BL-1236): the scheduled pass fills free durable-worker slots from the queue. Off unless continuity.json
+    // enables it; it creates packets only while this pass acts at level 2 or more and nothing is paused, and never merges.
+    let replenished = null;
+    if (scheduled || act) {
+      try {
+        const allowed = acting && !isPaused(env) && effectiveLevel({ root, run }) >= 2;
+        replenished = await bounded(() => getReplenish({ root, env, run, facts, act: allowed, now: now() }));
+      } catch (error) {
+        if (error.code === 'PASS_DEADLINE') throw error;
+        finding('replenish-unknown', 'product replenishment could not run this pass');
+      }
+    }
+    result = { plan: actions, results, cacheHit, roundsHit, ...(replenished ? { replenish: replenished } : {}),
       notes: lock.expired ? ['Expired conductor lock replaced (maximum age exceeded)'] : [] };
   } catch (error) {
     failure = error;
