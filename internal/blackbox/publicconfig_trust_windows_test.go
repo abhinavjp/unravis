@@ -49,6 +49,13 @@ func TestPublicConfigCheckAcceptsTheCopyTheRecorderWrites(t *testing.T) {
 		}
 		t.Fatal(err)
 	}
+	// Twice: the second write replaces the first, as every start of the service does. A leftover from a cut-short write goes.
+	if err := PublishThisPC(OSEnv{}, packCfg()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, PublicConfigName+".tmp-0011223344556677"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := PublishThisPC(OSEnv{}, packCfg()); err != nil {
 		t.Fatal(err)
 	}

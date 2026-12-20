@@ -139,3 +139,32 @@ func TestTrustedPublicConfigPath(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestPublishingTheCopyRemovesLeftoverTemporaryFiles(t *testing.T) {
+	dir := t.TempDir()
+	withPublicConfigDir(t, dir)
+	left := filepath.Join(dir, PublicConfigName+".tmp-0011223344556677")
+	if err := os.WriteFile(left, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prev := writePublicCopyFn
+	t.Cleanup(func() { writePublicCopyFn = prev })
+	writePublicCopyFn = func(p string, data []byte) error { return writeFileAtomic(p, data, 0o644) }
+	if err := PublishThisPC(secureDirOK{}, testFallbackConfig(t, "box", 7790)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a leftover temporary file must go: %v", err)
+	}
+	if err := os.WriteFile(left, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	RemovePublicThisPC()
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("remove must take the leftover and the folder: %v", err)
+	}
+}
+
+type secureDirOK struct{}
+
+func (secureDirOK) SecureDir(string, bool) error { return nil }
