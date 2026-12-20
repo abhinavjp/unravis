@@ -80,7 +80,7 @@ func TestFactsReadDecodesOnlyTheHourlyLinesAndGivesTheSameAnswer(t *testing.T) {
 func TestFactsReadStillReportsTornCorruptAndNewerLines(t *testing.T) {
 	name := FileNameFor(t0)
 	good := func(i int, facts bool) string {
-		s := Sample{V: FormatVersion, Run: "r1", Seq: uint64(i + 1), T: t0.Add(time.Duration(i) * 15 * time.Second)}
+		s := Sample{V: FormatVersion, Run: "r1", Seq: 1, T: t0.Add(time.Duration(i) * 15 * time.Second)}
 		if facts {
 			s.Facts = &FactsGroup{OS: "Windows"}
 		}
