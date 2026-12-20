@@ -175,6 +175,9 @@ test('BBMX-2be: on a phone the counter list is folded behind its button, which o
   // Home first at the desktop width (on a phone Home sits in the More menu), then the phone width before the charts open.
   await goHome(page);
   await page.setViewportSize({ width: 390, height: 844 });
+  // The header moves Blackbox into the More menu only when the narrow width takes effect; until then the old button is still there and
+  // the drawer helper can pick it just before it goes (PR 1156 at 66cc93bdf, e2e run 50675171824). Wait for the narrow header first.
+  await expect(page.getByRole('button', { name: 'Blackbox', exact: true })).toHaveCount(0);
   await openChartsFromRow(page, 'web-a');
   const charts = page.locator('dialog.bbc[open]');
   await expect(charts.locator('canvas').first()).toBeVisible();

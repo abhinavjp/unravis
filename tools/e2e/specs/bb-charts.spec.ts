@@ -80,8 +80,15 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   const pattern = /\/api\/blackbox\/[^/]+\/series$/;
   const requests: Request[] = [];
   const responses: Response[] = [];
+  // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
+  // it later fails with "No data found for resource" (seen on PR 1156 at 66cc93bdf, e2e run 50675171824; RESCASE-05 had the same race).
+  const bodies = new Map<Response, Promise<Buffer | null>>();
   page.on('request', (request) => { if (pattern.test(new URL(request.url()).pathname)) requests.push(request); });
-  page.on('response', (response) => { if (pattern.test(new URL(response.url()).pathname)) responses.push(response); });
+  page.on('response', (response) => {
+    if (!pattern.test(new URL(response.url()).pathname)) return;
+    responses.push(response);
+    bodies.set(response, response.body().catch(() => null));
+  });
   const charts = await openCharts(page);
   const canvas = charts.locator('canvas').first();
   const settled = async (count: number) => {
@@ -100,7 +107,9 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   expect(body.width).toBeGreaterThan(0);
   expect(body.points).toBeGreaterThan(0);
   expect(body.points).toBeLessThanOrEqual(body.width);
-  const frame = await binary.body();
+  const read = await bodies.get(binary);
+  expect(read, 'the binary answer has a body').toBeTruthy();
+  const frame = read as Buffer;
   // The frame starts with the magic "UBB1" and a u16 version, then the u32 header length (10 bytes in all).
   expect(frame.subarray(0, 4).toString('latin1')).toBe('UBB1');
   expect(frame.readUInt16LE(4)).toBe(1);
