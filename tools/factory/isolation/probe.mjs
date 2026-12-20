@@ -1,4 +1,4 @@
-// Isolation probe (BL-1237). Runs AS THE WORKER (the launcher's probe kind) and tries, for real, everything the worker must not do.
+// Isolation probe (BL-1238). Runs AS THE WORKER (the launcher's probe kind) and tries, for real, everything the worker must not do.
 // Writes <root>\outbox\probe.json. The owner's runner reads it as evidence, never as proof on its own: the worker writes it, so the
 // owner side also checks the account, the task and the deny entries itself (isolation.mjs) and needs an independent review record.
 import fs from 'node:fs';

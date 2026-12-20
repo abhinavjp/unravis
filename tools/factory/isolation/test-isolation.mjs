@@ -1,4 +1,4 @@
-// Worker isolation (BL-1237): owner-side gate, worker-side launcher and probe. No account, ACL or task is touched.
+// Worker isolation (BL-1238): owner-side gate, worker-side launcher and probe. No account, ACL or task is touched.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';

@@ -1,4 +1,4 @@
-# Worker isolation (BL-1237)
+# Worker isolation (BL-1238)
 
 Unattended product work (replenishment, BL-1236) runs only as a restricted local account. Code: `tools/factory/isolation/`. Status: built, not installed, nothing enabled.
 

@@ -1,5 +1,5 @@
 // Product replenishment (BL-1236): when a worker slot is free, the scheduled conductor pass turns the next eligible backlog row into a
-// request for the isolated worker account (tools/factory/isolation, BL-1237), and opens a pull request when the work is done.
+// request for the isolated worker account (tools/factory/isolation, BL-1238), and opens a pull request when the work is done.
 //
 //   node tools/factory/conduct/replenish.mjs [--json] [--root <dir>]     dry run on the real backlog, branches and PRs: writes nothing
 //

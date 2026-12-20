@@ -400,12 +400,45 @@ async function runAction(btn) {
   if (d.open && curKey === 'link:hs') openDrawer('link:hs', 'back'); else if (!b.open) openDrawer('link:hs', btn);
 }
 let opener = null, openedAt = 0, stack = [], curKey = null, leaving = false;
+// Per-item trace (read on demand). Every line is a record; "not recorded" is shown as it is.
+const TRACE = {};
+function traceBody(key) {
+  const v = TRACE[key];
+  if (!v) return '<div class="callout">Reading the records…</div>';
+  if (v.error) return `<div class="callout">${esc(v.error)}</div>`;
+  if (key === 'list:items') return `<p class="lead">${v.length} backlog items. Open one to see its records.</p><ul class="rows">${v.map((i) => `<li><button type="button" class="row" data-open="item:${esc(i.id)}">${st(i.mark === 'x' || i.mark === 'X' ? 'verified' : 'todo', '')}<span class="t"><span class="mono">${esc(i.id)}</span> ${esc(i.text)}</span><span class="m">${esc(i.priority)}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`;
+  const lines = (title, list) => `<div><h3 class="h">${title}</h3>${list.length ? `<ul class="drows">${list.map((x) => `<li>${x}</li>`).join('')}</ul>` : '<div class="muted">not recorded</div>'}</div>`;
+  const since = v.waitingSince ? `${AGE(v.waitingSince)} d` : 'not recorded';
+  return `<p class="lead">${esc(v.text)}</p>${v.needsYou.length ? `<div class="callout"><b>Needs you:</b> ${v.needsYou.map((r) => `<a href="/round/${encodeURIComponent(r)}" target="_blank" rel="noopener">${esc(r)}</a>`).join(', ')}</div>` : ''}
+    ${lines('Now', [['Stage', v.stage], ['Execution', v.execution], ['Owner', v.owner], ['Waiting', since], ['Next action', v.next], ['Pipeline version', v.pipelineVersion]].map(([k, x]) => `<b>${k}:</b> ${esc(x)}`))}
+    ${lines('Stages', v.ladder.map((s) => `<b>${esc(s.name)}:</b> ${esc(s.status)}${s.justification ? esc(` (why: ${s.justification})`) : ''}${s.evidence.length ? `<br><span class="muted">${s.evidence.map(esc).join('<br>')}</span>` : ''}`))}
+    ${lines('Blockers', v.blockers.map((b) => esc(`${b.text} (${b.source})`)))}
+    ${lines('Dependencies', v.dependencies.map((d) => esc(`${d.ref}: ${d.source}`)))}
+    ${lines('Decisions', v.decisions.map((d) => esc(`${d.round}: ${d.title}${d.answered === null ? '' : d.answered ? ' (answered)' : ' (waiting)'}`)))}
+    ${lines('Prototypes', v.prototypes.map(esc))}
+    ${lines('Pull requests', v.prs.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a> ${esc(`${p.state}: ${p.title}`)}`))}
+    ${lines('Commits on develop', v.commits.map((c) => esc(`${c.sha} ${c.subject}`)))}
+    ${lines('Home Stretch runs', v.runs.map((x) => esc(`${x.id} ${x.workflow}: ${x.conclusion}`)))}
+    ${lines('Work items and jobs', v.workItems.concat(v.jobs).map(esc))}
+    ${v.unreadable.length ? `<div class="callout">Could not read: ${esc(v.unreadable.slice(0, 8).join(', '))}. "not recorded" may be wrong for these.</div>` : ''}`;
+}
+async function loadTrace(key) {
+  try {
+    const r = await fetch(key === 'list:items' ? '/api/item' : `/api/item/${encodeURIComponent(key.slice(5))}`, {cache:'no-store'});
+    const v = await r.json();
+    TRACE[key] = r.ok ? v : {error: v.error || `HTTP ${r.status}`};
+  } catch (error) { TRACE[key] = {error: error.message}; }
+  if (curKey === key && document.getElementById('drawer').open) document.getElementById('dBody').innerHTML = traceBody(key);
+}
 function openDrawer(key, from, nested) {
   const d = document.getElementById('drawer'), b = document.getElementById('dBody');
   if (nested) stack.push(curKey); else if (from !== 'back') { stack = []; opener = from; }
   curKey = key;
   let title = '', state = '', body = '';
-  if (key === 'list:legend') {
+  if (key === 'list:items' || key.startsWith('item:')) {
+    title = key === 'list:items' ? 'Backlog items' : key.slice(5);
+    body = traceBody(key); loadTrace(key);
+  } else if (key === 'list:legend') {
     title = 'What the shapes mean';
     body = `<div class="legendlist">${[['verified', 'Checked and passed, on the named commit.'], ['running', 'In progress, with evidence: a check, a job, a retry or a recent commit.'], ['failed', 'Ran and failed.'], ['blocked', 'Cannot move until something else happens.'], ['stale', 'The reading is older than its limit, or an item has not changed for over a week.'], ['unknown', 'No reading. Never shown as healthy.'], ['todo', 'Nobody has started it: no retry, re-check or job is recorded.']].map(([s, t]) => `<div>${st(s)}<span>${t}</span></div>`).join('')}
       <div><span class="st">${IC.you}Needs you</span><span>A decision only you can make. Everything else is the factory's.</span></div>
@@ -478,6 +511,7 @@ function openDrawer(key, from, nested) {
     if (key === 'backlog') lead = `<p class="lead">${M.must ? esc(`Must-haves: ${M.must.done} verified, ${M.must.built} touched on develop, ${M.must.todo} not touched, of ${M.must.total}. Should-haves: ${M.should.done} verified, ${M.should.built} touched, of ${M.should.total}.`) : 'No reading.'}</p><div class="callout">Verified means ticked in the backlog, which the owner rule allows only after it works on live data. Touched means a develop commit names the item: built, groomed or only mentioned. Only verified fills the bar.</div>${deferralBlock(M.P('backlog').data)}`;
     if (key === 'processes') lead = `<p class="lead">${esc(`${M.sessions ?? '?'} of ${(p.data?.rows || []).length} watched processes are AI sessions.`)}</p>`;
     if (key === 'claims') lead = `<p class="lead">${esc(`${M.moved ? M.moved.length : '?'} of ${(p.data?.worktrees || []).length} branches had a commit in the last 2 hours.`)}</p><div class="callout">${esc(p.data?.kindRule || '')}</div>`;
+    if (key === 'backlog') lead += '<div><button type="button" class="btn" data-open="list:items">Trace a backlog item</button></div>';
     body = `${lead || `<p class="lead">${esc(p.summary || p.reason || '')}</p>`}${howWeKnow([key])}${readingLine(p)}
       ${rawTables(key, p) ? `<details><summary>All rows</summary>${rawTables(key, p)}</details>` : ''}<div class="muted" style="font-size:12.5px">Every reading in full: <a href="/status">All details</a>.</div>`;
   }

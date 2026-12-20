@@ -1,4 +1,4 @@
-// Worker isolation, owner side (BL-1237). Threat model and owner steps: docs/factory/WORKER-ISOLATION.md.
+// Worker isolation, owner side (BL-1238). Threat model and owner steps: docs/factory/WORKER-ISOLATION.md.
 //
 //   node tools/factory/isolation/isolation.mjs status [--json]   every check below, read-only
 //   node tools/factory/isolation/isolation.mjs probe              queue the probe as the worker and wait for its result

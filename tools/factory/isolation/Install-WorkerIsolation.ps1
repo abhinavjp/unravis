@@ -1,7 +1,7 @@
 #Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-  Prepares the restricted Unravis factory worker (BL-1237). The OWNER runs this once, elevated. Threat model: docs/factory/WORKER-ISOLATION.md.
+  Prepares the restricted Unravis factory worker (BL-1238). The OWNER runs this once, elevated. Threat model: docs/factory/WORKER-ISOLATION.md.
 
 .DESCRIPTION
   1. Creates the local standard account (default unravis-worker) with a random password generated here, used for nothing and never
