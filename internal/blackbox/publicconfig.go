@@ -86,7 +86,21 @@ func PublishThisPC(env interface {
 		return err
 	}
 	// The readers believe the copy only when the administrators or the system own it (SWP-1213-1): it is written owned by them.
-	return writePublicCopyFn(filepath.Join(dir, PublicConfigName), data)
+	p := filepath.Join(dir, PublicConfigName)
+	removePublicCopyLeftovers(p)
+	return writePublicCopyFn(p, data)
+}
+
+// removePublicCopyLeftovers deletes temporary files that a write of the copy cut short (a crash or power loss between create and
+// rename) left beside it, so they do not pile up and the folder can be removed. Best effort.
+func removePublicCopyLeftovers(path string) {
+	matches, err := filepath.Glob(path + ".tmp-*")
+	if err != nil {
+		return
+	}
+	for _, m := range matches {
+		_ = os.Remove(m)
+	}
 }
 
 // writePublicCopyFn is writePublicCopy; a variable so a test that writes the copy into its own temporary folder, without an elevated
@@ -96,6 +110,7 @@ var writePublicCopyFn = writePublicCopy
 // RemovePublicThisPC deletes the copy (and its folder when it is empty). Best effort.
 func RemovePublicThisPC() {
 	if p := PublicConfigPath(); p != "" {
+		removePublicCopyLeftovers(p)
 		_ = os.Remove(p)
 		_ = os.Remove(filepath.Dir(p))
 	}
