@@ -283,7 +283,7 @@ const PLAIN = {rc:'Release', backlog:'Scope: Must and Should', work:'Factory job
 const COLS = {prs:{rows:['number', 'title', 'harness', 'base', 'failing', 'tally']}, ci:{develop:['workflow', 'conclusion', 'sha', 'at', 'reason'], running:['what', 'workflow', 'sha', 'minutes'], queued:['what', 'workflow', 'sha', 'minutes'], workflows:['workflow', 'runs', 'success', 'failure', 'medianWaitMin', 'medianRunMin'], slowestJobs:['job', 'status', 'minutes'], agents:['name', 'state', 'slots', 'running', 'hold'], stuckRecords:['request', 'job', 'days']},
   tasks:{rows:['name', 'state', 'lastRun', 'nextRun', 'meaning']}, watchdog:{open:['class', 'since', 'attempts', 'action', 'evidence']}, decisions:{open:['title', 'project', 'questions', 'waitingDays']},
   processes:{rows:['role', 'runningMinutes', 'cpuSeconds', 'memoryMB']}, claims:{worktrees:['branch', 'kind', 'backlog', 'ageHours']}, work:{jobs:['id', 'state', 'minutes']}, rc:{gates:['name', 'state', 'detail', 'source']}, stages:{items:['item', 'title', 'stage', 'idleDays']}};
-const HEAD = {number:'PR', harness:'from', failing:'failing checks', tally:'checks', sha:'commit', at:'when', lastRun:'last run', nextRun:'next run', medianWaitMin:'median wait (min)', medianRunMin:'median run (min)', runningMinutes:'running (min)', cpuSeconds:'CPU (s)', memoryMB:'memory (MB)', ageHours:'last commit (h ago)', waitingDays:'waiting (days)', class:'kind', meaning:'what it means', updatedAt:'last change', blockers:'blockers', idleDays:'idle (days)', kind:'work'};
+const HEAD = {number:'PR', harness:'from', failing:'failing checks', tally:'checks', sha:'commit', at:'when', lastRun:'last run', nextRun:'next run', medianWaitMin:'median wait (min)', medianRunMin:'median run (min)', runningMinutes:'running (min)', cpuSeconds:'CPU (s)', memoryMB:'memory (MB)', ageHours:'last commit (h ago)', waitingDays:'waiting (days)', class:'kind', meaning:'what it means', updatedAt:'last change', blockers:'blockers', idleDays:'idle (days)', kind:'work', moved:'times moved', since:'first promised', now:'now in'};
 function cellOf(k, v) {
   if (v == null || v === '') return '';
   if (typeof v === 'number' && v > 1e12) return esc(`${hhmm(v)} (${ago(M.now - v)})`);
@@ -298,6 +298,12 @@ function cellOf(k, v) {
   if (typeof v === 'object') return esc(JSON.stringify(v).slice(0, 80));
   if (typeof v === 'number') return String(Math.round(v * 10) / 10);
   return esc(String(v).slice(0, 160));
+}
+// Ageing and repeated deferrals, in the backlog drill-down only (the home page stays as approved). A move is never progress.
+function deferralBlock(data) {
+  const rows = data?.deferrals || [], c = data?.deferralCounts;
+  if (!c) return '';
+  return `<div><h3 class="h">Moved to a later release</h3><p class="lead" style="font-size:13.5px">${esc(c.total ? `${plural(c.total, 'open item')} moved at least once (${c.must} Must-haves), ${c.repeat} of them more than once. The Factory starts these first when they can start; a move never counts as progress.` : 'No open Must or Should item has been moved to a later release.')}</p>${rows.length ? tableOf(rows, ['id', 'priority', 'moved', 'since', 'now', 'text'], 25) : ''}</div>`;
 }
 function tableOf(arr, cols, max = 14) {
   if (!Array.isArray(arr) || !arr.length || typeof arr[0] !== 'object') return '';
@@ -405,7 +411,7 @@ function openDrawer(key, from, nested) {
     }
     if (key === 'prs') lead = `<p class="lead">${esc(`${M.failingPrs.length} of ${M.prsOpen ?? '?'} open pull requests have a failing check. ${M.reqFail.length ? `${plural(M.reqFail.length, 'pull request')} into master fail a required check (${(p.data?.requiredNote || '').replace(/^Required on master[^:]*: /, '').replace(/\..*$/, '')}): those hold a release.` : 'None into master fails a required check, so none holds a release.'}`)}</p>`;
     if (key === 'rc') lead = `<p class="lead">${esc(`Latest ${M.rc.latest?.tag || 'unknown'}, ${M.since == null ? '' : M.since.toFixed(1) + ' h ago'}. ${M.rel.word}: ${M.relWhy}.`)}</p>${gatesList()}${M.rc.readiness ? `<div class="callout"><b>The release reading says:</b> ${esc(M.rc.readiness)}</div>` : ''}${advisoryList()}`;
-    if (key === 'backlog') lead = `<p class="lead">${M.must ? esc(`Must-haves: ${M.must.done} verified, ${M.must.built} touched on develop, ${M.must.todo} not touched, of ${M.must.total}. Should-haves: ${M.should.done} verified, ${M.should.built} touched, of ${M.should.total}.`) : 'No reading.'}</p><div class="callout">Verified means ticked in the backlog, which the owner rule allows only after it works on live data. Touched means a develop commit names the item: built, groomed or only mentioned. Only verified fills the bar.</div>`;
+    if (key === 'backlog') lead = `<p class="lead">${M.must ? esc(`Must-haves: ${M.must.done} verified, ${M.must.built} touched on develop, ${M.must.todo} not touched, of ${M.must.total}. Should-haves: ${M.should.done} verified, ${M.should.built} touched, of ${M.should.total}.`) : 'No reading.'}</p><div class="callout">Verified means ticked in the backlog, which the owner rule allows only after it works on live data. Touched means a develop commit names the item: built, groomed or only mentioned. Only verified fills the bar.</div>${deferralBlock(M.P('backlog').data)}`;
     if (key === 'processes') lead = `<p class="lead">${esc(`${M.sessions ?? '?'} of ${(p.data?.rows || []).length} watched processes are AI sessions.`)}</p>`;
     if (key === 'claims') lead = `<p class="lead">${esc(`${M.moved ? M.moved.length : '?'} of ${(p.data?.worktrees || []).length} branches had a commit in the last 2 hours.`)}</p><div class="callout">${esc(p.data?.kindRule || '')}</div>`;
     body = `${lead || `<p class="lead">${esc(p.summary || p.reason || '')}</p>`}${howWeKnow([key])}${readingLine(p)}

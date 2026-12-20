@@ -18,6 +18,7 @@ import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '.
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
+import { deferralOf } from '../queue.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { isDone, readClosed } from '../lib/derived-done.mjs';
 
@@ -651,12 +652,18 @@ async function backlog(ctx) {
   }
   // Every open Must whose text says it waits on something (the tally's own rule), not only the first 20 open items.
   const mustBlocked = items.filter((i) => i.priority === 'Must' && i.mark === ' ' && !deferred(i) && BLOCKED_TEXT.test(i.text)).map((i) => ({ id: safe(i.id, 20), text: plain(i.text, 160) }));
+  // Ageing and repeated deferrals (drill-down only): every open Must or Should moved to a later rc at least once, most moves and oldest
+  // original rc first. A move is never progress: progress is the ticked (verified) count above.
+  const deferrals = items.filter((i) => (i.priority === 'Must' || i.priority === 'Should') && i.mark === ' ' && !deferred(i))
+    .map((i) => ({ i, d: deferralOf(i.text) })).filter(({ d }) => d.moved >= 1)
+    .sort((a, b) => b.d.moved - a.d.moved || (a.d.originalRc ?? 1e9) - (b.d.originalRc ?? 1e9) || a.i.line - b.i.line)
+    .map(({ i, d }) => ({ id: safe(i.id, 20), priority: i.priority, moved: d.moved, since: d.originalRc ? `rc.${d.originalRc}` : '?', now: d.rc ? `rc.${d.rc}` : '?', built: named.has(i.id), text: plain(i.text.replace(/^\[[^\]]*\]\s*/, ''), 100) }));
   const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
   const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} named by a develop commit`;
   return {
     asOf: fetchedAt, level: 'ok', health: 'healthy',
     summary: `${line('Must')}; ${line('Should')}`,
-    data: { tally, open, mustBlocked, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+    data: { tally, open, mustBlocked, deferrals: deferrals.slice(0, 40), deferralCounts: { total: deferrals.length, repeat: deferrals.filter((x) => x.moved >= 2).length, must: deferrals.filter((x) => x.priority === 'Must').length }, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
   };
 }
 

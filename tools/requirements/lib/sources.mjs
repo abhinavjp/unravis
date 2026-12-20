@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { rcOf } from '../../release/backlog-parser.mjs';
 
 export const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -55,7 +56,7 @@ export function parseBacklogText(text) {
     const tag = body.match(/^\[([^\]]*)\]/)?.[1] ?? '';
     items.push({ id: m[2], line: i + 1, section: sec, ticked: m[1] !== ' ', mark: m[1], tag, text: body,
       ownerAsk: /owner (ask|request|decision|order|rule|wish)|nachi (said|asked)|approved/i.test(body),
-      targetRc: Number(body.match(/\brc\.(\d+)/)?.[1] ?? NaN) || null,
+      targetRc: rcOf(body),
       priority: tag.match(/Must|Should|Could|Won't/)?.[0] ?? '' });
   });
   return items;
