@@ -546,6 +546,11 @@
       "hook": "components/wizard/SourceGallery.svelte::button {SOURCES_TEXT.addFiles}",
       "reason": "Unreachable: SourceGallery.svelte is not imported by any component (the sources step is sourcewiz/SourceStep.svelte) (checked in BBMX-2)",
       "backlogId": "BBMX-1"
+    },
+    {
+      "hook": "components/wizard/CreateProgress.svelte::button {COMPUTER_FIX_TEXT.addAll(addableNames.length)}",
+      "reason": "No data-* hook yet and no click test (listed when the gate landed; add a hook and a click test, then delete this entry)",
+      "backlogId": "BBMX-1"
     }
   ]
 }

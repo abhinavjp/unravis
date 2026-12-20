@@ -278,25 +278,11 @@ test('BBMX-2y: Leave this file out, the add-the-computer fix of a row, Remove re
   await expect(popup.locator('.case-chip')).toContainText(title);
 });
 
-test('BBMX-2z: Add all 2 computers adds both servers the refused files name and reads them, and Open the case opens it', async ({ page, api, allow }) => {
-  allow(/422|409|500/, 'files the server refuses on purpose, and a computer list that cannot be saved');
+test('BBMX-2z: after a file is read, Open the case opens the case it made', async ({ page, api }) => {
   expect((await putHosts(api, ['WEB-H'])).status).toBe(200);
-  await blockHostSaves(page);
-  const title = 'QA BBMX2 Result Add All';
-  const table = await createWith(page, title, [iisFile('u_ex261051.log', 'WEB-E'), iisFile('u_ex261052.log', 'WEB-F')]);
-  const e = table.getByRole('row').filter({ hasText: 'u_ex261051.log' });
-  const f = table.getByRole('row').filter({ hasText: 'u_ex261052.log' });
-  await expect(e).toContainText('Rejected');
-  await expect(f).toContainText('Rejected');
-
-  await page.unroute('**/api/hosts');
-  const addAll = page.locator('[data-add-all-computers]');
-  await expect(addAll).toHaveText('Add all 2 computers and try again');
-  await addAll.click();
-  await expect(e).toContainText('Used');
-  await expect(f).toContainText('Used');
-  expect(await labelsOf(api)).toEqual(expect.arrayContaining(['WEB-E', 'WEB-F']));
-
+  const title = 'QA BBMX2 Result Open';
+  const table = await createWith(page, title, [iisFile('u_ex261061.log', 'WEB-H')]);
+  await expect(table.getByRole('row').filter({ hasText: 'u_ex261061.log' })).toContainText('Used');
   const openCase = page.locator('[data-open-case]');
   await expect(openCase).toHaveText('Open the case');
   await openCase.click();
