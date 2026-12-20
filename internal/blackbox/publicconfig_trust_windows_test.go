@@ -24,9 +24,9 @@ func TestPublicConfigCheckRefusesACopyInAFolderAPersonControls(t *testing.T) {
 	}
 }
 
-// The folder and the copy PublishThisPC writes (CreateSecureDir, SecureDir with Users reading, then the copy given to the
-// Administrators group) pass, also when the elevated account that writes it would own the file itself. Needs an elevated test run,
-// as the recorder's install is; skipped otherwise.
+// The folder and the copy PublishThisPC writes (CreateSecureDir, SecureDir with Users reading, then the copy created owned by the
+// Administrators group) pass, also where the elevated account that writes it would otherwise own the file itself.
+// Needs an elevated test run, as the recorder's install is; skipped otherwise.
 func TestPublicConfigCheckAcceptsTheCopyTheRecorderWrites(t *testing.T) {
 	if !(&OSDoctorEnv{}).IsAdmin() {
 		t.Skip("needs an elevated test run to lock a folder as the installer does")
@@ -37,18 +37,26 @@ func TestPublicConfigCheckAcceptsTheCopyTheRecorderWrites(t *testing.T) {
 	old := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = old })
-	err := PublishThisPC(OSEnv{}, packCfg())
-	if _, serr := os.Stat(dir); serr == nil {
-		giveBack(t, dir)
+	// Lock the folder first, as the installer does; only that step may be skipped for an account that cannot name Administrators as
+	// owner. The copy itself must then be written owned by Administrators: no skip there.
+	if err := (OSEnv{}).CreateSecureDir(dir, true); err != nil {
+		t.Fatal(err)
 	}
-	if err != nil {
+	giveBack(t, dir)
+	if err := (OSEnv{}).SecureDir(dir, true); err != nil {
 		if isInvalidOwnerRefusal(err) {
 			t.Skipf("this account cannot hand the folder to Administrators: %v", err)
 		}
 		t.Fatal(err)
 	}
+	if err := PublishThisPC(OSEnv{}, packCfg()); err != nil {
+		t.Fatal(err)
+	}
 	p := filepath.Join(dir, PublicConfigName)
 	t.Cleanup(func() { _ = os.Remove(p) })
+	if names, err := os.ReadDir(dir); err != nil || len(names) != 1 || names[0].Name() != PublicConfigName {
+		t.Fatalf("the folder must hold the copy alone, no temporary file: %v %v", names, err)
+	}
 	if err := publicConfigCheck(p); err != nil {
 		t.Fatalf("the recorder's own folder and copy must be trusted: %v", err)
 	}
