@@ -1,0 +1,24 @@
+//go:build !windows
+
+package blackbox
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestOpenCAFileOffWindowsIsAnOrdinaryOpen(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := OpenCAFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if _, err := OpenCAFile(filepath.Join(t.TempDir(), "missing.pem")); err == nil {
+		t.Fatal("a missing file must not open")
+	}
+}
