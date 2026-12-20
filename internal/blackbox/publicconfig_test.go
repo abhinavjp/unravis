@@ -29,6 +29,9 @@ func pointPublicDirAt(t *testing.T) string {
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = old })
 	trustPublicFolderForTest(t)
+	oldOwn := ownPublicCopyFn
+	ownPublicCopyFn = func(string) error { return nil } // these tests run without elevation; the owner is tested in publicconfig_trust_windows_test.go
+	t.Cleanup(func() { ownPublicCopyFn = oldOwn })
 	return dir
 }
 
