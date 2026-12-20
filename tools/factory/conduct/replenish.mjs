@@ -68,7 +68,7 @@ export function readConfig(stateDir) {
   if (r?.enabled !== true) return { enabled: false, reason: 'replenish is not enabled in continuity.json' };
   const int = (v, lo, hi, d) => (Number.isSafeInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
   const roots = file?.ai?.allowedRoots;
-  return { enabled: true, aiConfigured: Array.isArray(file?.ai?.command) && file.ai.command.length > 0,
+  return { enabled: true, aiConfigured: Array.isArray(file?.isolation?.claude) && file.isolation.claude.length > 0,
     worktreeRoot: Array.isArray(roots) && typeof roots[0] === 'string' && path.isAbsolute(roots[0]) ? roots[0] : null, allowedRoots: roots,
     maxActive: int(r.maxActive, 1, 4, DEFAULTS.maxActive), maxStartsPer5h: int(r.maxStartsPer5h, 1, 4, DEFAULTS.maxStartsPer5h),
     maxStartsPerDay: int(r.maxStartsPerDay, 1, 12, DEFAULTS.maxStartsPerDay), effortDays: int(r.effortDays, 1, 30, DEFAULTS.effortDays),
@@ -301,7 +301,7 @@ export function readLevelTwo(env = process.env) {
 /** The worker's request for one pick: the claude command the owner configured, checked, plus the runner's own deny list. */
 export function implementRequest(pick, ai, attempt = 1) {
   const id = packetIdOf(pick.id);
-  const problem = !Array.isArray(ai?.command) || ai.command[0] !== 'claude' ? 'continuity.json ai.command must run claude by name'
+  const problem = !Array.isArray(ai?.command) || ai.command[0] !== 'claude' ? 'continuity.json isolation.claude must run claude by name'
     : aiCommandProblem(ai.command, os.tmpdir());
   if (problem) throw new Error(`ai.command refused: ${problem}`);
   const prompt = packetFor(pick, '.').steps[0].prompt;
@@ -331,7 +331,7 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
     const bundle = outboxFile(iso, current.jobId, 'work.bundle');
     const quarantine = `refs/factory/quarantine/${entry.id}`;
     if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
-    if (git(run, repo, ['fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
+    if (git(run, repo, ['-c', 'fetch.fsckObjects=true', 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
     const head = git(run, repo, ['rev-parse', '--verify', `${quarantine}^{commit}`])?.trim();
     const base = head && git(run, repo, ['merge-base', 'origin/develop', head])?.trim();
     if (!head || !base) return fail('the worker\'s commits are unreadable');
@@ -441,10 +441,11 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
       ...(p.publish?.url ? { pr: p.publish.url } : {}), ...(p.publish?.reason ? { reason: p.publish.reason } : {}) })) });
   if (!act || !config.enabled) return report;
   if (isolated.problem) { report.stop = `worker isolation: ${isolated.problem}`; return writeStatus(dir, report); }
-  if (!config.aiConfigured) { report.stop = 'continuity.json ai.command is needed'; return writeStatus(dir, report); }
+  if (!config.aiConfigured) { report.stop = 'continuity.json isolation.claude is needed'; return writeStatus(dir, report); }
   if (!repo) { report.stop = 'main checkout unknown'; return writeStatus(dir, report); }
+  // Its own command key, not the watchdog's ai block: enabling replenishment never configures the owner-run packet worker.
   let ai = null;
-  try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai; } catch { /* checked below */ }
+  try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* checked below */ }
   report.started = [];
   for (const pick of plan.picks) {
     const id = packetIdOf(pick.id);

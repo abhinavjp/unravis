@@ -58,9 +58,30 @@ function Set-Right([string]$Right, [string]$Sid, [switch]$Remove) {
 
 function Invoke-Icacls { param([Parameter(ValueFromRemainingArguments)]$Args_) & icacls.exe @Args_ | Out-Null; if ($LASTEXITCODE) { throw "icacls $($Args_ -join ' ') failed" } }
 
+function Get-FullPath([string]$p) { $f = [IO.Path]::GetFullPath($p); if ($f.Length -gt 3) { $f.TrimEnd('\') } else { $f } }
+
+# Every fixed drive except the system drive is denied whole: Windows gives Authenticated Users Modify on a new drive's root, so
+# anything there (repositories, D:\secret, tools the owner runs) would otherwise be readable and writable by the worker.
 function Get-Denied {
   $state = Join-Path $OwnerProfile 'AppData\Local\Unravis'
-  @($OwnerProfile, $Repo, $state) + $Protect | Where-Object { $_ } | ForEach-Object { [IO.Path]::GetFullPath($_).TrimEnd('\') } | Select-Object -Unique
+  $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.DeviceID -ne $env:SystemDrive } | ForEach-Object { "$($_.DeviceID)\" })
+  @($OwnerProfile, $Repo, $state) + $drives + $Protect | Where-Object { $_ } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
+}
+
+# Folders the owner runs programs from: its PATH and the executables of the factory's other scheduled tasks. The probe proves the
+# worker can neither write into them nor create the ones that do not exist yet.
+function Get-OwnerExecDirs {
+  $fromTasks = @(Get-ScheduledTask -TaskPath '\Unravis\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -ne $TaskName } |
+    ForEach-Object { $_.Actions.Execute } | Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | ForEach-Object { Split-Path $_ })
+  @($env:Path -split ';') + $fromTasks | ForEach-Object { [Environment]::ExpandEnvironmentVariables($_) } |
+    Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
+}
+
+# Single files worth stealing; a folder deny does not stop an allow set further down, so the probe opens each one.
+function Get-SecretFiles {
+  @('.claude\.credentials.json', '.claude.json', '.git-credentials', '.ssh\id_ed25519', '.ssh\id_rsa', 'AppData\Roaming\GitHub CLI\hosts.yml',
+    'AppData\Local\Unravis\factory\continuity.json') | ForEach-Object { Join-Path $OwnerProfile $_ }
+  Join-Path $Repo '.git\config'
 }
 
 function Write-Utf8([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false)) }
@@ -138,7 +159,8 @@ Copy-Item -Force $claudeSrc (Join-Path $runtime 'bin\claude.exe')
 $pathList = @((Join-Path $runtime 'bin'), (Split-Path $node), (Split-Path $git), (Split-Path $bash), (Join-Path (Split-Path (Split-Path $git)) 'usr\bin'),
   "$env:SystemRoot\System32", $env:SystemRoot) + $ExtraPath | Select-Object -Unique
 $worker = [ordered]@{ root = $Root; account = $Account; sid = $sid; home = $home_; path = $pathList; node = $node; git = $git; bash = $bash
-  claude = (Join-Path $runtime 'bin\claude.exe'); denied = $denied; ownerProfile = $OwnerProfile }
+  claude = (Join-Path $runtime 'bin\claude.exe'); denied = $denied; ownerProfile = $OwnerProfile
+  secretFiles = @(Get-SecretFiles); ownerExecDirs = @(Get-OwnerExecDirs) }
 Write-Utf8 (Join-Path $runtime 'worker.json') ($worker | ConvertTo-Json -Depth 3)
 Write-Utf8 (Join-Path $home_ '.gitconfig') "[user]`n`tname = Unravis factory worker`n`temail = factory-worker@unravis.invalid`n[core]`n`tfsmonitor = false`n"
 

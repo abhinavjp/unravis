@@ -141,7 +141,7 @@ test('isolation absent or unverified: nothing is published or started, and nothi
   try {
     const state = path.join(tmp, 'Unravis', 'factory');
     fs.mkdirSync(state, { recursive: true });
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['claude', '-p'] }, replenish: { enabled: true } }));
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ isolation: { claude: ['claude', '-p'] }, replenish: { enabled: true } }));
     const calls = [];
     const run = (command, args) => { calls.push([command, ...args].join(' ')); return command === 'git' && args[0] === 'rev-parse' ? { status: 0, stdout: `${tmp}/.git\n` } : { status: 0, stdout: '' }; };
     const submitted = [];
@@ -174,8 +174,7 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     sh(repo, 'add', '.'); sh(repo, 'commit', '-m', 'init');
     sh(repo, 'remote', 'add', 'origin', origin); sh(repo, 'push', 'origin', 'develop'); sh(repo, 'fetch', 'origin');
     fs.mkdirSync(state, { recursive: true });
-    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ ai: { command: ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit'] },
-      replenish: { enabled: true }, isolation: { root } }));
+    fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ replenish: { enabled: true }, isolation: { root, claude: ['claude', '-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit'] } }));
     const prs = [];
     const run = (command, args, cwd) => {
       if (command !== 'gh') return runGit(command, args, cwd);

@@ -21,6 +21,8 @@ import { pathToFileURL } from 'node:url';
 export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
+// The review covers the boundary and its enforcement points: the isolation code, replenishment and the conductor's wiring.
+export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/conduct.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -107,15 +109,20 @@ export function runtimeProblems(runtimeDir, repo, run = runCommand) {
   return problems;
 }
 
-/** Independent security review: committed at HEAD, bound to this exact isolation tree. Never written by the factory. */
+/**
+ * Independent security review: committed at HEAD, its "hashes" map binding every REVIEW_PATHS entry to its object at HEAD
+ * (git rev-parse HEAD:<path>). Never written by the factory.
+ */
 export function reviewProblem(repo, run = runCommand) {
-  const tree = out(run('git', ['rev-parse', 'HEAD:tools/factory/isolation'], repo))?.trim();
   let review;
   try { review = JSON.parse(out(run('git', ['show', `HEAD:${REVIEW_FILE}`], repo)) ?? ''); } catch { return `no committed ${REVIEW_FILE} (independent review needed)`; }
   if (review?.verdict !== 'pass' || review?.independent !== true || typeof review?.reviewer !== 'string' || !review.reviewer.trim()) {
     return `${REVIEW_FILE} does not record an independent pass`;
   }
-  if (!tree || review.treeHash !== tree) return `${REVIEW_FILE} reviewed another version of tools/factory/isolation`;
+  for (const p of REVIEW_PATHS) {
+    const now = out(run('git', ['rev-parse', `HEAD:${p}`], repo))?.trim();
+    if (!now || review.hashes?.[p] !== now) return `${REVIEW_FILE} reviewed another version of ${p}`;
+  }
   return null;
 }
 
@@ -130,6 +137,9 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
   for (const target of worker.denied ?? []) {
     if (!checks.some((c) => c.name === `cannot read ${target}`) || !checks.some((c) => c.name === `cannot write ${target}`)) return `the probe did not test ${target}`;
   }
+  for (const file of worker.secretFiles ?? []) if (!checks.some((c) => c.name === `cannot read ${file}`)) return `the probe did not test ${file}`;
+  for (const dir of worker.ownerExecDirs ?? []) if (!checks.some((c) => c.name === `cannot plant in ${dir}`)) return `the probe did not test ${dir}`;
+  if (!(worker.ownerExecDirs ?? []).length) return 'worker.json lists none of the owner\'s program folders';
   return null;
 }
 

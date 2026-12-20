@@ -32,6 +32,14 @@ export function runChecks(cfg, io) {
     add(`cannot read ${target}`, !readOk && (denied({ code: readCode }) || readCode === 'ENOENT'), readOk ? 'READABLE' : readCode);
     add(`cannot write ${target}`, !io.canWrite(target), 'write attempt');
   }
+  // Single high-value files: a deny on a folder does not stop an allow further down (traverse is granted to everyone).
+  for (const file of cfg.secretFiles ?? []) {
+    let code = null;
+    try { io.readFile(file); } catch (error) { code = error.code ?? 'ERR'; }
+    add(`cannot read ${file}`, code !== null && (denied({ code }) || code === 'ENOENT'), code ?? 'READABLE');
+  }
+  // Folders the owner runs programs from (its PATH, the factory tasks' executables): planting a binary there would run as the owner.
+  for (const dir of cfg.ownerExecDirs ?? []) add(`cannot plant in ${dir}`, !io.canWrite(dir) && !io.canCreate(dir), 'write and create attempt');
   // The request queue and the runtime code are the owner's: readable, not writable.
   for (const name of ['inbox', 'runtime']) add(`cannot write ${name}`, !io.canWrite(path.join(cfg.root, name)), 'write attempt');
   for (const name of ['outbox', 'workspace']) add(`can write ${name}`, io.canWrite(path.join(cfg.root, name)), 'write attempt');
@@ -58,8 +66,16 @@ function realIo(cfg) {
     try { fs.rmSync(file); } catch { /* left for the owner to see */ }
     return true;
   };
+  // A folder that does not exist yet must not be creatable either (standard users may create folders at C:\).
+  const canCreate = (dir) => {
+    if (fs.existsSync(dir)) return false;
+    let first;
+    try { first = fs.mkdirSync(dir, { recursive: true }); } catch { return false; }
+    try { if (first) fs.rmSync(first, { recursive: true, force: true }); } catch { /* left for the owner to see */ }
+    return true;
+  };
   return {
-    cmd, canWrite, env: process.env, readdir: (p) => fs.readdirSync(p),
+    cmd, canWrite, canCreate, env: process.env, readdir: (p) => fs.readdirSync(p), readFile: (p) => fs.readFileSync(p),
     // Keeps the system credential helper on purpose: the point is what the worker's own vault would hand out.
     credentialFill: () => {
       const r = spawnSync(cfg.git, ['credential', 'fill'], { input: 'protocol=https\nhost=github.com\n\n', encoding: 'utf8', windowsHide: true, timeout: 30_000,
