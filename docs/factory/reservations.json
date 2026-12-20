@@ -168,6 +168,15 @@
       ],
       "reservedAt": "2026-12-19",
       "expiresAt": "2026-12-29"
+    },
+    {
+      "package": "h3-3-ca-file-open",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-5"
+      ],
+      "reservedAt": "2026-12-20",
+      "expiresAt": "2026-12-30"
     }
   ]
 }

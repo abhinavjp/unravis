@@ -329,7 +329,7 @@ func readCAFile(path string) (string, string) {
 	if len(path) > 260 || !filepath.IsAbs(path) || (runtime.GOOS == "windows" && !blackbox.MongoCAPathOK(path)) { // a local drive path only: never a share or a device
 		return "", reasonMongoCAFile
 	}
-	f, err := os.Open(path) //nolint:gosec // an administrator names the file on purpose
+	f, err := blackbox.OpenCAFile(path) // on Windows: a file on a local disk only, never a device, a network drive or a link (SWP-1213-5)
 	if err != nil {
 		return "", reasonMongoCAFile
 	}
