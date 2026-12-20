@@ -54,3 +54,31 @@ func TestBL108_InspectDiskCPUShowsAllNineFigures(t *testing.T) {
 		t.Errorf("values changed on the way: %+v %+v", last.Disks[0], last.CPU)
 	}
 }
+
+// BL-121: a rate the recorder held back for its two baselines, and a figure whose reading was invalid, reach the inspect
+// answer as absent (never 0); a gauge above 100 on a multi-core host comes back uncapped.
+func TestBL121_InspectKeepsHeldBackRatesAbsentAndGaugesUncapped(t *testing.T) {
+	dir := recordWith(t, func(i int) blackbox.Sample {
+		c := &blackbox.CPUSplit{QueueLength: f64(3), UtilityPct: f64(148)}
+		if i >= 2 {
+			c.PrivilegedPct = f64(16)
+		}
+		return blackbox.Sample{DiskCPU: &blackbox.DiskCPUGroup{CPU: c}}
+	}, 3)
+	res, e := Inspect(context.Background(), dir, Options{Group: "diskCpu", Samples: 3})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if len(res.Samples.First) != 3 {
+		t.Fatalf("samples = %d, want 3", len(res.Samples.First))
+	}
+	for i, s := range res.Samples.First {
+		c := s.DiskCPU.CPU
+		if (i < 2) != (c.PrivilegedPct == nil) {
+			t.Errorf("sample %d: privilegedPct = %v, want absent only before the two baselines", i, c.PrivilegedPct)
+		}
+		if c.UtilityPct == nil || *c.UtilityPct != 148 {
+			t.Errorf("sample %d: utilityPct = %v, want 148 (not capped at 100)", i, c.UtilityPct)
+		}
+	}
+}
