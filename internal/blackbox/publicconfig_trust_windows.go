@@ -2,15 +2,26 @@
 
 package blackbox
 
-import "api-audit-explorer/internal/datadir"
+import (
+	"path/filepath"
 
-// publicFolderCheck reads the folder's owner, access list and link flag from one handle and applies the shared-folder rule
-// (datadir.CheckFolder): owned by SYSTEM, Administrators or TrustedInstaller, not a link, and nobody else may change its permissions,
-// take it over or delete or replace what is in it. A folder that is missing or cannot be read is not trusted.
-func publicFolderCheck(dir string) error {
-	fs, err := datadir.ReadFolderSecurity(dir)
+	"api-audit-explorer/internal/datadir"
+)
+
+// publicConfigCheck reads the owner, access list and link flag of the copy's folder and of the copy itself, each from one handle that
+// does not follow a link, and applies datadir.CheckReadOnlyFolder and datadir.CheckReadOnlyFile. A folder or file that is missing or
+// cannot be read is not trusted.
+func publicConfigCheck(path string) error {
+	fs, err := datadir.ReadFolderSecurity(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	return datadir.CheckFolder("The Blackbox settings copy folder", fs)
+	if err := datadir.CheckReadOnlyFolder("The Blackbox settings copy folder", fs); err != nil {
+		return err
+	}
+	ffs, err := datadir.ReadFileSecurity(path)
+	if err != nil {
+		return err
+	}
+	return datadir.CheckReadOnlyFile("The Blackbox settings copy", ffs)
 }

@@ -561,9 +561,9 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 	blackbox.PublicConfigDir = func() string { return cfgDir }
 	t.Cleanup(func() { blackbox.PublicConfigDir = oldDir })
 	// The temporary folder stands for the administrator-only folder the installer makes (SWP-1213-1 checks it on Windows).
-	oldCheck := blackbox.PublicConfigFolderCheck
-	blackbox.PublicConfigFolderCheck = func(string) error { return nil }
-	t.Cleanup(func() { blackbox.PublicConfigFolderCheck = oldCheck })
+	oldCheck := blackbox.PublicConfigTrustCheck
+	blackbox.PublicConfigTrustCheck = func(string) error { return nil }
+	t.Cleanup(func() { blackbox.PublicConfigTrustCheck = oldCheck })
 	oldO := opsOpenFile
 	t.Cleanup(func() { opsOpenFile = oldO })
 	var opened []string
@@ -602,7 +602,7 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cfgDir, blackbox.PublicConfigName), body, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	blackbox.PublicConfigFolderCheck = func(string) error { return errors.New("the folder is owned by a person") }
+	blackbox.PublicConfigTrustCheck = func(string) error { return errors.New("the folder is owned by a person") }
 	opened = nil
 	if got, err := defaultRecordingsFolder(); err == nil {
 		t.Errorf("a copy in an untrusted folder gave the folder %q", got)

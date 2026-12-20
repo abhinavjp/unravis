@@ -21,21 +21,21 @@ func plantPublicCopy(t *testing.T, verdict error) (dir string, checked *[]string
 	planted := testFallbackConfig(t, "planted", 7799)
 	writeTestConfigFile(t, filepath.Join(dir, PublicConfigName), planted)
 	var calls []string
-	prev := PublicConfigFolderCheck
-	PublicConfigFolderCheck = func(d string) error {
-		calls = append(calls, d)
+	prev := PublicConfigTrustCheck
+	PublicConfigTrustCheck = func(p string) error {
+		calls = append(calls, p)
 		return verdict
 	}
-	t.Cleanup(func() { PublicConfigFolderCheck = prev })
+	t.Cleanup(func() { PublicConfigTrustCheck = prev })
 	return dir, &calls
 }
 
-// trustPublicFolderForTest makes the folder check pass: the temporary folder stands for the administrator-only folder the installer makes (SWP-1213-1 checks it on Windows).
+// trustPublicFolderForTest makes the trust check pass: the temporary folder stands for the administrator-only folder the installer makes (SWP-1213-1 checks it on Windows).
 func trustPublicFolderForTest(t *testing.T) {
 	t.Helper()
-	prev := PublicConfigFolderCheck
-	PublicConfigFolderCheck = func(string) error { return nil }
-	t.Cleanup(func() { PublicConfigFolderCheck = prev })
+	prev := PublicConfigTrustCheck
+	PublicConfigTrustCheck = func(string) error { return nil }
+	t.Cleanup(func() { PublicConfigTrustCheck = prev })
 }
 
 func corruptPrimary(t *testing.T) string {
@@ -109,9 +109,9 @@ func TestPublicCopyIsReadOnlyFromAnAdministratorOnlyFolder(t *testing.T) {
 			if len(*checked) == 0 {
 				t.Fatal("the folder was never checked")
 			}
-			for _, d := range *checked {
-				if d != dir {
-					t.Fatalf("checked %q, want the copy's folder %q", d, dir)
+			for _, p := range *checked {
+				if want := filepath.Join(dir, PublicConfigName); p != want {
+					t.Fatalf("checked %q, want the copy %q", p, want)
 				}
 			}
 		})
@@ -119,19 +119,22 @@ func TestPublicCopyIsReadOnlyFromAnAdministratorOnlyFolder(t *testing.T) {
 }
 
 func TestTrustedPublicConfigPath(t *testing.T) {
+	if publicConfigCheck(filepath.Join(t.TempDir(), PublicConfigName)) == nil {
+		t.Fatal("a copy in a temporary folder must never pass the real check")
+	}
 	withPublicConfigDir(t, "")
 	if got := TrustedPublicConfigPath(); got != "" {
 		t.Fatalf("no ProgramData must mean no copy, got %q", got)
 	}
 	dir := t.TempDir()
 	withPublicConfigDir(t, dir)
-	prev := PublicConfigFolderCheck
-	t.Cleanup(func() { PublicConfigFolderCheck = prev })
-	PublicConfigFolderCheck = nil
+	prev := PublicConfigTrustCheck
+	t.Cleanup(func() { PublicConfigTrustCheck = prev })
+	PublicConfigTrustCheck = nil
 	if got := TrustedPublicConfigPath(); got != "" {
 		t.Fatalf("with no check the copy must not be believed, got %q", got)
 	}
-	PublicConfigFolderCheck = func(string) error { return nil }
+	PublicConfigTrustCheck = func(string) error { return nil }
 	if got, want := TrustedPublicConfigPath(), filepath.Join(dir, PublicConfigName); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
