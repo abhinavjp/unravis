@@ -555,6 +555,11 @@ type ctxReadCloser struct {
 	abandoned bool
 	failed    error
 	closeOnce sync.Once
+	// spare is the helper buffer handed back by the last finished read, used again
+	// by the next one so a file is not one fresh 64 KiB buffer per Read
+	// (BL-AUD-075). After an abandoned read the helper still owns its buffer, but
+	// failed is set then and Read never starts another helper.
+	spare []byte
 }
 
 func (c *ctxReadCloser) closeRC() { c.closeOnce.Do(func() { c.rc.Close() }) }
@@ -574,7 +579,12 @@ func (c *ctxReadCloser) Read(p []byte) (int, error) {
 		err error
 	}
 	ch := make(chan res, 1)
-	buf := make([]byte, len(p)) // the helper owns buf; p is touched only here
+	buf := c.spare // the helper owns buf until it answers; p is touched only here
+	c.spare = nil
+	if cap(buf) < len(p) {
+		buf = make([]byte, len(p))
+	}
+	buf = buf[:len(p)]
 	go func() {
 		defer release()
 		n, err := c.rc.Read(buf)
@@ -587,7 +597,9 @@ func (c *ctxReadCloser) Read(p []byte) (int, error) {
 	}()
 	select {
 	case r := <-ch:
-		return copy(p, r.buf), r.err
+		n := copy(p, r.buf)
+		c.spare = r.buf[:0]
+		return n, r.err
 	case <-c.ctx.Done():
 		c.mu.Lock()
 		c.abandoned = true
@@ -871,6 +883,8 @@ type ReadReport struct {
 	Corrupt []string
 	// Capped is true when the manifest listed more overlapping hourly files than
 	// MaxReadFiles and the oldest were left unread. OmittedFiles says how many
+	// files were left unread, by the cap or, oldest first, by the byte or sample
+	// budget (Limited)
 	// (W12-01: a cap is lost coverage, never a clean read).
 	Capped       bool
 	OmittedFiles int
@@ -905,10 +919,17 @@ func (r ReadReport) CoverageIncomplete() bool {
 //
 // Bounds (W12-01/W12-04): at most MaxReadFiles of the newest overlapping files
 // are opened and the omission is reported (Capped), the cumulative input bytes
-// and decoded-sample count are budgeted (Limited), cancellation is checked in
-// the decode loop, and each file's samples are merged into the running result
-// as they are read instead of accumulating every file first. Every one of these
-// limits makes CoverageIncomplete true: a limit is lost coverage, never EOF.
+// and decoded-sample count are budgeted (Limited), and cancellation is checked in
+// the decode loop. Every one of these limits makes CoverageIncomplete true: a
+// limit is lost coverage, never EOF.
+//
+// The files are read NEWEST first (BL-AUD-075), so when the budget runs out it
+// is the oldest hours that are left out, as with the file cap, never the newest:
+// a week read on a busy recorder used to stop days before now. A file the budget
+// stopped part way is dropped when a newer file was read (its kept head would be
+// a hole inside the window) and counted in OmittedFiles with every older file;
+// when it is the only file read, its head is kept as before. The parts are then
+// put together oldest first into one slice sized once.
 func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time) ([]Sample, ReadReport, error) {
 	var rep ReadReport
 	release, ok := acquireSlot(ctx, readAdmit)
@@ -932,13 +953,35 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		names = names[len(names)-MaxReadFiles:]
 	}
 	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples}
-	for _, f := range names {
+	parts := make([][]Sample, 0, len(names)) // newest file first
+	assemble := func() []Sample {
+		n := 0
+		for _, p := range parts {
+			n += len(p)
+		}
+		res := make([]Sample, 0, n)
+		for i := len(parts) - 1; i >= 0; i-- {
+			res = mergeSamples(res, parts[i])
+		}
+		rep.Samples = len(res)
+		return res
+	}
+	for i := len(names) - 1; i >= 0; i-- {
+		f := names[i]
 		if err := ctx.Err(); err != nil {
+			out = assemble()
 			return out, rep, readErr(ReadUnreachable, "The read was cancelled.", err)
 		}
 		samples, st, err := readFile(ctx, src, f.Name, from, to, bud)
 		rep.Files++
-		out = mergeSamples(out, samples)
+		if st.limited && len(parts) > 0 {
+			// The budget ran out inside this file: drop its head and leave it,
+			// with every older file, out (see above).
+			rep.Limited = true
+			rep.OmittedFiles += i + 1
+			break
+		}
+		parts = append(parts, samples)
 		rep.Newer = rep.Newer || st.newer
 		if st.torn {
 			rep.Torn = append(rep.Torn, f.Name)
@@ -951,6 +994,7 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		}
 		if err != nil {
 			if ctx.Err() != nil {
+				out = assemble()
 				return out, rep, readErr(ReadUnreachable, "The read was cancelled.", ctx.Err())
 			}
 			if KindOf(err) == ReadNotFound {
@@ -960,10 +1004,11 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 			}
 		}
 		if rep.Limited {
-			break // the budget is spent: later files would only be refused too
+			rep.OmittedFiles += i // the budget is spent: older files would only be refused too
+			break
 		}
 	}
-	rep.Samples = len(out)
+	out = assemble()
 	return out, rep, nil
 }
 
@@ -1038,6 +1083,7 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 	br := bufio.NewReaderSize(&budgetReader{r: rc, bud: bud}, 64<<10)
 	pendingBad := false
 	lines := 0
+	var scratch []byte // one line buffer for the whole file (BL-AUD-075)
 	for {
 		// Cancellation is checked in the decode loop, not only between files: a
 		// large file must not hold a cancelled read (W12-04).
@@ -1047,7 +1093,10 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 			}
 		}
 		lines++
-		line, rerr := readLine(br)
+		line, rerr := readLine(br, scratch[:0])
+		if cap(line) > cap(scratch) {
+			scratch = line
+		}
 		if len(bytes.TrimSpace(line)) > 0 {
 			var s Sample
 			if jerr := json.Unmarshal(line, &s); jerr != nil {
@@ -1102,9 +1151,9 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 	}
 }
 
-// readLine reads one line of any length up to maxLineBytes.
-func readLine(br *bufio.Reader) ([]byte, error) {
-	var buf []byte
+// readLine reads one line of any length up to maxLineBytes into buf (reused by
+// the caller: the decoder copies what it keeps, so a line is never retained).
+func readLine(br *bufio.Reader, buf []byte) ([]byte, error) {
 	for {
 		part, isPrefix, err := br.ReadLine()
 		if err != nil {
