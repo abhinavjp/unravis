@@ -7,7 +7,6 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
-	"runtime/pprof"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -59,16 +58,9 @@ func TestRealReadFootprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prof := os.Getenv("UNRAVIS_REAL_BB_HEAP"); prof != "" {
-		f, ferr := os.Create(prof)
-		if ferr == nil {
-			_ = pprof.WriteHeapProfile(f)
-			_ = f.Close()
-		}
-	}
 	h := sha256.New()
 	for _, s := range samples {
-		fmt.Fprintf(h, "%s|%s|%d\n", s.T.Format(time.RFC3339Nano), s.Run, s.Seq)
+		_, _ = fmt.Fprintf(h, "%s|%s|%d\n", s.T.Format(time.RFC3339Nano), s.Run, s.Seq)
 	}
 	if len(samples) > 0 {
 		t.Logf("first=%s last=%s to=%s hash=%x", samples[0].T, samples[len(samples)-1].T, to, h.Sum(nil)[:8])
