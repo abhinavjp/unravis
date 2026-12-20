@@ -34,7 +34,7 @@ import { recordLiveness } from './liveness.mjs';
 import { recordPass, shadowDir } from './shadow.mjs';
 import { readDailySnapshot, writeDailySnapshot } from './snapshot.mjs';
 import { starter } from './starter.mjs';
-import { replenish } from './replenish.mjs';
+import { readLevelTwo, replenish } from './replenish.mjs';
 
 const staleMs = 10 * 60 * 1000;
 const maxLockAgeMs = 30 * 60 * 1000;
@@ -817,7 +817,9 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         results.push({ action: selected, ...outcome });
       }
     }
-    if (acting && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+    // The owner's per-actor L2 switches (continuity.json levelTwo) narrow level 2; they never raise it.
+    const levelTwo = readLevelTwo(env);
+    if (acting && levelTwo.claudeRequests && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       for (const selected of claudeActions.filter((entry) => !implementActions.includes(entry))) {
         const template = selected.requestTemplate;
         // Batch and preventive actions remain proposals until dedicated templates exist.
@@ -871,7 +873,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
         }
       }
     }
-    if (acting && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
+    if (acting && levelTwo.implement && implementActions.length && !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env)) {
       const selected = implementActions[0];
       const entry = ready.items?.find((candidate) => candidate.item === selected.item &&
         selected.key === JSON.stringify(['backlog', candidate.id, 'implement']));

@@ -1,0 +1,58 @@
+# Worker isolation (BL-1237)
+
+Unattended product work (replenishment, BL-1236) runs only as a restricted local account. Code: `tools/factory/isolation/`. Status: built, not installed, nothing enabled.
+
+## Assets and attacker
+
+What must stay out of the worker's reach: the owner's GitHub credential (push to any branch, merge, release), the owner's Claude sign-in, `D:\secret`, SSH and signing keys, the release tooling, the factory's own state (`%LOCALAPPDATA%\Unravis\factory`: switches, claims, packets) and the owner's repository checkout (its `.git` config and hooks run whenever the owner uses git).
+
+The attacker is whatever runs as the worker: the headless Claude session (steered by a backlog row, a file, a dependency or a web page it reads) and every piece of code it writes, including the tests and `prepush.sh` it runs. Assume all of it is hostile.
+
+## Boundary
+
+| Threat | Control | Enforced by |
+|---|---|---|
+| Worker reads or uses the owner's credentials | Separate standard account with its own profile. Full DENY entries on the owner's profile, the repository, `D:\secret`, `D:\Projects` and the factory state. The environment is built from `worker.json` and never inherited. No credential helper. Its own empty Windows vault. | Installer ACLs. The probe tries every path as the worker. The owner-side static check reads the deny entries. |
+| Worker signs in or is reached interactively | The password is random, assigned once and never stored or shown. Interactive, RDP and network logon are denied. Batch logon only. | Installer (user rights). |
+| A stored password could be stolen | The task uses S4U, so Task Scheduler keeps no password. | Status check: LogonType must be S4U. |
+| Worker elevates | Users group only, and the task runs at the Limited run level. | Static check plus probe (`whoami /groups`). |
+| Worker alters its own launcher, the request queue or the switches | `runtime` and `inbox` are read-only to the worker. The state folder sits in the owner's profile, which the worker is denied. The runtime must match the reviewed blobs at HEAD. | ACLs, the probe, the runtime hash check. |
+| Owner's git runs worker-planted config or hooks | The worker has its own clones in `workspace`. Code crosses only as bundle files. The owner fetches the worker's bundle into `refs/factory/quarantine/<id>` in its own repo and checks it there. The owner never runs git in a worker folder. | `replenish.mjs` `publishIsolated`. |
+| Worker pushes, merges or publishes | The worker has no GitHub credential. Push and PR creation run in the owner's runner, after the path and secret checks on every commit. Nothing merges. | Code plus probe (`git credential fill`, `gh auth status`). |
+| Owner acts on worker-written data | `done.json`, logs and `probe.json` are read as data. No pid from the worker is ever killed or trusted. Effort times are bounded by when the owner queued the job. | `isolation.mjs` `jobState`. |
+| Isolation silently missing | Every replenish pass checks: account, task principal (S4U, Limited, runtime launcher), deny entries, runtime hashes, a probe under 24 h old, and an independent review bound to this code's tree hash. Any unknown means stop. There is no fallback to running as the owner. | `isolationStatus`. Tests: `test-isolation.mjs`, `test-replenish.mjs`. |
+
+## Claude authentication (honest)
+
+Nobody can sign in as the worker, so `claude /login` as that account is not possible. The worker uses its own credential, which the owner pastes once into the elevated installer through a hidden prompt. The installer stores it in `home\claude.env`, readable only by the worker, SYSTEM and Administrators.
+
+Recommended: a dedicated Anthropic Console API key in its own workspace, with a spend limit. It is billed per token, separately from the owner's plan.
+
+The alternative is a `claude setup-token` token (`-Credential OAuthToken`). It draws on the owner's subscription, but it can do inference only and can be revoked on its own. The variable name `CLAUDE_CODE_OAUTH_TOKEN` comes from Claude Code's documentation. It was not verified on this PC.
+
+## Residual risk
+
+- **Exposed Claude credential.** Code the worker writes (tests, `prepush.sh`) runs as the worker and can read its Claude credential. Mitigation: dedicated key, spend cap, revocable.
+- **Forgeable prepush.** The prepush result is reported by the worker, so it can be forged. A forged pass only opens a PR. GitHub CI and the owner's merge remain the gates.
+- **Untrusted output.** Worker output (logs, PR text) can carry prompt injection to whoever reads it.
+- **Admin bypass.** An administrator, or the owner elevated, can read everything. The isolation protects the owner from the worker, not the reverse.
+- **Network.** Network egress is open. The worker can send its own workspace and key anywhere. It never holds the owner's secrets.
+- **Unconfirmed on this PC.** S4U task launch and the effective denials are confirmed only by the probe after install.
+
+## Switches
+
+- **Level 2 is required by policy.** SPEC 2.6 puts Claude implement jobs at autonomy level 2. Replenishment does not run below it, and there is no workaround.
+- **Each actor has its own switch.** Raising to L2 need not wake the other L2 actors. In `continuity.json`, `"levelTwo": { "claudeRequests": false, "implement": false }` keeps the conductor's judge requests and hub implement dispatch asleep. Replenishment keeps its own `"replenish": { "enabled": true }`, which is off by default.
+- **Absent keys keep today's behaviour.**
+- **Re-attestation after merge.** These files are in the L1 and L2 evidence paths, so effective L2 needs the usual re-attestation after merge.
+
+## Owner steps
+
+1. Merge this change.
+2. Run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste the worker's dedicated key when it asks.
+3. Not elevated: add `"isolation": { "root": "C:\\UnravisWorker" }` to `continuity.json`.
+4. Run `node tools/factory/isolation/isolation.mjs probe`, then `status`.
+5. Have the code at HEAD independently security-reviewed. The reviewer commits `docs/factory/isolation-review.json` containing `{ "verdict": "pass", "independent": true, "reviewer": "...", "treeHash": "<git rev-parse HEAD:tools/factory/isolation>" }`. The factory never writes this file.
+6. Only then set `replenish.enabled`, plus the `levelTwo` switches you want.
+
+To remove everything, run the installer with `-Uninstall`.

@@ -1,10 +1,12 @@
-// Product replenishment (BL-1236): when a durable AI worker slot is free, the scheduled conductor pass turns the next eligible backlog
-// row into a work packet for the headless workers in tools/factory/watchdog (lib/packets.mjs), and opens a pull request when one is done.
+// Product replenishment (BL-1236): when a worker slot is free, the scheduled conductor pass turns the next eligible backlog row into a
+// request for the isolated worker account (tools/factory/isolation, BL-1237), and opens a pull request when the work is done.
 //
 //   node tools/factory/conduct/replenish.mjs [--json] [--root <dir>]     dry run on the real backlog, branches and PRs: writes nothing
 //
 // Off by default. It acts only when continuity.json (the owner's worker switch, %LOCALAPPDATA%\Unravis\factory) holds
-// "replenish": { "enabled": true } and the conductor itself acts (autonomy level 2 or more, no PAUSE file). Nothing here merges.
+// "replenish": { "enabled": true } and the conductor itself acts (autonomy level 2 or more, no PAUSE file), and only while every
+// worker isolation check passes (isolation.mjs: account, task, deny entries, runtime, a fresh probe, an independent review). The
+// worker never runs as the owner: there is no fallback. Nothing here merges.
 //
 // - Order: buildQueue (tools/factory/queue.mjs) as it stands: starving Musts first, then what unblocks them, dependencies done,
 //   reservations excluded. This file does not re-rank; it only filters and fills slots.
@@ -18,9 +20,9 @@
 // - Product share: an enablement pick is allowed only while product stays at or above productShare (default 0.75, never below) of
 //   the worker effort of the last effortDays days (default 7), or when no product row is eligible. Effort is capacity, not code:
 //   wall time of every packet worker job by lane (job.json and done.json), with tokens from claude's result line where the log has one.
-// - Publishing (trusted code, not the worktree's): after the worker's step is done the diff is checked (no factory, CI, release, .github,
-//   .claude or sql paths, no secret patterns), tools/ci/prepush.sh runs as a durable job without credentials, then the runtime pushes
-//   the branch and opens a PR against develop. Never a merge.
+// - Publishing (trusted code, owner's repository): the worker's commits arrive as a bundle, are fetched into a quarantine ref and
+//   checked there (no factory, CI, release, .github, .claude or sql paths, no secret patterns); tools/ci/prepush.sh then runs as the
+//   worker at that head; the owner's runner pushes the quarantined head and opens a PR against develop. Never a merge.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,8 +33,9 @@ import { readReservations, reservedIds } from '../lib/reservations.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
-import { addPacket, AI_ENV_KEEP, listPackets, workerCwdProblem } from '../watchdog/lib/packets.mjs';
-import { jobStatus, readJson, startJob } from '../watchdog/lib/jobs.mjs';
+import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
+import { readJson } from '../watchdog/lib/jobs.mjs';
+import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
 export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7 };
@@ -176,7 +179,10 @@ function readClaims(file) {
   } catch (error) { return error.code === 'ENOENT' ? [] : null; }
 }
 
-/** Our packets with their state: in flight until the PR is open or the publish stopped with a reason. */
+/**
+ * Our work with its state: in flight until the PR is open or the publish stopped with a reason. Replenished work runs as the
+ * isolated worker (<state>/replenish/<packet>.json, isolated: true); other packets in the watchdog's folder count for capacity only.
+ */
 function readPackets(stateDir, dir) {
   const packetsDir = path.join(stateDir, 'packets');
   const out = [];
@@ -185,14 +191,20 @@ function readPackets(stateDir, dir) {
     if (!packet) return null;
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
     const blockedForUsage = Object.values(progress?.steps ?? {}).some((s) => s?.status === 'blocked-external' && /usage|limit|sign.?in|auth/iu.test(s.reason ?? ''));
-    if (!id.startsWith(PREFIX)) { out.push({ id, lane: packet.lane ?? 'product', inFlight: false, blockedForUsage, ours: false }); continue; }
-    const publish = readJson(path.join(dir, `${id}.json`));
-    const escalated = Object.values(progress?.steps ?? {}).some((s) => s?.status === 'escalated');
-    out.push({ id, lane: packet.lane ?? 'product', item: packet.item, packet, progress, publish, ours: true, blockedForUsage,
-      inFlight: !escalated && !['pr', 'failed', 'no-change'].includes(publish?.stage) });
+    // A replenished packet from before isolation is never published by this runner: it ran as the owner.
+    out.push({ id, lane: packet.lane ?? 'product', item: packet.item, inFlight: false, blockedForUsage, ours: false });
+  }
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (error) { if (error.code !== 'ENOENT') return null; }
+  for (const name of names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.json'))) {
+    const entry = readJson(path.join(dir, name));
+    if (!entry?.isolated) continue;
+    out.push({ id: entry.id, lane: entry.lane, item: entry.item, ours: true, isolated: true, publish: entry, blockedForUsage: false,
+      inFlight: !FINAL.includes(entry.stage) });
   }
   return out;
 }
+const FINAL = ['pr', 'failed', 'no-change'];
 
 /** Tokens of claude's final result line (--output-format json or stream-json), or null when the log has none. */
 export function tokensOf(text) {
@@ -211,32 +223,20 @@ export function tokensOf(text) {
  * Worker effort by lane over the last `days`: every AI step job of every packet (product or enablement, replenished or not), wall time
  * from job.json/done.json, tokens where claude reported them. Unreadable job records make the result null (fail closed).
  */
-export function measureEffort(stateDir, now, days = DEFAULTS.effortDays) {
+export function measureEffort(stateDir, now, days = DEFAULTS.effortDays, iso = null) {
   const effort = { product: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 }, enablement: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 } };
-  const jobsDir = path.join(stateDir, 'jobs');
-  const packetsDir = path.join(stateDir, 'packets');
-  let ids;
-  try { ids = fs.readdirSync(jobsDir); } catch (error) { return error.code === 'ENOENT' ? effort : null; }
   const since = now - days * 24 * HOUR;
-  for (const id of ids) {
-    const record = readJson(path.join(jobsDir, id, 'job.json'));
-    const match = /^packet:([a-z0-9-]+):([a-z0-9-]+)$/u.exec(record?.kind ?? '');
-    if (!match) continue;
-    const packet = readJson(path.join(packetsDir, match[1], 'packet.json'));
-    if (packet?.steps?.find((step) => step.name === match[2])?.needs !== 'ai') continue;
-    const done = readJson(path.join(jobsDir, id, 'done.json'));
-    const start = Date.parse(done?.startedAt ?? record.createdAt);
-    const end = done ? Date.parse(done.finishedAt) : now;
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-    if (end < since) continue;
-    const lane = effort[packet.lane === 'enablement' ? 'enablement' : 'product'];
-    lane.ms += Math.max(0, end - Math.max(start, since));
+  // false: unreadable times (the whole result becomes unknown).
+  const add = (laneName, start, end, logFile) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+    if (end < since) return true;
+    const lane = effort[laneName === 'enablement' ? 'enablement' : 'product'];
+    lane.ms += Math.max(0, Math.min(end, now) - Math.max(start, since));
     lane.jobs++;
     let log = '';
     try {
-      const file = path.join(jobsDir, id, 'log.txt');
-      const size = fs.statSync(file).size;
-      const fd = fs.openSync(file, 'r');
+      const size = fs.statSync(logFile).size;
+      const fd = fs.openSync(logFile, 'r');
       const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
       fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
       fs.closeSync(fd);
@@ -245,6 +245,36 @@ export function measureEffort(stateDir, now, days = DEFAULTS.effortDays) {
     const tokens = tokensOf(log);
     if (tokens === null) lane.tokensUnknown++;
     else lane.tokens += tokens;
+    return true;
+  };
+  const jobsDir = path.join(stateDir, 'jobs');
+  const packetsDir = path.join(stateDir, 'packets');
+  let ids = [];
+  try { ids = fs.readdirSync(jobsDir); } catch (error) { if (error.code !== 'ENOENT') return null; }
+  for (const id of ids) {
+    const record = readJson(path.join(jobsDir, id, 'job.json'));
+    const match = /^packet:([a-z0-9-]+):([a-z0-9-]+)$/u.exec(record?.kind ?? '');
+    if (!match) continue;
+    const packet = readJson(path.join(packetsDir, match[1], 'packet.json'));
+    if (packet?.steps?.find((step) => step.name === match[2])?.needs !== 'ai') continue;
+    const done = readJson(path.join(jobsDir, id, 'done.json'));
+    if (!add(packet.lane, Date.parse(done?.startedAt ?? record.createdAt), done ? Date.parse(done.finishedAt) : now, path.join(jobsDir, id, 'log.txt'))) return null;
+  }
+  // Isolated work: the lane is the owner's record; times come from the worker's job files, bounded by when the owner queued it.
+  if (iso) {
+    const dir = path.join(stateDir, 'replenish');
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (error) { if (error.code !== 'ENOENT') return null; }
+    for (const name of names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.json'))) {
+      const entry = readJson(path.join(dir, name));
+      if (!entry?.isolated || !entry.jobId) continue;
+      const jobDir = path.join(iso.root, 'outbox', 'jobs', entry.jobId);
+      const job = readJson(path.join(jobDir, 'job.json'));
+      if (!job) continue;
+      const done = readJson(path.join(jobDir, 'done.json'));
+      const queued = Date.parse(entry.queuedAt ?? '') || 0;
+      if (!add(entry.lane, Math.max(Date.parse(job.startedAt), queued), done ? Date.parse(done.finishedAt) : now, path.join(jobDir, 'log.txt'))) return null;
+    }
   }
   return effort;
 }
@@ -257,53 +287,79 @@ const writeAtomic = (file, value) => {
 };
 
 /**
- * Advance one finished packet towards a PR. Stages in <state>/replenish/<packet>.json: prepush (job running) -> pr | failed | no-change.
- * Only the runtime's code runs with credentials (push, gh); the worktree's prepush runs without them.
+ * The owner's per-actor switches for what autonomy level 2 allows (continuity.json "levelTwo"). Level 2 itself is the policy
+ * (docs/factory/vision/SPEC.md 2.6: Claude jobs need L2); these only narrow it, so replenishment can run at L2 while the other L2
+ * actors stay asleep. An absent key keeps today's behaviour (on); replenish has its own switch ("replenish".enabled, off by default).
  */
-export async function publishPacket(entry, { repo, stateDir, dir, run, now, start = startJob, status = jobStatus }) {
+export function readLevelTwo(env = process.env) {
+  let file = null;
+  try { file = JSON.parse(fs.readFileSync(path.join(stateDirOf(env), 'continuity.json'), 'utf8')); } catch { /* absent: defaults */ }
+  const l2 = file?.levelTwo ?? {};
+  return { claudeRequests: l2.claudeRequests !== false, implement: l2.implement !== false };
+}
+
+/** The worker's request for one pick: the claude command the owner configured, checked, plus the runner's own deny list. */
+export function implementRequest(pick, ai, attempt = 1) {
+  const id = packetIdOf(pick.id);
+  const problem = !Array.isArray(ai?.command) || ai.command[0] !== 'claude' ? 'continuity.json ai.command must run claude by name'
+    : aiCommandProblem(ai.command, os.tmpdir());
+  if (problem) throw new Error(`ai.command refused: ${problem}`);
+  const prompt = packetFor(pick, '.').steps[0].prompt;
+  return { jobId: `${id}.implement.${attempt}`, kind: 'implement', id, item: pick.id, branch: branchOf(pick.id), bundle: `${id}.bundle`,
+    timeoutMinutes: 120,
+    claude: [...ai.command, '--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config', prompt] };
+}
+
+/**
+ * Advance one isolated entry towards a PR. Stages in <state>/replenish/<packet>.json:
+ *   implement (worker job) -> prepush (worker job at the head checked here) -> pr | failed | no-change.
+ * The worker's commits arrive as a bundle and are fetched into a quarantine ref of the owner's repository; the path and secret checks,
+ * the push and the PR run there, with the owner's credentials, and never inside a folder the worker can write.
+ */
+export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState }) {
   const file = path.join(dir, `${entry.id}.json`);
-  const save = (value) => { writeAtomic(file, { ...entry.publish, ...value, at: new Date(now).toISOString() }); return value.stage; };
-  const cwd = entry.packet.cwd;
-  const branch = branchOf(entry.item);
+  const current = entry.publish;
+  const save = (value) => { writeAtomic(file, { ...current, ...value, at: new Date(now).toISOString() }); return value.stage; };
   const fail = (reason) => save({ stage: 'failed', reason });
-  // The worktree is the worker's: its .git file could point at a git folder it wrote, whose config runs commands (core.fsmonitor on
-  // status, hooks). Before any other git call there, its git folder must be this repository's own worktree entry; fsmonitor stays off.
-  const common = git(run, repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])?.trim();
-  const gitDir = git(run, cwd, ['rev-parse', '--path-format=absolute', '--git-dir'])?.trim();
-  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
-  const entries = common && real(path.join(common, 'worktrees'));
-  const rel = entries && gitDir && real(gitDir) ? path.relative(entries, real(gitDir)) : null;
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep)) return fail('the worktree\'s git folder is not this repository\'s');
-  const wgit = (args) => git(run, cwd, ['-c', 'core.fsmonitor=false', ...args]);
-  const head = wgit(['rev-parse', 'HEAD'])?.trim();
-  const base = wgit(['merge-base', 'origin/develop', 'HEAD'])?.trim();
-  if (!head || !base) return fail('worktree unreadable');
-  if (wgit(['status', '--porcelain', '--untracked-files=all']) !== '') return fail('worktree has uncommitted changes');
-  if (!entry.publish?.stage) {
+  const branch = current.branch;
+  if (current.stage === 'implement') {
+    const job = state(iso, current.jobId, now);
+    if (['queued', 'running'].includes(job.state)) return 'implement';
+    if (job.state !== 'done') return fail(`implement ${job.state}`);
+    if (job.done.status === 'no-change') return save({ stage: 'no-change', reason: 'the worker committed nothing' });
+    if (job.done.status !== 'passed') return fail(`implement ${job.done.status}: ${job.done.reason ?? `exit ${job.done.code}`}`);
+    const bundle = outboxFile(iso, current.jobId, 'work.bundle');
+    const quarantine = `refs/factory/quarantine/${entry.id}`;
+    if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
+    if (git(run, repo, ['fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
+    const head = git(run, repo, ['rev-parse', '--verify', `${quarantine}^{commit}`])?.trim();
+    const base = head && git(run, repo, ['merge-base', 'origin/develop', head])?.trim();
+    if (!head || !base) return fail('the worker\'s commits are unreadable');
     if (head === base) return save({ stage: 'no-change', reason: 'the worker committed nothing' });
     // Every commit is pushed, not only the net diff: a path or secret added in one commit and removed in a later one still reaches
     // GitHub's history, so each commit's files and added lines are checked.
-    const listed = wgit(['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
+    const listed = git(run, repo, ['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
     const files = (listed ?? '').split('\0').map((f) => f.replace(/^\n+/u, '')).filter(Boolean);
     if (!files.length) return fail('diff unreadable');
     const denied = files.find((f) => DENIED_PATH.test(f));
     if (denied) return fail(`diff touches a denied path (${denied})`);
-    const patch = wgit(['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
+    const patch = git(run, repo, ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
     if (patch === null) return fail('diff unreadable');
     if (patch.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && secretPattern.test(line.slice(1)))) {
       return fail('diff adds a secret-like value');
     }
-    const jobId = `${entry.id}.prepush.${head.slice(0, 12)}`;
-    await start({ jobsDir: path.join(stateDir, 'jobs'), id: jobId, command: ['bash', 'tools/ci/prepush.sh'], cwd, revision: head,
-      kind: `replenish:${entry.id}:prepush`, timeoutMs: 90 * 60_000, inheritEnv: false, envKeep: AI_ENV_KEEP,
-      env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' } });
-    return save({ stage: 'prepush', head, base, jobId });
+    if (job.done.head && job.done.head !== head) return fail('the bundle head differs from the worker\'s report');
+    const jobId = `${entry.id}.prepush.1`;
+    submit(iso, { jobId, kind: 'prepush', id: entry.id, branch, head });
+    return save({ stage: 'prepush', head, base, prepushJob: jobId });
   }
-  if (entry.publish.stage !== 'prepush') return entry.publish.stage;
-  if (head !== entry.publish.head) return fail('the branch moved after its checks');
-  const job = status(path.join(stateDir, 'jobs'), entry.publish.jobId, now);
-  if (job.state === 'running' || job.state === 'starting') return 'prepush';
-  if (job.state !== 'done' || job.done?.status !== 'passed') return fail(`prepush ${job.done?.status ?? job.state}`);
+  if (current.stage !== 'prepush') return current.stage;
+  const job = state(iso, current.prepushJob, now);
+  if (['queued', 'running'].includes(job.state)) return 'prepush';
+  // Worker-reported: a forged pass can only open a PR; GitHub CI and the owner's merge stay the gates.
+  if (job.state !== 'done' || job.done.status !== 'passed' || job.done.head !== current.head) return fail(`prepush ${job.done?.status ?? job.state}`);
+  const head = current.head;
+  if (git(run, repo, ['rev-parse', '--verify', `refs/factory/quarantine/${entry.id}`])?.trim() !== head) return fail('the quarantined head moved after its checks');
   const remote = git(run, repo, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]);
   if (remote === null) return 'prepush';
   if (remote.trim() && !remote.startsWith(`${head}\t`)) return fail('the remote branch differs');
@@ -314,20 +370,20 @@ export async function publishPacket(entry, { repo, stateDir, dir, run, now, star
   let url = prs.find((pr) => pr.headRefOid === head)?.url;
   if (!url) {
     if (prs.length) return fail('a PR for the branch has another head');
-    const body = [`Factory replenishment: ${entry.packet.title}`, '', `Backlog row ${entry.item}, worked by a headless factory worker (packet ${entry.id}).`,
-      `Checks: diff paths and secret patterns, then tools/ci/prepush.sh passed at ${head} (job ${entry.publish.jobId}).`,
+    const body = [`Factory replenishment: ${current.title}`, '', `Backlog row ${current.item}, worked by the isolated factory worker (packet ${entry.id}).`,
+      `Checks: diff paths and secret patterns, then tools/ci/prepush.sh as the worker at ${head} (job ${current.prepushJob}).`,
       'Not merged by the factory. Not ticked: the owner rule asks for the real data path.', '',
       '🤖 Generated with [Claude Code](https://claude.com/claude-code)'].join('\n');
-    const created = run('gh', ['pr', 'create', '--base', 'develop', '--head', branch, '--title', entry.packet.title, '--body', body], repo);
+    const created = run('gh', ['pr', 'create', '--base', 'develop', '--head', branch, '--title', current.title, '--body', body], repo);
     url = created?.status === 0 ? created.stdout.trim().split(/\s+/u).pop() : null;
     if (!url) return 'prepush';
   }
   return save({ stage: 'pr', url, head });
 }
 
-/** One replenish pass: publish finished packets, then fill free slots. act=false writes nothing. */
+/** One replenish pass: publish finished work, then fill free slots. act=false writes nothing. */
 export async function replenish({ root = process.cwd(), env = process.env, run = runGit, facts, act = false, now = Date.now(),
-  pulls: suppliedPulls, readUsageFacts, preview = false,
+  pulls: suppliedPulls, readUsageFacts, preview = false, isolation = isolationStatus, submit = submitIsolated, jobState = isolatedJobState,
   addRun = (command, args, cwd) => runGit(command, args, cwd, 180_000) } = {}) {
   const stateDir = stateDirOf(env);
   const config = readConfig(stateDir);
@@ -338,10 +394,13 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const effective = config.enabled ? config : { ...DEFAULTS, enabled: false };
   const common = git(run, root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])?.trim();
   const repo = common ? path.dirname(common) : null;
+  // Fail closed: nothing is published or started unless every isolation check passes (isolation.mjs).
+  const isolated = act && config.enabled ? isolation({ stateDir, repo: root, now, run }) : null;
+  report.isolation = isolated ? (isolated.problem ?? 'verified') : 'not checked';
   const packets = readPackets(stateDir, dir);
-  if (act && packets) {
-    for (const entry of packets.filter((p) => p.ours && p.progress?.completedAt && !['pr', 'failed', 'no-change'].includes(p.publish?.stage))) {
-      try { report.published.push({ id: entry.id, stage: await publishPacket(entry, { repo, stateDir, dir, run, now }) }); }
+  if (act && config.enabled && packets && !isolated.problem && repo) {
+    for (const entry of packets.filter((p) => p.isolated && !FINAL.includes(p.publish?.stage))) {
+      try { report.published.push({ id: entry.id, stage: await publishIsolated(entry, { repo, dir, run, now, iso: isolated.iso, submit, state: jobState }) }); }
       catch (error) { report.published.push({ id: entry.id, stage: 'error', reason: error.message }); }
     }
   }
@@ -372,43 +431,40 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
     else if (decision.reason === 'usage stale') usageNote = 'hub usage reading is stale (not used); configured start budget applies';
   } else usageNote = 'hub usage unknown (not used); configured start budget applies';
   const claims = readClaims(path.join(dir, 'claims.jsonl'));
-  const effort = measureEffort(stateDir, now, effective.effortDays);
+  const effort = measureEffort(stateDir, now, effective.effortDays, isolated?.iso ?? readIsolation(stateDir));
   const plan = planReplenish({ ready, refs, pulls, pullsComplete, packets: after, claims, effort, config: effective, now, usageStop });
   Object.assign(report, { stop: plan.stop, usage: usageNote, capacity: plan.capacity, share: plan.share,
     picks: plan.picks.map(({ id, lane, why }) => ({ id, lane, why })),
     eligible: plan.eligible ?? null,
     skipped: Object.fromEntries(Object.entries(plan.skipped).map(([k, v]) => [k, v.length])),
-    inFlight: (after ?? []).filter((p) => p.ours).map((p) => ({ id: p.id, lane: p.lane, stage: p.publish?.stage ?? (p.progress?.completedAt ? 'implemented' : 'working'),
+    inFlight: (after ?? []).filter((p) => p.ours).map((p) => ({ id: p.id, lane: p.lane, stage: p.publish?.stage ?? 'implement',
       ...(p.publish?.url ? { pr: p.publish.url } : {}), ...(p.publish?.reason ? { reason: p.publish.reason } : {}) })) });
   if (!act || !config.enabled) return report;
-  if (!config.aiConfigured || !config.worktreeRoot) { report.stop = 'continuity.json ai.command and ai.allowedRoots are needed'; return writeStatus(dir, report); }
+  if (isolated.problem) { report.stop = `worker isolation: ${isolated.problem}`; return writeStatus(dir, report); }
+  if (!config.aiConfigured) { report.stop = 'continuity.json ai.command is needed'; return writeStatus(dir, report); }
   if (!repo) { report.stop = 'main checkout unknown'; return writeStatus(dir, report); }
+  let ai = null;
+  try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai; } catch { /* checked below */ }
   report.started = [];
   for (const pick of plan.picks) {
     const id = packetIdOf(pick.id);
     const claimDir = path.join(dir, 'claims', id);
     try { fs.mkdirSync(claimDir, { recursive: true }); fs.mkdirSync(path.join(claimDir, 'owner')); } catch { continue; } // claimed already
-    const worktree = path.join(config.worktreeRoot, id);
-    // A full checkout takes about 10 s here: its own bound, longer than the conductor's 30 s per-command cap leaves under load.
-    if (git(addRun, repo, ['worktree', 'add', '-b', branchOf(pick.id), worktree, 'origin/develop']) === null) {
-      // A half-made add can leave the branch or folder behind; either would claim the item for good.
-      git(run, repo, ['worktree', 'remove', '--force', worktree]);
-      git(run, repo, ['worktree', 'prune']);
-      git(run, repo, ['branch', '-D', branchOf(pick.id)]);
-      fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
-      report.started.push({ id: pick.id, result: 'worktree could not be created' });
-      continue;
-    }
-    const problem = workerCwdProblem(worktree, config.allowedRoots);
+    const release = () => fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
     try {
-      if (problem) throw new Error(problem);
-      addPacket(path.join(stateDir, 'packets'), packetFor(pick, worktree));
-      fs.appendFileSync(path.join(dir, 'claims.jsonl'), `${JSON.stringify({ id: pick.id, packet: id, lane: pick.lane, branch: branchOf(pick.id), at: new Date(now).toISOString(), why: pick.why })}\n`);
-      report.started.push({ id: pick.id, lane: pick.lane, result: 'packet added' });
+      const request = implementRequest(pick, ai);
+      // The code crosses as a file: a bundle of origin/develop the worker fetches into its own clone.
+      if (git(addRun, root, ['bundle', 'create', inboxFile(isolated.iso, request.bundle), 'refs/remotes/origin/develop']) === null) {
+        throw new Error('the develop bundle could not be written');
+      }
+      writeAtomic(path.join(dir, `${id}.json`), { schema: 1, isolated: true, id, item: pick.id, lane: pick.lane, branch: request.branch,
+        title: `${pick.id}: ${titleOf(pick.body)}`, stage: 'implement', jobId: request.jobId, queuedAt: new Date(now).toISOString(), at: new Date(now).toISOString() });
+      submit(isolated.iso, request);
+      fs.appendFileSync(path.join(dir, 'claims.jsonl'), `${JSON.stringify({ id: pick.id, packet: id, lane: pick.lane, branch: request.branch, at: new Date(now).toISOString(), why: pick.why, isolated: true })}\n`);
+      report.started.push({ id: pick.id, lane: pick.lane, result: 'queued for the isolated worker' });
     } catch (error) {
-      git(run, repo, ['worktree', 'remove', '--force', worktree]);
-      git(run, repo, ['branch', '-D', branchOf(pick.id)]);
-      fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
+      fs.rmSync(path.join(dir, `${id}.json`), { force: true });
+      release();
       report.started.push({ id: pick.id, result: `not started: ${error.message}` });
     }
   }
