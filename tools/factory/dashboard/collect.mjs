@@ -18,6 +18,7 @@ import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '.
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
+import { deferralOf } from '../queue.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { isDone, readClosed } from '../lib/derived-done.mjs';
 
@@ -548,13 +549,23 @@ export function parseGateLog(file) {
   return { finished, finalLine: finalLine ?? (finished ? 'report written' : null), lastLine: safe(lines.at(-1) ?? '', 120), progress: { captured, total, plan, retries: retried } };
 }
 
-// Where a round sorts: 0 holds the Unravis release, 1 Unravis, 2 its factory (Factory, Home Stretch), 3 no project recorded, 4 another project.
-export const UNRAVIS_FAMILY = { unravis: 1, factory: 2, 'home stretch': 2, homestretch: 2 };
-export function decisionRank({ holdsRelease, project }) {
-  if (holdsRelease) return 0;
-  if (!project) return 3;
-  return UNRAVIS_FAMILY[project.toLowerCase()] ?? 4;
+// The shared rounds folder (~/.claude/decision-pipeline/rounds) holds every project's rounds. Framework 1.3: each round names its
+// "project" (an id from the pipeline's projects.json, or "unclassified"). This page shows only Unravis-family rounds as its own;
+// another project's round, or one whose owner is not recorded, is listed apart and never counted, ranked or marked as Unravis's.
+export const UNRAVIS_FAMILY = { unravis: 1, factory: 2, 'home-stretch': 2 };
+export const projectKey = (project) => (typeof project === 'string' ? project.trim().toLowerCase().replace(/\s+/gu, '-') : '');
+export const UNCLASSIFIED = 'unclassified';
+export const isUnravisProject = (project) => Object.hasOwn(UNRAVIS_FAMILY, projectKey(project).replace(/^homestretch$/u, 'home-stretch'));
+// Where a round sorts: 0 holds the Unravis release or explicitly blocks Unravis work, 1 Unravis, 2 its factory (Factory, Home
+// Stretch), 3 another project, 4 owner not recorded (no "project", or "unclassified"). Only ranks 0-2 are this page's own.
+export function decisionRank({ holdsRelease, blocksUnravis, project }) {
+  const key = projectKey(project).replace(/^homestretch$/u, 'home-stretch');
+  if (!key || key === UNCLASSIFIED) return 4;
+  if (!Object.hasOwn(UNRAVIS_FAMILY, key)) return 3;
+  if (holdsRelease || blocksUnravis) return 0;
+  return UNRAVIS_FAMILY[key];
 }
+export const OWN_RANK_MAX = 2;
 function decisions(ctx) {
   const now = ctx.now();
   let names;
@@ -566,8 +577,12 @@ function decisions(ctx) {
     const base = name.slice(0, -5);
     if (set.has(`${base}.answers.json`)) continue;
     let title = base; let count = null; let asks = []; let detail = []; let holdsRelease = false; let readable = true; let project = null;
+    let blocks = []; let createdAt = null; let purpose = null; let status = 'open';
     try {
       const round = readJson(path.join(ctx.roundsDir, name)); title = safe(round.title ?? base, 100);
+      // Lifecycle: a withdrawn or superseded round waits for nobody.
+      if (typeof round.status === 'string') status = round.status;
+      if (status === 'withdrawn' || status === 'superseded') continue;
       const list = Array.isArray(round.decisions) ? round.decisions : null;
       count = list ? list.length : null;
       asks = (list ?? []).slice(0, 8).map((d) => safe(d.title ?? d.question ?? d.id, 120));
@@ -577,21 +592,32 @@ function decisions(ctx) {
         const rec = new Set(Array.isArray(d?.recommendation?.optionIds) ? d.recommendation.optionIds : []);
         return { title: safe(d?.title ?? d?.id, 120), question: safe(d?.question, 240), options: options.slice(0, 6).map((o) => safe(o?.label, 80)), rec: options.filter((o) => rec.has(o?.id)).map((o) => safe(o?.label, 80)) };
       });
-      // Only what the round itself says: `holdsRelease: true` on the round or on one of its decisions. Nothing is inferred.
-      holdsRelease = round.holdsRelease === true || (list ?? []).some((d) => d && d.holdsRelease === true);
       // The project is what the round records ("project": "unravis"); a round without the field says so, it is never guessed from the title.
       if (typeof round.project === 'string' && round.project.trim()) project = safe(round.project.trim(), 40);
+      const own = isUnravisProject(project);
+      // Only what the round itself says: `holdsRelease: true` on the round or on one of its decisions, and only for an Unravis-family
+      // round (another project's release is not this one). Nothing is inferred.
+      holdsRelease = own && (round.holdsRelease === true || (list ?? []).some((d) => d && d.holdsRelease === true));
+      // Explicit blocking dependencies (framework 1.3): `blocks: [{project, ref, reason}]`.
+      blocks = (Array.isArray(round.blocks) ? round.blocks : []).filter((b) => b && typeof b === 'object').slice(0, 6)
+        .map((b) => ({ project: safe(b.project, 40), ref: safe(b.ref, 60), reason: safe(b.reason, 160) }));
+      if (typeof round.purpose === 'string') purpose = safe(round.purpose, 200);
+      createdAt = ms(round.createdAt);
     } catch { title = `${base} (unreadable)`; readable = false; }
-    const t = mtime(path.join(ctx.roundsDir, name));
-    open.push({ round: safe(base, 60), title, questions: count, asks, detail, holdsRelease, project, readable, page: set.has(`${base}.html`),
-      rank: decisionRank({ holdsRelease, project }), waitingDays: t ? Math.round(((now - t) / (24 * HOUR)) * 10) / 10 : null });
+    const blocksUnravis = isUnravisProject(project) && blocks.some((b) => isUnravisProject(b.project));
+    // Waiting since the round says it was made; the file time only when it does not say (rewriting a file must not reset the wait).
+    const t = createdAt ?? mtime(path.join(ctx.roundsDir, name));
+    open.push({ round: safe(base, 60), title, questions: count, asks, detail, holdsRelease, blocks, blocksUnravis, project, purpose, readable, page: set.has(`${base}.html`),
+      rank: decisionRank({ holdsRelease, blocksUnravis, project }), waitingDays: t ? Math.max(0, Math.round(((now - t) / (24 * HOUR)) * 10) / 10) : null });
   }
-  // Rounds that hold a release first, then Unravis, then its factory (Factory, Home Stretch), then rounds without a project, then
-  // other projects; within a rank the longest waiting.
+  // Rounds that hold the release or block Unravis first, then Unravis, then its factory, then other projects, then rounds whose
+  // owner is not recorded; within a rank the longest waiting.
   open.sort((a, b) => a.rank - b.rank || (b.waitingDays ?? 0) - (a.waitingDays ?? 0));
-  const held = open.filter((o) => o.holdsRelease).length;
-  return { asOf: now, level: open.length ? 'warn' : 'ok', summary: open.length ? `${open.length} round(s) waiting for an answer${held ? `, ${held} holding a release` : ''}` : 'no round waits for an answer',
-    data: { open, rule: 'A round holds a release only when its file says "holdsRelease": true (on the round or a decision); its project only when it says "project"; neither is guessed. Order: holding a release, Unravis, Factory or Home Stretch, project not recorded, other projects; then the longest waiting.' } };
+  const own = open.filter((o) => o.rank <= OWN_RANK_MAX); const others = open.length - own.length;
+  const held = own.filter((o) => o.holdsRelease).length;
+  return { asOf: now, level: own.length ? 'warn' : 'ok',
+    summary: `${own.length ? `${own.length} Unravis round(s) waiting for an answer${held ? `, ${held} holding a release` : ''}` : 'no Unravis round waits for an answer'}${others ? `; ${others} from other projects or not classified, not counted` : ''}`,
+    data: { open, own: own.length, others, rule: 'Only rounds whose file says "project" is unravis, factory or home-stretch are this page\'s own; another project\'s round, or one with no project or "unclassified", is listed apart and never counted. A round holds the release only when its file says "holdsRelease": true, and blocks Unravis only when its "blocks" names an Unravis project. Nothing is guessed. Order: holding the release or blocking Unravis, Unravis, Factory or Home Stretch, other projects, not classified; then the longest waiting.' } };
 }
 
 function resources(ctx) {
@@ -651,12 +677,18 @@ async function backlog(ctx) {
   }
   // Every open Must whose text says it waits on something (the tally's own rule), not only the first 20 open items.
   const mustBlocked = items.filter((i) => i.priority === 'Must' && i.mark === ' ' && !deferred(i) && BLOCKED_TEXT.test(i.text)).map((i) => ({ id: safe(i.id, 20), text: plain(i.text, 160) }));
+  // Ageing and repeated deferrals (drill-down only): every open Must or Should moved to a later rc at least once, most moves and oldest
+  // original rc first. A move is never progress: progress is the ticked (verified) count above.
+  const deferrals = items.filter((i) => (i.priority === 'Must' || i.priority === 'Should') && i.mark === ' ' && !deferred(i))
+    .map((i) => ({ i, d: deferralOf(i.text) })).filter(({ d }) => d.moved >= 1)
+    .sort((a, b) => b.d.moved - a.d.moved || (a.d.originalRc ?? 1e9) - (b.d.originalRc ?? 1e9) || a.i.line - b.i.line)
+    .map(({ i, d }) => ({ id: safe(i.id, 20), priority: i.priority, moved: d.moved, since: d.originalRc ? `rc.${d.originalRc}` : '?', now: d.rc ? `rc.${d.rc}` : '?', built: named.has(i.id), text: plain(i.text.replace(/^\[[^\]]*\]\s*/, ''), 100) }));
   const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
   const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} named by a develop commit`;
   return {
     asOf: fetchedAt, level: 'ok', health: 'healthy',
     summary: `${line('Must')}; ${line('Should')}`,
-    data: { tally, open, mustBlocked, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+    data: { tally, open, mustBlocked, deferrals: deferrals.slice(0, 40), deferralCounts: { total: deferrals.length, repeat: deferrals.filter((x) => x.moved >= 2).length, must: deferrals.filter((x) => x.priority === 'Must').length }, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
   };
 }
 
@@ -885,7 +917,7 @@ const SOURCES = [
   { id: 'watchdog', title: 'Watchdog episodes and escalations', source: 'factory/escalation.json, factory/watchdog.json', fn: watchdog },
   { id: 'tasks', title: 'Scheduled tasks', source: `Task Scheduler: ${TASK_NAMES.join(', ')}`, fn: tasks, ttl: 30_000 },
   { id: 'gate', title: 'Fidelity gate run', source: 'fidelity-gate.mjs process and its log', fn: gate },
-  { id: 'decisions', title: 'Pending owner decisions', source: '~/.claude/decision-pipeline/rounds (no .answers.json)', fn: decisions },
+  { id: 'decisions', title: 'Pending owner decisions', source: '~/.claude/decision-pipeline/rounds (no .answers.json; own = project unravis, factory or home-stretch)', fn: decisions },
   { id: 'resources', title: 'Machine resources', source: 'disk free, memory, factory/resource/state.json', fn: resources },
 ];
 

@@ -7,6 +7,11 @@ designated release blockers or bypass mandatory safety approvals.").
 
 Reaffirmed by Abhinav, 16 Dec 2026 17:28 UTC (`cmsg_01VVUHoHEyyvssnDwyqE3iAc7c5SEanNmidTjTq2vjSyS4`): release scheduling within the approved scope belongs to the release owner and is not asked again. Cancelling a requirement, a security exception or a quality-gate waiver stays with the owner.
 
+Standing policy, 20 Dec 2026, owner answer `cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT` (round `2026-12-20-rolling-rc-scope`): at each rc
+freeze, unfinished non-blocking items are carried forward automatically, keeping their priority, history and requirements; repeated
+deferrals are tracked and prioritised; no recurring scope approvals. `tools/release/rc-roll.mjs` writes those moves (docs/ci/RC-CADENCE.md
+"Rolling scope") with `Owner-Delegation: cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT`; the gates accept either id, with the same limits below.
+
 The rule is implemented once, in `tools/release/check-release-scope.mjs`. No other script re-checks who may move an item.
 
 ## What the release owner (Claude) may do on its own

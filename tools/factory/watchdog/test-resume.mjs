@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { pidAlive, processStarts, readJson, writeOnce } from './lib/jobs.mjs';
+import { killTree, pidAlive, processStarts, readJson, writeOnce } from './lib/jobs.mjs';
 import {
   addPacket, advancePackets, aiCommandProblem, aiOutcomeText, AI_DENIED_TOOLS, classifyLimit, settleStep, MAX_RESUMES, packetJobPids, stepSessionId, transcriptPath, validatePacket, workerCwdProblem, workerState,
 } from './lib/packets.mjs';
@@ -387,4 +387,26 @@ test('finding 3: packet.mjs stop marks the running step at once; a worker the ow
   assert.equal(step.status, 'escalated', JSON.stringify(r));
   assert.match(step.reason, /stopped by the owner/u);
   assert.equal(fs.readdirSync(s.jobsDir).length, 1, 'not retried');
+});
+
+// CI race (Linux runner, PR 1217): the worker died from the test's group kill after the pass looked its pid up but was reaped
+// before the pass's own kill, so the kill failed with ESRCH, "could not be stopped" escalated, and the resume never started.
+test('race: a worker that exits between the process lookup and the kill counts as stopped, and the step is resumed', async (t) => {
+  const s = repoSandbox(t);
+  const { spawn } = await import('node:child_process');
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore', windowsHide: true });
+  const startedAt = new Date().toISOString();
+  await new Promise((resolve) => child.on('exit', resolve));
+  await waitFor(() => !pidAlive(child.pid));
+  assert.equal(killTree(child.pid), true, 'a process that is already gone is stopped');
+  addPacket(s.packetsDir, { schema: 1, id: 'race', cwd: s.work, steps: [{ name: 'edit', needs: 'ai', resume: true, prompt: 'x' }] });
+  const ai = s.ai({ resumeOnInterruption: true });
+  await pass(s, { ai, launch: noLaunch, transcriptExists: () => false });
+  const file = path.join(s.jobsDir, 'race.edit.1', 'job.json');
+  fs.writeFileSync(file, JSON.stringify({ ...readJson(file), state: 'running', supervisorPid: 999_999, supervisorStartedAt: startedAt, childPid: child.pid, childStartedAt: startedAt }));
+  fs.writeFileSync(path.join(s.jobsDir, 'race.edit.1', 'heartbeat.json'), JSON.stringify({ at: startedAt, pid: 999_999 }));
+  // The stale lookup: it still lists the worker with its recorded start time.
+  const r = await advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, ...fast, ai, launch: noLaunch,
+    alive: (pid) => pid !== 999_999 && pidAlive(pid), starts: new Map([[child.pid, Date.parse(startedAt)]]), transcriptExists: () => true });
+  assert.equal(r.actions[1]?.result, 'started race.edit.2', JSON.stringify(r));
 });
