@@ -760,7 +760,14 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 			}
 			hostRun, lastHost = false, s.T
 		}
-		raw, err := json.Marshal(s)
+		// The generic walk never reads the top-level process rows, log names,
+		// started-process names or missing list (bbSeriesSkip; Missing and the
+		// process starts are read from s below), so they are left out of the
+		// round trip: the process rows alone were most of a week chart's 1.4 GB
+		// of allocations and its CPU (BL-AUD-075). The answer is the same.
+		lean := s
+		lean.Procs, lean.Logs, lean.ProcStartNames, lean.Missing = nil, nil, nil, nil
+		raw, err := json.Marshal(lean)
 		if err != nil {
 			continue
 		}
