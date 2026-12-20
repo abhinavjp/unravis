@@ -150,6 +150,24 @@
       ],
       "reservedAt": "2026-12-16",
       "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h3-1-shared-folder-trust",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-1"
+      ],
+      "reservedAt": "2026-12-19",
+      "expiresAt": "2026-12-29"
+    },
+    {
+      "package": "h3-2-facts-read",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-3"
+      ],
+      "reservedAt": "2026-12-19",
+      "expiresAt": "2026-12-29"
     }
   ]
 }
