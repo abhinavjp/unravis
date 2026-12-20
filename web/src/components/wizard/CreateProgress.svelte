@@ -228,7 +228,7 @@
       {/if}
       <button type="button" class={summary.imported > 0 && onTimeline ? 'secondary-button' : 'primary-button'} data-open-case onclick={() => { opened = true; onOpen(submit.caseId); }}>{openLabel}</button>
       {#if addableNames.length > 1}
-        <button type="button" class="secondary-button" data-add-all-computers disabled={busy} onclick={() => void addAll()}>{COMPUTER_FIX_TEXT.addAll(addableNames.length)}</button>
+        <button type="button" class="secondary-button" disabled={busy} onclick={() => void addAll()}>{COMPUTER_FIX_TEXT.addAll(addableNames.length)}</button>
       {/if}
       {#if failedKeys.length > 0}
         <button type="button" class="secondary-button" data-retry-failed disabled={busy} onclick={() => void retryAll()}>{CREATE_TEXT.retryFailed}</button>
