@@ -45,6 +45,11 @@ func TestBlackboxFactsRouteAnswersLatestAndChanges(t *testing.T) {
 	if ans.Missing || ans.Facts.Readings < 2 || ans.Facts.Latest == nil || !ans.Facts.Latest.PendingReboot {
 		t.Fatalf("answer = %+v", ans.Facts)
 	}
+	// The read decodes only the hourly lines (SWP-1213-3) but still counts every recorded sample of the window, so the summary
+	// never reads as a recorder that was mostly off.
+	if ans.Read.Samples < 10*ans.Facts.Readings {
+		t.Errorf("read summary counts %d samples for %d hourly readings: the lines that were only checked are missing", ans.Read.Samples, ans.Facts.Readings)
+	}
 	seen := map[string]bool{}
 	for _, c := range ans.Facts.Changes {
 		seen[c.What] = true

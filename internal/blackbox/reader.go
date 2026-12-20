@@ -90,6 +90,9 @@ var (
 	// call (every decoded line counts, even one outside the window: decoding is
 	// the cost being bounded).
 	maxReadTotalSamples = 100000
+	// maxReadTotalChecks bounds the lines ONE ReadSamplesWith call checks without decoding (ReadOptions.Groups): about 25 times a
+	// 7-day window at the shortest interval.
+	maxReadTotalChecks = 1000000
 )
 
 // Read admission (W12-04). A folder read runs its file-system calls on helper
@@ -149,6 +152,9 @@ var errReadLimited = errors.New("the read reached its byte or sample budget")
 type readBudget struct {
 	bytesLeft   int64
 	samplesLeft int
+	// checksLeft bounds the lines that are only checked, not decoded (ReadOptions.Groups): cheaper than a sample, so a larger budget,
+	// but a recording of millions of tiny lines still stops (Limited) instead of costing one parse each until the timeout.
+	checksLeft int
 }
 
 // budgetReader counts input bytes against the budget and stops one byte past
@@ -960,7 +966,7 @@ func ReadSamplesWith(ctx context.Context, src Source, m Manifest, from, to time.
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
-	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples}
+	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks}
 	for _, f := range names {
 		if err := ctx.Err(); err != nil {
 			return out, rep, readErr(ReadUnreachable, "The read was cancelled.", err)
@@ -1097,7 +1103,14 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		line, rerr := readLine(br)
 		if len(bytes.TrimSpace(line)) > 0 && markers != nil && !holdsAny(line, markers) {
 			// A line the caller does not need: check it as any line is checked (torn, corrupt, newer), count it when it is inside
-			// the window, but decode only its version and time and keep nothing.
+			// the window, but decode only its version and time and keep nothing. Such a line spends the check budget, not the
+			// sample budget. Only v and t are checked, so a line whose other fields have the wrong type counts as good here
+			// where a full read would call it corrupt.
+			bud.checksLeft--
+			if bud.checksLeft < 0 {
+				st.limited = true
+				return samples, st, nil
+			}
 			var h sampleHead
 			if jerr := json.Unmarshal(line, &h); jerr != nil {
 				if pendingBad {

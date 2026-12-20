@@ -2238,6 +2238,7 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 	}
 	var all []blackbox.Sample
 	var rep blackbox.ReadReport
+	skipped := 0
 	for _, w := range windows {
 		if !w.Valid() {
 			continue
@@ -2246,6 +2247,8 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 		if rerr != nil {
 			return blackbox.Reading{}, nil, blackbox.ReadReport{}, rerr
 		}
+		// Lines the read checked but did not keep (opts.Groups) still count as recorded samples.
+		skipped += r.Samples - len(part)
 		all = append(all, part...)
 		rep.Files += r.Files
 		rep.Torn = addNames(rep.Torn, r.Torn)
@@ -2267,7 +2270,7 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 		}
 		kept = append(kept, s)
 	}
-	rep.Samples = len(kept)
+	rep.Samples = len(kept) + skipped
 	return rd, kept, rep, nil
 }
 

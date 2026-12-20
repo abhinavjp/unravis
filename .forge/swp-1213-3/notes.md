@@ -15,6 +15,11 @@ Change:
 Measured (test `TestFactsReadAllocatesAQuarterOfAFullRead`, 4 hours with a 40-row process list): 94,204 allocations for a full read,
 2,380 for the facts read (about 1/40); the test enforces at most 1/4.
 
+Review fixes (fresh reviewer, 20 Dec): the server's read summary kept only len(kept), so read.samples fell to the hourly count; it now
+adds the checked lines (test in blackbox_facts_test.go fails without it). Checked-only lines spend their own budget
+(maxReadTotalChecks, 1,000,000) so a recording of tiny lines stops as Limited. Known difference: a checked line is validated only for
+v and t, so a type error elsewhere in it is not reported as corrupt on this route.
+
 Not done (left on the backlog line): the 60 s per-window cache; the 128 MB byte budget can still cut a 7-day read of a busy recorder,
 and the budget keeps the oldest files first, so a cut read can still miss the newest facts.
 

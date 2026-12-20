@@ -35,7 +35,7 @@ func groupsRecording(t testing.TB, hours int) (mapSource, Manifest, time.Time, t
 			if i == 0 {
 				s.Facts = &FactsGroup{OS: "Windows Server 2019", Services: []ServiceFact{{Name: "W3SVC", State: "running"}},
 					Certs: []CertFact{{Thumbprint: strings.Repeat(strconv.Itoa(h%10), 40), NotAfter: "2027-06-01T00:00:00Z"}}}
-				s.Paths = &PathsGroup{Paths: []PathFact{{Path: `C:\inetpub\logs`, Exists: true, Dir: true}}}
+				s.Paths = &PathsGroup{Paths: []PathFact{{Path: `C:\inetpub\logs`, Exists: true, Dir: true}}} // winok: fixture text, never opened
 			}
 			line, err := json.Marshal(s)
 			if err != nil {
@@ -155,5 +155,20 @@ func TestFactsViewCountsChangesPastTheCapWithoutKeepingThem(t *testing.T) {
 	v := BuildFactsView(samples)
 	if len(v.Changes) != FactsMaxChanges || v.ChangesMore != n-1-FactsMaxChanges || cap(v.Changes) > 2*FactsMaxChanges {
 		t.Fatalf("changes %d (cap %d), more %d", len(v.Changes), cap(v.Changes), v.ChangesMore)
+	}
+}
+
+// Lines that are only checked have their own budget: a recording of many tiny lines stops as Limited.
+func TestFactsReadStopsAtTheCheckBudget(t *testing.T) {
+	old := maxReadTotalChecks
+	maxReadTotalChecks = 20
+	t.Cleanup(func() { maxReadTotalChecks = old })
+	src, m, from, to := groupsRecording(t, 1)
+	_, rep, err := ReadSamplesWith(context.Background(), src, m, from, to, ReadOptions{Groups: FactsReadGroups()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Limited || !rep.CoverageIncomplete() {
+		t.Fatalf("the check budget must stop the read as Limited: %+v", rep)
 	}
 }
