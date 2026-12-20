@@ -117,7 +117,8 @@ func CheckReadOnlyFolder(name string, fs FolderSecurity) error {
 }
 
 // CheckReadOnlyFile is the same rule for one file in such a folder: owned by the administrators or the system, not a link, and nobody
-// else may write, append, change its attributes or permissions, take it over or delete it.
+// else may write, append, change its attributes or permissions, take it over or delete it. Any reparse point is refused, also one that
+// only compresses or deduplicates the file: that fails closed (the reader then says the settings are unreadable).
 func CheckReadOnlyFile(name string, fs FolderSecurity) error {
 	if fs.Reparse {
 		return fmt.Errorf("%s is a link to another place", name)
