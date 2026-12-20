@@ -30,11 +30,17 @@ func TestPublicConfigCheckAcceptsTheFolderTheRecorderMakes(t *testing.T) {
 	if !(&OSDoctorEnv{}).IsAdmin() {
 		t.Skip("needs an elevated test run to lock a folder as the installer does")
 	}
-	dir := filepath.Join(t.TempDir(), "Unravis Blackbox")
+	// The long spelling of the temporary folder: the lock checks the real path of the folder it opened (a runner's TEMP can be an 8.3
+	// short name such as RUNNER~1).
+	dir := filepath.Join(longTempDir(t), "Unravis Blackbox")
 	if err := (OSEnv{}).CreateSecureDir(dir, true); err != nil {
 		t.Fatal(err)
 	}
+	giveBack(t, dir)
 	if err := (OSEnv{}).SecureDir(dir, true); err != nil {
+		if isInvalidOwnerRefusal(err) {
+			t.Skipf("this account cannot hand the folder to Administrators: %v", err)
+		}
 		t.Fatal(err)
 	}
 	p := filepath.Join(dir, PublicConfigName)
