@@ -1,0 +1,160 @@
+{
+ "summary": {
+  "states": 10939,
+  "pass": 10936,
+  "fail": 3,
+  "missing": 0
+ },
+ "protoSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
+ "builtCommit": "48450c9da8ccbb9da12e47c5ec10662ea37b7252",
+ "generatedAt": "2026-12-20T04:44:24.968Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture",
+   "step": "",
+   "count": 3,
+   "screens": [
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     2
+    ],
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "8e56b6e53f3bc011fcdfe5db",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Refused Redis refused the saved password.",
+      "button Change the whole connection",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password",
+      "button Choose encryption"
+     ],
+     "shot": "shots/8e56b6e53f3bc011fcdfe5db-dark-1440-pair.png"
+    },
+    {
+     "id": "8c0964801f867154fd027eca",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "mongo",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Choose encryption"
+     ],
+     "shot": "shots/8c0964801f867154fd027eca-dark-1440-pair.png"
+    },
+    {
+     "id": "4bf174298eef054ac946065e",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "mongo",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Choose encryption"
+     ],
+     "shot": "shots/4bf174298eef054ac946065e-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "~ picture: null -> null",
+     3
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [],
+ "onlyInBuilt": [],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+   2
+  ],
+  [
+   "FAIL redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+   1
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL who=pc",
+   3
+  ],
+  [
+   "FAIL data=real",
+   3
+  ],
+  [
+   "FAIL drives=real",
+   3
+  ],
+  [
+   "FAIL screen=status",
+   3
+  ],
+  [
+   "FAIL outcome=same",
+   2
+  ],
+  [
+   "FAIL prob=mongo",
+   2
+  ],
+  [
+   "FAIL prob=redis",
+   1
+  ],
+  [
+   "FAIL outcome=pass",
+   1
+  ]
+ ]
+}
