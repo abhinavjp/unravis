@@ -83,7 +83,7 @@ func (p *PackedSamples) Each(yield func(*Sample) bool) {
 // unpack decodes one file's lines; each was decoded once already.
 func unpack(data []byte) []Sample {
 	zr := flate.NewReader(bytes.NewReader(data))
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	raw, err := io.ReadAll(zr)
 	if err != nil {
 		return nil
