@@ -46,7 +46,10 @@ function fixture(over = {}) {
     { pid: 112, name: 'unravis-ci.exe', started: iso(NOW - 600 * MIN), cmd: 'unravis-ci serve', rss: 40 * 1048576, cpuSeconds: 300 },
     { pid: 113, name: 'homestretch.exe', started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
   ];
+  const hsDir = path.join(root, 'hs');
+  write(path.join(hsDir, 'homestretch.exe'), 'MZ\0\npath\tapi-audit-explorer/cmd/unravis-releases\nbuild\tvcs.revision=8c67a8c33deb4a79a80bf08b2f190b410b1e881a\nbuild\tvcs.time=2026-12-02T09:57:02Z\nbuild\tvcs.modified=false\n');
   const ctx = {
+    hsDir, httpProbe: async () => ({ status: 401, auth: true }),
     now: () => NOW, factoryDir, releaseData, roundsDir, repo: 'o/r', gateLog: null, diskPath: 'D:\\', ciStore, rcslotDir,
     runtimeDir, closedFile: path.join(factoryDir, 'closed.json'), runtimeShas: async () => ({ head: 'abc123456', develop: 'abc123456' }),
     // The launcher's log names 50882; the process really listens on 63009 (the 19 Dec finding).
