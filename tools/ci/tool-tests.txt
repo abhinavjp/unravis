@@ -175,3 +175,4 @@ node tools/ci/test-instruction-pointers.mjs
 @15 node tools/factory/watchdog/test-resume.mjs
 @12 node tools/factory/dashboard/test-dashboard.mjs
 @60 node tools/factory/dashboard/test-home.mjs
+@5 node --test tools/factory/dashboard/test-truth.mjs
