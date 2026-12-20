@@ -348,22 +348,7 @@
  },
  "rc.97": {
   "cutAt": "2026-12-20T12:00:00Z",
-  "items": [
-   {
-    "id": "BL-1170",
-    "title": "A running SQL recorder whose sample files only an administrator may read is reported as insufficient permissions, with the fix named, not as unavailable",
-    "owner": "Collection-to-investigation program",
-    "approvedRef": "cmsg_0154i2a1DFEjyop1DCimMhQMPpSByb6kzsmN2XrbYxwfEi",
-    "approvedWords": "Imagine Blackbox records extraordinarily valuable evidence during a production incident, but the investigator cannot retrieve it",
-    "alsoApprovedRef": [
-     "cmsg_0154i2a1DFEjyop1DCimMhQMGY7JxbgaQdXhHzbzcgXQQM"
-    ],
-    "markers": [
-     "This account may not read the SQL samples: run the reader as an administrator or as SYSTEM."
-    ],
-    "note": "Real-data fix of 20 Dec: checked with a source-built CLI on the owner PC recording; the MCP door is unit-tested only; a live host through Salt and the stopped-service case are not checked."
-   }
-  ],
+  "items": [],
   "deferrals": [
    {
     "id": "BL-1233",
