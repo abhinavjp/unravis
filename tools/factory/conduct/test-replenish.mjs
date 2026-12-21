@@ -125,6 +125,11 @@ test('replenish refuses to start without a fresh reading under the reserve, and 
       assert.match(out.usageGate, re, name);
       assert.deepEqual(out.started ?? [], [], name);
     }
+    // a fresh hub reading at the reserve is a real stop: the worker-written CLI reading cannot override it, only fill a missing one
+    const forged = await replenish({ ...base, readUsageFacts: async () => usageAt(1, 70), cliUsage: async () => usageAt(1, 1) });
+    assert.match(forged.stop, /weekly/u);
+    const filled = await replenish({ ...base, readUsageFacts: async () => ({ unknown: true }), cliUsage: async () => usageAt(60, 1) });
+    assert.match(filled.stop, /5-hour/u);
     const dry = await replenish({ ...base, act: false, readUsageFacts: async () => usageAt(1, 70) });
     assert.match(dry.usageGate, /weekly/u); // the dry run reports the gate and still shows what it would pick
   } finally { cleanUp(tmp); }
