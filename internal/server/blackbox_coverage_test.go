@@ -54,6 +54,17 @@ func TestBL1005CoverageWindowRouteReadsTheRecording(t *testing.T) {
 	if s := kinds[coverage.TypeServices]; s.State != coverage.WindowNotRecorded || s.RecordedMinutes != 0 {
 		t.Errorf("services %+v", s)
 	}
+	// H3: the kinds beyond the seven are judged from the same recording. The fixture writes diskCpu in every sample and no Redis, MongoDB,
+	// facts, files list or extra counters: the first is recorded for the part of the window the recording covers, the rest were off.
+	if d := kinds[coverage.TypeDiskCpu]; d.State != coverage.WindowPartly || d.RecordedMinutes < 89 || d.RecordedMinutes > 90 {
+		t.Errorf("disk_cpu %+v", d)
+	}
+	for _, typ := range []string{coverage.TypeRedis, coverage.TypeMongo, coverage.TypeHostConfig, coverage.TypePaths, coverage.TypeExtraCounters} {
+		k, ok := kinds[typ]
+		if !ok || k.State != coverage.WindowNotRecorded || k.Reason != coverage.ReasonCollectorOff || len(k.Missing) != 1 || k.Missing[0].Why != coverage.ReasonCollectorOff {
+			t.Errorf("%s %+v", typ, k)
+		}
+	}
 	if !strings.Contains(out.ComparisonMissing, "no earlier time to compare with") {
 		t.Errorf("comparison: %q", out.ComparisonMissing)
 	}
