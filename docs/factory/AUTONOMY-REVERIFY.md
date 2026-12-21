@@ -17,11 +17,11 @@ Usage reserve: `conduct/replenish.mjs` starts a packet only with a usage reading
 under the reserve in `continuity.json` (`replenish.usageReserve`, defaults 90 and 85, configurable only downwards).
 
 Usage source (verified): the claude CLI's own `rate_limit_event` (`rate_limit_info.unifiedWindows.five_hour|seven_day.utilization`,
-fractions 0..1, converted to percent) for the worker's account. `conduct/cli-usage.mjs` reads the newest event in the worker's job logs
-(under 10 minutes old); if none, it queues one one-word probe as the worker through the existing isolation submit path, at most once per
-5 minutes, and the next conductor pass reads its log. No token is read or printed by the owner side; no AI monitors anything. The hub
-`/api/usage` is only a proxy and is used only if it ever returns verified numbers. Any error, stale or partial reading: no start.
-Check once as the worker: `node tools/factory/conduct/cli-usage.mjs` (runs one probe if no recent event exists).
+fractions 0..1, converted to percent) for the worker's account. The owner reads no file under a worker folder for it: `conduct/cli-usage.mjs`
+listens on a loopback socket it owns, queues one `usage` request (port and nonce only), and the worker launcher runs the fixed one-word
+claude call on a pipe and sends only the event lines to that socket (at most one probe per 5 minutes; the reading is cached by the owner in
+`<state>\replenish\usage-reading.json`). Parsed in memory, numbers only; any error, stale or partial reading means no start. The hub
+`/api/usage` is only a proxy. Check once as the worker: `node tools/factory/conduct/cli-usage.mjs` (needs the runtime reinstalled first).
 
 Isolation review: `docs/factory/isolation-review.json` binds `tools/factory/conduct/replenish.mjs` by object hash. Any change to that
 file (the guard, then the CLI reader) makes `isolation.mjs status` report NOT ISOLATED until an independent reviewer re-reviews and

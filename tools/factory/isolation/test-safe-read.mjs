@@ -5,14 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { listFolders, pathProblem, plainFileBelow, readJsonBelow, readTail } from './safe-read.mjs';
-import { readStreams } from '../conduct/cli-usage.mjs';
 import { REVIEW_PATHS } from './isolation.mjs';
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'safe-read-'));
 const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'safe-outside-'));
-const EVENT = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: 0.2 }, seven_day: { utilization: 0.1 } } } });
 fs.writeFileSync(path.join(outside, 'secret.json'), '{"startedAt":"2026-12-21T15:00:00Z"}');
-fs.writeFileSync(path.join(outside, 'log.txt'), `${EVENT}\n`);
+fs.writeFileSync(path.join(outside, 'log.txt'), 'x\n');
 const mk = (...parts) => { const d = path.join(base, ...parts); fs.mkdirSync(d, { recursive: true }); return d; };
 const tryLink = (target, file, type) => { try { fs.symlinkSync(target, file, type); return true; } catch (error) { console.log(`# skipped: ${type} link not permitted here (${error.code})`); return false; } };
 
@@ -56,32 +54,6 @@ test('a folder junction or symlink planted by the worker is never entered or lis
   assert.equal(readJsonBelow(base, path.join(jobs, 'evil', 'secret.json')), null);
   // a linked jobs folder itself is refused too
   if (tryLink(outside, path.join(base, 'jobs3'), process.platform === 'win32' ? 'junction' : 'dir')) assert.equal(listFolders(base, path.join(base, 'jobs3')), null);
-});
-
-test('readStreams ignores linked job folders, jobs the owner never queued, future times and odd names', (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'safe-iso-'));
-  const now = Date.parse('2026-12-21T15:05:00Z');
-  try {
-    const jobs = path.join(root, 'outbox', 'jobs'), inbox = path.join(root, 'inbox');
-    fs.mkdirSync(jobs, { recursive: true }); fs.mkdirSync(inbox, { recursive: true });
-    const job = (name, queuedAt, startedAt) => {
-      fs.mkdirSync(path.join(jobs, name), { recursive: true });
-      fs.writeFileSync(path.join(jobs, name, 'job.json'), JSON.stringify({ startedAt }));
-      fs.writeFileSync(path.join(jobs, name, 'log.txt'), `${EVENT}\n`);
-      if (queuedAt) { fs.writeFileSync(path.join(inbox, `${name}.json`), '{}'); fs.utimesSync(path.join(inbox, `${name}.json`), new Date(queuedAt), new Date(queuedAt)); }
-    };
-    job('never-queued', null, new Date(now - 1000).toISOString());
-    job('future', now + 3_600_000, new Date(now + 3_600_000).toISOString());
-    assert.equal(readStreams({ root }, now), null);
-    if (tryLink(outside, path.join(jobs, 'linked'), process.platform === 'win32' ? 'junction' : 'dir')) {
-      fs.writeFileSync(path.join(inbox, 'linked.json'), '{}');
-      assert.equal(readStreams({ root }, now), null);
-    }
-    job('good', now - 60_000, new Date(now - 30_000).toISOString());
-    const e = readStreams({ root }, now);
-    assert.deepEqual([e.value.pct5h, e.value.pct7d], [20, 10]);
-    assert.ok(Date.parse(e.observedAt) <= now);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
 test('cli-usage.mjs and safe-read.mjs are covered by the isolation review', () => {
