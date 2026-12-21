@@ -89,7 +89,8 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
-		"Each of the three lists holds at most 50 rows, longest first; a line under the table says when a list was cut. Empty lists do not prove nothing happened: check blackbox coverage. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
+		"SQL Server error log events: TIME (UTC), INSTANCE, KIND (error, startup, shutdown, slowio, message), NUMBER (the error or listed message number), SEVERITY and STATE, COUNT (lines the recorder counted), MEANING (a fixed plain word for a listed message number) and NOTE (repeated hour: the stamp fell in the hour that happens twice at the end of daylight saving, so the time is placed by log order); never the message text, a login, a host or a path. " +
+		"Each of the four lists holds at most 50 rows, longest first (the error log: highest severity first); a line under the table says when a list was cut. Empty lists do not prove nothing happened: check blackbox coverage. When nothing was recorded it says so and exits 0. With -o json it prints the same data as the MCP tool blackbox_get_events." +
 		bbExits + "\n\nExamples:\n  unravis blackbox events --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z\n  unravis blackbox events --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true}},
 	table: blackboxEventsTable}
@@ -132,6 +133,7 @@ var (
 	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
 	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
 	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
+	bbErrorLogHeader = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
 	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
 	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
 )
@@ -567,6 +569,20 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			LastMs   int64   `json:"lastMs"`
 			MaxMs    int64   `json:"maxMs"`
 		} `json:"latencySpikes"`
+		ErrorLog []struct {
+			RecordID     string  `json:"recordId"`
+			T            bbStamp `json:"t"`
+			Instance     string  `json:"instance"`
+			Kind         string  `json:"kind"`
+			Number       int64   `json:"number"`
+			Severity     int64   `json:"severity"`
+			State        int64   `json:"state"`
+			Database     int64   `json:"database"`
+			Seconds      int64   `json:"seconds"`
+			Count        int64   `json:"count"`
+			Meaning      string  `json:"meaning"`
+			RepeatedHour bool    `json:"repeatedHour"`
+		} `json:"errorLog"`
 		MongoOperations []struct {
 			RecordID  string  `json:"recordId"`
 			Op        string  `json:"op"`
@@ -579,6 +595,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			Samples   int     `json:"samples"`
 		} `json:"mongoOperations"`
 		RowCounts struct {
+			ErrorLog        int `json:"errorLog"`
 			SlowCommands    int `json:"slowCommands"`
 			LatencySpikes   int `json:"latencySpikes"`
 			MongoOperations int `json:"mongoOperations"`
@@ -597,7 +614,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	if err := writeLine(w, head+"."); err != nil {
 		return err
 	}
-	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations) == 0 {
+	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations)+len(d.ErrorLog) == 0 {
 		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
@@ -632,7 +649,20 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
 	}
-	var sc, sp, mo [][]string
+	var sc, sp, mo, el [][]string
+	for _, e := range d.ErrorLog {
+		num, sev, st, rep := "", "", "", ""
+		if e.Number != 0 {
+			num = strconv.FormatInt(e.Number, 10)
+		}
+		if e.Severity != 0 {
+			sev, st = strconv.FormatInt(e.Severity, 10), strconv.FormatInt(e.State, 10)
+		}
+		if e.RepeatedHour {
+			rep = "repeated hour"
+		}
+		el = append(el, []string{e.T.String(), e.Instance, e.Kind, num, sev, st, strconv.FormatInt(e.Count, 10), e.Meaning, rep, e.RecordID})
+	}
 	for _, c := range d.SlowCommands {
 		sc = append(sc, []string{c.T.String(), c.Command, strconv.FormatFloat(c.DurationMs, 'f', -1, 64), c.RecordID})
 	}
@@ -652,6 +682,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		rows   [][]string
 	}{
 		{"Event ids (counts only):", bbEventIDHeader, ev},
+		{"SQL Server error log events (numbers and fixed words only, never the message text):", bbErrorLogHeader, el},
 		{"Redis slow commands (names and durations only):", bbSlowHeader, sc},
 		{"Redis latency spikes:", bbSpikeHeader, sp},
 		{"MongoDB operations running for a second or more (no namespace or query):", bbMongoOpHeader, mo},
