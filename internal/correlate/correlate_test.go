@@ -227,7 +227,7 @@ func TestAServerChangeAroundTheIncidentIsNamed(t *testing.T) {
 }
 
 // BL-1178: a Redis stall and a SQL wait in one minute are both named and linked.
-func TestARedisStallAndASQLWaitInTheSameMinuteAreLinkedAndNameBoth(t *testing.T) {
+func TestBL1178RedisStallAndSQLWaitInTheSameMinuteAreLinkedAndNameBoth(t *testing.T) {
 	in := input(nil)
 	for m := 30; m <= 60; m++ {
 		s := blackbox.SQLSample{T: at(m), Kind: "blocking"}
