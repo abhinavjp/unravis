@@ -3,202 +3,341 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PROTOTYPE: Blackbox install, connect your data sources first (BL-AUD-009)</title>
-<!-- Visual style: same tokens, outlined buttons and stickers as docs/prototypes/blackbox-doctor/index.html (approved Unravis brand), desktop only, one primary action per screen, status as word plus shape, one expanded source at a time, explanations behind "?".
-     Data: every sentence is copied from web/src/lib/copy/blackboxConnectionCopy.ts, blackboxChecksCopy.ts, blackboxWizardCopy.ts (rc.98). Wizard order today: name, where, record, sql, redis, watch, keep, folder, review (web/src/lib/blackboxWizard.ts steps()); the SQL step has no server or login fields, and there is no Mongo step.
-     The test results are SAMPLE states chosen with the yellow bar, not a live recorder. No real address, user or password appears; the password box is never filled. -->
+<title>PROTOTYPE spec v1: Place a Blackbox, connect your data sources (BL-AUD-009)</title>
+<!-- SPEC v1 (draft, awaiting approval). Visual style: tokens copied from web/src/brand/tokens.css (the real app), outlined buttons, stickers (chips), one accent primary action, desktop only.
+     All words come from the C table below; SPEC.md lists the same table. Facts: BASELINE.md. Test and install results are SAMPLE states chosen with the yellow bar, not a live recorder. No real address, user or password appears; password boxes are never filled. -->
 <style>
 :root{--bg:#050807;--surface:#0a0f0d;--surface-2:#101714;--line:#1a2621;--control-line:#6b8478;--text:#eef3f1;--text-2:#93a39b;--accent:#3fd6b0;--accent-ink:#03130e;--warn:#e3b341;--bad:#ff7b72;--ok:#3fb27f;--focus:#7ff0d0;--font:"IBM Plex Sans","Segoe UI Variable Text",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
 *{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--text);font:15px/1.45 var(--font);min-width:1100px}
 button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
 :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-.proto{background:#f3c74d;color:#1d1700;padding:8px 16px;display:flex;gap:6px 20px;align-items:center;font-size:13px;flex-wrap:wrap}
-.proto b{margin-right:6px}.proto button{background:transparent;border:1px solid #1d1700;padding:4px 10px;font-size:13px;color:#1d1700}
+.proto{background:#f3c74d;color:#1d1700;padding:8px 16px;display:flex;gap:6px 18px;align-items:center;font-size:13px;flex-wrap:wrap}
+.proto button{background:transparent;border:1px solid #1d1700;padding:4px 10px;font-size:13px;color:#1d1700}
 .proto button[aria-pressed=true]{background:#1d1700;color:#f3c74d}
 .app{height:52px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 20px;background:var(--surface);gap:10px}
 .app span{color:var(--text-2);font-size:13px}
-.dlg{width:1040px;margin:24px auto;border:1px solid var(--line);background:var(--surface);display:grid;grid-template-columns:220px 1fr;min-height:640px}
+.dlg{width:1040px;height:700px;margin:20px auto;border:1px solid var(--line);background:var(--surface);display:grid;grid-template-columns:220px 1fr;overflow:hidden}
 .rail{border-right:1px solid var(--line);padding:20px 16px;display:grid;gap:4px;align-content:start}
 .rail h2{font-size:13px;color:var(--text-2);margin:0 0 10px;font-weight:500}
 .st{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid transparent;color:var(--text-2);font-size:14px}
 .st i{width:22px;height:22px;border:1px solid var(--control-line);display:grid;place-items:center;font-style:normal;font-size:12px;flex:none}
 .st.on{color:var(--text);border-color:var(--control-line)}.st.on i{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .st.done i{border-color:var(--ok);color:var(--ok)}
-.main{display:flex;flex-direction:column}
+.main{display:flex;flex-direction:column;min-height:0}
 .mh{padding:20px 24px 8px}.mh h1{font-size:22px;margin:0 0 4px}.mh p{margin:0;color:var(--text-2)}
-.mb{padding:12px 24px;flex:1;display:grid;gap:12px;align-content:start}
+.mb{padding:12px 24px;flex:1;display:grid;gap:12px;align-content:start;overflow:auto;min-height:0}
 .mf{padding:14px 24px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
 .sp{flex:1}
 .btn{background:transparent;border:1px solid var(--control-line);padding:9px 16px;border-radius:2px}.btn:hover{border-color:var(--text)}
 .btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
-.btn.sm{padding:5px 10px;font-size:13px}
+.btn.sm{padding:5px 10px;font-size:13px}.btn[disabled]{opacity:.6;cursor:progress}
 .src{border:1px solid var(--line);background:var(--surface-2)}
 .sh{display:flex;align-items:center;gap:12px;padding:12px 16px;width:100%;background:transparent;border:0;text-align:left}
-.sh b{font-size:16px}.sh .sub{color:var(--text-2);font-size:13px}
+.sh b{font-size:16px}.sub{color:var(--text-2);font-size:13px}
 .chip{border:1px solid var(--control-line);padding:2px 8px;font-size:12px;color:var(--text-2);white-space:nowrap}
 .chip.ok{border-color:var(--ok);color:var(--ok)}.chip.warn{border-color:var(--warn);color:var(--warn)}.chip.bad{border-color:var(--bad);color:var(--bad)}.chip.first{border-color:var(--accent);color:var(--accent)}
-.sb{padding:4px 16px 16px;display:grid;gap:12px;border-top:1px solid var(--line)}
+.sb{padding:12px 16px 16px;display:grid;gap:12px;border-top:1px solid var(--line)}
+.stack{display:grid;gap:12px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 label{display:grid;gap:4px;font-size:13px;color:var(--text-2)}
 input,select,textarea{background:var(--bg);border:1px solid var(--control-line);padding:8px 10px;border-radius:2px;color:var(--text);width:100%}
+input[aria-invalid=true],textarea[aria-invalid=true]{border-color:var(--warn);outline:1px solid var(--warn)}
 .seg{display:flex}.seg button{flex:1;background:transparent;border:1px solid var(--control-line);padding:8px;margin-left:-1px}
-.seg button[aria-pressed=true]{background:var(--surface);border-color:var(--accent);color:var(--accent);position:relative}
-.res{border:1px solid var(--line);border-left:4px solid var(--tone,var(--control-line));padding:10px 14px;display:flex;gap:10px;align-items:flex-start}
-.res.ok{--tone:var(--ok)}.res.warn{--tone:var(--warn)}.res.bad{--tone:var(--bad)}
+.seg button[aria-pressed=true]{background:var(--surface);border-color:var(--accent);color:var(--accent)}
+.seg button[disabled]{opacity:.5;cursor:not-allowed}
+.res{border:1px solid var(--line);border-left:4px solid var(--tone,var(--control-line));padding:10px 14px;display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.res.ok{--tone:var(--ok)}.res.warn{--tone:var(--warn)}.res.bad{--tone:var(--bad)}.res.busy{--tone:var(--accent)}
 .q{display:inline-grid;place-items:center;width:20px;height:20px;border:1px solid var(--control-line);border-radius:50%;font-size:12px;color:var(--text-2);background:transparent;padding:0}
 .tip{background:var(--bg);border:1px solid var(--control-line);padding:8px 12px;font-size:13px;color:var(--text-2)}
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .card{border:1px solid var(--control-line);background:var(--surface-2);padding:14px;text-align:left;display:grid;gap:6px;align-content:start}
 .card[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
 .card b{font-size:15px}.card span{color:var(--text-2);font-size:13px}
-.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;counter-reset:s}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .flow div{border:1px solid var(--line);padding:12px;background:var(--surface-2)}
 .flow b{display:block;margin-bottom:4px}.flow span{color:var(--text-2);font-size:13px}
-.hide{display:none!important}.more{border:1px solid var(--line);padding:8px 12px}.more summary{cursor:pointer;color:var(--text-2);font-size:13px}.mo{display:grid;gap:10px;margin-top:10px}.hint{margin:0;color:var(--text-2);font-size:13px}.chk{display:flex;gap:8px;align-items:center}.chk input{width:auto}.stack{display:grid;gap:12px}.readout{border:1px solid var(--line);border-left:4px solid var(--ok);padding:8px 12px;font-size:13px;display:grid;gap:4px}.readout b{font-weight:600}.readout .ig{color:var(--warn)}
-mark{background:transparent;color:var(--warn)}
+.hide{display:none!important}
+.more{border:1px solid var(--line);padding:8px 12px}.more summary{cursor:pointer;color:var(--text-2);font-size:13px}
+.mo{display:grid;gap:10px;margin-top:10px}.hint{margin:0;color:var(--text-2);font-size:13px}
+.chk{display:flex;gap:8px;align-items:center}.chk input{width:auto}
+.readout{border:1px solid var(--line);border-left:4px solid var(--ok);padding:8px 12px;font-size:13px;display:grid;gap:4px}
+.readout .ig{color:var(--warn)}.readout .no{color:var(--bad)}
+.scope{border:1px dashed var(--control-line);padding:8px 12px;font-size:13px;color:var(--text-2)}
+.scope b{color:var(--text)}
+.warnbox{border:1px solid var(--warn);padding:8px 12px;font-size:13px;display:grid;gap:6px}
 </style>
 </head>
 <body>
 <div class="proto" role="region" aria-label="Prototype controls">
-  <b>PROTOTYPE</b>
-    <span>Next test shows:</span>
-  <span><button data-g="res" data-v="ok" aria-pressed="true">Works</button><button data-g="res" data-v="cert" aria-pressed="false">Certificate</button><button data-g="res" data-v="denied" aria-pressed="false">Login refused</button></span>
+  <b>PROTOTYPE spec v1</b>
+  <span>Next test shows:</span>
+  <span><button data-g="res" data-v="ok" aria-pressed="true">Works</button><button data-g="res" data-v="pw" aria-pressed="false">Wrong password</button><button data-g="res" data-v="down" aria-pressed="false">Cannot reach</button><button data-g="res" data-v="cert" aria-pressed="false">Certificate</button></span>
+  <span>Install shows:</span>
+  <span><button data-g="inst" data-v="ok" aria-pressed="true">Done</button><button data-g="inst" data-v="admin" aria-pressed="false">No admin rights</button></span>
   <span>Sample states, not a live recorder.</span>
 </div>
 <div class="app"><b>Unravis</b><span>Blackbox</span></div>
-
 <div class="dlg" role="dialog" aria-label="Place a Blackbox">
-  <nav class="rail" aria-label="Steps"><h2>Place a Blackbox</h2><div id="rail"></div></nav>
+  <nav class="rail" aria-label="Steps"><h2 data-c="railTitle"></h2><div id="rail"></div></nav>
   <div class="main">
-    <!-- STEP: connect -->
-    <section id="s-connect" class="main" style="flex:1">
-      <div class="mh"><h1>Connect your data sources</h1><p>SQL Server first. The others are optional.</p></div>
-      <div class="mb">
-        <div class="src" id="sql">
-          <button class="sh" aria-expanded="true" data-toggle="sql"><b>SQL Server</b><span class="chip first">Start here</span><span class="sub" id="sqlsub">Not connected</span><span class="sp"></span><span class="chip" id="sqlchip">Not tested</span></button>
-          <div class="sb" id="sqlbody">
-            <div class="seg" role="group" aria-label="Where is SQL Server"><button data-g="where" data-v="here" aria-pressed="true">On this PC</button><button data-g="where" data-v="far" aria-pressed="false">On another server</button></div>
-            <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mode" data-v="fields" aria-pressed="true">Type the details</button><button data-g="mode" data-v="paste" aria-pressed="false">Paste a connection string</button></div>
-            <div id="readnote" class="hide readout" role="status"></div>
-            <div id="modeA" class="row">
-              <label>Server name<input id="server" placeholder="server-name\instance  (example)"></label>
-              <label>Sign in with<select id="auth"><option value="win">The recorder's Windows login</option><option value="sql">A SQL login</option></select></label>
-            </div>
-            <div id="modeB" class="hide">
-              <label>Paste a connection string<textarea id="cs" rows="2" placeholder="Server=your-server,1433;Database=your-db;User Id=your-user;Password=...  (example, not real)"></textarea></label>
-              <div><button class="btn sm" id="fill">Read it into the boxes</button> <span style="color:var(--text-2);font-size:13px">The password is not copied.</span> <span id="fillmsg" style="font-size:13px"></span></div>
-            </div>
-            <p id="winnote" style="margin:0;color:var(--text-2);font-size:13px">The recorder signs in with its own Windows login. There is no password to keep.</p>
-            <div id="sqllogin" class="row hide">
-              <label>User name<input id="u" autocomplete="off" placeholder="your-sql-user"></label>
-              <label>Password<input id="p" type="password" autocomplete="off" placeholder="typed here, then sealed"></label>
-            </div>
+  <section id="s-connect" class="main" style="flex:1">
+    <div class="mh"><h1 data-c="connectTitle"></h1><p data-c="connectLead"></p></div>
+    <div class="mb">
+      <div class="src" id="sql">
+        <button class="sh" aria-expanded="true" data-toggle="sql"><b>SQL Server</b><span class="chip first" data-c="first"></span><span class="sp"></span><span class="chip" id="sqlchip"></span></button>
+        <div class="sb" id="sqlbody">
+          <div class="seg" role="group" aria-label="Where is SQL Server"><button data-g="where" data-v="here" aria-pressed="true" data-c="wHere"></button><button data-g="where" data-v="far" aria-pressed="false" data-c="wFar"></button></div>
+          <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mode" data-v="fields" aria-pressed="true" data-c="typeIt"></button><button data-g="mode" data-v="paste" aria-pressed="false" data-c="pasteIt"></button></div>
+          <div id="modeB" class="hide">
+            <label><span data-c="pasteLabel"></span><textarea id="cs" rows="2" data-cph="sqlPh"></textarea></label>
+            <div style="margin-top:8px"><button class="btn sm" id="fill" data-c="readIt"></button> <span id="fillmsg" class="hint"></span></div>
+          </div>
+          <div id="readnote" class="hide readout" role="status"></div>
+          <div id="modeA" class="stack">
             <div class="row">
-              <label id="enclabel">Encrypt (Mandatory is safest) <select id="enc"><option>Mandatory</option><option>Optional</option><option>Strict</option></select></label>
-              <div id="trustwrap" style="font-size:13px;color:var(--text-2);align-self:end"></div>
+              <label><span id="serverlabel" data-c="serverLabel"></span><input id="server" autocomplete="off" data-cph="serverPh"><span id="serverhint" class="hide" style="color:var(--warn)" data-c="looksFar"></span></label>
+              <label id="portwrap"><span data-c="portLabel"></span><input id="port" inputmode="numeric" data-cph="portPh"></label>
             </div>
-            <details class="more"><summary>More options</summary><div class="mo">
-              <div class="row"><label id="portwrap">Port (this PC only, 1 to 65535)<input id="port" inputmode="numeric" placeholder="1433"></label><label>Database<input value="Not used: the recorder records the whole server" disabled></label></div>
-              <label>Certificate check<select id="certmode"><option>This PC's trust list</option><option>Pin the server certificate (PEM file)</option><option>My company's CA file (PEM) and the name on the certificate</option></select></label>
-              <div class="row"><label>Path of the PEM file on this PC<input placeholder="C:\\certs\\server.pem"></label><label>Name on the certificate (CA file only)<input placeholder="your-server.example"></label></div>
-              <p class="hint">Pinning and a CA file cannot be used together. Use the certificate file, never the key file.</p>
+            <div class="seg" role="group" aria-label="Sign in with"><button data-g="auth" data-v="win" aria-pressed="true" data-c="authWin"></button><button data-g="auth" data-v="sql" aria-pressed="false" data-c="authSql"></button></div>
+            <p id="winnote" class="hint"></p>
+            <div id="sqllogin" class="row hide">
+              <label><span data-c="userLabel"></span><input id="u" autocomplete="off" data-cph="userPh"></label>
+              <label><span data-c="pwLabel"></span><input id="p" type="password" autocomplete="off" data-cph="pwPh"></label>
+            </div>
+            <p class="hint" data-c="tlsAlways"></p>
+            <details class="more" id="sqlmore"><summary data-c="more"></summary><div class="mo">
+              <label><span data-c="certMode"></span><select id="certmode"><option data-c="cm0"></option><option data-c="cm1"></option><option data-c="cm2"></option></select></label>
+              <div class="row"><label><span data-c="pemLabel"></span><input id="pem" data-cph="pemPh"></label><label><span data-c="hostCertLabel"></span><input id="hcert" data-cph="hostCertPh"></label></div>
+              <label class="chk" id="trustrow"><input type="checkbox" id="trust"><span id="trustlabel"></span></label>
+              <p class="hint" data-c="certExclusive"></p>
             </div></details>
-            <div style="display:flex;gap:10px;align-items:center"><button class="btn" id="test">Test only</button><span style="color:var(--text-2);font-size:13px">A test changes nothing.</span><button class="q" data-tip="tip-sql" aria-label="What is kept">?</button></div>
-            <div class="tip hide" id="tip-sql">A test saves nothing. Install seals the password to this PC. It is never shown and never in the settings file or logs.</div>
-            <div class="res hide" id="sqlres" role="status"></div>
           </div>
+          <div id="remotewarn" class="warnbox hide" data-c="remoteSql"></div>
+          <details class="more"><summary data-c="scopeHead"></summary><p class="hint" data-c="scopeSql"></p></details>
+          <div style="display:flex;gap:10px;align-items:center"><button class="btn" id="test" data-c="test"></button><span class="hint" data-c="testNote"></span><button class="q" data-tip="tip-sql" aria-label="Help">?</button></div>
+          <div class="tip hide" id="tip-sql" data-c="tipSql"></div>
+          <div class="res hide" id="sqlres" role="status"></div>
         </div>
+      </div>
 
-        <div class="src"><button class="sh" aria-expanded="false" data-toggle="mongo"><b>MongoDB</b><span class="sub">Optional</span><span class="sp"></span><span class="chip" id="mchip">Not connected</span></button>
-          <div class="sb hide" id="mongobody">
-            <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mmode" data-v="fields" aria-pressed="true">Type the details</button><button data-g="mmode" data-v="paste" aria-pressed="false">Paste a connection string</button></div>
-            <div id="mpaste" class="hide"><label>Paste a connection string<textarea rows="2" id="mcs" placeholder="mongodb://your-user:...@your-host:27017/app?authSource=admin&tls=true&replicaSet=rs0  (example, not real)"></textarea></label><div><button class="btn sm" data-fake="mfill">Read it into the boxes</button> <span id="mfillmsg" style="font-size:13px"></span></div></div><div id="mreadnote" class="hide readout" role="status"></div>
-            <div id="mfields" class="stack"><div class="row"><label>Address (host:port, no user or password)<input placeholder="localhost:27017"></label><label>Sign-in database<input placeholder="admin"></label></div>
-            <div class="row"><label>User name (optional)<input autocomplete="off" placeholder="your-mongo-user"></label><label>Password (optional)<input type="password" autocomplete="off" placeholder="typed here, then sealed"></label></div>
-            <label>Encryption<select id="menc"><option>Off (this server does not use TLS)</option><option>On, checked with this PC's trust list</option><option>On, with my company's certificate file (CA file)</option><option>On, without checking the certificate (advanced)</option></select></label>
-            <details class="more"><summary>More options</summary><div class="mo">
-              <label>Path of ca.pem on this PC (only with a CA file)<input placeholder="C:\\certs\\ca.pem"></label>
-              <label class="chk"><input type="checkbox"> This server is not on this PC: allow it and pin the address</label>
-              <p class="hint">Another address shows a warning first. Test only checks the login and saves nothing.</p>
-            </div></details></div>
-            <div><button class="btn" data-fake="mongo">Test and list databases</button></div>
-            <div class="res ok hide" id="mres"><span class="chip ok">✓ Works</span><span>Connected to the address with Encryption off. Nothing was saved.</span></div>
+      <div class="src">
+        <button class="sh" aria-expanded="false" data-toggle="mongo"><b>MongoDB</b><span class="sub" data-c="optional"></span><span class="sp"></span><span class="chip" id="mchip"></span></button>
+        <div class="sb hide" id="mongobody">
+          <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mmode" data-v="fields" aria-pressed="true" data-c="typeIt"></button><button data-g="mmode" data-v="paste" aria-pressed="false" data-c="pasteIt"></button></div>
+          <div id="mpaste" class="hide">
+            <label><span data-c="pasteLabel"></span><textarea id="mcs" rows="2" data-cph="mongoPh"></textarea></label>
+            <div style="margin-top:8px"><button class="btn sm" id="mfill" data-c="readIt"></button> <span id="mfillmsg" class="hint"></span></div>
           </div>
-        </div>
-        <div class="src"><button class="sh" aria-expanded="false" data-toggle="redis"><b>Redis</b><span class="sub">Optional</span><span class="sp"></span><span class="chip">Not connected</span></button>
-          <div class="sb hide" id="redisbody"><div class="row"><label>Address<input placeholder="localhost:6379"></label><label>Password (optional)<input type="password" autocomplete="off" placeholder="typed here, then sealed"></label></div><div><button class="btn" data-fake="redis">Test only</button></div></div>
+          <div id="mreadnote" class="hide readout" role="status"></div>
+          <div id="mfields" class="stack">
+            <div class="row"><label><span data-c="mAddrLabel"></span><input id="maddr" autocomplete="off" data-cph="mAddrPh"></label><label><span data-c="mAuthLabel"></span><input id="mauth" data-cph="mAuthPh"></label></div>
+            <div class="row"><label><span data-c="userLabel"></span><input id="mu" autocomplete="off" data-cph="userPh"></label><label><span data-c="pwLabel"></span><input id="mp" type="password" autocomplete="off" data-cph="pwPh"></label></div>
+            <label><span data-c="mEncLabel"></span><select id="menc"><option data-c="me0"></option><option data-c="me1"></option><option data-c="me2"></option><option data-c="me3"></option></select></label>
+            <div id="mcawrap" class="hide"><label><span data-c="mCaLabel"></span><input id="mca" data-cph="mCaPh"></label></div>
+            <div id="minsecure" class="warnbox hide" data-c="mInsecure"></div>
+            <div id="mremote" class="warnbox hide"><span data-c="mRemote"></span><label class="chk"><input type="checkbox" id="maccept"><span data-c="mAccept"></span></label></div>
+          </div>
+          <details class="more"><summary data-c="scopeHead"></summary><p class="hint" data-c="scopeMongo"></p></details>
+          <div style="display:flex;gap:10px;align-items:center"><button class="btn" id="mtest" data-c="mtest"></button><span class="hint" data-c="testNote"></span></div>
+          <div class="res hide" id="mres" role="status"></div>
         </div>
       </div>
-      <div class="mf"><span class="sp"></span><button class="btn pri" data-go="record">Next: what to record</button></div>
-    </section>
 
-    <!-- STEP: record -->
-    <section id="s-record" class="main hide" style="flex:1">
-      <div class="mh"><h1>What should SQL Server record?</h1><p>You can change this later.</p></div>
-      <div class="mb">
-        <div class="cards" role="group" aria-label="How much to record">
-          <button class="card" data-g="prof" data-v="standard" aria-pressed="true"><b>Standard</b><span class="chip first" style="justify-self:start">Recommended</span><span>The usual health numbers. Light load.</span></button>
-          <button class="card" data-g="prof" data-v="everything" aria-pressed="false"><b>Everything</b><span>Every counter and check. Heavier, can be felt on a busy server.</span></button>
-          <button class="card" data-g="prof" data-v="deep" aria-pressed="false"><b>Deep</b><span>Everything, plus heavier checks.</span></button>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;color:var(--text-2);font-size:13px"><span id="loadline">Load on the server: Light</span><button class="q" data-tip="tip-load" aria-label="What is load">?</button></div>
-        <div class="tip hide" id="tip-load">Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server.</div>
+      <div class="src">
+        <button class="sh" aria-expanded="false" data-toggle="redis"><b>Redis</b><span class="sub" data-c="optional"></span><span class="sp"></span><span class="chip" data-c="notConnected"></span></button>
+        <div class="sb hide" id="redisbody"><p class="hint" data-c="redisNote"></p></div>
       </div>
-      <div class="mf"><button class="btn" data-go="connect">Back</button><span class="sp"></span><button class="btn pri" data-go="review">Next: review</button></div>
-    </section>
+    </div>
+    <div class="mf"><span id="skipwarn" class="hint hide" style="color:var(--warn)" role="status"></span><span class="sp"></span><button class="btn pri" data-go="record" data-c="nextRecord"></button></div>
+  </section>
 
-    <!-- STEP: review -->
-    <section id="s-review" class="main hide" style="flex:1">
-      <div class="mh"><h1>Review, then install</h1><p id="revline">SQL Server on this PC, Standard.</p></div>
-      <div class="mb">
-        <div class="flow" aria-label="What install does, in order">
-          <div><b>1. Install</b><span>Adds the SQL recorder service on this PC if it is not there.</span></div>
-          <div><b>2. Save the login</b><span id="f2">Windows sign-in: nothing to save.</span></div>
-          <div><b>3. Start</b><span>Recording starts and the first numbers arrive in a minute.</span></div>
-        </div>
-        <p style="margin:0;color:var(--text-2);font-size:13px">One administrator prompt (UAC) covers all three. <span id="f4"></span></p>
+  <section id="s-record" class="main hide" style="flex:1">
+    <div class="mh"><h1 data-c="recTitle"></h1><p data-c="recLead"></p></div>
+    <div class="mb">
+      <div class="cards" role="group" aria-label="How much to record">
+        <button class="card" data-g="prof" data-v="standard" aria-pressed="true"><b data-c="pStd"></b><span class="chip first" style="justify-self:start" data-c="recommended"></span><span data-c="pStdD"></span></button>
+        <button class="card" data-g="prof" data-v="everything" aria-pressed="false"><b data-c="pAll"></b><span data-c="pAllD"></span></button>
+        <button class="card" data-g="prof" data-v="deep" aria-pressed="false"><b data-c="pDeep"></b><span data-c="pDeepD"></span></button>
       </div>
-      <div class="mf"><button class="btn" data-go="record">Back</button><span class="sp"></span><button class="btn pri" data-fake="install">Install</button></div>
-      <div class="mb hide" id="done"><div class="res ok" role="status"><span class="chip ok">✓ Done</span><span>Sample only: nothing was installed. In the real app the first numbers arrive in a minute, and Open charts shows them.</span></div></div>
-    </section>
+      <div class="hint"><span id="loadline"></span> <button class="q" data-tip="tip-load" aria-label="Help">?</button></div>
+      <div class="tip hide" id="tip-load" data-c="tipLoad"></div>
+    </div>
+    <div class="mf"><button class="btn" data-go="connect" data-c="back"></button><span class="sp"></span><button class="btn pri" data-go="review" data-c="nextReview"></button></div>
+  </section>
+
+  <section id="s-review" class="main hide" style="flex:1">
+    <div class="mh"><h1 data-c="revTitle"></h1><p id="revline"></p><p class="hint" id="revsql"></p><p class="hint" id="revmongo"></p></div>
+    <div class="mb">
+      <div class="flow">
+        <div><b data-c="f1h"></b><span data-c="f1"></span></div>
+        <div><b data-c="f2h"></b><span id="f2"></span></div>
+        <div><b data-c="f3h"></b><span data-c="f3"></span></div>
+      </div>
+      <p class="hint" data-c="uac"></p>
+      <div class="res hide" id="instres" role="status"></div>
+    </div>
+    <div class="mf"><button class="btn" data-go="record" data-c="back"></button><span class="sp"></span><button class="btn pri" id="install" data-c="install"></button></div>
+  </section>
   </div>
 </div>
 
 <script>
-const S={mmode:'fields',step:'connect',mode:'fields',res:'ok',where:'here',prof:'standard',ok:false};
+/* The single copy table. SPEC.md section 4 is generated from this object. */
+const C={
+railTitle:'Place a Blackbox',connectTitle:'Connect your data sources',connectLead:'SQL Server first. The others are optional.',
+first:'Start here',optional:'Optional',notConnected:'Not connected',notTested:'Not tested',connected:'Connected',
+wHere:'On this PC',wFar:'On another server',typeIt:'Type the details',pasteIt:'Paste a connection string',
+pasteLabel:'Connection string',readIt:'Read it into the boxes',
+sqlPh:'Server=your-server,1433;User Id=your-user;Password=...   (example, not real)',
+mongoPh:'mongodb://your-user:...@your-host:27017/?authSource=admin   (example, not real)',
+serverLabel:'Server name',serverPh:'your-server or your-server\\instance',portLabel:'Port (this PC only, 1 to 65535)',portPh:'1433',
+authWin:'Windows sign-in',authSql:'SQL login',
+winNoteHere:'Signs in as NT SERVICE\\UnravisBlackboxSql. No password.',
+winNoteFar:'Another server needs a SQL login. The Windows sign-in works only on this PC.',
+userLabel:'User name',userPh:'your-user',pwLabel:'Password',pwPh:'Type it here. It is never shown.',
+tlsAlways:'Always encrypted.',more:'More options',
+certMode:'How to check the server certificate',cm0:'Use this PC\u2019s trusted certificates',cm1:'Match one certificate file (PEM)',cm2:'Use my company\u2019s CA file (PEM)',
+pemLabel:'Path of the PEM file on this PC',pemPh:'C:\\certs\\server.pem',hostCertLabel:'Name on the certificate (CA file only)',hostCertPh:'your-server.example.com',
+trustHere:'Do not check the certificate. Only for a server on this PC, with a SQL login.',trustOff:'',
+certExclusive:'Use a certificate file, never a key file. A single certificate and a CA file cannot be combined.',
+remoteSql:'This server is another computer. The login is sent over the network, so its certificate must be trusted by this PC.',
+scopeHead:'What is recorded?',scopeSql:'Health numbers and database names for the whole server. No table data. The database you sign in to does not limit this.',
+scopeMongo:'Server health, database names and profiler counts for the whole server. No documents. The sign-in database only says where the user was created. There is no per-database choice.',
+test:'Test connection',mtest:'Test connection',testNote:'A test saves nothing.',
+tipSql:'A test saves nothing. Install seals the password to this PC. It is never shown and never in the settings file or logs.',
+testing:'Testing the connection\u2026',
+okSql:'Connected. Nothing was saved.',okMongo:'Connected. 4 databases found. Nothing was saved.',
+pwTitle:'The login was refused',pwSql:'Check the user name and password.',pwWin:'Ask your IT person to allow the recorder\u2019s Windows account on SQL Server.',needLogin:'Type the user name and the password.',looksFar:'This name looks like another computer. Choose On another server.',notYet:'SQL Server is not connected yet. Press Next again to go on without it, or test it first.',sqlFailed:'Failed',moreHosts:'Other hosts are not used: the recorder reads one address.',mechNo:'Only a user name and password (SCRAM) work. Other sign-in methods are not supported.',emptyAddr:'The address is empty. Type host:port.',defaultTag:'(default)',certHint:'Open Encryption below and pick how to check the certificate.',showMCert:'Show the encryption choice',pwMongo:'Check the user name, the password and the sign-in database.',
+downTitle:'Cannot reach the server',down:'Check the name, the port and that the server is on. Then test again.',
+certTitle:'The certificate is not trusted',cert:'This PC does not trust the server\u2019s certificate. Nothing was read.',showCert:'Show the certificate options',
+needServer:'Type the server name first.',needAddr:'Type the address first.',needAccept:'This address is another computer. Tick \u201cI accept\u201d above first.',
+badString:'This is not a connection string. Example: Server=your-server;User Id=your-user',badUri:'This is not a mongodb:// address. Example: mongodb://your-host:27017',
+srvNo:'mongodb+srv:// is not supported. Type the host and port yourself.',
+readHead:'Read:',ignoredHead:'Not used:',blockedHead:'Not allowed:',
+pwNever:'Password: never copied. Type it below.',
+dbIgnored:'Database: the recorder reads the whole server.',
+encNo:'Encrypt=false: the connection is always encrypted.',
+sspiFar:'Windows sign-in: not possible for another server. Use a SQL login.',
+trustTicked:'trust certificate (ticked in More options, it skips the certificate check)',
+trustBlocked:'TrustServerCertificate: only for a SQL login on this PC.',
+mAddrLabel:'Address (host:port)',mAddrPh:'localhost:27017',mAuthLabel:'Sign-in database',mAuthPh:'admin',
+mEncLabel:'Encryption',me0:'Off (no TLS)',me1:'On, trust this PC\u2019s certificates',me2:'On, trust only my CA file',me3:'On, certificate not checked (advanced)',
+mCaLabel:'Path of the CA file (PEM) on this PC',mCaPh:'C:\\certs\\ca.pem',
+mInsecure:'The certificate is not checked. Anyone on the network could pretend to be this server. Use it only on a network you trust.',
+mRemote:'This address is another computer. Unravis will keep using exactly this address.',mAccept:'I accept. Use this address.',
+redisNote:'Redis keeps its own step later in this wizard. Nothing changes there.',
+nextRecord:'Next: what to record',back:'Back',nextReview:'Next: review',
+recTitle:'What should SQL Server record?',recLead:'You can change this later.',
+pStd:'Standard',recommended:'Recommended',pStdD:'The usual health numbers. Light load.',pAll:'Everything',pAllD:'Every counter and check. Can be felt on a busy server.',pDeep:'Deep',pDeepD:'Everything, plus heavier checks.',
+loadStd:'Load on the server: light',loadAll:'Load on the server: heavier',loadDeep:'Load on the server: heaviest',
+tipLoad:'Counters are numbers Windows keeps. Checks are questions the recorder asks. Load is the extra work on the server.',
+revTitle:'Review, then install',f1h:'1. Install',f1:'Adds the SQL recorder service on this PC, if it is not there.',revMongo:'MongoDB: ',revNone:'not set up',openCharts:'Open the Blackbox charts',finished:'Finished',stepsDone:'Sample only: nothing was changed.',f2h:'2. Save the login',f2Win:'Windows sign-in: nothing to save.',f2Sql:'The SQL login is sealed to this PC. It is never shown.',f3h:'3. Start',f3:'Recording starts. The first numbers arrive in about a minute.',
+uac:'Windows asks once for administrator rights. Install needs them.',install:'Install',installing:'Installing\u2026',
+instOk:'Installed. Sample only: nothing was changed.',instAdminTitle:'Administrator rights are needed',instAdmin:'Windows did not allow the change. Nothing was installed. Press Install and choose Yes.'
+};
+let skipWarned=false;const S={step:'connect',mode:'fields',mmode:'fields',res:'ok',inst:'ok',where:'here',auth:'win',prof:'standard',sqlOk:false};
+const $=id=>document.getElementById(id);
+document.querySelectorAll('[data-c]').forEach(e=>e.textContent=C[e.dataset.c]);
+document.querySelectorAll('[data-cph]').forEach(e=>e.placeholder=C[e.dataset.cph]);
 const steps=[['name','Name'],['where','Where'],['connect','Connect'],['record','Record'],['review','Review']];
-function rail(){const at=steps.findIndex(x=>x[0]===S.step);document.getElementById('rail').innerHTML=steps.map((s,i)=>`<div class="st ${i===at?'on':''} ${i<at?'done':''}"><i>${i<at?'✓':i+1}</i>${s[1]}${s[0]==='connect'?' <span class="chip first">new</span>':''}</div>`).join('')}
-function show(id){S.step=id;['connect','record','review'].forEach(k=>document.getElementById('s-'+k).classList.toggle('hide',k!==id));rail();if(id==='review')review()}
-function review(){const far=S.where==='far',sql=document.getElementById('auth').value==='sql'||far;document.getElementById('revline').textContent='SQL Server '+(far?'on another server':'on this PC')+', '+({standard:'Standard',everything:'Everything',deep:'Deep'})[S.prof]+'.';
- document.getElementById('f2').textContent=sql?'The SQL login is sealed to this PC. It is never shown.':'Windows sign-in: nothing to save.';
- document.getElementById('f4').textContent=S.prof==='standard'?'':'Everything and Deep add load; you can lower it later.'}
+function rail(){const at=steps.findIndex(x=>x[0]===S.step);$('rail').innerHTML=steps.map((s,i)=>'<div class="st '+(i===at?'on':'')+' '+(i<at?'done':'')+'"><i>'+(i<at?'\u2713':i+1)+'</i>'+s[1]+'</div>').join('')}
+function show(id){S.step=id;['connect','record','review'].forEach(k=>$('s-'+k).classList.toggle('hide',k!==id));rail();if(id==='review')review()}
+function review(){const far=S.where==='far';const mo=$('mchip').textContent===C.connected;const p={standard:C.pStd,everything:C.pAll,deep:C.pDeep}[S.prof];$('revline').textContent='SQL Server '+(far?'on another server':'on this PC')+', '+p+'.';$('f2').textContent=(S.auth==='sql'||far)?C.f2Sql:C.f2Win;$('revmongo').textContent=C.revMongo+(mo?($('maddr').value+', sign-in database '+($('mauth').value||'admin')+', '+$('menc').selectedOptions[0].textContent.toLowerCase()+'.'):C.revNone+'.');$('revsql').textContent=($('server').value||'')?('Server: '+$('server').value+(S.auth==='sql'?', SQL login '+($('u').value||'(user)'):', Windows sign-in')+'.'):''}
+function chip(el,cls,txt){el.className='chip '+cls;el.textContent=txt}
+function remoteAddr(a){return a&&!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(a.trim())}
 function sync(){
+ const far=S.where==='far',paste=S.mode==='paste';
+ if(far)S.auth='sql';
  document.querySelectorAll('[data-g]').forEach(b=>{if(b.dataset.g in S)b.setAttribute('aria-pressed',S[b.dataset.g]===b.dataset.v)});
- const far=S.where==='far',sqlLogin=document.getElementById('auth').value==='sql'||far;
- const pm=S.mode==='paste';document.getElementById('portwrap').classList.toggle('hide',S.where==='far');document.getElementById('mfields').classList.toggle('hide',S.mmode==='paste');document.getElementById('modeA').classList.toggle('hide',pm);document.getElementById('mpaste').classList.toggle('hide',S.mmode!=='paste');document.getElementById('modeB').classList.toggle('hide',S.mode!=='paste');
- document.getElementById('sqllogin').classList.toggle('hide',!sqlLogin||pm);document.getElementById('winnote').classList.toggle('hide',sqlLogin||pm);
- document.getElementById('trustwrap').innerHTML=far?'Another server needs a login. Its certificate must be trusted by this PC.':'<label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto"> Trust the certificate (only if this PC is the server)</label>';
- document.getElementById('loadline').textContent='Load on the server: '+({standard:'Light',everything:'Heavier',deep:'Heaviest'})[S.prof];
+ const sqlLogin=S.auth==='sql';
+ $('modeB').classList.toggle('hide',!paste);$('modeA').classList.toggle('hide',paste);
+ $('portwrap').classList.toggle('hide',far);$('remotewarn').classList.toggle('hide',!far);
+ $('sqllogin').classList.toggle('hide',!sqlLogin);
+ $('winnote').textContent=far?C.winNoteFar:C.winNoteHere;$('winnote').classList.toggle('hide',sqlLogin&&!far);
+ document.querySelector('[data-g=auth][data-v=win]').disabled=far;
+ const canTrust=!far&&sqlLogin;$('trustrow').classList.toggle('hide',!canTrust);$('trustlabel').textContent=canTrust?C.trustHere:C.trustOff;if(!canTrust)$('trust').checked=false;
+ $('loadline').textContent={standard:C.loadStd,everything:C.loadAll,deep:C.loadDeep}[S.prof];
+ $('mpaste').classList.toggle('hide',S.mmode!=='paste');$('mfields').classList.toggle('hide',S.mmode==='paste');
+ const me=$('menc').selectedIndex;$('mcawrap').classList.toggle('hide',me!==2);$('minsecure').classList.toggle('hide',me!==3);
+ $('mremote').classList.toggle('hide',!remoteAddr($('maddr').value));
+ const cm=$('certmode').selectedIndex;$('pem').disabled=cm===0;$('hcert').disabled=cm!==2;
+ chip($('sqlchip'),S.sqlOk?'ok':(S.sqlFail?'bad':''),S.sqlOk?C.connected:(S.sqlFail?C.sqlFailed:C.notTested));const sv=$('server').value;$('serverhint').classList.toggle('hide',!(S.where==='here'&&sv&&!/^(\.|\(local\)|localhost|127\.0\.0\.1)(\\.*)?(,\d+)?$/i.test(sv.trim())));
 }
+function result(el,tone,title,body,extra){el.className='res '+tone;el.innerHTML='<span class="chip '+tone+'">'+title+'</span><span>'+body+'</span>'+(extra||'')}
+function fakeTest(btn,el,kind){
+ const old=btn.textContent;btn.disabled=true;btn.textContent=C.testing;result(el,'busy','\u2026',C.testing);
+ setTimeout(()=>{btn.disabled=false;btn.textContent=old;const r=S.res;
+  if(r==='ok'){result(el,'ok','\u2713 Works',kind==='sql'?C.okSql:C.okMongo);if(kind==='sql'){S.sqlOk=true;S.sqlFail=false}else chip($('mchip'),'ok',C.connected)}
+  else{if(kind==='sql'){S.sqlOk=false;S.sqlFail=true}
+   if(r==='pw')result(el,'bad','\u2715 '+C.pwTitle,kind==='sql'?(S.auth==='sql'?C.pwSql:C.pwWin):C.pwMongo);
+   if(r==='down')result(el,'bad','\u2715 '+C.downTitle,C.down);
+   if(r==='cert')result(el,'warn','! '+C.certTitle,C.cert,' <button class="btn sm" id="'+(kind==='sql'?'showcert':'showmcert')+'">'+(kind==='sql'?C.showCert:C.showMCert)+'</button>')}
+  sync()},900)}
+function readout(el,rd,ig,no){el.innerHTML='<span><b>'+C.readHead+'</b> '+rd.join(', ')+'.</span>'+(ig.length?'<span class="ig"><b>'+C.ignoredHead+'</b> '+ig.join(' ')+'</span>':'')+(no.length?'<span class="no"><b>'+C.blockedHead+'</b> '+no.join(' ')+'</span>':'');el.classList.remove('hide')}
+function parseSql(){$('sqlres').classList.add('hide');S.sqlOk=false;S.sqlFail=false;
+ const cs=$('cs'),m=$('fillmsg');cs.removeAttribute('aria-invalid');const kv={};cs.value.split(';').forEach(p=>{const k=p.indexOf('=');if(k>0)kv[p.slice(0,k).trim().toLowerCase()]=p.slice(k+1).trim()});
+ let srv=kv['server']||kv['data source'];if(!srv){m.textContent=C.badString;m.style.color='var(--warn)';cs.setAttribute('aria-invalid','true');return}
+ m.textContent='';srv=srv.replace(/^(tcp|lpc):/i,'');let host=srv,port='';const c=srv.indexOf(',');if(c>0){host=srv.slice(0,c);port=srv.slice(c+1)}
+ const local=/^(\.|\(local\)|localhost|127\.0\.0\.1)(\\.*)?$/i.test(host);S.where=local?'here':'far';
+ const rd=[],ig=[],no=[];
+ $('server').value=local?host:srv;rd.push('server '+(local?host:srv));
+ if(local&&port){$('port').value=port;rd.push('port '+port)}
+ const sspi=/^(sspi|true|yes)$/i.test(kv['integrated security']||kv['trusted_connection']||'');const u=kv['user id']||kv['uid']||kv['user'];
+ if(u){S.auth='sql';$('u').value=u;rd.push('SQL login '+u)}
+ else if(sspi&&local){S.auth='win';rd.push('Windows sign-in')}
+ else if(sspi){S.auth='sql';no.push(C.sspiFar)}
+ else{S.auth=local?'win':'sql';rd.push(local?'Windows sign-in':'SQL login needed')}
+ if(/^(false|no|optional)$/i.test(kv['encrypt']||''))no.push(C.encNo);
+ let tick=false;if(/^(true|yes)$/i.test(kv['trustservercertificate']||'')){if(local&&S.auth==='sql'){tick=true;rd.push(C.trustTicked)}else no.push(C.trustBlocked)}
+ if(kv['password']||kv['pwd'])ig.push(C.pwNever);
+ ['database','initial catalog'].forEach(k=>{if(kv[k])ig.push(C.dbIgnored)});
+ const known=['server','data source','user id','uid','user','encrypt','trustservercertificate','password','pwd','database','initial catalog','integrated security','trusted_connection'];
+ const other=Object.keys(kv).filter(k=>!known.includes(k));if(other.length)ig.push(other.join(', ')+': not used.');
+ cs.value='';S.mode='fields';sync();if(tick){$('trust').checked=true;$('sqlmore').open=true}
+ readout($('readnote'),rd,ig,no);if(S.auth==='sql')$('p').focus()}
+function parseMongo(){
+ const v0=$('mcs').value.trim(),mm=$('mfillmsg');$('mres').classList.add('hide');let U=null,extra=[];const mh=v0.match(/^(mongodb(?:\+srv)?):\/\/([^\/?]*)/i);let v=v0;if(mh){const hostsPart=mh[2].slice(mh[2].lastIndexOf('@')+1);const hs=hostsPart.split(',');if(hs.length>1){extra=hs.slice(1);v=v0.replace(hostsPart,hs[0])}}try{U=new URL(v)}catch(x){U=null}if(U&&!U.host){mm.textContent=C.emptyAddr;mm.style.color='var(--warn)';$('mcs').setAttribute('aria-invalid','true');return}
+ if(!U||!/^mongodb(\+srv)?:$/.test(U.protocol)){mm.textContent=C.badUri;mm.style.color='var(--warn)';$('mcs').setAttribute('aria-invalid','true');return}
+ if(U.protocol==='mongodb+srv:'){mm.textContent=C.srvNo;mm.style.color='var(--warn)';return}
+ mm.textContent='';$('mcs').removeAttribute('aria-invalid');const rd=[],ig=[],no=[];const P=U.searchParams;
+ $('maddr').value=U.host;rd.push('address '+U.host);const au=P.get('authSource')||'admin';$('mauth').value=au;rd.push('sign-in database '+au+(P.get('authSource')?'':' '+C.defaultTag));if(extra.length)ig.push(C.moreHosts+' ('+extra.join(', ')+')');const mech=P.get('authMechanism');if(mech&&!/^SCRAM/i.test(mech))no.push('authMechanism='+mech+': '+C.mechNo);
+ if(U.username){$('mu').value=decodeURIComponent(U.username);rd.push('user name '+decodeURIComponent(U.username))}
+ if(U.password)ig.push(C.pwNever);
+ const tls=(P.get('tls')||P.get('ssl')||'').toLowerCase(),insec=/^true$/i.test(P.get('tlsInsecure')||P.get('tlsAllowInvalidCertificates')||''),ca=P.get('tlsCAFile');
+ const me=$('menc');
+ if(insec){me.selectedIndex=3;rd.push('encryption on, certificate not checked (see the warning)')}
+ else if(ca){me.selectedIndex=2;$('mca').value=ca;rd.push('encryption on, with your CA file')}
+ else if(tls==='true'){me.selectedIndex=1;rd.push('encryption on, this PC\u2019s certificates')}
+ else if(tls==='false'){me.selectedIndex=0;rd.push('encryption off')}
+ else{me.selectedIndex=0;rd.push('encryption off (the string did not ask for it)')}
+ if(U.pathname.length>1)ig.push('Default database /'+U.pathname.slice(1)+': the recorder reads the whole server.');
+ ['directConnection','replicaSet'].forEach(k=>{if(P.has(k))ig.push(k+'='+P.get(k)+': the recorder uses this one address.')});
+ const known=['authmechanism','authsource','tls','ssl','tlsinsecure','tlsallowinvalidcertificates','tlscafile','directconnection','replicaset'];
+ P.forEach((val,k)=>{if(!known.includes(k.toLowerCase()))ig.push(k+'='+val+': not used.')});
+ $('mcs').value='';S.mmode='fields';sync();readout($('mreadnote'),rd,ig,no);$('mp').focus()}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.dataset.g){S[t.dataset.g]=t.dataset.v;sync();return}
- if(t.dataset.go){const g=t.dataset.go;if(g!=='back')show(g);return}
- if(t.dataset.toggle){const b=document.getElementById(t.dataset.toggle+'body');const o=b.classList.toggle('hide');t.setAttribute('aria-expanded',!o);return}
- if(t.dataset.tip){document.getElementById(t.dataset.tip).classList.toggle('hide');return}
- if(t.dataset.fake==='mfill'){const v=document.getElementById('mcs').value.trim(),mm=document.getElementById('mfillmsg');let U;try{U=new URL(v)}catch(x){U=null}if(!U||!/^mongodb(\+srv)?:$/.test(U.protocol)){mm.textContent='That does not look like a mongodb:// address.';mm.style.color='var(--warn)';return}mm.textContent='';const ins=document.querySelectorAll('#mfields input'),rd=[],ig=[];ins[0].value=U.host;rd.push('address '+U.host);if(U.protocol==='mongodb+srv:')ig.push('mongodb+srv: type the host and port yourself');const au=U.searchParams.get('authSource')||'admin';ins[1].value=au;rd.push('sign-in database '+au);if(U.username){ins[2].value=decodeURIComponent(U.username);rd.push('user name '+decodeURIComponent(U.username))}if(U.password)ig.push('Password: not copied, type it below');const tls=U.searchParams.get('tls')||U.searchParams.get('ssl');const me=document.getElementById('menc');if(tls==='true'){me.selectedIndex=1;rd.push('encryption on (this PC\u2019s trust list)')}else if(tls==='false'){me.selectedIndex=0;rd.push('encryption off')}if(U.pathname.length>1)ig.push('default database /'+U.pathname.slice(1)+': not used');U.searchParams.forEach((val,k)=>{if(!['authSource','tls','ssl'].includes(k))ig.push(k+'='+val+': not used')});document.getElementById('mcs').value='';S.mmode='fields';sync();const n=document.getElementById('mreadnote');n.innerHTML='<span><b>Read:</b> '+rd.join(', ')+'.</span>'+(ig.length?'<span class="ig"><b>Ignored:</b> '+ig.join('; ')+'.</span>':'');n.classList.remove('hide');ins[3].focus();return}
- if(t.dataset.fake==='mongo'){document.getElementById('mres').classList.remove('hide');document.getElementById('mchip').textContent='Works';document.getElementById('mchip').className='chip ok';return}
- if(t.dataset.fake==='redis'){t.textContent='Works (sample)';return}
- if(t.dataset.fake==='install'){document.getElementById('done').classList.remove('hide');return}
- if(t.id==='fill'){const cs=document.getElementById('cs'),m=document.getElementById('fillmsg');cs.style.outline='';const kv={};cs.value.split(';').forEach(p=>{const k=p.indexOf('=');if(k>0)kv[p.slice(0,k).trim().toLowerCase()]=p.slice(k+1).trim()});const srv=kv['server']||kv['data source'];if(!srv){m.textContent='That does not look like a connection string. Example: Server=your-server;User Id=your-user;Password=...';m.style.color='var(--warn)';cs.style.outline='2px solid var(--warn)';return}m.textContent='';const rd=[],ig=[];let host=srv,port='';const c=srv.indexOf(',');if(c>0){host=srv.slice(0,c);port=srv.slice(c+1)}document.getElementById('server').value=host;rd.push('server '+host);if(port){document.getElementById('port').value=port;rd.push('port '+port+' (in More options)')}const u=kv['user id']||kv['uid']||kv['user'];if(u){document.getElementById('auth').value='sql';document.getElementById('u').value=u;rd.push('user name '+u)}else{document.getElementById('auth').value='win';rd.push('Windows sign-in')}const e=kv['encrypt'];if(e){document.getElementById('enc').value=/^(true|yes|mandatory)$/i.test(e)?'Mandatory':/strict/i.test(e)?'Strict':'Optional';rd.push('encrypt '+e)}if(/^(true|yes)$/i.test(kv['trustservercertificate']||'')){ig.push('TrustServerCertificate: tick it yourself, only if this PC is the server')}if(kv['password']||kv['pwd'])ig.push('Password: not copied, type it below');['database','initial catalog'].forEach(k=>{if(kv[k])ig.push('Database='+kv[k]+': Unravis records the whole server')});Object.keys(kv).filter(k=>!['server','data source','user id','uid','user','encrypt','trustservercertificate','password','pwd','database','initial catalog'].includes(k)).forEach(k=>ig.push(k+': not used'));cs.value='';S.mode='fields';sync();const n=document.getElementById('readnote');n.innerHTML='<span><b>Read:</b> '+rd.join(', ')+'.</span>'+(ig.length?'<span class="ig"><b>Ignored:</b> '+ig.join('; ')+'.</span>':'');n.classList.remove('hide');if(u)document.getElementById('p').focus();return}
- if(t.id==='showcert'){document.querySelector('#sqlbody details.more').open=true;const el=document.getElementById(S.where==='far'?'enc':'trustwrap');el.scrollIntoView({block:'center'});el.focus&&el.focus();const w=document.getElementById(S.where==='far'?'enclabel':'trustwrap');w.style.outline='2px solid var(--warn)';return}
- if(t.id==='test'){if(S.where==='far'&&!document.getElementById('server').value){const r=document.getElementById('sqlres');r.className='res warn';document.getElementById('server').style.outline='2px solid var(--warn)';r.innerHTML='<span class="chip warn">! Type the server name</span><span>Fill in Server name, then test again.</span>';return}const r=document.getElementById('sqlres'),c=document.getElementById('sqlchip'),sub=document.getElementById('sqlsub');r.classList.remove('hide','ok','warn','bad');
-  const m={ok:['ok','✓ Works','Connected with Encryption mandatory. Nothing was saved.','Works','Connected'],cert:['warn','! Certificate not trusted','This PC does not trust the server\u2019s certificate. Nothing was read. <button class="btn sm" id="showcert">Show the certificate setting</button>','Certificate','Needs a certificate'],denied:['bad','✕ Login refused',(document.getElementById('auth').value==='sql'||S.where==='far'?'The server refused this sign-in. Check the user name and password, or switch to the Windows login.':'The server refused the recorder\u2019s Windows login. Ask your IT person to allow it.'),'Refused','Login refused']}[S.res];
-  r.classList.add(m[0]);r.innerHTML=`<span class="chip ${m[0]}">${m[1]}</span><span>${m[2]}</span>`;c.textContent=m[3];c.className='chip '+m[0];sub.textContent=m[4]}
+ if(t.dataset.go){if(S.step==='connect'&&t.dataset.go==='record'&&!S.sqlOk&&!skipWarned){skipWarned=true;const w=$('skipwarn');w.textContent=C.notYet;w.classList.remove('hide');return}show(t.dataset.go);return}
+ if(t.dataset.toggle){const b=$(t.dataset.toggle+'body'),o=b.classList.toggle('hide');t.setAttribute('aria-expanded',!o);return}
+ if(t.dataset.tip){$(t.dataset.tip).classList.toggle('hide');return}
+ if(t.id==='fill'){parseSql();return}
+ if(t.id==='mfill'){parseMongo();return}
+ if(t.id==='showmcert'){$('menc').focus();return}
+ if(t.id==='showcert'){$('sqlmore').open=true;$('certmode').focus();return}
+ if(t.id==='test'){const r=$('sqlres');r.classList.remove('hide');
+  if(!$('server').value){$('server').setAttribute('aria-invalid','true');result(r,'warn','!',C.needServer);return}$('server').removeAttribute('aria-invalid');if(S.auth==='sql'&&(!$('u').value||!$('p').value)){['u','p'].forEach(i=>{if(!$(i).value)$(i).setAttribute('aria-invalid','true')});result(r,'warn','!',C.needLogin);return}['u','p'].forEach(i=>$(i).removeAttribute('aria-invalid'));fakeTest(t,r,'sql');return}
+ if(t.id==='mtest'){const r=$('mres');r.classList.remove('hide');
+  if(!$('maddr').value){$('maddr').setAttribute('aria-invalid','true');result(r,'warn','!',C.needAddr);return}$('maddr').removeAttribute('aria-invalid');
+  if(remoteAddr($('maddr').value)&&!$('maccept').checked){result(r,'warn','!',C.needAccept);return}fakeTest(t,r,'mongo');return}
+ if(t.id==='opencharts'){result(document.getElementById('instres'),'ok','\u2713',C.stepsDone);return}
+ if(t.id==='install'){const r=$('instres');r.classList.remove('hide');t.disabled=true;t.textContent=C.installing;result(r,'busy','\u2026',C.installing);
+  setTimeout(()=>{t.disabled=false;t.textContent=C.install;if(S.inst==='ok'){result(r,'ok','\u2713 Done',C.instOk);t.textContent=C.openCharts;t.id='opencharts'}else result(r,'bad','\u2715 '+C.instAdminTitle,C.instAdmin)},1000);return}
 });
+document.addEventListener('input',e=>{if(['maddr','menc','certmode'].includes(e.target.id))sync()});
+document.addEventListener('change',e=>{if(['menc','certmode','maddr'].includes(e.target.id))sync()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.tip').forEach(x=>x.classList.add('hide'))});
-document.getElementById('auth').addEventListener('change',sync);
-rail();sync();
+chip($('mchip'),'',C.notTested);rail();sync();
 </script>
 </body>
 </html>

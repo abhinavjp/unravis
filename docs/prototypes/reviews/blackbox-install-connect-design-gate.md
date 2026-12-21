@@ -13,3 +13,6 @@
 
 ## Run 4 (all real fields)
 Fields per code: SQL server (host or host\instance), port (this PC only), Windows or SQL login, encrypt, trust-certificate (SQL login, this PC), pin PEM or CA PEM plus certificate name (exclusive); no database field (whole server; Database= is read and shown as ignored). Mongo: address, sign-in database (admin), user, password, TLS off/system/custom/insecure, CA file, accept-remote, test-only. precheck: only desktop-only 390px FAIL. Goldfish r4 triaged in blackbox-install-connect-r4.md.
+
+## Run 5 (spec v1, full rebuild)
+precheck: first screen 112 words; only FAIL overflow-390 (desktop only). Console clean. Pasted-string and state behaviour verified in a browser run (screens/ 17 states). Impeccable and slop read-through: tokens from web/src/brand/tokens.css, one accent action per screen, no decorative gradients. Three persona reviews triaged in blackbox-install-connect-spec-v1-personas.md.

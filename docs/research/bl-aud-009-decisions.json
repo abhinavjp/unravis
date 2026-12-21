@@ -1,51 +1,52 @@
 {
   "schemaVersion": 1,
-  "roundId": "2026-12-21-bl-aud-009-connect-at-install",
+  "roundId": "2026-12-21-bl-aud-009-spec-v1",
   "project": "unravis",
-  "projectEvidence": "docs/BACKLOG.md BL-AUD-009 and BL-549; prototype docs/prototypes/blackbox-install-connect/index.html",
-  "createdAt": "2026-12-21T11:30:00Z",
-  "title": "Connect your databases inside the Blackbox install",
-  "intro": "Open the prototype (docs/prototypes/blackbox-install-connect/index.html). The yellow bar switches the sample test results. These are the two choices only you can make.",
+  "projectEvidence": "docs/prototypes/blackbox-install-connect/SPEC.md v1 and BASELINE.md",
+  "createdAt": "2026-12-21T13:00:00Z",
+  "title": "Connect step spec v1: two choices left",
+  "intro": "Open docs/prototypes/blackbox-install-connect/index.html. Your earlier answers are built in: paste and typed both work, the password is never copied from a string, SQL defaults to Standard. Two questions remain where the code and your earlier words disagree or the product has a limit.",
   "settled": [
-    {"title": "Connect comes first", "detail": "Your words on 23 Nov: pick this up as the highest priority. It becomes step 3 of the install, before what to record.", "source": "owner 2026-11-23"},
-    {"title": "Secrets never show or save early", "detail": "A test saves nothing; the login is sealed to this PC at install; Trust-the-certificate stays for SQL Server on this PC only.", "source": "BL-548, BL-1208"}
+    {"title": "Both entry ways", "detail": "Type the details or paste a connection string, switchable on every source.", "source": "owner 2026-12-21"},
+    {"title": "SQL default is Standard", "detail": "Everything and Deep are one click away.", "source": "owner 2026-12-21"}
   ],
   "decidedForYou": [
-    {"title": "MongoDB and Redis get the same step", "detail": "Optional cards under SQL Server, using the same tests that exist today."},
-    {"title": "One administrator prompt for install, login and start", "detail": "Shown as three plain steps on the review screen."},
-    {"title": "No Skip button", "detail": "Next works with nothing filled in; unconnected sources stay Not connected."}
+    {"title": "SQL is always encrypted", "detail": "The code has no off switch, so the form has none. A string with Encrypt=false is refused with a reason."},
+    {"title": "No SQL database field", "detail": "Recording is server-wide. Database= in a string is listed as Not used."},
+    {"title": "Next after an untested SQL asks once", "detail": "One warning, then it continues. Keeps one Next button and no Skip."},
+    {"title": "Several Mongo hosts and replicaSet", "detail": "The first host is used; the rest is shown as Not used. Nothing is rejected without a reason."}
   ],
   "decisions": [
     {
-      "id": "paste-string",
-      "title": "Connection strings",
-      "question": "May people paste a whole connection string, or must they fill the boxes?",
+      "id": "remote-sql-trust",
+      "title": "Unverified certificate for another SQL server",
+      "question": "May a person choose \"do not check the certificate\" for SQL Server on another computer?",
       "type": "single",
       "kind": "judgment",
-      "risk": "medium",
+      "risk": "high",
       "reversible": true,
       "options": [
-        {"id": "a", "label": "A: boxes only", "summary": "Server, login, password typed in separate boxes, as the app does today.", "pros": ["No password ever sits inside a pasted text", "Nothing new to build or review"], "cons": ["Slower for people who already have a string", "The owner asked for connection strings"]},
-        {"id": "b", "label": "B: paste, then read into the boxes", "summary": "A paste box. One click splits it into the boxes and removes the password from the text at once.", "pros": ["Matches what you asked for", "Quicker for IT-supplied strings"], "cons": ["The password is on the clipboard and briefly in the box", "Odd strings can parse wrongly"]}
+        {"id": "block", "label": "A: Only on this PC (as the app does now)", "summary": "For another server the certificate must be trusted by this PC (pin or CA file).", "pros": ["Safe: nobody can read the login on the network path", "Matches the released rule BL-1208"], "cons": ["Your 23 Nov words: if you block it, it is of no use for other PCs", "Self-signed servers need a certificate file first"]},
+        {"id": "allow", "label": "B: Also on another server, with a strong warning", "summary": "A tick with a clear risk line; the choice is written to the audit log.", "pros": ["Works with any server at once", "The core code already allows it with a SQL login (conn.go 165-170)"], "cons": ["Anyone on the network path could read the login", "Reverses a released security rule"]}
       ],
-      "recommendation": {"optionIds": ["b"], "rationale": "You asked for connection strings at install. The password is cleared from the text on that click and sealed only at install, so nothing new is stored. Evidence: BL-AUD-009 owner words; sealing rules in BL-548.", "confidence": "medium"},
+      "recommendation": {"optionIds": ["block"], "rationale": "The released app (BL-1208) blocks it on purpose, and the pin or CA file solves the self-signed case. Keep it blocked; revisit only if pinning proves too hard in practice.", "confidence": "medium"},
       "visuals": []
     },
     {
-      "id": "sql-default",
-      "title": "How much SQL to record at install",
-      "question": "Which choice should be ticked when SQL Server is first connected?",
+      "id": "mongo-replica",
+      "title": "MongoDB replica sets",
+      "question": "Should the recorder follow a MongoDB replica set (several hosts), or keep reading one address?",
       "type": "single",
       "kind": "judgment",
       "risk": "medium",
       "reversible": true,
       "options": [
-        {"id": "standard", "label": "Standard, Everything one click away", "summary": "Light load by default.", "pros": ["Safe on a busy production server", "Matches the app's current default"], "cons": ["Everything is not the first thing people see"]},
-        {"id": "everything", "label": "Everything ticked by default", "summary": "Every counter and check from the first minute.", "pros": ["Matches collect-everything for SQL from your 23 Nov chat", "No later re-install to add data"], "cons": ["Heavier; the app's own words say it can be felt on a busy server"]}
+        {"id": "one", "label": "A: One address (as built)", "summary": "A string with several hosts uses the first and lists the rest as Not used.", "pros": ["No new collector work", "Predictable: the recorder always reads one named server"], "cons": ["If that member goes down, recording stops", "Cannot choose a secondary"]},
+        {"id": "set", "label": "B: Replica set support", "summary": "Accept several hosts and the set name, and keep reading when one member fails.", "pros": ["Matches how production Mongo is run"], "cons": ["New collector and test work; the backlog rule says new collectors need your go", "Pinning remote addresses becomes more complex"]}
       ],
-      "recommendation": {"optionIds": ["standard"], "rationale": "Everything is shown as a full card with its load shown next to it, and can be raised later without reinstalling. A busy server should not be loaded without a deliberate click.", "confidence": "medium"},
+      "recommendation": {"optionIds": ["one"], "rationale": "The wizard fix does not need it. Add B to the deferred backlog and build it only after the install flow ships.", "confidence": "high"},
       "visuals": []
     }
   ],
-  "revision": 1
+  "revision": 2
 }
