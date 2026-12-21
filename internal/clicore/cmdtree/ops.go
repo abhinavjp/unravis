@@ -84,6 +84,7 @@ type opsSpec struct {
 	Op          string // "ops.blackbox"
 	Verb        string // for the audit line
 	Summary     bool   // a 7-day window is allowed
+	History     bool   // the history window (7 days, paged) is allowed
 	NeedsWindow bool   // true for data verbs
 
 	// Args reads and validates the verb's own options. It runs with the window, before the guard, so a bad option never takes a slot.
@@ -403,7 +404,11 @@ func (k *opsCall) run(c *cobra.Command, f *opsFlags) error {
 	// b.
 	var win ops.Window
 	if spec.NeedsWindow {
-		w, e := ops.ParseWindow(f.from, f.to, spec.Summary)
+		parse := func() (ops.Window, *clicore.Error) { return ops.ParseWindow(f.from, f.to, spec.Summary) }
+		if spec.History {
+			parse = func() (ops.Window, *clicore.Error) { return ops.ParseHistoryWindow(f.from, f.to) }
+		}
+		w, e := parse()
 		if e != nil {
 			return k.refuse(e)
 		}
