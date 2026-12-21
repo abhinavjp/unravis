@@ -62,7 +62,7 @@ type WindowKind struct {
 	MissingMore     int         `json:"missingMore,omitempty"`
 	// Reason is the one Reason* word that every missing stretch shares; empty when they differ or there is none.
 	Reason string `json:"reason,omitempty"`
-	Say                string      `json:"say"`
+	Say    string `json:"say"`
 }
 
 // WindowResult is the answer for one window: the window actually judged and the kinds of WindowKinds.
