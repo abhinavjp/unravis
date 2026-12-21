@@ -123,7 +123,7 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('a', 0, retryTrace)}\n@20 ${command('b', 7, retryTrace)}\n@30 ${command('c', 0, retryTrace)}\nserial ${command('solo', 0, retryTrace)}\n${command('last', 0, retryTrace)}\n`)
   const retryFailure = run(['--jobs', '2'], { ...defaultEnv, LOCAL_CI_RUNNER: 'true' })
   const retryEvents = fs.readFileSync(retryTrace, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 2)
+  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 3) // first try and two retries
   for (const id of ['a', 'c', 'solo', 'last']) assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === id).length, 1)
   assert.equal(retryFailure.status, 1)
   assert.match(retryFailure.stdout, /tool tests: 4 ok, 1 failed/)

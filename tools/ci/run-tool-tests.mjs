@@ -64,15 +64,19 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       while (next < batch.length) await run(batch[next++])
     }))
   }
-  // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy. Each failed command gets one more
-  // go, alone and after the pool is idle; a real failure fails again. GitHub's runner is not shared, so it gets no second chance.
+  // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy (the watchdog tests that wait
+  // 60 s on supervisors failed in four develop runs while go-tests ran beside them, and each passes alone in 95 s). Each failed command gets
+  // up to two more goes, alone and after the pool is idle; a real failure fails every time. GitHub's runner is not shared: no second chance.
   const flaky = []
   if (retry) {
     for (const first of results.filter(result => result.code !== 0)) {
-      print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
-      await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
-      if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command) } // a flake is not a proof: it runs again next time
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        print(`[retry] ${first.command} failed (exit ${results.at(-1)?.command === first.command ? results.at(-1).code : first.code}); running it once more, alone (retry ${attempt} of 2)\n`)
+        await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
+        if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command); break } // a flake is not a proof: it runs again next time
+        if (attempt < 2) results.pop()
+      }
     }
   }
   const failed = results.filter(result => result.code !== 0)
