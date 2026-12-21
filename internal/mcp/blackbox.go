@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/timewin"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -669,7 +670,7 @@ func bbParseID(id string) error {
 }
 
 func bbWindow(start, end time.Time) error {
-	if start.IsZero() || end.IsZero() || !end.After(start) || end.Sub(start) > bbMaxWindow {
+	if timewin.Check(start, end, timewin.Limits{Max: bbMaxWindow}) != timewin.OK {
 		return coded(CodeInvalidArguments, "start and end are required RFC3339 times with end after start and a window of at most 24 hours")
 	}
 	return nil
@@ -1207,7 +1208,7 @@ func blackboxTools() []map[string]any {
 	hostSchema := map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id), matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that lists the choices."}
 	coverageTimeSchema := map[string]any{"type": "string", "format": "date-time", "description": "Optional window time for one Blackbox (with id or host): RFC3339 with a zone, for example 2026-12-01T09:00:00Z. from goes with to, compareFrom with compareTo."}
 	stamp := func(which string) map[string]any {
-		return map[string]any{"type": "string", "format": "date-time", "description": which + " of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."}
+		return map[string]any{"type": "string", "format": "date-time", "description": bbStampDescription(which)}
 	}
 	groups := make([]any, len(bbSeriesSelectors))
 	for i, g := range bbSeriesSelectors {
@@ -1249,4 +1250,9 @@ func blackboxTools() []map[string]any {
 		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
 	}
 	return out
+}
+
+// bbStampDescription is the schema text of one window edge.
+func bbStampDescription(which string) string {
+	return which + " of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. " + timewin.Rule
 }
