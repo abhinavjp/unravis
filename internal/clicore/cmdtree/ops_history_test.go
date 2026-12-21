@@ -75,12 +75,12 @@ func TestOpsHistoryStaysInsideTheReaderBoundaries(t *testing.T) {
 	e := newOpsEnv(t)
 	e.useRecording(fx.dir)
 	for name, args := range map[string][]string{
-		"more than 7 days":   {"history", "--from", "2026-11-23T12:59:59Z", "--to", "2026-12-01T13:00:00Z"},
-		"8 days":             {"history", "--from", "2026-11-23T13:00:00Z", "--to", "2026-12-01T13:00:00Z"},
-		"future end":         {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T20:00:00Z"},
-		"bad collector":      {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--collector", "nope"},
-		"limit too big":      {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--limit", "5001"},
-		"oversize cursor":    {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--cursor", strings.Repeat("a", 5000)},
+		"more than 7 days": {"history", "--from", "2026-11-23T12:59:59Z", "--to", "2026-12-01T13:00:00Z"},
+		"8 days":           {"history", "--from", "2026-11-23T13:00:00Z", "--to", "2026-12-01T13:00:00Z"},
+		"future end":       {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T20:00:00Z"},
+		"bad collector":    {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--collector", "nope"},
+		"limit too big":    {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--limit", "5001"},
+		"oversize cursor":  {"history", "--from", "2026-12-01T10:00:00Z", "--to", "2026-12-01T11:00:00Z", "--cursor", strings.Repeat("a", 5000)},
 	} {
 		r := run(t, nil, append(args, "--json")...)
 		if r.code == 0 {
