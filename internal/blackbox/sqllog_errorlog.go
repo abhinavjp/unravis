@@ -224,7 +224,7 @@ func parseLogText(text string, loc *time.Location, after time.Time) ([]SQLLogEve
 			prev = ev // a dated line that matched nothing resets it
 		}
 	}
-	return out, after
+	return out, after.UTC()
 }
 
 // openPlainLog opens a log file for reading: a regular file only (a link, junction

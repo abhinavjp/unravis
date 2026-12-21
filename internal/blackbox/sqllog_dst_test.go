@@ -1,7 +1,6 @@
 package blackbox
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -70,33 +69,24 @@ func TestErrorLogRepeatedHourStaysInOrderAndIsMarked(t *testing.T) {
 // The poll can start inside the second pass: the cursor's last time decides the pass.
 func TestErrorLogRepeatedHourAcrossPolls(t *testing.T) {
 	loc := dstLoc(t, "Europe/London")
-	dir := t.TempDir()
-	path := filepath.Join(dir, "ERRORLOG")
-	write := func(s string) {
-		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	path := filepath.Join(logTempDir(t), "ERRORLOG")
 	head := startLine("2026-10-25 00:30:00")
-	write(head)
+	writeFile(t, path, []byte(head))
 	r := readErrorLog(path, sqlLogCursor{}, 1<<20, loc) // first look: position only
 	cur := r.cur
-	body := head + startLine("2026-10-25 01:40:00") // first pass (BST)
-	write(body)
+	appendFile(t, path, []byte(startLine("2026-10-25 01:40:00"))) // first pass (BST)
 	r = readErrorLog(path, cur, 1<<20, loc)
 	if len(r.events) != 1 || !r.events[0].T.Equal(time.Date(2026, 10, 25, 0, 40, 0, 0, time.UTC)) {
 		t.Fatalf("first pass: %+v", r.events)
 	}
 	cur = r.cur
-	body += startLine("2026-10-25 01:20:00") // wall clock went back: second pass (GMT)
-	write(body)
+	appendFile(t, path, []byte(startLine("2026-10-25 01:20:00"))) // wall clock went back: second pass (GMT)
 	r = readErrorLog(path, cur, 1<<20, loc)
 	if len(r.events) != 1 || !r.events[0].T.Equal(time.Date(2026, 10, 25, 1, 20, 0, 0, time.UTC)) || !r.events[0].RepeatedHour {
 		t.Fatalf("second pass: %+v", r.events)
 	}
 	cur = r.cur
-	body += startLine("2026-10-25 01:50:00") // still second pass although 01:50 alone would read as first
-	write(body)
+	appendFile(t, path, []byte(startLine("2026-10-25 01:50:00"))) // still second pass although 01:50 alone would read as first
 	r = readErrorLog(path, cur, 1<<20, loc)
 	if len(r.events) != 1 || !r.events[0].T.Equal(time.Date(2026, 10, 25, 1, 50, 0, 0, time.UTC)) {
 		t.Fatalf("later second pass: %+v", r.events)
