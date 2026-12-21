@@ -7,7 +7,6 @@ package sqlite
 import (
 	"context"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -359,7 +358,10 @@ func TestEventsSeveralSourcesSameAsSingleQuery(t *testing.T) {
 			in[i] = "?"
 			args = append(args, s)
 		}
-		rows, err := c.db.Query(`SELECT evidence_id FROM events WHERE ts_ms >= ? AND ts_ms < ? AND source IN (`+strings.Join(in, ",")+`) ORDER BY ts_ms, evidence_id LIMIT `+strconv.Itoa(limit), args...) //nolint:gosec // G202: the test builds only question marks and an integer limit
+		args = append(args, limit)
+		// Only "?" placeholders are joined in; every value is bound.
+		stmt := strings.Replace("SELECT evidence_id FROM events WHERE ts_ms >= ? AND ts_ms < ? AND source IN (@IN@) ORDER BY ts_ms, evidence_id LIMIT ?", "@IN@", strings.Join(in, ","), 1)
+		rows, err := c.db.Query(stmt, args...)
 		if err != nil {
 			t.Fatal(err)
 		}
