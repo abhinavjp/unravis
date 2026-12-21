@@ -13,28 +13,29 @@ const (
 	TypeHostConfig    = "host_config"
 	TypePaths         = "paths"
 	TypeExtraCounters = "extra_counters"
-	// TypeDiskCpu is the processor, disk and network group (diskCpu). Its status row stays under host_metrics (it follows the host heartbeat);
-	// a window judges it on its own, so a recording made before the group existed, or with it off, reads "not recorded" for it.
-	TypeDiskCpu = "disk_cpu"
 )
 
 var Order = []string{TypeHost, TypeProcesses, TypeEvents, TypeSQL, TypeIISLog, TypeQueue, TypeServices}
+
+// TypeDiskCpu is the processor, disk and network group (diskCpu). Its status row stays under host_metrics (it follows the host heartbeat);
+// a window judges it on its own, so a recording made before the group existed, or with it off, reads "not recorded" for it.
+const TypeDiskCpu = "disk_cpu"
 
 // WindowKinds are the kinds a window answer judges: the seven of Order, then Redis, MongoDB, the server facts, the files list, the extra
 // counters and the processor-disk group (BL-1211 H3). Order stays first: the sparse events rule reads the host row by position.
 var WindowKinds = append(append([]string(nil), Order...), TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters, TypeDiskCpu)
 
-// missingKinds maps the group word a sample lists in Missing (the recorder could not read that group this round) to the window kind it
-// belongs to. Only kinds the window judges on their own appear here.
-var missingKinds = map[string]string{
-	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo, "facts": TypeHostConfig,
-	"paths": TypePaths, "extraCounters": TypeExtraCounters, "diskCpu": TypeDiskCpu,
-}
-
-// MissingKind says which window kind a sample's Missing word names, if it names one of the extra kinds.
+// MissingKind says which window kind a sample's Missing word (the recorder could not read that group this round) names, if it names one of
+// the extra kinds the window judges on their own.
 func MissingKind(word string) (string, bool) {
-	k, ok := missingKinds[word]
-	return k, ok
+	if word == "diskCpu" {
+		return TypeDiskCpu, true
+	}
+	switch t := TypeOfGroup(word); t {
+	case TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters:
+		return t, HasGroup(word)
+	}
+	return "", false
 }
 
 // groups maps each sample group name to its coverage data type.
