@@ -147,6 +147,25 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
 }
 
 /**
+ * Informational only (never a problem, never changes a setting): the two Windows features that turn a worker-planted link into a network
+ * connection by the owner. Optional hardening, needs admin: `fsutil behavior set SymlinkEvaluation L2R:0` (WORKER-ISOLATION.md).
+ */
+export function hardeningInfo(run = runCommand) {
+  const line = (r) => (out(r) ?? '').split(/\r?\n/u).map((l) => l.trim()).filter(Boolean).join(' ').slice(0, 200);
+  let l2r = 'unknown', web = 'unknown';
+  try {
+    const q = line(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()));
+    const m = /Local to remote symbolic links are (enabled|disabled)/iu.exec(q) ?? /L2R:(\d)/u.exec(q);
+    if (m) l2r = /enabled|1/iu.test(m[1]) ? 'enabled' : 'disabled';
+  } catch { /* informational */ }
+  try {
+    const q = line(run('sc.exe', ['query', 'WebClient'], process.cwd()));
+    if (/RUNNING/u.test(q)) web = 'running'; else if (/STOPPED/u.test(q)) web = 'stopped'; else if (/1060/u.test(q)) web = 'not installed';
+  } catch { /* informational */ }
+  return [`SymlinkEvaluation local-to-remote links: ${l2r}${l2r === 'enabled' ? ' (optional: fsutil behavior set SymlinkEvaluation L2R:0, admin)' : ''}`, `WebClient service: ${web}`];
+}
+
+/**
  * Every check; problem is the first one or null. Seams: run (git), facts (static facts reader).
  * Returns { problem, problems, iso, worker }.
  */
@@ -166,7 +185,7 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
   if (probe) problems.push(probe);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
-  return { problem: problems[0] ?? null, problems, iso, worker };
+  return { problem: problems[0] ?? null, problems, iso, worker, info: hardeningInfo(run) };
 }
 
 /** Queue a request for the worker and wake its task. Requests are owner-written; the worker can read, not change, them. */
@@ -216,8 +235,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.error('the probe did not finish in 10 minutes'); process.exit(1);
   } else if (command === 'status') {
     const s = isolationStatus({ stateDir, repo });
-    if (rest.includes('--json')) console.log(JSON.stringify({ problem: s.problem, problems: s.problems }, null, 2));
+    if (rest.includes('--json')) console.log(JSON.stringify({ problem: s.problem, problems: s.problems, info: s.info }, null, 2));
     else console.log(s.problem ? `NOT ISOLATED: unattended product work stays off\n- ${[s.problem, ...s.problems.slice(1)].join('\n- ')}` : 'isolated: every check passed');
+    for (const line of s.info ?? []) console.log(`info: ${line}`);
     process.exitCode = s.problem ? 1 : 0;
   } else { console.error('Usage: isolation.mjs status [--json] | probe'); process.exitCode = 2; }
 }

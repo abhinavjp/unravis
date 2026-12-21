@@ -1,3 +1,5 @@
+// BEST EFFORT, not a boundary: check-then-open cannot be made race-free in Node on Windows (a folder swapped for a junction between the
+// lstat and the open is followed). Usage readings therefore never use this: they arrive over an owner-held loopback socket (conduct/cli-usage.mjs).
 // Reads of files the worker wrote (<root>\outbox\...), by the owner's runner. The worker can plant links (Developer Mode lets a standard
 // account create symlinks and junctions); a link to a UNC or WebDAV path would make the owner's process connect there and send the owner's
 // credential. So nothing here ever opens a path through a link: every component below the base is lstat-ed (symlink, junction and any

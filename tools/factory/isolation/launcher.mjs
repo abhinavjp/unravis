@@ -9,13 +9,15 @@
 //
 // Nothing here receives the owner's environment: the task runs under the worker's own logon, and every child gets an environment
 // built from worker.json, never inherited. Kinds are fixed: implement (clone, claude, bundle the commits), prepush (the
-// repository's tools/ci/prepush.sh at the head the owner checked), probe (probe.mjs). Anything else is refused.
+// repository's tools/ci/prepush.sh at the head the owner checked), probe (probe.mjs), usage (one fixed one-word claude call whose
+// rate_limit_event lines go straight to the owner's loopback socket, never to a file). Anything else is refused.
 import fs from 'node:fs';
 import path from 'node:path';
+import net from 'node:net';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-export const JOB_ID = /^rp-[a-z0-9-]{1,60}\.(?:implement|prepush)\.\d{1,4}$|^probe\.\d{1,16}$/u;
+export const JOB_ID = /^rp-[a-z0-9-]{1,60}\.(?:implement|prepush)\.\d{1,4}$|^probe\.\d{1,16}$|^usage\.\d{1,16}$/u;
 const BRANCH = /^claude\/[a-z0-9][a-z0-9._-]{0,80}-factory$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const SECRET_NAMES = new Set(['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']);
@@ -69,7 +71,11 @@ export function workerEnv(cfg, from = process.env, secrets = {}) {
 export function requestProblem(request, jobId) {
   if (!request || typeof request !== 'object') return 'request unreadable';
   if (!JOB_ID.test(jobId) || request.jobId !== jobId) return 'job id mismatch';
-  if (!['implement', 'prepush', 'probe'].includes(request.kind)) return 'kind refused';
+  if (!['implement', 'prepush', 'probe', 'usage'].includes(request.kind)) return 'kind refused';
+  if (request.kind === 'usage') {
+    return jobId.startsWith('usage.') && Number.isInteger(request.port) && request.port >= 1024 && request.port <= 65535 && /^[a-f0-9]{32}$/u.test(request.nonce ?? '')
+      ? null : 'usage request refused';
+  }
   if (request.kind === 'probe') return jobId.startsWith('probe.') ? null : 'probe id mismatch';
   if (!/^rp-[a-z0-9-]{1,60}$/u.test(request.id ?? '') || !jobId.startsWith(`${request.id}.${request.kind}.`)) return 'packet id mismatch';
   if (!BRANCH.test(request.branch ?? '')) return 'branch name refused';
@@ -83,6 +89,53 @@ export function requestProblem(request, jobId) {
   }
   if (request.kind === 'prepush') return SHA.test(request.head ?? '') ? null : 'head refused';
   return 'kind refused';
+}
+
+const USAGE_TOOLS_DENIED = ['Bash', 'Edit', 'Write', 'NotebookEdit', 'WebFetch', 'WebSearch', 'Task', 'TodoWrite'];
+export const MAX_USAGE_STDOUT = 1024 * 1024;
+export const MAX_USAGE_WIRE = 64 * 1024;
+
+/** The fixed usage command: the request supplies nothing but a port and a nonce. */
+export const usageArgv = (cfg) => [cfg.claude, '-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', '--permission-mode', 'plan',
+  '--allowedTools', 'Read', '--disallowedTools', ...USAGE_TOOLS_DENIED, '--setting-sources', 'user', '--strict-mcp-config', 'Reply with the single word: ok'];
+
+/**
+ * Runs argv with its stdout on a pipe this process owns. Returns { code, lines }: only lines naming a rate_limit_event, at most
+ * MAX_USAGE_WIRE bytes in all; the rest of stdout (bounded to MAX_USAGE_STDOUT) is dropped in memory and never written anywhere.
+ */
+export function captureUsage(argv, { cwd, env, timeoutMs, maxStdout = MAX_USAGE_STDOUT, maxWire = MAX_USAGE_WIRE }) {
+  return new Promise((resolve) => {
+    let child;
+    try { child = spawn(argv[0], argv.slice(1), { cwd, env, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true }); } catch { resolve({ code: 127, lines: [] }); return; }
+    let seen = 0, wire = 0, pending = '';
+    const lines = [];
+    const take = (line) => { if (line.includes('"rate_limit_event"') && wire + line.length + 1 <= maxWire) { lines.push(line); wire += line.length + 1; } };
+    child.stdout.on('data', (chunk) => {
+      if (seen >= maxStdout) return;
+      seen += chunk.length;
+      pending += chunk.toString('utf8');
+      const parts = pending.split(/\r?\n/u);
+      pending = parts.pop().slice(0, 16 * 1024);
+      for (const line of parts) take(line);
+    });
+    const timer = timeoutMs ? setTimeout(() => {
+      if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true });
+      else child.kill('SIGKILL');
+    }, timeoutMs) : null;
+    child.on('error', () => {});
+    child.on('close', (code) => { if (timer) clearTimeout(timer); take(pending); resolve({ code: code ?? 1, lines }); });
+  });
+}
+
+/** Sends the nonce and the captured lines to the owner's loopback socket. */
+export function sendUsage(port, nonce, lines, { timeoutMs = 10_000 } = {}) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    const done = (ok) => { socket.destroy(); resolve(ok); };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.on('error', () => done(false));
+    socket.on('connect', () => socket.end(`${nonce}\n${lines.join('\n')}\n`, () => done(true)));
+  });
 }
 
 function exec(argv, { cwd, env, log, timeoutMs }) {
@@ -107,12 +160,20 @@ const capture = (argv, cwd, env) => {
 };
 
 /** Runs one request; returns the done record. `run` and `read` are seams for tests. */
-export async function runRequest(request, cfg, { log, run = exec, read = capture, from = process.env, runtimeDir } = {}) {
+export async function runRequest(request, cfg, options = {}) {
+  const { log, run = exec, read = capture, from = process.env, runtimeDir } = options;
   const env = workerEnv(cfg, from);
   fs.mkdirSync(env.TEMP, { recursive: true });
   if (request.kind === 'probe') {
     const code = await run([cfg.node, path.join(runtimeDir, 'probe.mjs')], { cwd: runtimeDir, env, log, timeoutMs: 10 * 60_000 });
     return { status: code === 0 ? 'passed' : 'failed', code };
+  }
+  if (request.kind === 'usage') {
+    const claudeEnv = { ...env, ...workerEnv(cfg, from, readSecrets(cfg.home)) };
+    const probe = options.capture ?? captureUsage;
+    const { code, lines } = await probe(usageArgv(cfg), { cwd: cfg.home, env: claudeEnv, timeoutMs: 3 * 60_000 });
+    const sent = lines.length ? await (options.send ?? sendUsage)(request.port, request.nonce, lines) : false;
+    return { status: sent ? 'passed' : 'failed', code, ...(sent ? {} : { reason: lines.length ? 'the owner socket was not reachable' : 'no rate_limit_event' }) };
   }
   const ws = path.join(cfg.root, 'workspace', request.id);
   const git = (...args) => [cfg.git, '-c', 'core.fsmonitor=false', '-C', ws, ...args];

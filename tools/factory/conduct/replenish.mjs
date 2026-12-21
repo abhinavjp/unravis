@@ -36,7 +36,7 @@ import { secretPattern } from '../dispatch/dispatch.mjs';
 import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
 import { readJson } from '../watchdog/lib/jobs.mjs';
 import { plainFileBelow, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
-import { developBundle, readCliUsage } from './cli-usage.mjs';
+import { readCliUsage } from './cli-usage.mjs';
 import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
@@ -477,10 +477,7 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const hubStop = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
   if (hubStop && !/reserve/u.test(hubStop)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
     const iso = isolated?.iso ?? readIsolation(stateDir);
-    let ai = null;
-    try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* no probe */ }
-    const cli = iso ? await cliUsage({ stateDir, iso, ai, now, probe: act && !!isolated && !isolated.problem && !!repo,
-      makeBundle: developBundle(root), waitMs: 0 }) : null; // queued now, read from its log by the next pass
+    const cli = iso ? await cliUsage({ stateDir, iso, now, probe: act && !!isolated && !isolated.problem && !!repo, waitMs: 40_000 }) : null;
     if (cli) usage = cli;
   }
   const gate = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });

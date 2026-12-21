@@ -49,6 +49,13 @@ Default: a `claude setup-token` token (`-Credential OAuthToken`). The owner runs
 - **Absent keys keep today's behaviour.**
 - **Re-attestation after merge.** These files are in the L1 and L2 evidence paths, so effective L2 needs the usual re-attestation after merge.
 
+## Usage reading and links the worker plants
+
+- The owner's conductor reads no file under a worker-controlled folder for usage. It opens a loopback socket (random port and nonce, one connection, 64 KiB at most), queues a `usage` request, and the worker's launcher runs one fixed one-word claude call on a pipe and sends only the `rate_limit_event` lines to that socket. The reading is parsed in memory and cached in `<state>\replenish\usage-reading.json`, written by the owner.
+- A check-then-open read of worker files (`isolation/safe-read.mjs`) cannot be made race-free on Windows, so it is best effort for the few outbox reads that remain (job records, effort times, the bundle copy), not a boundary.
+- Optional belt and braces, needs admin, not done by any script: `fsutil behavior set SymlinkEvaluation L2R:0` stops Windows following a local link to a remote path. `isolation.mjs status` prints an informational line for it and for the WebClient service; it never changes a setting.
+- The launcher change means the runtime copy must be reinstalled (re-run the installer) before `status` passes again.
+
 ## Owner steps
 
 1. Merge this change.

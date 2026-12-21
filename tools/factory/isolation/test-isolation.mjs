@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, submit } from './isolation.mjs';
+import { hardeningInfo } from './isolation.mjs';
 import { launchOne, readSecrets, requestProblem, workerEnv } from './launcher.mjs';
 import { runChecks } from './probe.mjs';
 
@@ -191,4 +192,15 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
   assert.deepEqual(failing({ canCreate: (p) => p === 'C:\\tools' }), ['cannot plant in C:\\tools']);
   assert.deepEqual(failing({ canWrite: () => true }), ['cannot write C:\\Users\\Owner', 'cannot write D:\\secret', 'cannot plant in D:\\Scratch\\node', 'cannot plant in C:\\tools', 'cannot write inbox', 'cannot write runtime']);
   assert.deepEqual(failing({ cmd: () => `"x","S-1-5-21-owner"` }), ['runs as the worker account']);
+});
+
+test('hardening info is informational: reports link evaluation and WebClient, changes nothing, survives unknown output', () => {
+  const calls = [];
+  const run = (cmd, args) => { calls.push(cmd); return cmd === 'fsutil' ? { status: 0, stdout: 'Local to remote symbolic links are enabled\r\nRemote to local ... disabled\r\n' } : { status: 0, stdout: 'STATE : 4  RUNNING' }; };
+  const info = hardeningInfo(run);
+  assert.match(info[0], /local-to-remote links: enabled .*L2R:0/u);
+  assert.match(info[1], /WebClient service: running/u);
+  assert.deepEqual([...new Set(calls)].sort(), ['fsutil', 'sc.exe']);
+  assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
+  assert.match(hardeningInfo(() => { throw new Error('x'); })[1], /unknown/u);
 });
