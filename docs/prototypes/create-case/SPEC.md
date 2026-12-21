@@ -1,6 +1,6 @@
 # Create case: UX specification
 
-Version: v1 (2026-12-21). Status: draft, awaiting owner approval. Prototype: `index.html` (same folder). Screenshots: `screens/` (1440x900, dark). Baseline: `BASELINE.md`. Backlog: BL-AUD-005. Decisions: `docs/research/bl-aud-005-decisions.json` (D1 answered, D2 and D3 open).
+Version: v1.1 (2026-12-21). Status: draft-awaiting-approval. Prototype: `index.html` (same folder). Screenshots: `screens/` (1440x900, dark). Baseline: `BASELINE.md`. Backlog: BL-AUD-005. Decisions: `docs/research/bl-aud-005-decisions.json` (D1, D2, D3 answered 2026-12-21).
 
 Once approved this file and `index.html` are the definitive spec. The release must match them. Any material deviation needs the owner's approval, listed in the PR under "Deviations".
 
@@ -8,6 +8,35 @@ Once approved this file and `index.html` are the definitive spec. The release mu
 - Centred card, max 1040 px, fills the viewport height; the page never scrolls. Stepper (Name, Sources, Review) and the button bar are fixed; only the card body scrolls, with fade shadows. Name step is two columns at 900 px and wider (fields left, case key right).
 - Add-by-address forms open as a drawer inside the card, 480 px, below the stepper and above the button bar, so Next and the steps stay visible. Esc closes it.
 - Tokens and fonts: `web/src/brand/tokens.css`, IBM Plex (the prototype uses the fallback stack because fonts are not embedded). One solid accent button per screen. Outline = press, sticker = information.
+
+## 1a. Owner answers recorded
+- D1 centred, bounded card (21 Dec). D2 unsupported connection options are named as Not applied, as built (21 Dec 14:04Z). D3 ONE Remember password tick on SQL Server, MongoDB and Redis with one wording, default off (21 Dec 14:04Z); encryption method and master key unchanged; passwords are never displayed.
+
+## 1b. D3 is a behaviour change, not only a restyle
+How each engine handles the password today (read from code, Go storage not traced): SQL Server has a Remember password tick; on, the password is kept on this computer sealed to the Windows account (`SqlServerForm.svelte:87,171`). MongoDB keeps a typed password in memory only (`MongoClassify.svelte:13`, `lib/wizardConnections.ts`); a connection saved before is Windows-protected and the server supplies its password (`MongoClassify.svelte:21-30`); the draft holds an id, never the password. Redis sends the password in one save call with the address and keeps it with the saved connection, with no choice (`RedisCaseCard.svelte:14,41`).
+What the unified tick means: default off for all three. MongoDB and Redis gain a way to keep a password (new storage path, same sealed store as SQL). Redis loses always-keep: with the tick off the password is used for the check only.
+Open for the implementation test (its own test plan, before release): (a) existing saved SQL, MongoDB and Redis logins keep working and keep their stored password; (b) a Redis connection saved before shows Remember password ticked, not off; (c) tick off never writes a password anywhere (disk, draft, log, case file); (d) tick on stores it only in the sealed store; no screen or API response ever returns it; (e) master key and encryption unchanged.
+
+## 1c. Fidelity delta: real app (develop) vs prototype
+Evidence: `docs/user/screenshots/P1/p1-create-1-dark.png` is dated 28 Oct 2026. It predates BL-173 (21 Nov, one font for the product), so its all-monospace look is stale. Current code uses IBM Plex Sans for the wizard (mono only for paths, figures and tables, `app.css`) and a time-zone select in the header, not a UTC/Local toggle (`TimeZoneToggle.svelte`). The prototype embeds the real IBM Plex files (`web/src/fonts`), the real tokens, real button, input and header sizes (13 px body, 6px 12px buttons, 44 px wizard fields, 56 px header). Not yet verified against a screenshot of the CURRENT build; the acceptance run must produce one and compare (V5).
+| Item | Real app | Prototype | Status and reason |
+|---|---|---|---|
+| Typeface, sizes, colours, radius 2 px | Plex Sans, tokens.css | same files and values | kept |
+| Top bar | brand, Blackbox, Servers, MCP, version chip, Explain simply, Glossary, Lock, time zone, theme (`AppHeader.svelte:124-171`); status chip in demo only | same minus version chip and Lock; items are inert | kept; version chip and Lock omitted (state dependent) |
+| Page container | wide single column, tab strip, bar under content | centred bounded card, connected step trail | changed: owner D1 |
+| Title and Leave the guide | h2 24 px, link-style button | h1 24 px, outlined small button, ? help | changed: outline = press; ? holds the case definition (reviewers did not know the word case) |
+| Steps note and help | Nothing is saved until the last step. + Name your case, choose what to look at... + ? | first line kept; second line omitted | changed: first-screen text budget 120 words; second line repeats the step trail |
+| Step count | Step 1 of 3: Name | on Name step only | kept (add to all steps in build) |
+| Name intro | Pick a name ... problem or the week. A case can cover one or several environments. | first sentence only | changed: budget; second sentence repeats the Environments label |
+| Case name hint | real text | real text | kept |
+| Environments hint | 3 sentences + extra explain line + ? | one sentence | changed: wall of text in review; long form stays behind ? in the build |
+| Environments list | label + chips or empty line | same | kept |
+| Own key | checkbox + help, key fields below | same inside a side column; help shortened | changed: layout (D1) and wording: The PC key is separate was unexplained |
+| Sources step | scan, groups, chips | same | kept |
+| Database forms | boxes only | boxes or string/address, Read and Not applied, Remember password on all three | added: owner answers 21 Dec (D2, D3) |
+| Add form container | inline panel in the page | drawer inside the card below the stepper | changed: no page growth (D1) |
+| Review | summary, tags, notice, create | same; database rows show sign-in, encryption, scope | added: security settings must be visible before create |
+| Result table | Used, Partly used, Rejected | Used, Partly used, Not read | changed: Rejected blamed the user |
 
 ## 2. Improvements over the real app (justified, all listed)
 1. Whole flow in one card with a connected step trail (owner D1).
@@ -57,12 +86,13 @@ A setting that affects security is never dropped silently: each is named, with w
 | Drawer action (NEW, one word everywhere) | Add to case |
 | SQL labels (kept) | Server name; Authentication; SQL Server Authentication; Windows Authentication; Encrypt (Mandatory, Optional, Strict); Trust server certificate; User name; Password; Remember password; Database (optional); Connection name (optional); Test and list databases |
 | SQL Windows note (NEW) | Uses the Windows account that runs Unravis. There is no user name or password to type. |
-| SQL remember (shortened) | Off: the password is not kept. On: it is kept on this computer, protected by your Windows account. |
+| Remember password (D3, same on SQL Server, MongoDB, Redis) | Remember password / Off: the password is not kept. On: it is kept on this computer, protected by your Windows account. It is never shown again. |
 | Mode switch (NEW) | Fill in the boxes / Paste a connection string / Paste an address; Read it into the boxes |
 | Readout (NEW) | Read: ... / Not applied. Check these: ... |
 | Read errors (NEW) | That does not look like a connection string. Example: Server=db1;User Id=reader;Password=... / That does not look like a mongodb:// address. / mongodb+srv:// addresses are not supported. Use mongodb://host:port, with every host of the replica set. |
 | Test results | Connected. 3 databases found. Choose one in the Database list above. / Not connected. Unravis cannot reach this server. Check the name and the port. / Not connected. The server refused this sign-in. Check the user name and the password. / Not connected. This PC does not trust the server's certificate. Fix the certificate, or tick Trust server certificate if you know this server. |
 | MongoDB labels (kept) | Connection address; User name (optional); Password (optional); More options; Encryption and server trust (5 options); Login database (optional); Audit log collection; Databases found; API audit logs; Application data |
+| MongoDB and Redis intros (changed, D3) | Use a read-only user. Unravis only reads. / Use a user that can only read. Unravis only reads. |
 | MongoDB login hint (NEW) | The database that holds the user, often admin. This is not the database that is recorded. |
 | Redis labels (kept) | Server; Port; User name (optional); Password (optional); Name (optional) |
 | Review lead | Check what will be made. Nothing is saved until you press the button at the bottom. |
@@ -83,7 +113,8 @@ Visual (Playwright at 1440x900 and compare to `screens/` with `tools/prototypes/
 - V1 page height never exceeds the window in any of the 24 states; only the card body scrolls.
 - V2 stepper and button bar visible with the drawer open.
 - V3 tokens, radius 2 px, one solid accent button per screen, stickers have no outline.
-- V4 light and dark both render.
+- V4 light and dark both render (screens are dark; light is rendered by the same tokens, verify in the acceptance run).
+- V5 a screenshot of the current build next to `screens/03-name-filled.png` shows the same typeface, header, controls and wording except the rows marked changed in 1c.
 Behavioural:
 - B1 name rules and messages as in section 5; Enter = Next.
 - B2 the readout names every parsed key as Read or Not applied; password, TrustServerCertificate and tlsAllowInvalidCertificates are never applied from a string.
@@ -94,6 +125,8 @@ Behavioural:
 - B7 Esc closes the drawer, Enter runs Test/Add, scroll position kept on redraw.
 - B8 all existing flows in BASELINE.md still work (file import, host and zone, notice, create, retry, open case).
 - B9 every string equals section 5.
+- B10 (D3) Remember password appears on SQL Server (SQL authentication only), MongoDB and Redis; default off; same wording; review row says password kept or not kept. The implementation test in 1b passes, including existing saved logins.
 
 ## 8. Change log
+v1.1 2026-12-21 D2 and D3 answers recorded; Remember password unified; copy and acceptance updated; screens 10, 11, 12, 20 to 24 re-shot.
 v1 2026-12-21 first spec from prototype after three fresh reviews (first-time user; operator and error-prone user).

@@ -3,11 +3,11 @@
   "roundId": "bl-aud-005-create-case-direction",
   "project": "unravis",
   "projectEvidence": "web/src/components/CreateWizard.svelte and wizard/*; prototype docs/prototypes/create-case/index.html; docs/BACKLOG.md BL-AUD-005",
-  "revision": 2,
+  "revision": 3,
   "title": "Create case: connection options and password memory",
   "purpose": "BL-AUD-005 is a subjective Must (\"looks really ugly\"). One taste call decides how far the restyle goes.",
   "estimate": "about 1 minute",
-  "status": "open",
+  "status": "answered",
   "holdsRelease": false,
   "blocks": [
     {
@@ -188,7 +188,12 @@
       "evidence": [
         "docs/prototypes/create-case/BASELINE.md",
         "docs/prototypes/reviews/create-case-spec-r1.md"
-      ]
+      ],
+      "answer": {
+        "selected": [
+          "name-them"
+        ]
+      }
     },
     {
       "id": "D3-password-memory",
@@ -248,7 +253,13 @@
       "evidence": [
         "web/src/lib/copy/wizardSourcesCopy.ts",
         "docs/prototypes/reviews/create-case-spec-r1.md"
-      ]
+      ],
+      "answer": {
+        "selected": [
+          "unify-tick"
+        ],
+        "note": "Behaviour change; see SPEC 1b"
+      }
     }
   ]
 }

@@ -21,3 +21,7 @@ Cost: first-time user about 132k tokens, 7 min; operator and error-prone user ab
 - Redis has no TLS or database number; SQL has no port or instance box: REJECTED for this spec (not supported by the real forms; hint explains host,port and host\instance); noted for backlog.
 - Source chip wording, jargon (environment, timeline), where copies are stored and how big: existing app copy, left for the copy pass; sizes are not known before the scan.
 Reviewers' note: prototype jump bar looks like product (labelled Prototype only, collapsed).
+
+## Update 21 Dec 14:00Z (D3 tick, fidelity pass)
+Fresh reviewer on D3: MongoDB Add stayed disabled after a failed test with no visible reason: FIXED (hint line: Test first, then tick the databases to add; real app needs the database list for ticks). MongoDB wrong-password message now names the sign-in; review lines carry the same facts; Remember password shows its state in the review row.
+Fresh fidelity reviewer (real p1-create-1 vs screens): real screenshot stale on type and header (recorded in SPEC 1c); counter wrap FIXED; Explain simply added to the header; drawer overlays the left column by design (rejected); clipped-looking screens are scrolled cards with fade cue (kept; build to show a scrollbar per tokens); Name step right column kept (owner D1 layout).
