@@ -47,3 +47,24 @@ The worker writes its own job logs, so it can forge a low usage reading. The for
 2. Add tests that plant a file symlink and a folder junction, and show that both are ignored.
 3. Fix findings 2 to 4.
 4. Then request a new independent review.
+
+## Re-review 2, after PR 1253 (base `33d8fec4e`): still NOT approved
+
+Findings 2 to 7 are closed:
+- `cli-usage.mjs` is now in `REVIEW_PATHS`.
+- A hub reading over the reserve can no longer be overridden.
+- `readStreams` takes its times from the owner's inbox file.
+- The rate limit now checks the previous attempt.
+- The CLI entry checks `isolationStatus`.
+- `Object.hasOwn` is used.
+
+Finding 1 is only partly closed. `safe-read.mjs` correctly refuses links, UNC, `\\?\`, device and stream paths, files that are too large, and anything that is not a regular file. It still has a time-of-check to time-of-use gap.
+
+| # | Severity | Finding |
+|---|---|---|
+| 1b | **High (blocks)** | **A folder swapped during the read is followed.** `checked()` lstats each part of the path. `readTail` then lstats the whole path again and opens it. Both of those calls resolve the parent folders again. Between the check and the open, the worker can swap a parent folder (`jobs\X`) for a junction, or for a folder symlink that points to a UNC path. The ino/dev comparison only compares the second lstat with the open, and both go through the swapped folder, so it passes. Reproduced: a worker-style loop swapped `jobs\X` for a junction to an outside folder for 7.5 s. `readTail` returned the outside file's content 183 times; a correct reader returns it 0 times. Swapping the file itself (`log.txt`) for a file symlink is caught by the ino check, but only after `openSync` has followed the link. On this PC, `SymlinkEvaluation` Local-to-remote is ENABLED and the WebClient (WebDAV) service is running. So following a link to `\\host\x` or `\\host@SSL\x` still sends the owner's credential. Checking the path in code cannot close this on Windows from Node: there is no no-follow open. `copyWorkerFile` has the same gap. |
+
+Fix needed:
+1. Close the class at the OS level, as an installer step plus a static check in `staticProblems`: `fsutil behavior set SymlinkEvaluation L2R:0`. Remote-to-local and remote-to-remote are already off. Also consider stopping WebClient.
+2. In `readTail`, compare the opened handle's dev and ino with the ones `checked()` saw (`bigint`), not with a second lstat.
+3. Add a race test like the one above.
