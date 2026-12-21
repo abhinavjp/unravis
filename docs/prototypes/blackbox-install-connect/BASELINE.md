@@ -74,3 +74,48 @@ Steps (web/src/lib/blackboxWizard.ts `steps()`, line 98): name, where, record, s
 
 Supported and shown: server, local port, Windows or SQL login, always-on encryption, certificate pin or CA plus certificate name, trust-certificate (SQL login, this PC), Mongo address, sign-in database, user, password, four TLS modes, CA file, remote accept, test-only, profile Standard/Everything/Deep.
 Not supported and therefore never offered: SQL database name, encrypt off, ApplicationIntent and similar, Mongo +srv, several hosts, replica set, X.509, per-database or per-collection scope.
+
+## Baseline verified
+
+Baseline commit: 7dea3676b
+Scope: enhancement of the existing Place a Blackbox pop-up (not a redesign).
+Render set: D:/Scratch/proto/real-current/ (dark, 1440x900, taken from a running develop build at 7dea3676b; also on branch origin/claude/real-baseline-screens under docs/prototypes/real-current/). Files compared: rc-wiz-s04-other-sql-server-figures-c, rc-wiz-s09-other-check-it-then-finish, rc-wiz-2-where-pc, rc-wiz-1-name.
+Source the renders came from: `web/src/components/blackboxWizard/WizardDialog.svelte:1`, `web/src/components/blackboxChecks/StartingPoint.svelte:1`, `web/src/components/blackboxWizard/RadioCards.svelte:50`.
+Three fresh pair reviews were run against these renders; their findings are in docs/prototypes/reviews/blackbox-install-connect-pairs.md and the BASELINE-VERIFIED part of SPEC.md.
+
+Backend: yes
+
+## Delta
+
+| Change from the current app | Kind | Reason |
+|---|---|---|
+| SQL step gains a connection form (typed boxes, or a pasted string read into the boxes) | added | BL-AUD-009: the owner wants SQL connection details inside the wizard |
+| SQL step shows a Read / Not used / Not allowed readout for a pasted string | added | Owner answer 2026-12-21: both ways first-class, nothing dropped silently |
+| SQL step gains sign-in choice (Windows or SQL login) and a separate certificate tick with a strong warning | added | Owner answer remote-sql-trust = allow (needs the Go change in SPEC section 2) |
+| SQL step gains an optional MongoDB section (one address, SCRAM only) | added | BL-AUD-009; owner answer mongo-replica = one address; placement decided by the author |
+| SQL step subtitle adds "A connection records more." | added | Tells users the form is optional |
+| Review gains SQL Server and MongoDB cards and repeats the certificate warning | added | Scope readout; owner answer on remote trust |
+| "Test connection" button and result messages on the SQL and MongoDB forms | added | Users must know the details work before placing |
+| Counters list shown as a dashed placeholder | prototype only | Unchanged real component, not redrawn in the prototype |
+| 8 steps in the prototype (no Redis) | prototype only | The prototype shows the case with no Redis step; Redis is unchanged |
+| Yellow prototype bar and stand-in header | prototype only | Prototype scaffolding only, not part of the app |
+| Review card shows one Change link per card (real Basics card has a second on the Runs row) | prototype only | Accepted small difference, no behaviour change |
+
+## Backend trace
+
+The journey's calls, read in the current source:
+- Install and place: the wizard places the recorder with the `install` command, `cmd/unravis-blackbox/helptext.go:26`; administrator approval is applied in `cmd/unravis-blackbox/main.go:606`.
+- SQL set-up commands (`setup-sql`, `set-sql-login`, `install-sql`, `sql-fetch-cert`): dispatched in `cmd/unravis-blackbox/main.go:629`; described in `cmd/unravis-blackbox/helptext.go:70`.
+- SQL status read: `cmd/unravis-blackbox/main.go:836`; app side `internal/server/blackbox_sqlstatus.go:12`.
+- SQL connection rules (login, pin, CA, trust only with a login): `internal/bbsql/conn.go:165` and `internal/bbsql/conn.go:305`.
+- Today's block on trusting another server's certificate, which the owner answer asks to lift: `internal/bbsql/login.go:101`.
+- Mongo test-connection route: `internal/server/blackbox_mongostatus.go:153`.
+
+## Unverified
+
+- The "This PC" path cannot pass Where in the demo, so its Record, SQL and Review renders and the Result screen were not captured.
+- The prototype in light theme was not rendered.
+- The Blackbox card in Create a case was not captured.
+- Name, Where, Watch, Keep, Folder and Redis steps were not compared pixel by pixel.
+- The exact HTTP route and request body the wizard would use to send a typed SQL login and to test it from the wizard are not traced: the real wizard has no such call today, so the new call is specified in SPEC section 2 and is not yet built.
+- The Mongo flags beyond the test route (`--accept-remote`, `--test-only`) were read in `internal/bbmongo` earlier in this work, not re-traced against 7dea3676b.
