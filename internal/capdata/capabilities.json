@@ -5966,7 +5966,7 @@
       {
         "path": "ops history",
         "usage": "unravis ops history",
-        "summary": "Say what this server's Blackbox recorded in a UTC window, per collector, and what it could not give, with a closed status word per stretch (one JSON answer, read only)",
+        "summary": "Say what this server's Blackbox recorded in a UTC window of at most 7 days, per collector, and what it could not give, with a closed status word per stretch (one JSON answer, read only)",
         "readOnly": true,
         "args": [
           {
