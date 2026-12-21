@@ -56,6 +56,17 @@ textarea.inp{padding:var(--space-3);min-height:88px;font-family:var(--mono);font
 .card2 h3{margin:0;font-size:var(--fs-4);font-weight:600}
 .card2 .row{display:flex;justify-content:space-between;gap:var(--space-3);align-items:flex-start}
 .hide{display:none!important}
+.gloss{margin:0;color:var(--text-2);font-size:var(--fs-4);font-weight:400}.gloss2{margin:0;color:var(--text);font-size:var(--fs-4)}
+.rv{border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--space-4) var(--space-4)}
+.rvh{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3)}.rvh h3{margin:0;font-size:var(--fs-4);font-weight:600}
+.rv dl{display:grid;grid-template-columns:130px 1fr;gap:var(--space-1) var(--space-4);margin:0;font-size:var(--fs-3)}.rv dt{color:var(--text-2)}.rv dd{margin:0;overflow-wrap:anywhere}
+.rv .quiet-button{color:var(--text);min-height:24px}
+.sp fieldset{min-width:0;margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--space-2)}
+.sp .option{display:grid;gap:2px;align-content:start;min-height:48px;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);cursor:pointer}
+.sp .option:has(input:checked){border-color:var(--accent);background:var(--surface-2)}
+.sp .top{display:flex;align-items:center;gap:var(--space-2)}.sp .top input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.sp small{color:var(--text-2);font-size:var(--fs-3);line-height:1.4}
+.gloss2{display:block;color:var(--text-2)!important;font-size:var(--fs-3)!important}.gloss2::before{content:'';display:block;margin:0 0 var(--space-2);width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .sc legend.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .pop details{border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
 .pop details>.inner{display:grid;gap:var(--space-4);margin-top:var(--space-3)}

@@ -269,3 +269,18 @@ Reachability: the SQL step is reached by clicks from Place a Blackbox (pipeline 
 | `mongodb://u:pw@h1:27017,h2:27017/?replicaSet=rs0&authSource=admin&tls=true&authMechanism=MONGODB-X509` | Read: address h1:27017, sign-in database admin, user u, encryption on. Not used: other hosts, password, replicaSet. Not allowed: authMechanism |
 | `mongodb://u:pw@db2:27017/app?tls=true&tlsAllowInvalidCertificates=true` | encryption set to certificate not checked, warning box shown |
 | `mongodb://` | The address is empty. Type host:port. |
+
+## BASELINE-VERIFIED (2026-12-21)
+
+- App commit: develop 7dea3676b (rc.98 build). Real renders compared (dark, 1440x900, `D:/Scratch/proto/real-current/`, also branch `origin/claude/real-baseline-screens`): rc-wiz-1-name, rc-wiz-2-where-pc, rc-wiz-s04 (SQL step), rc-wiz-s09 (Review). Prototype shots: screens/01, 10, 16.
+- Matched after this pass: centred 680px pop-up, step rail, head and footer, Starting point cards (same markup and CSS as StartingPoint.svelte), summary line, "Choose what to record" heading, real SQL gloss wording, Review card style (Basics, Change links).
+- Remaining differences and reasons:
+  1. Yellow prototype bar and stand-in header shift the pop-up about 22px down. Reason: prototype scaffolding only.
+  2. 8 steps, not 9. Reason: the prototype shows the case with no Redis step; Redis is unchanged.
+  3. SQL step adds the connection form (typed or pasted, sign-in, certificate tick, scope readout) and an optional MongoDB section. Reason: BL-AUD-009 itself and owner answers.
+  4. SQL subtitle adds "A connection records more." Reason: tells users the form is optional.
+  5. "Choose what to record" list is a dashed placeholder. Reason: unchanged component, not redrawn.
+  6. Review gains SQL and MongoDB cards and the trust warning. Reason: scope readout and owner answer on remote trust.
+  7. Button reads "Place on this PC"; the real capture is the pack path ("Build the pack"). Reason: different run target.
+- MongoDB placement resolved: inside the SQL step, collapsed and optional. The real app has no Mongo step and the owner asked for no new top-level step; a separate step stays a cheap later change.
+- Still unverified: the "This PC" path cannot pass Where in the demo, so its Record, SQL and Review renders and the Result screen were not captured; the Blackbox card in Create a case was not captured; the light theme of the prototype was not rendered; Name, Where, Watch, Keep and Folder steps are placeholders, not compared pixel by pixel; Redis step not in the prototype. Fresh pair review: FAIL on spacing nits, fixed (intro colour, summary indent, Review row spacing); not re-reviewed (no third round without the owner).

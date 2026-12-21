@@ -6,7 +6,7 @@ const C={
 'step.review.title':'Check it, then finish',/*[real]*/'step.review.lead':'Nothing has been saved or installed yet. Use Change on any card to go back.',/*[real]*/
 'leave.title':'Leave without placing it?','leave.body':'Nothing has been saved yet. If you leave, the answers you gave are lost.','leave.keepGoing':'Keep going','leave.leave':'Leave','footer.back':'Back','footer.next':'Next','footer.useDefaults':'Skip to review with recommended settings','footer.nothingSaved':'Nothing is saved or installed until the last step','footer.placePc':'Place on this PC','footer.placing':'Placing it','footer.done':'Done',/*[real]*/
 'where.pcTitle':'On this PC',/*[real]*/
-sqlHead:'SQL Server connection (optional)',whereLegend:'Where is SQL Server?',wHere:'On this PC',wFar:'On another computer',
+sqlGloss:'Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server: Light is hardly noticed, Heavier can be felt on a busy server.',startHead:'Starting point',chooseHead:'Choose what to record',chooseStub:'Unchanged: the list of counters and checks, as in the app.',profSum:'Standard set. 13 of 13 Windows counters. 7 always-on checks. 0 extra checks. Load: Light. Change any setting and this becomes Custom.',rvBasics:'Basics',rvRuns:'Runs',rvConn:'Connection',rvStart:'Starting point',sqlHead:'SQL Server connection (optional)',whereLegend:'Where is SQL Server?',wHere:'On this PC',wFar:'On another computer',
 modeLegend:'How do you want to enter it?',typeIt:'Type the details',pasteIt:'Paste a connection string',
 pasteLabel:'Connection string',readIt:'Read it into the boxes',
 sqlPh:'Server=your-server,1433;User Id=your-user;Password=...   (example, not real)',
@@ -26,7 +26,7 @@ certExclusive:'Use a certificate file, never a key file. A single certificate an
 remoteSql:'This server is another computer. The login is sent over the network, so its certificate should be trusted by this PC.',
 scopeHead:'What is recorded?',scopeSql:'Health numbers and database names for the whole server. No table data. The database you sign in to does not limit this.',
 scopeMongo:'Server health, database names and profiler counts for the whole server. No documents. The sign-in database only says where the user was created. There is no per-database choice.',
-test:'Test connection',mtest:'Test connection',testNote:'A test saves nothing.',
+test:'Check connection',mtest:'Test and list databases',testNote:'A test saves nothing.',
 testing:'Testing the connection\u2026',notTested:'Not tested',connected:'Connected',failed:'Failed',
 okSql:'Connected. Nothing was saved.',okMongo:'Connected. 4 databases found. Nothing was saved.',
 pwTitle:'The login was refused',pwSql:'Check the user name and password.',pwWin:'Ask your IT person to allow the recorder\u2019s Windows account on SQL Server.',pwMongo:'Check the user name, the password and the sign-in database.',
@@ -65,7 +65,7 @@ $('cs').placeholder=C.sqlPh;$('mcs').placeholder=C.mongoPh;$('server').placehold
 [[ 'certmode',[C.cm0,C.cm1,C.cm2] ],[ 'menc',[C.me0,C.me1,C.me2,C.me3] ]].forEach(([id,o])=>{$(id).innerHTML=o.map(x=>'<option>'+x+'</option>').join('')});
 function seg(id,group,opts){$(id).innerHTML=opts.map(([v,l])=>'<label><input type="radio" name="'+group+'" value="'+v+'" data-g="'+group+'"><span>'+l+'</span></label>').join('')}
 seg('seg-where','where',[['here',C.wHere],['far',C.wFar]]);seg('seg-mode','mode',[['fields',C.typeIt],['paste',C.pasteIt]]);seg('seg-auth','auth',[['win',C.authWin],['sql',C.authSql]]);seg('seg-mmode','mmode',[['fields',C.typeIt],['paste',C.pasteIt]]);
-$('profile').innerHTML='<fieldset><legend>'+C.profLegend+'</legend><div class="cards">'+[['standard','sql.profileStandard',C.pStdD],['everything','sql.profileEverything',C.pAllD],['deep','sql.profileDeep',C.pDeepD]].map(([v,k,d])=>'<label><input type="radio" name="prof" value="'+v+'" data-g="prof"><span class="copy"><strong>'+C[k]+(v==='standard'?' <span class="tag">'+C.recommended+'</span>':'')+'</strong><span>'+d+'</span></span></label>').join('')+'</div></fieldset>';
+$('profile').innerHTML='<div class="sp"><fieldset class="options four">'+[['standard','Standard','The 13 Windows counters and the 7 always-on checks.'],['everything','Everything','Adds 15 extra checks, all read only.'],['deep','Deep','Everything, plus the heaviest queries.'],['custom','Custom','Tick the counters and checks you want.']].map(([v,n,t])=>'<label class="option"><span class="top"><input type="radio" name="prof" value="'+v+'" data-g="prof"> <b>'+n+'</b></span><small>'+t+'</small></label>').join('')+'</fieldset></div>';$('profsum').textContent=C.profSum;
 function chip(el,cls,txt){el.className='chip '+cls;el.textContent=txt;el.style.borderColor=cls==='ok'?'var(--tone-ok)':cls==='bad'?'var(--bad)':''}
 function railDraw(){$('rail').innerHTML=STEPS.map((s,i)=>'<li class="'+(i<S.cur?'past':'')+' '+(i===S.cur?'current':'')+'"><button type="button" '+(i>S.max?'disabled':'')+' data-rail="'+i+'" aria-label="'+s+', step '+(i+1)+'"'+(i===S.cur?' aria-current="step"':'')+'><span class="dot" aria-hidden="true">'+(i<S.cur?'\u2713':i+1)+'</span><span class="label">'+s+'</span></button></li>').join('')}
 function remoteAddr(a){return a&&!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(a.trim())}
@@ -80,7 +80,7 @@ function foot(){const f=$('foot');const rev=S.cur===7;
  if(S.placed){f.innerHTML='<span class="spacer"></span><button type="button" class="primary-button" id="done">'+C['footer.done']+'</button>';return}
  f.innerHTML=(S.cur>0?'<button type="button" class="secondary-button" id="back">'+C['footer.back']+'</button>':'')+'<span class="spacer"></span>'+(!rev?'<button type="button" class="quiet-button" id="defaults">'+C['footer.useDefaults']+'</button>':'')+'<p class="saved-note calm">'+C['footer.nothingSaved']+'</p><button type="button" class="primary-button" id="next">'+(rev?C['footer.placePc']:C['footer.next'])+'</button>'}
 function review(){const far=S.where==='far';const sv=$('server').value.trim();const mo=S.mOk;
- $('rvsql').textContent=(sv&&(S.sqlOk||true)&&hasSql())?(far?'On another computer: ':'On this PC: ')+sv+(S.auth==='sql'||far?', SQL login '+($('u').value||'(user)'):', Windows sign-in')+', '+C['sql.profile'+({standard:'Standard',everything:'Everything',deep:'Deep'})[S.prof]]+'.':C.rvNone;
+ $('rvsql').textContent=hasSql()?(far?'On another computer: ':'On this PC: ')+sv+(S.auth==='sql'||far?', SQL login '+($('u').value||'(user)'):', Windows sign-in'):C.rvNone;$('rvprof').textContent={standard:'Standard',everything:'Everything',deep:'Deep',custom:'Custom'}[S.prof];
  const tr=hasSql()&&$('trust').checked&&!$('trustrow').classList.contains('hide');$('rvtrust').classList.toggle('hide',!tr);$('rvtrust').textContent=tr?C.revTrust(sv||'this server'):'';
  $('rvmongo').textContent=mo?$('maddr').value+', sign-in database '+($('mauth').value||'admin')+', '+$('menc').selectedOptions[0].textContent.toLowerCase()+'.':C.rvNoneMongo}
 function hasSql(){return !!$('server').value.trim()}

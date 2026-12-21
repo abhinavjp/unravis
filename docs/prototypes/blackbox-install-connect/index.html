@@ -1335,6 +1335,17 @@ textarea.inp{padding:var(--space-3);min-height:88px;font-family:var(--mono);font
 .card2 h3{margin:0;font-size:var(--fs-4);font-weight:600}
 .card2 .row{display:flex;justify-content:space-between;gap:var(--space-3);align-items:flex-start}
 .hide{display:none!important}
+.gloss{margin:0;color:var(--text-2);font-size:var(--fs-4);font-weight:400}.gloss2{margin:0;color:var(--text);font-size:var(--fs-4)}
+.rv{border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--space-4) var(--space-4)}
+.rvh{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-3)}.rvh h3{margin:0;font-size:var(--fs-4);font-weight:600}
+.rv dl{display:grid;grid-template-columns:130px 1fr;gap:var(--space-1) var(--space-4);margin:0;font-size:var(--fs-3)}.rv dt{color:var(--text-2)}.rv dd{margin:0;overflow-wrap:anywhere}
+.rv .quiet-button{color:var(--text);min-height:24px}
+.sp fieldset{min-width:0;margin:0;padding:0;border:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--space-2)}
+.sp .option{display:grid;gap:2px;align-content:start;min-height:48px;padding:var(--space-2) var(--space-3);border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--surface);cursor:pointer}
+.sp .option:has(input:checked){border-color:var(--accent);background:var(--surface-2)}
+.sp .top{display:flex;align-items:center;gap:var(--space-2)}.sp .top input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.sp small{color:var(--text-2);font-size:var(--fs-3);line-height:1.4}
+.gloss2{display:block;color:var(--text-2)!important;font-size:var(--fs-3)!important}.gloss2::before{content:'';display:block;margin:0 0 var(--space-2);width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .sc legend.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .pop details{border:1px solid var(--line);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-3)}
 .pop details>.inner{display:grid;gap:var(--space-4);margin-top:var(--space-3)}
@@ -1371,6 +1382,7 @@ textarea.inp{padding:var(--space-3);min-height:88px;font-family:var(--mono);font
 
           <!-- step 4: SQL Server figures -->
           <div id="st-sql" class="step-body hide">
+            <p class="gloss" data-c="sqlGloss"></p>
             
             <div class="sect">
               <h3 data-c="sqlHead"></h3>
@@ -1409,8 +1421,9 @@ textarea.inp{padding:var(--space-3);min-height:88px;font-family:var(--mono);font
               <details><summary data-c="scopeHead"></summary><div class="inner"><p class="hint" data-c="scopeSql"></p></div></details>
               <div class="actions"><button type="button" class="secondary-button" id="test" data-c="test"></button><span class="hint" data-c="testNote"></span><span class="chip" id="sqlchip"></span></div>
               <div id="sqlres" class="box hide" role="status"></div>
-              <div class="rc" id="profile"></div>
-            </div>
+              </div>
+            <div class="sect"><h3 class="lbl" data-c="startHead"></h3><div id="profile"></div><p class="gloss2" id="profsum"></p></div>
+            <div class="sect"><h3 class="lbl" data-c="chooseHead"></h3><div class="stub" data-c="chooseStub"></div></div>
 
             <details id="mongo"><summary data-c="mongoHead"></summary><div class="inner">
               <p class="hint" data-c="mongoLead"></p>
@@ -1437,10 +1450,9 @@ textarea.inp{padding:var(--space-3);min-height:88px;font-family:var(--mono);font
 
           <!-- step 8: review -->
           <div id="st-review" class="step-body hide">
-            <div class="card2"><div class="row"><h3 data-c="rvName"></h3><button type="button" class="quiet-button" data-goto="0" data-c="change"></button></div><p class="hint">web-a</p></div>
-            <div class="card2"><div class="row"><h3 data-c="rvWhere"></h3><button type="button" class="quiet-button" data-goto="1" data-c="change"></button></div><p class="hint" data-c="where.pcTitle"></p></div>
-            <div class="card2"><div class="row"><h3>SQL Server</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><p class="hint" id="rvsql"></p><p class="inline-warn hide" id="rvtrust"></p></div>
-            <div class="card2"><div class="row"><h3>MongoDB</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><p class="hint" id="rvmongo"></p></div>
+            <div class="rv"><div class="rvh"><h3 data-c="rvBasics"></h3></div><dl><dt data-c="rvName"></dt><dd>web-a</dd><dt data-c="rvRuns"></dt><dd data-c="where.pcTitle"></dd></dl></div>
+            <div class="rv"><div class="rvh"><h3>SQL Server</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><dl><dt data-c="rvConn"></dt><dd id="rvsql"></dd><dt data-c="rvStart"></dt><dd id="rvprof"></dd></dl><p class="inline-warn hide" id="rvtrust"></p></div>
+            <div class="rv"><div class="rvh"><h3>MongoDB</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><dl><dt data-c="rvConn"></dt><dd id="rvmongo"></dd></dl></div>
             <p class="hint" data-c="uac"></p>
           </div>
 
@@ -1463,7 +1475,7 @@ const C={
 'step.review.title':'Check it, then finish',/*[real]*/'step.review.lead':'Nothing has been saved or installed yet. Use Change on any card to go back.',/*[real]*/
 'leave.title':'Leave without placing it?','leave.body':'Nothing has been saved yet. If you leave, the answers you gave are lost.','leave.keepGoing':'Keep going','leave.leave':'Leave','footer.back':'Back','footer.next':'Next','footer.useDefaults':'Skip to review with recommended settings','footer.nothingSaved':'Nothing is saved or installed until the last step','footer.placePc':'Place on this PC','footer.placing':'Placing it','footer.done':'Done',/*[real]*/
 'where.pcTitle':'On this PC',/*[real]*/
-sqlHead:'SQL Server connection (optional)',whereLegend:'Where is SQL Server?',wHere:'On this PC',wFar:'On another computer',
+sqlGloss:'Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server: Light is hardly noticed, Heavier can be felt on a busy server.',startHead:'Starting point',chooseHead:'Choose what to record',chooseStub:'Unchanged: the list of counters and checks, as in the app.',profSum:'Standard set. 13 of 13 Windows counters. 7 always-on checks. 0 extra checks. Load: Light. Change any setting and this becomes Custom.',rvBasics:'Basics',rvRuns:'Runs',rvConn:'Connection',rvStart:'Starting point',sqlHead:'SQL Server connection (optional)',whereLegend:'Where is SQL Server?',wHere:'On this PC',wFar:'On another computer',
 modeLegend:'How do you want to enter it?',typeIt:'Type the details',pasteIt:'Paste a connection string',
 pasteLabel:'Connection string',readIt:'Read it into the boxes',
 sqlPh:'Server=your-server,1433;User Id=your-user;Password=...   (example, not real)',
@@ -1483,7 +1495,7 @@ certExclusive:'Use a certificate file, never a key file. A single certificate an
 remoteSql:'This server is another computer. The login is sent over the network, so its certificate should be trusted by this PC.',
 scopeHead:'What is recorded?',scopeSql:'Health numbers and database names for the whole server. No table data. The database you sign in to does not limit this.',
 scopeMongo:'Server health, database names and profiler counts for the whole server. No documents. The sign-in database only says where the user was created. There is no per-database choice.',
-test:'Test connection',mtest:'Test connection',testNote:'A test saves nothing.',
+test:'Check connection',mtest:'Test and list databases',testNote:'A test saves nothing.',
 testing:'Testing the connection\u2026',notTested:'Not tested',connected:'Connected',failed:'Failed',
 okSql:'Connected. Nothing was saved.',okMongo:'Connected. 4 databases found. Nothing was saved.',
 pwTitle:'The login was refused',pwSql:'Check the user name and password.',pwWin:'Ask your IT person to allow the recorder\u2019s Windows account on SQL Server.',pwMongo:'Check the user name, the password and the sign-in database.',
@@ -1522,7 +1534,7 @@ $('cs').placeholder=C.sqlPh;$('mcs').placeholder=C.mongoPh;$('server').placehold
 [[ 'certmode',[C.cm0,C.cm1,C.cm2] ],[ 'menc',[C.me0,C.me1,C.me2,C.me3] ]].forEach(([id,o])=>{$(id).innerHTML=o.map(x=>'<option>'+x+'</option>').join('')});
 function seg(id,group,opts){$(id).innerHTML=opts.map(([v,l])=>'<label><input type="radio" name="'+group+'" value="'+v+'" data-g="'+group+'"><span>'+l+'</span></label>').join('')}
 seg('seg-where','where',[['here',C.wHere],['far',C.wFar]]);seg('seg-mode','mode',[['fields',C.typeIt],['paste',C.pasteIt]]);seg('seg-auth','auth',[['win',C.authWin],['sql',C.authSql]]);seg('seg-mmode','mmode',[['fields',C.typeIt],['paste',C.pasteIt]]);
-$('profile').innerHTML='<fieldset><legend>'+C.profLegend+'</legend><div class="cards">'+[['standard','sql.profileStandard',C.pStdD],['everything','sql.profileEverything',C.pAllD],['deep','sql.profileDeep',C.pDeepD]].map(([v,k,d])=>'<label><input type="radio" name="prof" value="'+v+'" data-g="prof"><span class="copy"><strong>'+C[k]+(v==='standard'?' <span class="tag">'+C.recommended+'</span>':'')+'</strong><span>'+d+'</span></span></label>').join('')+'</div></fieldset>';
+$('profile').innerHTML='<div class="sp"><fieldset class="options four">'+[['standard','Standard','The 13 Windows counters and the 7 always-on checks.'],['everything','Everything','Adds 15 extra checks, all read only.'],['deep','Deep','Everything, plus the heaviest queries.'],['custom','Custom','Tick the counters and checks you want.']].map(([v,n,t])=>'<label class="option"><span class="top"><input type="radio" name="prof" value="'+v+'" data-g="prof"> <b>'+n+'</b></span><small>'+t+'</small></label>').join('')+'</fieldset></div>';$('profsum').textContent=C.profSum;
 function chip(el,cls,txt){el.className='chip '+cls;el.textContent=txt;el.style.borderColor=cls==='ok'?'var(--tone-ok)':cls==='bad'?'var(--bad)':''}
 function railDraw(){$('rail').innerHTML=STEPS.map((s,i)=>'<li class="'+(i<S.cur?'past':'')+' '+(i===S.cur?'current':'')+'"><button type="button" '+(i>S.max?'disabled':'')+' data-rail="'+i+'" aria-label="'+s+', step '+(i+1)+'"'+(i===S.cur?' aria-current="step"':'')+'><span class="dot" aria-hidden="true">'+(i<S.cur?'\u2713':i+1)+'</span><span class="label">'+s+'</span></button></li>').join('')}
 function remoteAddr(a){return a&&!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(a.trim())}
@@ -1537,7 +1549,7 @@ function foot(){const f=$('foot');const rev=S.cur===7;
  if(S.placed){f.innerHTML='<span class="spacer"></span><button type="button" class="primary-button" id="done">'+C['footer.done']+'</button>';return}
  f.innerHTML=(S.cur>0?'<button type="button" class="secondary-button" id="back">'+C['footer.back']+'</button>':'')+'<span class="spacer"></span>'+(!rev?'<button type="button" class="quiet-button" id="defaults">'+C['footer.useDefaults']+'</button>':'')+'<p class="saved-note calm">'+C['footer.nothingSaved']+'</p><button type="button" class="primary-button" id="next">'+(rev?C['footer.placePc']:C['footer.next'])+'</button>'}
 function review(){const far=S.where==='far';const sv=$('server').value.trim();const mo=S.mOk;
- $('rvsql').textContent=(sv&&(S.sqlOk||true)&&hasSql())?(far?'On another computer: ':'On this PC: ')+sv+(S.auth==='sql'||far?', SQL login '+($('u').value||'(user)'):', Windows sign-in')+', '+C['sql.profile'+({standard:'Standard',everything:'Everything',deep:'Deep'})[S.prof]]+'.':C.rvNone;
+ $('rvsql').textContent=hasSql()?(far?'On another computer: ':'On this PC: ')+sv+(S.auth==='sql'||far?', SQL login '+($('u').value||'(user)'):', Windows sign-in'):C.rvNone;$('rvprof').textContent={standard:'Standard',everything:'Everything',deep:'Deep',custom:'Custom'}[S.prof];
  const tr=hasSql()&&$('trust').checked&&!$('trustrow').classList.contains('hide');$('rvtrust').classList.toggle('hide',!tr);$('rvtrust').textContent=tr?C.revTrust(sv||'this server'):'';
  $('rvmongo').textContent=mo?$('maddr').value+', sign-in database '+($('mauth').value||'admin')+', '+$('menc').selectedOptions[0].textContent.toLowerCase()+'.':C.rvNoneMongo}
 function hasSql(){return !!$('server').value.trim()}

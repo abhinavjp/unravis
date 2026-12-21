@@ -31,6 +31,10 @@
       "title": "MongoDB reads one address",
       "detail": "Replica sets stay deferred (backlog BL-AUD-009a).",
       "source": "owner 2026-12-21"
+    },
+    {
+      "id": "mongo-place",
+      "answer": "Inside the SQL step, collapsed and optional (as prototyped). Resolved by the delivery agent: the real app has no Mongo step today and the owner said no new top-level step; a separate step is a one-line later change."
     }
   ],
   "decidedForYou": [
@@ -47,52 +51,6 @@
       "detail": "One warning, then Next continues. Nothing typed means no warning."
     }
   ],
-  "decisions": [
-    {
-      "id": "mongo-place",
-      "title": "Where MongoDB goes in the wizard",
-      "question": "Should MongoDB sit inside the SQL step, or have its own step like Redis?",
-      "type": "single",
-      "kind": "judgment",
-      "risk": "low",
-      "reversible": true,
-      "options": [
-        {
-          "id": "inside",
-          "label": "A: Inside the SQL step (as in the prototype)",
-          "summary": "A collapsible MongoDB section under the SQL connection. The step list stays the same.",
-          "pros": [
-            "No new step; same rail as today",
-            "Matches your rule: no new top-level step"
-          ],
-          "cons": [
-            "A MongoDB form under a step called SQL",
-            "The step becomes long"
-          ]
-        },
-        {
-          "id": "own",
-          "label": "B: Its own Mongo step, shown like the Redis step",
-          "summary": "One new rail label, Mongo, when MongoDB is seen on this PC or on a pack.",
-          "pros": [
-            "Same pattern as SQL and Redis",
-            "Short, focused steps"
-          ],
-          "cons": [
-            "The rail grows to 9 or 10 steps",
-            "Adds a top-level step"
-          ]
-        }
-      ],
-      "recommendation": {
-        "optionIds": [
-          "own"
-        ],
-        "rationale": "Redis already has its own step and the wizard shows a step only when that product is seen, so a Mongo step costs nothing for people without Mongo. A is built in the prototype because you asked for no new top-level step; say B and the prototype changes in one pass.",
-        "confidence": "medium"
-      },
-      "visuals": []
-    }
-  ],
-  "revision": 3
+  "decisions": [],
+  "revision": 4
 }
