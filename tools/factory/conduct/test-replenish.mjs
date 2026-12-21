@@ -6,13 +6,15 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { buildQueue } from '../queue.mjs';
 import { actorAllowed, LEVEL_TWO_ACTORS } from '../lib/control.mjs';
-import { branchOf, copyWorkerFile, DEFAULTS, measureEffort, packetFor, packetIdOf, planReplenish, publishIsolated, readLevelTwo, replenish, runGit, tokensOf } from './replenish.mjs';
+import { branchOf, copyWorkerFile, DEFAULTS, usageGate, measureEffort, packetFor, packetIdOf, planReplenish, publishIsolated, readConfig, readLevelTwo, replenish, runGit, tokensOf } from './replenish.mjs';
 import { submit as submitIsolated } from '../isolation/isolation.mjs';
 import { launchOne } from '../isolation/launcher.mjs';
 import { validatePacket } from '../watchdog/lib/packets.mjs';
 
 const NOW = Date.parse('2026-12-20T10:00:00Z');
 const config = { ...DEFAULTS, enabled: true, maxActive: 2, maxStartsPer5h: 2, maxStartsPerDay: 4 };
+const usageAt = (pct5h, pct7d, at = NOW) => ({ value: { pct5h, pct7d, label: 'proxy' }, observedAt: new Date(at).toISOString(), source: 'hub usage' });
+const freshUsage = async () => usageAt(10, 20);
 const none = { product: { ms: 0, tokens: 0 }, enablement: { ms: 0, tokens: 0 } };
 const BACKLOG = [
   '## Planned now (owner wants these built)',
@@ -85,6 +87,48 @@ test('capacity, start budget and usage stop new starts', () => {
   assert.equal(plan({ usageStop: 'hub usage reading is at its reserve' }).picks.length, 0);
 });
 function HOUR() { return 3_600_000; }
+
+test('usage reserve guard fails closed: fresh under reserve starts; stale, missing, partial or over reserve does not', () => {
+  assert.equal(usageGate(usageAt(10, 20), NOW), null);
+  assert.equal(usageGate(usageAt(84, 89), NOW), null);
+  assert.match(usageGate(usageAt(10, 20, NOW - 11 * 60_000), NOW), /stale/u);
+  assert.equal(usageGate(usageAt(10, 20, NOW - 9 * 60_000), NOW), null);
+  assert.match(usageGate(null, NOW), /no usage reading/u);
+  assert.match(usageGate({ unknown: true, reason: 'x' }, NOW), /no usage reading/u);
+  assert.match(usageGate({ value: { pct5h: 10, pct7d: 20 } }, NOW), /no valid time/u);
+  assert.match(usageGate({ ...usageAt(10, null) }, NOW), /lacks a verified/u);
+  assert.match(usageGate({ ...usageAt(10, 20), value: { pct5h: 10, pct7d: 20, unverified: ['pct7d'] } }, NOW), /lacks a verified/u);
+  assert.match(usageGate(usageAt(10, 90), NOW), /weekly usage 90% .* 90% reserve/u);
+  assert.match(usageGate(usageAt(85, 20), NOW), /5-hour usage 85% .* 85% reserve/u);
+  assert.match(usageGate(usageAt(50, 50), NOW, { weeklyPct: 40, fiveHourPct: 85 }), /weekly/u);
+});
+
+test('replenish refuses to start without a fresh reading under the reserve, and the config can only tighten it', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'replenish-usage-'));
+  try {
+    const state = path.join(tmp, 'Unravis', 'factory');
+    fs.mkdirSync(state, { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(tmp, 'docs', 'BACKLOG.md'), BACKLOG);
+    const write = (r) => fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ isolation: { claude: ['claude', '-p'] }, replenish: { enabled: true, ...r } }));
+    write({ usageReserve: { weeklyPct: 99, fiveHourPct: 99 } });
+    assert.equal(readConfig(state).reserveWeeklyPct, 90);
+    assert.equal(readConfig(state).reserveFiveHourPct, 85);
+    write({ usageReserve: { weeklyPct: 70, fiveHourPct: 60 } });
+    assert.equal(readConfig(state).reserveWeeklyPct, 70);
+    const run = (command, args) => (command === 'git' && args[0] === 'rev-parse' ? { status: 0, stdout: `${tmp}/.git\n` } : { status: 0, stdout: '' });
+    const base = { root: tmp, env: { LOCALAPPDATA: tmp }, run, act: true, now: NOW, pulls: [], isolation: () => ({ problem: null, iso: { root: tmp } }), submit: () => assert.fail('must not submit') };
+    for (const [name, reading, re] of [['missing', async () => ({ unknown: true, reason: 'x' }), /no usage reading/u],
+      ['stale', async () => usageAt(1, 1, NOW - 20 * 60_000), /stale/u], ['over weekly', async () => usageAt(1, 70), /weekly/u], ['over 5h', async () => usageAt(60, 1), /5-hour/u]]) {
+      const out = await replenish({ ...base, readUsageFacts: reading });
+      assert.match(out.stop, re, name);
+      assert.match(out.usageGate, re, name);
+      assert.deepEqual(out.started ?? [], [], name);
+    }
+    const dry = await replenish({ ...base, act: false, readUsageFacts: async () => usageAt(1, 70) });
+    assert.match(dry.usageGate, /weekly/u); // the dry run reports the gate and still shows what it would pick
+  } finally { cleanUp(tmp); }
+});
 
 test('product share is measured worker effort, not counts', () => {
   const effort = (p, e) => ({ product: { ms: p, tokens: 0 }, enablement: { ms: e, tokens: 0 } });
@@ -191,7 +235,7 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     const wakes = [];
     const submit = (i, request) => { const r = submitIsolated(i, request, { run: () => { wakes.push(request.jobId); return { status: 0 }; } }); return r; };
     const env = { LOCALAPPDATA: local };
-    const first = await replenish({ root: repo, env, run, act: true, now: NOW, pulls: [], isolation, submit });
+    const first = await replenish({ root: repo, env, run, act: true, now: NOW, pulls: [], isolation, submit, readUsageFacts: freshUsage });
     assert.deepEqual(first.started, [{ id: 'BL-11', lane: 'product', result: 'queued for the isolated worker' }]);
     const id = packetIdOf('BL-11');
     const request = JSON.parse(fs.readFileSync(path.join(root, 'inbox', `${id}.implement.1.json`), 'utf8'));
@@ -199,7 +243,7 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     assert.ok(request.claude.includes('Bash(git push:*)'), 'the runner\'s deny list goes with the request');
     assert.deepEqual(wakes, [`${id}.implement.1`]);
     assert.equal(fs.existsSync(path.join(state, 'packets')), false, 'no owner-run packet, no owner worktree');
-    const second = await replenish({ root: repo, env, run, act: true, now: NOW + 60_000, pulls: [], isolation, submit });
+    const second = await replenish({ root: repo, env, run, act: true, now: NOW + 60_000, pulls: [], isolation, submit, readUsageFacts: freshUsage });
     assert.equal(second.stop, 'all replenish slots are in flight');
 
     // The worker's turn, through the real launcher: it clones from the inbox bundle into its own workspace, "claude" commits there.
@@ -220,11 +264,11 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     const workHead = sh(path.join(root, 'workspace', id), 'rev-parse', 'HEAD');
 
     // Owner side: the bundle is fetched into quarantine and checked; prepush is queued for the worker at that head.
-    const third = await replenish({ root: repo, env, run, act: true, now: NOW + 120_000, pulls: [], isolation, submit });
+    const third = await replenish({ root: repo, env, run, act: true, now: NOW + 120_000, pulls: [], isolation, submit, readUsageFacts: freshUsage });
     assert.deepEqual(third.published, [{ id, stage: 'prepush' }]);
     assert.equal(sh(repo, 'rev-parse', `refs/factory/quarantine/${id}`), workHead);
     assert.equal(await launchOne(path.join(root, 'runtime'), { cfg, run: exec, read }), `${id}.prepush.1`);
-    const fourth = await replenish({ root: repo, env, run, act: true, now: NOW + 180_000, pulls: [], isolation, submit });
+    const fourth = await replenish({ root: repo, env, run, act: true, now: NOW + 180_000, pulls: [], isolation, submit, readUsageFacts: freshUsage });
     assert.deepEqual(fourth.published, [{ id, stage: 'pr' }]);
     assert.equal(sh(repo, 'ls-remote', 'origin', `refs/heads/${branchOf('BL-11')}`).split('\t')[0], workHead);
     assert.equal(prs.length, 1);

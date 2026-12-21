@@ -14,9 +14,9 @@
 // - One claim per item: an existing packet, any local or origin branch or worktree naming the id, an open or merged PR naming it, or a
 //   branch named in the row's section header that exists (that section is another workstream's). Unknown branch or PR lists stop the pass.
 // - Capacity: replenished packets in flight <= maxActive (default 1); starts <= maxStartsPer5h (1) and maxStartsPerDay (2), counted from
-//   claims.jsonl. Usage: there is no supported deterministic reading of the local Claude plan's remaining usage (the hub's /api/usage
-//   covers hub lanes, and transcripts only record a rejection). So the configured budget always applies; a fresh hub reading at its
-//   reserve also stops, and so does any worker waiting on a usage limit or sign-in.
+//   claims.jsonl. Usage reserve (fail closed): a start needs a reading of the existing usage source (observe/usage.mjs, the hub's
+//   /api/usage) no older than 10 minutes with weekly use under usageReserve.weeklyPct (default 90) and 5-hour use under fiveHourPct (default 85)
+//   in continuity.json; no, stale or partial reading means no new packet. Any worker waiting on a usage limit or sign-in also stops.
 // - Product share: an enablement pick is allowed only while product stays at or above productShare (default 0.75, never below) of
 //   the worker effort of the last effortDays days (default 7), or when no product row is eligible. Effort is capacity, not code:
 //   wall time of every packet worker job by lane (job.json and done.json), with tokens from claude's result line where the log has one.
@@ -38,7 +38,8 @@ import { readJson } from '../watchdog/lib/jobs.mjs';
 import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
-export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7 };
+export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7, reserveWeeklyPct: 90, reserveFiveHourPct: 85 };
+export const USAGE_MAX_AGE_MS = 10 * 60_000;
 const PREFIX = 'rp-';
 // Needs the owner, a prototype or a new collector/agent (CLAUDE.md: deferred without the owner's go).
 const OWNER_GATE = /needs? (?:an? )?(?:owner(?:['’]s)? )?(?:decision|go|answer|approval)|owner (?:decision|go) (?:needed|first)|waits? for the owner|awaiting the owner|prototype first|design changes need a prototype|new (?:collector|agent)\b|\bnachi\b|\bdeferred\b|\bowner go\b|\bowner action\b|\b(?:the )?owner (?:runs|changes|enters|connects|checks|tests|tries|confirms)\b/iu;
@@ -67,12 +68,33 @@ export function readConfig(stateDir) {
   const r = file?.replenish;
   if (r?.enabled !== true) return { enabled: false, reason: 'replenish is not enabled in continuity.json' };
   const int = (v, lo, hi, d) => (Number.isSafeInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  const pct = (v, d) => (Number.isFinite(v) ? Math.min(d, Math.max(1, v)) : d); // configurable, never looser than the default
   const roots = file?.ai?.allowedRoots;
   return { enabled: true, aiConfigured: Array.isArray(file?.isolation?.claude) && file.isolation.claude.length > 0,
     worktreeRoot: Array.isArray(roots) && typeof roots[0] === 'string' && path.isAbsolute(roots[0]) ? roots[0] : null, allowedRoots: roots,
     maxActive: int(r.maxActive, 1, 4, DEFAULTS.maxActive), maxStartsPer5h: int(r.maxStartsPer5h, 1, 4, DEFAULTS.maxStartsPer5h),
     maxStartsPerDay: int(r.maxStartsPerDay, 1, 12, DEFAULTS.maxStartsPerDay), effortDays: int(r.effortDays, 1, 30, DEFAULTS.effortDays),
+    reserveWeeklyPct: pct(r.usageReserve?.weeklyPct, DEFAULTS.reserveWeeklyPct), reserveFiveHourPct: pct(r.usageReserve?.fiveHourPct, DEFAULTS.reserveFiveHourPct),
     productShare: Number.isFinite(r.productShare) ? Math.min(0.95, Math.max(DEFAULTS.productShare, r.productShare)) : DEFAULTS.productShare };
+}
+
+/**
+ * Pure usage-reserve guard (fail closed). `usage` is the existing observer envelope (observe/usage.mjs: { value: { pct5h, pct7d }, observedAt }).
+ * Returns null when a new packet may start, else the reason it may not: no reading, a stale reading (older than maxAgeMs), a missing window,
+ * or weekly / 5-hour use at or over its reserve (reserve = the highest use percent at which a start is still allowed).
+ */
+export function usageGate(usage, now, { weeklyPct = DEFAULTS.reserveWeeklyPct, fiveHourPct = DEFAULTS.reserveFiveHourPct, maxAgeMs = USAGE_MAX_AGE_MS } = {}) {
+  if (!usage || usage.unknown) return 'no usage reading: no new packet starts (fail closed)';
+  const v = usage.value ?? {};
+  const stamps = [usage.observedAt, v.sourceObservedAt].filter((t) => t != null).map((t) => Date.parse(t));
+  const oldest = stamps.length && stamps.every(Number.isFinite) ? Math.min(...stamps) : NaN;
+  if (!Number.isFinite(oldest) || oldest > now + 60_000) return 'usage reading has no valid time: no new packet starts (fail closed)';
+  if (now - oldest > maxAgeMs) return `usage reading is stale (${Math.round((now - oldest) / 60_000)} min old, max ${Math.round(maxAgeMs / 60_000)}): no new packet starts`;
+  const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
+  if (!ok(v.pct7d) || !ok(v.pct5h) || (v.unverified ?? []).length) return 'usage reading lacks a verified weekly or 5-hour figure: no new packet starts (fail closed)';
+  if (v.pct7d >= weeklyPct) return `weekly usage ${v.pct7d}% is at or over its ${weeklyPct}% reserve: no new packet starts`;
+  if (v.pct5h >= fiveHourPct) return `5-hour usage ${v.pct5h}% is at or over its ${fiveHourPct}% reserve: no new packet starts`;
+  return null;
 }
 
 /**
@@ -441,15 +463,13 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   // observation only keeps recently merged PRs, which would let an older merged item be picked again.
   const pulls = suppliedPulls ?? readPulls(run, root);
   const pullsComplete = Array.isArray(pulls);
-  // The hub reading is not the local plan's, but a fresh one at its reserve still holds new work; a stale one is reported, not used.
-  let usageStop = null, usageNote = 'no supported local usage source; configured start budget applies';
+  // Usage reserve (fail closed): a fresh reading of the existing usage source (hub /api/usage via observe/usage.mjs) must show weekly and
+  // 5-hour use under the reserve in continuity.json; no, stale or partial reading means no new packet. The dry run still shows what it would pick.
   const usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
-  if (usage && !usage.unknown) {
-    const decision = evaluateGuard({ request: { actionKey: 'replenish', kind: 'implement', context: { item: 'replenish' } }, usage,
-      running: [], starts: [], now: Date.parse(facts?.generatedAt ?? '') || now });
-    if (decision.reason === 'Usage proxy has reached the reserve') usageStop = 'hub usage reading is at its reserve';
-    else if (decision.reason === 'usage stale') usageNote = 'hub usage reading is stale (not used); configured start budget applies';
-  } else usageNote = 'hub usage unknown (not used); configured start budget applies';
+  const gate = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
+  const usageNote = gate ?? `usage reading fresh and under the reserve (weekly ${usage.value.pct7d}% < ${effective.reserveWeeklyPct}%, 5-hour ${usage.value.pct5h}% < ${effective.reserveFiveHourPct}%)`;
+  const usageStop = act ? gate : null;
+  report.usageGate = gate;
   const claims = readClaims(path.join(dir, 'claims.jsonl'));
   const effort = measureEffort(stateDir, now, effective.effortDays, isolated?.iso ?? readIsolation(stateDir));
   const plan = planReplenish({ ready, refs, pulls, pullsComplete, packets: after, claims, effort, config: effective, now, usageStop });
