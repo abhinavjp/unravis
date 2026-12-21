@@ -13,9 +13,16 @@ const (
 	TypeHostConfig    = "host_config"
 	TypePaths         = "paths"
 	TypeExtraCounters = "extra_counters"
+	// TypeDiskCpu is the processor, disk and network group (diskCpu). Its status row stays under host_metrics (it follows the host heartbeat);
+	// a window judges it on its own, so a recording made before the group existed, or with it off, reads "not recorded" for it.
+	TypeDiskCpu = "disk_cpu"
 )
 
 var Order = []string{TypeHost, TypeProcesses, TypeEvents, TypeSQL, TypeIISLog, TypeQueue, TypeServices}
+
+// WindowKinds are the kinds a window answer judges: the seven of Order, then Redis, MongoDB, the server facts, the files list, the extra
+// counters and the processor-disk group (BL-1211 H3). Order stays first: the sparse events rule reads the host row by position.
+var WindowKinds = append(append([]string(nil), Order...), TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters, TypeDiskCpu)
 
 // groups maps each sample group name to its coverage data type.
 // redis, mongo/mongoOps, facts, paths and extraCounters have their own types
