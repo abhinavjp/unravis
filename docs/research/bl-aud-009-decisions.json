@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "roundId": "2026-12-21-bl-aud-009-connect-at-install",
+  "project": "unravis",
+  "projectEvidence": "docs/BACKLOG.md BL-AUD-009 and BL-549; prototype docs/prototypes/blackbox-install-connect/index.html",
+  "createdAt": "2026-12-21T11:30:00Z",
+  "title": "Connect your databases inside the Blackbox install",
+  "intro": "Open the prototype (docs/prototypes/blackbox-install-connect/index.html). The yellow bar switches the sample test results. These are the two choices only you can make.",
+  "settled": [
+    {"title": "Connect comes first", "detail": "Your words on 23 Nov: pick this up as the highest priority. It becomes step 3 of the install, before what to record.", "source": "owner 2026-11-23"},
+    {"title": "Secrets never show or save early", "detail": "A test saves nothing; the login is sealed to this PC at install; Trust-the-certificate stays for SQL Server on this PC only.", "source": "BL-548, BL-1208"}
+  ],
+  "decidedForYou": [
+    {"title": "MongoDB and Redis get the same step", "detail": "Optional cards under SQL Server, using the same tests that exist today."},
+    {"title": "One administrator prompt for install, login and start", "detail": "Shown as three plain steps on the review screen."},
+    {"title": "No Skip button", "detail": "Next works with nothing filled in; unconnected sources stay Not connected."}
+  ],
+  "decisions": [
+    {
+      "id": "paste-string",
+      "title": "Connection strings",
+      "question": "May people paste a whole connection string, or must they fill the boxes?",
+      "type": "single",
+      "kind": "judgment",
+      "risk": "medium",
+      "reversible": true,
+      "options": [
+        {"id": "a", "label": "A: boxes only", "summary": "Server, login, password typed in separate boxes, as the app does today.", "pros": ["No password ever sits inside a pasted text", "Nothing new to build or review"], "cons": ["Slower for people who already have a string", "The owner asked for connection strings"]},
+        {"id": "b", "label": "B: paste, then read into the boxes", "summary": "A paste box. One click splits it into the boxes and removes the password from the text at once.", "pros": ["Matches what you asked for", "Quicker for IT-supplied strings"], "cons": ["The password is on the clipboard and briefly in the box", "Odd strings can parse wrongly"]}
+      ],
+      "recommendation": {"optionIds": ["b"], "rationale": "You asked for connection strings at install. The password is cleared from the text on that click and sealed only at install, so nothing new is stored. Evidence: BL-AUD-009 owner words; sealing rules in BL-548.", "confidence": "medium"},
+      "visuals": []
+    },
+    {
+      "id": "sql-default",
+      "title": "How much SQL to record at install",
+      "question": "Which choice should be ticked when SQL Server is first connected?",
+      "type": "single",
+      "kind": "judgment",
+      "risk": "medium",
+      "reversible": true,
+      "options": [
+        {"id": "standard", "label": "Standard, Everything one click away", "summary": "Light load by default.", "pros": ["Safe on a busy production server", "Matches the app's current default"], "cons": ["Everything is not the first thing people see"]},
+        {"id": "everything", "label": "Everything ticked by default", "summary": "Every counter and check from the first minute.", "pros": ["Matches collect-everything for SQL from your 23 Nov chat", "No later re-install to add data"], "cons": ["Heavier; the app's own words say it can be felt on a busy server"]}
+      ],
+      "recommendation": {"optionIds": ["standard"], "rationale": "Everything is shown as a full card with its load shown next to it, and can be raised later without reinstalling. A busy server should not be loaded without a deliberate click.", "confidence": "medium"},
+      "visuals": []
+    }
+  ],
+  "revision": 1
+}

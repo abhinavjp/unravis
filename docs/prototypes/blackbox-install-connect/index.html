@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: Blackbox install, connect your data sources first (BL-AUD-009)</title>
+<!-- Visual style: same tokens, outlined buttons and stickers as docs/prototypes/blackbox-doctor/index.html (approved Unravis brand), desktop only, one primary action per screen, status as word plus shape, one expanded source at a time, explanations behind "?".
+     Data: every sentence is copied from web/src/lib/copy/blackboxConnectionCopy.ts, blackboxChecksCopy.ts, blackboxWizardCopy.ts (rc.98). Wizard order today: name, where, record, sql, redis, watch, keep, folder, review (web/src/lib/blackboxWizard.ts steps()); the SQL step has no server or login fields, and there is no Mongo step.
+     The test results are SAMPLE states chosen with the yellow bar, not a live recorder. No real address, user or password appears; the password box is never filled. -->
+<style>
+:root{--bg:#050807;--surface:#0a0f0d;--surface-2:#101714;--line:#1a2621;--control-line:#6b8478;--text:#eef3f1;--text-2:#93a39b;--accent:#3fd6b0;--accent-ink:#03130e;--warn:#e3b341;--bad:#ff7b72;--ok:#3fb27f;--focus:#7ff0d0;--font:"IBM Plex Sans","Segoe UI Variable Text",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 var(--font);min-width:1100px}
+button,select,input,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.proto{background:#f3c74d;color:#1d1700;padding:8px 16px;display:flex;gap:6px 20px;align-items:center;font-size:13px;flex-wrap:wrap}
+.proto b{margin-right:6px}.proto button{background:transparent;border:1px solid #1d1700;padding:4px 10px;font-size:13px;color:#1d1700}
+.proto button[aria-pressed=true]{background:#1d1700;color:#f3c74d}
+.app{height:52px;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 20px;background:var(--surface);gap:10px}
+.app span{color:var(--text-2);font-size:13px}
+.dlg{width:1040px;margin:24px auto;border:1px solid var(--line);background:var(--surface);display:grid;grid-template-columns:220px 1fr;min-height:640px}
+.rail{border-right:1px solid var(--line);padding:20px 16px;display:grid;gap:4px;align-content:start}
+.rail h2{font-size:13px;color:var(--text-2);margin:0 0 10px;font-weight:500}
+.st{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid transparent;color:var(--text-2);font-size:14px}
+.st i{width:22px;height:22px;border:1px solid var(--control-line);display:grid;place-items:center;font-style:normal;font-size:12px;flex:none}
+.st.on{color:var(--text);border-color:var(--control-line)}.st.on i{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.st.done i{border-color:var(--ok);color:var(--ok)}
+.main{display:flex;flex-direction:column}
+.mh{padding:20px 24px 8px}.mh h1{font-size:22px;margin:0 0 4px}.mh p{margin:0;color:var(--text-2)}
+.mb{padding:12px 24px;flex:1;display:grid;gap:12px;align-content:start}
+.mf{padding:14px 24px;border-top:1px solid var(--line);display:flex;gap:10px;align-items:center}
+.sp{flex:1}
+.btn{background:transparent;border:1px solid var(--control-line);padding:9px 16px;border-radius:2px}.btn:hover{border-color:var(--text)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.btn.sm{padding:5px 10px;font-size:13px}
+.src{border:1px solid var(--line);background:var(--surface-2)}
+.sh{display:flex;align-items:center;gap:12px;padding:12px 16px;width:100%;background:transparent;border:0;text-align:left}
+.sh b{font-size:16px}.sh .sub{color:var(--text-2);font-size:13px}
+.chip{border:1px solid var(--control-line);padding:2px 8px;font-size:12px;color:var(--text-2);white-space:nowrap}
+.chip.ok{border-color:var(--ok);color:var(--ok)}.chip.warn{border-color:var(--warn);color:var(--warn)}.chip.bad{border-color:var(--bad);color:var(--bad)}.chip.first{border-color:var(--accent);color:var(--accent)}
+.sb{padding:4px 16px 16px;display:grid;gap:12px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label{display:grid;gap:4px;font-size:13px;color:var(--text-2)}
+input,select,textarea{background:var(--bg);border:1px solid var(--control-line);padding:8px 10px;border-radius:2px;color:var(--text);width:100%}
+.seg{display:flex}.seg button{flex:1;background:transparent;border:1px solid var(--control-line);padding:8px;margin-left:-1px}
+.seg button[aria-pressed=true]{background:var(--surface);border-color:var(--accent);color:var(--accent);position:relative}
+.res{border:1px solid var(--line);border-left:4px solid var(--tone,var(--control-line));padding:10px 14px;display:flex;gap:10px;align-items:flex-start}
+.res.ok{--tone:var(--ok)}.res.warn{--tone:var(--warn)}.res.bad{--tone:var(--bad)}
+.q{display:inline-grid;place-items:center;width:20px;height:20px;border:1px solid var(--control-line);border-radius:50%;font-size:12px;color:var(--text-2);background:transparent;padding:0}
+.tip{background:var(--bg);border:1px solid var(--control-line);padding:8px 12px;font-size:13px;color:var(--text-2)}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.card{border:1px solid var(--control-line);background:var(--surface-2);padding:14px;text-align:left;display:grid;gap:6px;align-content:start}
+.card[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.card b{font-size:15px}.card span{color:var(--text-2);font-size:13px}
+.flow{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;counter-reset:s}
+.flow div{border:1px solid var(--line);padding:12px;background:var(--surface-2)}
+.flow b{display:block;margin-bottom:4px}.flow span{color:var(--text-2);font-size:13px}
+.hide{display:none!important}
+mark{background:transparent;color:var(--warn)}
+</style>
+</head>
+<body>
+<div class="proto" role="region" aria-label="Prototype controls">
+  <b>PROTOTYPE</b>
+  <span>Connection:</span>
+  <span><button data-g="mode" data-v="fields" aria-pressed="true">A: fields only</button><button data-g="mode" data-v="paste" aria-pressed="false">B: paste a string</button></span>
+  <span>Next test shows:</span>
+  <span><button data-g="res" data-v="ok" aria-pressed="true">Works</button><button data-g="res" data-v="cert" aria-pressed="false">Certificate</button><button data-g="res" data-v="denied" aria-pressed="false">Login refused</button></span>
+  <span>Sample states, not a live recorder.</span>
+</div>
+<div class="app"><b>Unravis</b><span>Blackbox</span></div>
+
+<div class="dlg" role="dialog" aria-label="Place a Blackbox">
+  <nav class="rail" aria-label="Steps"><h2>Place a Blackbox</h2><div id="rail"></div></nav>
+  <div class="main">
+    <!-- STEP: connect -->
+    <section id="s-connect" class="main" style="flex:1">
+      <div class="mh"><h1>Connect your data sources</h1><p>SQL Server first. The others are optional.</p></div>
+      <div class="mb">
+        <div class="src" id="sql">
+          <button class="sh" aria-expanded="true" data-toggle="sql"><b>SQL Server</b><span class="chip first">Start here</span><span class="sub" id="sqlsub">Not connected</span><span class="sp"></span><span class="chip" id="sqlchip">Not tested</span></button>
+          <div class="sb" id="sqlbody">
+            <div class="seg" role="group" aria-label="Where is SQL Server"><button data-g="where" data-v="here" aria-pressed="true">On this PC</button><button data-g="where" data-v="far" aria-pressed="false">On another server</button></div>
+            <div id="modeA" class="row">
+              <label>Server name<input id="server" placeholder="server-name\instance  (example)"></label>
+              <label>Sign in with<select id="auth"><option value="win">The recorder's Windows login</option><option value="sql">A SQL login</option></select></label>
+            </div>
+            <div id="modeB" class="hide">
+              <label>Paste a connection string<textarea id="cs" rows="2" placeholder="Server=your-server;Database=your-db;User Id=your-user;Password=...   (example, not real)"></textarea></label>
+              <div><button class="btn sm" id="fill">Read it into the boxes</button> <span style="color:var(--text-2);font-size:13px">The password is removed from the text at once and never kept in it.</span></div>
+            </div>
+            <p id="winnote" style="margin:0;color:var(--text-2);font-size:13px">The recorder signs in with its own Windows login. There is no password to keep.</p>
+            <div id="sqllogin" class="row hide">
+              <label>User name<input id="u" autocomplete="off" placeholder="your-sql-user"></label>
+              <label>Password<input id="p" type="password" autocomplete="off" placeholder="typed here, then sealed"></label>
+            </div>
+            <div class="row">
+              <label id="enclabel">Encrypt (Mandatory is safest) <select id="enc"><option>Mandatory</option><option>Optional</option><option>Strict</option></select></label>
+              <div id="trustwrap" style="font-size:13px;color:var(--text-2);align-self:end"></div>
+            </div>
+            <div style="display:flex;gap:10px;align-items:center"><button class="btn" id="test">Test only</button><span style="color:var(--text-2);font-size:13px">A test changes nothing.</span><button class="q" data-tip="tip-sql" aria-label="What is kept">?</button></div>
+            <div class="tip hide" id="tip-sql">A test saves nothing. Install seals the password to this PC. It is never shown and never in the settings file or logs.</div>
+            <div class="res hide" id="sqlres" role="status"></div>
+          </div>
+        </div>
+
+        <div class="src"><button class="sh" aria-expanded="false" data-toggle="mongo"><b>MongoDB</b><span class="sub">Optional</span><span class="sp"></span><span class="chip" id="mchip">Not connected</span></button>
+          <div class="sb hide" id="mongobody">
+            <div class="row"><label>Address<input placeholder="localhost:27017"></label>
+            <label>Encryption<select><option>Off (this server does not use TLS)</option><option>On, checked with this PC's trust list</option><option>On, with my company's certificate file (CA file)</option></select></label></div>
+            <div class="row"><label>User name (optional)<input autocomplete="off" placeholder="your-mongo-user"></label><label>Password (optional)<input type="password" autocomplete="off" placeholder="typed here, then sealed"></label></div>
+            <div><button class="btn" data-fake="mongo">Test and list databases</button></div>
+            <div class="res ok hide" id="mres"><span class="chip ok">✓ Works</span><span>Connected to the address with Encryption off. Nothing was saved.</span></div>
+          </div>
+        </div>
+        <div class="src"><button class="sh" aria-expanded="false" data-toggle="redis"><b>Redis</b><span class="sub">Optional</span><span class="sp"></span><span class="chip">Not connected</span></button>
+          <div class="sb hide" id="redisbody"><div class="row"><label>Address<input placeholder="localhost:6379"></label><label>Password (optional)<input type="password" autocomplete="off" placeholder="typed here, then sealed"></label></div><div><button class="btn" data-fake="redis">Test only</button></div></div>
+        </div>
+      </div>
+      <div class="mf"><span class="sp"></span><button class="btn pri" data-go="record">Next: what to record</button></div>
+    </section>
+
+    <!-- STEP: record -->
+    <section id="s-record" class="main hide" style="flex:1">
+      <div class="mh"><h1>What should SQL Server record?</h1><p>You can change this later.</p></div>
+      <div class="mb">
+        <div class="cards" role="group" aria-label="How much to record">
+          <button class="card" data-g="prof" data-v="standard" aria-pressed="true"><b>Standard</b><span class="chip first" style="justify-self:start">Recommended</span><span>The usual health numbers. Light load.</span></button>
+          <button class="card" data-g="prof" data-v="everything" aria-pressed="false"><b>Everything</b><span>Every counter and check. Heavier, can be felt on a busy server.</span></button>
+          <button class="card" data-g="prof" data-v="deep" aria-pressed="false"><b>Deep</b><span>Everything, plus heavier checks.</span></button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;color:var(--text-2);font-size:13px"><span id="loadline">Load on the server: Light</span><button class="q" data-tip="tip-load" aria-label="What is load">?</button></div>
+        <div class="tip hide" id="tip-load">Counters are numbers Windows keeps about SQL Server. Checks are questions the recorder asks it. Load is the extra work it puts on the server.</div>
+      </div>
+      <div class="mf"><button class="btn" data-go="connect">Back</button><span class="sp"></span><button class="btn pri" data-go="review">Next: review</button></div>
+    </section>
+
+    <!-- STEP: review -->
+    <section id="s-review" class="main hide" style="flex:1">
+      <div class="mh"><h1>Review, then install</h1><p id="revline">SQL Server on this PC, Standard.</p></div>
+      <div class="mb">
+        <div class="flow" aria-label="What install does, in order">
+          <div><b>1. Install</b><span>Adds the SQL recorder service on this PC if it is not there.</span></div>
+          <div><b>2. Save the login</b><span id="f2">Windows sign-in: nothing to save.</span></div>
+          <div><b>3. Start</b><span>Recording starts and the first numbers arrive in a minute.</span></div>
+        </div>
+        <p style="margin:0;color:var(--text-2);font-size:13px">One administrator prompt (UAC) covers all three. <span id="f4"></span></p>
+      </div>
+      <div class="mf"><button class="btn" data-go="record">Back</button><span class="sp"></span><button class="btn pri" data-fake="install">Install</button></div>
+      <div class="mb hide" id="done"><div class="res ok" role="status"><span class="chip ok">✓ Done</span><span>Sample only: nothing was installed. In the real app the first numbers arrive in a minute, and Open charts shows them.</span></div></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const S={step:'connect',mode:'fields',res:'ok',where:'here',prof:'standard',ok:false};
+const steps=[['name','Name'],['where','Where'],['connect','Connect'],['record','Record'],['review','Review']];
+function rail(){const at=steps.findIndex(x=>x[0]===S.step);document.getElementById('rail').innerHTML=steps.map((s,i)=>`<div class="st ${i===at?'on':''} ${i<at?'done':''}"><i>${i<at?'✓':i+1}</i>${s[1]}${s[0]==='connect'?' <span class="chip first">new</span>':''}</div>`).join('')}
+function show(id){S.step=id;['connect','record','review'].forEach(k=>document.getElementById('s-'+k).classList.toggle('hide',k!==id));rail();if(id==='review')review()}
+function review(){const far=S.where==='far',sql=document.getElementById('auth').value==='sql'||far;document.getElementById('revline').textContent='SQL Server '+(far?'on another server':'on this PC')+', '+({standard:'Standard',everything:'Everything',deep:'Deep'})[S.prof]+'.';
+ document.getElementById('f2').textContent=sql?'The SQL login is sealed to this PC. It is never shown.':'Windows sign-in: nothing to save.';
+ document.getElementById('f4').textContent=S.prof==='standard'?'':'Everything and Deep add load; you can lower it later.'}
+function sync(){
+ document.querySelectorAll('[data-g]').forEach(b=>{if(b.dataset.g in S)b.setAttribute('aria-pressed',S[b.dataset.g]===b.dataset.v)});
+ const far=S.where==='far',sqlLogin=document.getElementById('auth').value==='sql'||far;
+ document.getElementById('modeA').classList.toggle('hide',S.mode!=='fields');document.getElementById('modeB').classList.toggle('hide',S.mode!=='paste');
+ document.getElementById('sqllogin').classList.toggle('hide',!sqlLogin);document.getElementById('winnote').classList.toggle('hide',sqlLogin);
+ document.getElementById('trustwrap').innerHTML=far?'Another server needs a login. Its certificate must be trusted by this PC.':'<label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto"> Trust the certificate (only if this PC is the server)</label>';
+ document.getElementById('loadline').textContent='Load on the server: '+({standard:'Light',everything:'Heavier',deep:'Heaviest'})[S.prof];
+}
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+ if(t.dataset.g){S[t.dataset.g]=t.dataset.v;sync();return}
+ if(t.dataset.go){const g=t.dataset.go;if(g!=='back')show(g);return}
+ if(t.dataset.toggle){const b=document.getElementById(t.dataset.toggle+'body');const o=b.classList.toggle('hide');t.setAttribute('aria-expanded',!o);return}
+ if(t.dataset.tip){document.getElementById(t.dataset.tip).classList.toggle('hide');return}
+ if(t.dataset.fake==='mongo'){document.getElementById('mres').classList.remove('hide');document.getElementById('mchip').textContent='Works';document.getElementById('mchip').className='chip ok';return}
+ if(t.dataset.fake==='redis'){t.textContent='Works (sample)';return}
+ if(t.dataset.fake==='install'){document.getElementById('done').classList.remove('hide');return}
+ if(t.id==='fill'){document.getElementById('cs').value='Server=your-server;Database=your-db;User Id=your-user;   (password removed)';document.getElementById('auth').value='sql';S.mode='fields';sync();document.getElementById('u').value='your-user';return}
+ if(t.id==='showcert'){const el=document.getElementById(S.where==='far'?'enc':'trustwrap');el.scrollIntoView({block:'center'});el.focus&&el.focus();const w=document.getElementById(S.where==='far'?'enclabel':'trustwrap');w.style.outline='2px solid var(--warn)';return}
+ if(t.id==='test'){if(S.where==='far'&&!document.getElementById('server').value){const r=document.getElementById('sqlres');r.className='res warn';document.getElementById('server').style.outline='2px solid var(--warn)';r.innerHTML='<span class="chip warn">! Type the server name</span><span>Fill in Server name, then test again.</span>';return}const r=document.getElementById('sqlres'),c=document.getElementById('sqlchip'),sub=document.getElementById('sqlsub');r.classList.remove('hide','ok','warn','bad');
+  const m={ok:['ok','✓ Works','Connected with Encryption mandatory. Nothing was saved.','Works','Connected'],cert:['warn','! Certificate not trusted','This PC does not trust the server\u2019s certificate. Nothing was read. <button class="btn sm" id="showcert">Show the certificate setting</button>','Certificate','Needs a certificate'],denied:['bad','✕ Login refused','The server refused this sign-in. Check the user name and password, or ask your IT person to allow it.','Refused','Login refused']}[S.res];
+  r.classList.add(m[0]);r.innerHTML=`<span class="chip ${m[0]}">${m[1]}</span><span>${m[2]}</span>`;c.textContent=m[3];c.className='chip '+m[0];sub.textContent=m[4]}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.tip').forEach(x=>x.classList.add('hide'))});
+document.getElementById('auth').addEventListener('change',sync);
+rail();sync();
+</script>
+</body>
+</html>
