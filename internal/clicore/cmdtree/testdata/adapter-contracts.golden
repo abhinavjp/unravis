@@ -64,7 +64,7 @@ operation ops.case.show | Show one case by id: its state and whether it is locke
 operation ops.coverage | Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metri...
 operation ops.diag.bundle | The status page plus the newest scrubbed lines of every readable log on this server, the administrator-only...
 operation ops.diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
-operation ops.history | Say what this server's Blackbox recorded in a UTC window of at most 24 hours, per collector, with a closed ...
+operation ops.history | Say what this server's Blackbox recorded in a UTC window of at most 7 days, per collector, with a closed st...
 operation ops.live | One typed read of one saved MongoDB audit source that an administrator marked AI-readable, asked of the key...
 operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
 operation ops.logs.search | Find the newest lines of one log on this server, the administrator-only audit logs included that contain a ...
@@ -133,7 +133,7 @@ native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 native ops.coverage | 99a0627198eed0338af0d21ab750c9682edb066cd7b4baf05d33545ba4bd8d74
 native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
-native ops.history | 5dc9189df2066c4b2090f49436365c938bdd78b6cdce8816942062b76ee1d91c
+native ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
@@ -224,7 +224,7 @@ schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 schema ops.coverage | 99a0627198eed0338af0d21ab750c9682edb066cd7b4baf05d33545ba4bd8d74
 schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
-schema ops.history | 5dc9189df2066c4b2090f49436365c938bdd78b6cdce8816942062b76ee1d91c
+schema ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
