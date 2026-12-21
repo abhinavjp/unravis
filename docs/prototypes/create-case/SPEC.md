@@ -1,6 +1,6 @@
 # Create case: UX specification
 
-Version: v1.3 (2026-12-21). Status: draft-awaiting-approval. Prototype: `index.html` (same folder). Screenshots: `screens/` (1440x900, dark). Baseline: `BASELINE.md`. Backlog: BL-AUD-005. Decisions: `docs/research/bl-aud-005-decisions.json` (D1, D2, D3 answered 2026-12-21).
+Version: v2.0 (2026-12-21). Status: draft-awaiting-approval. Prototype: `index.html` (same folder). Screenshots: `screens/` (1440x900, dark). Baseline: `BASELINE.md`. Backlog: BL-AUD-005. Decisions: `docs/research/bl-aud-005-decisions.json` (D1, D2, D3 answered 2026-12-21).
 
 Once approved this file and `index.html` are the definitive spec. The release must match them. Any material deviation needs the owner's approval, listed in the PR under "Deviations".
 
@@ -37,7 +37,7 @@ Evidence: `docs/user/screenshots/P1/p1-create-1-dark.png` is dated 28 Oct 2026. 
 | Database forms | boxes only | boxes or string/address, Read and Not applied, Remember password on all three | added: owner answers 21 Dec (D2, D3) |
 | Add form container | inline panel in the page | drawer inside the card below the stepper | changed: no page growth (D1) |
 | Review | summary, tags, notice, create | same; database rows show sign-in, encryption, scope | added: security settings must be visible before create |
-| Result table | Used, Partly used, Rejected | Used, Partly used, Not read | changed: Rejected blamed the user |
+| Result table | Used, Some rows skipped, Rejected | Used, Some rows skipped, Not read | changed: Rejected blamed the user |
 
 ## 1d. BASELINE-VERIFIED (2026-12-21)
 App commit: develop 7dea3676b (built demo app, dark and light renders, 1440x900), files in `D:/Scratch/proto/real-current/` and branch origin/claude/real-baseline-screens (`docs/prototypes/real-current/`). Compared: rc-create-1-name, rc-create-2-sources, rc-create-3-add-find, rc-create-3-add-mongo(+after-Test), rc-create-3-add-sql, rc-create-4-review (dark). Not compared: light renders (tokens are shared; verify in acceptance), rc-create-3-add-redis, add-files, add-sql-after-Use, add-redis-after-Save, add-mongo-after-Test in pixel detail, the Result/progress screens (no real render exists), the Blackbox tile (not captured).
@@ -49,9 +49,9 @@ Remaining differences, each with reason:
 | Demo status chip in header ("Demo data - Data reference time") | shown in demo | omitted | demo-only |
 | Step note line + ? | Name your case, choose what to look at, then check it all... | omitted | first-screen text budget; repeats the trail |
 | Name intro | adds "A case can cover one or several environments." | omitted | budget; the ? beside the title defines a case |
-| Environments hint | 3 sentences + explain line + ? | "Separate names with commas." | budget and review finding (wall of text) |
+| Environments hint | 3 sentences + explain line + ? | "Such as Live or Test. Use commas." | budget and review finding (wall of text) |
 | Name step columns | one column | two columns (fields, key) | fits the bounded card without scrolling (D1) |
-| Own-key help | "...The PC key is separate." | "Off by default." | PC key never explained to reviewers |
+| Own-key help | "...The PC key is separate." | "Off. A key locks this case." | PC key never explained to reviewers |
 | Sources: drag and drop | works | inert | prototype |
 | Blackbox tile | opens BlackboxCard | inert note | not captured, out of this spec |
 | Find on this PC | real found list unrendered | grouped rows with status words from WIZ.find | no baseline render of the found list |
@@ -79,7 +79,7 @@ Remaining differences, each with reason:
 - Stepper: later steps are disabled until the name is valid and while the case is being made.
 - Scan: Scan this computer -> loading -> found/none/unavailable; ready sources are pre-ticked; unticking never needs confirmation.
 - Drawer: opens on + MongoDB, + SQL Server, Redis by address, Add files, or Set up the sign-in; Esc or Close closes it; Enter in a text box runs Test (SQL, MongoDB) or Add (Redis); scroll position is kept when the form redraws; "Add to case" adds the row, ticks it and closes.
-- Read it into the boxes: parses, fills the boxes, clears values from an earlier paste, shows Read and "Not applied. Check these".
+- Fill the boxes: parses, fills the boxes, clears values from an earlier paste, shows Read and "Not applied. Check these".
 - Prototype test rules (stand-ins for the server): SQL server names db1, sql1, localhost, an IPv4 address (with ,port or \instance) connect; any other name = "Server not found"; password "wrong" = sign-in refused; a name containing "cert" without Trust or with Encrypt not Optional = certificate not trusted. MongoDB hosts mongo1, db1, localhost, h1, IPv4; password "wrong" = refused.
 - Create: Back, stepper and Leave are disabled while creating; the result stays until Open the case.
 
@@ -98,7 +98,7 @@ A setting that affects security is never dropped silently: each is named, with w
 | Case name hint (shortened) | 2 to 80 characters. No passwords or customer names. |
 | Environments hint (shortened) | Separate names with commas, such as Production or Client A sandbox. |
 | Name blocked | Give the case a name to go on. |
-| Key toggle | Protect this case with its own key / Off by default. / Only people with the key can open this case. |
+| Key toggle | Protect this case with its own key / Off. A key locks this case. / Only people with the key can open this case. |
 | Key rules | At least 12 characters. A lost key cannot be recovered. / The two keys are not the same. |
 | Sources lead | Choose the logs and data to look at. You can skip this step and add data after the case is made. |
 | This PC note | The scan looks at this computer only. It reads file names and sizes. It opens nothing until the case is made. |
@@ -111,7 +111,7 @@ A setting that affects security is never dropped silently: each is named, with w
 | SQL labels (kept) | Server name; Authentication; SQL Server Authentication; Windows Authentication; Encrypt (Mandatory, Optional, Strict); Trust server certificate; User name; Password; Remember password; Database (optional); Connection name (optional); Test and list databases |
 | SQL Windows note (NEW) | Uses the Windows account that runs Unravis. There is no user name or password to type. |
 | Remember password (D3, same on SQL Server, MongoDB, Redis) | Remember password / Off: the password is not kept. On: it is kept on this computer, protected by your Windows account. It is never shown again. |
-| Mode switch (NEW) | Fill in the boxes / Paste a connection string / Paste an address; Read it into the boxes |
+| Mode switch (NEW) | Fill in the boxes / Paste a connection string / Paste an address; Fill the boxes |
 | Readout (NEW) | Read: ... / Not applied. Check these: ... |
 | Read errors (NEW) | That does not look like a connection string. Example: Server=db1;User Id=reader;Password=... / That does not look like a mongodb:// address. / mongodb+srv:// addresses are not supported. Use mongodb://host:port, with every host of the replica set. |
 | Test results | Connected. 3 databases found. Choose one in the Database list above. / Not connected. Unravis cannot reach this server. Check the name and the port. / Not connected. The server refused this sign-in. Check the user name and the password. / Not connected. This PC does not trust the server's certificate. Fix the certificate, or tick Trust server certificate if you know this server. |
@@ -120,11 +120,11 @@ A setting that affects security is never dropped silently: each is named, with w
 | MongoDB login hint (NEW) | The database that holds the user, often admin. This is not the database that is recorded. |
 | Redis labels (kept) | Server; Port; User name (optional); Password (optional); Name (optional) |
 | Review lead | Check what will be made. Nothing is saved until you press the button at the bottom. |
-| Notice (NEW) | I know copies of what is read are kept inside the case. / Your original files are never changed or moved. |
-| Window | How far back to read the logs of this computer / Only this period is kept. You can add more later. |
+| Notice (NEW) | I understand Unravis keeps a copy of what it reads inside this case. / Your original files are never changed or moved. |
+| Window | How much history to read from this computer / Older lines are not copied. You can add more later. You can add more later. |
 | Create | Create case / Create empty case / Creating... |
-| Result heading (NEW) | Your case is made. 1 of 3 sources was not read. / The case is saved with what could be read. Fix the red row to add the rest. |
-| Result words | Used, Partly used, Not read (was Rejected) |
+| Result heading (NEW) | Your case is made. 1 of 3 sources was not read. / The case is saved with what could be read. Fix the source marked Not read, then try again. |
+| Result words | Used, Some rows skipped, Not read (was Rejected) |
 | Failure (NEW wording) | It could not be saved: the case folder could not be written. Nothing was changed. Check the free disk space, then press Create case. |
 | Leave dialog | Leave without creating a case? / What you typed here will be thrown away. Nothing has been saved yet. / Keep working / Leave and discard |
 Known copy debt left on purpose (existing app, separate copy pass): source status chips, "environment", "timeline" words, password-memory wording differing by engine (D3).
@@ -155,3 +155,42 @@ Behavioural:
 v1.2 2026-12-21 verified against develop 7dea3676b; Sources step rebuilt to the real tiles, rail and sub-views; header, MongoDB and SQL form order and Review counts line corrected; 26 screens re-shot; routes recorded, handlers not traced.
 v1.1 2026-12-21 D2 and D3 answers recorded; Remember password unified; copy and acceptance updated; screens 10, 11, 12, 20 to 24 re-shot.
 v1 2026-12-21 first spec from prototype after three fresh reviews (first-time user; operator and error-prone user).
+
+## 9. v2.0 UX improvement pass (2026-12-21)
+Status stays draft-awaiting-approval. Owner bar: powerful for engineers, usable by a 10-year-old unaided. Improve, do not redesign: D1 card, D2 Not applied, D3 one tick (D3b Redis default still OPEN, both variants stay selectable) are unchanged.
+
+### 9a. Before and after (evidence: `evidence/before-after/`, see `BEFORE-AFTER.md`)
+| Area | Before (v1.3) | After (v2.0) | Why |
+|---|---|---|---|
+| Nested scrolling | Review list box scrolled inside the step box | Removed; one contained scroller (step body) only | verify.mjs: 0 nested scrollers in 168 state runs |
+| Room for a form at 1280x720 | about 210 px of form visible (reviewer R3) | heading, step count and nutshell hide while a form is open; about 380 px | cramped forms; actions stay visible |
+| Form actions | scrolled out of sight | sticky bar inside the form | primary action always reachable |
+| Focus | lost to the page after a form opened or closed, Leave dialog did not hold focus | focus moves into the form, returns to the tile, Leave dialog takes and traps focus | keyboard access (R2, R3) |
+| Next when blocked | real disabled button, no reason for screen readers | aria-disabled, described by the reason, stays in tab order; pressing it shows the error and focuses the name box | error prevention and recovery |
+| Stepper | no aria-current, faded future steps | aria-current=step, no fade | R3 |
+| Password in page markup | typed password copied into the value attribute on each redraw | never in markup; set as a property | R2, tested by verify.mjs |
+| Long pasted strings | sideways scroll | wrap anywhere, no sideways scroll | R2 |
+| Wording | 12 items, see section 5 | simpler words, one meaning per term | R1 |
+| Counts line on Review | "N environments, 0 portals, 0 APIs, N shared sources" | "N environments and N sources" | jargon (R1); portals and APIs are zero in this flow |
+
+### 9b. Wording changes (all in section 5 table above)
+Footer contradiction fixed; counts line; environment hint; key help; review history label, note and tick; Not read and Some rows skipped; Fill the boxes; Pick a kind below. These depart from the real app's wording (Delta in BASELINE.md lists them) for a stated reason each: contradiction, jargon, wrong tone for non-native readers.
+
+### 9c. Evidence and what is verified
+VERIFIED by interaction (Playwright, `evidence/verify.mjs`, output `evidence/results.json`, 168 state runs = 21 states x 4 viewports (1920x1080, 1536x864, 1366x768, 1280x720; the last two are also 125 and 150 percent Windows scaling in CSS pixels) x 2 themes): no page overflow, no nested scroller, Back and Next visible, no clipping, contrast AA on text, every control labelled; journey with an 80-character name, resize mid-flow with data kept, Back keeps the name; 81 characters shows a plain error; keyboard run (tab ring on every control, Enter and Esc, focus into and back out of forms, Leave dialog traps focus, typed password absent from markup, Next aria-disabled).
+Three fresh reviewer rounds (first-time user, adversarial, visual and accessibility): `evidence/reviews/`. All blockers and majors fixed or listed below. Round 4 is the automated suite re-run after fixes: 0 failures.
+SIMULATED (prototype only, not verified functionality): every connection test result (rules in section 4), scan results, case creation and progress, Blackbox, drag and drop, parsing is client-side only.
+NOT verified: Mongo and Redis forms by keyboard only; Windows display scaling in a real Windows browser (emulated by viewport size); real screen reader; light theme against the real app; error messages longer than 300 characters.
+
+### 9d. Open issues carried (not fixed in v2.0, reason)
+- "Leave the guide" kept as an outlined button (real app pattern); reviewer R3 wanted a text link. Minor.
+- Name step right column floats at tall viewports (key box). Minor.
+- Duplicate error sentence in footer and field on the name step (R3 #5): kept, footer is the live status; field error is the alert.
+- Two parsed strings with duplicate Server keys keep the last without a warning (R2 #7). Minor, to be built as a Not applied row.
+- Primary solid buttons: one per screen except forms, where the form action and Next are both solid (R3 #6). Decision-free; implementation may outline Next while a form is open.
+
+### 9e. Backend requirements (unchanged from BASELINE Backend trace)
+POST /api/cases, POST /api/sources, POST /api/connections/test and /remember, /api/sql-connections (+test, access, delete), /api/redis-connections. Handler request and response bodies for create case and add source remain UNVERIFIED (BASELINE Unverified). The unified password tick needs the wizard to send the tick instead of fixed flags (Redis wizardRedisSave.ts:26 always true, Mongo wizardSubmitApi.ts:39 always false) and no Go change; D3b decides the Redis default.
+
+### 9f. Acceptance tests (Playwright outline, one per state; implement in tools/e2e against the real app)
+For each of the 21 states in section 3, at 1920x1080, 1536x864, 1366x768, 1280x720, dark and light: (1) no page scroll; at most one scroller; (2) Back and Next inside the viewport; (3) no text clipped; (4) every control has a label; contrast AA. Journeys: J1 name to review to create with keyboard only; J2 SQL fail then fix then add (wrong host, wrong password, certificate); J3 MongoDB paste address, Fill the boxes, Not applied rows, test, tick databases, add; J4 Redis add with and without Remember password (D3b variant); J5 resize 1920 to 1280 mid-form keeps every typed value; J6 leave dialog: focus in, Tab trapped, Esc returns focus; J7 typed password never appears in DOM markup, review, network body of case create; J8 80 and 81 character names.

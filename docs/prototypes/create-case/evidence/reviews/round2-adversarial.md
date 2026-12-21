@@ -1,0 +1,2 @@
+# Round 2: adversarial interaction (fresh Sonnet, 4 viewports)
+Fixed: Leave dialog focus and trap; focus lost after redraw; pasted password message; long string overflow; password serialised into markup; textarea attributes. Deferred: duplicate Server keys warning, tiny scroller at 1280x720 (partly fixed by hiding chrome while a form is open). Passed: resize keeps values, 80 character name, 16 sources, double-click adds once, no password in DOM text.
