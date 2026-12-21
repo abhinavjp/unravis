@@ -1,0 +1,1 @@
+Cost: about 95k tokens, 1 min. Fresh reviewer on the revision. Majors: Read gave no confirmation or error; Login refused text fitted SQL login only; cert button only outlines; sign-in dropdown hides user and password; 390px. Triage: first two fixed; third and fourth rejected (sample limit, existing behaviour); fifth rejected (desktop only).

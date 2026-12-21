@@ -62,9 +62,7 @@ mark{background:transparent;color:var(--warn)}
 <body>
 <div class="proto" role="region" aria-label="Prototype controls">
   <b>PROTOTYPE</b>
-  <span>Connection:</span>
-  <span><button data-g="mode" data-v="fields" aria-pressed="true">A: fields only</button><button data-g="mode" data-v="paste" aria-pressed="false">B: paste a string</button></span>
-  <span>Next test shows:</span>
+    <span>Next test shows:</span>
   <span><button data-g="res" data-v="ok" aria-pressed="true">Works</button><button data-g="res" data-v="cert" aria-pressed="false">Certificate</button><button data-g="res" data-v="denied" aria-pressed="false">Login refused</button></span>
   <span>Sample states, not a live recorder.</span>
 </div>
@@ -81,13 +79,15 @@ mark{background:transparent;color:var(--warn)}
           <button class="sh" aria-expanded="true" data-toggle="sql"><b>SQL Server</b><span class="chip first">Start here</span><span class="sub" id="sqlsub">Not connected</span><span class="sp"></span><span class="chip" id="sqlchip">Not tested</span></button>
           <div class="sb" id="sqlbody">
             <div class="seg" role="group" aria-label="Where is SQL Server"><button data-g="where" data-v="here" aria-pressed="true">On this PC</button><button data-g="where" data-v="far" aria-pressed="false">On another server</button></div>
+            <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mode" data-v="fields" aria-pressed="true">Type the details</button><button data-g="mode" data-v="paste" aria-pressed="false">Paste a connection string</button></div>
+            <p id="readnote" class="hide" style="margin:0;color:var(--ok);font-size:13px" role="status"></p>
             <div id="modeA" class="row">
               <label>Server name<input id="server" placeholder="server-name\instance  (example)"></label>
               <label>Sign in with<select id="auth"><option value="win">The recorder's Windows login</option><option value="sql">A SQL login</option></select></label>
             </div>
             <div id="modeB" class="hide">
               <label>Paste a connection string<textarea id="cs" rows="2" placeholder="Server=your-server;Database=your-db;User Id=your-user;Password=...   (example, not real)"></textarea></label>
-              <div><button class="btn sm" id="fill">Read it into the boxes</button> <span style="color:var(--text-2);font-size:13px">The password is removed from the text at once and never kept in it.</span></div>
+              <div><button class="btn sm" id="fill">Read it into the boxes</button> <span style="color:var(--text-2);font-size:13px">The password is not copied.</span> <span id="fillmsg" style="font-size:13px"></span></div>
             </div>
             <p id="winnote" style="margin:0;color:var(--text-2);font-size:13px">The recorder signs in with its own Windows login. There is no password to keep.</p>
             <div id="sqllogin" class="row hide">
@@ -106,6 +106,8 @@ mark{background:transparent;color:var(--warn)}
 
         <div class="src"><button class="sh" aria-expanded="false" data-toggle="mongo"><b>MongoDB</b><span class="sub">Optional</span><span class="sp"></span><span class="chip" id="mchip">Not connected</span></button>
           <div class="sb hide" id="mongobody">
+            <div class="seg" role="group" aria-label="How to enter the connection"><button data-g="mmode" data-v="fields" aria-pressed="true">Type the details</button><button data-g="mmode" data-v="paste" aria-pressed="false">Paste a connection string</button></div>
+            <div id="mpaste" class="hide"><label>Paste a connection string<textarea rows="2" placeholder="mongodb://your-user:...@your-host:27017/  (example, not real)"></textarea></label><div><button class="btn sm" data-fake="mfill">Read it into the boxes</button></div></div>
             <div class="row"><label>Address<input placeholder="localhost:27017"></label>
             <label>Encryption<select><option>Off (this server does not use TLS)</option><option>On, checked with this PC's trust list</option><option>On, with my company's certificate file (CA file)</option></select></label></div>
             <div class="row"><label>User name (optional)<input autocomplete="off" placeholder="your-mongo-user"></label><label>Password (optional)<input type="password" autocomplete="off" placeholder="typed here, then sealed"></label></div>
@@ -153,7 +155,7 @@ mark{background:transparent;color:var(--warn)}
 </div>
 
 <script>
-const S={step:'connect',mode:'fields',res:'ok',where:'here',prof:'standard',ok:false};
+const S={mmode:'fields',step:'connect',mode:'fields',res:'ok',where:'here',prof:'standard',ok:false};
 const steps=[['name','Name'],['where','Where'],['connect','Connect'],['record','Record'],['review','Review']];
 function rail(){const at=steps.findIndex(x=>x[0]===S.step);document.getElementById('rail').innerHTML=steps.map((s,i)=>`<div class="st ${i===at?'on':''} ${i<at?'done':''}"><i>${i<at?'✓':i+1}</i>${s[1]}${s[0]==='connect'?' <span class="chip first">new</span>':''}</div>`).join('')}
 function show(id){S.step=id;['connect','record','review'].forEach(k=>document.getElementById('s-'+k).classList.toggle('hide',k!==id));rail();if(id==='review')review()}
@@ -163,8 +165,8 @@ function review(){const far=S.where==='far',sql=document.getElementById('auth').
 function sync(){
  document.querySelectorAll('[data-g]').forEach(b=>{if(b.dataset.g in S)b.setAttribute('aria-pressed',S[b.dataset.g]===b.dataset.v)});
  const far=S.where==='far',sqlLogin=document.getElementById('auth').value==='sql'||far;
- document.getElementById('modeA').classList.toggle('hide',S.mode!=='fields');document.getElementById('modeB').classList.toggle('hide',S.mode!=='paste');
- document.getElementById('sqllogin').classList.toggle('hide',!sqlLogin);document.getElementById('winnote').classList.toggle('hide',sqlLogin);
+ const pm=S.mode==='paste';document.getElementById('modeA').classList.toggle('hide',pm);document.getElementById('mpaste').classList.toggle('hide',S.mmode!=='paste');document.getElementById('modeB').classList.toggle('hide',S.mode!=='paste');
+ document.getElementById('sqllogin').classList.toggle('hide',!sqlLogin||pm);document.getElementById('winnote').classList.toggle('hide',sqlLogin||pm);
  document.getElementById('trustwrap').innerHTML=far?'Another server needs a login. Its certificate must be trusted by this PC.':'<label style="flex-direction:row;display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto"> Trust the certificate (only if this PC is the server)</label>';
  document.getElementById('loadline').textContent='Load on the server: '+({standard:'Light',everything:'Heavier',deep:'Heaviest'})[S.prof];
 }
@@ -173,13 +175,14 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
  if(t.dataset.go){const g=t.dataset.go;if(g!=='back')show(g);return}
  if(t.dataset.toggle){const b=document.getElementById(t.dataset.toggle+'body');const o=b.classList.toggle('hide');t.setAttribute('aria-expanded',!o);return}
  if(t.dataset.tip){document.getElementById(t.dataset.tip).classList.toggle('hide');return}
+ if(t.dataset.fake==='mfill'){S.mmode='fields';sync();const i=document.querySelector('#mongobody input');i.value='your-host:27017';return}
  if(t.dataset.fake==='mongo'){document.getElementById('mres').classList.remove('hide');document.getElementById('mchip').textContent='Works';document.getElementById('mchip').className='chip ok';return}
  if(t.dataset.fake==='redis'){t.textContent='Works (sample)';return}
  if(t.dataset.fake==='install'){document.getElementById('done').classList.remove('hide');return}
- if(t.id==='fill'){document.getElementById('cs').value='Server=your-server;Database=your-db;User Id=your-user;   (password removed)';document.getElementById('auth').value='sql';S.mode='fields';sync();document.getElementById('u').value='your-user';return}
+ if(t.id==='fill'){const cs=document.getElementById('cs');cs.style.outline='';const m=document.getElementById('fillmsg');if(!/Server=|Data Source=/i.test(cs.value)){m.textContent='That does not look like a connection string. Example: Server=your-server;User Id=your-user;Password=...';m.style.color='var(--warn)';cs.style.outline='2px solid var(--warn)';return}cs.value='';document.getElementById('server').value='your-server';document.getElementById('auth').value='sql';S.mode='fields';sync();document.getElementById('u').value='your-user';m.textContent='';const n=document.getElementById('readnote');n.textContent='Read from your string: server and user name. Type the password below; it was not copied.';n.classList.remove('hide');document.getElementById('p').focus();return}
  if(t.id==='showcert'){const el=document.getElementById(S.where==='far'?'enc':'trustwrap');el.scrollIntoView({block:'center'});el.focus&&el.focus();const w=document.getElementById(S.where==='far'?'enclabel':'trustwrap');w.style.outline='2px solid var(--warn)';return}
  if(t.id==='test'){if(S.where==='far'&&!document.getElementById('server').value){const r=document.getElementById('sqlres');r.className='res warn';document.getElementById('server').style.outline='2px solid var(--warn)';r.innerHTML='<span class="chip warn">! Type the server name</span><span>Fill in Server name, then test again.</span>';return}const r=document.getElementById('sqlres'),c=document.getElementById('sqlchip'),sub=document.getElementById('sqlsub');r.classList.remove('hide','ok','warn','bad');
-  const m={ok:['ok','✓ Works','Connected with Encryption mandatory. Nothing was saved.','Works','Connected'],cert:['warn','! Certificate not trusted','This PC does not trust the server\u2019s certificate. Nothing was read. <button class="btn sm" id="showcert">Show the certificate setting</button>','Certificate','Needs a certificate'],denied:['bad','✕ Login refused','The server refused this sign-in. Check the user name and password, or ask your IT person to allow it.','Refused','Login refused']}[S.res];
+  const m={ok:['ok','✓ Works','Connected with Encryption mandatory. Nothing was saved.','Works','Connected'],cert:['warn','! Certificate not trusted','This PC does not trust the server\u2019s certificate. Nothing was read. <button class="btn sm" id="showcert">Show the certificate setting</button>','Certificate','Needs a certificate'],denied:['bad','✕ Login refused',(document.getElementById('auth').value==='sql'||S.where==='far'?'The server refused this sign-in. Check the user name and password.':'The server refused the recorder\u2019s Windows login. Ask your IT person to allow it.'),'Refused','Login refused']}[S.res];
   r.classList.add(m[0]);r.innerHTML=`<span class="chip ${m[0]}">${m[1]}</span><span>${m[2]}</span>`;c.textContent=m[3];c.className='chip '+m[0];sub.textContent=m[4]}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.tip').forEach(x=>x.classList.add('hide'))});
