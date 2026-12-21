@@ -1,0 +1,110 @@
+<div class="proto" role="region" aria-label="Prototype controls">
+  <b>PROTOTYPE spec v1.1</b>
+  <span>Next test shows:</span>
+  <span><button data-pg="res" data-v="ok" aria-pressed="true">Works</button> <button data-pg="res" data-v="pw" aria-pressed="false">Wrong password</button> <button data-pg="res" data-v="down" aria-pressed="false">Cannot reach</button> <button data-pg="res" data-v="cert" aria-pressed="false">Certificate</button></span>
+  <span>Place shows:</span>
+  <span><button data-pg="inst" data-v="ok" aria-pressed="true">Done</button> <button data-pg="inst" data-v="admin" aria-pressed="false">No admin approval</button></span>
+  <span>Sample states, not a live recorder.</span>
+</div>
+<div class="shellbar" aria-hidden="true"><b>Unravis</b><span>Home</span><span>Patterns</span><span>Ledger</span><span>Export</span><span>Import</span></div>
+<div class="stage"></div>
+<div class="scrim"></div>
+<div class="dlgwrap">
+  <div class="pop fixed" role="dialog" aria-modal="true" aria-labelledby="ttl">
+    <button type="button" class="x" aria-label="Close">&times;</button>
+    <div class="frame">
+      <div class="shell">
+        <div class="shell-rail"><div class="rp"><div class="progress"><ol class="rail" id="rail" role="list"></ol></div></div></div>
+        <div class="shell-head">
+          <p class="eyebrow" id="eyebrow"></p>
+          <h2 id="ttl" class="head-title"></h2>
+          <p class="head-lead" id="lead"></p>
+        </div>
+        <div class="shell-body"><div class="step-body" id="stepbody">
+
+          <div id="st-stub" class="stub hide"></div>
+
+          <!-- step 4: SQL Server figures -->
+          <div id="st-sql" class="step-body hide">
+            
+            <div class="sect">
+              <h3 data-c="sqlHead"></h3>
+              <div class="sc"><fieldset><legend data-c="whereLegend"></legend><div class="segments" id="seg-where"></div></fieldset></div>
+              <div class="sc"><fieldset><legend class="sr" data-c="modeLegend"></legend><div class="segments" id="seg-mode"></div></fieldset></div>
+
+              <div id="paste" class="field hide">
+                <label for="cs" data-c="pasteLabel"></label>
+                <textarea id="cs" class="inp" rows="3" spellcheck="false" autocomplete="off"></textarea>
+                <div class="actions"><button type="button" class="secondary-button" id="fill" data-c="readIt"></button><span id="fillmsg" class="inline-warn" role="status"></span></div>
+              </div>
+              <div id="readnote" class="box hide" role="status"></div>
+
+              <div id="fields" class="sect">
+                <div class="two">
+                  <div class="field"><label for="server" data-c="serverLabel"></label><input id="server" class="inp" autocomplete="off" spellcheck="false"><span id="serverhint" class="inline-warn hide"></span></div>
+                  <div class="field" id="portwrap"><label for="port" data-c="portLabel"></label><input id="port" class="inp" inputmode="numeric" autocomplete="off"></div>
+                </div>
+                <div class="sc"><fieldset><legend class="sr" data-c="authLegend"></legend><div class="segments" id="seg-auth"></div></fieldset></div>
+                <p class="hint" id="winnote"></p>
+                <div class="two" id="sqllogin">
+                  <div class="field"><label for="u" data-c="userLabel"></label><input id="u" class="inp" autocomplete="off"></div>
+                  <div class="field"><label for="p" data-c="pwLabel"></label><input id="p" class="inp" type="password" autocomplete="new-password"></div>
+                </div>
+                <p class="hint" data-c="tlsAlways"></p>
+                <details id="sqlmore"><summary data-c="more"></summary><div class="inner">
+                  <div class="field"><label for="certmode" data-c="certMode"></label><select id="certmode" class="inp"></select></div>
+                  <div class="two"><div class="field"><label for="pem" data-c="pemLabel"></label><input id="pem" class="inp"></div><div class="field"><label for="hcert" data-c="hostCertLabel"></label><input id="hcert" class="inp"></div></div>
+                  <label class="chk" id="trustrow"><input type="checkbox" id="trust"><span data-c="trustLabel"></span></label>
+                  <p id="trustoff" class="hint hide"></p>
+                  <div id="trustwarn" class="box warn hide" role="alert"></div>
+                  <p class="hint" data-c="certExclusive"></p>
+                </div></details>
+              </div>
+              <div id="remotewarn" class="box warn hide" data-c="remoteSql"></div>
+              <details><summary data-c="scopeHead"></summary><div class="inner"><p class="hint" data-c="scopeSql"></p></div></details>
+              <div class="actions"><button type="button" class="secondary-button" id="test" data-c="test"></button><span class="hint" data-c="testNote"></span><span class="chip" id="sqlchip"></span></div>
+              <div id="sqlres" class="box hide" role="status"></div>
+              <div class="rc" id="profile"></div>
+            </div>
+
+            <details id="mongo"><summary data-c="mongoHead"></summary><div class="inner">
+              <p class="hint" data-c="mongoLead"></p>
+              <div class="sc"><fieldset><legend class="sr" data-c="modeLegend"></legend><div class="segments" id="seg-mmode"></div></fieldset></div>
+              <div id="mpaste" class="field hide">
+                <label for="mcs" data-c="pasteLabel"></label>
+                <textarea id="mcs" class="inp" rows="3" spellcheck="false" autocomplete="off"></textarea>
+                <div class="actions"><button type="button" class="secondary-button" id="mfill" data-c="readIt"></button><span id="mfillmsg" class="inline-warn" role="status"></span></div>
+              </div>
+              <div id="mreadnote" class="box hide" role="status"></div>
+              <div id="mfields" class="sect">
+                <div class="two"><div class="field"><label for="maddr" data-c="mAddrLabel"></label><input id="maddr" class="inp" autocomplete="off" spellcheck="false"></div><div class="field"><label for="mauth" data-c="mAuthLabel"></label><input id="mauth" class="inp" autocomplete="off"></div></div>
+                <div class="two"><div class="field"><label for="mu" data-c="userLabel"></label><input id="mu" class="inp" autocomplete="off"></div><div class="field"><label for="mp" data-c="pwLabel"></label><input id="mp" class="inp" type="password" autocomplete="new-password"></div></div>
+                <div class="field"><label for="menc" data-c="mEncLabel"></label><select id="menc" class="inp"></select></div>
+                <div class="field hide" id="mcawrap"><label for="mca" data-c="mCaLabel"></label><input id="mca" class="inp"></div>
+                <div id="minsecure" class="box warn hide" data-c="mInsecure"></div>
+                <div id="mremote" class="box warn hide"><span data-c="mRemote"></span><label class="chk"><input type="checkbox" id="maccept"><span data-c="mAccept"></span></label></div>
+              </div>
+              <details><summary data-c="scopeHead"></summary><div class="inner"><p class="hint" data-c="scopeMongo"></p></div></details>
+              <div class="actions"><button type="button" class="secondary-button" id="mtest" data-c="mtest"></button><span class="hint" data-c="testNote"></span><span class="chip" id="mchip"></span></div>
+              <div id="mres" class="box hide" role="status"></div>
+            </div></details>
+          </div>
+
+          <!-- step 8: review -->
+          <div id="st-review" class="step-body hide">
+            <div class="card2"><div class="row"><h3 data-c="rvName"></h3><button type="button" class="quiet-button" data-goto="0" data-c="change"></button></div><p class="hint">web-a</p></div>
+            <div class="card2"><div class="row"><h3 data-c="rvWhere"></h3><button type="button" class="quiet-button" data-goto="1" data-c="change"></button></div><p class="hint" data-c="where.pcTitle"></p></div>
+            <div class="card2"><div class="row"><h3>SQL Server</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><p class="hint" id="rvsql"></p><p class="inline-warn hide" id="rvtrust"></p></div>
+            <div class="card2"><div class="row"><h3>MongoDB</h3><button type="button" class="quiet-button" data-goto="3" data-c="change"></button></div><p class="hint" id="rvmongo"></p></div>
+            <p class="hint" data-c="uac"></p>
+          </div>
+
+          <!-- result -->
+          <div id="st-result" class="step-body hide"><p id="resline" role="status" class="head-lead"></p><div id="resbox" class="problem-box hide" role="alert"><h3 id="restitle" style="margin:0"></h3><p class="problem" id="restext"></p></div></div>
+        </div></div>
+        <div class="shell-foot" id="foot"></div>
+        <div class="leave hide" id="leave" role="alertdialog" aria-modal="true" aria-labelledby="lt"><div class="leave-card"><h3 id="lt" data-c="leave.title"></h3><p data-c="leave.body"></p><div class="leave-actions"><button type="button" class="primary-button" id="keep" data-c="leave.keepGoing"></button><button type="button" class="secondary-button" id="leaveb" data-c="leave.leave"></button></div></div></div>
+      </div>
+    </div>
+  </div>
+</div>

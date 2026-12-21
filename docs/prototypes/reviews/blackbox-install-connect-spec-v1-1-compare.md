@@ -1,0 +1,3 @@
+Cost: about 100k tokens, 20 s. Fresh reviewer compared the prototype screenshots with the P9 wizard screenshots.
+
+Result: same brand and widgets; differences found were drawer vs centred pop-up and 4 vs 8 steps. Checked in code: the P9 screenshots are an older wizard; the shipped component (WizardDialog.svelte) is the centred pop-up, so the prototype follows the code. No action on those two. Other findings: step title stays SQL while Mongo is open (rejected: owner rule, see decision mongo-place); review card hidden after the admin error (fixed: review stays visible); jargon in readouts (rejected: exact names owners must match); two toggle rows look alike (rejected: same SegmentedControl as the app).

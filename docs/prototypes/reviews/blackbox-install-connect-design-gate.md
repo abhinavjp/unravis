@@ -16,3 +16,6 @@ Fields per code: SQL server (host or host\instance), port (this PC only), Window
 
 ## Run 5 (spec v1, full rebuild)
 precheck: first screen 112 words; only FAIL overflow-390 (desktop only). Console clean. Pasted-string and state behaviour verified in a browser run (screens/ 17 states). Impeccable and slop read-through: tokens from web/src/brand/tokens.css, one accent action per screen, no decorative gradients. Three persona reviews triaged in blackbox-install-connect-spec-v1-personas.md.
+
+## Run 6 (spec v1.1, rebuilt on the real wizard CSS)
+precheck: first screen counts 150 words including about 28 words of the yellow sample bar and the stand-in app header (prototype scaffolding); FAIL accepted for that reason. overflow-390 rejected (desktop only). Close button now opens the real Leave question (dead-click fixed). Console clean. 18 screens rendered at 1440x900, dark. Light theme: same tokens, to be rendered in the build acceptance. Fidelity reviewer: blackbox-install-connect-spec-v1-1-compare.md.

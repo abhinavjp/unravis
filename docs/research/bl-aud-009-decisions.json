@@ -1,52 +1,98 @@
 {
   "schemaVersion": 1,
-  "roundId": "2026-12-21-bl-aud-009-spec-v1",
+  "roundId": "2026-12-21-bl-aud-009-spec-v1-1",
   "project": "unravis",
   "projectEvidence": "docs/prototypes/blackbox-install-connect/SPEC.md v1 and BASELINE.md",
   "createdAt": "2026-12-21T13:00:00Z",
-  "title": "Connect step spec v1: two choices left",
-  "intro": "Open docs/prototypes/blackbox-install-connect/index.html. Your earlier answers are built in: paste and typed both work, the password is never copied from a string, SQL defaults to Standard. Two questions remain where the code and your earlier words disagree or the product has a limit.",
+  "title": "Connect step spec v1.1: one open question",
+  "intro": "Open docs/prototypes/blackbox-install-connect/index.html. It now uses the real wizard pop-up. Your answers are built in. One placement question is left.",
   "settled": [
-    {"title": "Both entry ways", "detail": "Type the details or paste a connection string, switchable on every source.", "source": "owner 2026-12-21"},
-    {"title": "SQL default is Standard", "detail": "Everything and Deep are one click away.", "source": "owner 2026-12-21"}
+    {
+      "title": "Keep the existing wizard",
+      "detail": "Same pop-up, rail, footer and buttons. No redesign.",
+      "source": "owner 2026-12-21"
+    },
+    {
+      "title": "Both entry ways",
+      "detail": "Type the details or paste a connection string.",
+      "source": "owner 2026-12-21"
+    },
+    {
+      "title": "Standard by default",
+      "detail": "Everything and Deep are one click away.",
+      "source": "owner 2026-12-21"
+    },
+    {
+      "title": "Certificate check can be skipped on another SQL server",
+      "detail": "SQL login only, never default, strong warning with the server name, repeated on Review. Needs a Go change (SPEC section 2).",
+      "source": "owner 2026-12-21"
+    },
+    {
+      "title": "MongoDB reads one address",
+      "detail": "Replica sets stay deferred (backlog BL-AUD-009a).",
+      "source": "owner 2026-12-21"
+    }
   ],
   "decidedForYou": [
-    {"title": "SQL is always encrypted", "detail": "The code has no off switch, so the form has none. A string with Encrypt=false is refused with a reason."},
-    {"title": "No SQL database field", "detail": "Recording is server-wide. Database= in a string is listed as Not used."},
-    {"title": "Next after an untested SQL asks once", "detail": "One warning, then it continues. Keeps one Next button and no Skip."},
-    {"title": "Several Mongo hosts and replicaSet", "detail": "The first host is used; the rest is shown as Not used. Nothing is rejected without a reason."}
+    {
+      "title": "SQL is always encrypted",
+      "detail": "The code has no off switch. Encrypt=false in a string is refused with a reason."
+    },
+    {
+      "title": "No SQL database field",
+      "detail": "Recording is server-wide. Database= is shown as Not used."
+    },
+    {
+      "title": "Untested connection asks once",
+      "detail": "One warning, then Next continues. Nothing typed means no warning."
+    }
   ],
   "decisions": [
     {
-      "id": "remote-sql-trust",
-      "title": "Unverified certificate for another SQL server",
-      "question": "May a person choose \"do not check the certificate\" for SQL Server on another computer?",
+      "id": "mongo-place",
+      "title": "Where MongoDB goes in the wizard",
+      "question": "Should MongoDB sit inside the SQL step, or have its own step like Redis?",
       "type": "single",
       "kind": "judgment",
-      "risk": "high",
+      "risk": "low",
       "reversible": true,
       "options": [
-        {"id": "block", "label": "A: Only on this PC (as the app does now)", "summary": "For another server the certificate must be trusted by this PC (pin or CA file).", "pros": ["Safe: nobody can read the login on the network path", "Matches the released rule BL-1208"], "cons": ["Your 23 Nov words: if you block it, it is of no use for other PCs", "Self-signed servers need a certificate file first"]},
-        {"id": "allow", "label": "B: Also on another server, with a strong warning", "summary": "A tick with a clear risk line; the choice is written to the audit log.", "pros": ["Works with any server at once", "The core code already allows it with a SQL login (conn.go 165-170)"], "cons": ["Anyone on the network path could read the login", "Reverses a released security rule"]}
+        {
+          "id": "inside",
+          "label": "A: Inside the SQL step (as in the prototype)",
+          "summary": "A collapsible MongoDB section under the SQL connection. The step list stays the same.",
+          "pros": [
+            "No new step; same rail as today",
+            "Matches your rule: no new top-level step"
+          ],
+          "cons": [
+            "A MongoDB form under a step called SQL",
+            "The step becomes long"
+          ]
+        },
+        {
+          "id": "own",
+          "label": "B: Its own Mongo step, shown like the Redis step",
+          "summary": "One new rail label, Mongo, when MongoDB is seen on this PC or on a pack.",
+          "pros": [
+            "Same pattern as SQL and Redis",
+            "Short, focused steps"
+          ],
+          "cons": [
+            "The rail grows to 9 or 10 steps",
+            "Adds a top-level step"
+          ]
+        }
       ],
-      "recommendation": {"optionIds": ["block"], "rationale": "The released app (BL-1208) blocks it on purpose, and the pin or CA file solves the self-signed case. Keep it blocked; revisit only if pinning proves too hard in practice.", "confidence": "medium"},
-      "visuals": []
-    },
-    {
-      "id": "mongo-replica",
-      "title": "MongoDB replica sets",
-      "question": "Should the recorder follow a MongoDB replica set (several hosts), or keep reading one address?",
-      "type": "single",
-      "kind": "judgment",
-      "risk": "medium",
-      "reversible": true,
-      "options": [
-        {"id": "one", "label": "A: One address (as built)", "summary": "A string with several hosts uses the first and lists the rest as Not used.", "pros": ["No new collector work", "Predictable: the recorder always reads one named server"], "cons": ["If that member goes down, recording stops", "Cannot choose a secondary"]},
-        {"id": "set", "label": "B: Replica set support", "summary": "Accept several hosts and the set name, and keep reading when one member fails.", "pros": ["Matches how production Mongo is run"], "cons": ["New collector and test work; the backlog rule says new collectors need your go", "Pinning remote addresses becomes more complex"]}
-      ],
-      "recommendation": {"optionIds": ["one"], "rationale": "The wizard fix does not need it. Add B to the deferred backlog and build it only after the install flow ships.", "confidence": "high"},
+      "recommendation": {
+        "optionIds": [
+          "own"
+        ],
+        "rationale": "Redis already has its own step and the wizard shows a step only when that product is seen, so a Mongo step costs nothing for people without Mongo. A is built in the prototype because you asked for no new top-level step; say B and the prototype changes in one pass.",
+        "confidence": "medium"
+      },
       "visuals": []
     }
   ],
-  "revision": 2
+  "revision": 3
 }

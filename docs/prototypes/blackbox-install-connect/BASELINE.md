@@ -1,5 +1,9 @@
 # Baseline: the real Place a Blackbox wizard and its connection options
 
+> Correction 2026-12-21 (spec v1.1): the real wizard is a centred 680px pop-up with a circle rail and 8 or 9 steps (Name, Where, Record, SQL, Redis, Watch, Keep, Folder, Review), built in WizardDialog.svelte and BlackboxPlaceWizard.svelte. The P9 screenshots (right drawer, 4 steps) are an older wizard. The SQL step has no login; MongoDB has only a note saying it is set up after placing (`mongoLater`, blackboxWhyCopy.ts). See SPEC.md section 0.
+>
+> Trust certificate: today the code blocks it for any server that is not this PC (login.go `CheckTarget`, `errTrustNotThisPC`, BBC-06). The owner allowed it for another SQL server on 2026-12-21; SPEC.md section 2 lists the Go change.
+
 Date 2026-12-21, from origin/develop. Every row says where it lives. "Not supported" means the code has no such option, so the prototype must not offer it.
 
 ## 1. The wizard today
