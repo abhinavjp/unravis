@@ -10,3 +10,6 @@
 - Both ways are now a visible switch inside the SQL and Mongo cards: "Type the details" / "Paste a connection string". Same secret rules: the password is never copied from the string.
 - precheck: only FAIL overflow-390 (desktop only, rejected). Console clean.
 - Goldfish (fresh, review file below): fixed read confirmation and bad-string error, Login-refused wording by sign-in type. Rejected: Sign-in dropdown default (existing app behaviour), jargon (existing copy behind "?"), 390px.
+
+## Run 4 (all real fields)
+Fields per code: SQL server (host or host\instance), port (this PC only), Windows or SQL login, encrypt, trust-certificate (SQL login, this PC), pin PEM or CA PEM plus certificate name (exclusive); no database field (whole server; Database= is read and shown as ignored). Mongo: address, sign-in database (admin), user, password, TLS off/system/custom/insecure, CA file, accept-remote, test-only. precheck: only desktop-only 390px FAIL. Goldfish r4 triaged in blackbox-install-connect-r4.md.
