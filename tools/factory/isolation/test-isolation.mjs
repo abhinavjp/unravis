@@ -102,7 +102,7 @@ test('probe result: needed fresh, for this account, every check passed and every
 
 test('independent review and runtime copy are bound to HEAD', () => {
   const tree = 'a'.repeat(40);
-  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40) };
+  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/cli-usage.mjs': 'u'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40) };
   const review = { verdict: 'pass', independent: true, reviewer: 'security reviewer', hashes };
   const fake = (files) => (cmd, args) => {
     const key = args.join(' ');
@@ -136,7 +136,7 @@ test('isolation status fails closed until every check passes', () => {
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
       if (args[0] === 'show') return { status: 0, stdout: JSON.stringify({ verdict: 'pass', independent: true, reviewer: 'r',
-        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree } }) };
+        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/cli-usage.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree } }) };
       return { status: 1, stdout: '' };
     };
     const status = () => isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts });

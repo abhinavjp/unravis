@@ -11,13 +11,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { AI_DENIED_TOOLS, aiCommandProblem } from '../watchdog/lib/packets.mjs';
-import { inboxFile, jobState as isolatedJobState, outboxFile, readIsolation, stateDirOf, submit as submitIsolated } from '../isolation/isolation.mjs';
+import { listFolders, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
+import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, stateDirOf, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 export const PROBE_MIN_GAP_MS = 5 * 60_000;
 export const PROBE_ID = 'rp-usage-probe';
 const MAX_LOG_BYTES = 2 * 1024 * 1024;
 const SOURCE = 'claude cli rate_limit_event';
-const WINDOWS = { five_hour: 'pct5h', seven_day: 'pct7d' };
+const WINDOWS = Object.freeze({ five_hour: 'pct5h', seven_day: 'pct7d' });
 
 const fraction = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 10_000) / 100 : null);
 const iso = (v) => { const t = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(t) ? new Date(t).toISOString() : null; };
@@ -42,7 +43,7 @@ export function parseCliRateLimit(lines, { observedAt = null } = {}) {
       : (info.rateLimitType ? [[info.rateLimitType, info]] : []);
     seen = true;
     for (const [name, w] of entries) {
-      const key = WINDOWS[name];
+      const key = Object.hasOwn(WINDOWS, name) ? WINDOWS[name] : undefined;
       if (!key || !w || typeof w !== 'object') continue;
       const pct = fraction(w.utilization);
       found[key] = pct; // newest wins, including becoming unverified again
@@ -59,24 +60,26 @@ export function envelopeOf(reading) {
   return { value: { pct5h: reading.pct5h, pct7d: reading.pct7d, label: 'proxy', resetsAt: reading.resetsAt }, observedAt: reading.observedAt, source: SOURCE };
 }
 
-const tail = (file) => {
-  try {
-    const fd = fs.openSync(file, 'r');
-    try { const size = fs.fstatSync(fd).size, n = Math.min(size, MAX_LOG_BYTES), buf = Buffer.alloc(n); fs.readSync(fd, buf, 0, n, size - n); return buf.toString('utf8').split(/\r?\n/u); }
-    finally { fs.closeSync(fd); }
-  } catch { return []; }
-};
-const json = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const tail = (isoCfg, file) => (readTail(path.join(isoCfg.root, 'outbox'), file, MAX_LOG_BYTES) ?? '').split(/\r?\n/u);
+const json = (isoCfg, file) => readJsonBelow(path.join(isoCfg.root, 'outbox'), file);
 
-/** The newest usable reading in the worker's job logs already on disk (any packet), by job start time; null when none is within maxAgeMs. */
+/**
+ * The newest usable reading in the worker's job logs (by when the OWNER queued the job: inbox file time, never the worker's own claim)
+ * within maxAgeMs; null when none. Only real folders with plain names are read, never through a link; times in the future are refused.
+ */
 export function readStreams(isoCfg, now, { maxAgeMs = 10 * 60_000, jobs = 8 } = {}) {
   const dir = path.join(isoCfg.root, 'outbox', 'jobs');
-  let names = [];
-  try { names = fs.readdirSync(dir); } catch { return null; }
-  const started = names.map((name) => ({ name, at: Date.parse(json(path.join(dir, name, 'job.json'))?.startedAt ?? '') }))
-    .filter((j) => Number.isFinite(j.at) && now - j.at <= maxAgeMs).sort((a, b) => b.at - a.at).slice(0, jobs);
-  for (const j of started) {
-    const envelope = envelopeOf(parseCliRateLimit(tail(path.join(dir, j.name, 'log.txt')), { observedAt: new Date(j.at).toISOString() }));
+  const names = listFolders(path.join(isoCfg.root, 'outbox'), dir);
+  if (!names) return null;
+  const queued = names.map((name) => {
+    let at = NaN;
+    try { at = fs.lstatSync(path.join(isoCfg.root, 'inbox', `${name}.json`)).mtimeMs; } catch { /* never queued by the owner: ignored */ }
+    return { name, at };
+  }).filter((j) => Number.isFinite(j.at) && j.at <= now && now - j.at <= maxAgeMs).sort((a, b) => b.at - a.at).slice(0, jobs);
+  for (const j of queued) {
+    const started = Date.parse(json(isoCfg, path.join(dir, j.name, 'job.json'))?.startedAt ?? '');
+    const at = Math.min(Number.isFinite(started) ? started : j.at, now);
+    const envelope = envelopeOf(parseCliRateLimit(tail(isoCfg, path.join(dir, j.name, 'log.txt')), { observedAt: new Date(Math.max(at, j.at)).toISOString() }));
     if (envelope) return envelope;
   }
   return null;
@@ -104,11 +107,12 @@ export async function readCliUsage({ stateDir, iso: isoCfg = readIsolation(state
   if (fresh || !probe) return fresh;
   try {
     const stateFile = path.join(stateDir, 'replenish', 'usage-probe.json');
-    const last = json(stateFile);
+    let last = null;
+    try { last = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch { /* none yet */ }
     if (last && Number.isFinite(Date.parse(last.at)) && now - Date.parse(last.at) < PROBE_MIN_GAP_MS) return null; // rate limited
     const attempt = (last?.attempt ?? 0) + 1;
     const request = probeRequest(ai, attempt);
-    const mine = jobState(isoCfg, request.jobId, now);
+    const mine = last?.jobId ? jobState(isoCfg, last.jobId, now) : { state: 'missing' }; // the previous attempt, not the one about to be queued
     if (mine.state === 'running' || mine.state === 'queued') return null;
     fs.mkdirSync(path.dirname(stateFile), { recursive: true });
     fs.writeFileSync(stateFile, `${JSON.stringify({ at: new Date(now).toISOString(), attempt, jobId: request.jobId })}\n`);
@@ -119,7 +123,7 @@ export async function readCliUsage({ stateDir, iso: isoCfg = readIsolation(state
       const s = jobState(isoCfg, request.jobId, clock());
       if (s.state === 'done') {
         const startedAt = Date.parse(s.done?.startedAt ?? '');
-        return envelopeOf(parseCliRateLimit(tail(outboxFile(isoCfg, request.jobId, 'log.txt')),
+        return envelopeOf(parseCliRateLimit(tail(isoCfg, outboxFile(isoCfg, request.jobId, 'log.txt')),
           { observedAt: new Date(Number.isFinite(startedAt) ? startedAt : now).toISOString() }));
       }
       await sleep(5000);
@@ -139,6 +143,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   let ai = null;
   try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* the probe is refused below */ }
   const now = Date.now();
+  const status = isolationStatus({ stateDir, repo: process.cwd() });
+  if (status.problem) { console.log(`worker isolation: ${status.problem}`); process.exit(1); }
   const e = await readCliUsage({ stateDir, ai, now, probe: !process.argv.includes('--no-probe'), makeBundle: developBundle(process.cwd()) });
   if (!e) { console.log('no usage reading (fail closed)'); process.exit(1); }
   console.log(`weekly ${e.value.pct7d}%  5-hour ${e.value.pct5h}%  observed ${e.observedAt} (${Math.round((now - Date.parse(e.observedAt)) / 1000)}s ago)  source ${e.source}`);

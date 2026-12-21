@@ -35,6 +35,7 @@ import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
 import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
 import { readJson } from '../watchdog/lib/jobs.mjs';
+import { plainFileBelow, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
 import { developBundle, readCliUsage } from './cli-usage.mjs';
 import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
@@ -250,21 +251,24 @@ export function measureEffort(stateDir, now, days = DEFAULTS.effortDays, iso = n
   const effort = { product: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 }, enablement: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 } };
   const since = now - days * 24 * HOUR;
   // false: unreadable times (the whole result becomes unknown).
-  const add = (laneName, start, end, logFile) => {
+  const add = (laneName, start, end, logFile, base = null) => {
     if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
     if (end < since) return true;
     const lane = effort[laneName === 'enablement' ? 'enablement' : 'product'];
     lane.ms += Math.max(0, Math.min(end, now) - Math.max(start, since));
     lane.jobs++;
     let log = '';
-    try {
-      const size = fs.statSync(logFile).size;
-      const fd = fs.openSync(logFile, 'r');
-      const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
-      fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
-      fs.closeSync(fd);
-      log = buffer.toString('utf8');
-    } catch { /* no log: tokens unknown */ }
+    if (base) log = readTail(base, logFile, 256 * 1024) ?? ''; // the worker's log: never through a link
+    else {
+      try {
+        const size = fs.statSync(logFile).size;
+        const fd = fs.openSync(logFile, 'r');
+        const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
+        fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+        fs.closeSync(fd);
+        log = buffer.toString('utf8');
+      } catch { /* no log: tokens unknown */ }
+    }
     const tokens = tokensOf(log);
     if (tokens === null) lane.tokensUnknown++;
     else lane.tokens += tokens;
@@ -292,11 +296,12 @@ export function measureEffort(stateDir, now, days = DEFAULTS.effortDays, iso = n
       const entry = readJson(path.join(dir, name));
       if (!entry?.isolated || !entry.jobId) continue;
       const jobDir = path.join(iso.root, 'outbox', 'jobs', entry.jobId);
-      const job = readJson(path.join(jobDir, 'job.json'));
+      const outbox = path.join(iso.root, 'outbox');
+      const job = readJsonBelow(outbox, path.join(jobDir, 'job.json'));
       if (!job) continue;
-      const done = readJson(path.join(jobDir, 'done.json'));
+      const done = readJsonBelow(outbox, path.join(jobDir, 'done.json'));
       const queued = Date.parse(entry.queuedAt ?? '') || 0;
-      if (!add(entry.lane, Math.max(Date.parse(job.startedAt), queued), done ? Date.parse(done.finishedAt) : now, path.join(jobDir, 'log.txt'))) return null;
+      if (!add(entry.lane, Math.max(Date.parse(job.startedAt), queued), done ? Date.parse(done.finishedAt) : now, path.join(jobDir, 'log.txt'), outbox)) return null;
     }
   }
   return effort;
@@ -332,7 +337,8 @@ export function implementRequest(pick, ai, attempt = 1) {
  */
 const MAX_BUNDLE = 512 * 1024 * 1024;
 /** Copies a file from a worker-writable folder: a regular file, not a link, the same file when opened, at most MAX_BUNDLE bytes. */
-export function copyWorkerFile(source, target) {
+export function copyWorkerFile(source, target, base = null) {
+  if (base && !plainFileBelow(base, source)) throw new Error('not a plain file below the outbox');
   const seen = fs.lstatSync(source, { bigint: true });
   if (!seen.isFile() || seen.isSymbolicLink()) throw new Error('not a plain file');
   if (seen.size > BigInt(MAX_BUNDLE)) throw new Error('too large');
@@ -370,7 +376,7 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
     // The bundle sits in a folder the worker writes: copy it first, through one handle checked to be the plain file lstat saw
     // (no link, no swap), into an owner-only temp folder; git only ever reads the copy.
     let bundle;
-    try { bundle = copyWorkerFile(outboxFile(iso, current.jobId, 'work.bundle'), path.join(stateDir, 'quarantine', `${entry.id}.bundle`)); }
+    try { bundle = copyWorkerFile(outboxFile(iso, current.jobId, 'work.bundle'), path.join(stateDir, 'quarantine', `${entry.id}.bundle`), path.join(iso.root, 'outbox')); }
     catch (error) { return fail(`the worker's bundle was refused: ${error.message}`); }
     const quarantine = `refs/factory/quarantine/${entry.id}`;
     if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
@@ -467,7 +473,9 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   // Usage reserve (fail closed): a fresh reading of the existing usage source (hub /api/usage via observe/usage.mjs) must show weekly and
   // 5-hour use under the reserve in continuity.json; no, stale or partial reading means no new packet. The dry run still shows what it would pick.
   let usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
-  if (usageGate(usage, now)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
+  // A fresh hub reading at the reserve is a real stop; the worker-written CLI reading can never override it (it could be forged low).
+  const hubStop = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
+  if (hubStop && !/reserve/u.test(hubStop)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
     const iso = isolated?.iso ?? readIsolation(stateDir);
     let ai = null;
     try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* no probe */ }

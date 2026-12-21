@@ -48,6 +48,9 @@ function worker(logs) {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'job.json'), JSON.stringify({ jobId: job, startedAt }));
     fs.writeFileSync(path.join(dir, 'log.txt'), log);
+    fs.mkdirSync(path.join(root, 'inbox'), { recursive: true }); // the owner queued it: the inbox file time bounds the worker's own times
+    const q = path.join(root, 'inbox', `${job}.json`);
+    fs.writeFileSync(q, '{}'); fs.utimesSync(q, new Date(startedAt), new Date(startedAt));
   }
   return root;
 }
