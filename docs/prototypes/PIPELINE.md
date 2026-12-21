@@ -119,7 +119,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 
 ## Step 8: delivery
 
-0. For an enhancement of existing functionality, run `node tools/prototypes/spec-check.mjs docs/prototypes/<slug>`. It must print OK before the prototype is shown or approval is requested (Step 14, evidence gate).
+0. For an enhancement of existing functionality, run `node tools/prototypes/spec-check.mjs docs/prototypes/<slug>`. It must print OK before the prototype is shown or approval is requested (Step 14, evidence gate). Its UX evidence part applies to every prototype with a SPEC.md: run `node tools/prototypes/viewport-run.mjs <proto>.html --steps <steps.mjs>` first (writes `evidence/viewports.json` and `keyboard.json`), write the three review files, and fix until spec-check prints OK. A prototype with no OK is not shown.
 1. Run the final auto gate (step 3) and record it in the design-gate file.
 2. Open the final HTML in Chrome on nachi's main screen (open it yourself; never tell him to run a command).
 3. Keep a copy on his Desktop (clickable).
@@ -289,3 +289,11 @@ A prototype is shown for approval only as a **versioned implementation spec** ne
 Once the owner approves it, the spec is the contract (Step 9) and the build must match it, word for word and state for state. A material deviation needs the owner's approval **before** the build, as in Step 9; an unreported difference is a drift strike (Step 13). An unanswered question is never approval.
 
 **Evidence gate (2026-12-21).** Why: two prototypes were shown as verified on 28 Oct screenshots and an unread backend; nothing checked the evidence, only the pictures. `tools/prototypes/spec-check.mjs` (proved by `test-spec-check.mjs`, run with the other tool tests) refuses approval unless `BASELINE.md` has: `Baseline commit: <sha>` that is on origin/develop; every cited `web/src` or `internal` file unchanged since that sha (else it lists the changed files); a `## Baseline verified` section with `Render set:`; `Backend: yes|no` and, for yes, file:line entries under `## Backend trace` or a non-empty `## Unverified`; and a `## Delta` table where every change has a reason, unless `Scope: redesign (owner approval <message id>)` is declared. Decision answers are not prototype approval.
+
+**UX and responsiveness evidence gate (owner 2026-12-21).** Why: prototypes were approved on desktop screenshots at one size, with scrolling, clipping and hidden actions found only in the build. `spec-check.mjs` now also refuses unless `<slug>/` holds, for the HTML named in SPEC.md (`HTML: file.html`) and every bullet under `## States`:
+1. `evidence/viewports.json` from `tools/prototypes/viewport-run.mjs`: every state at 1920x1080, 1536x864, 1366x768 and 1280x720, dark and light. It fails on sideways page scroll, more than one nested scroll area, clipped or overflowing elements, a primary action (`data-primary` or `.primary`) or navigation not visible without scrolling, no focus ring, text below AA contrast, console errors, and layout jumps over 80px on expand/collapse. The runner measures; the author still looks (Step 5 and 7).
+2. `evidence/keyboard.json`: tab order is non-empty and focus returns to the opener after each dialog closes.
+3. `evidence/review-round-1-first-time.md`, `-2-adversarial.md`, `-3-polish-accessibility.md`. Each starts with `Reviewer:`, `Date:`, `Findings: <n>`, `Status: all fixed|open items` and `html-sha256:`, then one `- [x]` or `- [ ]` line per finding. An open item fails the gate unless the line says `Accepted residual: <reason>`.
+4. SPEC.md sections `## Simulated vs Verified` (non-empty: what is real, what is only faked) and `## Acceptance tests` (one line per state).
+5. `BEFORE-AFTER.md` when SPEC.md says `Changes existing screen: yes`.
+Evidence carries the sha256 of the HTML; any edit to the HTML makes it stale and it must be re-run. Windows display scaling: 125% and 150% are tested as 1536x864 and 1280x720 CSS px.
