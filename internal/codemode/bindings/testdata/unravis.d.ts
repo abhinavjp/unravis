@@ -1,4 +1,4 @@
-// schema_sha256: 649c19dfb58dc9b9b5752a159b492f9cf36664034ec2b39f6a93cc6927df46a2
+// schema_sha256: 22c72694655161a0089b8d556cc6c09e83045ebd605c02b931f8ce97a3376d13
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -35,14 +35,23 @@ declare namespace unravis {
   };
   type AuditCompareInput = {
     /**
+     * A recent window by length, such as 30m, 4h or 2d (1 minute to 7 days): the current period is the
+     * last of that length ending now and the reference is the period of the same length just before it,
+     * chosen for you. With last, the query's start, end, baselineStart and baselineEnd are replaced (send
+     * the same placeholder times if your client requires them; the answer's window block shows the real
+     * ones). The window is half open, in UTC: the start is included and the end is not included.
+     * [pattern ^[1-9][0-9]{0,4}[mhd]$]
+     */
+    last?: string;
+    /**
      * How many ranked groups to return on the first page; default 20, at most 100. Page further with
      * audit_get_groups.
      * [minimum 1, maximum 100]
      */
     limit?: number;
     /**
-     * The comparison to run: one to eight sources, the current period and the reference period, and
-     * optional filters.
+     * The comparison to run: one to eight sources, the current period and the reference period and
+     * optional filters. bucketSeconds 0 picks the chart slot width from the window.
      */
     query: {
       /**
@@ -94,7 +103,7 @@ declare namespace unravis {
        */
       baselineStart: string;
       /**
-       * [minimum 10, maximum 86400]
+       * [minimum 0, maximum 86400]
        */
       bucketSeconds: number;
       /**
@@ -228,6 +237,12 @@ declare namespace unravis {
      * the current request count. Groups without a value sort last.
      */
     sort?: "impact" | "p95_delta_ms" | "p95_ratio" | "current_count";
+    /**
+     * IANA time zone name such as Europe/Paris. Only adds local times to the answer's window block; every
+     * bound stays the same UTC instant, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditCompareOutput = AuditCompareOutputFailure | AuditCompareOutputSuccess;
   type AuditCompareOutputBase = {
