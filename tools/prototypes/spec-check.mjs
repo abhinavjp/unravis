@@ -17,7 +17,7 @@ const CITE = /((?:web\/src|internal|cmd|tools|src)\/[\w./@-]+?\.\w+):(\d+)/g;
 
 function checkBaseline(dir, { ref = 'origin/develop', repo = process.cwd() } = {}) {
   const errs = [];
-  const git = (...a) => execFileSync('git', ['-C', repo, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const git = (...a) => execFileSync('git', ['-C', repo, ...a], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const bp = path.join(dir, 'BASELINE.md');
   if (!existsSync(bp)) return [`${bp} is missing: a spec needs a baseline of the current app before approval is requested`];
   const md = readFileSync(bp, 'utf8');
