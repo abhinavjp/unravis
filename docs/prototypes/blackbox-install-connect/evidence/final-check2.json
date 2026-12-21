@@ -1,0 +1,11 @@
+{
+ "staleDiscarded": true,
+ "doubleClickOneStep": true,
+ "unreadPasteWarns": true,
+ "focusFirstStep": "ttl",
+ "focusAfterCheck": "test",
+ "escAfterPlaceNoQuestion": true,
+ "railAfterPlaceIgnored": true,
+ "reviewMongo": "dbhost:27017. Sign-in database admin. Off (no TLS). Not checked. Not encrypted: anyone on the network could read what is sent.",
+ "errs": []
+}

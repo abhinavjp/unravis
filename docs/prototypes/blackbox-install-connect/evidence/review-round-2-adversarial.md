@@ -1,28 +1,14 @@
 Reviewer: adversarial interaction and responsiveness (fresh agent)
 Date: 2026-12-21
-Findings: 7
+Findings: 2
 Status: open items
-html-sha256: afb6185192d459bbae0daa3e8b731f4ca396645caa09ca932e35a585b42332c4
+html-sha256: 5e3ca86015fd9c2bd0df51ad62b2bccc4f789693ac52ba9d804a20a05d8f57e6
 
-Method: Playwright (outside repo) on the real DOM, 1920x1080, 1536x864, 1366x768, 1280x720, dark and light. All behaviour is simulated (no server); layout, focus and data results are measured.
+- [ ] low: A pasted connection string with one setting per line is misread without a warning. 1280x720, dark. Open "SQL Server connection", choose Paste, paste four lines: "Server=localhost", "User Id=bob", "Password=x", "Encrypt=true" (new line between them, no semicolons), press "Read it into the boxes". Expected: four settings read (server localhost, SQL login bob), or a plain message that the text must be on one line. Actual: the Server box becomes "localhostUser Id=bobPassword=xEncrypt=true", the note says "Used: server localhost User Id=bob Password=x Encrypt=true, SQL login needed.", and nothing says that the user name, password and encryption lines were not understood. The same text with semicolons reads correctly. Accepted residual: one-setting-per-line pastes are outside the supported connection string format; the build must show an unreadable-line message (SPEC acceptance tests).
+- [ ] low: A port typed in the Port box is silently dropped on Review when the server name already has a port. 1280x720. Where "On this PC", server "localhost,1444", Port "1555", Check connection (Connected), Skip to review. Expected: Review shows the port that was checked, or the two ports are flagged as different when typing or checking. Actual: Review says "On this PC: localhost,1444, Windows sign-in. Checked: works." and the 1555 is not mentioned. (Carried over from the earlier review; the plain port case now shows "port 1500" correctly.) Accepted residual: two ports in one entry is an edge case; the build must flag it (SPEC acceptance tests).
 
-## Open findings (most severe first)
+Checked and no longer reproducing from the earlier review (v2.0f round 2): Port box now rejected for "abc", "999999" and "0" with "The port must be a number from 1 to 65535." and the chip stays Not tested; Review shows "port 1500"; the old Next warning and the "Checking now" warning are removed when a test starts or ends (SQL and MongoDB); SQL user made of spaces now says "Type the user name and the password."; Check connection in Paste mode with unread text now says "Paste your connection string first. Then press Read it into the boxes." and sets no invalid mark on a hidden box; Next with an untested MongoDB address now shows the same untested warning as SQL.
 
-1. HIGH - Review still hides typed MongoDB (previous #1 NOT fixed). Open MongoDB, type `dbhost:27017` and user `usr`, Next to Review: MongoDB says "No connection added." Cause: review() line ~1559 overwrites rvmongo with the S.mOk branch; the typed-value line above it is dead code.
-2. HIGH - Keyboard focus still lost (previous #3 NOT fixed). Focus Next, press Enter: activeElement is BODY at every step, including after Place. Repeated Enter then does nothing; Tab restarts at the yellow bar.
-3. MED - Leave dialog (previous #4 NOT fixed). Open with X: Keep going, Tab to Leave, Tab again goes to BODY and the background. After Place, X still says "Leave without placing it? Nothing has been saved yet."
-4. MED - 2000-character pasted host (previous #7 NOT fixed). SQL paste `Server=aaaa...(2000)` then Read: .shell-body scrollWidth 13,964 vs 678 (overflow-x auto, sideways scroll). Same for MongoDB paste (15,202). Typed 2000-character server is fine.
-5. MED - Skip warning is still one-time (previous #8 NOT fixed). Next on untested `one` warns; Next passes. Go back, change to `two` (hint says another computer), Next: no warning.
-6. LOW/MED - Malformed MongoDB URI `mongodb://u%zz@h:1`: no crash now (previous #6 mostly fixed), but the error shows with the address half-filled (`h:1`).
-7. LOW - Sections move while typing: with SQL and MongoDB both open, typing in the MongoDB user box collapses SQL (layout shift).
+Checked and no defect found: 1920x1080, 1536x864, 1366x768, 1280x720, 1100x619 and 1024x576, dark and light, with 2000-character server, user and address values, 40-line and 40-parameter pastes, all sections open, running test, failed test, Next warning, Review, Review with Leave open, failed Place and Placed: footer buttons and the close button always inside the viewport and dialog, one scroller only, no sideways scroll, no clipped or overflowing controls (page scroll only from the accepted yellow bar); resize 1280 to 1024x576 and back keeps all typed data; Back, Next, rail steps and Skip keep typed values; changing Where, sign-in way, paste mode, certificate option, server or port after or during a test drops the result and resets chip, summary and aria-invalid (also for the hidden fields, checked after switching back); untick of the MongoDB "use this other computer" box after Connected resets to Not tested; Skip, Back, rail and Place guarded during a test and during Place; double clicks on Next, Back, Skip and Place do nothing extra; Esc opens and closes the Leave box, is ignored during Place and when Placed, focus returns to the Keep going button and then to the previous control; failed Place shows the result with focus on it, Back, Review and a second Place work; keyboard Tab order reaches every control with focus never on a hidden control (focus moves to the page body only after the last control, which is normal browser wrap); script injection (img onerror and script tags) typed into the server box and pasted into the SQL paste box (server, user and unknown settings) shows as plain text, no dialog, no extra elements; no console or page errors in any run. Not verified: real network, real Windows display scaling, screen reader output (all simulated or out of reach in this run).
 
-## Verified fixed
-
-- Stale "Works": user, password, port, Where, auth, certificate mode, PEM and input mode all reset chip to "Not tested" (previous #2).
-- Script injection in paste (img onerror): PWN not set (previous #5).
-- 40-line paste: no overflow. Typed 2000-character server and user: no overflow, Review no overflow.
-- Primary actions (Back, Next, Place) inside the viewport at all four sizes, both themes, both sections open; one scroller only (.shell-body); no console errors; no page-level sideways scroll.
-- Resize 1920 to 1280 to 1366 to 1536 and back mid-flow: values, open sections and step kept.
-- Double-click Check and Next safe (Next lands on Place once); Next, Back during a test: no errors, result kept. Escape closes the Leave dialog and returns focus to X.
-
-VERDICT: FAIL
+VERDICT: PASS

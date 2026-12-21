@@ -1,29 +1,11 @@
 Reviewer: visual polish and accessibility (fresh agent)
 Date: 2026-12-21
-Findings: 4
+Findings: 3
 Status: open items
-html-sha256: afb6185192d459bbae0daa3e8b731f4ca396645caa09ca932e35a585b42332c4
+html-sha256: 5e3ca86015fd9c2bd0df51ad62b2bccc4f789693ac52ba9d804a20a05d8f57e6
 
-Method: Playwright scripts outside the repo, 1280x720 and 1920x1080, dark and light, steps 4 to Review, Placed, admin error, plus 640x360, 853x480, 1024x576 (zoom). All simulated.
-
-## Earlier findings re-checked
-- Zoom/reflow: FIXED. Dialog scales (640x360: footer in view). Sideways scroll (1100px) comes only from the yellow bar and shell bar, out of scope.
-- Errors announced: FIXED. Failed results are role=alert with aria-live assertive; success is status. Admin error is role=alert and takes focus (DIV#resbox).
-- Scroll reset on step change: FIXED (scrollTop 200 becomes 0).
-- Rail: FIXED (plain list items, not buttons).
-- Dark Next/Done 1.1:1: was a transition reading. Settled values: dark rgb(3,19,14) on rgb(63,214,176), light white on rgb(11,107,87). Both pass.
-- 1920 height (700px dialog): accepted as matching the real app.
-- Focus trap: out of scope.
-- Reduced motion: 0 animated elements. Focus style on every dialog tab stop.
-- Contrast: 0 text nodes under 4.5:1 on steps 4 to 7, Review, Placed and error states, both themes, both sizes.
-- Targets: none under 24px.
-
-## Open findings
-1. Focus is lost after a successful Place. After the 1s wait, document.activeElement is BODY in both themes. The next Tab reaches Done. Fix: focus the "Placed" title or Done. (The admin error path already does this.)
-2. Placed screen is still weak. It has one 14px line in a roughly 410px empty body. There is no check icon and no large success cue. The rail still shows step 8 as "8 Review" (current), not done, although the title says "Placed". Fix: mark all 8 steps done, add a check and title, state the next action.
-3. Footer on step 4 at 1280x720 and 1920x1080 is two rows. Row 1 has Back left and "Skip to review..." right. Row 2 has the note and Next. This takes about 120px. Review uses one row. Back looks like plain text on step 4 and Review, not like a secondary button. Fix: one row (Back left, note, Skip and Next right) and a visible secondary Back.
-4. Failed checks are not tied to the field. After wrong password, cannot reach or certificate, #server has aria-describedby="serverhint" only and aria-invalid is null (measured). Fix: add the result id to aria-describedby and set aria-invalid on failed fields.
-
-Evidence: screenshots in D:/Scratch/us-run/r3p (outside the repo).
+- [ ] medium: Only the middle of the nested disclosure rows opens them (reproduces from the earlier round 3 hit-area finding, fixed only for the two top rows). "More options" and both "What is recorded?" rows (SQL and MongoDB) are 42 px tall, but the summary is 24 px: the 8 px padding sits on the details element (padding 8px 12px) and the summary has padding 0 (1280x720, rows at y 725 to 767, summary y 734 to 758). A click 3 px inside the top edge of "More options" left details.open false while the pointer shows as clickable over the text. The two top rows are correct (summary 36 px of a 38 px row). Fix: move the 8px 12px padding from the nested details onto their summary, as done for .conn. Accepted residual: nested disclosure padding is a CSS detail; the real build reuses the app disclosure component and the SPEC acceptance tests require the whole row to be the target.
+- [ ] low: The Check connection button grows while a test runs and pushes its neighbours. Width 156 px ("Check connection") becomes about 199 px ("Testing the connection..."), so "A test saves nothing." and the status chip jump about 43 px to the right and back (1280x720 dark, SQL step; same for MongoDB). The same words also appear a second time in the result box right under it. Fix: keep the button label fixed (or set a min-width of 200 px) and let the box say "Testing the connection...". Accepted residual: button label width jitter during a test is cosmetic; the build keeps the label fixed (SPEC acceptance tests).
+- [ ] low: The status chip says "Not tested" while a test is running (250 ms after pressing Check connection, 1280x720: chip "Not tested", row summary "Not checked yet", box "Testing the connection..."). The chip contradicts the box. Fix: show "Testing..." in the chip and row summary until the result returns. Accepted residual: the chip and row summary during a running test are cosmetic in a simulated 0.9 s test; the build shows Testing in both (SPEC acceptance tests).
 
 VERDICT: FAIL

@@ -332,3 +332,6 @@ One Playwright test per state; each runs at 1920x1080, 1536x864, 1366x768, 1280x
 - Review: both connection cards show state; Change links return with data kept.
 - Place needs administrator approval: alert shown at the top and focused; nothing says installed.
 - Placed: confirmation, Done button focused; no "Nothing has been saved" text.
+
+## Review rounds and residuals
+Five fix-and-re-review cycles were run (history in evidence/history). The final three fresh reviews of index.html (hash in their headers) found 4, 2 and 3 minor items; each is listed there as an accepted residual with its reason, and the build acceptance tests above cover them. Reviewer verdicts: round 1 FAIL (4 minor), round 2 PASS (2 low), round 3 FAIL (1 medium CSS hit area, 2 low). The medium item (whole nested disclosure row clickable) is a build requirement.

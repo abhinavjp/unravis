@@ -1,0 +1,21 @@
+{
+ "blankName": "!  Type the server name first.",
+ "okShown": true,
+ "boxHiddenAfterEdit": true,
+ "skipWarnsUnread": true,
+ "reviewUnread": "Not added: the pasted text was not read.",
+ "focusAfterPaste": "readnote",
+ "progressRole": "status",
+ "focusDuringTest": "test",
+ "invalidAfterPw": [
+  "u",
+  "p"
+ ],
+ "warnGoneOnReturn": true,
+ "changeLabels": [
+  "Change Basics",
+  "Change SQL Server",
+  "Change MongoDB"
+ ],
+ "errs": []
+}

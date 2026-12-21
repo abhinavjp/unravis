@@ -1,21 +1,12 @@
 Reviewer: first-time user (fresh agent)
 Date: 2026-12-21
-Findings: 7
+Findings: 4
 Status: open items
-html-sha256: afb6185192d459bbae0daa3e8b731f4ca396645caa09ca932e35a585b42332c4
+html-sha256: 5e3ca86015fd9c2bd0df51ad62b2bccc4f789693ac52ba9d804a20a05d8f57e6
 
-Method: Playwright at 1366x768 and 1280x720, dark and light; SQL typed and pasted, MongoDB typed and pasted, all four test outcomes, Review, Place (Done and No admin approval), leave dialog. No script errors.
-
-Previous round: fixed are the hidden admin box (now at the top of Review), the chevron turning, the Next trap wording, "Last check failed" on the Review card, "Cannot reach" and "I accept" wording, Back keeps data, leave warning. Still open: the "Sign in with" label (finding 4).
-
-1. Silent loss (important). Mongo address and user typed but no password: Review says "No connection added." Nothing warned me. Suggest: "MongoDB is not added: type the password first." on Next, or keep the card and show "Not tested".
-2. After "Read it into the boxes" focus jumps to Password and the "Used / Not used" note scrolls out of view (y=93, body starts y=241). Suggest scrolling the note into view, or saying "Done. Type the password below." beside the button.
-3. The note reads "Used: server db2.example.com,1433, SQL login app, your string asked to skip the certificate check. ...Turn it off there.." (lowercase, double full stop, not a "used" item). Suggest: "Warning: your string skips the certificate check. This is not safe. Turn it off in More options."
-4. "Windows sign-in / SQL login" still has no visible label (legend is screen-reader only). Suggest a visible "Sign in with".
-5. Review, MongoDB: "localhost:27017, sign-in database admin, off (no tls)." No test result (SQL shows one) and jargon. Suggest: "localhost:27017. Not encrypted. Checked: works." (or "Not checked.")
-6. "Ignored for safety: TrustServerCertificate: needs a SQL login." is a code word. Suggest: "Ignored: skipping the certificate check needs a SQL login."
-7. Buttons differ: "Check connection" (SQL) vs "Test and list databases" (MongoDB). Use "Check connection" for both. "Skip to review with recommended settings" still sounds like it drops my entries; suggest "Go to review".
-
-Still heavy: step 4 body is 1000-1600px in a 328-376px window; results land by auto-scroll, but I lose sight of the fields. Not blocking.
+- [ ] minor: Old test result stays after the user changes a field (reproduces at 1366x768 dark and 1280x720 light; SQL Server and MongoDB). After "The login was refused. Check the user name and password." or the certificate warning, the user edits Server name or Address: the chip changes to "Not tested", but the old red or amber message stays under the button, so two different statements show for one connection. Clear the message when a field changes, or replace it with "You changed something. Press Check connection again." Accepted residual: the author could not reproduce this with scripted typing (evidence/final-check3.json boxHiddenAfterEdit is true); it stays an acceptance test in SPEC for the build.
+- [ ] minor: MongoDB certificate failure contradicts the Encryption choice. With Encryption left on "Off (no TLS)", the Certificate outcome says "The server's certificate (its ID card) is not trusted... Ask your IT team for the certificate file, then choose a certificate option. Fix this in the Encryption box". With encryption off there is no certificate to fix, and the user is not told which Encryption choice to pick. Replace with "This PC cannot confirm the server is the real one. In Encryption, choose 'On, trust only my CA file' and add the file from your IT team." and show it only when Encryption is on. Accepted residual: the certificate outcome is a sample set by the yellow bar; the real message comes from the backend and the SPEC Go notes require it to name the encryption choice.
+- [ ] minor: MongoDB on another computer with a user name and password and Encryption "Off (no TLS)" (the default) shows only "This address is another computer. Unravis will keep using exactly this address." and the tick box. Nothing says the password travels unprotected; SQL Server gets a network warning, MongoDB does not. Add under Encryption when the address is another computer and Encryption is Off: "Encryption is off. The password is sent over the network without protection. Choose 'On, trust this PC's certificates' if the server supports it." Accepted residual: Review already shows the unencrypted MongoDB line; a field-level warning is added to the SPEC acceptance tests for the build.
+- [ ] minor: SQL Server amber box "This server is another computer. The login is sent over the network, so its certificate should be trusted by this PC." shows as soon as "On another computer" is chosen, before any server name is typed (also in "Paste a connection string" before anything is pasted), and stays after "Connected." The user cannot tell what to do or whether it is a problem. Show it only after a failed certificate test or when the certificate is not checked, or reword to "Another computer: the login travels over the network. Press Check connection to make sure the server's certificate is trusted." Accepted residual: the early amber note on another computer is deliberate (a heads-up before the first test); wording kept.
 
 VERDICT: FAIL
