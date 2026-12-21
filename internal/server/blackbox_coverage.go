@@ -125,12 +125,6 @@ func bbRemovedSpans(m blackbox.Manifest) []coverage.Span {
 	return out
 }
 
-// bbMissingGroups says which window kind each Missing word of a sample belongs to (the group names of the recorder).
-var bbMissingGroups = map[string]string{
-	"redis": coverage.TypeRedis, "mongo": coverage.TypeMongo, "mongoOps": coverage.TypeMongo, "facts": coverage.TypeHostConfig,
-	"paths": coverage.TypePaths, "extraCounters": coverage.TypeExtraCounters, "diskCpu": coverage.TypeDiskCpu,
-}
-
 func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manifest, from, to time.Time) (rec bbCoverageRecorded, truncated bool, unread map[string]bool) {
 	times, unread := map[string][]int64{}, map[string]bool{}
 	rec.Kinds, rec.Failed = times, map[string][]int64{}
@@ -148,7 +142,7 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 		for _, s := range samples {
 			rec.Samples = append(rec.Samples, s.T.UnixMilli())
 			for _, w := range s.Missing {
-				if kind, ok := bbMissingGroups[w]; ok {
+				if kind, ok := coverage.MissingKind(w); ok {
 					rec.Failed[kind] = append(rec.Failed[kind], s.T.UnixMilli())
 				}
 			}

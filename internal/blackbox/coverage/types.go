@@ -24,6 +24,19 @@ var Order = []string{TypeHost, TypeProcesses, TypeEvents, TypeSQL, TypeIISLog, T
 // counters and the processor-disk group (BL-1211 H3). Order stays first: the sparse events rule reads the host row by position.
 var WindowKinds = append(append([]string(nil), Order...), TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters, TypeDiskCpu)
 
+// missingKinds maps the group word a sample lists in Missing (the recorder could not read that group this round) to the window kind it
+// belongs to. Only kinds the window judges on their own appear here.
+var missingKinds = map[string]string{
+	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo, "facts": TypeHostConfig,
+	"paths": TypePaths, "extraCounters": TypeExtraCounters, "diskCpu": TypeDiskCpu,
+}
+
+// MissingKind says which window kind a sample's Missing word names, if it names one of the extra kinds.
+func MissingKind(word string) (string, bool) {
+	k, ok := missingKinds[word]
+	return k, ok
+}
+
 // groups maps each sample group name to its coverage data type.
 // redis, mongo/mongoOps, facts, paths and extraCounters have their own types
 // (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics
