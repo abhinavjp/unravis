@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "item": "p3-servers-pull-window",
+  "title": "servers pull and plan: absolute from/to window (UTC, from included, to not included) on CLI, MCP, Code Mode and the route (BL-NEW-C)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "servers pull and plan: absolute from/to window (UTC, from included, to not included) on CLI, MCP, Code Mode and the route (BL-NEW-C)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p3-servers-pull-window\",\"thread\":null,\"backlog\":[]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p3-servers-pull-window",
+    "thread": null,
+    "backlog": []
+  }
+}
