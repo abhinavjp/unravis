@@ -66,7 +66,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .field{display:grid;gap:6px}
 .field>label,.lbl{font-weight:600;font-size:14px}.stp{font-size:13px}.lead{font-size:16px}
 .field .opt{font-weight:400;color:var(--text-2)}
-input[type=text],input[type=password],textarea,select{width:100%;min-height:40px;padding:8px 12px;background:var(--bg);border:1px solid var(--control-line);border-radius:var(--r)}
+input[type=text],input[type=password],textarea,select{width:100%;min-height:44px;padding:8px 12px;background:var(--bg);border:1px solid var(--control-line);border-radius:var(--r)}
 textarea{min-height:64px;resize:vertical}
 [aria-invalid=true]{border-color:var(--bad)}
 .hint{color:var(--text-2);font-size:13px}
@@ -77,7 +77,7 @@ textarea{min-height:64px;resize:vertical}
 .chips li{padding:2px 10px;background:var(--surface-2);border-radius:var(--r);font-size:13px}
 .keybox{display:grid;gap:14px;padding:16px;background:var(--surface-2);border-radius:var(--r)}
 .check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
-.check input{margin-top:3px;width:16px;height:16px;accent-color:var(--accent)}
+.check input{margin-top:1px;width:20px;height:20px;accent-color:var(--accent)}
 .check b{font-weight:600}
 /* footer bar inside card */
 .bar{display:flex;align-items:center;gap:12px;padding:16px 32px;border-top:1px solid var(--line)}
@@ -159,7 +159,7 @@ dl.sum dt{color:var(--text-2)}dl.sum dd{margin:0}
           <p class="err" id="titleErr" role="alert" hidden></p>
         </div>
         <div class="field">
-          <label for="envs">Environments <span class="opt">(optional)</span></label>
+          <label for="envs">Environments (optional)</label>
           <textarea id="envs" rows="2" placeholder="Client A production, Client A staging"></textarea>
           <p class="hint">Separate names with commas.</p>
           <div id="envList"></div>
@@ -235,21 +235,21 @@ function renderName(){
   $('#ckErr').hidden=!mis;$('#ck').setAttribute('aria-invalid',short?'true':'false');
   $('#ck2').setAttribute('aria-invalid',mis?'true':'false');
 }
-const GAL=[['pc','Find on this PC','Looks for what is here','','Start here'],['mongo','MongoDB','API audit logs and app data','The data you investigate'],['sql','SQL Server','Slow calls, Query Store','The data you investigate'],['redis','Redis','Cache health','The data you investigate'],['files','Files','IIS, app logs, exports',''],['blackbox','Blackbox','Machine health over time','What the recorder collects']];
+const GAL=[['pc','Find on this PC','Looks for what is here','','Start here'],['mongo','MongoDB','API audit logs and app data','The data you investigate','','Also recorded by a Blackbox: web-a'],['sql','SQL Server','Slow calls, Query Store','The data you investigate'],['redis','Redis','Cache health','The data you investigate','','Also recorded by a Blackbox: web-a'],['files','Files','IIS, app logs, exports',''],['blackbox','Blackbox','Machine health over time','What the recorder collects']];
 const ST={iis:'Found',ev:'Found',app:'Works',sql:'Not readable yet'};
 function renderSources(){
  const view=S.add?'form':(S.scanView?'scan':'list');
  $('#gal').hidden=view!=='list';$('#scanView').hidden=view!=='scan';$('#addForm').hidden=view!=='form';
  const p=[...S.picked].map(id=>SRC.find(x=>x.id===id)).filter(Boolean);
  $('#rail').innerHTML='<div class="railtop"><h4>Your sources</h4><span class="cnt" aria-hidden="true">'+p.length+'</span></div>'+(p.length?'<ul class="ritems">'+p.map(x=>'<li><span>'+esc(x.n)+'</span><button type="button" class="btn small q" data-rm="'+x.id+'" aria-label="Remove '+esc(x.n)+'">Remove</button></li>').join('')+'</ul>':'<p class="empty">Nothing added yet. Pick a kind above.</p>')+'<p class="tray" role="status">'+p.length+(p.length===1?' source':' sources')+' ready to add</p>'+(S.note?'<p class="hint" role="status">'+esc(S.note)+'</p>':'');
- $('#gal').innerHTML='<h3>What do you want to add?</h3><ul class="tiles">'+GAL.map(t=>'<li><button type="button" class="tile'+(t[0]==='pc'?' start':'')+'" data-tile="'+t[0]+'"><span class="tname">'+t[1]+(t[4]?'<span class="badge">'+t[4]+'</span>':'')+'</span><span class="hint">'+t[2]+'</span>'+(t[3]?'<span class="hint sm">'+t[3]+'</span>':'')+'</button></li>').join('')+'</ul><p class="hint">Something on another computer? Pick its type above and type the address.</p><div class="dropzone" role="button" tabindex="0" data-proto-inert>Or drop files or a folder here</div>';
+ $('#gal').innerHTML='<h3>What do you want to add?</h3><ul class="tiles">'+GAL.map(t=>'<li><button type="button" class="tile'+(t[0]==='pc'?' start':'')+'" data-tile="'+t[0]+'"><span class="tname">'+t[1]+(t[4]?'<span class="badge">'+t[4]+'</span>':'')+'</span><span class="hint">'+t[2]+'</span>'+(t[3]?'<span class="hint sm">'+t[3]+'</span>':'')+(t[5]?'<span class="hint sm">'+t[5]+'</span>':'')+'</button></li>').join('')+'</ul><p class="hint">Something on another computer? Pick its type above and type the address.</p><div class="dropzone" role="button" tabindex="0" data-proto-inert>Or drop files or a folder here</div>';
  renderScan();addForm();
  $('#sfoot').hidden=view==='form';
 }
 function renderScan(){
  const a=$('#scanView');if(!S.scanView){return}
  const top='<div class="cardbar"><button class="btn small" type="button" data-back>Back to the list</button></div><h3>Find on this PC</h3><p class="hint">Unravis looks at this computer and shows what it found. It reads file names and sizes only.</p>';
- const go='<div class="acts0"><button class="btn primary" type="button" data-scan'+(S.scan==='loading'?' disabled':'')+'>'+(S.scan==='idle'?'Look on this PC':'Look again')+'</button>'+(S.scan==='loading'?' <button class="btn" type="button" data-stop>Stop looking</button>':'')+'</div>';
+ const go='<div class="acts0"><button class="btn primary" type="button" data-scan'+(S.scan==='loading'?' disabled':'')+'>'+((S.scan==='idle'||S.scan==='loading')?'Look on this PC':'Look again')+'</button>'+(S.scan==='loading'?' <button class="btn" type="button" data-stop>Stop looking</button>':'')+'</div>';
  let body='';
  if(S.scan==='loading')body='<div class="prog" role="progressbar" aria-label="Looking"><i></i></div><p class="hint" role="status">Checking this computer. This can take a minute.</p>';
  else if(S.scan==='fail')body='<p class="hint">The scan is not available right now.</p><div><button class="btn small" type="button" data-scan>Try again</button></div>';
@@ -291,7 +291,7 @@ function sqlBody(){const f=F.sql,w=f.auth==='windows';
 function mongoBody(){const f=F.mongo;
  const tlsx=(f.tls==='custom'?'<div class="field"><label for="ca">Certificate authority file (.pem or .crt)</label><input id="ca" type="file" accept=".pem,.crt" data-f="ca"></div>':'')+(f.tls==='insecure'?'<p class="banner warn" role="alert">Certificate checks are off. Traffic stays encrypted, but the server is not verified. Use only on a network you trust.</p>':'')+(f.tls==='off'?'<p class="banner warn" role="alert">Traffic is not encrypted. Use only on a trusted local network.</p>':'');
  const dbs=f.dbs.length?'<div class="sec"><h4>Databases found</h4><p class="hint">Tick what is in each database. A database with neither tick is not read.</p>'+f.dbs.map(d=>'<div class="row2"><b>'+d+'</b><label class="check"><input type="checkbox" data-tick2="'+d+':audit"'+(f.tick[d+':audit']?' checked':'')+'><span>API audit logs</span></label><label class="check"><input type="checkbox" data-tick2="'+d+':app"'+(f.tick[d+':app']?' checked':'')+'><span>Application data</span></label></div>').join('')+'</div>':'';
- return '<p class="hint">Use a read-only user. Unravis only reads.</p>'+readout(f.read)+'<div class="field"><label for="saved">Use a saved connection</label><select id="saved" data-f="saved"><option>Type a new connection</option></select></div>'+fld('uri','Connection address',f.uri,{ph:'mongodb://host:27017',hint:'For example: mongodb://host:27017. You can paste a full address with the user name, then press Read it into the boxes.',max:2000,bad:f.res&&f.res[3]==='uri'})+'<div><button class="btn small" type="button" data-act="read">Read it into the boxes</button> <span class="err" role="alert">'+esc(f.pasteMsg||'')+'</span></div>'+sel('tls','Encryption and server trust',f.tls,[['system','On: verify the certificate'],['custom','On: use a certificate file'],['insecure','On: skip verification (advanced)'],['uri','As set in the address'],['off','Off']])+tlsx+fld('coll','Audit log collection',f.coll,{hint:'The collection that holds the API audit log. The usual name is ApiAuditLog.'})+'<div class="three">'+fld('user','User name (optional)',f.user,{max:200})+'<div class="field"><label for="pw">Password (optional)</label><input id="pw" data-f="pw" type="'+(f.show?'text':'password')+'" value="'+esc(f.pw)+'" autocomplete="new-password"><button type="button" class="linkish" data-act="show" style="justify-self:start">'+(f.show?'Hide password':'Show password')+'</button></div>'+fld('auth','Login database (optional)',f.auth,{max:120})+'</div>'+tick('rem','Remember password',f.rem,RH)+'<div><button class="btn small" type="button" data-act="test">Test and list databases</button></div>'+res(f.res)+dbs+'<p class="hint">A connection shows MongoDB as it is now. Earlier hours come from its log files.</p><div class="acts"><button class="btn small primary" type="button" data-act="add"'+(f.dbs.length&&!f.stale?'':' disabled')+'>Add to case</button><span class="hint">'+(f.dbs.length&&!f.stale?'':'Test first, then tick the databases to add.')+'</span></div>'}
+ return readout(f.read)+'<div class="field"><label for="saved">Use a saved connection</label><select id="saved" data-f="saved"><option>Type a new connection</option></select></div>'+fld('uri','Connection address',f.uri,{ph:'mongodb://host:27017',hint:'For example: mongodb://host:27017. You can paste a full address with the user name, then press Read it into the boxes.',max:2000,bad:f.res&&f.res[3]==='uri'})+'<div><button class="btn small" type="button" data-act="read">Read it into the boxes</button> <span class="err" role="alert">'+esc(f.pasteMsg||'')+'</span></div>'+sel('tls','Encryption and server trust',f.tls,[['system','On: verify the certificate'],['custom','On: use a certificate file'],['insecure','On: skip verification (advanced)'],['uri','As set in the address'],['off','Off']])+tlsx+fld('coll','Audit log collection',f.coll,{hint:'The collection that holds the API audit log. The usual name is ApiAuditLog.'})+'<div class="three">'+fld('user','User name (optional)',f.user,{max:200})+'<div class="field"><label for="pw">Password (optional)</label><input id="pw" data-f="pw" type="'+(f.show?'text':'password')+'" value="'+esc(f.pw)+'" autocomplete="new-password"><button type="button" class="linkish" data-act="show" style="justify-self:start">'+(f.show?'Hide password':'Show password')+'</button></div>'+fld('auth','Login database (optional)',f.auth,{max:120})+'</div>'+tick('rem','Remember password',f.rem,RH)+'<div><button class="btn small" type="button" data-act="test">Test and list databases</button></div>'+res(f.res)+dbs+'<p class="hint">A connection shows MongoDB as it is now. Earlier hours come from its log files.</p><div class="acts"><button class="btn small primary" type="button" data-act="add"'+(f.dbs.length&&!f.stale?'':' disabled')+'>Add to case</button><span class="hint">'+(f.dbs.length&&!f.stale?'':'Test first, then tick the databases to add.')+'</span></div>'}
 function redisBody(){const f=F.redis,bad=f.res&&f.res[3];
  const paste=f.mode==='paste'?'<div class="field"><label for="rcs">Redis address</label><input id="rcs" data-f="paste" type="text" value="'+esc(f.paste)+'" placeholder="redis://reader:...@10.0.0.5:6379"><p class="hint">Press Read it into the boxes. The password is not copied.</p></div><div><button class="btn small" type="button" data-act="read">Read it into the boxes</button> <span class="err" role="alert">'+esc(f.pasteMsg)+'</span></div>':'';
  const boxes=f.mode==='box'?readout(f.read)+'<div class="two">'+fld('host','Server',f.host,{ph:'127.0.0.1',hint:'The name or address of the computer that runs Redis.',bad:bad==='host'})+fld('port','Port',f.port,{hint:'Redis usually listens on port 6379.',bad:bad==='port'})+'</div><div class="two">'+fld('user','User name (optional)',f.user,{ph:'unravis-bb',hint:'Leave it empty to use the default user. Needs Redis 6 or newer.'})+'<div class="field"><label for="pw">Password (optional)</label><input id="pw" data-f="pw" type="'+(f.show?'text':'password')+'" value="'+esc(f.pw)+'" autocomplete="new-password"'+(bad==='pw'?' aria-invalid="true"':'')+'><button type="button" class="linkish" data-act="show" style="justify-self:start">'+(f.show?'Hide password':'Show password')+'</button></div></div>'+tick('rem','Remember password',f.rem,RH)+fld('name','Name (optional)',f.name,{ph:'Orders cache',hint:'Shown in the list of saved connections.'}):'';
@@ -362,7 +362,7 @@ function render(){
   if(S.step==='review')$('#reviewBody').innerHTML=reviewBody();
   if(S.step==='name')renderName();
   const nameBad=titleProblem($('#title').value)!==null||keyProblem()!==null;
-  const n=S.picked.size;$('#chosen').hidden=S.step==='name';$('#chosen').textContent=n+(n===1?' source chosen':' sources chosen');
+  const n=S.picked.size;$('#chosen').textContent=n+(n===1?' source chosen':' sources chosen');
   const last=S.step==='review',done=S.made==='done',making=S.made==='making';
   $('#bar').hidden=done;
   $('#backBtn').hidden=S.step==='name';$('#backBtn').disabled=making;
