@@ -2576,7 +2576,7 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
     $questions = @()
     try {
         $json = $stdout | ConvertFrom-Json -ErrorAction Stop
-        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)] To close: $($f.close)" }) }
+        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)]$(if ($f.note) { " Why: $($f.note)" }) To close: $($f.close)" }) }
     } catch { return (& $result $false "Completeness check failed and its answer cannot be read: $stdout" @()) }
     if (-not $questions.Count) { return (& $result $false 'Completeness check failed (exit 1) but named no question. A release is refused (fail closed).' @()) }
     $lines = for ($i = 0; $i -lt $questions.Count; $i++) { '  ' + ($i + 1) + '. ' + $questions[$i] }
