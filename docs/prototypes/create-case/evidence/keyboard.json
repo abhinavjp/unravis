@@ -1,0 +1,23 @@
+{
+ "html": "index.html",
+ "htmlSha256": "902055b22f10e88128a170fdbef00b73bc1272810f984b899ba8d11d67888ab5",
+ "generatedAt": "2026-12-21T17:44:51.907Z",
+ "tabOrder": [
+  "summary \"Prototype only: jump to a screen\"",
+  "button \"Blackbox\"",
+  "button \"Servers\"",
+  "button \"AI access\"",
+  "input \"on\"",
+  "button \"Glossary\"",
+  "select \"Show and type times in\"",
+  "button \"Theme: dark. Change theme\"",
+  "button \"What is a case? A case is one place for \"",
+  "button#leaveBtn \"← Leave the guide\"",
+  "button \"1Name\"",
+  "input#title \"\"",
+  "textarea#envs \"\"",
+  "input#ownKey \"on\"",
+  "button#nextBtn \"Next\""
+ ],
+ "focusReturn": []
+}

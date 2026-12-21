@@ -1,2 +1,0 @@
-# Round 3: visual polish and accessibility (fresh Sonnet, dark and light)
-Fixed: blocker (form space at 1280x720, nutshell and headings hidden while a form is open, sticky form actions); focus return; Next aria-disabled with reason; stepper aria-current; role=status on the reason line; 24 px help target. Deferred (see SPEC 9d): quiet Leave link, name column balance, duplicate error sentence, one-solid-primary on forms. Contrast measured AA in both themes. Round 4 = automated suite after fixes, 0 failures.

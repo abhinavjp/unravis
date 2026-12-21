@@ -71,7 +71,31 @@ Remaining differences, each with reason:
 6. Banner "earlier answers" hidden once the case is made; sub-line says what is saved.
 7. Heading "Another computer or database".
 
-## 3. States (each has a screenshot in screens/)
+## States
+- name-empty - Name step, nothing typed yet
+- name-error - Name step, name too short or too long
+- name-filled - Name step, valid name, environments listed
+- name-key - Name step, own case key turned on
+- name-resumed - Name step after leaving and coming back
+- src-list - Sources, tiles and empty rail
+- src-loading - Find on this PC, looking
+- src-found - Find on this PC, found list
+- src-none - Find on this PC, found nothing
+- src-fail - Find on this PC, could not look
+- src-other - SQL Server form
+- src-mongo - MongoDB form
+- src-redis - Redis form
+- src-added - Sources with sources added
+- rev-empty - Review with no sources
+- rev-ready - Review, ready to create
+- rev-blocked - Review, history tick missing
+- rev-making - Creating the case
+- rev-fail - Creating failed
+- rev-done - Case made, one source not read
+- leave - Leave the guide dialog
+
+Screenshots for these states are in screens/ (1440x900, dark) and evidence/shots/.
+
 01 name-empty, 02 name-error, 03 name-filled, 04 name-key, 05 name-resumed, 06 src-list, 07 src-added, 08 src-loading, 09 src-found, 10 src-none, 11 src-fail, 12 src-other (SQL form), 13 src-mongo, 14 src-redis, 15 rev-empty, 16 rev-blocked, 17 rev-ready, 18 rev-making, 19 rev-done, 20 rev-fail, 21 leave, 22 sql-read-from-string, 23 sql-testing, 24 sql-connected, 25 mongo-read-from-address, 26 mongo-connected. Not in the prototype: saved MongoDB connections, files form, host and time-zone rows, duplicate-name note, scan stale, Blackbox card.
 
 ## 4. Interactions
@@ -192,5 +216,35 @@ NOT verified: Mongo and Redis forms by keyboard only; Windows display scaling in
 ### 9e. Backend requirements (unchanged from BASELINE Backend trace)
 POST /api/cases, POST /api/sources, POST /api/connections/test and /remember, /api/sql-connections (+test, access, delete), /api/redis-connections. Handler request and response bodies for create case and add source remain UNVERIFIED (BASELINE Unverified). The unified password tick needs the wizard to send the tick instead of fixed flags (Redis wizardRedisSave.ts:26 always true, Mongo wizardSubmitApi.ts:39 always false) and no Go change; D3b decides the Redis default.
 
-### 9f. Acceptance tests (Playwright outline, one per state; implement in tools/e2e against the real app)
+### 9f. Journeys (implement in tools/e2e against the real app)
 For each of the 21 states in section 3, at 1920x1080, 1536x864, 1366x768, 1280x720, dark and light: (1) no page scroll; at most one scroller; (2) Back and Next inside the viewport; (3) no text clipped; (4) every control has a label; contrast AA. Journeys: J1 name to review to create with keyboard only; J2 SQL fail then fix then add (wrong host, wrong password, certificate); J3 MongoDB paste address, Fill the boxes, Not applied rows, test, tick databases, add; J4 Redis add with and without Remember password (D3b variant); J5 resize 1920 to 1280 mid-form keeps every typed value; J6 leave dialog: focus in, Tab trapped, Esc returns focus; J7 typed password never appears in DOM markup, review, network body of case create; J8 80 and 81 character names.
+
+Changes existing screen: yes
+
+## Simulated vs Verified
+VERIFIED in this prototype by Playwright (tools/prototypes/viewport-run.mjs and evidence/verify.mjs): layout, scrolling, clipping, contrast, focus and keyboard behaviour for every state at 1920x1080, 1536x864, 1366x768 and 1280x720 (125 and 150 percent Windows scaling are those two sizes in CSS pixels, emulated, not run on a Windows display), dark and light; data kept on resize; the typed password never in page markup; Leave dialog focus trap.
+SIMULATED (prototype only): every connection test result, the scan, case creation and its progress, the Blackbox tile, drag and drop. Connection-string parsing runs in the page only. Nothing here talks to the Unravis server, so no backend behaviour is verified; see BASELINE.md Backend trace and Unverified.
+
+## Acceptance tests
+- name-empty: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- name-error: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- name-filled: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- name-key: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- name-resumed: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-list: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-loading: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-found: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-none: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-fail: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-other: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-mongo: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-redis: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- src-added: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-empty: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-ready: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-blocked: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-making: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-fail: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- rev-done: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- leave: Playwright, 4 viewports x 2 themes: no sideways page scroll, at most one scroller, primary action and Back visible, text contrast AA, focus ring on first tab stop; plus the wording of section 5 for this state appears exactly.
+- Journeys J1 to J8 are listed in section 9f.
