@@ -147,22 +147,40 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
 }
 
 /**
- * Informational only (never a problem, never changes a setting): the two Windows features that turn a worker-planted link into a network
- * connection by the owner. Optional hardening, needs admin: `fsutil behavior set SymlinkEvaluation L2R:0` (WORKER-ISOLATION.md).
+ * Pure: `fsutil behavior query SymlinkEvaluation` prints four lines in a fixed order (local-to-local, local-to-remote, remote-to-local,
+ * remote-to-remote), each ending ENABLED or DISABLED, e.g. "Local-to-remote symbolic link evaluation is: ENABLED". Returns
+ * { l2l, l2r, r2l, r2r } as booleans (true = enabled), or null for anything else (garbled, localised, wrong count): unknown is a problem.
  */
+export function parseSymlinkEvaluation(text) {
+  const lines = String(text ?? '').split(/\r?\n/u).map((l) => l.trim()).filter(Boolean);
+  const states = lines.map((l) => /:\s*(ENABLED|DISABLED)\s*$/u.exec(l)?.[1]);
+  if (lines.length !== 4 || states.some((v) => !v)) return null;
+  const names = ['l2l', 'l2r', 'r2l', 'r2r'], words = [/local-to-local/iu, /local-to-remote/iu, /remote-to-local/iu, /remote-to-remote/iu];
+  if (lines.some((l, i) => !words[i].test(l))) return null;
+  return Object.fromEntries(names.map((n, i) => [n, states[i] === 'ENABLED']));
+}
+
+/**
+ * Required check: while Windows evaluates local links that point at remote paths, a link the worker plants in a folder the owner reads
+ * (outbox) makes the owner's process connect to that host with the owner's credential. Disabled (L2R:0) closes that for every owner-side
+ * read of worker files that remains (job records, effort times, the bundle copy: best-effort path checks cannot be made race-free).
+ * Fix: the installer's -HardenLinks (admin). Unreadable is a problem too.
+ */
+export function linkProblem(run = runCommand) {
+  let parsed = null;
+  try { parsed = parseSymlinkEvaluation(out(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
+  if (!parsed) return 'local-to-remote symbolic link evaluation cannot be read (fsutil behavior query SymlinkEvaluation)';
+  return parsed.l2r ? 'local-to-remote symbolic link evaluation is enabled (run the installer with -HardenLinks, elevated)' : null;
+}
+
+/** Informational only (never a problem, never changes a setting): the WebClient service, the other half of that network path. */
 export function hardeningInfo(run = runCommand) {
-  const line = (r) => (out(r) ?? '').split(/\r?\n/u).map((l) => l.trim()).filter(Boolean).join(' ').slice(0, 200);
-  let l2r = 'unknown', web = 'unknown';
+  let web = 'unknown';
   try {
-    const q = line(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()));
-    const m = /Local to remote symbolic links are (enabled|disabled)/iu.exec(q) ?? /L2R:(\d)/u.exec(q);
-    if (m) l2r = /enabled|1/iu.test(m[1]) ? 'enabled' : 'disabled';
-  } catch { /* informational */ }
-  try {
-    const q = line(run('sc.exe', ['query', 'WebClient'], process.cwd()));
+    const q = (out(run('sc.exe', ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
     if (/RUNNING/u.test(q)) web = 'running'; else if (/STOPPED/u.test(q)) web = 'stopped'; else if (/1060/u.test(q)) web = 'not installed';
   } catch { /* informational */ }
-  return [`SymlinkEvaluation local-to-remote links: ${l2r}${l2r === 'enabled' ? ' (optional: fsutil behavior set SymlinkEvaluation L2R:0, admin)' : ''}`, `WebClient service: ${web}`];
+  return [`WebClient service: ${web} (left alone: it may serve other things)`];
 }
 
 /**
@@ -183,6 +201,8 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
   ];
   const probe = probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
   if (probe) problems.push(probe);
+  const links = linkProblem(run);
+  if (links) problems.push(links);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
   return { problem: problems[0] ?? null, problems, iso, worker, info: hardeningInfo(run) };

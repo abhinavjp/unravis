@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, submit } from './isolation.mjs';
-import { hardeningInfo } from './isolation.mjs';
+import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
 import { launchOne, readSecrets, requestProblem, workerEnv } from './launcher.mjs';
 import { runChecks } from './probe.mjs';
 
@@ -132,7 +132,9 @@ test('isolation status fails closed until every check passes', () => {
     fs.writeFileSync(path.join(wroot, 'runtime', 'worker.json'), JSON.stringify(w));
     const facts = () => ({ ...goodFacts(), execute: [w.node], arguments: [path.join(wroot, 'runtime', 'launcher.mjs')] });
     const tree = 't'.repeat(40);
+    let l2r = 'DISABLED';
     const run = (cmd, args) => {
+      if (cmd === 'fsutil') return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
       if (args[0] === 'hash-object') return { status: 0, stdout: `h-${path.basename(args.at(-1))}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
@@ -144,6 +146,9 @@ test('isolation status fails closed until every check passes', () => {
     assert.match(status().problem, /no probe result/u);
     fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), JSON.stringify(goodProbe()));
     assert.equal(status().problem, null);
+    l2r = 'ENABLED';
+    assert.match(status().problem, /local-to-remote .* enabled/u);
+    l2r = 'DISABLED';
     assert.match(isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts: () => null }).problem, /could not be read/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
@@ -194,13 +199,28 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
   assert.deepEqual(failing({ cmd: () => `"x","S-1-5-21-owner"` }), ['runs as the worker account']);
 });
 
-test('hardening info is informational: reports link evaluation and WebClient, changes nothing, survives unknown output', () => {
+const SAMPLE = (l2r) => `Local-to-local symbolic link evaluation is: ENABLED\r\nLocal-to-remote symbolic link evaluation is: ${l2r}\r\nRemote-to-local symbolic link evaluation is: DISABLED\r\nRemote-to-remote symbolic link evaluation is: DISABLED\r\n`;
+
+test('SymlinkEvaluation: real output parsed; enabled is a problem, disabled passes, garbled or unreadable fails closed', () => {
+  assert.deepEqual(parseSymlinkEvaluation(SAMPLE('ENABLED')), { l2l: true, l2r: true, r2l: false, r2r: false });
+  assert.deepEqual(parseSymlinkEvaluation(SAMPLE('DISABLED')), { l2l: true, l2r: false, r2l: false, r2r: false });
+  for (const bad of ['', null, 'garbage', 'Local-to-remote symbolic link evaluation is: ENABLED', SAMPLE('MAYBE'), `${SAMPLE('DISABLED')}extra line: ENABLED`,
+    SAMPLE('DISABLED').split('\r\n').reverse().join('\r\n'), 'Lokal-zu-lokal: ENABLED\nLokal-zu-remote: DISABLED\nA: DISABLED\nB: DISABLED']) {
+    assert.equal(parseSymlinkEvaluation(bad), null, String(bad));
+  }
+  const run = (text, status = 0) => () => ({ status, stdout: text });
+  assert.match(linkProblem(run(SAMPLE('ENABLED'))), /is enabled .*-HardenLinks/u);
+  assert.equal(linkProblem(run(SAMPLE('DISABLED'))), null);
+  assert.match(linkProblem(run('garbage')), /cannot be read/u);
+  assert.match(linkProblem(run(SAMPLE('DISABLED'), 5)), /cannot be read/u);
+  assert.match(linkProblem(() => { throw new Error('x'); }), /cannot be read/u);
+});
+
+test('status requires link hardening: a machine that passes everything else still fails while L2R is enabled', () => {
   const calls = [];
-  const run = (cmd, args) => { calls.push(cmd); return cmd === 'fsutil' ? { status: 0, stdout: 'Local to remote symbolic links are enabled\r\nRemote to local ... disabled\r\n' } : { status: 0, stdout: 'STATE : 4  RUNNING' }; };
-  const info = hardeningInfo(run);
-  assert.match(info[0], /local-to-remote links: enabled .*L2R:0/u);
-  assert.match(info[1], /WebClient service: running/u);
-  assert.deepEqual([...new Set(calls)].sort(), ['fsutil', 'sc.exe']);
+  const info = hardeningInfo((cmd) => { calls.push(cmd); return { status: 0, stdout: 'STATE : 4  RUNNING' }; });
+  assert.match(info[0], /WebClient service: running .*left alone/u);
+  assert.deepEqual(calls, ['sc.exe']); // informational: only a query, nothing changed
   assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
-  assert.match(hardeningInfo(() => { throw new Error('x'); })[1], /unknown/u);
+  assert.match(hardeningInfo(() => { throw new Error('x'); })[0], /unknown/u);
 });
