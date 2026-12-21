@@ -11,7 +11,7 @@
 html[data-theme=dark]{--bg:#050807;--surface:#0a0f0d;--surface-2:#101714;--line:#1a2621;--line-soft:#131c18;--control-line:#6b8478;--text:#eef3f1;--text-2:#93a39b;--accent:#3fd6b0;--accent-ink:#03130e;--warn:#e3b341;--bad:#ff7b72;--focus:#7ff0d0;--tint-accent:rgb(63 214 176/14%);--tint-warn:rgb(227 179 65/14%);--tint-bad:rgb(255 123 114/14%);--tint-grey:rgb(147 163 155/14%)}
 html[data-theme=light]{--bg:#f5f5f3;--surface:#fff;--surface-2:#eeeeeb;--line:#d9d9d4;--line-soft:#e8e8e3;--control-line:#74808f;--text:#16191d;--text-2:#4a525c;--accent:#0b6b57;--accent-ink:#fff;--warn:#96600a;--bad:#b02a3d;--focus:#0b6b57;--tint-accent:rgb(11 107 87/10%);--tint-warn:rgb(150 96 10/10%);--tint-bad:rgb(176 42 61/10%);--tint-grey:rgb(74 82 92/10%)}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "IBM Plex Sans","Segoe UI Variable Text",system-ui,sans-serif;font-feature-settings:"tnum" 1}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "IBM Plex Sans","Segoe UI Variable Text",system-ui,sans-serif;font-feature-settings:"tnum" 1;height:100vh;overflow:hidden;display:flex;flex-direction:column}
 h1,h2,h3,h4,p{margin:0}
 h1,h2,h3,h4{font-weight:600;letter-spacing:-.01em}
 button,input,textarea,select{font:inherit;color:inherit}
@@ -40,11 +40,11 @@ button,input,textarea,select{font:inherit;color:inherit}
 .st{display:inline-block;padding:1px 8px;border-radius:var(--r);font-size:12px;background:var(--tint-grey);color:var(--text-2);white-space:nowrap}
 .st.ok{background:var(--tint-accent);color:var(--accent)}.st.warn{background:var(--tint-warn);color:var(--warn)}.st.bad{background:var(--tint-bad);color:var(--bad)}
 /* page */
-.page{max-width:880px;margin:0 auto;padding:32px 24px 56px}
+.page{flex:1;min-height:0;width:100%;max-width:1040px;margin:0 auto;padding:20px 24px 24px;display:flex;flex-direction:column}
 .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
 .head h1{font-size:24px}
-.sub{color:var(--text-2);font-size:13px;margin-bottom:24px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
+.sub{color:var(--text-2);font-size:13px;margin-bottom:8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);flex:1;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden}.card>[id^=v-]{flex:1;min-height:0;overflow:auto;background:linear-gradient(var(--surface) 30%,transparent) center top,linear-gradient(transparent,var(--surface) 70%) center bottom,radial-gradient(farthest-side at 50% 0,rgb(0 0 0/30%),transparent) center top,radial-gradient(farthest-side at 50% 100%,rgb(0 0 0/30%),transparent) center bottom;background-repeat:no-repeat;background-size:100% 40px,100% 40px,100% 10px,100% 10px;background-attachment:local,local,scroll,scroll}.seg{display:inline-flex;border:1px solid var(--control-line);border-radius:var(--r);overflow:hidden;width:max-content}.seg button{border:0;background:transparent;padding:4px 14px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--tint-accent);color:var(--accent);font-weight:600}.row{padding:8px 0!important}.stepper,.bar{flex:none}#v-name .body{grid-template-columns:1.25fr 1fr;align-items:start;column-gap:40px}#v-name .body>div:first-child{grid-column:1/-1}#v-name .keybox{grid-column:2;grid-row:2/4}#v-name .body>.field:nth-of-type(1){grid-column:1}.srclist{max-height:168px;overflow:auto;border-top:1px solid var(--line-soft)}.drawer{display:grid;gap:14px;position:absolute;top:0;right:0;bottom:0;width:380px;z-index:5;background:var(--surface);border-left:1px solid var(--control-line);padding:24px;overflow:auto;box-shadow:-8px 0 24px rgb(0 0 0/25%);align-content:start}.drawer h4{font-size:16px}
 /* stepper */
 .stepper{display:flex;align-items:center;padding:20px 32px;border-bottom:1px solid var(--line);gap:0}
 .stp{display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;color:var(--text-2);cursor:pointer;font-size:14px}
@@ -54,7 +54,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .stp[disabled]{opacity:.55;cursor:default}
 .rule{flex:1;height:1px;background:var(--line);margin:0 16px}
 .rule.done{background:var(--accent)}
-.body{padding:32px;display:grid;gap:24px}
+.body{padding:24px 32px;display:grid;gap:20px}
 .body h2{font-size:22px;line-height:1.2}
 .lead{color:var(--text-2);max-width:62ch}
 .field{display:grid;gap:6px}
@@ -83,7 +83,7 @@ textarea{min-height:64px;resize:vertical}
 /* sources */
 .sec{display:grid;gap:10px}
 .sec h3{font-size:16px}
-.scanbar{display:flex;justify-content:space-between;align-items:center;gap:16px}
+#scanArea{min-width:0}.scanbar{display:flex;justify-content:space-between;align-items:center;gap:16px}
 .group{display:grid;gap:0}
 .group h4{font-size:13px;color:var(--text-2);font-weight:600;padding:10px 0 6px}
 .row{display:grid;grid-template-columns:24px 1fr auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line-soft)}
@@ -110,8 +110,9 @@ dl.sum dt{color:var(--text-2)}dl.sum dd{margin:0}
 .scrim.open{display:grid}
 .dlg{width:440px;background:var(--surface);border:1px solid var(--control-line);border-radius:var(--r);padding:24px;display:grid;gap:12px}
 .dlg .acts{display:flex;justify-content:flex-end;gap:8px}
-[hidden]{display:none!important}
-@media (max-width:640px){.page{padding:16px 12px}.body{padding:16px}.stepper{padding:12px 16px}.bar{padding:12px 16px;flex-wrap:wrap}dl.sum{grid-template-columns:1fr}.head{flex-wrap:wrap;gap:8px}.scanbar{flex-direction:column;align-items:flex-start}.row{grid-template-columns:24px 1fr}.row .meta{grid-column:2}.tbl{display:block;overflow-x:auto}}
+[hidden]{display:none!important}.drawer[hidden]{display:none!important}
+@media (max-width:900px){#v-name .body{grid-template-columns:1fr}#v-name .keybox{grid-column:1;grid-row:auto}.drawer{width:100%}}
+@media (max-width:640px){.page{padding:16px 12px}.body{padding:16px}.stepper{padding:12px 16px}.bar{padding:12px 16px;flex-wrap:wrap}dl.sum{grid-template-columns:1fr}.head{flex-wrap:wrap;gap:8px}#scanArea{min-width:0}.scanbar{flex-direction:column;align-items:flex-start}.row{grid-template-columns:24px 1fr}.row .meta{grid-column:2}.tbl{display:block;overflow-x:auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -153,7 +154,7 @@ dl.sum dt{color:var(--text-2)}dl.sum dd{margin:0}
           <div id="envList"></div>
         </div>
         <div class="keybox">
-          <label class="check" for="ownKey"><input id="ownKey" type="checkbox"><span><b>Protect this case with its own key</b> <span class="hint" id="keyHelp">Off by default.</span></span></label>
+          <label class="check" for="ownKey"><input id="ownKey" type="checkbox"><span><b>Protect this case with its own key</b><span class="hint" style="display:block" id="keyHelp">Off by default.</span></span></label>
           <div id="keyFields" hidden style="display:grid;gap:12px">
             <div class="field"><label for="ck">Case key</label><input id="ck" type="password" autocomplete="off"><p class="hint" id="ckHint">At least 12 characters. A lost key cannot be recovered.</p></div>
             <div class="field"><label for="ck2">Repeat the key</label><input id="ck2" type="password" autocomplete="off"><p class="err" id="ckErr" role="alert" hidden>The two keys are not the same.</p></div>
@@ -175,7 +176,7 @@ dl.sum dt{color:var(--text-2)}dl.sum dd{margin:0}
           <h3 id="otherH">Another computer</h3>
           <p class="hint">To use another computer, connect by its address or choose files copied from it.</p>
           <div class="addrow"><button class="btn small" data-add="mongo">+ MongoDB</button><button class="btn small" data-add="sql">+ SQL Server</button><button class="btn small" data-add="redis">Redis by address</button><button class="btn small" data-add="files">Add files</button></div>
-          <div id="addForm" hidden class="keybox"></div>
+          <div id="addForm" hidden class="drawer" role="dialog" aria-label="Add a source by address"></div>
         </section>
       </div>
     </div>
@@ -245,17 +246,23 @@ function renderScan(){
     $$('[data-src]').forEach(c=>c.onchange=()=>{c.checked?S.picked.add(c.dataset.src):S.picked.delete(c.dataset.src);render()});
   }
 }
-function addForm(){setTimeout(()=>{const c=$('#closeForm');if(c)c.onclick=()=>{S.add=null;render()};const k=$('#chk');if(k)k.onclick=()=>{$('#chkR').textContent='Connected. Read-only sign-in works.'}});
+function addForm(){
   const f=$('#addForm');if(!S.add){f.hidden=true;return}f.hidden=false;
-  const m={mongo:['Add a MongoDB server','Address','mongodb://host:27017'],sql:['Add a SQL Server','Server name','SERVER\\INSTANCE'],redis:['Redis by address','Address','host:6379'],files:['Add files','','']}[S.add];
-  f.innerHTML=S.add==='files'?'<h4>Add files</h4><p class="hint">Choose the files you copied from the other computer. They are read on this computer only.</p><div><button class="btn small" data-proto-inert>Choose files</button> <button class="btn small" id="closeForm">Close</button></div>':'<h4>'+m[0]+'</h4><div class="field"><label for="addr">'+m[1]+'</label><input id="addr" type="text" placeholder="'+m[2]+'"><p class="hint">Unravis only reads. It never changes the server.</p></div><div><button class="btn small" id="chk">Check connection</button><span class="hint" id="chkR" role="status"></span> <button class="btn small" id="closeForm">Close</button></div>';
+  if(S.add==='files'){f.innerHTML='<h4>Add files</h4><p class="hint">Choose the files you copied from the other computer. They are read on this computer only.</p><div style="display:flex;gap:8px"><button class="btn small" data-proto-inert>Choose files</button><button class="btn small" id="closeForm">Close</button></div>';$('#closeForm').onclick=()=>{S.add=null;render()};return}
+  const m={mongo:['Add a MongoDB server','mongodb://user:pass@host:27017/db','Host and port','host:27017'],sql:['Add a SQL Server','Server=SERVER\\INSTANCE;Database=Audit;User Id=...;Password=...','Server name','SERVER\\INSTANCE'],redis:['Redis by address','redis://user:pass@host:6379','Host and port','host:6379']}[S.add];
+  const str=S.mode!=='det';
+  f.innerHTML='<h4>'+m[0]+'</h4><p class="hint">Paste a connection string, or fill in the details. Either works.</p><div class="seg" role="group" aria-label="How to connect"><button type="button" data-mode="str" aria-pressed="'+str+'">Connection string</button><button type="button" data-mode="det" aria-pressed="'+!str+'">Details</button></div>'+(str?'<div class="field"><label for="cs">Connection string</label><textarea id="cs" rows="3" placeholder="'+m[1]+'"></textarea><p class="hint">Unravis fills in the details for you. It is not saved in the case.</p></div>':'<div class="field"><label for="h">'+m[2]+'</label><input id="h" type="text" placeholder="'+m[3]+'"></div><div class="field"><label for="u">User name</label><input id="u" type="text" autocomplete="off"></div><div class="field"><label for="pw">Password</label><input id="pw" type="password" autocomplete="off"><p class="hint">Unravis only reads. The password stays on this computer.</p></div>')+'<div class="hint" id="chkR" role="status"></div><div style="display:flex;gap:8px"><button class="btn small" id="chk" type="button">Check connection</button><button class="btn small primary" id="addIt" type="button" disabled>Add to case</button><button class="btn small" id="closeForm" type="button">Close</button></div>';
+  $$('[data-mode]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;render()});
+  $('#closeForm').onclick=()=>{S.add=null;render()};
+  $('#chk').onclick=()=>{$('#chkR').textContent='Connected. Read-only sign-in works.';$('#addIt').disabled=false};
+  $('#addIt').onclick=()=>{const id='add'+Date.now();SRC.push({g:'Added by address',id,n:m[0].replace(/^Add a /,'')+' (SERVER\\INSTANCE)',p:'Added by you',d:'Read-only sign-in works.',st:['Ready','ok'],tags:[]});S.picked.add(id);S.add=null;if(S.scan==='idle')S.scan='found';render()};
 }
 function reviewBody(){
   const name=$('#title').value||'Hot-fix week 51',e=envs(),pick=[...S.picked];
   const nm=S.made==='none'||S.made==='fail'||S.made==='making'||S.made==='done';
   if(S.made==='making')return '<h2>Creating your case</h2><ul class="steps-run" aria-live="polite"><li><i class="dot d"></i>Make the case</li><li><i class="dot d"></i>Save the environment names</li><li><i class="dot d"></i>Save the source names</li><li><i class="dot w"></i>Read the logs of this computer <span class="hint">2 of 3 sources</span></li><li><i class="dot"></i>Build the timeline</li></ul><div class="prog" style="margin-top:4px"><i style="width:64%"></i></div><p class="hint">The case is kept. A source that cannot be read can be tried again.</p>';
   if(S.made==='done')return '<div><h2>Your case is made. 1 of 3 sources was not read.</h2><p class="lead" style="margin-top:8px">The case is saved with what could be read. Fix the red row to add the rest.</p></div><table class="tbl"><thead><tr><th>Source</th><th>Type</th><th>Result</th><th>Why</th></tr></thead><tbody><tr><td>IIS logs</td><td>Web server</td><td><span class="st ok">Used</span></td><td class="hint">46 files, 2,184,310 rows.</td></tr><tr><td>Brain Payroll API log</td><td>App logs</td><td><span class="st warn">Partly used</span></td><td class="hint">12 rows skipped: a time could not be read.</td></tr><tr><td>Windows event log</td><td>Windows</td><td><span class="st bad">Not read</span></td><td class="hint">Needs administrator. Open Unravis as administrator, then try again. <button class="btn small" style="margin-left:6px" data-proto-inert>Try again</button></td></tr></tbody></table><div style="display:flex;gap:8px"><button class="btn primary" data-proto-inert>Open the timeline</button><button class="btn" data-proto-inert>Open the case</button><button class="btn" data-proto-inert>Add more files</button><span class="hint">(Prototype: these leave the guide and are not wired.)</span></div>';
-  const srcRows=pick.length?'<ul style="list-style:none;margin:0;padding:0">'+pick.map(id=>{const x=SRC.find(s=>s.id===id);return '<li class="row" style="grid-template-columns:1fr auto"><span><b>'+x.n+'</b> <span class="st">'+x.g+'</span><br><span class="hint mono">'+x.p+'</span><br><span class="hint">Read from this computer.</span></span><span class="meta"></span></li>'}).join('')+'</ul>':'<p class="hint">No sources chosen. The case will be made empty, and you can add data from inside it.</p>';
+  const srcRows=pick.length?'<ul class="srclist" style="list-style:none;margin:0;padding:0">'+pick.map(id=>{const x=SRC.find(s=>s.id===id);return '<li class="row" style="grid-template-columns:1fr auto"><span><b>'+x.n+'</b> <span class="st">'+x.g+'</span><br><span class="hint mono">'+x.p+'</span><br><span class="hint">Read from this computer.</span></span><span class="meta"></span></li>'}).join('')+'</ul>':'<p class="hint">No sources chosen. The case will be made empty, and you can add data from inside it.</p>';
   const blocked=pick.length&&!S.notice;
   return '<div><h2>Check and create</h2><p class="lead" style="margin-top:8px">Check what will be made. Nothing is saved until you press the button at the bottom.</p></div>'+
   (S.made==='fail'?'<div class="banner bad" role="alert"><span>It could not be saved. Nothing was changed. Press Create case to try again.</span></div>':'')+
@@ -265,7 +272,7 @@ function reviewBody(){
 }
 function render(){
   const order=['name','sources','review'],ix=S.made==='done'?3:order.indexOf(S.step);
-  $$('.stp').forEach((b,i)=>{b.classList.toggle('on',i===ix);b.classList.toggle('done',i<ix);b.querySelector('i').textContent=i<ix?'\u2713':i+1;b.disabled=i>0&&titleProblem($('#title').value)!==null;b.onclick=()=>go(order[i])});
+  $$('.stp').forEach((b,i)=>{b.classList.toggle('on',i===ix);b.classList.toggle('done',i<ix);b.querySelector('i').textContent=i<ix?'\u2713':i+1;b.disabled=S.made==='making'||(i>0&&titleProblem($('#title').value)!==null);b.onclick=()=>go(order[i])});
   $$('.rule').forEach((r,i)=>r.classList.toggle('done',i<ix));
   ['name','sources','review'].forEach(s=>$('#v-'+s).hidden=S.step!==s);
   $('#resumed').hidden=!S.resumed;$('#sub').textContent=S.made==='making'?'The case is saved. Sources are being read.':S.made==='done'?'The case is saved.':'Nothing is saved until the last step.';
@@ -273,7 +280,7 @@ function render(){
   if(S.step==='review')$('#reviewBody').innerHTML=reviewBody();
   if(S.step==='name')renderName();
   const nameBad=titleProblem($('#title').value)!==null||keyProblem()!==null;
-  const n=S.picked.size;$('#chosen').textContent=n+(n===1?' source chosen':' sources chosen');
+  const n=S.picked.size;$('#chosen').hidden=S.step==='name';$('#chosen').textContent=n+(n===1?' source chosen':' sources chosen');
   const last=S.step==='review',done=S.made==='done',making=S.made==='making';
   $('#bar').hidden=done;
   $('#backBtn').hidden=S.step==='name';$('#backBtn').disabled=making;

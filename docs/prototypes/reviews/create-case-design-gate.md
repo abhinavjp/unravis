@@ -8,3 +8,6 @@ precheck: 7 FAIL from a bad edit ($ in replace), then words 125. Fixed. Final: 0
 
 ## Run 3 (after round 2 fixes)
 precheck: 0 FAIL, first screen 108 words, 35 clicked, 0 console errors.
+
+## Run 4 (owner direction D1: bounded card, no page scroll)
+Layout change: viewport-high card, stepper and footer fixed, body scrolls inside the card with fade shadows, Name step in two columns (fields left, key right), add-by-address moved into an in-card drawer, review source list capped at 168 px. Measured over all 17 states at 1440x900: page scroll height equals window height in every state (0 overflow). Precheck: 0 FAIL, 105 words; empty-gap WARNs are the cost of a fixed-height card with short content, accepted.
