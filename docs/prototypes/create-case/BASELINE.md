@@ -39,3 +39,45 @@ Brand tokens and "outline = press me, sticker = information" (wireframe ruling 2
 ## Server routes used (read from `internal/server/routes.go`, not exercised)
 Create case: `POST /api/cases` (`routes.go:254`). Add sources: `POST /api/sources`, `POST /api/sources/import-list` (`:203,208`). MongoDB test: `POST /api/connections/test` (`server.go:370-405`: 429 "Too many connection tests in the last minute. Wait a minute, then test again."; 400 "Connection testing is unavailable for this repository."; 400 "Could not connect or list databases. Check the URI, credentials, authentication database, and permissions."). MongoDB remember and recent: `POST /api/connections/remember`, `GET /api/connections/recent`, set-aside. SQL: `POST /api/sql-connections/test`, `/access`; saved list `GET/POST /api/sql-connections`, `/{id}`. Redis: `GET/POST /api/redis-connections`, `/{id}`. Discovery: `/api/discover/scans/...`. Case key: `/api/cases/{id}/key...`.
 NOT traced (unverified): request and response bodies, status codes and error texts for create case, add sources, SQL test and access, SQL and Redis saved-connection writes; how each handler stores passwords (relevant to D3); behaviour of the packaged Windows build versus the demo build. The acceptance run must trace these before the D3 implementation.
+
+## Baseline verified
+Render set: `D:/Scratch/proto/real-current/` (rc-create-1-name, rc-create-2-sources, rc-create-3-add-find, rc-create-3-add-mongo with and without after-Test, rc-create-3-add-sql, rc-create-4-review; dark; also on branch origin/claude/real-baseline-screens). Taken from the built demo app, 1440x900.
+Baseline commit: 7dea3676b
+Scope: enhancement (keeps the real app's wording, fields, tokens and top bar; the only layout change is the owner-approved centred bounded card, D1).
+Real files behind the renders: `web/src/components/wizard/CreateWizard.svelte:1`, `web/src/components/wizard/SqlServerForm.svelte:87`, `web/src/components/wizard/MongoClassify.svelte:13`, `web/src/components/wizard/RedisCaseCard.svelte:14`, `web/src/lib/wizardRedisSave.ts:26`, `web/src/lib/wizardSubmitApi.ts:39`.
+
+## Delta
+| Item | Real app | Prototype | Reason |
+|---|---|---|---|
+| Page container | full-width column, steps as underlined tabs | centred bounded card, connected trail | owner D1 |
+| Demo status chip in header | shown in demo | omitted | demo-only |
+| Step note line and ? | present | omitted | first-screen text budget, repeats the trail |
+| Name intro and environments hint | 3 sentences plus explain line | one short line | budget and reviewer finding (wall of text) |
+| Name step columns | one column | two columns (fields, own key) | fits the card with no page scroll (D1) |
+| Own-key help | mentions the separate PC key | "Off by default." | PC key not understood by reviewers |
+| Drag and drop, Blackbox tile | work | inert in the prototype | prototype only |
+| Find on this PC found list | no render exists | grouped rows, wording from WIZ.find | no baseline render of this state |
+| SQL "Add and keep details", Redis "Save connection" | separate words | all three "Add to case" | one word, owner D3 review |
+| Remember password | SQL only, own wording | one tick, one wording on SQL, MongoDB, Redis, default off | owner D3 (behaviour change, see SPEC 1b and decision D3b) |
+| MongoDB More options | encryption, collection, login database under More options in code | shown in the main flow | matches the current render |
+| Connection string and address readout, Read / Not applied | absent | added | owner "support both", D2 |
+| Result table and progress | no render | built from CreateProgress copy | unverified against a render |
+| Fonts | Plex via the app | embedded Plex files | standalone file |
+
+Backend: yes
+
+## Backend trace
+Create case and add sources: `internal/server/routes.go:254` (POST /api/cases, handler `internal/server/cases.go:771`), `internal/server/routes.go:203` (POST /api/sources, handler `internal/server/server.go:768`).
+Mongo test and remember: `internal/server/routes.go:179` and `:180`; remember handler `internal/server/server.go:450` reads `rememberPassword` (line 459) and calls `history.Remember` (line 491) or the keeper (`internal/keeper/backend.go:527`).
+Password storage per engine, today:
+- SQL Server: `internal/sqlconn/sqlconn.go:222` keeps the password only if `RememberPassword` is true, SQL login and not blank. File sealed to the Windows account (`internal/sqlconn/sqlconn.go:120`). Re-save with a blank password and weaker encryption is refused (`internal/server/sqlconn.go:42`, error ErrPasswordAgain).
+- Redis: backend already honours `RememberPassword` (`internal/redisconn/redisconn.go:159`), same sealed file (`internal/redisconn/redisconn.go:327`). But the wizard always sends it as true when a password is typed (`web/src/lib/wizardRedisSave.ts:26`), so Redis today always keeps the password with no choice.
+- MongoDB: backend honours `rememberPassword` (`internal/history/history.go:147`, sealed with `internal/history/platform.go:8`). A password that is not remembered is held in memory for the session (`internal/history/history.go:188`). The wizard always sends `rememberPassword: false` when it names the saved connection for a case (`web/src/lib/wizardSubmitApi.ts:39`) and never overwrites an existing saved record, because saving again would wipe its stored password (`web/src/lib/wizardSubmitApi.ts:23`).
+Conclusion: all three stores already seal to the Windows account and already take a rememberPassword flag. A unified tick needs only the wizard to send the tick (Redis: instead of always true; Mongo: instead of always false). No change to encryption method or master key. Existing saved logins keep their stored passwords unchanged; the tick applies only to new saves.
+
+## Unverified
+- Go request and response bodies and error codes for POST /api/cases and POST /api/sources were not read or exercised.
+- Whether a Mongo save with the tick on, for an address that already has a saved record, replaces that record (and so changes its stored password); `history.Remember` creates a new id at `internal/history/history.go:150`, so this is expected to add a record, not replace one. Needs an implementation test.
+- Real renders do not exist for the found list, progress and result, Blackbox tile, Redis form and files form.
+- Light theme not compared against the real app.
+- Packaged Windows build not compared with the demo build.

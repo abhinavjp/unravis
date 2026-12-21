@@ -3,11 +3,11 @@
   "roundId": "bl-aud-005-create-case-direction",
   "project": "unravis",
   "projectEvidence": "web/src/components/CreateWizard.svelte and wizard/*; prototype docs/prototypes/create-case/index.html; docs/BACKLOG.md BL-AUD-005",
-  "revision": 3,
+  "revision": 4,
   "title": "Create case: connection options and password memory",
   "purpose": "BL-AUD-005 is a subjective Must (\"looks really ugly\"). One taste call decides how far the restyle goes.",
   "estimate": "about 1 minute",
-  "status": "answered",
+  "status": "open",
   "holdsRelease": false,
   "blocks": [
     {
@@ -259,6 +259,56 @@
           "unify-tick"
         ],
         "note": "Behaviour change; see SPEC 1b"
+      }
+    },
+    {
+      "id": "D3b-redis-default",
+      "kind": "judgment",
+      "risk": "medium",
+      "title": "Redis password: default off means no automatic reconnect",
+      "question": "Traced: with the one Remember password tick default off, a Redis source added without the tick cannot reconnect by itself after a restart (today Redis always keeps the password). Keep default off on all three as answered in D3, or default on for Redis only?",
+      "type": "single",
+      "reversible": true,
+      "scope": {
+        "covers": [
+          "Default of the Remember password tick on the Redis form"
+        ],
+        "excludes": [
+          "Encryption method",
+          "Master key",
+          "SQL Server and MongoDB defaults"
+        ]
+      },
+      "options": [
+        {
+          "id": "all-off",
+          "label": "Default off on all three (as answered in D3)",
+          "summary": "Consistent. Redis users tick the box once per source, or retype the password after a restart.",
+          "pros": [
+            "One rule, matches the owner answer",
+            "Nothing is kept unless chosen"
+          ],
+          "cons": [
+            "Redis sources stop reconnecting by themselves unless ticked"
+          ]
+        },
+        {
+          "id": "redis-on",
+          "label": "Default on for Redis only",
+          "summary": "Redis keeps today behaviour (password sealed to the Windows account) unless unticked; SQL Server and MongoDB stay off.",
+          "pros": [
+            "No loss of automatic reconnect for Redis",
+            "Existing Redis users see no change"
+          ],
+          "cons": [
+            "Two defaults to explain",
+            "Tick is on before the user chose it"
+          ]
+        }
+      ],
+      "recommendation": {
+        "option": "all-off",
+        "why": "Matches the answered D3 and the privacy-first default; the form can say plainly what unticked means."
       }
     }
   ]
