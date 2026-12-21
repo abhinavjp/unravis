@@ -68,3 +68,26 @@ Fix needed:
 1. Close the class at the OS level, as an installer step plus a static check in `staticProblems`: `fsutil behavior set SymlinkEvaluation L2R:0`. Remote-to-local and remote-to-remote are already off. Also consider stopping WebClient.
 2. In `readTail`, compare the opened handle's dev and ino with the ones `checked()` saw (`bigint`), not with a second lstat.
 3. Add a race test like the one above.
+
+## Re-review 3, after PR 1255 (base `258236069`): still NOT approved
+
+**The usage channel passes.**
+- **No worker files for usage.** The owner reads no file the worker controls for usage.
+- **Bounded parsing.** The listener binds 127.0.0.1 and rejects any other peer. Its nonce is 128 random bits and goes only in the owner-written inbox request. It reads at most 64 KiB and 200 lines, which it parses in memory as numbers only. `observedAt` is the owner's own clock, and the result is cached in the owner's state folder. Any error, wrong nonce or timeout returns null (fail closed).
+- **Fixed launcher command.** The launcher's `usage` kind takes only a port of 1024 or above and a 32-hex nonce. The command is fixed: plan mode, `Read` only, one turn. stdout goes to a pipe and is filtered to `rate_limit_event` lines; stderr is dropped. It runs as the worker with the worker's own credential.
+- **Tests.** 38 of 38 pass (isolation, safe-read, cli-usage, replenish).
+
+Residual risks of the channel, accepted:
+- The worker is the sender, so it can report any percentage. That lets starts proceed only inside the start budget: `maxActive` 1, 1 per 5 hours, 2 per day. Its token already spends on the owner's plan, and a hub reading over the reserve still stops starts.
+- Any local process can connect first and send junk. That only makes this pass fail closed: a denial of service, not a bypass.
+
+| # | Severity | Finding |
+|---|---|---|
+| 1c | **High (blocks)** | **Owner-context reads of worker paths remain.** `isolation.mjs` `jobState` reads `done.json`, `job.json` and `heartbeat.json`. It is called by the publish path on every acting pass. `replenish.mjs` `measureEffort` reads `job.json`, `done.json` and the tail of `log.txt` on every pass, preview included. `copyWorkerFile` reads `work.bundle`. All of these still go through `safe-read.mjs`, and PR 1255 itself documents that file as "best effort, not a boundary". The race from re-review 2 (183 outside reads in 7.5 s) applies to every one of them. Local-to-remote symlink evaluation is still ENABLED on this PC, and the WebClient service is running. So a worker-planted folder symlink to `\\host\x` or `\\host@SSL\x`, swapped in during the race, still makes the owner's process authenticate to that host. Finding 1 is closed only for usage. |
+| 8 | Low | **The status info line reads "unknown".** `hardeningInfo` reports SymlinkEvaluation as `unknown` on this PC. The regex expects "Local to remote symbolic links are …", but this Windows build prints "Local-to-remote symbolic link evaluation is: ENABLED". |
+
+Fix needed (smallest):
+1. Make local-to-remote link evaluation disabled a **required** `staticProblems` check, not information. Owner step, admin: `fsutil behavior set SymlinkEvaluation L2R:0`. Also stopping or disabling WebClient is advised.
+2. Fix the regex for the build output above.
+
+Remote-to-local and remote-to-remote are already disabled. With L2R off as well, no link the worker plants can reach the network, and the remaining local junction races give the owner only data from its own disk. Treat that data as untrusted: numbers for effort, and the bundle must pass `git bundle verify` plus the existing path and secret checks.
