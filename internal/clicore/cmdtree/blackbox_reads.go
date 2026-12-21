@@ -820,9 +820,9 @@ func bbCoverageWindowTables(w io.Writer, win *bbCovWindows) error {
 				}
 				missing = append(missing, m.From.UTC().Format(stamp)+" to "+m.To.UTC().Format(stamp))
 			}
-			rows = append(rows, []string{k.Type, string(k.State), itoa(k.RecordedMinutes) + " of " + itoa(k.TotalMinutes), strings.Join(missing, ", ")})
+			rows = append(rows, []string{k.Type, string(k.State), itoa(k.RecordedMinutes) + " of " + itoa(k.TotalMinutes), strings.Join(missing, ", "), k.Reason})
 		}
-		if err := clicore.WriteTable(w, []string{"TYPE", "STATE", "MINUTES", "MISSING"}, rows); err != nil {
+		if err := clicore.WriteTable(w, []string{"TYPE", "STATE", "MINUTES", "MISSING", "REASON"}, rows); err != nil {
 			return err
 		}
 	}
