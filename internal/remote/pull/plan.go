@@ -60,6 +60,7 @@ type Request struct {
 	Dir     string    // one allowed folder on the server
 	Pattern string    // file name pattern such as bb-*.ndjson; join several with |; empty means every file
 	Since   time.Time // only files written at or after this; zero means no limit
+	Until   time.Time // with Since: an absolute window [Since, Until); a file whose name carries a date or hour starting at or after this is left out; zero means no end
 }
 
 // PlanFile is one file the job will pull.
@@ -83,6 +84,15 @@ type Plan struct {
 	Skipped []Skipped  `json:"skipped"`
 	Bytes   int64      `json:"bytes"`
 	Problem string     `json:"problem,omitempty"`
+	// Window is set for an absolute window: the times (UTC, RFC 3339) and the rule applied.
+	Window *PlanWindow `json:"window,omitempty"`
+}
+
+// PlanWindow echoes an absolute window back in UTC with the rule used to choose files.
+type PlanWindow struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+	Rule string `json:"rule"`
 }
 
 // ErrPlanTooLarge carries the plain sentence saying what to narrow.
@@ -108,6 +118,9 @@ func BuildPlan(ctx context.Context, t transport.Transport, req Request, lim Limi
 	}
 	sort.Slice(infos, func(i, j int) bool { return infos[i].Name < infos[j].Name })
 	p := Plan{Kind: req.Kind, Dir: req.Dir}
+	if !req.Since.IsZero() && !req.Until.IsZero() {
+		p.Window = &PlanWindow{From: req.Since.UTC().Format(time.RFC3339), To: req.Until.UTC().Format(time.RFC3339), Rule: WindowRule}
+	}
 	for _, fi := range infos {
 		switch {
 		case !match(pats, fi.Name):
@@ -116,6 +129,8 @@ func BuildPlan(ctx context.Context, t transport.Transport, req Request, lim Limi
 			p.Skipped = append(p.Skipped, Skipped{fi.Name, "statement text stays on the machine it was recorded on"})
 		case !req.Since.IsZero() && fi.MTime.Before(req.Since):
 			p.Skipped = append(p.Skipped, Skipped{fi.Name, "older than the time range"})
+		case !req.Until.IsZero() && nameAfter(fi.Name, req.Until):
+			p.Skipped = append(p.Skipped, Skipped{fi.Name, "newer than the time range"})
 		case fi.Size > lim.PerFile:
 			p.Skipped = append(p.Skipped, Skipped{fi.Name, fmt.Sprintf("bigger than the %s limit for one file; pull a recent slice instead", human(lim.PerFile))})
 		default:
@@ -130,6 +145,12 @@ func BuildPlan(ctx context.Context, t transport.Transport, req Request, lim Limi
 		p.Problem = fmt.Sprintf("That is %s, more than the %s allowed in one job. Narrow the time range or the pattern.", human(p.Bytes), human(lim.PerJob))
 	}
 	return p, nil
+}
+
+// nameAfter reports whether the date or hour in the file name starts at or after until (the end is not included).
+func nameAfter(name string, until time.Time) bool {
+	s, ok := NameStart(name)
+	return ok && !s.Before(until)
 }
 
 // isStatementFile is the recorder's SQL statement text file (bb-sqlq-<hour>.ndjson). It never leaves the machine, whatever pattern or folder a pull names.

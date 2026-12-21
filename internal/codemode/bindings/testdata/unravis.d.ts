@@ -1,4 +1,4 @@
-// schema_sha256: b6f95da072a06b2909c3e27416c0c658bd5fa90715d0a1e03c5f14f4b91f24a6
+// schema_sha256: ebe446e7a12d642f0a7f726ad2391e7f97dc2d9d28a8a8a5a93611ca1a2e22fb
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6437,6 +6437,12 @@ declare namespace unravis {
      */
     dir: string;
     /**
+     * Start of an absolute window, UTC, RFC 3339 with its zone (like 2026-12-06T10:00:00Z); included. Give
+     * with to, instead of sinceHours. A time with no zone is refused
+     * [maxLength 40]
+     */
+    from?: string;
+    /**
      * Server id from servers_list
      * [pattern ^srv-[0-9a-f]{24}$]
      */
@@ -6459,10 +6465,16 @@ declare namespace unravis {
      */
     pattern?: string;
     /**
-     * Only files written in the last so many hours; 0 or left out means no limit
+     * Only files written in the last so many hours; 0 or left out means no limit. Not with from and to
      * [minimum 0, maximum 8784]
      */
     sinceHours?: number;
+    /**
+     * End of an absolute window, UTC, RFC 3339 with its zone; not included; after from, at most 366 days
+     * after it, not in the future
+     * [maxLength 40]
+     */
+    to?: string;
   };
   type ServersPlanOutput = ServersPlanOutputFailure | ServersPlanOutputSuccess;
   type ServersPlanOutputBase = {

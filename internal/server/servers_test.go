@@ -784,3 +784,36 @@ func TestServersWithThousandsOfMachinesSaveAndList(t *testing.T) {
 		t.Fatal("not all machines listed")
 	}
 }
+
+func TestServersPlanAbsoluteWindow(t *testing.T) {
+	s := newSrvEnv(t, false)
+	e := s.mustAdd()
+	url := "/api/servers/" + e.ID + "/plan"
+	now := time.Now().UTC().Truncate(time.Second)
+	f, to := now.Add(-3*time.Hour), now.Add(-time.Hour)
+	body := func(from, to, extra string) string {
+		return `{"kind":"iis","dir":"C:\\inetpub\\logs","from":"` + from + `","to":"` + to + `"` + extra + `}`
+	}
+	// A zone other than UTC is accepted and read as the same instant.
+	zone := time.FixedZone("x", 4*3600)
+	res := s.e.json(http.MethodPost, url, body(f.In(zone).Format(time.RFC3339), to.In(zone).Format(time.RFC3339), ""))
+	if res.Code != http.StatusOK || !s.svc.lastPlan.Since.Equal(f) || !s.svc.lastPlan.Until.Equal(to) {
+		t.Fatalf("window = %d %s req=%+v", res.Code, res.Body, s.svc.lastPlan)
+	}
+	for name, b := range map[string]string{
+		"no zone":        body(f.Format("2006-01-02T15:04:05"), to.Format(time.RFC3339), ""),
+		"date only":      body(f.Format("2006-01-02"), to.Format(time.RFC3339), ""),
+		"to before from": body(to.Format(time.RFC3339), f.Format(time.RFC3339), ""),
+		"equal bounds":   body(f.Format(time.RFC3339), f.Format(time.RFC3339), ""),
+		"future end":     body(f.Format(time.RFC3339), now.Add(2*time.Hour).Format(time.RFC3339), ""),
+		"too long":       body(now.Add(-400*24*time.Hour).Format(time.RFC3339), f.Format(time.RFC3339), ""),
+		"only from":      `{"kind":"iis","dir":"x","from":"` + f.Format(time.RFC3339) + `"}`,
+		"with hours":     body(f.Format(time.RFC3339), to.Format(time.RFC3339), `,"sinceHours":5`),
+	} {
+		s.svc.lastPlan = pull.Request{}
+		srvFailed(t, s.e.json(http.MethodPost, url, b), http.StatusUnprocessableEntity, "invalid")
+		if !s.svc.lastPlan.Since.IsZero() {
+			t.Errorf("%s: a plan was asked for anyway", name)
+		}
+	}
+}
