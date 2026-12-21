@@ -72,6 +72,9 @@
     "id": {
       "type": "string"
     },
+    "links": {
+      "type": "array"
+    },
     "note": {
       "type": "string"
     },
@@ -87,6 +90,9 @@
     },
     "read": {
       "type": "object"
+    },
+    "ruledOut": {
+      "type": "array"
     },
     "schemaVersion": {
       "const": 1,

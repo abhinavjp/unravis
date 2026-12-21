@@ -98,6 +98,57 @@ type Result struct {
 	// Onset is when host CPU became busy in the incident window; absent when it did not or was not readable.
 	Onset    *time.Time `json:"onset,omitempty"`
 	Suspects []Suspect  `json:"suspects"`
+	// Links are the pairs of named suspects with a reading in the same minute of the incident window: what happened together.
+	Links []Link `json:"links"`
+	// RuledOut lists the ids of suspects ruled out, so the answer says what can be left alone.
+	RuledOut []string `json:"ruledOut"`
+}
+
+// Link says two named suspects were both seen in one minute of the incident window. It is timing, never a proven cause.
+type Link struct {
+	A      string    `json:"a"`
+	B      string    `json:"b"`
+	Minute time.Time `json:"minute"`
+	Say    string    `json:"say"`
+}
+
+// MaxLinks is how many links one answer lists.
+const MaxLinks = 8
+
+// links pairs named suspects whose readings share a minute. Evidence is already cut to the incident window, [start, end).
+func links(sus []Suspect) []Link {
+	out := []Link{}
+	for i := range sus {
+		for j := i + 1; j < len(sus); j++ {
+			a, b := sus[i], sus[j]
+			if a.Verdict != Named || b.Verdict != Named {
+				continue
+			}
+			seen := map[time.Time]bool{}
+			for _, e := range a.Evidence {
+				seen[e.T.UTC().Truncate(time.Minute)] = true
+			}
+			var best time.Time
+			for _, e := range b.Evidence {
+				if m := e.T.UTC().Truncate(time.Minute); seen[m] && (best.IsZero() || m.Before(best)) {
+					best = m
+				}
+			}
+			if best.IsZero() {
+				continue
+			}
+			x, y := a, b
+			if y.ID < x.ID {
+				x, y = y, x
+			}
+			out = append(out, Link{A: x.ID, B: y.ID, Minute: best, Say: x.Title + " and " + y.Title + " were both seen in the minute from " + best.Format("15:04") + " UTC."})
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Minute.Before(out[j].Minute) })
+	if len(out) > MaxLinks {
+		out = out[:MaxLinks]
+	}
+	return out
 }
 
 // Run evaluates every suspect. Named suspects come first, the earliest seen first; then those that could not be told; then those
@@ -139,6 +190,13 @@ func Run(in Input) Result {
 		}
 		return a.FirstSeen != nil && b.FirstSeen != nil && a.FirstSeen.Before(*b.FirstSeen)
 	})
+	res.Links = links(res.Suspects)
+	res.RuledOut = []string{}
+	for _, s := range res.Suspects {
+		if s.Verdict == RuledOut {
+			res.RuledOut = append(res.RuledOut, s.ID)
+		}
+	}
 	return res
 }
 

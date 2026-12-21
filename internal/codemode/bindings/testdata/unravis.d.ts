@@ -1,4 +1,4 @@
-// schema_sha256: 22c72694655161a0089b8d556cc6c09e83045ebd605c02b931f8ce97a3376d13
+// schema_sha256: c55f36a8d7e7d28fd02c872ad3b543894f894146ccb779eebe7b40639848490d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3202,6 +3202,7 @@ declare namespace unravis {
     };
     hostName?: string;
     id?: string;
+    links?: unknown[];
     note?: string;
     onset?: string | null;
     /**
@@ -3211,6 +3212,7 @@ declare namespace unravis {
      */
     partial: boolean;
     read?: BlackboxRead;
+    ruledOut?: unknown[];
     /**
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
@@ -7029,12 +7031,13 @@ declare namespace unravis {
    * absent when it did not), suspects[] {id, title, verdict (named, ruled_out or cannot_tell), why, key
    * (the process, pool, query fingerprint, error number or command, when named), firstSeen,
    * afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection, key, say} (at most
-   * 8), collections[]}, state, read, note. Named comes first, earliest first. A named suspect is a place
-   * to look, never a proven cause. ruled_out only when that collection was read through the whole
-   * incident window; a collection that was not recorded or not read is cannot_tell, never quiet. Each
-   * window is at most 24 hours; the comparison window is compareStart and compareEnd, or the same length
-   * just before start. All times in the answer are RFC3339 UTC (end in Z), and every time you give must
-   * carry a zone. Example:
+   * 8), collections[]}, links[] {a, b, minute, say} (named suspects with a reading in the same minute of
+   * the window: what happened together, timing only), ruledOut[] (ids of suspects ruled out), state,
+   * read, note. Named comes first, earliest first. A named suspect is a place to look, never a proven
+   * cause. ruled_out only when that collection was read through the whole incident window; a collection
+   * that was not recorded or not read is cannot_tell, never quiet. Each window is at most 24 hours; the
+   * comparison window is compareStart and compareEnd, or the same length just before start. All times in
+   * the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
