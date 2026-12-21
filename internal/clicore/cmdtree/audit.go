@@ -56,7 +56,7 @@ type compareFlagValues struct {
 func (st *state) compareCmd() *cobra.Command {
 	var v compareFlagValues
 	cmd := &cobra.Command{
-		Use:   "compare --source ID --start T --end T --baseline-start T --baseline-end T",
+		Use:   "compare --source ID [--last LENGTH | --start T --end T --baseline-start T --baseline-end T]",
 		Short: "Compare the timing of every API between a period and a baseline period",
 		Long: "Runs one comparison on the running app and prints the groups that cost the most extra waiting (--sort impact, the order of the screen). The result id it prints keeps the result in the app for ten minutes: " +
 			"use 'unravis audit groups --result-id ID' to page or filter it with no second query on the sources.\n\n" +

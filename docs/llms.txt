@@ -125,7 +125,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis app stop - Stop a headless app [needs: app] [changes: stops a headless app]
 - unravis audit activity --source ID --start T --end T - Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours) [needs: app, sources] [same as audit_get_activity]
 - unravis audit breakdown --result-id ID --dim DIM - Count the comparison's requests by status code, user, UI version, user agent, polling type, hour of day, request size or IP [needs: app, result] [same as audit_get_breakdown]
-- unravis audit compare --source ID --start T --end T --baseline-start T --baseline-end T - Compare the timing of every API between a period and a baseline period [needs: app, sources] [same as audit_compare]
+- unravis audit compare --source ID [--last LENGTH | --start T --end T --baseline-start T --baseline-end T] - Compare the timing of every API between a period and a baseline period [needs: app, sources] [same as audit_compare]
 - unravis audit daily --source ID --start T --end T - One row per local day: requests, p50, p95, 4xx, 5xx and the change against the last comparable day (a live read, up to 120 days) [needs: app, sources]
 - unravis audit endpoint-daily --source ID --operation OP --start T --end T - One API's p50 and p95 for each local day (a live read, at most 14 days on a live source) [needs: app, sources]
 - unravis audit groups --result-id ID - Page, search or sort the groups of the latest comparison (no new query on the sources) [needs: app, result] [same as audit_get_groups]

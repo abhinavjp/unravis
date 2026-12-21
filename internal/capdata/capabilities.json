@@ -3199,7 +3199,7 @@
       },
       {
         "path": "audit compare",
-        "usage": "unravis audit compare --source ID --start T --end T --baseline-start T --baseline-end T",
+        "usage": "unravis audit compare --source ID [--last LENGTH | --start T --end T --baseline-start T --baseline-end T]",
         "summary": "Compare the timing of every API between a period and a baseline period",
         "readOnly": true,
         "needs": [
