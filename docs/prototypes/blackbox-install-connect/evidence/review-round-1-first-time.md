@@ -1,14 +1,21 @@
-# Review R1: first-time user (1366x768, dark, driven with Playwright; scripts in Temp/rv1)
+Reviewer: first-time user (fresh agent)
+Date: 2026-12-21
+Findings: 7
+Status: open items
+html-sha256: afb6185192d459bbae0daa3e8b731f4ca396645caa09ca932e35a585b42332c4
 
-1. No admin approval: the error is hidden. After Place on this PC with "No admin approval", the box "Administrator approval is needed" renders at y=700, below the footer (y=666), under the review cards. The user sees the button reset and nothing else. Fix: replace the review body with the box, or scroll it into view and move focus to it. Wording: "Windows did not let us install. Nothing was installed. Press Place on this PC again and choose Yes when Windows asks."
-2. Step 4 is a scroll maze. The body is 376px high; content is 1000-1750px (sql open 1002, after paste and test 1757). Only about four controls are visible at a time; the Test button and its result are far from the fields. Fix: keep one section open at a time (auto-close the other), keep the result next to the button, and scroll the result into view.
-3. The certificate story contradicts itself. Pasting TrustServerCertificate=true silently ticks "Do not check the server certificate" inside the closed "More options", then the Certificate test says "This PC does not trust the server's certificate." Fix: when the string skips the check, say so in "Read:" and do not show the Certificate failure. Or say "Your string asked to skip the certificate check. This is not safe. Turn it off in More options."
-4. Jargon. "Certificate", "Encrypt=false", "CA file (PEM)", "SCRAM", "TLS", "sign-in database", "Counters", "Load" are unexplained. Replace: "The certificate is not trusted" -> "This PC cannot confirm the server is the real one."; "Show the certificate options" -> "Fix this in More options"; "Encrypt=false: the connection is always encrypted." -> "You asked for no encryption. Unravis always encrypts, so this was ignored."; "Not allowed:" (red) -> "Ignored:".
-5. Skip to review with recommended settings sounds like it discards my entries, but it keeps them and also bypasses the untested-connection warning (a failed SQL test reached Review with no warning). Rename "Skip to review"; show "Not tested" or "Failed" on the SQL card in Review.
-6. Chevrons do not turn when a section is open (shows ">" while open), so open and closed look the same. The "Windows sign-in / SQL login" choice has no visible label (legend is screen-reader only).
-7. "Press Next again to go on without it, or test it first." is a trap: a second Next silently accepts. Use: "This connection is not tested. Press Check connection, or press Next to go on without it."
-8. Wrong password: "The login was refused. Check the user name and password." is good. "Cannot reach": add "Is this the right name and port (14330)?" Mongo: "Tick \u201cI accept\u201d above first" -> "Tick the box \u201cI accept\u201d first."
-9. Pasted "Password: never copied. Type it below." appears under "Not used:" in amber, but the focus jump to Password is not announced. Say "Type the password in the box below."
-10. Back keeps data (server, user, password, open sections verified). Good. Leaving via X warns correctly.
+Method: Playwright at 1366x768 and 1280x720, dark and light; SQL typed and pasted, MongoDB typed and pasted, all four test outcomes, Review, Place (Done and No admin approval), leave dialog. No script errors.
+
+Previous round: fixed are the hidden admin box (now at the top of Review), the chevron turning, the Next trap wording, "Last check failed" on the Review card, "Cannot reach" and "I accept" wording, Back keeps data, leave warning. Still open: the "Sign in with" label (finding 4).
+
+1. Silent loss (important). Mongo address and user typed but no password: Review says "No connection added." Nothing warned me. Suggest: "MongoDB is not added: type the password first." on Next, or keep the card and show "Not tested".
+2. After "Read it into the boxes" focus jumps to Password and the "Used / Not used" note scrolls out of view (y=93, body starts y=241). Suggest scrolling the note into view, or saying "Done. Type the password below." beside the button.
+3. The note reads "Used: server db2.example.com,1433, SQL login app, your string asked to skip the certificate check. ...Turn it off there.." (lowercase, double full stop, not a "used" item). Suggest: "Warning: your string skips the certificate check. This is not safe. Turn it off in More options."
+4. "Windows sign-in / SQL login" still has no visible label (legend is screen-reader only). Suggest a visible "Sign in with".
+5. Review, MongoDB: "localhost:27017, sign-in database admin, off (no tls)." No test result (SQL shows one) and jargon. Suggest: "localhost:27017. Not encrypted. Checked: works." (or "Not checked.")
+6. "Ignored for safety: TrustServerCertificate: needs a SQL login." is a code word. Suggest: "Ignored: skipping the certificate check needs a SQL login."
+7. Buttons differ: "Check connection" (SQL) vs "Test and list databases" (MongoDB). Use "Check connection" for both. "Skip to review with recommended settings" still sounds like it drops my entries; suggest "Go to review".
+
+Still heavy: step 4 body is 1000-1600px in a 328-376px window; results land by auto-scroll, but I lose sight of the fields. Not blocking.
 
 VERDICT: FAIL

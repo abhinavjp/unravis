@@ -1,0 +1,29 @@
+{
+ "html": "index.html",
+ "htmlSha256": "12bdc9ef96af8181b1796358172a6eee9dbad6ef77927b97b4a0232d8819063c",
+ "generatedAt": "2026-12-21T18:13:29.522Z",
+ "tabOrder": [
+  "button \"Works\"",
+  "button \"Wrong password\"",
+  "button \"Cannot reach\"",
+  "button \"Certificate\"",
+  "button \"Done\"",
+  "button \"No admin approval\"",
+  "button \"Close\"",
+  "button \"Name, step 1\"",
+  "button \"Where, step 2\"",
+  "button \"Record, step 3\"",
+  "button \"SQL, step 4\"",
+  "button \"Watch, step 5\"",
+  "button \"Keep, step 6\"",
+  "button \"Folder, step 7\"",
+  "button \"Review, step 8\"",
+  "summary \"SQL Server connection (optional)Not set.\"",
+  "summary \"MongoDB (optional)Not set\"",
+  "input \"standard\"",
+  "button#back \"Back\"",
+  "button#defaults \"Skip to review with recommended settings\"",
+  "button#next \"Next\""
+ ],
+ "focusReturn": []
+}

@@ -26,7 +26,7 @@ certExclusive:'Use a certificate file, never a key file. A single certificate an
 remoteSql:'This server is another computer. The login is sent over the network, so its certificate should be trusted by this PC.',
 scopeHead:'What is recorded?',scopeSql:'Health numbers and database names for the whole server. No table data. The database you sign in to does not limit this.',
 scopeMongo:'Server health, database names and profiler counts for the whole server. No documents. The sign-in database only says where the user was created. There is no per-database choice.',
-test:'Check connection',mtest:'Test and list databases',testNote:'A test saves nothing.',
+test:'Check connection',mtest:'Check connection',testNote:'A test saves nothing.',
 testing:'Testing the connection\u2026',notTested:'Not tested',connected:'Connected',failed:'Failed',
 okSql:'Connected. Nothing was saved.',okMongo:'Connected. 4 databases found. Nothing was saved.',
 pwTitle:'The login was refused',pwSql:'Check the user name and password.',pwWin:'Ask your IT person to allow the recorder\u2019s Windows account on SQL Server.',pwMongo:'Check the user name, the password and the sign-in database.',
@@ -39,7 +39,7 @@ srvNo:'mongodb+srv:// is not supported. Type the host and port yourself.',
 readHead:'Used:',ignoredHead:'Not used:',blockedHead:'Ignored for safety:',
 pwNever:'Password: never copied. Type it below.',dbIgnored:'Database: the recorder reads the whole server.',
 encNo:'You asked for no encryption. Unravis always encrypts, so this was ignored.',sspiFar:'Windows sign-in: not possible for another computer. Use a SQL login.',
-trustTicked:'your string asked to skip the certificate check. This is not safe. It is ticked in More options. Turn it off there.',trustBlocked:'TrustServerCertificate: needs a SQL login.',
+trustTicked:'Warning: your string skips the certificate check. This is not safe. Turn it off in More options.',trustBlocked:'Skipping the certificate check needs a SQL login.',
 moreHosts:'Other hosts are not used: the recorder reads one address.',mechNo:'Only a user name and password (SCRAM) work. Other sign-in methods are not supported.',defaultTag:'(default)',
 mongoHead:'MongoDB (optional)',mongoLead:'The recorder reads one MongoDB address.',
 mAddrLabel:'Address (host:port)',mAuthLabel:'Sign-in database',mEncLabel:'Encryption',
@@ -77,13 +77,12 @@ function show(i){S.cur=i;S.max=Math.max(S.max,i);const sql=i===3,rev=i===7;['st-
  if(!sql&&!rev)$('st-stub').textContent=C.stubText(STEPS[i]);
  if(rev)review();foot();railDraw()}
 function foot(){const f=$('foot');const rev=S.cur===7;
- if(S.placed){f.innerHTML='<span class="spacer"></span><button type="button" class="primary-button" id="done">'+C['footer.done']+'</button>';return}
- f.innerHTML=(S.cur>0?'<button type="button" class="secondary-button" id="back">'+C['footer.back']+'</button>':'')+'<span class="spacer"></span>'+(!rev?'<button type="button" class="quiet-button" id="defaults">'+C['footer.useDefaults']+'</button>':'')+'<p class="saved-note calm">'+C['footer.nothingSaved']+'</p><button type="button" class="primary-button" id="next">'+(rev?C['footer.placePc']:C['footer.next'])+'</button>'}
+ if(S.placed){f.innerHTML='<span class="spacer"></span><button type="button" class="primary-button" data-primary id="done">'+C['footer.done']+'</button>';return}
+ f.innerHTML=(S.cur>0?'<button type="button" class="secondary-button" id="back">'+C['footer.back']+'</button>':'')+'<span class="spacer"></span>'+(!rev?'<button type="button" class="quiet-button" id="defaults">'+C['footer.useDefaults']+'</button>':'')+'<p class="saved-note calm">'+C['footer.nothingSaved']+'</p><button type="button" class="primary-button" data-primary id="next">'+(rev?C['footer.placePc']:C['footer.next'])+'</button>'}
 function review(){const far=S.where==='far';const sv=$('server').value.trim();const mo=S.mOk;
  $('rvsql').textContent=hasSql()?(far?'On another computer: ':'On this PC: ')+sv+(S.auth==='sql'||far?', SQL login '+($('u').value||'(user)'):', Windows sign-in')+(S.sqlOk?'. Checked: works.':S.sqlFail?'. Last check failed.':'. Not checked.'):C.rvNone;$('rvprof').textContent={standard:'Standard',everything:'Everything',deep:'Deep',custom:'Custom'}[S.prof];
- $('rvmongo').textContent=($('maddr').value.trim()?$('maddr').value.trim()+', user '+($('mu').value||'(none)')+(S.mOk?'. Checked: works.':'. Not checked.'):C.rvNone);
  const tr=hasSql()&&$('trust').checked&&!$('trustrow').classList.contains('hide');$('rvtrust').classList.toggle('hide',!tr);$('rvtrust').textContent=tr?C.revTrust(sv||'this server'):'';
- $('rvmongo').textContent=mo?$('maddr').value+', sign-in database '+($('mauth').value||'admin')+', '+$('menc').selectedOptions[0].textContent.toLowerCase()+'.':C.rvNoneMongo}
+ { const ma=$('maddr').value.trim();$('rvmongo').textContent=ma?ma+'. Sign-in database '+($('mauth').value||'admin')+'. '+$('menc').selectedOptions[0].textContent+'. '+(S.mOk?'Checked: works.':'Not checked.'):C.rvNone }}
 function hasSql(){return !!$('server').value.trim()}
 function sync(){
  const far=S.where==='far',paste=S.mode==='paste';if(far)S.auth='sql';
@@ -99,7 +98,7 @@ function sync(){
  const me=$('menc').selectedIndex;$('mcawrap').classList.toggle('hide',me!==2);$('minsecure').classList.toggle('hide',me!==3);$('mremote').classList.toggle('hide',!remoteAddr($('maddr').value));
  const sv=$('server').value.trim();$('serverhint').textContent=C.looksFar;$('serverhint').classList.toggle('hide',!(S.where==='here'&&sv&&!/^(\.|\(local\)|localhost|127\.0\.0\.1)(\\.*)?(,\d+)?$/i.test(sv)));
  (function(){const sv=$('server').value.trim()||$('cs').value.trim();const t=S.sqlOk?C.sumOk:(S.sqlFail?C.sumBad:(sv?C.sumTyped:C.sumNone));$('sqlsum').textContent=t;$('sqlsum').dataset.k=S.sqlOk?'ok':(S.sqlFail?'bad':'');const ma=$('maddr').value.trim()||$('mcs').value.trim();$('mongosum').textContent=S.mOk?C.sumOk:(ma?C.sumTyped:C.mSumNone);$('mongosum').dataset.k=S.mOk?'ok':'';const ok=''+far+paste+S.sqlFail;if(S._o!==ok){S._o=ok;if(far||paste||S.sqlFail)$('sqlconn').open=true}})();chip($('sqlchip'),S.sqlOk?'ok':(S.sqlFail?'bad':''),S.sqlOk?C.connected:(S.sqlFail?C.failed:C.notTested));chip($('mchip'),S.mOk?'ok':'',S.mOk?C.connected:C.notTested)}
-function result(el,tone,title,body,extra){el.className='box '+tone;el.setAttribute('role',tone==='ok'?'status':'alert');el.innerHTML='<span><b>'+title+'</b> '+body+(extra||'')+'</span>'}
+function result(el,tone,title,body,extra){const f=el.id==='sqlres'?$('server'):$('maddr');if(f)f.setAttribute('aria-invalid',tone==='ok'?'false':'true');if(f)f.setAttribute('aria-describedby',(f.id==='server'?'serverhint ':'')+el.id);el.className='box '+tone;el.setAttribute('role',tone==='ok'?'status':'alert');el.innerHTML='<span><b>'+title+'</b> '+body+(extra||'')+'</span>'}
 function fakeTest(btn,el,kind){const old=btn.textContent;btn.disabled=true;btn.textContent=C.testing;result(el,'',C.testing,'');
  setTimeout(()=>{btn.disabled=false;btn.textContent=old;const r=S.res;
   if(r==='ok'){result(el,'ok','\u2713',kind==='sql'?C.okSql:C.okMongo);if(kind==='sql'){S.sqlOk=true;S.sqlFail=false}else S.mOk=true}
@@ -141,6 +140,7 @@ function parseMongo(){$('mres').classList.add('hide');S.mOk=false;
  ['directConnection','replicaSet'].forEach(k=>{if(P.has(k))ig.push(k+'='+P.get(k)+': the recorder uses this one address.')});
  const known=['authmechanism','authsource','tls','ssl','tlsinsecure','tlsallowinvalidcertificates','tlscafile','directconnection','replicaset'];P.forEach((val,k)=>{if(!known.includes(k.toLowerCase()))ig.push(k+'='+val+': not used.')});
  $('mcs').value='';S.mmode='fields';sync();readout($('mreadnote'),rd,ig,no);$('mp').focus()}
+document.addEventListener('input',()=>{S.skipWarned=false;const w=document.getElementById('skipwarn');if(w)w.remove()},true);
 function next(){
  if(S.cur===3&&hasConn()&&!(S.sqlOk||(!hasSql()&&S.mOk))&&!S.skipWarned){S.skipWarned=true;const w=$('skipwarn')||(()=>{const p=document.createElement('p');p.id='skipwarn';p.className='inline-warn';p.setAttribute('role','status');$('st-sql').appendChild(p);return p})();w.textContent=C.notYet;w.scrollIntoView({block:'nearest'});return}
  if(S.cur<7){show(S.cur+1);return}place()}
@@ -148,7 +148,7 @@ function place(){const b=$('next');b.disabled=true;b.textContent=C['footer.placi
  setTimeout(()=>{S.placed=true;if(S.inst==='ok')['st-stub','st-sql','st-review'].forEach(x=>$(x).classList.add('hide'));$('st-result').classList.remove('hide');
   if(S.inst==='ok'){$('ttl').textContent='Placed';$('lead').textContent='';$('resline').textContent=C.placed;$('resbox').classList.add('hide');$('eyebrow').textContent=''}
   else{S.placed=false;$('st-result').classList.remove('hide');$('resline').textContent='';$('resbox').classList.remove('hide');$('restitle').textContent=C.adminTitle;$('restext').textContent=C.adminText;b.disabled=false;b.textContent=C['footer.placePc'];$('st-review').before($('st-result'));$('resbox').setAttribute('role','alert');$('resbox').setAttribute('tabindex','-1');document.querySelector('.shell-body').scrollTo(0,0);$('resbox').focus()}
-  foot()},1000)}
+  foot();const t=$('ttl');t.setAttribute('tabindex','-1');if(S.inst==='ok')t.focus({preventScroll:true})},1000)}
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
  if(t.classList.contains('x')){$('leave').classList.remove('hide');$('keep').focus();return}if(t.id==='keep'){$('leave').classList.add('hide');const x=document.querySelector('.pop .x');if(x)x.focus();return}if(t.id==='leaveb'){$('leave').classList.add('hide');location.reload();return}
  if(t.dataset.pg){S[t.dataset.pg]=t.dataset.v;document.querySelectorAll('.proto [data-pg="'+t.dataset.pg+'"]').forEach(b=>b.setAttribute('aria-pressed',b===t));return}
