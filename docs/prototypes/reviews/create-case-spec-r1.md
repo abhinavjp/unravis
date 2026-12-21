@@ -1,0 +1,23 @@
+# Spec v1 reviews (fresh Sonnet, medium), two personas
+Cost: first-time user about 132k tokens, 7 min; operator and error-prone user about 115k tokens, 6 min. Condensed copies with triage.
+
+## Blockers and majors found, and what was done
+- Test always said Connected (wrong server or password): FIXED, prototype now has three failure states with stated rules (SPEC section 4).
+- AD authentication silently became Windows: FIXED, sign-in is not changed and the readout says so.
+- Drawer hid stepper and Next: FIXED, drawer sits between them; Esc closes.
+- Added untested database showed Ready: FIXED, row says Not tested.
+- Multi-host MongoDB address rejected: FIXED, parser accepts host lists; +srv refused with a reason.
+- Password and user echoed in Connected message: FIXED, hosts only.
+- Stale "earlier answers" banner while creating: FIXED.
+- Ignored line was one long sentence: FIXED, one row per item, security items first with action words.
+- Second paste kept old values: FIXED, fields reset before reading.
+- tlsCAFile and certificate option: FIXED, details no longer collapses; file box shows; string value named as not copied.
+- Escape and Enter: FIXED.
+- Review row for databases lacked sign-in and scope: FIXED.
+- Failed state had no reason: FIXED (folder not writable, what to do).
+- Three different button words: FIXED, "Add to case".
+- Password memory differs per engine: NOT CHANGED (existing behaviour), decision D3.
+- Unsupported driver options: NOT CHANGED, named in the readout, decision D2.
+- Redis has no TLS or database number; SQL has no port or instance box: REJECTED for this spec (not supported by the real forms; hint explains host,port and host\instance); noted for backlog.
+- Source chip wording, jargon (environment, timeline), where copies are stored and how big: existing app copy, left for the copy pass; sizes are not known before the scan.
+Reviewers' note: prototype jump bar looks like product (labelled Prototype only, collapsed).

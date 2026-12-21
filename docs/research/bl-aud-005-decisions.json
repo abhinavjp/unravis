@@ -3,19 +3,56 @@
   "roundId": "bl-aud-005-create-case-direction",
   "project": "unravis",
   "projectEvidence": "web/src/components/CreateWizard.svelte and wizard/*; prototype docs/prototypes/create-case/index.html; docs/BACKLOG.md BL-AUD-005",
-  "revision": 1,
-  "title": "Create-case look: which direction?",
+  "revision": 2,
+  "title": "Create case: connection options and password memory",
   "purpose": "BL-AUD-005 is a subjective Must (\"looks really ugly\"). One taste call decides how far the restyle goes.",
   "estimate": "about 1 minute",
   "status": "open",
   "holdsRelease": false,
-  "blocks": [{ "project": "unravis", "ref": "BL-AUD-005", "reason": "the build cannot start until the direction is chosen" }],
-  "intro": "I restyled the whole create-case flow (Name, Sources, Review, creating, result, leave dialog) with the approved brand tokens and the same fields, states and copy as the app. Routine choices are settled below. One question needs your eye.",
+  "blocks": [
+    {
+      "project": "unravis",
+      "ref": "BL-AUD-005",
+      "reason": "the build cannot start until the direction is chosen"
+    }
+  ],
+  "intro": "Spec v1 (docs/prototypes/create-case/SPEC.md) is ready. D1 (centred, bounded card) is answered. Two product questions remain; everything else is settled in SPEC section 6.",
   "settled": [
-    { "title": "Same steps, fields and states", "detail": "Name, Sources, Review keep their real fields (case name 2 to 80, environments, own key 12+, scan, add by address, window, notice). Nothing was added or removed.", "source": "web/src/components/CreateWizard.svelte" },
-    { "title": "Brand rules unchanged", "detail": "Outline means press, soft sticker means information, one solid accent button, radius 2 px, dark and light.", "source": "buildout/brand/unravis-brand.md; wireframe ruling 27 Oct" },
-    { "title": "Desktop first", "detail": "Shown at 1440 only; narrow widths still fit but are not asked about.", "source": "your 9 Dec ruling" },
-    { "title": "Source status words stay as they are", "detail": "Ready, Partly ready, Cannot test yet come from the existing discover copy; a wording pass is separate.", "source": "web/src/lib/copy/discoverCopy.ts" }
+    {
+      "title": "Same steps, fields and states",
+      "detail": "Name, Sources, Review keep their real fields (case name 2 to 80, environments, own key 12+, scan, add by address, window, notice). Nothing was added or removed.",
+      "source": "web/src/components/CreateWizard.svelte"
+    },
+    {
+      "title": "Brand rules unchanged",
+      "detail": "Outline means press, soft sticker means information, one solid accent button, radius 2 px, dark and light.",
+      "source": "buildout/brand/unravis-brand.md; wireframe ruling 27 Oct"
+    },
+    {
+      "title": "Desktop first",
+      "detail": "Shown at 1440 only; narrow widths still fit but are not asked about.",
+      "source": "your 9 Dec ruling"
+    },
+    {
+      "title": "Source status words stay as they are",
+      "detail": "Ready, Partly ready, Cannot test yet come from the existing discover copy; a wording pass is separate.",
+      "source": "web/src/lib/copy/discoverCopy.ts"
+    },
+    {
+      "title": "Connection string and boxes both work",
+      "detail": "SQL Server takes a pasted string or boxes; MongoDB and Redis take a pasted address or boxes. A Read and Not applied readout names every setting, as in the Blackbox install prototype.",
+      "source": "your 21 Dec answers"
+    },
+    {
+      "title": "Never silently dropped",
+      "detail": "Passwords, TrustServerCertificate and tlsAllowInvalidCertificates are never copied from a string; each is named with what to do.",
+      "source": "owner standard 21 Dec; install prototype wording"
+    },
+    {
+      "title": "Untested databases can still be added",
+      "detail": "The real app already keeps a failing Redis address on the list, marked. The prototype marks any untested database Not tested.",
+      "source": "RedisCaseCard.svelte addrFlagNote"
+    }
   ],
   "decisions": [
     {
@@ -26,33 +63,192 @@
       "question": "Open docs/prototypes/create-case/index.html in Chrome. Should the build follow it as a centred card, or keep the current full-width page and only polish it?",
       "type": "single",
       "reversible": true,
-      "scope": { "covers": ["Layout and look of the create-case flow"], "excludes": ["Field names, steps, validation, copy of status chips, any server call"] },
+      "scope": {
+        "covers": [
+          "Layout and look of the create-case flow"
+        ],
+        "excludes": [
+          "Field names, steps, validation, copy of status chips, any server call"
+        ]
+      },
       "options": [
         {
           "id": "card",
           "label": "Centred card with a connected step trail",
           "summary": "As in the prototype: one 880 px card, steps joined by a line with ticks, one primary button in the card footer, groups split by space.",
-          "pros": ["One calm focus point, matches the Setup and Blackbox screens", "Fixes the stretched full-width form the owner called ugly", "Reviewers found no blocker left after two rounds"],
-          "cons": ["Larger CSS change than a polish", "Sources list gets narrower on very large screens"],
+          "pros": [
+            "One calm focus point, matches the Setup and Blackbox screens",
+            "Fixes the stretched full-width form the owner called ugly",
+            "Reviewers found no blocker left after two rounds"
+          ],
+          "cons": [
+            "Larger CSS change than a polish",
+            "Sources list gets narrower on very large screens"
+          ],
           "consequence": "A build packet restyles CreateWizard and the wizard/* components, then runs the fidelity gate against the prototype."
         },
         {
           "id": "polish",
           "label": "Keep the full-width page, polish spacing and type only",
           "summary": "Same layout as today with tidier spacing, one hint style and the error placements fixed.",
-          "pros": ["Smallest change and risk", "Faster to build"],
-          "cons": ["The owner's complaint was about the whole look, so this may not satisfy BL-AUD-005", "The backlog notes there is no full redesign evidence"],
+          "pros": [
+            "Smallest change and risk",
+            "Faster to build"
+          ],
+          "cons": [
+            "The owner's complaint was about the whole look, so this may not satisfy BL-AUD-005",
+            "The backlog notes there is no full redesign evidence"
+          ],
           "consequence": "A smaller packet; the item may be reopened if it still looks ugly."
         }
       ],
       "recommendation": {
-        "optionIds": ["card"],
+        "optionIds": [
+          "card"
+        ],
         "rationale": "The owner's words were about the whole flow, not a detail; BL-173 already did the font-only polish and the item stayed open. The prototype keeps every real field and state, so the cost is CSS only.",
         "confidence": "medium",
         "challenge": "If you prefer the current wide layout for long source lists, choose polish."
       },
-      "facts": ["BL-173 (font only) is done and BL-AUD-005 is still open", "Prototype passed the precheck with 0 FAIL, first screen 108 words", "Two fresh reviews found no blocker after fixes"],
-      "evidence": ["docs/prototypes/create-case/index.html", "docs/prototypes/reviews/create-case-r1.md", "docs/prototypes/reviews/create-case-r2.md"]
+      "facts": [
+        "BL-173 (font only) is done and BL-AUD-005 is still open",
+        "Prototype passed the precheck with 0 FAIL, first screen 108 words",
+        "Two fresh reviews found no blocker after fixes"
+      ],
+      "evidence": [
+        "docs/prototypes/create-case/index.html",
+        "docs/prototypes/reviews/create-case-r1.md",
+        "docs/prototypes/reviews/create-case-r2.md"
+      ],
+      "status": "answered",
+      "answer": {
+        "selected": [
+          "card"
+        ],
+        "note": "Owner 21 Dec: more industry standard, everything bounded, no unwanted scrolling. Done in spec v1."
+      }
+    },
+    {
+      "id": "D2-unsupported-options",
+      "kind": "judgment",
+      "risk": "medium",
+      "title": "Connection options the app cannot use yet",
+      "question": "Some real connection strings carry options Unravis has no support for: MongoDB authMechanism (X.509, Kerberos), a CA file in the string, mongodb+srv://, replicaSet; SQL Server Active Directory sign-in. What should this release do with them?",
+      "type": "single",
+      "reversible": true,
+      "scope": {
+        "covers": [
+          "What happens when a pasted string uses an unsupported option"
+        ],
+        "excludes": [
+          "Options Unravis already supports",
+          "Security gates"
+        ]
+      },
+      "options": [
+        {
+          "id": "name-them",
+          "label": "Name them as Not applied (as in the prototype)",
+          "summary": "The readout lists each unsupported option with what to do. Nothing is hidden. No backend work.",
+          "pros": [
+            "No backend change, ships with the restyle",
+            "Honest: the user sees exactly what was not used"
+          ],
+          "cons": [
+            "A user who needs X.509, SRV or Active Directory cannot connect from here"
+          ],
+          "consequence": "Spec v1 as written. Build is front-end only."
+        },
+        {
+          "id": "build-support",
+          "label": "Add backend support for SRV, authMechanism and CA file first",
+          "summary": "Extend the MongoDB and SQL connectors, then show the options as real boxes.",
+          "pros": [
+            "Covers cloud and enterprise setups"
+          ],
+          "cons": [
+            "New backend and test work, security review of credential handling",
+            "Delays the restyle or needs a separate item"
+          ],
+          "consequence": "A separate backlog item and its own prototype round; spec gets a v2."
+        }
+      ],
+      "recommendation": {
+        "optionIds": [
+          "name-them"
+        ],
+        "rationale": "It meets the never-hide rule today and keeps this item shippable. Real demand for SRV or X.509 should come from a user case, then its own item.",
+        "confidence": "medium",
+        "challenge": "If your customers mostly use Atlas (SRV) or Entra ID, choose build-support."
+      },
+      "facts": [
+        "Real create-case has no connection-string input today",
+        "Backend supports the boxes listed in BASELINE.md only"
+      ],
+      "evidence": [
+        "docs/prototypes/create-case/BASELINE.md",
+        "docs/prototypes/reviews/create-case-spec-r1.md"
+      ]
+    },
+    {
+      "id": "D3-password-memory",
+      "kind": "judgment",
+      "risk": "medium",
+      "title": "Remembering passwords: one rule or per engine",
+      "question": "Today SQL Server has a Remember password tick, MongoDB keeps a typed password in memory only, and Redis keeps it sealed to the Windows account with no choice. Keep this, or use one rule for all three?",
+      "type": "single",
+      "reversible": true,
+      "scope": {
+        "covers": [
+          "Password handling and its wording in the three database forms"
+        ],
+        "excludes": [
+          "Encryption method",
+          "Master key"
+        ]
+      },
+      "options": [
+        {
+          "id": "keep",
+          "label": "Keep per-engine behaviour, explain each in one line",
+          "summary": "No behaviour change. Each form says what happens to its password.",
+          "pros": [
+            "No security-sensitive change",
+            "Fits the restyle scope"
+          ],
+          "cons": [
+            "Users meet three rules"
+          ]
+        },
+        {
+          "id": "unify-tick",
+          "label": "One Remember password tick on all three",
+          "summary": "Same tick, same wording, default off. MongoDB and Redis gain the choice.",
+          "pros": [
+            "One rule to learn",
+            "Default off is safer for Redis"
+          ],
+          "cons": [
+            "Changes stored-credential behaviour for MongoDB and Redis; needs backend and security review"
+          ]
+        }
+      ],
+      "recommendation": {
+        "optionIds": [
+          "keep"
+        ],
+        "rationale": "The restyle should not change how credentials are stored. Take the unified rule as its own reviewed item.",
+        "confidence": "medium",
+        "challenge": "If three rules confuse your users more than a security review costs, choose unify-tick."
+      },
+      "facts": [
+        "Review round 1 found the three rules confusing",
+        "Real copy: SQL sqlRemember, MongoDB mongoIntro, Redis password hint"
+      ],
+      "evidence": [
+        "web/src/lib/copy/wizardSourcesCopy.ts",
+        "docs/prototypes/reviews/create-case-spec-r1.md"
+      ]
     }
   ]
 }
