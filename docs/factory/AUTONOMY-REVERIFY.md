@@ -13,6 +13,16 @@ Finding, from `node tools/factory/conduct/autonomy.mjs show` on a clean checkout
 - Read-only check at this tree: the dispatcher suite passes (159 tests, 0 failures), so the level 2 evidence can be regenerated as is.
 - Level 1 and 2 evidence is invalidated by any later change under those four trees, so collect it immediately before enabling.
 
-Usage reserve: `conduct/replenish.mjs` now starts a packet only with a usage reading under ten minutes old and weekly and 5-hour use
-under the reserve in `continuity.json` (`replenish.usageReserve`, defaults 90 and 85, configurable only downwards). On this PC the
-hub reading is currently unverified for both windows, so replenishment would not start anything until a verified reading exists.
+Usage reserve: `conduct/replenish.mjs` starts a packet only with a usage reading under ten minutes old and weekly and 5-hour use
+under the reserve in `continuity.json` (`replenish.usageReserve`, defaults 90 and 85, configurable only downwards).
+
+Usage source (verified): the claude CLI's own `rate_limit_event` (`rate_limit_info.unifiedWindows.five_hour|seven_day.utilization`,
+fractions 0..1, converted to percent) for the worker's account. `conduct/cli-usage.mjs` reads the newest event in the worker's job logs
+(under 10 minutes old); if none, it queues one one-word probe as the worker through the existing isolation submit path, at most once per
+5 minutes, and the next conductor pass reads its log. No token is read or printed by the owner side; no AI monitors anything. The hub
+`/api/usage` is only a proxy and is used only if it ever returns verified numbers. Any error, stale or partial reading: no start.
+Check once as the worker: `node tools/factory/conduct/cli-usage.mjs` (runs one probe if no recent event exists).
+
+Isolation review: `docs/factory/isolation-review.json` binds `tools/factory/conduct/replenish.mjs` by object hash. Any change to that
+file (the guard, then the CLI reader) makes `isolation.mjs status` report NOT ISOLATED until an independent reviewer re-reviews and
+commits a new review. That is a gate only the independent reviewer may update; it is not edited here.

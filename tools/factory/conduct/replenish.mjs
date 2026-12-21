@@ -35,6 +35,7 @@ import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
 import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
 import { readJson } from '../watchdog/lib/jobs.mjs';
+import { developBundle, readCliUsage } from './cli-usage.mjs';
 import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
@@ -425,7 +426,7 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
 
 /** One replenish pass: publish finished work, then fill free slots. act=false writes nothing. */
 export async function replenish({ root = process.cwd(), env = process.env, run = runGit, facts, act = false, now = Date.now(),
-  pulls: suppliedPulls, readUsageFacts, preview = false, isolation = isolationStatus, submit = submitIsolated, jobState = isolatedJobState,
+  pulls: suppliedPulls, readUsageFacts, cliUsage = readCliUsage, preview = false, isolation = isolationStatus, submit = submitIsolated, jobState = isolatedJobState,
   addRun = (command, args, cwd) => runGit(command, args, cwd, 180_000) } = {}) {
   const stateDir = stateDirOf(env);
   const config = readConfig(stateDir);
@@ -465,7 +466,15 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const pullsComplete = Array.isArray(pulls);
   // Usage reserve (fail closed): a fresh reading of the existing usage source (hub /api/usage via observe/usage.mjs) must show weekly and
   // 5-hour use under the reserve in continuity.json; no, stale or partial reading means no new packet. The dry run still shows what it would pick.
-  const usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
+  let usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
+  if (usageGate(usage, now)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
+    const iso = isolated?.iso ?? readIsolation(stateDir);
+    let ai = null;
+    try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* no probe */ }
+    const cli = iso ? await cliUsage({ stateDir, iso, ai, now, probe: act && !!isolated && !isolated.problem && !!repo,
+      makeBundle: developBundle(root), waitMs: 0 }) : null; // queued now, read from its log by the next pass
+    if (cli) usage = cli;
+  }
   const gate = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
   const usageNote = gate ?? `usage reading fresh and under the reserve (weekly ${usage.value.pct7d}% < ${effective.reserveWeeklyPct}%, 5-hour ${usage.value.pct5h}% < ${effective.reserveFiveHourPct}%)`;
   const usageStop = act ? gate : null;
