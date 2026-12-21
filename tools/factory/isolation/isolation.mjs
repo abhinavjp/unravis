@@ -13,6 +13,7 @@
 // Work crosses the boundary only as files: a bundle of origin/develop into the inbox, a bundle of the worker's commits out of the
 // outbox. The owner's runner never runs git inside a worker-writable folder and never starts a worker command itself.
 import fs from 'node:fs';
+import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +23,7 @@ export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 // The review covers the boundary and its enforcement points: the isolation code, replenishment and the conductor's wiring.
-export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/conduct.mjs'];
+export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -41,6 +42,8 @@ export function readIsolation(stateDir) {
 }
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+// Files the worker wrote are read only through safe-read.mjs (no links, bounded, regular files).
+const outboxJson = (iso, file) => readJsonBelow(path.join(iso.root, 'outbox'), file);
 const out = (r) => (r && r.status === 0 && !r.error && typeof r.stdout === 'string' ? r.stdout : null);
 
 export function runCommand(command, args, cwd, input) {
@@ -159,7 +162,7 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
     ...staticProblems(facts(worker, run), worker, runtimeDir),
     ...runtimeProblems(runtimeDir, repo, run),
   ];
-  const probe = probeProblem(readJson(path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
+  const probe = probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
   if (probe) problems.push(probe);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
@@ -181,15 +184,15 @@ export function submit(iso, request, { run = runCommand } = {}) {
 /** A worker job as the owner sees it: missing | running | stale | done. Worker-written: data, never a pid to act on. */
 export function jobState(iso, jobId, now = Date.now(), { staleMs = 120_000, startGraceMs = 15 * 60_000 } = {}) {
   const dir = path.join(iso.root, 'outbox', 'jobs', jobId);
-  const done = readJson(path.join(dir, 'done.json'));
+  const done = outboxJson(iso, path.join(dir, 'done.json'));
   if (done) return { state: 'done', done };
-  const job = readJson(path.join(dir, 'job.json'));
+  const job = outboxJson(iso, path.join(dir, 'job.json'));
   if (!job) {
     let queued = null;
     try { queued = fs.statSync(path.join(iso.root, 'inbox', `${jobId}.json`)).mtimeMs; } catch { /* none */ }
     return { state: queued !== null && now - queued > startGraceMs ? 'stale' : queued === null ? 'missing' : 'queued' };
   }
-  const beat = Date.parse(readJson(path.join(dir, 'heartbeat.json'))?.at ?? job.startedAt ?? '');
+  const beat = Date.parse(outboxJson(iso, path.join(dir, 'heartbeat.json'))?.at ?? job.startedAt ?? '');
   return { state: Number.isFinite(beat) && now - beat <= staleMs ? 'running' : 'stale' };
 }
 
@@ -207,7 +210,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log(submit(iso, { jobId, kind: 'probe' }).woke ? `queued ${jobId}` : `queued ${jobId}; the task did not wake (it repeats every 5 minutes)`);
     for (let i = 0; i < 120; i++) {
       const s = jobState(iso, jobId);
-      if (s.state === 'done') { console.log(fs.readFileSync(outboxFile(iso, jobId, 'log.txt'), 'utf8')); process.exit(s.done.status === 'passed' ? 0 : 1); }
+      if (s.state === 'done') { console.log(readTail(path.join(iso.root, 'outbox'), outboxFile(iso, jobId, 'log.txt')) ?? ''); process.exit(s.done.status === 'passed' ? 0 : 1); }
       await new Promise((r) => setTimeout(r, 5000));
     }
     console.error('the probe did not finish in 10 minutes'); process.exit(1);
