@@ -10,7 +10,7 @@ import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
 import { git } from './lib/repository.mjs';
-import { specEvidence, testVerdicts } from './lib/specs.mjs';
+import { specEnv, specEvidence, testVerdicts } from './lib/specs.mjs';
 
 const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const spec = 'tools/e2e/specs/flow.spec.ts';
@@ -314,5 +314,9 @@ try {
 } finally {
   assert.equal(resolve(root, '..'), resolve(tmpdir()));
   rmSync(root, { recursive: true, force: true });
+}
+{
+  const env = specEnv({ GOTOOLCHAIN: 'local', GOSUMDB: 'off', GOPROXY: 'direct', KEEP: '1' });
+  assert.deepEqual([env.GOTOOLCHAIN, env.GOPROXY, env.GOSUMDB, env.KEEP], ['auto', 'off', undefined, '1']);
 }
 console.log('test-completeness-check ok');
