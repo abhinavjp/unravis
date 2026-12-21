@@ -196,7 +196,7 @@ func CountBucketsScan(ctx context.Context, c Case, q BucketQuery) (BucketResult,
 	fromMs, toMs, axisMs := q.From.UnixMilli(), q.To.UnixMilli(), q.AxisStart.UnixMilli()
 	var scanned int64
 	eq := EventQuery{
-		Window:  importer.Window{From: q.From, To: q.To.Add(-time.Millisecond)},
+		Window:  importer.Window{From: q.From, To: q.To},
 		Sources: q.Sources,
 		Kinds:   q.Kinds,
 	}

@@ -1621,7 +1621,7 @@ func eventFilterAs(q casestore.EventQuery, scan bool) (string, []any, error) {
 		args = append(args, q.Window.From.UnixMilli())
 	}
 	if !q.Window.To.IsZero() {
-		where = append(where, plus+"ts_ms <= ?")
+		where = append(where, plus+"ts_ms < ?")
 		args = append(args, q.Window.To.UnixMilli())
 	}
 	for _, f := range []struct {

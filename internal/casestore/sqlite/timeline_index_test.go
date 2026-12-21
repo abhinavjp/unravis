@@ -359,7 +359,7 @@ func TestEventsSeveralSourcesSameAsSingleQuery(t *testing.T) {
 			in[i] = "?"
 			args = append(args, s)
 		}
-		rows, err := c.db.Query(`SELECT evidence_id FROM events WHERE ts_ms >= ? AND ts_ms <= ? AND source IN (`+strings.Join(in, ",")+`) ORDER BY ts_ms, evidence_id LIMIT `+strconv.Itoa(limit), args...)
+		rows, err := c.db.Query(`SELECT evidence_id FROM events WHERE ts_ms >= ? AND ts_ms < ? AND source IN (`+strings.Join(in, ",")+`) ORDER BY ts_ms, evidence_id LIMIT `+strconv.Itoa(limit), args...)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -340,12 +340,12 @@ func TestWindow(t *testing.T) {
 		t.Error("zero window")
 	}
 	w := importer.Window{From: t0, To: t1}
-	for tm, want := range map[time.Time]bool{t0.Add(-1): false, t0: true, t1: true, t1.Add(1): false} {
+	for tm, want := range map[time.Time]bool{t0.Add(-1): false, t0: true, t1: false, t1.Add(-1): true, t1.Add(1): false} {
 		if w.Contains(tm) != want {
 			t.Errorf("%v: want %v", tm, want)
 		}
 	}
-	if !(importer.Window{From: t0}).Contains(t1.Add(24*time.Hour)) || (importer.Window{To: t1}).Contains(t1.Add(1)) {
+	if !(importer.Window{From: t0}).Contains(t1.Add(24*time.Hour)) || (importer.Window{To: t1}).Contains(t1) {
 		t.Error("open bounds")
 	}
 }
@@ -554,5 +554,24 @@ func TestPrepareKeepsHead(t *testing.T) {
 	var le *importer.LimitError
 	if !errors.As(err, &le) {
 		t.Errorf("limit in head: %v", err)
+	}
+}
+
+// TestWindowHalfOpenEveryHelper pins the one rule every importer shares: from is in, to is out.
+func TestWindowHalfOpenEveryHelper(t *testing.T) {
+	from := time.Date(2026, 12, 11, 15, 0, 0, 0, time.UTC)
+	to := from.Add(2 * time.Hour)
+	w := importer.Window{From: from, To: to}
+	if !w.Contains(from) || w.Contains(to) || !w.Contains(to.Add(-time.Millisecond)) {
+		t.Error("Contains: from in, to out")
+	}
+	if w.PastEnd(to.Add(-time.Nanosecond)) || !w.PastEnd(to) || (importer.Window{}).PastEnd(to) {
+		t.Error("PastEnd: an event starting at to is past the end; no end is never passed")
+	}
+	if !w.Overlaps(from.Add(-time.Hour), from) || w.Overlaps(from.Add(-time.Hour), from.Add(-time.Nanosecond)) {
+		t.Error("Overlaps: an event ending at from touches the window, one ending before does not")
+	}
+	if w.Overlaps(to, to.Add(time.Hour)) || !w.Overlaps(to.Add(-time.Millisecond), to.Add(time.Hour)) {
+		t.Error("Overlaps: an event starting at to is out, one starting before to is in")
 	}
 }
