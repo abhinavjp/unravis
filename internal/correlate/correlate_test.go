@@ -226,6 +226,7 @@ func TestAServerChangeAroundTheIncidentIsNamed(t *testing.T) {
 	want(t, r, "serverChange", Named, "service-state W3SVC")
 }
 
+// BL-1178: a Redis stall and a SQL wait in one minute are both named and linked.
 func TestARedisStallAndASQLWaitInTheSameMinuteAreLinkedAndNameBoth(t *testing.T) {
 	in := input(nil)
 	for m := 30; m <= 60; m++ {
