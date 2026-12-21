@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-21T18:31:10.976Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:efab8a0"
+          ],
+          "rev": "efab8a05fd044c80e21062a83487666675f9a586",
+          "at": "2026-12-21T18:41:59.619Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:efab8a0"
+          ],
+          "rev": "efab8a05fd044c80e21062a83487666675f9a586",
+          "at": "2026-12-21T18:42:31.489Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-21T18:42:31.489Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/p4-ops-history-window\",\"thread\":null,\"backlog\":[\"BL-1211\"]}"
+    },
+    {
+      "at": "2026-12-21T18:41:59.619Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-21T18:42:31.489Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
