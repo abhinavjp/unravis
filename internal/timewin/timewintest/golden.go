@@ -17,7 +17,7 @@ type GoldenCase struct {
 // LoadGolden reads the shared fixture. Each door's own test calls it from its package (path relative to that package).
 func LoadGolden(t testing.TB, path string) (time.Time, []GoldenCase) {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // test fixture path chosen by the calling test
 	if err != nil {
 		t.Fatal(err)
 	}
