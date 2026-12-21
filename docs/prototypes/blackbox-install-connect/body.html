@@ -27,11 +27,9 @@
           <!-- step 4: SQL Server figures -->
           <div id="st-sql" class="step-body hide">
             <p class="gloss" data-c="sqlGloss"></p>
-            
-            <div class="sect">
-              <h3 data-c="sqlHead"></h3>
+            <div class="sect conns"><details id="sqlconn" class="conn"><summary><span data-c="sqlHead"></span><span class="sumstat" id="sqlsum"></span></summary><div class="inner">
               <div class="sc"><fieldset><legend data-c="whereLegend"></legend><div class="segments" id="seg-where"></div></fieldset></div>
-              <div class="sc"><fieldset><legend class="sr" data-c="modeLegend"></legend><div class="segments" id="seg-mode"></div></fieldset></div>
+              <div class="sc"><fieldset><legend data-c="modeLegend"></legend><div class="segments" id="seg-mode"></div></fieldset></div>
 
               <div id="paste" class="field hide">
                 <label for="cs" data-c="pasteLabel"></label>
@@ -65,13 +63,10 @@
               <details><summary data-c="scopeHead"></summary><div class="inner"><p class="hint" data-c="scopeSql"></p></div></details>
               <div class="actions"><button type="button" class="secondary-button" id="test" data-c="test"></button><span class="hint" data-c="testNote"></span><span class="chip" id="sqlchip"></span></div>
               <div id="sqlres" class="box hide" role="status"></div>
-              </div>
-            <div class="sect"><h3 class="lbl" data-c="startHead"></h3><div id="profile"></div><p class="gloss2" id="profsum"></p></div>
-            <div class="sect"><h3 class="lbl" data-c="chooseHead"></h3><div class="stub" data-c="chooseStub"></div></div>
-
-            <details id="mongo"><summary data-c="mongoHead"></summary><div class="inner">
+              </div></details>
+            <details id="mongo" class="conn"><summary><span data-c="mongoHead"></span><span class="sumstat" id="mongosum"></span></summary><div class="inner">
               <p class="hint" data-c="mongoLead"></p>
-              <div class="sc"><fieldset><legend class="sr" data-c="modeLegend"></legend><div class="segments" id="seg-mmode"></div></fieldset></div>
+              <div class="sc"><fieldset><legend data-c="modeLegend"></legend><div class="segments" id="seg-mmode"></div></fieldset></div>
               <div id="mpaste" class="field hide">
                 <label for="mcs" data-c="pasteLabel"></label>
                 <textarea id="mcs" class="inp" rows="3" spellcheck="false" autocomplete="off"></textarea>
@@ -89,7 +84,12 @@
               <details><summary data-c="scopeHead"></summary><div class="inner"><p class="hint" data-c="scopeMongo"></p></div></details>
               <div class="actions"><button type="button" class="secondary-button" id="mtest" data-c="mtest"></button><span class="hint" data-c="testNote"></span><span class="chip" id="mchip"></span></div>
               <div id="mres" class="box hide" role="status"></div>
-            </div></details>
+            </div></details></div>
+            
+            <div class="sect"><h3 class="lbl" data-c="startHead"></h3><div id="profile"></div><p class="gloss2" id="profsum"></p></div>
+            <div class="sect"><h3 class="lbl" data-c="chooseHead"></h3><div class="stub" data-c="chooseStub"></div></div>
+
+            
           </div>
 
           <!-- step 8: review -->

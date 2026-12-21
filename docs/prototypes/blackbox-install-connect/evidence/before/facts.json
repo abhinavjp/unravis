@@ -1,0 +1,690 @@
+[
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "sql-start",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "sql-mongo-open",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "sql-cert-error",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "review",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 438,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "dark",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "sql-start",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "sql-mongo-open",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "sql-cert-error",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "review",
+  "popTop": 211,
+  "popBottom": 913,
+  "popH": 702,
+  "vh": 1080,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 438,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1920,
+  "h": 1080,
+  "theme": "light",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "sql-start",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "sql-mongo-open",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "sql-cert-error",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "review",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 438,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "dark",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "sql-start",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "sql-mongo-open",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "sql-cert-error",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 390,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "review",
+  "popTop": 103,
+  "popBottom": 805,
+  "popH": 702,
+  "vh": 864,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 438,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1536,
+  "h": 864,
+  "theme": "light",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "sql-start",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "sql-mongo-open",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "sql-cert-error",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "review",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 404,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "dark",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "sql-start",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "sql-mongo-open",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "sql-cert-error",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "review",
+  "popTop": 72,
+  "popBottom": 740,
+  "popH": 668,
+  "vh": 768,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 404,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1366,
+  "h": 768,
+  "theme": "light",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "sql-start",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "sql-mongo-open",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "sql-cert-error",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "review",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "dark",
+  "state": "console-errors",
+  "errs": []
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "sql-start",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 963,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "sql-mongo-open",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 1506,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "sql-cert-error",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 1598,
+  "bodyClientH": 308,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "resize-keeps-data",
+  "ok": true
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "review",
+  "popTop": 72,
+  "popBottom": 692,
+  "popH": 620,
+  "vh": 720,
+  "footVisible": true,
+  "bodyScrollH": 496,
+  "bodyClientH": 356,
+  "scrollers": [
+   "shell-body"
+  ],
+  "clipped": 0,
+  "hOverflow": false
+ },
+ {
+  "w": 1280,
+  "h": 720,
+  "theme": "light",
+  "state": "console-errors",
+  "errs": []
+ }
+]
