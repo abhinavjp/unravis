@@ -713,7 +713,7 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "groups",
@@ -725,7 +725,7 @@
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -781,13 +781,13 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -833,13 +833,13 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -885,25 +885,25 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "compareEnd",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": false,
-            "description": "Comparison end of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Comparison end of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "compareStart",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": false,
-            "description": "Comparison start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Comparison start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -1745,7 +1745,7 @@
             "name": "from",
             "type": "string",
             "required": false,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "sources",
@@ -1796,7 +1796,7 @@
             "name": "from",
             "type": "string",
             "required": false,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "sources",

@@ -1,0 +1,19 @@
+{
+  "now": "2026-12-21T12:00:00Z",
+  "note": "Every door sends these windows through its own parser. verdict is accept or refuse for a window of at most 2 hours; the doors differ only in their span limits, which these cases stay inside.",
+  "cases": [
+    {"name": "plain UTC", "from": "2026-12-11T15:00:00Z", "to": "2026-12-11T17:00:00Z", "ok": true},
+    {"name": "numeric offset", "from": "2026-12-11T19:00:00+04:00", "to": "2026-12-11T21:00:00+04:00", "ok": true},
+    {"name": "fraction", "from": "2026-12-11T15:00:00.5Z", "to": "2026-12-11T16:00:00.250Z", "ok": true},
+    {"name": "no zone", "from": "2026-12-11T15:00:00", "to": "2026-12-11T17:00:00", "ok": false},
+    {"name": "space for T", "from": "2026-12-11 15:00:00Z", "to": "2026-12-11T17:00:00Z", "ok": false},
+    {"name": "lower case", "from": "2026-12-11t15:00:00z", "to": "2026-12-11T17:00:00Z", "ok": false},
+    {"name": "leap second", "from": "2026-12-11T15:00:00Z", "to": "2016-12-31T23:59:60Z", "ok": false},
+    {"name": "DST spring forward London", "from": "2026-03-29T00:30:00Z", "to": "2026-03-29T02:30:00Z", "ok": true},
+    {"name": "DST fall back London", "from": "2026-10-25T00:30:00Z", "to": "2026-10-25T02:30:00Z", "ok": true},
+    {"name": "equal bounds", "from": "2026-12-11T15:00:00Z", "to": "2026-12-11T15:00:00Z", "ok": false},
+    {"name": "end before start", "from": "2026-12-11T17:00:00Z", "to": "2026-12-11T15:00:00Z", "ok": false},
+    {"name": "bad offset", "from": "2026-12-11T15:00:00+25:00", "to": "2026-12-11T17:00:00Z", "ok": false},
+    {"name": "year 1969", "from": "1969-12-31T23:00:00Z", "to": "1970-01-01T00:30:00Z", "ok": false}
+  ]
+}

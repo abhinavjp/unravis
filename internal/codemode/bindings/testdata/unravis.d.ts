@@ -1,4 +1,4 @@
-// schema_sha256: 98665fa2fc23cc73eb5f79642da94ec73a8595c987b1a243de2e16625bc930cd
+// schema_sha256: b6f95da072a06b2909c3e27416c0c658bd5fa90715d0a1e03c5f14f4b91f24a6
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2480,6 +2480,7 @@ declare namespace unravis {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     end: string;
@@ -2498,6 +2499,7 @@ declare namespace unravis {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     start: string;
@@ -2574,6 +2576,7 @@ declare namespace unravis {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     end: string;
@@ -2592,6 +2595,7 @@ declare namespace unravis {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     start: string;
@@ -2898,6 +2902,7 @@ declare namespace unravis {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     end: string;
@@ -2978,6 +2983,7 @@ declare namespace unravis {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     start: string;
@@ -3127,18 +3133,21 @@ declare namespace unravis {
     /**
      * Comparison end of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     compareEnd?: string;
     /**
      * Comparison start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     compareStart?: string;
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     end: string;
@@ -3157,6 +3166,7 @@ declare namespace unravis {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
      * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
+     * The window is half open, in UTC: the start is included and the end is not included.
      * [format date-time]
      */
     start: string;
@@ -3977,7 +3987,8 @@ declare namespace unravis {
   type CasesLanesInput = {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to,
-     * or neither (then the hour before now, as the screen does). At most 186 days.
+     * or neither (then the hour before now, as the screen does). At most 186 days. The window is half
+     * open, in UTC: the start is included and the end is not included.
      */
     from?: string;
     /**
@@ -4302,7 +4313,8 @@ declare namespace unravis {
   type CasesTimelineInput = {
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to,
-     * or neither (then the hour before now, as the screen does). At most 186 days.
+     * or neither (then the hour before now, as the screen does). At most 186 days. The window is half
+     * open, in UTC: the start is included and the end is not included.
      */
     from?: string;
     /**

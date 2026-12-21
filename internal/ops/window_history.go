@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/timewin"
 )
 
 // MaxHistoryWindow is the longest window of `unravis ops history`: 7 days. History pages its rows (a cursor, at most 5000 rows a page) and
@@ -17,21 +18,17 @@ func ParseHistoryWindow(from, to string) (Window, *clicore.Error) {
 }
 
 func parseHistoryWindowAt(from, to string, now time.Time) (Window, *clicore.Error) {
-	f, ok := parseTime(from)
-	if !ok {
+	f, t, r := timewin.Parse(from, to, timewin.Limits{Max: MaxHistoryWindow, FutureSkew: clockSkew, Now: now})
+	switch r {
+	case timewin.BadStart:
 		return Window{}, badWindow("The start time is missing or is not a valid UTC time.")
-	}
-	t, ok := parseTime(to)
-	if !ok {
+	case timewin.BadEnd:
 		return Window{}, badWindow("The end time is missing or is not a valid UTC time.")
-	}
-	if !f.Before(t) {
+	case timewin.NotBefore:
 		return Window{}, badWindow("The start must be before the end.")
-	}
-	if t.Sub(f) > MaxHistoryWindow {
+	case timewin.TooLong:
 		return Window{}, badWindow("The history window is longer than 7 days.")
-	}
-	if t.After(now.Add(clockSkew)) {
+	case timewin.InFuture:
 		return Window{}, badWindow("The end is in the future.")
 	}
 	return Window{From: f, To: t}, nil
