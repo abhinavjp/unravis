@@ -1,0 +1,49 @@
+# Isolation re-review, 21 Dec 2026: NOT approved (BL-1238)
+
+Independent reviewer: Claude Opus 5.5 security review subagent. It did not write PR 1249 or PR 1250.
+Base: `0b75a241b` (develop after PR 1250). Scope: the diffs of PR 1249 (the usage-reserve guard in `replenish.mjs`) and PR 1250 (`conduct/cli-usage.mjs` and its wiring in `replenish.mjs`), checked against `docs/factory/WORKER-ISOLATION.md`.
+
+`docs/factory/isolation-review.json` is left unchanged, so `isolation.mjs status` stays NOT ISOLATED. That is the intended outcome until finding 1 is fixed and a new independent review is committed.
+
+Evidence at the base:
+- `test-isolation`, `test-cli-usage` and `test-replenish` pass, 30 of 30.
+- `isolation.mjs status` reports one problem only: the review covers another version of `replenish.mjs`. The account, task, deny entries, runtime hashes and the under-24-hour probe all pass.
+- Unchanged since the last review: `tools/factory/isolation` (`ee20c1caf`) and `conduct.mjs` (`7675c762`).
+- Changed: `replenish.mjs` is now `b5e81328`.
+- New: `cli-usage.mjs` (`232bdfc6`).
+
+## Findings
+
+| # | Severity | Finding |
+|---|---|---|
+| 1 | **High (blocks)** | **The owner follows links the worker plants.** `cli-usage.mjs` `readStreams` lists every folder the worker creates under `outbox\jobs` and opens `<name>\job.json` and `<name>\log.txt` with `fs.openSync` / `readFileSync`. It never checks for a symbolic link, junction or other reparse point, and never checks that the resolved path stays under the outbox. Developer Mode is on, on this PC (`AllowDevelopmentWithoutDevLicense = 1`), so a standard account such as the worker can create file symlinks. A link to a UNC path (`\\host\share\x`, or WebDAV `\\host@SSL\x`) makes the owner's conductor connect to that host as the owner and send the owner's NTLM credential. Network egress is open, so this is the credential exposure the boundary exists to prevent. It runs on every replenish pass where the hub reading is unusable, and the owner never has to queue the job. Content cannot leak, because only numbers come out of the parse, but the connection itself is the leak. The pre-existing `isolation.mjs` `jobState`/`readJson` and `measureEffort` read worker-written outbox files the same way. They were accepted in the last review, and they share this exposure. |
+| 2 | Medium | **The gate does not cover `cli-usage.mjs`.** It parses worker output and submits worker jobs, but it is not in `REVIEW_PATHS`, so a later change to it does not trip NOT ISOLATED. Add it to `REVIEW_PATHS` in the fix. |
+| 3 | Low | **A forged reading overrides a real stop.** A fresh hub reading over the reserve is now replaced by the CLI reading, because any gate reason triggers the CLI read. The CLI reading comes from the worker and can be forged. Before PR 1249, a hub reading at its reserve stopped new starts. Keep the stricter of the two readings. |
+| 4 | Low | **`readStreams` trusts the worker's `startedAt`.** A future time passes the age filter (`now - at` is negative). Folders the owner never queued are also accepted. The threat model says worker times are bounded by when the owner queued the job. Read only owner-queued job ids, and reject times later than now. |
+| 5 | Low | **One rate-limit check never fires.** `readCliUsage` checks `jobState` for the next attempt's id, which has not been queued yet, so with the real `jobState` it never reports a job running. Only a stubbed test exercises it. The 5-minute state file is the real limit. Check the previous attempt's id instead. |
+| 6 | Low | **The CLI entry skips the isolation check.** `node cli-usage.mjs` queues a worker job without calling `isolationStatus`; replenish does gate on it. `isolation.mjs probe` has the same gap, already accepted. |
+| 7 | Info | **Prototype keys resolve.** `WINDOWS[name]` resolves `__proto__` and `constructor`. This is harmless, because only numbers in 0..1 are kept. Use `Object.hasOwn`. |
+
+## What passes
+
+- **Credential isolation.** The probe runs as the worker, through the existing `submit` and launcher path. The launcher runs `cfg.claude` with the fixed arguments, and the job id matches `JOB_ID`. The owner side never reads `claude.env` or any token, and the probe is not a packet, so `publishIsolated` never publishes its outbox.
+- **Fixed, restricted command.** The probe command is fixed (plan mode, `Read` only, denied tools, strict MCP, one turn) and is checked by `aiCommandProblem`.
+- **Untrusted log content.** Log text is parsed with `JSON.parse` per line, from the last 2 MB only. No code runs. Only finite fractions between 0 and 1 are used, and no log text reaches a decision or the output.
+- **Fail-closed gate.** `usageGate` stops on no reading, a stale, partial or future-dated one, or one over the reserve. A probe runs only when `act` is set and isolation passes.
+- **Rate limit.** The state file allows at most one probe per 5 minutes.
+
+## Residual risk, stated plainly
+
+The worker writes its own job logs, so it can forge a low usage reading. The forged reading only lets starts proceed inside the existing start budget: `maxActive` 1, 1 start per 5 hours, 2 per day. The worker's setup-token already draws on the owner's plan, and code the worker runs can spend that usage directly. So the forged reading gives the worker no new capability, apart from finding 3. A forged high or stale reading only stops new starts.
+
+## Fix needed before a new review
+
+1. Before opening any worker-written file in `outbox`:
+   - `lstat` the job folder and the file;
+   - refuse symbolic links, junctions and other reparse points;
+   - refuse any `realpath` outside `<root>\outbox\jobs`, or one that starts with `\\`.
+
+   Apply this to `cli-usage.mjs` and to the shared outbox readers.
+2. Add tests that plant a file symlink and a folder junction, and show that both are ignored.
+3. Fix findings 2 to 4.
+4. Then request a new independent review.
