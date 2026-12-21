@@ -116,6 +116,8 @@ type pullStartIn struct {
 	Dir        string `json:"dir"`
 	Pattern    string `json:"pattern"`
 	SinceHours int    `json:"sinceHours"`
+	From       string `json:"from"`
+	To         string `json:"to"`
 	Resume     string `json:"resume"`
 	Fresh      bool   `json:"fresh"`
 }
@@ -203,9 +205,17 @@ func pullStart(ctx context.Context, call InternalCall, args json.RawMessage) (an
 	if in.Resume != "" && !srvJobRE.MatchString(in.Resume) {
 		return nil, badJobID()
 	}
+	if (in.From != "") != (in.To != "") || (in.From != "" && in.SinceHours != 0) {
+		return nil, clicore.NewError(clicore.CodeInvalidArgument, "Give both from and to (UTC, like 2026-12-06T10:00:00Z) and no sinceHours, or only sinceHours.", "")
+	}
+	for _, c := range []*clicore.Error{plainText("from", in.From, 40, false), plainText("to", in.To, 40, false)} {
+		if c != nil {
+			return nil, c
+		}
+	}
 	// The body is built here from the fields above: nothing the caller sent goes on as it is.
 	body, err := json.Marshal(map[string]any{"machine": in.Machine, "kind": in.Kind, "dir": in.Dir, "pattern": in.Pattern, "sinceHours": in.SinceHours,
-		"resume": in.Resume, "fresh": in.Fresh})
+		"from": in.From, "to": in.To, "resume": in.Resume, "fresh": in.Fresh})
 	if err != nil {
 		return nil, clicore.NewError(clicore.CodeInternal, "The request could not be built.", "")
 	}

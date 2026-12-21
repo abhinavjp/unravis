@@ -94,8 +94,8 @@ unravis schema |
 unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
-unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
-unravis servers pull | --dir string, --fresh bool, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --wait bool, --yes bool
+unravis servers plan | --dir string, --from string, --id string, --kind string, --machine string, --pattern string, --since-hours int, --to string
+unravis servers pull | --dir string, --fresh bool, --from string, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --to string, --wait bool, --yes bool
 unravis servers pull-discard | --id string, --job string, --yes bool
 unravis servers pull-status | --id string, --job string
 unravis servers pulls | --id string

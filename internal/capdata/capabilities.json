@@ -1571,6 +1571,12 @@
             "description": "What the pull is for; the folder must be saved under the matching kind: blackbox, iis, redis, sqlserver (saved as sql) or applog (saved as other)"
           },
           {
+            "name": "from",
+            "type": "string",
+            "required": false,
+            "description": "Start of an absolute window, UTC, RFC 3339 with its zone (like 2026-12-06T10:00:00Z); included. Give with to, instead of sinceHours. A time with no zone is refused"
+          },
+          {
             "name": "machine",
             "type": "string",
             "required": false,
@@ -1586,7 +1592,13 @@
             "name": "sinceHours",
             "type": "integer 0-8784",
             "required": false,
-            "description": "Only files written in the last so many hours; 0 or left out means no limit"
+            "description": "Only files written in the last so many hours; 0 or left out means no limit. Not with from and to"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": false,
+            "description": "End of an absolute window, UTC, RFC 3339 with its zone; not included; after from, at most 366 days after it, not in the future"
           }
         ],
         "example": {
@@ -6527,6 +6539,12 @@
             "description": "what the pull is for: blackbox, iis, redis, sqlserver or applog; the folder must be saved under the matching kind (sqlserver is saved as sql, applog as other)"
           },
           {
+            "name": "--from",
+            "type": "string",
+            "required": false,
+            "description": "only files that can hold times from this one, UTC with its zone (like 2026-12-06T10:00:00Z), included; give with --to, not with --since-hours"
+          },
+          {
             "name": "--machine",
             "type": "string",
             "required": false,
@@ -6543,6 +6561,12 @@
             "type": "integer",
             "required": false,
             "description": "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": false,
+            "description": "end of the window, UTC with its zone, not included; after --from, within 366 days, not in the future"
           }
         ],
         "example": "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
@@ -6558,7 +6582,7 @@
       },
       {
         "path": "servers pull",
-        "usage": "unravis servers pull --id ID --kind KIND --dir PATH [--machine NAME] [--pattern P] [--since-hours N] [--resume JOB] [--fresh] [--wait] [--yes]",
+        "usage": "unravis servers pull --id ID --kind KIND --dir PATH [--machine NAME] [--pattern P] [--since-hours N | --from T --to T] [--resume JOB] [--fresh] [--wait] [--yes]",
         "summary": "Copy the files of a saved folder from a server to this PC (a dry run unless --yes)",
         "readOnly": false,
         "needs": [
@@ -6591,6 +6615,12 @@
             "description": "read every file again, ignoring copies from earlier pulls"
           },
           {
+            "name": "--from",
+            "type": "string",
+            "required": false,
+            "description": "only files that can hold times from this one, UTC with its zone (like 2026-12-06T10:00:00Z), included; give with --to, not with --since-hours"
+          },
+          {
             "name": "--machine",
             "type": "string",
             "required": false,
@@ -6613,6 +6643,12 @@
             "type": "integer",
             "required": false,
             "description": "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": false,
+            "description": "end of the window, UTC with its zone, not included; after --from, within 366 days, not in the future"
           },
           {
             "name": "--wait",
