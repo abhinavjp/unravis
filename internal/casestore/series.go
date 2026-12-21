@@ -521,7 +521,7 @@ func Series(ctx context.Context, c Case, q SeriesQuery) (SeriesResult, error) {
 			}
 			hosts[p.host] = true
 		}
-		eq := EventQuery{Window: importer.Window{From: q.From.UTC(), To: q.To.UTC()}, Kinds: kinds}
+		eq := EventQuery{Window: importer.Window{From: q.From.UTC(), To: seriesReadEnd(q.To)}, Kinds: kinds}
 		if allSource {
 			eq.Sources = keys(sources)
 		}
@@ -552,7 +552,7 @@ func Series(ctx context.Context, c Case, q SeriesQuery) (SeriesResult, error) {
 			break // the budget is spent: the series left are not read
 		}
 		sel := &sels[i]
-		eq := EventQuery{Window: importer.Window{From: q.From.UTC(), To: q.To.UTC()}, Kinds: []string{sel.kind}}
+		eq := EventQuery{Window: importer.Window{From: q.From.UTC(), To: seriesReadEnd(q.To)}, Kinds: []string{sel.kind}}
 		if sel.source != "" {
 			eq.Sources = []string{sel.source}
 		}
@@ -616,3 +616,7 @@ func keys(m map[string]bool) []string {
 	}
 	return out
 }
+
+// seriesReadEnd turns the inclusive To of a SeriesQuery into the end of the half-open store window: one millisecond (the store's
+// resolution) past it, so an event at exactly To is still counted, as the series contract has always said.
+func seriesReadEnd(to time.Time) time.Time { return to.UTC().Add(time.Millisecond) }
