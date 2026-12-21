@@ -1106,7 +1106,7 @@ func TestLoadStartSettings_DamagedShapesUseLKG(t *testing.T) {
 			if SettingsFallbackDetail(s.FellBackTo) == "" {
 				t.Fatal("no marker sentence for the fallback")
 			}
-			after, _ := os.ReadFile(cfgPath)
+			after, _ := os.ReadFile(cfgPath) //nolint:gosec // test temp file
 			if !bytes.Equal(after, raw) {
 				t.Fatal("the damaged file must be left as found")
 			}
