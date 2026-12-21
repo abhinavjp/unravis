@@ -5,7 +5,7 @@ unravis app stop |
 unravis app | 
 unravis audit activity | --cursor string, --end string, --limit int, --operation string, --source stringArray, --start string, --user-id int
 unravis audit breakdown | --dim string, --include-ip bool, --result-id string, --top int, --zone string
-unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray
+unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --last string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray, --zone string
 unravis audit daily | --end string, --source stringArray, --start string, --zone string
 unravis audit endpoint-daily | --end string, --operation string, --source stringArray, --start string, --zone string
 unravis audit groups | --limit int, --offset int, --result-id string, --search string, --sort string, --state string
