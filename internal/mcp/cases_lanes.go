@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/timewin"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -90,19 +91,16 @@ func (b *Bridge) clParseWindow(from, to string) (clWindow, error) {
 	if from == "" || to == "" {
 		return clWindow{}, coded(CodeInvalidArguments, "give both from and to (RFC3339 with a zone, for example 2026-12-01T06:00:00Z), or neither for the last hour")
 	}
-	s, e1 := time.Parse(time.RFC3339, from)
-	e, e2 := time.Parse(time.RFC3339, to)
-	if e1 != nil || e2 != nil {
+	s, e, r := timewin.Parse(from, to, timewin.Limits{Min: clMinSpan, Max: clMaxSpan})
+	switch r {
+	case timewin.BadStart, timewin.BadEnd:
 		return clWindow{}, coded(CodeInvalidArguments, "from and to must be RFC3339 times with a zone, for example 2026-12-01T06:00:00Z")
-	}
-	s, e = s.UTC(), e.UTC()
-	if !e.After(s) || e.Sub(s) < clMinSpan {
+	case timewin.NotBefore, timewin.TooShort:
 		return clWindow{}, coded(CodeInvalidArguments, "the window needs a start and an end at least one minute after it")
-	}
-	if e.Sub(s) > clMaxSpan {
+	case timewin.TooLong:
 		return clWindow{}, coded(CodeInvalidArguments, "the longest window is 186 days: shorten from or to")
 	}
-	if s.Year() < 1970 || e.Year() > 9000 {
+	if e.Year() > 9000 {
 		return clWindow{}, coded(CodeInvalidArguments, "from and to must lie between the year 1970 and 9000")
 	}
 	return clWindow{Start: s, End: e}, nil
@@ -288,7 +286,7 @@ func (b *Bridge) casesLanes(ctx context.Context, raw json.RawMessage) (any, erro
 func clInputProps() map[string]any {
 	return map[string]any{
 		"id":      map[string]any{"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "Case id from cases_list: 26 lowercase letters a to z and digits 2 to 7"},
-		"from":    map[string]any{"type": "string", "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days."},
+		"from":    map[string]any{"type": "string", "description": clFromDescription},
 		"to":      map[string]any{"type": "string", "description": "End of the window (exclusive): RFC3339 with a zone. After from."},
 		"sources": map[string]any{"type": "array", "maxItems": clMaxPicked, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"}, "description": "Source ids to read, from the sources list of an earlier answer (for example cs_3, imp_2, or an audit source id). Leave out to read every source of the case, as the screen does (at most 8 are read at once)."},
 	}
@@ -318,3 +316,6 @@ func clFailure(status int, body []byte) error {
 	}
 	return csFailure(status, body)
 }
+
+// clFromDescription is the schema text of the window start.
+const clFromDescription = "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days. " + timewin.Rule
