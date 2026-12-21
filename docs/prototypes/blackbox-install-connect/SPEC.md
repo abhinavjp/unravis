@@ -15,6 +15,17 @@ Verified in code at origin/develop (rc.98), not from old screenshots:
 
 Every part of the prototype that reuses the app is built from the real CSS: tokens (`brand/tokens.css` with the real IBM Plex fonts), `app.css`, and the real styles of ProgressRail, RadioCards, SegmentedControl, WizardDialog and BlackboxPlaceWizard. The app header behind the dialog is a stand-in (the real page is dimmed by the scrim). Light theme: same tokens, `data-theme="light"` on the html element; the build must pass the same screenshots in both themes.
 
+### Fidelity verification status (honest)
+
+Grounded in the CURRENT source at origin/develop 7dea3676b: WizardDialog.svelte, BlackboxPlaceWizard.svelte, ProgressRail, RadioCards, SegmentedControl, StepName, StepSql, StepRedis, StepReview, tokens.css, app.css, the bundled IBM Plex fonts. **Not verified against a fresh render of the current build.** No current binary exists on this PC (the only dist exe is from 19 Nov), and the harness scenes `p9-wizard-*` in tools/screens/screens.json drive the older Blackbox drawer (reference pictures dated 28 Oct), not the pop-up. Assumptions, each to be checked by the build acceptance:
+1. The pop-up renders as 680px wide, 700px tall (fixed), centred, with the scrim, exactly as the CSS says.
+2. The SQL step is shown in the case where SQL Server was seen on this PC and Redis was not, so the rail has 8 steps. Other cases have 7 to 9.
+3. The unchanged steps (Name, Where, Record, Watch, Keep, Folder) are shown as grey placeholders, not rendered; they are untouched by this spec.
+4. The real SegmentedControl and RadioCards are used for the new controls; the real WizardPick (the What to record picker with counters and checks) is not reproduced: the Standard, Everything and Deep choice is drawn as three radio rows with the app's own labels. The build must keep the existing picker and place the connection block above it; the delta must be shown to the owner if the picker cannot take the three rows.
+5. The stand-in app header behind the dialog is not the real header.
+6. Light theme not rendered here.
+Required before the owner sees the build: add a harness scene for the Place a Blackbox pop-up (SQL step and Review) so the real pop-up is captured by CI, then run fidelity.mjs against index.html.
+
 ### Delta table (only justified changes)
 
 | Area | Real (rc.98) | Prototype | Why |
