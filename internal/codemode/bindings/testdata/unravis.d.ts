@@ -1,4 +1,4 @@
-// schema_sha256: 6f34697fe910f7fd3afec0824348cec0a496dc950d9054a86af7949972c03a2f
+// schema_sha256: 22c72694655161a0089b8d556cc6c09e83045ebd605c02b931f8ce97a3376d13
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6604,6 +6604,7 @@ declare namespace unravis {
      * [format date-time]
      */
     to: string;
+    why?: string;
   };
   type StallMinuteBucket = {
     /**
@@ -6759,6 +6760,7 @@ declare namespace unravis {
   type WindowKind = {
     missing?: Span[];
     missingMore?: number;
+    reason?: string;
     recordedMinutes: number;
     say: string;
     state: string;
