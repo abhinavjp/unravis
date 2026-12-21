@@ -69,9 +69,52 @@ func TestBlackboxEventsWithoutRowsGivesEmptyLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw, _ := json.Marshal(got)
-	for _, want := range []string{`"slowCommands":[]`, `"latencySpikes":[]`, `"mongoOperations":[]`, `"rowsTruncated":false`} {
+	for _, want := range []string{`"slowCommands":[]`, `"latencySpikes":[]`, `"mongoOperations":[]`, `"errorLog":[]`, `"rowsTruncated":false`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("missing %s in %s", want, raw)
 		}
+	}
+}
+
+// BL-1059: the ERRORLOG rows pass through the allow-list: fixed kind words, numbers, cleaned instance, a recordId, capped; planted text is dropped.
+func TestBlackboxEventsServesErrorLogRows(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(req map[string]any) map[string]any {
+		out := f.series()
+		out["rows"] = map[string]any{
+			"errorLog": []any{
+				map[string]any{"t": "2026-12-01T10:05:00Z", "instance": "MSSQLSERVER\x1b[31m", "kind": "error", "number": 823, "severity": 24, "state": 2, "count": 2, "message": "PLANTED-TEXT login 'sa'"},
+				map[string]any{"t": "2026-12-01T10:06:00Z", "instance": "MSSQLSERVER", "kind": "PLANTED-KIND", "count": 1, "repeatedHour": true},
+			},
+			"counts": map[string]any{"errorLog": 2},
+		}
+		return out
+	}
+	got, err := f.bridge().call(context.Background(), "blackbox_get_events", bbEventsArgs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(got)
+	for _, bad := range []string{"PLANTED", "\x1b", "login"} {
+		if strings.Contains(string(raw), bad) {
+			t.Errorf("answer holds %q: %s", bad, raw)
+		}
+	}
+	var out struct {
+		Log    []BlackboxErrorLogRow `json:"errorLog"`
+		Counts BlackboxRowCounts     `json:"rowCounts"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Log) != 2 || out.Counts.ErrorLog != 2 {
+		t.Fatalf("rows: %+v counts %+v", out.Log, out.Counts)
+	}
+	a, b := out.Log[0], out.Log[1]
+	if a.Kind != "error" || a.Number != 823 || a.Severity != 24 || a.State != 2 || a.Count != 2 || a.Instance == "" || !strings.Contains(a.RecordID, ":errorlog:") {
+		t.Errorf("first row: %+v", a)
+	}
+	if b.Kind != "other" || !b.RepeatedHour {
+		t.Errorf("second row: %+v", b)
 	}
 }

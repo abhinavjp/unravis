@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "headline": "SQL error log events as a list",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now list the SQL Server error log events of a window one by one: when, which error or message number, how severe and how many times. The message text is never shown. The command line, the assistant tools and Code Mode show the same list."
+    }
+  ],
+  "changes": ["blackbox events and blackbox_get_events return errorLog rows (kind, time, severity, state, count, instance) with a flag for the hour that repeats when the clocks go back."]
+}
