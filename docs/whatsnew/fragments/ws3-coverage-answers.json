@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Coverage answers now match the Coverage window",
+  "highlights": [
+    {
+      "label": "Assistants and command line",
+      "text": "When you or an AI helper ask a server what it recorded, the gap counts now agree with the Coverage window. Processes and Windows events no longer show holes just because they are written less often."
+    }
+  ]
+}
