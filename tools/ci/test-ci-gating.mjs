@@ -226,3 +226,36 @@ console.log('ci gating: ok')
   assert.equal(jobEnvRunner('  job:\n    steps:\n      - run: x\n        env:\n          X: ${{ runner.temp }}\n').length, 0, 'a step-level env is fine')
   console.log('ci gating: no job-level env reads the runner context')
 }
+
+// An unquoted YAML value ends at " #" (a comment). Inside ${{ }} that cuts the expression off, and GitHub rejects the whole workflow without
+// running one job: from PR 1312 on (22 Dec 2026) develop had no full CI for that reason, while the fast gate stayed green.
+function cutExpressions(text) {
+  const bad = []
+  let block = -1 // indent of the key whose block scalar (| or >) we are in; a " #" there is plain text
+  for (const [i, line] of text.split(/\r?\n/).entries()) {
+    if (!line.trim()) continue
+    const indent = line.search(/\S/)
+    if (block >= 0 && indent > block) continue
+    block = -1
+    const m = line.match(/^(\s*(?:- +)?)[\w.-]+:\s+(.*)$/)
+    if (!m) continue
+    if (/^[|>][+-]?\d*\s*(?:#.*)?$/.test(m[2])) { block = m[1].length; continue }
+    if (/^["']/.test(m[2])) continue
+    const seen = m[2].replace(/\s#.*$/, '')
+    if (seen.split('${{').length !== seen.split('}}').length) bad.push(`line ${i + 1}: ${line.trim().slice(0, 80)}`)
+  }
+  return bad
+}
+{
+  const dir = path.join(here, '../../.github/workflows')
+  for (const f of fs.readdirSync(dir).filter((n) => /\.ya?ml$/.test(n))) {
+    assert.deepEqual(cutExpressions(fs.readFileSync(path.join(dir, f), 'utf8')), [], `${f}: an unquoted value with " #" cuts an expression off; put the value in double quotes`)
+  }
+  const cut = "concurrency:\n  group: ci-${{ contains(github.event.head_commit.message, 'request #') && github.sha }}\n"
+  assert.equal(cutExpressions(cut).length, 1, 'the guard catches a cut expression')
+  assert.equal(cutExpressions(cut.replaceAll('\n', '\r\n')).length, 1, 'and on CRLF text')
+  assert.equal(cutExpressions(cut.replace('group: ', 'group: "').replace('}}\n', '}}"\n')).length, 0, 'a quoted value is fine')
+  assert.equal(cutExpressions('  - if: ${{ always() }} # why\n').length, 0, 'a comment after the expression is fine')
+  assert.equal(cutExpressions("      - run: |\n          x: ${{ 'a #b' }}\n").length, 0, 'a block scalar is text')
+  console.log('ci gating: no workflow expression is cut off by a YAML comment')
+}
