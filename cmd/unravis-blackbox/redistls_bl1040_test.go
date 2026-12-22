@@ -225,7 +225,7 @@ func bl1040PlainCloser(t *testing.T) int {
 func bl1040Trusting(t *testing.T) {
 	t.Helper()
 	oldPeer, oldListener := bbredis.TLSPeerCheck, bbredis.ListenerCheck
-	bbredis.TLSPeerCheck = func(net.Conn, int) error { return nil }
+	bbredis.TLSPeerCheck = func(net.Conn, int, time.Time) error { return nil }
 	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
 	t.Cleanup(func() { bbredis.TLSPeerCheck, bbredis.ListenerCheck = oldPeer, oldListener })
 }
@@ -688,7 +688,7 @@ func TestBL1040ListenerOwnerCheckFailsMeansNoHandshakeAndNoAuth(t *testing.T) {
 	oldPeer, oldListener := bbredis.TLSPeerCheck, bbredis.ListenerCheck
 	t.Cleanup(func() { bbredis.TLSPeerCheck, bbredis.ListenerCheck = oldPeer, oldListener })
 	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return nil }
-	bbredis.TLSPeerCheck = func(net.Conn, int) error { return bbredis.ErrUntrustedListener }
+	bbredis.TLSPeerCheck = func(net.Conn, int, time.Time) error { return bbredis.ErrUntrustedListener }
 	if err := redisCheckTLS(s.port, "", "secret-pass", set); !errors.Is(err, errRedisNotTrusted) {
 		t.Fatalf("(1): %v", err)
 	}
@@ -700,7 +700,7 @@ func TestBL1040ListenerOwnerCheckFailsMeansNoHandshakeAndNoAuth(t *testing.T) {
 		t.Fatalf("(1): the server saw %d hellos and %v", s.hellos(), s.commands())
 	}
 
-	bbredis.TLSPeerCheck = func(net.Conn, int) error { return nil }
+	bbredis.TLSPeerCheck = func(net.Conn, int, time.Time) error { return nil }
 	bbredis.ListenerCheck = func(*bbredis.Client, int) error { return bbredis.ErrUntrustedListener }
 	if err := redisCheckTLS(s.port, "", "secret-pass", set); !errors.Is(err, errRedisNotTrusted) {
 		t.Fatalf("(2): %v", err)
