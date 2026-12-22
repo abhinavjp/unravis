@@ -3,6 +3,7 @@
 //
 //   node tools/release/rc-cadence.mjs plan     --sha <G> --previous <tag> [--release-only] [--work-tree <dir>] [--repo o/n]
 //   node tools/release/rc-cadence.mjs freeze   --sha <G> --previous <tag> [--release-only] --work-tree <dir> [--repo o/n] [--state-dir <dir>] [--no-advance]
+//   node tools/release/rc-cadence.mjs refused  --sha <G> --previous <tag> [--state-dir <dir>]   exit 1 while G is in its cooldown after a refused promote
 //   node tools/release/rc-cadence.mjs active   [--state-dir <dir>]                  rc packets still open (exit 0 none, 1 some)
 // Packet steps (run by the packet, in the frozen work tree; cwd is that tree):
 //   node tools/release/rc-cadence.mjs snapshot --sha <G>                             the tree is exactly G, nothing changed
@@ -33,6 +34,16 @@ const self = fileURLToPath(import.meta.url);
 const SCRIPT = 'tools/release/rc-cadence.mjs';
 const RELEASE_SCRIPTS = ['tools/release/Release.ps1', 'tools/release/ReleaseLib.ps1', 'tools/release/ProtonPass.ps1'];
 
+/**
+ * Exit codes of Promote-Develop.ps1 that are guaranteed to happen BEFORE any repository change (see its REFUSAL CONTRACT): 7 = the
+ * completeness, click-matrix or blackbox-reliability gate refused. Not 1 (also raised after the pull request exists), not 5 (also raised
+ * before the merge), not 6 (the slot's "nothing new"). test-rc-cadence.mjs fails if the script can raise one of these after its
+ * PRE-MUTATION LINE.
+ */
+export const PROMOTE_PRE_MUTATION_EXITS = Object.freeze([7]);
+/** Consecutive refused rc packets for one refusal before the factory stops superseding and asks a person (once). */
+export const MAX_SUPERSEDED_REFUSALS = 3;
+
 export class Usage extends Error {}
 
 /** The rc after a release tag: v0.1.0-rc.96 -> 0.1.0-rc.97; a stable v0.1.0 -> 0.1.1-rc.1 (numbering restarts after a stable). */
@@ -57,14 +68,17 @@ export function tagNewer(a, b) {
 }
 
 /** One packet id per (version, snapshot): a second freeze of the same pair is refused by addPacket (packets are written once). */
-export const packetIdFor = (version, sha) => `rc-${version.replace(/[^0-9a-z]+/gu, '-')}-${sha.slice(0, 7)}`;
+export const packetIdFor = (version, sha, attempt = 1) => `rc-${version.replace(/[^0-9a-z]+/gu, '-')}-${sha.slice(0, 7)}${attempt > 1 ? `-r${attempt}` : ''}`;
+/** A commit whose packet was refused is tried again under a suffixed id only after this long: exit 7 can also mean "the check could not run". */
+export const REFUSAL_COOLDOWN_MS = 60 * 60_000;
+const MAX_SAME_SHA_ATTEMPTS = 6;
 
 /**
  * The packet that carries one frozen rc. cwd is a detached work tree at exactly G that nothing writes to, so the evidence binding
  * (HEAD plus uncommitted changes) stays the same through every step and nothing is reopened. Promote merges G on GitHub; later
  * merges into develop are not part of it and wait for the next slot.
  */
-export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo = DEFAULT_REPO, now = new Date() }) {
+export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo = DEFAULT_REPO, now = new Date(), attempt = 1 }) {
   if (!SHA.test(sha ?? '')) throw new Usage('--sha must be a full 40-character commit id');
   if (!REPO.test(repo ?? '')) throw new Usage('--repo must be owner/name');
   if (typeof workTree !== 'string' || !path.isAbsolute(workTree)) throw new Usage('--work-tree must be an absolute folder');
@@ -73,14 +87,15 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   const steps = [
     { name: 'snapshot', needs: 'machine', command: node('snapshot', '--sha', sha), maxAttempts: 2, timeoutMinutes: 5 },
   ];
-  // Merges into master: never run twice by the factory (mutates). A refusal or a cut-off waits for a person.
-  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240 });
+  // Merges into master: never run twice by the factory (mutates). A cut-off or an unknown end waits for a person. A pre-mutation refusal (exit 7,
+  // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
+  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
   // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
   steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
   return {
-    schema: 1, id: packetIdFor(version, sha), title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
+    schema: 1, id: packetIdFor(version, sha, attempt), supersede: { group: 'rc-cadence', maxConsecutive: MAX_SUPERSEDED_REFUSALS }, title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
     rcCadence: { version, tag: `v${version}`, sha, previous, releaseOnly: Boolean(releaseOnly), repo, frozenAt: now.toISOString() },
   };
 }
@@ -97,6 +112,8 @@ export function activeRcPackets(packetsDir, read = readJson) {
     if (fs.existsSync(path.join(dir, 'stop'))) continue;
     const progress = read(path.join(dir, 'progress.json'));
     if (progress?.completedAt) continue;
+    // Superseded by the factory after a declared pre-change refusal: finished, a newer packet carries the work.
+    if (progress?.supersededAt) continue;
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
@@ -119,6 +136,7 @@ export function releaseDataDir(env = process.env) {
 
 const FLAGS = {
   plan: { values: ['--sha', '--previous', '--work-tree', '--repo'], switches: ['--release-only', '--json'] },
+  refused: { values: ['--sha', '--previous', '--state-dir'], switches: [] },
   freeze: { values: ['--sha', '--previous', '--work-tree', '--repo', '--state-dir'], switches: ['--release-only', '--no-advance'] },
   active: { values: ['--state-dir'], switches: ['--json'] },
   snapshot: { values: ['--sha'], switches: [] },
@@ -146,7 +164,7 @@ export function parseArgs(argv) {
   opts.repo = repo;
   if (spec.values.includes('--sha') && !SHA.test(opts['--sha'] ?? '')) throw new Usage('--sha must be a full 40-character lowercase commit id');
   if (spec.values.includes('--version') && verb !== 'plan' && !RC_VERSION.test(opts['--version'] ?? '')) throw new Usage('--version must be X.Y.Z-rc.N');
-  if (['plan', 'freeze', 'verify'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
+  if (['plan', 'freeze', 'verify', 'refused'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
   return opts;
 }
 
@@ -289,11 +307,36 @@ async function runReconcile(argv, log) {
   return main(argv, { log });
 }
 
-export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile } = {}) {
+/**
+ * Earlier packets for the same commit. Superseded ones (refused before any change) allow another try under a suffixed id (-r2, -r3, ...) after the
+ * cooldown (exit 7 may mean the check could not run); the per-packet bound in packets.mjs (3 same refusals) still ends the loop. Anything else at
+ * this id (a completed or escalated packet) is not touched: addPacket then refuses a duplicate as before.
+ */
+export function sameShaAttempts(packetsDir, baseId, nowMs = Date.now()) {
+  let n = 0; let latest = 0; let last = null;
+  for (let attempt = 1; attempt <= MAX_SAME_SHA_ATTEMPTS + 1; attempt++) {
+    const id = attempt === 1 ? baseId : `${baseId}-r${attempt}`;
+    if (!fs.existsSync(path.join(packetsDir, id))) break;
+    const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    if (!progress?.supersededAt) return { next: attempt, waiting: false, exhausted: false };
+    n = attempt; last = progress; latest = Math.max(latest, Date.parse(progress.supersededAt) || 0);
+  }
+  if (!n) return { next: 1, waiting: false, exhausted: false };
+  const what = `refused (${last.superseded?.step ?? 'promote'} exit ${last.superseded?.exitCode ?? '?'}) and superseded at ${last.supersededAt}: ${String(last.superseded?.tail ?? '').slice(-160)}`;
+  if (n >= MAX_SAME_SHA_ATTEMPTS) return { next: n + 1, waiting: false, exhausted: true, reason: `this commit was ${what}; ${n} tries are enough: waiting for a newer green develop commit` };
+  if (nowMs - latest < REFUSAL_COOLDOWN_MS) return { next: n + 1, waiting: true, exhausted: false, reason: `this commit was ${what}; trying it again after ${new Date(latest + REFUSAL_COOLDOWN_MS).toISOString()}, or a newer green develop commit sooner` };
+  return { next: n + 1, waiting: false, exhausted: false };
+}
+
+export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile, nowMs = Date.now() } = {}) {
   const packetsDir = path.join(stateDir, 'packets');
   const open = activeRcPackets(packetsDir);
   if (open.length) { log(JSON.stringify({ frozen: false, reason: `rc packet ${open[0].id} is still open (${open[0].step}: ${open[0].status})`, open })); return 1; }
-  const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  // Checked BEFORE the reconciliation, so a superseded packet's release-reconcile evidence (one folder per packet id) is never overwritten and nothing is fetched for nothing.
+  const baseline = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  const tries = sameShaAttempts(packetsDir, baseline.id, nowMs);
+  if (tries.waiting || tries.exhausted) { log(JSON.stringify({ frozen: false, waiting: true, reason: tries.reason })); return 1; }
+  const packet = tries.next === 1 ? baseline : buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo, attempt: tries.next });
   const out = path.join(stateDir, 'release-reconcile', packet.id);
   const refused = await reconcileFreeze({ sha: packet.rcCadence.sha, previous: packet.rcCadence.previous, repo: packet.rcCadence.repo, out }, reconcile);
   if (refused) { log(JSON.stringify({ frozen: false, reason: refused })); return 1; }
@@ -325,6 +368,13 @@ export async function main(argv = process.argv.slice(2), deps = null) {
       return 0;
     }
     case 'freeze': return freeze(opts);
+    case 'refused': {
+      // Cheap pre-check for the slot (before the expensive promote dry run): is this commit inside its cooldown after a refusal?
+      const id = packetIdFor(nextRcVersion(opts['--previous']), opts['--sha']);
+      const tries = sameShaAttempts(path.join(opts['--state-dir'] ?? defaultStateDir(), 'packets'), id);
+      d.log(JSON.stringify({ refused: Boolean(tries.waiting || tries.exhausted), reason: tries.reason ?? null }));
+      return tries.waiting || tries.exhausted ? 1 : 0;
+    }
     case 'active': {
       const open = activeRcPackets(path.join(opts['--state-dir'] ?? defaultStateDir(), 'packets'));
       d.log(opts['--json'] ? JSON.stringify(open) : open.length ? open.map((o) => `${o.id} ${o.step} ${o.status}${o.needsPerson ? ' (needs a person)' : ''}`).join('\n') : 'no open rc packet');

@@ -778,6 +778,15 @@ function work(ctx) {
     const progress = readOpt(path.join(dir, 'progress.json'));
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, needs: s.needs, requires: s.requires ?? [], ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stopped = fs.existsSync(path.join(dir, 'stop'));
+    // Superseded by a declared pre-change refusal (BL-none, rc self-recovery): it is not "open" and not healthy; it shows what was refused until
+    // a day has passed (a newer packet carries the work, or the bound escalated it and then it is a failed packet, not this).
+    if (progress?.supersededAt) {
+      if (now - ms(progress.supersededAt) > DAY) continue;
+      const sp = progress.superseded ?? {};
+      packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: safe(sp.step ?? 'promote', 40), done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+        status: 'superseded', needs: null, requires: [], reason: safe(`${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
+      continue;
+    }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
     if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
     const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';
@@ -881,6 +890,7 @@ async function rc(ctx) {
   let auto; let why;
   // The installed slot script is a copy; one from before BL-1214 never reads rc-auto.json and acts whenever its task runs.
   let installed = null; try { installed = fs.readFileSync(path.join(ctx.rcslotDir, 'Invoke-RcSlot.ps1'), 'utf8'); } catch { /* not installed */ }
+  const noSupersede = installed !== null && installed.includes('rc-auto.json') && !installed.includes('supersededAt');
   const oldSlot = installed !== null && !installed.includes('rc-auto.json');
   if (oldSlot) { auto = null; why = 'the installed slot script predates rc-auto.json, so the switch is not read: reinstall it (Invoke-RcSlot.ps1 -Install) before enabling the task'; }
   else if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
@@ -914,6 +924,7 @@ async function rc(ctx) {
   // the page shows about checks (Home Stretch's own develop runs, pull request checks into develop) is advisory: it holds no release.
   const gates = [
     { id: 'github-ci', scope: 'cut', name: 'GitHub ci.yml passed on develop', source: 'Invoke-RcSlot.ps1 step 4, Release.ps1 Wait-CiGreen', state: ciRun ? (ciRun.conclusion === 'success' ? 'pass' : 'fail') : 'unknown', detail: ciRun ? `${ciRun.conclusion} on ${ciRun.sha}` : (ciError ?? 'no finished run found') },
+    { id: 'slot-version', scope: 'cut', name: 'Installed slot script knows superseded rc packets', source: 'Invoke-RcSlot.ps1 copy in rcslot', state: noSupersede ? 'fail' : 'pass', detail: noSupersede ? 'reinstall needed: the installed slot script treats a packet refused by promote as open (the slot stays busy); run Invoke-RcSlot.ps1 -Install from a normal terminal' : 'current' },
     { id: 'auto', scope: 'next', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
     { id: 'slot', scope: 'next', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
     { id: 'hold', scope: 'cut', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
