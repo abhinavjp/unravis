@@ -97,6 +97,16 @@ func holeLimit(typ string, interval int) int64 {
 	return limit
 }
 
+// HoleLimit is the longest stretch between two records of typ that still counts as recorded, for a recorder writing every
+// intervalSeconds (the default interval when it is not above 0). It is the limit JudgeWindow uses; `unravis ops coverage` counts its gaps
+// with it too, so the two cannot call the same stretch a hole in one place and not in the other (BL-1187).
+func HoleLimit(typ string, intervalSeconds int) time.Duration {
+	if intervalSeconds <= 0 {
+		intervalSeconds = defaultIntervalSeconds
+	}
+	return time.Duration(holeLimit(typ, intervalSeconds)) * time.Millisecond
+}
+
 // factsHoleLimit is the longest hole tolerated for the facts and the files list: the recorder reads each once an hour (DefaultEverySec 3600),
 // so 75 minutes is one hourly reading late (the same figure the suspect rules use).
 // hourlyShortSay is the sentence for that case; the shared window sentences do not cover it.
