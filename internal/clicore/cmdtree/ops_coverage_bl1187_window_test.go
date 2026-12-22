@@ -12,7 +12,9 @@ import (
 // BL-1187 review: `unravis ops coverage` and the Coverage window (coverage.JudgeWindow, fed as the window route feeds it, by
 // coverage.SampleKinds) must count the same gaps per type on the same recording: the same hole limit (coverage.HoleLimit, at least 5
 // minutes for a type not written every round), processes judged only by the process list, and events taking the host's gaps whenever the
-// host was recorded, also when no event was written.
+// host was recorded, also when no event was written. The window route's own code is run on the same recording by
+// TestBL1187CoverageWindowRouteCountsTheSameGapsAsOpsCoverage (internal/server/blackbox_coverage_bl1187_test.go), which writes it
+// with the same shapes and wants the same gaps; keep the two fixtures and tables equal.
 
 // bl1187Shape says what each sample of an hour at 15 s carries.
 type bl1187Shape struct {
@@ -21,6 +23,7 @@ type bl1187Shape struct {
 	hostHole   bool // no sample at all after 10:40:00 and before 10:50:00
 	redisHole  bool // no Redis reading after 10:10:00 and before 10:18:00 (8 minutes)
 	queueEvery bool // the queue counters every 60 s
+	hostSlow   int  // this many samples from 10:30:00 on have a host read that was slow (blackbox.MissingHostSlow) and no host numbers
 }
 
 // opsRecordBL1187 writes 10:00:00 to 11:00:00 at 15 s. Every sample has the host numbers; the selected-program figures (proc10) come every
@@ -47,6 +50,9 @@ func opsRecordBL1187(t *testing.T, sh bl1187Shape) string {
 		off := at.Sub(opsFixT0)
 		cpu := float64(i % 100)
 		s := blackbox.Sample{Run: "r1", Seq: uint64(i + 1), T: at, CPU: &cpu}
+		if slow := off - 30*time.Minute; slow >= 0 && slow < time.Duration(sh.hostSlow)*15*time.Second {
+			s.CPU, s.Missing = nil, []string{blackbox.MissingHostSlow}
+		}
 		if sh.procList {
 			s.Procs = []blackbox.ProcRow{{PID: 4242, Name: "w3wp.exe", Threads: 3}}
 		}
@@ -112,20 +118,27 @@ func TestBL1187OpsCoverageAgreesWithCoverageWindowPerType(t *testing.T) {
 	for name, c := range map[string]struct {
 		shape bl1187Shape
 		// want is the gaps per recorded type; a type left out is not recorded (ops: recorded false, gaps 0; window: not-recorded),
-		// except events, which always has the host's gaps.
-		want map[string]int
+		// except events, which always has the host's gaps; eventsRecorded is whether an event was written in the window.
+		want           map[string]int
+		eventsRecorded bool
 	}{
 		"healthy, Redis and IIS log slower than the interval": {
 			bl1187Shape{procList: true, events: true, queueEvery: true},
-			map[string]int{"host_metrics": 0, "processes": 0, "events": 0, "redis": 0, "iis_log": 0, "queue": 0},
+			map[string]int{"host_metrics": 0, "processes": 0, "events": 0, "redis": 0, "iis_log": 0, "queue": 0}, true,
 		},
 		"process list off, programs selected, no event": {
 			bl1187Shape{},
-			map[string]int{"host_metrics": 0, "events": 0, "redis": 0, "iis_log": 0},
+			map[string]int{"host_metrics": 0, "events": 0, "redis": 0, "iis_log": 0}, false,
 		},
 		"a host hole and an 8 minute Redis hole": {
 			bl1187Shape{procList: true, hostHole: true, redisHole: true},
-			map[string]int{"host_metrics": 1, "processes": 1, "events": 1, "redis": 2, "iis_log": 1},
+			map[string]int{"host_metrics": 1, "processes": 1, "events": 1, "redis": 2, "iis_log": 1}, false,
+		},
+		// One round whose host read was slow: the window skips it for host_metrics, ops coverage counts every sample, and the 30 s
+		// stretch it leaves is within the hole limit, so both say 0.
+		"one slow host read": {
+			bl1187Shape{procList: true, events: true, hostSlow: 1},
+			map[string]int{"host_metrics": 0, "processes": 0, "events": 0, "redis": 0, "iis_log": 0}, true,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -148,7 +161,10 @@ func TestBL1187OpsCoverageAgreesWithCoverageWindowPerType(t *testing.T) {
 					t.Fatalf("%s: not listed", kind)
 				}
 				want, recorded := c.want[kind]
-				if m["recorded"] != recorded && kind != "events" {
+				if kind == "events" {
+					recorded = c.eventsRecorded
+				}
+				if m["recorded"] != recorded {
 					t.Errorf("%s: recorded %v, want %v", kind, m["recorded"], recorded)
 				}
 				if m["gaps"] != float64(want) {
@@ -165,6 +181,49 @@ func TestBL1187OpsCoverageAgreesWithCoverageWindowPerType(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Events with no event written but the host recorded read recorded false with the host's gaps, which can be above 0: the help and the
+// schema say so, and this pins it.
+func TestBL1187OpsCoverageEventsNotRecordedCarryTheHostsGaps(t *testing.T) {
+	e := newOpsEnv(t)
+	e.useRecording(opsRecordBL1187(t, bl1187Shape{procList: true, hostHole: true}))
+	d := bbData(t, e.bbRun("coverage", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"))
+	for _, dt := range d["dataTypes"].([]any) {
+		m := dt.(map[string]any)
+		if m["type"] != "events" {
+			continue
+		}
+		if m["recorded"] != false || m["gaps"] != float64(1) || m["first"] != nil || m["last"] != nil {
+			t.Errorf("events %v: want recorded false, gaps 1 (the host's), no first or last", m)
+		}
+		if d["gaps"] != float64(1) {
+			t.Errorf("host gaps %v, want 1", d["gaps"])
+		}
+		return
+	}
+	t.Fatal("events not listed")
+}
+
+// Two rounds in a row whose host read was slow: the documented difference. The window skips both for host_metrics (a 45 s stretch, one
+// gap, which events copy); ops coverage counts every sample as the host's tick, so it says 0 for both. The other types agree.
+func TestBL1187SlowHostReadsOpsCountsEverySampleWindowSkipsThem(t *testing.T) {
+	e := newOpsEnv(t)
+	e.useRecording(opsRecordBL1187(t, bl1187Shape{procList: true, events: true, hostSlow: 2}))
+	d := bbData(t, e.bbRun("coverage", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"))
+	ops := map[string]any{}
+	for _, dt := range d["dataTypes"].([]any) {
+		m := dt.(map[string]any)
+		ops[m["type"].(string)] = m["gaps"]
+	}
+	winGaps, _ := bl1187WindowGaps(t)
+	for kind, want := range map[string][2]int{ // {ops, window}
+		"host_metrics": {0, 1}, "events": {0, 1}, "processes": {0, 0}, "redis": {0, 0}, "iis_log": {0, 0},
+	} {
+		if ops[kind] != float64(want[0]) || winGaps[kind] != want[1] {
+			t.Errorf("%s: ops gaps %v, window gaps %d; want %d and %d", kind, ops[kind], winGaps[kind], want[0], want[1])
+		}
 	}
 }
 
