@@ -79,3 +79,24 @@ func TestBLAUD083PullStatusSaysTimeLeft(t *testing.T) {
 		}
 	}
 }
+
+// BL-AUD-081 parity: blackbox events says what the app's What happened says about each marker.
+func TestBLAUD081EventsMarkerMeaning(t *testing.T) {
+	for _, c := range []struct {
+		kind, restart, held, group string
+		every                      int
+		want                       string
+	}{
+		{"restart", "after-stop", "", "", 0, "Clean stop and restart"},
+		{"restart", "after-crash", "", "", 0, "Restart after the earlier run did not stop cleanly"},
+		{"restart", "", "", "", 0, ""},
+		{"throttled", "", "own-cpu", "sqlDmv", 0, "Held back: sqlDmv (recorder at its processor limit)"},
+		{"throttled", "", "failing", "", 0, "Reading held back (skipped after three failures, will retry)"},
+		{"throttled", "", "made-up", "sqlDmv", 0, ""},
+		{"scheduled", "", "", "sqlDmv", 300, "sqlDmv is read every 300 s, by design"},
+	} {
+		if got := bbMarkerMeaning(c.kind, c.restart, c.held, c.group, c.every); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}

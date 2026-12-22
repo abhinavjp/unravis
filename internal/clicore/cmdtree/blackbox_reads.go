@@ -86,7 +86,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
-		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING in the words of the app's What happened (Clean stop and restart, Held back: a reading and why, a reading read less often by design). " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -130,7 +130,7 @@ var (
 	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
-	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
+	bbMarkerHeader   = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
 	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
 	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
 	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
@@ -554,9 +554,13 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			Cause    string  `json:"cause"`
 		} `json:"gaps"`
 		Markers []struct {
-			RecordID string  `json:"recordId"`
-			T        bbStamp `json:"t"`
-			Kind     string  `json:"kind"`
+			RecordID     string  `json:"recordId"`
+			T            bbStamp `json:"t"`
+			Kind         string  `json:"kind"`
+			Restart      string  `json:"restart"`
+			HeldReason   string  `json:"heldReason"`
+			Group        string  `json:"group"`
+			EverySeconds int     `json:"everySeconds"`
 		} `json:"markers"`
 		HostBreaks []struct {
 			RecordID string  `json:"recordId"`
@@ -652,7 +656,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		ga = append(ga, []string{g.From.String(), g.To.String(), itoa(g.Seconds), g.Cause, g.RecordID})
 	}
 	for _, m := range d.Markers {
-		ma = append(ma, []string{m.T.String(), m.Kind, m.RecordID})
+		ma = append(ma, []string{m.T.String(), m.Kind, bbMarkerMeaning(m.Kind, m.Restart, m.HeldReason, m.Group, m.EverySeconds), m.RecordID})
 	}
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
@@ -947,6 +951,26 @@ func bbSQLSignInLine(signIn, login string) string {
 		return "SQL Server sign-in: a SQL login."
 	case signIn == "windows":
 		return "SQL Server sign-in: the recorder's Windows account."
+	}
+	return ""
+}
+
+// bbMarkerMeaning is what the app's What happened says about a marker (BL-AUD-081): a clean stop and restart, a restart after a crash, a
+// reading held back and why, or a reading read less often by design. Empty when the marker carries none of these closed words.
+func bbMarkerMeaning(kind, restart, held, group string, every int) string {
+	why := map[string]string{"own-cpu": "recorder at its processor limit", "read-cap": "recorder at its read limit", "own-heap": "recorder's own memory",
+		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "skipped after three failures, will retry"}
+	switch {
+	case kind == "restart" && restart == "after-stop":
+		return "Clean stop and restart"
+	case kind == "restart" && restart == "after-crash":
+		return "Restart after the earlier run did not stop cleanly"
+	case kind == "throttled" && why[held] != "" && group != "":
+		return "Held back: " + group + " (" + why[held] + ")"
+	case kind == "throttled" && why[held] != "":
+		return "Reading held back (" + why[held] + ")"
+	case kind == "scheduled" && group != "" && every > 0:
+		return group + " is read every " + itoa(every) + " s, by design"
 	}
 	return ""
 }

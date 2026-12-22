@@ -1,4 +1,4 @@
-// schema_sha256: 90f73e091dd9f0e99cf704e63d751398359d2ca780f2b19faddc0c638f5f2f00
+// schema_sha256: b2d1436e53a01fddb3adee66e65ff0b8795cbd8eb1a04e21d791082bd0b37578
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3477,8 +3477,12 @@ declare namespace unravis {
    */
   type BlackboxListItemsOutputSuccess = BlackboxListItemsOutputBase & Required<Pick<BlackboxListItemsOutputBase, "areas" | "note">> & { error?: never };
   type BlackboxMarker = {
+    everySeconds?: number;
+    group?: string;
+    heldReason?: string;
     kind: string;
     recordId: string;
+    restart?: string;
     /**
      * [format date-time]
      */
@@ -7121,7 +7125,11 @@ declare namespace unravis {
    * 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields, firstSeen, lastSeen, samples}
    * (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query),
    * rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[]
-   * {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind} (at most 100),
+   * {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind, restart,
+   * heldReason, group, everySeconds} (at most 100; restart after-stop is a clean stop and restart,
+   * after-crash a restart after the earlier run did not stop cleanly; heldReason says why the recorder
+   * held back one reading of group on purpose: own-cpu, read-cap, own-heap, own-private, still-running
+   * or failing; a scheduled marker names the group read less often, by design, every everySeconds),
    * hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its
    * kind and its UTC time. All times in the answer are RFC3339 UTC (end in Z), and every time you give
    * must carry a zone. Example:
