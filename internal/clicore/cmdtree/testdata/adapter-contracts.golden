@@ -35,9 +35,12 @@ operation blackbox.status | Status and recorder facts of every saved Blackbox, o
 operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.close | Close an open case (apply false is a dry run).
+operation cases.create | Make a new case with a title, without a key of its own (apply false is a dry run).
 operation cases.health | Live query.
 operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
+operation cases.reopen | Reopen a closed case (apply false is a dry run).
 operation cases.resource | Live query.
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources, the history (kind and ti...
 operation cases.suspects | Live query.
@@ -52,6 +55,8 @@ operation diag.bundle | The status page plus the newest scrubbed lines of every 
 operation diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
 operation hosts.list | Live query.
+operation import.check | Check which files can be imported into a case, with the same check as Add files.
+operation import.run | Import files into an open case, with the same checks and import job as Add files (apply false only checks).
 operation logs.list | Say which of Unravis's logs exist on this PC and can be read by this account (app, crash, setup, blackbox),...
 operation logs.search | Find the newest lines of one log on this PC that contain a literal text, scrubbed of secrets and marked unt...
 operation logs.tail | Show the newest lines of one log on this PC, oldest first, scrubbed of secrets and marked untrusted.
@@ -114,7 +119,10 @@ native blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e79119
 native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
+native cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
+native cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
@@ -123,6 +131,8 @@ native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c1
 native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+native import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
+native import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
 native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 native logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 native logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -199,9 +209,12 @@ schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
+schema cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
 schema cases.health | f1531d90048f477acc99322b6a07f1a9984e9fcd250a37307989be5f5d1b225d
 schema cases.lanes | 2cf93ac94533720114ddd45439aa0d35b51e7100940d5e1cb7f458944f925cbf
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
+schema cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
 schema cases.resource | 39565722ab7bbcd27c1116efad71eeabee81aa6870dd7391def0668404dbe139
 schema cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 schema cases.suspects | 97f36cc29db97b01d8222c59197519852fd4d1343323d19baf295c3e37c3938a
@@ -216,6 +229,8 @@ schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62
 schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema hosts.list | 77cc70f25c2aa72db39472f24af5b8c3ace2220be55f9541748e4698c14512b5
+schema import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
+schema import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
 schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -295,6 +310,11 @@ matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandb
 matrix sources.aireadable.list | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.create | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.close | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.reopen | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix import.check | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix import.run | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.tracing | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -427,9 +447,12 @@ command blackbox.status | unravis blackbox status
 command blackbox.suspects | unravis blackbox suspects
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.close | unravis cases close
+command cases.create | unravis cases create
 command cases.health | unravis cases health
 command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
+command cases.reopen | unravis cases reopen
 command cases.resource | unravis cases resource
 command cases.show | unravis cases show
 command cases.suspects | unravis cases suspects
@@ -444,6 +467,8 @@ command diag.bundle | unravis diag bundle
 command diag.status | unravis diag status
 command doctor | unravis doctor
 command hosts.list | unravis hosts list
+command import.check | unravis import check
+command import.run | unravis import run
 command logs.list | unravis logs list
 command logs.search | unravis logs search
 command logs.tail | unravis logs tail

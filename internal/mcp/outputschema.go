@@ -170,6 +170,7 @@ var stableTypes = map[string]map[string]any{
 		"suspects": jsonType("array"), "ranking": jsonType("object", "null"), "counts": jsonType("object", "null"), "timeline": jsonType("object", "null"), "rows": jsonType("array"), "sources": jsonType("array"),
 		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"cases_plan": {"action": jsonType("string"), "applied": jsonType("boolean"), "command": jsonType("string"), "note": jsonType("string")},
 	"cases_resource": {
 		"id": jsonType("string"), "window": jsonType("object"), "partial": jsonType("boolean"), "hosts": jsonType("array"), "rules": jsonType("array"), "markers": jsonType("array"),
 		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),

@@ -105,6 +105,16 @@ var matrix = []Row{
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-954 (parity wave 4, GAP-26 and GAP-43): the case writes of the command line ('unravis cases create | close | reopen' and 'unravis import check | run').
+	// They change cases, so they are the command line only (anything that can run it as the person, a shell agent included, can use it; an AI
+	// host reached through MCP or Code Mode cannot): dry run by default, --yes to act, one audit line for the start and one for the finish of each
+	// write, actor "cli". They run on the dashboard handler in this process (clisrv.InternalCase), never on the MCP bridge. The plan-only twin for an
+	// AI tool is cases_plan. No key is ever taken: a case locked with its own key is refused.
+	{Op: "cases.create", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.close", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.reopen", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "import.check", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "import.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-07 (BL-612, BL-953): 'unravis cases lanes' runs the MCP tool cases_lanes on the owner's bridge (the dashboard's own POST /api/cases/{id}/tracing: the lanes of the
 	// Tracing paper with the plain reason a lane is empty). Read only, and the person's own command line only, like cases.list and cases.show.
 	{Op: "cases.lanes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

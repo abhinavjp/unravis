@@ -152,6 +152,10 @@ type Deps struct {
 	// InternalCall runs the allow-listed Servers pull routes with the actor "cli" (NewInternalCall). nil: the servers.pull* operations answer
 	// ENDPOINT_UNAVAILABLE.
 	InternalCall InternalCall
+	// InternalCase runs the allow-listed case writes (NewInternalCase), and CaseAudit is their log. Without either one nothing about a case
+	// is changed (BL-954).
+	InternalCase InternalCase
+	CaseAudit    CaseAudit
 	// Code is the code-mode broker (BL-371). nil: code.types and code.run answer ENDPOINT_UNAVAILABLE.
 	Code Code
 	// Stop starts the normal quit of the owner (the one --quit and Ctrl+C run). nil: app.stop answers ENDPOINT_UNAVAILABLE. Only an owner
@@ -333,6 +337,9 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
+	if req.Op == "import.check" || req.Op == "import.run" {
+		deadline = ImportDeadline // the files are read, checked and stored
+	}
 	if rollupDeadlineOps[req.Op] {
 		deadline = RollupDeadline
 	}
@@ -395,6 +402,14 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.casesList(ctx, args)
 	case req.Op == "cases.show":
 		data, cerr = s.casesShow(ctx, args)
+	case req.Op == "cases.create":
+		data, cerr = s.casesCreate(ctx, args)
+	case req.Op == "cases.close":
+		data, cerr = s.casesMove(ctx, "close", args)
+	case req.Op == "cases.reopen":
+		data, cerr = s.casesMove(ctx, "reopen", args)
+	case req.Op == "import.check" || req.Op == "import.run":
+		data, cerr = s.importCase(ctx, req.Op, args)
 	case req.Op == "sources.import":
 		data, cerr = s.sourcesImport(ctx, args)
 	case req.Op == "servers.pull" || req.Op == "servers.pulls" || req.Op == "servers.pull.status" || req.Op == "servers.pull.discard":

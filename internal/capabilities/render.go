@@ -20,6 +20,16 @@ func isCaseTimelineVerb(usage string) bool {
 	return false
 }
 
+// isCaseWrite says whether a command usage is one of the case writes or the import check (BL-954).
+func isCaseWrite(usage string) bool {
+	for _, v := range []string{"cases create ", "cases close ", "cases reopen ", "import check ", "import run "} {
+		if strings.HasPrefix(usage, "unravis "+v) {
+			return true
+		}
+	}
+	return false
+}
+
 // opsUsagePrefix starts the usage of every verb of the ops reader.
 const opsUsagePrefix = "unravis ops "
 
@@ -56,7 +66,7 @@ func LLMS(m Manifest) string {
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
 		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show and health tools (GAP-33) and the blackbox_get_ reads (GAP-17 added the facts read) within
 		// MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || t.Name == "update_status" || t.Name == "cases_list" || t.Name == "cases_show" || strings.HasPrefix(t.Name, "blackbox_get_") {
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || t.Name == "update_status" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_plan" || strings.HasPrefix(t.Name, "blackbox_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -85,7 +95,7 @@ func LLMS(m Manifest) string {
 	}
 	// The four verbs that read the Tracing paper and the Investigation timeline of one case (GAP-07, GAP-11) are one line here too.
 	caseTimelineDone := false
-	opsDone, aiDone := false, false
+	opsDone, aiDone, caseWritesDone := false, false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
 			continue
@@ -94,6 +104,13 @@ func LLMS(m Manifest) string {
 			if !aiDone {
 				aiDone = true
 				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
+			}
+			continue
+		}
+		if isCaseWrite(c.Usage) {
+			if !caseWritesDone {
+				caseWritesDone = true
+				line("- unravis cases create TITLE | close ID | reopen ID, and unravis import check CASE PATH | run CASE PATH - make, close or reopen a case, or import files into it: a dry run unless --yes, no case key is ever taken, one audit line each in cases-audit.jsonl; import check changes nothing [needs: app, cases] [changes: cases and their imports, only with --yes]. Run unravis <verb> --help")
 			}
 			continue
 		}

@@ -403,6 +403,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.auditGetCallTrace(ctx, raw)
 	case "cases_timeline":
 		return b.casesTimeline(ctx, raw)
+	case "cases_plan":
+		return b.casesPlan(ctx, raw)
 	case "cases_resource":
 		return b.casesResource(ctx, raw)
 	case "hosts_list":
