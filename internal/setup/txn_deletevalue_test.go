@@ -63,3 +63,33 @@ func TestOPSR4BI1aDeleteValueOfAKnownTypeOrNoValue(t *testing.T) {
 		t.Fatalf("rollback did not put the value back: %q %v", got, err)
 	}
 }
+
+// deniedReadRegistry answers every GetString with access denied, as Windows does for a key setup may not read.
+type deniedReadRegistry struct{ Registry }
+
+func (deniedReadRegistry) GetString(Root, string, string) (string, error) {
+	return "", errors.New("access denied")
+}
+
+// A value that cannot be read at all is not skipped in silence: DeleteValue says so, removes nothing and journals nothing.
+func TestOPSR4BI1aDeleteValueReportsAValueItCannotRead(t *testing.T) {
+	sys, _ := NewFakeSystem("1.0.0")
+	if err := sys.Reg.CreateKey(HKLM, AnchorKey, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := sys.Reg.SetString(HKLM, AnchorKey, "ReaderPath", `C:\x.exe`); err != nil {
+		t.Fatal(err)
+	}
+	real := sys.Reg
+	sys.Reg = deniedReadRegistry{real}
+	tx := newTestTxn(t, sys)
+	if err := tx.DeleteValue(HKLM, AnchorKey, "ReaderPath"); err == nil || !strings.Contains(err.Error(), "access denied") {
+		t.Fatalf("err = %v, want the read error", err)
+	}
+	if len(tx.j.Undos()) != 0 {
+		t.Fatal("a value that was not removed was journalled")
+	}
+	if got, err := real.GetString(HKLM, AnchorKey, "ReaderPath"); err != nil || got != `C:\x.exe` {
+		t.Fatalf("the value changed: %q %v", got, err)
+	}
+}
