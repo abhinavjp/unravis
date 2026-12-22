@@ -88,7 +88,8 @@ var healthyOrInfoOnly = map[string]bool{
 func TestDoctorReasonsMapOrAreListed(t *testing.T) {
 	for _, e := range DoctorReasonRegistryEntries() {
 		key := e.CheckID + ":" + e.Reason
-		listed := healthyOrInfoOnly[key]
+		// needs-admin means the check did not run, so it carries no state on any check.
+		listed := healthyOrInfoOnly[key] || e.Reason == DoctorReasonNeedsAdmin
 		s, _, ok := state.FromDoctorCheck(e.CheckID, string(DoctorFail), e.Reason)
 		switch {
 		case !ok && !listed:

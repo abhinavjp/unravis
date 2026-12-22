@@ -3,9 +3,9 @@ unravis app start | --headless bool
 unravis app status | 
 unravis app stop | 
 unravis app | 
-unravis audit activity | --cursor string, --end string, --limit int, --operation string, --source stringArray, --start string, --user-id int
+unravis audit activity | --cursor string, --end string, --limit int, --operation string, --source stringArray, --start string, --user-id int, --zone string
 unravis audit breakdown | --dim string, --include-ip bool, --result-id string, --top int, --zone string
-unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --last string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray, --zone string
+unravis audit compare | --action string, --api-time-ms string, --audit-create-time-ms string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --incomplete-age-ms string, --kind string, --last string, --limit int, --metric string, --observed-ms string, --operation string, --outcome string, --request-kb string, --response-kb string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray, --zone string
 unravis audit daily | --end string, --source stringArray, --start string, --zone string
 unravis audit endpoint-daily | --end string, --operation string, --source stringArray, --start string, --zone string
 unravis audit groups | --limit int, --offset int, --result-id string, --search string, --sort string, --state string
@@ -13,11 +13,11 @@ unravis audit guide |
 unravis audit hourgrid | --end string, --slow-ms float64, --source stringArray, --start string, --zone string
 unravis audit operations | --limit int, --offset int, --result-id string, --sort string, --state string
 unravis audit patterns | --end string, --episode-gap-seconds int, --idle-gaps bool, --source stringArray, --stall-ms float64, --start string, --step-end string, --step-start string, --time-zone string
-unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --order string, --result-id string, --state string
-unravis audit slowest | --cursor string, --limit int, --max-bytes int64, --max-rows int, --min-ms float64, --result-id string
+unravis audit requests | --api-key string, --cursor string, --limit int, --max-bytes int64, --max-rows int, --order string, --result-id string, --state string, --zone string
+unravis audit slowest | --cursor string, --limit int, --max-bytes int64, --max-rows int, --min-ms float64, --result-id string, --zone string
 unravis audit stall-minutes | --around string, --end string, --pm int, --source stringArray, --stall-ms float64, --start string
-unravis audit timeline | --api-key string, --result-id string
-unravis audit timelines compare | --api-key stringArray, --result-id string
+unravis audit timeline | --api-key string, --result-id string, --zone string
+unravis audit timelines compare | --api-key stringArray, --result-id string, --zone string
 unravis audit timelines | 
 unravis audit | 
 unravis blackbox check | --connection string

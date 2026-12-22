@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "bl1180-base-rules",
+  "title": "BL-1180: Home Stretch runs the base branch's CI rules for every pull request",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f080563"
+          ],
+          "rev": "f080563e4d081ce6a0e5f8b0cb845f66685eba4f",
+          "at": "2026-12-22T13:45:31.032Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f080563"
+          ],
+          "rev": "f080563e4d081ce6a0e5f8b0cb845f66685eba4f",
+          "at": "2026-12-22T13:45:50.159Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T13:45:50.159Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T13:29:18.627Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1180: Home Stretch runs the base branch's CI rules for every pull request"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T13:29:18.627Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1180-base-rules\",\"thread\":null,\"backlog\":[\"BL-1180\"]}"
+    },
+    {
+      "at": "2026-12-22T13:45:31.032Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T13:45:50.159Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1180-base-rules",
+    "thread": null,
+    "backlog": [
+      "BL-1180"
+    ]
+  }
+}

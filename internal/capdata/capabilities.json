@@ -116,6 +116,12 @@
             "type": "integer 0-2147483647",
             "required": false,
             "description": "Keep only calls made by this user id. Needs the person to have allowed identifiers (the app's --mcp-allow-identifiers); otherwise refused."
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer; the UTC times stay as they are, and times you give are not read in it."
           }
         ],
         "example": {
@@ -460,6 +466,12 @@
             "type": "string",
             "required": true,
             "description": "Opaque resultId from the latest successful audit_compare, valid for ten minutes"
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer; the UTC times stay as they are, and times you give are not read in it."
           }
         ],
         "example": {
@@ -492,6 +504,12 @@
             "type": "string",
             "required": true,
             "description": "Opaque resultId from the latest successful audit_compare, valid for ten minutes"
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer; the UTC times stay as they are, and times you give are not read in it."
           }
         ],
         "example": {
@@ -548,6 +566,12 @@
             "type": "enum all|complete|incomplete|pending|invalid|unclassified",
             "required": false,
             "description": "Keep only requests in this quality state (the screen's quality tiles); default all. incomplete includes pending asynchronous requests."
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer; the UTC times stay as they are, and times you give are not read in it."
           }
         ],
         "example": {
@@ -598,6 +622,12 @@
             "type": "number at least 0",
             "required": false,
             "description": "Optional inclusive floor in ms on the comparison's metric; omit for the slowest requests overall"
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer; the UTC times stay as they are, and times you give are not read in it."
           }
         ],
         "example": {
@@ -1383,7 +1413,7 @@
             "name": "login",
             "type": "string",
             "required": false,
-            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
+            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of blackbox_get_status's recorder block when its sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
           },
           {
             "name": "why",
@@ -2534,7 +2564,7 @@
         "example": {},
         "limits": [
           "at most 256 servers are remembered; the one seen longest ago goes first",
-          "in this build a change that needs another driver path does not close the source: it still opens as before, and the change waits for the person's accept"
+          "a change that needs another driver path keeps the source closed until the person accepts it (Accept and open in the app, or unravis sources mongo-versions accept --key KEY)"
         ],
         "refuses": [
           "accepting a change (the person's own command, unravis sources mongo-versions accept --key KEY), addresses, user names and passwords; an AI host with a limited grant"
@@ -3166,6 +3196,12 @@
             "type": "integer",
             "required": false,
             "description": "only calls made by this user id (the app must allow identifiers)"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
           }
         ],
         "example": "unravis audit activity --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
@@ -3245,6 +3281,18 @@
             "description": "only this action or job method"
           },
           {
+            "name": "--api-time-ms",
+            "type": "string",
+            "required": false,
+            "description": "only this API processing time in ms (completed requests only), as MIN..MAX (either side may be left out; both ends included)"
+          },
+          {
+            "name": "--audit-create-time-ms",
+            "type": "string",
+            "required": false,
+            "description": "only this audit-row write time in ms (completed requests only), as MIN..MAX (either side may be left out; both ends included)"
+          },
+          {
             "name": "--audit-id",
             "type": "string",
             "required": false,
@@ -3288,6 +3336,12 @@
             "description": "end of the period (RFC 3339)"
           },
           {
+            "name": "--incomplete-age-ms",
+            "type": "string",
+            "required": false,
+            "description": "only this how long an unfinished request has waited, in ms (unfinished requests only), as MIN..MAX (either side may be left out; both ends included)"
+          },
+          {
             "name": "--kind",
             "type": "string",
             "required": false,
@@ -3315,6 +3369,12 @@
             "description": "timing: total or api"
           },
           {
+            "name": "--observed-ms",
+            "type": "string",
+            "required": false,
+            "description": "only this observed total time in ms (completed requests only), as MIN..MAX (either side may be left out; both ends included)"
+          },
+          {
             "name": "--operation",
             "type": "string",
             "required": false,
@@ -3326,6 +3386,18 @@
             "required": false,
             "default": "all",
             "description": "outcome: all, success, failure, client_error, server_error"
+          },
+          {
+            "name": "--request-kb",
+            "type": "string",
+            "required": false,
+            "description": "only this stored request size in KB, as MIN..MAX (either side may be left out; both ends included)"
+          },
+          {
+            "name": "--response-kb",
+            "type": "string",
+            "required": false,
+            "description": "only this stored response size in KB, as MIN..MAX (either side may be left out; both ends included)"
           },
           {
             "name": "--sort",
@@ -3773,6 +3845,12 @@
             "type": "string",
             "required": false,
             "description": "only this state: all, complete, incomplete, pending, invalid or unclassified"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
           }
         ],
         "example": "unravis audit requests --result-id <resultId> --api-key <apiKey> -o jsonl",
@@ -3832,6 +3910,12 @@
             "type": "number",
             "required": false,
             "description": "only requests at least this slow, in milliseconds"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
           }
         ],
         "example": "unravis audit slowest --result-id <resultId> -o jsonl",
@@ -3918,6 +4002,12 @@
             "type": "string",
             "required": true,
             "description": "the result id that 'audit compare' printed"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
           }
         ],
         "example": "unravis audit timeline --result-id <resultId> --api-key <apiKey> -o json",
@@ -3951,6 +4041,12 @@
             "type": "string",
             "required": true,
             "description": "the result id that 'audit compare' printed"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
           }
         ],
         "example": "unravis audit timelines compare --result-id <resultId> --api-key <apiKey> -o json",

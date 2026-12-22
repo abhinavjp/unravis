@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,8 @@ var compareFlags = map[string]string{
 	"controller": "controller", "action": "action", "operation": "operation", "user-id": "userIds", "ui-version": "uiVersions",
 	"user-agent-contains": "userAgentContains", "user-ip": "userIps", "url-contains": "urlContains", "audit-id": "auditId",
 	"status-code": "statusCodes", "completion": "completion",
+	"observed-ms": "observedMs", "api-time-ms": "apiTimeMs", "audit-create-time-ms": "auditCreateTimeMs",
+	"request-kb": "requestKb", "response-kb": "responseKb", "incomplete-age-ms": "incompleteAgeMs",
 }
 
 // compareTop maps the flags that are top-level arguments of the tool.
@@ -51,6 +54,44 @@ type compareFlagValues struct {
 	controller, action, operation                      string
 	agent, url, auditID, sort                          string
 	last, zone                                         string
+	ranges                                             [6]string // in the order of rangeFlags
+}
+
+// rangeFlags are the six inclusive range filters of a comparison, each given as MIN..MAX with one side optional.
+var rangeFlags = [6]struct{ name, what string }{
+	{"observed-ms", "observed total time in ms (completed requests only)"},
+	{"api-time-ms", "API processing time in ms (completed requests only)"},
+	{"audit-create-time-ms", "audit-row write time in ms (completed requests only)"},
+	{"request-kb", "stored request size in KB"},
+	{"response-kb", "stored response size in KB"},
+	{"incomplete-age-ms", "how long an unfinished request has waited, in ms (unfinished requests only)"},
+}
+
+// parseRange reads MIN..MAX. The value is never repeated in an error.
+func parseRange(flag, v string) (*audit.Range, error) {
+	bad := usage("--" + flag + " must be MIN..MAX with numbers of 0 or more, such as 500..2000, 500.. or ..2000.")
+	lo, hi, ok := strings.Cut(v, "..")
+	if !ok || (lo == "" && hi == "") {
+		return nil, bad
+	}
+	var r audit.Range
+	for _, side := range []struct {
+		text string
+		to   **float64
+	}{{lo, &r.Min}, {hi, &r.Max}} {
+		if side.text == "" {
+			continue
+		}
+		n, err := strconv.ParseFloat(side.text, 64)
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < 0 {
+			return nil, bad
+		}
+		*side.to = &n
+	}
+	if r.Min != nil && r.Max != nil && *r.Min > *r.Max {
+		return nil, bad
+	}
+	return &r, nil
 }
 
 func (st *state) compareCmd() *cobra.Command {
@@ -109,6 +150,9 @@ func (st *state) compareCmd() *cobra.Command {
 	f.StringVar(&v.auditID, "audit-id", "", "only this audit record id (24 hex characters)")
 	f.StringArrayVar(&v.statusCodes, "status-code", nil, "only this status code (repeat)")
 	f.StringVar(&v.completion, "completion", "", "completion: all, complete, incomplete, pending, invalid")
+	for i, r := range rangeFlags {
+		f.StringVar(&v.ranges[i], r.name, "", "only this "+r.what+", as MIN..MAX (either side may be left out; both ends included)")
+	}
 	f.IntVar(&v.limit, "limit", 20, "groups on the first page, 1 to 100")
 	f.StringVar(&v.sort, "sort", mcp.DefaultSort, auditSortHelp)
 	return cmd
@@ -178,6 +222,16 @@ func buildCompare(c *cobra.Command, v compareFlagValues) (json.RawMessage, error
 			ids = append(ids, n)
 		}
 		q[compareFlags["user-id"]] = ids
+	}
+	for i, r := range rangeFlags {
+		if !c.Flags().Changed(r.name) {
+			continue
+		}
+		rg, err := parseRange(r.name, v.ranges[i])
+		if err != nil {
+			return nil, err
+		}
+		q[compareFlags[r.name]] = rg
 	}
 	args := map[string]any{"query": q}
 	if c.Flags().Changed("limit") {
@@ -395,16 +449,33 @@ func (st *state) sourcesCmd() *cobra.Command {
 				var d struct {
 					Sources []struct {
 						ID, Label, Database, Collection string
+						Mongo                           *struct{ Generation, Driver, Notice string } `json:"mongo"`
 					} `json:"sources"`
 				}
 				if json.Unmarshal(data, &d) != nil {
 					return pretty(w, data)
 				}
 				rows := make([][]string, len(d.Sources))
+				var notices []string
 				for i, s := range d.Sources {
-					rows[i] = []string{s.ID, s.Label, s.Database, s.Collection}
+					mongo := ""
+					if s.Mongo != nil { // the app's source line: the MongoDB release and the driver that reads it
+						mongo = "MongoDB " + s.Mongo.Generation + ", " + s.Mongo.Driver
+						if s.Mongo.Notice != "" {
+							notices = append(notices, s.ID+": "+s.Mongo.Notice)
+						}
+					}
+					rows[i] = []string{s.ID, s.Label, s.Database, s.Collection, mongo}
 				}
-				return clicore.WriteTable(w, []string{"ID", "LABEL", "DATABASE", "COLLECTION"}, rows)
+				if err := clicore.WriteTable(w, []string{"ID", "LABEL", "DATABASE", "COLLECTION", "MONGODB"}, rows); err != nil {
+					return err
+				}
+				for _, n := range notices { // the same-driver notice the Sources list shows under the source
+					if _, err := io.WriteString(w, clicore.Printable(n)+"\n"); err != nil {
+						return err
+					}
+				}
+				return nil
 			})
 		},
 	})

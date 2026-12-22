@@ -127,6 +127,17 @@ type RunResult struct {
 	Jobs          []*JobResult `json:"jobs"`
 	Start         time.Time    `json:"start"`
 	End           time.Time    `json:"end"`
+	// ToolingPending are the pull request's own changes under the protected paths: the run used the base
+	// branch's files instead (BL-1180).
+	ToolingPending []string `json:"tooling_pending,omitempty"`
+}
+
+// PendingNote says which of the pull request's own tooling changes were not applied to the run, or "".
+func (r *RunResult) PendingNote() string {
+	if len(r.ToolingPending) == 0 {
+		return ""
+	}
+	return toolingPendingNote + logNames(r.ToolingPending)
 }
 
 // WriteRunRecord writes StateDir/run.json.

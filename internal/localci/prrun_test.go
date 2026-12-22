@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -345,18 +346,50 @@ func TestRunPROwnerPRWithAForeignCommitRunsTheBaseDefinition(t *testing.T) {
 			}
 		})
 	}
-	// every commit by the owner: the owner's own definition and the owner's caches
+	// every commit by the owner: still the base definition, with the owner's caches
 	h := &fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: []PRCommit{{SHA: strings.Repeat("a", 40), AuthorLogin: "ACME", CommitterLogin: "acme"}}}
 	opts, _ := prOptions(t, o, h)
 	res, err := RunPR(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logOf(t, opts.Store, res.RunID, "go"), "workflow=PR") {
-		t.Fatal("the owner's own branch keeps its own definition")
+	wantBaseAsOwner(t, opts.Store, res)
+}
+
+// wantBaseAsOwner: the run of the "evil" pull request by the owner ran the base workflow with the owner's caches.
+func wantBaseAsOwner(t *testing.T, s *Store, res *PRResult) {
+	t.Helper()
+	if log := logOf(t, s, res.RunID, "go"); !strings.Contains(log, "workflow=base") || strings.Contains(log, "workflow=PR") {
+		t.Fatalf("every pull request runs the base definition:\n%s", log)
 	}
-	if !exists(filepath.Join(opts.Store.CachesPath(), "go-build")) || exists(opts.Store.UntrustedCachesPath()) && exists(filepath.Join(opts.Store.UntrustedCachesPath(), "go-build")) {
+	if !exists(filepath.Join(s.CachesPath(), "go-build")) || exists(filepath.Join(s.UntrustedCachesPath(), "go-build")) {
 		t.Fatal("the owner's run uses the owner's caches")
+	}
+}
+
+// TestRunPROwnerToolingChangesArePending is BL-1180: the owner's own pull request cannot change the workflow or
+// tools/ci for its own run; its changes are listed as pending in run.json and the checkout log.
+func TestRunPROwnerToolingChangesArePending(t *testing.T) {
+	needBash(t)
+	o := newOrigin(t)
+	h := &fakeHost{pr: okPR(o, 3, o.evil, "acme")}
+	opts, console := prOptions(t, o, h)
+	res, err := RunPR(context.Background(), opts)
+	if err != nil || res.Run.Conclusion != "success" {
+		t.Fatalf("%v %+v\n%s", err, res, console.String())
+	}
+	wantBaseAsOwner(t, opts.Store, res)
+	rec, err := opts.Store.ReadRunRecord(res.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{".github/workflows/fast-gate.yml", ".github/workflows/evil.yml", "tools/ci/check.mjs", "tools/ci/x.mjs"} {
+		if !slices.Contains(rec.ToolingPending, f) || !strings.Contains(rec.PendingNote(), f) {
+			t.Fatalf("%s is not reported as pending: %v", f, rec.ToolingPending)
+		}
+	}
+	if !strings.Contains(logOf(t, opts.Store, res.RunID, CheckoutLogName), "tooling change pending") || !strings.Contains(console.String(), "tooling change pending") {
+		t.Fatalf("the pending changes must be said:\n%s", console.String())
 	}
 }
 
@@ -418,16 +451,14 @@ func TestRunPROwnerLoginsPushedBySomebodyElseRunsTheBaseDefinition(t *testing.T)
 	if err != nil || res.Run.Conclusion != "failure" || !strings.Contains(res.Entry.Reason, "trusts") {
 		t.Fatalf("%v %+v", err, res)
 	}
-	// the owner pushed the head: the pull request's own definition, and the host was asked about this very head
+	// the owner pushed the head: the owner's caches, and the host was asked about this very head
 	h = &fakeHost{pr: okPR(o, 3, o.evil, "acme"), pusher: "ACME"}
 	opts, _ = prOptions(t, o, h)
 	res, err = RunPR(context.Background(), opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logOf(t, opts.Store, res.RunID, "go"), "workflow=PR") {
-		t.Fatal("a head pushed by the owner keeps the owner's definition")
-	}
+	wantBaseAsOwner(t, opts.Store, res)
 	if len(h.pusherAsked) != 1 || h.pusherAsked[0] != "feature" {
 		t.Fatalf("the host must be asked about the head branch that runs: %v", h.pusherAsked)
 	}
@@ -458,6 +489,9 @@ func TestRunPRTrustOwnerBranchStillChecksWhoPushed(t *testing.T) {
 			if !strings.Contains(log, "workflow=base") || strings.Contains(log, "workflow=PR") {
 				t.Fatalf("the flag must not waive the push check:\n%s", log)
 			}
+			if exists(filepath.Join(opts.Store.CachesPath(), "go-build")) {
+				t.Fatal("the flag must not give such a run the owner's caches")
+			}
 		})
 	}
 	h := &fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: noLogin}
@@ -467,8 +501,9 @@ func TestRunPRTrustOwnerBranchStillChecksWhoPushed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(logOf(t, opts.Store, res.RunID, "go"), "workflow=PR") || len(h.pusherAsked) != 1 {
-		t.Fatalf("the flag still lets the owner's own branch run its definition (asked %v)", h.pusherAsked)
+	wantBaseAsOwner(t, opts.Store, res)
+	if len(h.pusherAsked) != 1 {
+		t.Fatalf("the flag still asks who pushed (asked %v)", h.pusherAsked)
 	}
 }
 
@@ -480,13 +515,13 @@ func TestRunPRWebFlowCommitterNeedsTheOwnerAsPusher(t *testing.T) {
 	o := newOrigin(t)
 	web := []PRCommit{{SHA: strings.Repeat("a", 40), AuthorLogin: "acme", CommitterLogin: "web-flow"}}
 	for name, tc := range map[string]struct {
-		h    *fakeHost
-		want string
+		h     *fakeHost
+		owner bool
 	}{
-		"owner pushed":    {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusher: "acme"}, "workflow=PR"},
-		"another pusher":  {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusher: "alice"}, "workflow=base"},
-		"lookup failed":   {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusherErr: errors.New("gh: 502")}, "workflow=base"},
-		"no record found": {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, noPusher: true}, "workflow=base"},
+		"owner pushed":    {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusher: "acme"}, true},
+		"another pusher":  {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusher: "alice"}, false},
+		"lookup failed":   {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, pusherErr: errors.New("gh: 502")}, false},
+		"no record found": {&fakeHost{pr: okPR(o, 3, o.evil, "acme"), commits: web, noPusher: true}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			opts, console := prOptions(t, o, tc.h)
@@ -494,8 +529,11 @@ func TestRunPRWebFlowCommitterNeedsTheOwnerAsPusher(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v\n%s", err, console.String())
 			}
-			if log := logOf(t, opts.Store, res.RunID, "go"); !strings.Contains(log, tc.want) {
-				t.Fatalf("want %s:\n%s", tc.want, log)
+			if log := logOf(t, opts.Store, res.RunID, "go"); !strings.Contains(log, "workflow=base") {
+				t.Fatalf("every pull request runs the base definition:\n%s", log)
+			}
+			if got := exists(filepath.Join(opts.Store.CachesPath(), "go-build")); got != tc.owner {
+				t.Fatalf("owner caches = %v, want %v", got, tc.owner)
 			}
 		})
 	}
@@ -571,7 +609,7 @@ func TestRunPRNonOwnerCodeNeedsATrustedBase(t *testing.T) {
 			t.Fatalf("%s: %q is not read as a trust refusal", name, res.Entry.Reason)
 		}
 	}
-	// naming the base lets the owner's pull request run, with its own workflow
+	// naming the base lets the owner's pull request run
 	h = &fakeHost{pr: okPR(o, 1, o.feature, "acme")}
 	opts, _ = prOptions(t, o, h)
 	opts.Workflows, opts.Workflow, opts.TrustedBases = nil, "fast-gate.yml", []string{"develop"}
@@ -623,9 +661,9 @@ func TestRunPRUnchangedBaseStillRuns(t *testing.T) {
 }
 
 // TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition: a promotion (the owner's pull request whose head is
-// itself a trusted base branch) runs the pull request's own definition even when the branch holds other
+// itself a trusted base branch) is trusted as the owner's (the definition is still the base's, BL-1180) even when the branch holds other
 // accounts' commits and pushes, because this PC has already run that exact commit on its push to the branch (a head with no push run here keeps the checks). A branch that is
-// not a trusted base, a fork and a collaborator's pull request keep the base definition.
+// not a trusted base, a fork and a collaborator's pull request are not.
 func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 	needBash(t)
 	o := newOrigin(t)
@@ -634,11 +672,11 @@ func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 		head, author string
 		fork         bool
 		unpushed     bool
-		wantPR       bool
+		wantOwner    bool
 	}{
-		"owner, head is a trusted base":                   {head: "develop", author: "acme", wantPR: true},
+		"owner, head is a trusted base":                   {head: "develop", author: "acme", wantOwner: true},
 		"owner, head is a trusted base never pushed here": {head: "develop", author: "acme", unpushed: true},
-		"owner, head is an ordinary branch":               {head: "feature", author: "acme", wantPR: false},
+		"owner, head is an ordinary branch":               {head: "feature", author: "acme", wantOwner: false},
 		"owner, head is a trusted base but a fork":        {head: "develop", author: "acme", fork: true},
 		"collaborator, head is a trusted base":            {head: "develop", author: "alice"},
 	} {
@@ -662,8 +700,11 @@ func TestRunPRPromotionFromATrustedBaseRunsItsOwnDefinition(t *testing.T) {
 				return
 			}
 			log := logOf(t, opts.Store, res.RunID, "go")
-			if got := strings.Contains(log, "workflow=PR"); got != tc.wantPR {
-				t.Fatalf("own definition = %v, want %v:\n%s", got, tc.wantPR, log)
+			if !strings.Contains(log, "workflow=base") {
+				t.Fatalf("every pull request runs the base definition:\n%s", log)
+			}
+			if got := exists(filepath.Join(opts.Store.CachesPath(), "go-build")); got != tc.wantOwner {
+				t.Fatalf("owner caches = %v, want %v:\n%s", got, tc.wantOwner, log)
 			}
 		})
 	}
