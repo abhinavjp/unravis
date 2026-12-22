@@ -59,6 +59,10 @@ const (
 // GrantKinds lists the grant script kinds in the order they are named.
 var GrantKinds = []string{GrantKindSQL, GrantKindMongo, GrantKindMongoProfiler}
 
+// GrantNameMax is the longest login or database name, in characters, that a grant script takes: the route, the command line and the MCP tool
+// (and its input schema's maxLength) count the same unit.
+const GrantNameMax = 256
+
 // ParseEra turns the "2019" or "2022" the browser sends into an era. Anything else is refused.
 func ParseEra(s string) (SQLEra, bool) {
 	switch strings.TrimSpace(s) {

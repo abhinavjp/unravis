@@ -1,4 +1,4 @@
-// schema_sha256: ad975892c79714eee43e9d5a1607ea44735009340cceef0bcb16ca17ca66e713
+// schema_sha256: 249a4f098b3dcd84959a8ca0f61dbc0df9d319906ef223b9a67c1136f1ad23a7
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -7621,11 +7621,12 @@ declare namespace unravis {
    */
   function connections_forget(input: ConnectionsForgetInput): Promise<ConnectionsForgetOutput>;
   /**
-   * Live query. The grant script the Unravis window's grant panel shows for an audit source: kind sql
-   * gives the SQL Server grant (version 2022 by default, or 2019) and the one grant each SQL check
-   * needs, kind mongo the MongoDB roles script, kind mongo-profiler the guide to switch the MongoDB
-   * profiler on and off. Text for a database owner to run: nothing is run and no server is read. A login
-   * or database name only fills a placeholder. Answer: kind, version (sql), script, checks {checkId:
+   * Live query. Builds a script only: it asks the running Unravis app for the text and reads nothing
+   * from any database server. The grant script the Unravis window's grant panel shows for an audit
+   * source: kind sql gives the SQL Server grant (version 2022 by default, or 2019) and the one grant
+   * each SQL check needs, kind mongo the MongoDB roles script, kind mongo-profiler the guide to switch
+   * the MongoDB profiler on and off. Text for a database owner to run: nothing is run. A login or
+   * database name only fills a placeholder. Answer: kind, version (sql), script, checks {checkId:
    * {permission, script}} (sql), guide {title, why, cost, steps[], check, switchOn, switchOff}
    * (mongo-profiler, else null), note. Example:
    * {"kind":"sql","version":"2022","login":"unravis_ro","database":"AuditDb"}. Never takes, holds or

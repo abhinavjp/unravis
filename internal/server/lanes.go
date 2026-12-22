@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/casestore"
@@ -544,7 +545,7 @@ func ensureLanes(in *investigate.Input) map[string]investigate.Tri {
 func (h *handler) grantScripts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	login, database := q.Get("login"), q.Get("database")
-	if len(login) > 256 || len(database) > 256 {
+	if utf8.RuneCountInString(login) > dbhealth.GrantNameMax || utf8.RuneCountInString(database) > dbhealth.GrantNameMax {
 		writeError(w, http.StatusBadRequest, "That name is too long.")
 		return
 	}
@@ -576,6 +577,7 @@ func (h *handler) grantScripts(w http.ResponseWriter, r *http.Request) {
 			Guide dbhealth.ProfilerGuide `json:"guide"`
 		}{dbhealth.GrantKindMongoProfiler, dbhealth.MongoProfilerGuide(database)}, 64<<10)
 	default:
-		writeError(w, http.StatusBadRequest, "Kind must be sql, mongo or mongo-profiler.")
+		kinds := dbhealth.GrantKinds
+		writeError(w, http.StatusBadRequest, "Kind must be "+strings.Join(kinds[:len(kinds)-1], ", ")+" or "+kinds[len(kinds)-1]+".")
 	}
 }

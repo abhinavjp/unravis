@@ -29,7 +29,7 @@ import (
 // other saved-connection tools (blackbox_saved.go).
 
 const (
-	grantNameMax = 256 // the route's own cap on a login or database name
+	grantNameMax = dbhealth.GrantNameMax // the route's own cap on a login or database name, in characters
 	grantPath    = "/api" + "/grant-scripts"
 	accessPath   = "/api" + "/sql-connections/access"
 )
@@ -45,20 +45,42 @@ func grantFailure(status int, _ []byte) error {
 	return nil
 }
 
-// accessFailure turns a refusal of the access route into a fixed error. Nothing the server wrote is repeated.
-func accessFailure(status int, _ []byte) error {
+// accessFailure turns a refusal of the access route into a fixed error. Only the route's code word is read; nothing the server wrote is
+// repeated. The route's statuses: 404 no such saved connection; 400 not checkable as saved; 403 the key keeper refused this login
+// (keeper-refused); 409 a check with this connection is already running in the keeper (keeper-busy); 429 the minute's limit; 503 with a
+// code for a keeper that is stopped, not verified, busy with other reads, or a build that cannot check a held login, and without one when
+// the saved list could not be read.
+func accessFailure(status int, body []byte) error {
+	var reply struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(body, &reply) // no code word is the plain case of each status
 	switch status {
 	case http.StatusNotFound:
 		return coded(CodeNotFound, "No saved SQL Server connection has that name. Use connections_list with kind sql to see the saved names.")
 	case http.StatusBadRequest:
 		return coded(CodeInvalidArguments, "That saved connection cannot be checked as it is saved (it has no server name, or it skips the certificate check for another computer). Change it in the Unravis app.")
 	case http.StatusForbidden:
-		return coded(CodeBackendUnavailable, "The Unravis key keeper did not check this saved login. Unlock the key keeper in the app, then retry.")
+		return coded(CodeBackendUnavailable, "The Unravis key keeper refused this saved login, so nothing was checked: check it in the Unravis app (Connections), then retry.")
+	case http.StatusConflict:
+		return coded(CodeBusy, "A check with this saved connection is already running in the Unravis key keeper. Wait for it to finish, then retry.")
+	case http.StatusServiceUnavailable:
+		switch reply.Code {
+		case "keeper-no-access":
+			return coded(CodeBackendUnavailable, "This Unravis build cannot check a saved login that the key keeper holds, so nothing was checked.")
+		case "keeper-audit-busy":
+			return coded(CodeBusy, "The Unravis key keeper is busy with other reads. Wait a few seconds, then retry.")
+		case "keeper-stopped":
+			return coded(CodeBackendUnavailable, "The Unravis Key Keeper service is not running, so the saved login cannot be used. Start the service, or ask the person who looks after this PC.")
+		case "keeper-impostor":
+			return coded(CodeBackendUnavailable, "The Unravis key keeper on this PC could not be verified, so the saved login was not used. Ask the person who looks after this PC.")
+		}
 	}
 	return bbcFailure(status, nil)
 }
 
-// grantName checks a login or database name: it fills a placeholder of the script, so it is a name and never a password.
+// grantName checks a login or database name: it fills a placeholder of the script, so it is a name and never a password. It counts
+// characters, as the route (internal/server/lanes.go grantScripts) and the input schema's maxLength do.
 func grantName(field, s string) error {
 	if utf8.RuneCountInString(s) > grantNameMax || !utf8.ValidString(s) || strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }) >= 0 {
 		return coded(CodeInvalidArguments, field+" must be a name of at most 256 characters with no control characters")
@@ -215,8 +237,8 @@ func grantTools() []map[string]any {
 	ro := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
 	return []map[string]any{
 		{"name": "connections_grant_script",
-			"description": "Live query. The grant script the Unravis window's grant panel shows for an audit source: kind sql gives the SQL Server grant (version 2022 by default, or 2019) and the one grant each SQL check needs, kind mongo the MongoDB roles script, kind mongo-profiler the guide to switch the MongoDB profiler on and off. " +
-				"Text for a database owner to run: nothing is run and no server is read. A login or database name only fills a placeholder. Answer: kind, version (sql), script, checks {checkId: {permission, script}} (sql), guide {title, why, cost, steps[], check, switchOn, switchOff} (mongo-profiler, else null), note. " +
+			"description": "Live query. Builds a script only: it asks the running Unravis app for the text and reads nothing from any database server. The grant script the Unravis window's grant panel shows for an audit source: kind sql gives the SQL Server grant (version 2022 by default, or 2019) and the one grant each SQL check needs, kind mongo the MongoDB roles script, kind mongo-profiler the guide to switch the MongoDB profiler on and off. " +
+				"Text for a database owner to run: nothing is run. A login or database name only fills a placeholder. Answer: kind, version (sql), script, checks {checkId: {permission, script}} (sql), guide {title, why, cost, steps[], check, switchOn, switchOff} (mongo-profiler, else null), note. " +
 				`Example: {"kind":"sql","version":"2022","login":"unravis_ro","database":"AuditDb"}. ` + common,
 			"inputSchema": object(map[string]any{
 				"kind":     map[string]any{"type": "string", "enum": kinds, "description": "Which script: sql (SQL Server grant), mongo (MongoDB roles) or mongo-profiler (MongoDB profiler guide)"},

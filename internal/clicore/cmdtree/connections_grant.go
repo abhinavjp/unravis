@@ -26,7 +26,8 @@ var grantKindsText = strings.Join(dbhealth.GrantKinds, ", ")
 
 const grantExits = "\n\nExit codes: 0 done (an access check that finds a missing right is still a finished check: read the Verdict line, or verdict in the JSON); " +
 	"2 a value is wrong (a kind that is not one of the list, an --sql-version that is not 2019 or 2022 or is given for a kind other than sql, a name that is empty or too long, an option that does not exist); " +
-	"3 the Unravis app is not running or not reachable, the saved connections cannot be read, the key keeper is locked, or the call limit was hit (OWNER_BUSY: wait a minute and run it again); " +
+	"3 the Unravis app is not running or not reachable, the saved connections cannot be read, the key keeper refused this saved login (check it in the app), " +
+	"the key keeper is not running, this build cannot check a login the key keeper holds, or the key keeper or the call limit is busy (OWNER_BUSY: wait, then run it again); " +
 	"5 no saved SQL Server connection has that name; 1 an internal error. " +
 	"With -o json a failure prints an envelope whose error.code is the name (INVALID_ARGUMENT, NOT_FOUND, OWNER_BUSY and so on), and the exit code is the number above."
 

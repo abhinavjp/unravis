@@ -19,3 +19,11 @@ Executor: external-3. Branch `external3/bl-1070` from develop.
 ## Not proven
 
 - No real SQL Server, MongoDB or key keeper was reached: tests use the demo dashboard (saved "Demo SQL Server", canned access answer) and fake dashboards.
+
+Review round (2026-12-22):
+- Access route statuses (internal/server/sql_access.go, keeper.go writeKeeperError): 403 keeper-refused, 409 keeper-busy, 429 limit, 503 with keeper-stopped / keeper-impostor / keeper-audit-busy, or without a code (saved list unreadable). The 503 "This build cannot check a saved login that the key keeper holds." now carries code keeper-no-access.
+- internal/mcp/connections_grant.go accessFailure maps each one to its own fixed sentence (403: the keeper refused this saved login, check it in the app; 409 and keeper-audit-busy: busy). Only the code word is read; server text is never repeated.
+- Name length: the route now counts characters (utf8.RuneCountInString) like the tool and the input schema's maxLength; shared dbhealth.GrantNameMax.
+- Unknown-kind message built from dbhealth.GrantKinds.
+- connections_grant_script description: "Live query." stays first (internal/capabilities/build.go dataOf and drift_test.go pin that tag to data=live, needs app); the next words say it builds a script and reads nothing from any database server.
+- Goldens: catalog.sha256 (-update), unravis.d.ts (-update); capabilities/llms unchanged by their regen.
