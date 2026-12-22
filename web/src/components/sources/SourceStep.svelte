@@ -74,7 +74,7 @@
   </div>
 
   {#if loadFailed}
-    <div class="empty"><p class="say bad" role="alert">{STEP_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" onclick={() => void load()}>{STEP_TEXT.retry}</button></div></div>
+    <div class="empty"><p class="say bad" role="alert">{STEP_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" data-step-retry onclick={() => void load()}>{STEP_TEXT.retry}</button></div></div>
   {:else if !loaded}
     <p class="hint">{STEP_TEXT.loading}</p>
   {:else if mine.length === 0}
@@ -100,7 +100,7 @@
               <li>
                 <span class="what"><span class="name">{zoneThenUtc(day.incident.start, timeZone.zone)}</span><span class="hint">{STEP_TEXT.readAt} {when(day.at)}</span></span>
                 <StateSticker word={day.state} />
-                <button type="button" class="btn" aria-pressed={open?.id === day.id} onclick={() => { openId = day.id; unsaved = null; }}>{open?.id === day.id ? STEP_TEXT.shown : STEP_TEXT.show}</button>
+                <button type="button" class="btn" data-day-show aria-pressed={open?.id === day.id} onclick={() => { openId = day.id; unsaved = null; }}>{open?.id === day.id ? STEP_TEXT.shown : STEP_TEXT.show}</button>
               </li>
             {/each}
           </ul>
@@ -122,7 +122,7 @@
       <LaneRunner {caseId} {kind} {days} database={open?.database ?? ''} incident={preset?.incident ?? null} reference={preset?.reference ?? null}
         connectionLabel={open?.label ?? ''} onRan={ran} {onGone} ownNotice />
     {:else}
-      <div class="actions"><button type="button" class="btn" onclick={() => { adding = true; }}>{STEP_TEXT.addSql}</button></div>
+      <div class="actions"><button type="button" class="btn" data-step-add-sql onclick={() => { adding = true; }}>{STEP_TEXT.addSql}</button></div>
     {/if}
   {/if}
 </section>

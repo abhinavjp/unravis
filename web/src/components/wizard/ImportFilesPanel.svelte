@@ -321,7 +321,7 @@
             <p class="hint card-text">{card.text}</p>
             <p class="card-chips"><span class="chip">{card.chip}</span></p>
             <p class="sr-only" data-card-count={card.id}>{cardCountText(cardCount(card))}</p>
-            <button type="button" class="secondary-button" onclick={() => cardInputs[card.id]?.click()}>{card.button}</button>
+            <button type="button" class="secondary-button" data-card-pick onclick={() => cardInputs[card.id]?.click()}>{card.button}</button>
             <input bind:this={cardInputs[card.id]} class="pick-input" type="file" multiple tabindex="-1" aria-label={cardInputLabel(card)} onchange={(event) => onCardPick(event, card)} />
           </li>
         {/each}
@@ -436,9 +436,9 @@
         </div>
       {:else}
         <div class="actions">
-          <button type="button" class="primary-button" disabled={ready.length === 0 || reading} onclick={() => void add()}>{addFilesText(ready.length)}</button>
+          <button type="button" class="primary-button" data-files-add disabled={ready.length === 0 || reading} onclick={() => void add()}>{addFilesText(ready.length)}</button>
           {#if leftOut.length >= 2}<button type="button" class="quiet-button" data-remove-left-out disabled={reading} onclick={() => void removeLeftOut()}>{removeLeftOutText(leftOut.length)}</button>{/if}
-          <button type="button" class="quiet-button" onclick={clear}>{FILES_TEXT.clear}</button>
+          <button type="button" class="quiet-button" data-files-clear onclick={clear}>{FILES_TEXT.clear}</button>
         </div>
       {/if}
     </section>
@@ -452,8 +452,8 @@
   {#if !drawer}<FileGuides />{/if}
   {#if !drawer}
     <div class="actions foot" aria-busy={reading}>
-      <button type="button" class="secondary-button" bind:this={chooseButton} onclick={() => filesInput?.click()}>{FILES_TEXT.chooseFiles}</button>
-      <button type="button" class="quiet-button" onclick={() => folderInput?.click()}>{FILES_TEXT.chooseFolder}</button>
+      <button type="button" class="secondary-button" data-files-choose bind:this={chooseButton} onclick={() => filesInput?.click()}>{FILES_TEXT.chooseFiles}</button>
+      <button type="button" class="quiet-button" data-files-choose-folder onclick={() => folderInput?.click()}>{FILES_TEXT.chooseFolder}</button>
       <button type="button" class="secondary-button" data-cancel-files onclick={() => onCancel?.()}>{FILES_TEXT.cancel}</button>
     </div>
   {/if}

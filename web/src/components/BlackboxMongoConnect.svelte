@@ -278,7 +278,7 @@
     <h2 id={titleId} class="title" tabindex="-1">{mode === 'manage' ? T.manageTitle : T.title}</h2>
     <div class="subrow">
       <p class="sub">{serverLabel}</p>
-      {#if onTutorial}<button type="button" class="secondary-button tut" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" onclick={onTutorial}>{TT.start}</button>{/if}
+      {#if onTutorial}<button type="button" class="secondary-button tut" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" data-mongox-tour onclick={onTutorial}>{TT.start}</button>{/if}
     </div>
     {#if mode === 'flow'}
       <p class="stepline">{T.stepLine(step, T.stepLabels[step - 1])}</p>
@@ -304,15 +304,15 @@
         <div class="confirm" role="group" aria-label={T.removeLabel}>
           <p>{T.removeAsk}</p>
           <div class="row">
-            <button type="button" class="secondary-button" bind:this={keepEl} onclick={() => { confirming = false; }}>{T.keep}</button>
-            <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void removeSaved()}>{T.remove}</button>
+            <button type="button" class="secondary-button" data-mongox-keep bind:this={keepEl} onclick={() => { confirming = false; }}>{T.keep}</button>
+            <button type="button" class="secondary-button" data-mongox-remove disabled={busy !== ''} onclick={() => void removeSaved()}>{T.remove}</button>
           </div>
         </div>
       {:else}
         <div class="row">
-          <button type="button" class="secondary-button" disabled={busy !== ''} onclick={replaceLogin}>{T.replace}</button>
-          <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void checkAgain()}>{busy ? T.checking : T.checkAgain}</button>
-          {#if section.hasCredential}<button type="button" class="secondary-button" onclick={() => void askRemove()}>{T.remove}</button>{/if}
+          <button type="button" class="secondary-button" data-mongox-replace disabled={busy !== ''} onclick={replaceLogin}>{T.replace}</button>
+          <button type="button" class="secondary-button" data-mongox-check-again disabled={busy !== ''} onclick={() => void checkAgain()}>{busy ? T.checking : T.checkAgain}</button>
+          {#if section.hasCredential}<button type="button" class="secondary-button" data-mongox-remove-ask onclick={() => void askRemove()}>{T.remove}</button>{/if}
         </div>
       {/if}
       {@render resultPanel(shown)}
@@ -324,7 +324,7 @@
       <p>{T.introLocal}</p>
       {@render loginFields()}
       <div class="row">
-        <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void testLogin()}>{testWord}</button>
+        <button type="button" class="secondary-button" data-mongox-test disabled={busy !== ''} onclick={() => void testLogin()}>{testWord}</button>
       </div>
       {#if plan.note && !(plan.note === T.nextLocked && (result !== '' || wideAsked))}<p class="note">{plan.note}</p>{/if}
       {@render resultPanel(shown, result === '' && section.kind === 'wide')}
@@ -336,13 +336,13 @@
       <p class="note">{T.scriptNote}</p>
       <p class="note">{T.passwordPromptHint}</p>
       <div class="row">
-        <button type="button" class="secondary-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
+        <button type="button" class="secondary-button" data-mongox-script-toggle aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
       </div>
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
         <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.max(3, Math.min(10, acl.split('\n').length + 1))} value={acl} bind:this={scriptArea}></textarea>
         <div class="row">
-          <button type="button" class="secondary-button" onclick={() => void copy(acl, scriptArea, (n) => { copyNote = n; })}>{T.copyScript}</button>
+          <button type="button" class="secondary-button" data-mongox-copy-script onclick={() => void copy(acl, scriptArea, (n) => { copyNote = n; })}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
         </div>
       </div>
@@ -353,7 +353,7 @@
             <label for="{uid}-undo-text">{T.undoLabel}</label>
             <textarea id="{uid}-undo-text" readonly spellcheck={false} rows={Math.min(4, undo.split('\n').length)} value={undo} bind:this={undoArea}></textarea>
             <div class="row">
-              <button type="button" class="secondary-button" onclick={() => void copy(undo, undoArea, (n) => { undoNote = n; })}>{T.copyUndo}</button>
+              <button type="button" class="secondary-button" data-mongox-copy-undo onclick={() => void copy(undo, undoArea, (n) => { undoNote = n; })}>{T.copyUndo}</button>
               <span class="note" role="status">{undoNote}</span>
             </div>
           </div>
@@ -375,16 +375,16 @@
         <h3 class="h">{T.whereHeading}</h3>
         <div class="row">
           <span>{T.chartsRow}</span>
-          <button type="button" class="secondary-button" onclick={onOpenCharts}>{T.openCharts}</button>
+          <button type="button" class="secondary-button" data-mongox-open-charts onclick={onOpenCharts}>{T.openCharts}</button>
         </div>
       {/if}
     {/if}
   {/snippet}
 
   {#snippet footer()}
-    {#if primary.back}<button type="button" class="quiet-button" disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
-    <button type="button" class="secondary-button" onclick={() => dialog?.requestLeave()}>{T.close}</button>
-    <button type="button" class="primary-button" disabled={primary.disabled} onclick={primary.act}>{primary.label}</button>
+    {#if primary.back}<button type="button" class="quiet-button" data-mongox-back disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
+    <button type="button" class="secondary-button" data-mongox-close onclick={() => dialog?.requestLeave()}>{T.close}</button>
+    <button type="button" class="primary-button" data-mongox-primary disabled={primary.disabled} onclick={primary.act}>{primary.label}</button>
   {/snippet}
 </WizardDialog>
 

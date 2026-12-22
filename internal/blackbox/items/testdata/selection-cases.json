@@ -616,6 +616,7 @@
     "basedOn": "recommended",
     "ticked": [
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -638,6 +639,7 @@
     "ticked": [
      "copyLogsOnSnapshot",
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths"
     ],
@@ -657,6 +659,7 @@
    "expect": {
     "basedOn": "recommended",
     "ticked": [
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -679,6 +682,7 @@
     "ticked": [
      "counters",
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -701,12 +705,41 @@
      },
      "paths.files": {
       "on": false
+     },
+     "web.iislog": {
+      "on": false
      }
     }
    },
    "expect": {
     "basedOn": "light",
     "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: a Light saved before IIS request logs reads back with IIS request logs on (no web.iislog entry is on)",
+   "area": "recorder",
+   "saved": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": false,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "host.facts": {
+      "on": false
+     },
+     "paths.files": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "iisLog"
+    ],
     "textSize": 1000
    }
   }
@@ -1199,6 +1232,7 @@
    "basedOn": "recommended",
    "ticked": [
     "facts",
+    "iisLog",
     "logsCatalogue",
     "paths",
     "processes"
@@ -1228,6 +1262,9 @@
      },
      "paths.files": {
       "on": false
+     },
+     "web.iislog": {
+      "on": false
      }
     }
    }
@@ -1238,6 +1275,7 @@
    "basedOn": "recommended",
    "ticked": [
     "facts",
+    "iisLog",
     "logsCatalogue",
     "processes"
    ],

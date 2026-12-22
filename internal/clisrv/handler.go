@@ -72,7 +72,9 @@ var serversTools = map[string]string{
 
 // updateTools maps the two update reads (GAP-56) to the one MCP tool they run on the owner's bridge. The tool asks the dashboard's own
 // GET /api/update/status and POST /api/update-check. Nothing is downloaded, installed or changed.
-var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status"}
+var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status",
+	// BL-AUD-061: the MongoDB version memory list (GET /api/mongo-versions, read only). Its accept is not a tool: see mongoVersionsAccept.
+	"sources.mongoversions": "audit_get_mongo_versions"}
 
 // sourcesTools maps the two source-detail operations (GAP-12, BL-951) to the one MCP tool they run on the owner's bridge. The tool asks the
 // dashboard's own /api/sources/{id}/stats, /fields, /schema and /coverage routes, so the checks, the broad-scan refusal and the limits are the
@@ -399,6 +401,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		// The four pull operations (BL-955) run on the dashboard handler in this process through InternalCall, with the actor "cli" on the
 		// request's context. They never go through Backend.Call: no MCP tool can start or stop a pull.
 		data, cerr = s.serversWrite(ctx, req.Op, args)
+	case req.Op == "sources.mongoversions.accept":
+		// The person's own decision (BL-1028: a prompt only, never a silent switch): it runs on the dashboard handler in this process through
+		// InternalCall, never through Backend.Call, so no MCP tool or Code Mode function can accept a MongoDB version change.
+		data, cerr = mongoVersionsAccept(ctx, s.d.InternalCall, args)
 	case req.Op == "code.types":
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":

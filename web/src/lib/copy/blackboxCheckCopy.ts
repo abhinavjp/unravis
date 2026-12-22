@@ -66,6 +66,8 @@ export const CHK_TEXT = {
   summaryNone: 'None of the three is set up yet.',
   checkAllEmpty: 'Nothing to check yet. Use "Set it up" under a database below, or type the Redis server name, then check again.',
   summaryRunning: (n: number): string => n + ' still checking.',
+  /** All three set up and all passed: the prototype's own words (BL-AUD-078). */
+  summaryAllThree: 'All three work. Nothing to fix.',
   summaryAll: (n: number): string => 'All ' + n + ' set up ' + (n === 1 ? 'database passed' : 'databases passed') + '. Nothing to fix.',
   summaryNonePassed: 'None passed. Fix them below.',
   summaryMixed: (ok: number, set: number, left: number): string => ok + ' of ' + set + ' passed.' + (left ? ' ' + left + ' not checked yet.' : ' Fix the others below.'),
@@ -73,7 +75,13 @@ export const CHK_TEXT = {
 };
 
 /** The sticker word for each state. The same four words in the status pop-up, the chips and the setup boxes. */
-export const CHK_STATE_WORD: Record<CheckState, string> = { idle: 'Not checked yet', run: 'Checking', ok: 'Passed', fail: 'Failed', notset: 'Not set up' };
+// The badge words of the approved check prototype (web/prototype/blackbox-check.html), chosen by the owner on 19 Dec 2026 (BL-1217).
+export const CHK_STATE_WORD: Record<CheckState, string> = { idle: 'Not checked yet', run: 'Checking', ok: 'Works', fail: 'Failed', notset: 'Not set up' };
+/** A failed check's badge says why when the prototype has a word for the reason; any other reason says Failed. */
+export const CHK_FAIL_WORD: Record<string, string> = { login_refused: 'Login refused', cannot_reach: 'Cannot reach' };
+export function chkStateWord(state: CheckState, reason?: string): string {
+  return state === 'fail' && reason && CHK_FAIL_WORD[reason] ? CHK_FAIL_WORD[reason] : CHK_STATE_WORD[state];
+}
 /** A sign that is not the colour alone: a check, a cross, an open circle, a dash. */
 export const CHK_GLYPH: Record<CheckState, string> = { idle: '○', run: '…', ok: '✓', fail: '✕', notset: '–' };
 export const CHK_TONE: Record<CheckState, 'good' | 'bad' | 'idle'> = { idle: 'idle', run: 'idle', ok: 'good', fail: 'bad', notset: 'idle' };
@@ -86,7 +94,7 @@ export const CHK_LABEL: Record<string, string> = {
   blocked_address: 'Address not allowed', too_many: 'Too many checks', keeper_unavailable: 'Key keeper not running', busy: 'Already checking', unavailable: 'Could not read saved connections'
 };
 
-/** The one Fix line for a reason. Empty: the sentence already says it, or the sticker says Passed. */
+/** The one Fix line for a reason. Empty: the sentence already says it, or the sticker says Works. */
 export function chkFix(reason: string, kind: CheckKind, inSetup: boolean): string {
   // A row has the fix button under the answer; a setup step has the boxes above it.
   const how = inSetup ? 'in the boxes above' : 'with the button below';
@@ -122,6 +130,7 @@ export const CHK_DONE: Record<CheckKind, string[]> = {
 };
 export const CHK_DONE_SQL_THIS_PC: string[] = ["Asked the recorder for the result of its own Windows login.", 'Checked that this login can read server health data. It changed nothing.'];
 export const CHK_DONE_BY_REASON: Record<string, string[]> = {
+  not_set_up: ['No connection details are saved for this source.', 'Nothing was tried.'],
   login_refused: ['Connected to the server on the port above.', 'Tried the sign-in. The server refused it.', 'Nothing was read.'],
   cannot_reach: ['Tried to open a connection to the address and port above.', 'Nothing answered, so nothing else was tried.'],
   host_not_found: ['Looked up the server name.', 'No server was found, so nothing else was tried.'],
@@ -131,6 +140,24 @@ export const CHK_DONE_BY_REASON: Record<string, string[]> = {
   tls: ['Reached the server.', 'Tried to set up the secure connection. It did not work.', 'Nothing was read.'],
   certificate: ['Reached the server.', 'Looked at its security certificate. This computer does not trust it.', 'Nothing was read.']
 };
+
+/**
+ * "What was checked" for a row in the Not set up state. The saved-connection words are true only for a source that is set up by
+ * picking a saved connection; a This PC row is set up by the recorder, and an answer from the app says its own reason.
+ */
+export const CHK_NOT_SET_THIS_PC: Record<CheckKind, string> = {
+  sql: "The recorder's SQL service is not set up on this PC.",
+  redis: 'The recorder on this PC reports no Redis server.',
+  mongo: 'No connection details are saved for this source.'
+};
+export const CHK_NOT_SET_NOTHING = 'Nothing was tried.';
+export const CHK_NOT_SET_NO_CONNECTION = 'No connection was tried.';
+export function chkNotSetDone(kind: CheckKind, o: { thisPcRow?: boolean; sqlThisPc?: boolean; answer?: string }): string[] {
+  const answer = (o.answer ?? '').trim();
+  if (answer) return [answer, CHK_NOT_SET_NO_CONNECTION];
+  if ((o.sqlThisPc || o.thisPcRow) && kind !== 'mongo') return [CHK_NOT_SET_THIS_PC[kind], CHK_NOT_SET_NOTHING];
+  return CHK_DONE_BY_REASON.not_set_up;
+}
 
 /** The line under the help list: the app's short name for the result, how long it took, and the version when it was read. */
 export function chkHelpFoot(reason: string, seconds: string, version?: string): string {
@@ -155,7 +182,10 @@ export const CHK_LINT: LintEntry[] = [
   { id: 'check.lock', text: CHK_TEXT.lock },
   { id: 'check.stopped', text: CHK_TEXT.stopped },
   { id: 'check.notset', text: CHK_TEXT.notSet },
-  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t })))
+  ...Object.entries(CHK_DONE_BY_REASON).flatMap(([k, v]) => v.map((t, i) => ({ id: 'check.done.' + k + '.' + i, text: t }))),
+  ...Object.entries(CHK_NOT_SET_THIS_PC).map(([k, t]) => ({ id: 'check.notset.thispc.' + k, text: t })),
+  { id: 'check.notset.nothing', text: CHK_NOT_SET_NOTHING },
+  { id: 'check.notset.noconnection', text: CHK_NOT_SET_NO_CONNECTION }
 ];
 
 /** The short text copied for the server admin when the sign-in misses a right and the app has no script of its own for it. */

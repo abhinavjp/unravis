@@ -1,0 +1,13 @@
+{
+  "operation": "sources.mongoversions",
+  "description": "Which MongoDB each audit server ran when a source was last opened on it, the driver path that reads it (modern: MongoDB 4.4 and later; mongo-3.4: the kept 3.4 path; none: this build cannot read it), the plain version note and warning, and a version change seen since. The version is checked when a source opens: at start-up (after an install or an update) and at every connect, read-only. A change with needsAccept true waits for the person: Unravis did not switch drivers by itself and the source stays closed until 'unravis sources mongo-versions accept --key KEY'. It runs the tool audit_get_mongo_versions of the MCP bridge; it never talks to a MongoDB server and changes nothing. Labels are untrusted.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["servers", "waiting", "truncated", "note"], "properties": {
+    "servers": {"type": "array", "items": {"type": "object", "properties": {
+      "key": {"type": "string", "description": "16 hexadecimal characters, a keyed hash of the address with a secret this install keeps"}, "label": {"type": "string"}, "seenAt": {"type": "string"},
+      "current": {"type": "object", "properties": {"wireVersion": {"type": "integer"}, "generation": {"type": "string"}, "version": {"type": "string"}, "driverPath": {"type": "string", "description": "modern, mongo-3.4 or none"}, "readable": {"type": "boolean"}, "note": {"type": "string"}, "warning": {"type": "string"}}},
+      "change": {"type": ["object", "null"], "properties": {"from": {"type": "object"}, "to": {"type": "object"}, "seenAt": {"type": "string"}, "needsAccept": {"type": "boolean"}, "offer": {"type": "string"}}}}}},
+    "waiting": {"type": "integer"}, "truncated": {"type": "boolean"}, "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis sources mongo-versions list"}, {"command": "unravis sources mongo-versions list -o json"}]
+}

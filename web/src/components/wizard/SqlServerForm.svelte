@@ -125,7 +125,7 @@
           <li>
             <span class="what"><span class="name">{item.label}</span>
               <span class="hint">{item.auth === 'windows' ? SOURCES_TEXT.sqlWindowsLogin : item.username}{item.database ? ' · ' + item.database : ''} · {item.hasPassword ? SOURCES_TEXT.sqlHasPassword : SOURCES_TEXT.sqlNoPassword}</span></span>
-            <button type="button" class="secondary-button" aria-label="{SOURCES_TEXT.sqlUse}: {item.label}" onclick={() => use(item)}>{SOURCES_TEXT.sqlUse}</button>
+            <button type="button" class="secondary-button" data-sql-use aria-label="{SOURCES_TEXT.sqlUse}: {item.label}" onclick={() => use(item)}>{SOURCES_TEXT.sqlUse}</button>
             <RemoveConfirm label={item.label} locked={busy || testing} remove={() => forget(item.id)} />
           </li>
         {/each}
@@ -171,7 +171,7 @@
     <label class="tick"><input type="checkbox" bind:checked={form.rememberPassword} aria-describedby="{uid}-remember-hint" /> <span>{SOURCES_TEXT.sqlRemember}</span></label>
     <p class="hint" id="{uid}-remember-hint">{SOURCES_TEXT.sqlRememberHint}</p>
   {/if}
-  <div class="actions"><button type="button" class="secondary-button" disabled={busy || testing} onclick={() => void test()}>{testing ? SOURCES_TEXT.sqlTesting : SOURCES_TEXT.sqlTest}</button></div>
+  <div class="actions"><button type="button" class="secondary-button" data-sql-test disabled={busy || testing} onclick={() => void test()}>{testing ? SOURCES_TEXT.sqlTesting : SOURCES_TEXT.sqlTest}</button></div>
   <div class="field">
     <label for="{uid}-db">{SOURCES_TEXT.sqlDatabase}</label>
     {#if hasList && !typedDatabase}
@@ -179,7 +179,7 @@
         <option value="">{SOURCES_TEXT.sqlDatabaseDefault}</option>
         {#each options as name (name)}<option value={name}>{name}</option>{/each}
       </select>
-      <button type="button" class="link-button start" onclick={() => { typedDatabase = true; }}>{SOURCES_TEXT.sqlDatabaseTyped}</button>
+      <button type="button" class="link-button start" data-sql-type-db onclick={() => { typedDatabase = true; }}>{SOURCES_TEXT.sqlDatabaseTyped}</button>
     {:else}
       <input id="{uid}-db" type="text" bind:value={form.database} maxlength="200" placeholder={SOURCES_TEXT.sqlDatabaseChoose} autocomplete="off" autocapitalize="off" spellcheck="false" onkeydown={onKey} />
     {/if}
@@ -190,7 +190,7 @@
     <input id="{uid}-name" type="text" bind:value={form.label} maxlength="200" autocomplete="off" spellcheck="false" onkeydown={onKey} />
     <p class="hint">{SOURCES_TEXT.sqlNameHint}</p>
   </div>
-  <div class="actions"><button type="button" class="secondary-button" disabled={busy || testing} onclick={() => void add()}>{busy ? SOURCES_TEXT.sqlAdding : SOURCES_TEXT.sqlAdd}</button></div>
+  <div class="actions"><button type="button" class="secondary-button" data-sql-add disabled={busy || testing} onclick={() => void add()}>{busy ? SOURCES_TEXT.sqlAdding : SOURCES_TEXT.sqlAdd}</button></div>
   <p class="line" class:bad={failed} class:good={!failed && line !== '' && !busy && !testing} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
 </div>
 

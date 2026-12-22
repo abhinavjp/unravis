@@ -83,3 +83,16 @@ func TestServersPullHelpNamesEveryColumn(t *testing.T) {
 		}
 	}
 }
+
+// BL-830: the Servers screen's "Leave it out" for a file that is not plain text (a UTF-16 SQL Server ERRORLOG) has a CLI
+// equivalent, and the help of the verbs that show such a failure says how to do it, so an AI never retries it for ever.
+func TestBL830PullHelpSaysHowToLeaveAnUnreadableFileOut(t *testing.T) {
+	c := pullCommands()
+	for _, name := range []string{"servers.pull", "servers.pull.status"} {
+		for _, want := range []string{"not plain text", "Leave it out", "--resume JOB", "--pattern", "already copied are kept"} {
+			if !strings.Contains(c[name], want) {
+				t.Errorf("%s: the help lacks %q", name, want)
+			}
+		}
+	}
+}
