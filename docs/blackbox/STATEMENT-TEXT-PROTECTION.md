@@ -76,7 +76,7 @@ Independent security review of PR 1325, 23 December 2026 (relayed by the coordin
 | Identifiers (table, column, procedure, database names) are kept and reach an AI client | | | open | open | open (the RC Agent reads this door) |
 | Code Mode persists logs, result previews and call results in the case database (`internal/casestore/coderuns.go`, about lines 697-751) | | | | open | |
 | Doors are not independent: the caller declares its own door, and one dashboard token serves them all | open | open | open | open | |
-| Audit retention and attribution: the log rotates and the line does not say who read | open | open | open | open | open |
+| Audit retention and attribution: the app log rotates and the line does not say who read (the `ops` audit line records the caller's account and is kept for 90 days, up to 64 MiB) | open | open | open | open | |
 | A mapped drive or mounted folder that points to a share passes as local | open | open | open | open | open |
 | Scrub gaps beyond the two fixed below | open | open | open | open | open |
 
@@ -86,4 +86,4 @@ The scrubber is a list of rules, not a T-SQL parser. One further gap seen while 
 
 - Text is withheld unless the audit line was written to the log file. Before, the line counted as written when stderr alone took it. Test: `TestBL1211StatementTextIsWithheldWhenTheAuditFileWriteFails`. The `ops` door already withheld its whole answer when its audit file line could not be written.
 - `qHash` is left out beside text on `mcp` and `codemode` (ruling Q9, condition 5). Test: `TestBL1211NoHashBesideTextForAnAIClient`.
-- `IF (@a = 1)EXEC usp Smith` is withheld, and a hex value continued with a backslash is masked whole. Test: `TestBL1211ReviewScrubGaps`. Both are in `internal/querytext`, which the recorder also uses, so new recordings are cleaned more strictly too; the `queryText` switch and its consent are unchanged.
+- `IF (@a = 1)EXEC usp Smith` is withheld, and a hex value continued with a backslash is masked whole. Test: `TestBL1211ReviewScrubGaps`. Both are in `internal/querytext`, which the recorder and Code Mode's privacy scrub also use, so both are stricter too, whatever the door switches say; the `queryText` switch and its consent are unchanged. The review saw the code before these fixes.
