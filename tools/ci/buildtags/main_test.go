@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,12 +10,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // versionM is synthetic `go version -m` output in the shape Go prints (tab separated); tagsLine "" leaves the -tags line out.
 func versionM(tagsLine string) string {
 	lines := []string{
-		`C:\dist\unravis-blackbox.exe: go1.27.5`,
+		`C:\dist\unravis-blackbox.exe: go1.27.5`, // winok: fixture text, never opened
 		"\tpath\tapi-audit-explorer/cmd/unravis-blackbox",
 		"\tmod\tapi-audit-explorer\t(devel)\t",
 		"\tdep\tgolang.org/x/sys\tv0.30.0\th1:abc=",
@@ -28,17 +31,22 @@ func versionM(tagsLine string) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestSWP12134AllowedTags is the list of build tags a shipped program may carry. A release build (build.ps1, build-blackbox.ps1)
-// passes no -tags at all; tauri_sidecar is the desktop sidecar build (BL-422). Adding a tag here is a decision: no test-only or
-// proof tag (blackboxproof, e2e, capture, fuzzseed) belongs on this list.
+// TestSWP12134AllowedTags is the list of build tags a shipped program may carry: none. A release build (build.ps1,
+// build-blackbox.ps1) passes no -tags at all, and no shipped program is built with tauri_sidecar (only CI's compile check and
+// tools/desktop/exe-size.mjs use it). Adding a tag here is a decision: no test-only or proof tag (blackboxproof, e2e, capture,
+// fuzzseed) belongs on this list.
 func TestSWP12134AllowedTags(t *testing.T) {
-	if want := []string{"tauri_sidecar"}; !slices.Equal(allowedTags, want) {
-		t.Fatalf("allowed tags = %v, want %v", allowedTags, want)
+	if len(allowedTags) != 0 {
+		t.Fatalf("allowed tags = %v, want none (no shipped program is built with a tag)", allowedTags)
 	}
-	for _, tag := range allowedTags {
-		if len(tagProblems([]string{tag}, allowedTags)) != 0 {
-			t.Errorf("allowed tag %q is refused (a *proof tag can never be allowed)", tag)
+	for _, tag := range []string{"tauri_sidecar", "blackboxproof", "e2e"} {
+		if len(tagProblems([]string{tag}, allowedTags)) != 1 {
+			t.Errorf("tag %q passed with the shipped allowed list", tag)
 		}
+	}
+	// The allowed-list path still works for a list given by a caller, and a *proof tag is refused even there.
+	if got := tagProblems([]string{"sometag"}, []string{"sometag"}); len(got) != 0 {
+		t.Errorf("a tag on the given allowed list was refused: %q", got)
 	}
 }
 
@@ -51,16 +59,16 @@ func TestSWP12134TagRule(t *testing.T) {
 	}{
 		{"no tags", "", nil, nil},
 		{"empty -tags value", "-tags=", nil, nil},
-		{"an allowed tag", "-tags=tauri_sidecar", []string{"tauri_sidecar"}, nil},
+		{"tauri_sidecar (no shipped program carries it)", "-tags=tauri_sidecar", []string{"tauri_sidecar"}, []string{"tauri_sidecar"}},
 		{"blackboxproof", "-tags=blackboxproof", []string{"blackboxproof"}, []string{"blackboxproof"}},
 		{"another proof tag", "-tags=consentproof", []string{"consentproof"}, []string{"consentproof"}},
 		{"a proof tag in capitals", "-tags=UACPROOF", []string{"UACPROOF"}, []string{"UACPROOF"}},
 		{"a test-only tag not on the list", "-tags=e2e", []string{"e2e"}, []string{"e2e"}},
 		{"capture", "-tags=capture", []string{"capture"}, []string{"capture"}},
 		{"a word that only starts with proof", "-tags=proofing", []string{"proofing"}, []string{"proofing"}},
-		{"several tags with one bad", "-tags=tauri_sidecar,blackboxproof", []string{"tauri_sidecar", "blackboxproof"}, []string{"blackboxproof"}},
-		{"quoted, space separated", `-tags="tauri_sidecar blackboxproof"`, []string{"tauri_sidecar", "blackboxproof"}, []string{"blackboxproof"}},
-		{"a tag twice", "-tags=tauri_sidecar,tauri_sidecar", []string{"tauri_sidecar", "tauri_sidecar"}, nil},
+		{"several tags", "-tags=tauri_sidecar,blackboxproof", []string{"tauri_sidecar", "blackboxproof"}, []string{"tauri_sidecar", "blackboxproof"}},
+		{"quoted, space separated", `-tags="tauri_sidecar blackboxproof"`, []string{"tauri_sidecar", "blackboxproof"}, []string{"tauri_sidecar", "blackboxproof"}},
+		{"a tag twice is named once", "-tags=e2e,e2e", []string{"e2e", "e2e"}, []string{"e2e"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -100,7 +108,7 @@ func TestSWP12134OddOutputNeverPasses(t *testing.T) {
 	}
 	odd := map[string]string{
 		"empty":                      "",
-		"not a Go program":           `C:\dist\x.exe: could not read Go build info from C:\dist\x.exe: unrecognized file format` + "\n",
+		"not a Go program":           `C:\dist\x.exe: could not read Go build info from C:\dist\x.exe: unrecognized file format` + "\n", // winok: fixture text, never opened
 		"no path line":               strings.Replace(versionM(""), "\tpath\tapi-audit-explorer/cmd/unravis-blackbox\n", "", 1),
 		"no build lines":             strings.Join(noBuild, "\n"),
 		"two -tags lines":            strings.Replace(versionM("-tags=tauri_sidecar"), "\tbuild\t-trimpath=true", "\tbuild\t-tags=blackboxproof", 1),
@@ -187,16 +195,112 @@ func TestSWP12134RealBuild(t *testing.T) {
 	}
 }
 
+// wfStep and wfJob are the parts of a GitHub workflow the wiring check reads. If and ContinueOnError stay raw nodes (Kind 0 when
+// the key is absent) so that any value, a literal or a ${{ }} expression, is seen.
+type wfStep struct {
+	Name            string    `yaml:"name"`
+	Run             string    `yaml:"run"`
+	If              yaml.Node `yaml:"if"`
+	ContinueOnError yaml.Node `yaml:"continue-on-error"`
+}
+
+type wfJob struct {
+	ContinueOnError yaml.Node `yaml:"continue-on-error"`
+	Steps           []wfStep  `yaml:"steps"`
+}
+
+const checkRun = "go run ./tools/ci/buildtags dist"
+
+// checkWiring returns why a workflow does not run the check for real: exactly one step runs it, with no `if:` (a condition could
+// turn it off) and no continue-on-error other than a literal false (on the step or its job), after a build.ps1 step of the same
+// job, so it reads the dist that build made.
+func checkWiring(text []byte) []string {
+	var wf struct {
+		Jobs map[string]wfJob `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(text, &wf); err != nil {
+		return []string{"not valid YAML: " + err.Error()}
+	}
+	isFalse := func(n yaml.Node) bool { return n.Kind == 0 || (n.Kind == yaml.ScalarNode && n.Value == "false") }
+	var problems []string
+	found := 0
+	for name, job := range wf.Jobs {
+		built := false
+		for _, st := range job.Steps {
+			run := strings.TrimSpace(st.Run)
+			if strings.Contains(run, "./build.ps1") {
+				built = true
+			}
+			if run != checkRun {
+				continue
+			}
+			found++
+			if st.If.Kind != 0 {
+				problems = append(problems, fmt.Sprintf("job %s: the step %q has an if: (%s), which can skip it", name, st.Name, st.If.Value))
+			}
+			if !isFalse(st.ContinueOnError) {
+				problems = append(problems, fmt.Sprintf("job %s: the step %q has continue-on-error: %s, so a failure would not fail the run", name, st.Name, st.ContinueOnError.Value))
+			}
+			if !isFalse(job.ContinueOnError) {
+				problems = append(problems, fmt.Sprintf("job %s has continue-on-error: %s, so the check's failure would not fail the run", name, job.ContinueOnError.Value))
+			}
+			if !built {
+				problems = append(problems, fmt.Sprintf("job %s: the step %q does not come after a build.ps1 step of the same job", name, st.Name))
+			}
+		}
+	}
+	if found != 1 {
+		problems = append(problems, fmt.Sprintf("%d steps run exactly `%s`, want 1", found, checkRun))
+	}
+	return problems
+}
+
 // TestSWP12134WorkflowsRunTheCheck keeps the check wired in: release.yml runs it on the dist folder it ships, and ci.yml runs it on
-// its normal build.ps1 dist, so a release never meets the check for the first time.
+// its normal build.ps1 dist, so a release never meets the check for the first time. The step must not be skippable or allowed to
+// fail, and must follow the build.ps1 step in the same job.
 func TestSWP12134WorkflowsRunTheCheck(t *testing.T) {
 	for _, wf := range []string{"release.yml", "ci.yml"} {
 		b, err := os.ReadFile(filepath.Clean(filepath.Join("..", "..", "..", ".github", "workflows", wf)))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !regexp.MustCompile(`(?m)^\s+run: go run \./tools/ci/buildtags dist\r?$`).Match(b) {
-			t.Errorf("%s does not run `go run ./tools/ci/buildtags dist`", wf)
+		for _, p := range checkWiring(b) {
+			t.Errorf("%s: %s", wf, p)
+		}
+	}
+}
+
+// TestSWP12134WiringCheckRefuses shows checkWiring catches each way the step could be present but not really run.
+func TestSWP12134WiringCheckRefuses(t *testing.T) {
+	build := "      - name: Build\n        run: ./build.ps1 -SkipWeb\n"
+	step := "      - name: Tags\n        shell: bash\n        run: " + checkRun + "\n"
+	wf := func(jobs string) []byte { return []byte("on: push\njobs:\n" + jobs) }
+	good := wf("  a:\n    steps:\n" + build + step)
+	if p := checkWiring(good); len(p) != 0 {
+		t.Fatalf("a correct workflow was refused: %q", p)
+	}
+	if p := checkWiring(wf("  a:\n    steps:\n" + build + step + "        continue-on-error: false\n")); len(p) != 0 {
+		t.Errorf("continue-on-error: false was refused: %q", p)
+	}
+	bad := map[string]struct {
+		text []byte
+		want string
+	}{
+		"step if false":                     {wf("  a:\n    steps:\n" + build + step + "        if: false\n"), "has an if:"},
+		"step if expression":                {wf("  a:\n    steps:\n" + build + step + "        if: ${{ github.event_name == 'never' }}\n"), "has an if:"},
+		"step continue-on-error":            {wf("  a:\n    steps:\n" + build + step + "        continue-on-error: true\n"), "continue-on-error: true"},
+		"step continue-on-error expression": {wf("  a:\n    steps:\n" + build + step + "        continue-on-error: ${{ always() }}\n"), "continue-on-error"},
+		"job continue-on-error":             {wf("  a:\n    continue-on-error: true\n    steps:\n" + build + step), "job a has continue-on-error"},
+		"before build.ps1":                  {wf("  a:\n    steps:\n" + step + build), "does not come after a build.ps1"},
+		"build.ps1 in another job":          {wf("  a:\n    steps:\n" + build + "  b:\n    steps:\n" + step), "does not come after a build.ps1"},
+		"no step":                           {wf("  a:\n    steps:\n" + build), "0 steps run"},
+		"two steps":                         {wf("  a:\n    steps:\n" + build + step + step), "2 steps run"},
+		"run with more on the line":         {wf("  a:\n    steps:\n" + build + "      - run: " + checkRun + " || true\n"), "0 steps run"},
+	}
+	for name, c := range bad {
+		got := strings.Join(checkWiring(c.text), "\n")
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%s: problems %q, want one containing %q", name, got, c.want)
 		}
 	}
 }

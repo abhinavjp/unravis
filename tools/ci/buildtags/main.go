@@ -10,8 +10,17 @@
 //	go run ./tools/ci/buildtags <file-or-folder>...
 //
 // A folder is searched (with its subfolders) for .exe files; a file named directly is checked whatever its name. Needs `go` on
-// PATH. Exit codes: 0 clean; 1 a bad tag, a file that is not a Go program, or output that could not be read (never a pass);
-// 2 nothing to check, no arguments or no `go` (a check that looked at nothing is not a pass).
+// PATH.
+//
+// Exit codes: 0 clean; 1 a bad tag, a file that is not a Go program, or output that could not be read (never a pass); 2 nothing to
+// check, no arguments or no `go` (a check that looked at nothing is not a pass).
+//
+// It reads the loose dist/*.exe files only (unravis-setup.exe among them, as a program of its own); it does not open the zips or
+// the payload inside the installer. Those are byte copies of the dist files: build.ps1 copies each program from dist into
+// cmd/unravis-setup/payload and writes its SHA-256 into the payload's manifest.json, which setup checks (internal/setup/state.go:216)
+// (build.ps1:183-201, the "one-file installer" block); build-blackbox.ps1 -Reuse zips the same dist/unravis-blackbox.exe whose
+// SHA-256 the app is pinned to (build.ps1:141-165); release.yml's "Package the portable zip" and "Package Unravis Lite" steps zip
+// files copied from dist.
 // Run by release.yml and ci.yml on dist after build.ps1.
 package main
 
@@ -29,9 +38,18 @@ import (
 	"strings"
 )
 
-// allowedTags are the only build tags a shipped program may carry. A release build (build.ps1, build-blackbox.ps1) passes none.
-// tauri_sidecar is the desktop sidecar build (BL-422, assets_sidecar.go). TestSWP12134AllowedTags lists this set.
-var allowedTags = []string{"tauri_sidecar"}
+// allowedTags are the only build tags a shipped program may carry: none. A release build (build.ps1, build-blackbox.ps1) passes no
+// -tags, and no shipped program is built with tauri_sidecar (only CI's compile check and tools/desktop/exe-size.mjs use it).
+// TestSWP12134AllowedTags pins this set.
+var allowedTags = []string{}
+
+// allowedText names allowed for a message: "none" when it is empty.
+func allowedText(allowed []string) string {
+	if len(allowed) == 0 {
+		return "none"
+	}
+	return strings.Join(allowed, ", ")
+}
 
 // buildInfo is what the check needs from `go version -m` of one program.
 type buildInfo struct {
@@ -121,7 +139,7 @@ func tagProblems(tags, allowed []string) []string {
 		case strings.HasSuffix(strings.ToLower(t), "proof"):
 			out = append(out, "built with the proof tag "+t+" (a test-only build that may skip a safety check)")
 		case !slices.Contains(allowed, t):
-			out = append(out, "built with the tag "+t+", which is not on the allowed list ("+strings.Join(allowed, ", ")+")")
+			out = append(out, "built with the tag "+t+", which is not on the allowed list (allowed: "+allowedText(allowed)+")")
 		}
 	}
 	return out
@@ -196,7 +214,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if failed > 0 {
-		_, _ = fmt.Fprintf(stderr, "A shipped program must be built without proof or test-only tags (check GOFLAGS and -tags; allowed: %s).\n", strings.Join(allowedTags, ", "))
+		_, _ = fmt.Fprintf(stderr, "A shipped program must be built without proof or test-only tags (check GOFLAGS and -tags; allowed: %s).\n", allowedText(allowedTags))
 		return 1
 	}
 	if checked == 0 {
