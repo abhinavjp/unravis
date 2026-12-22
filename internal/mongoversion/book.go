@@ -22,8 +22,8 @@ import (
 // The book remembers, per MongoDB server, the generation and driver path Unravis last read it with. When a connect sees another
 // generation it records a change. A change that needs another driver path is an offer: Unravis does not switch by itself (owner, BL-1028:
 // "a prompt only, never a silent switch"), the source is not opened, and the person accepts the change once (app, CLI, MCP or Code mode).
-// A change on the same path (7.0 to 8.0) is only a notice; the source opens. Until the offer screen is approved the store does not hold
-// the source (store.WithMongoDriverHold is off): the offer then says that the source opened as before and waits only to be accepted.
+// A change on the same path (7.0 to 8.0) is only a notice; the source opens. The app holds the source (store.WithMongoDriverHold, on in
+// cmd/audit-explorer since the offer screen was approved); a store built without the hold says that the source opened as before.
 // The file is sealed for the person, like the source links. It holds no host: the key is a keyed hash (HMAC-SHA256 with a random secret
 // that this install keeps inside the sealed file and never shows), so a key cannot be turned back into an address by trying addresses,
 // and the label is the one the person gave.
