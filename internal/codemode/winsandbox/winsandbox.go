@@ -23,8 +23,8 @@ const (
 	// WorkerExeName is the worker file.
 	WorkerExeName = "unravis-sandbox.exe"
 	// containerPrefix starts the name of the container of a run; the rest is random, so no two runs are the same container and one
-	// worker is a stranger to the next. No container profile is made: a profile would be a folder and a registry key that the worker may
-	// write and a later worker could read.
+	// worker is a stranger to the next. Windows starts a container only with a profile (a folder and a registry key that the worker may
+	// write), so each run has its own, and it is deleted with everything in it when the worker is gone.
 	containerPrefix = "Unravis.CodeSandbox.v1."
 )
 

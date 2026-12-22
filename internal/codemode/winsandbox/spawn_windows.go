@@ -148,16 +148,18 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 	}
 	defer file.Close() //nolint:errcheck // read only; held until the process exists
 
-	sid, err := containerSID()
+	sweepOnce.Do(sweepContainers)
+	container, sid, err := newContainer()
 	if err != nil {
 		return nil, err
 	}
 	defer windows.FreeSid(sid) //nolint:errcheck // nothing to do about it
 	job, err := newJob()
 	if err != nil {
+		deleteContainer(container)
 		return nil, err
 	}
-	p := &proc{job: job, sha: s.pin}
+	p := &proc{job: job, sha: s.pin, container: container}
 	defer func() {
 		if err != nil {
 			p.abandon()
@@ -308,14 +310,17 @@ func privateObject() (*windows.SecurityAttributes, error) {
 		return nil, err
 	}
 	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
-	sa.Length = uint32(unsafe.Sizeof(*sa)) //nolint:gosec // a small struct
+	sa.Length = uint32(unsafe.Sizeof(*sa))
 	return sa, nil
 }
+
+var sweepOnce sync.Once
 
 // proc is one worker process.
 type proc struct {
 	stdin, stdout *os.File
 	sha           string
+	container     string
 
 	mu           sync.Mutex // guards the two handles
 	job, process windows.Handle
@@ -354,6 +359,7 @@ func (p *proc) Wait() error {
 			p.waitErr = err
 		}
 		p.closeHandles()
+		deleteContainer(p.container)
 	})
 	return p.waitErr
 }
@@ -380,9 +386,11 @@ func (p *proc) abandon() {
 	p.mu.Lock()
 	if p.process != 0 {
 		_ = windows.TerminateProcess(p.process, 1) // also when it is not in the job, which may be why it was refused
+		_, _ = windows.WaitForSingleObject(p.process, 2000)
 	}
 	p.mu.Unlock()
 	p.closeHandles()
+	deleteContainer(p.container)
 	if p.stdin != nil {
 		_ = p.stdin.Close()
 	}

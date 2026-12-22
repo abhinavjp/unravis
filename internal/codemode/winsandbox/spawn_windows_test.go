@@ -362,9 +362,46 @@ func TestEachRunIsItsOwnContainer(t *testing.T) {
 	} else {
 		t.Logf("the other worker: %s", r.Detail)
 	}
-	left, err := filepath.Glob(filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", strings.ToLower(containerPrefix)+"*"))
-	if err != nil || len(left) != 0 {
-		t.Errorf("folders left behind: %v %v", left, err)
+	for _, p := range []*proc{a, b} {
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", p.container)
+		if _, err := os.Stat(dir); err != nil {
+			t.Errorf("the folder of a running container is not where the test looks: %v", err)
+		}
+		p.Kill()
+		if err := p.Wait(); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("a folder is left behind: %v", err)
+		}
+	}
+}
+
+// A container that a killed program left is removed once it is older than any run; a fresh one may be in use and stays.
+func TestOldContainersAreSwept(t *testing.T) {
+	needSandbox(t)
+	made := map[string]bool{}
+	for _, old := range []bool{true, false} {
+		name, sid, err := newContainer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer deleteContainer(name)
+		defer windows.FreeSid(sid) //nolint:errcheck // test
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", name)
+		if old {
+			then := time.Now().Add(-2 * containerAge)
+			if err := os.Chtimes(dir, then, then); err != nil {
+				t.Fatal(err)
+			}
+		}
+		made[dir] = old
+	}
+	sweepContainers()
+	for dir, old := range made {
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) != old {
+			t.Errorf("%s (old %v): %v", dir, old, err)
+		}
 	}
 }
 

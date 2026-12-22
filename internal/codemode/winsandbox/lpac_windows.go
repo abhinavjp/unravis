@@ -5,19 +5,23 @@ package winsandbox
 import (
 	"crypto/rand"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 var (
-	userenv                     = windows.NewLazySystemDLL("userenv.dll")
-	procDeriveAppContainerSid   = userenv.NewProc("DeriveAppContainerSidFromAppContainerName")
-	kernel32                    = windows.NewLazySystemDLL("kernel32.dll")
-	procGetMitigationPolicy     = kernel32.NewProc("GetProcessMitigationPolicy")
-	procIsProcessInJob          = kernel32.NewProc("IsProcessInJob")
-	procNtQueryInformationToken = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationToken")
+	userenv                       = windows.NewLazySystemDLL("userenv.dll")
+	procCreateAppContainerProfile = userenv.NewProc("CreateAppContainerProfile")
+	procDeleteAppContainerProfile = userenv.NewProc("DeleteAppContainerProfile")
+	kernel32                      = windows.NewLazySystemDLL("kernel32.dll")
+	procGetMitigationPolicy       = kernel32.NewProc("GetProcessMitigationPolicy")
+	procIsProcessInJob            = kernel32.NewProc("IsProcessInJob")
+	procNtQueryInformationToken   = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationToken")
 )
 
 const (
@@ -37,21 +41,59 @@ const (
 	tokenIsLPAC         = 46
 )
 
-// containerSID makes the identity of the container of one run. Nothing is stored for it. The caller frees it with windows.FreeSid.
-func containerSID() (*windows.SID, error) {
-	name, err := windows.UTF16PtrFromString(containerPrefix + rand.Text())
+// newContainer makes the container of one run and returns its name, for deleteContainer, and its SID, which the caller frees with
+// windows.FreeSid.
+func newContainer() (string, *windows.SID, error) {
+	name := containerPrefix + rand.Text()
+	n, err := windows.UTF16PtrFromString(name)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	if err := procDeriveAppContainerSid.Find(); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
+	title, err := windows.UTF16PtrFromString("Unravis code mode sandbox")
+	if err != nil {
+		return "", nil, err
+	}
+	if err := procCreateAppContainerProfile.Find(); err != nil {
+		return "", nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	var sid *windows.SID
-	hr, _, _ := procDeriveAppContainerSid.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&sid))) //nolint:gosec // the documented call shape
-	if uint32(hr) != 0 || sid == nil {                                                                       //nolint:gosec // an HRESULT is 32 bits
-		return nil, fmt.Errorf("winsandbox: container identity: 0x%08x", uint32(hr)) //nolint:gosec // an HRESULT is 32 bits
+	hr, _, _ := procCreateAppContainerProfile.Call(uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(title)), uintptr(unsafe.Pointer(title)), 0, 0, uintptr(unsafe.Pointer(&sid))) //nolint:gosec // the documented call shape
+	if uint32(hr) != 0 || sid == nil {                                                                                                                                              //nolint:gosec // an HRESULT is 32 bits
+		return "", nil, fmt.Errorf("winsandbox: app container: 0x%08x", uint32(hr)) //nolint:gosec // an HRESULT is 32 bits
 	}
-	return sid, nil
+	return name, sid, nil
+}
+
+// deleteContainer removes the profile of a container, its folder and all a worker left there. The worker must be gone.
+func deleteContainer(name string) {
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil || procDeleteAppContainerProfile.Find() != nil {
+		return
+	}
+	_, _, _ = procDeleteAppContainerProfile.Call(uintptr(unsafe.Pointer(n))) //nolint:gosec // the documented call shape
+}
+
+// containerAge is older than any run can be, so a container of that age belongs to a program that was killed before it could clean up.
+const containerAge = time.Hour
+
+// sweepContainers removes the containers that a killed Unravis left behind.
+func sweepContainers() {
+	base, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return
+	}
+	entries, err := os.ReadDir(filepath.Join(base, "Packages"))
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if len(e.Name()) <= len(containerPrefix) || !strings.EqualFold(e.Name()[:len(containerPrefix)], containerPrefix) {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > containerAge {
+			deleteContainer(e.Name())
+		}
+	}
 }
 
 // readConfinement asks Windows what the suspended worker really is. An answer that cannot be read counts as a missing layer.
