@@ -80,6 +80,53 @@ func drainPath(stateDir, name string) string {
 	return filepath.Join(AgentsDir(stateDir), name+".drain")
 }
 
+// jsonFileOf is the .json file a name in a state folder stands for, or "". The temp file of writeAtomic
+// (.<name>.json.<8 hex>.tmp) stands for its target: a listing made during the rename can hold only the temp name.
+func jsonFileOf(n string) string {
+	if t, ok := strings.CutSuffix(n, ".tmp"); ok && strings.HasPrefix(t, ".") && len(t) > 10 {
+		n = t[1 : len(t)-9]
+	}
+	if len(n) < 6 || !strings.HasSuffix(n, ".json") || n[0] == '.' {
+		return ""
+	}
+	return n
+}
+
+// replaceTime bounds how long a reader waits for a file that writeAtomic is replacing; an older temp file was left by a crash.
+const replaceTime = 5 * time.Second
+
+// replaceInFlight says whether a recent temp file shows that writeAtomic is replacing the .json file at path.
+func replaceInFlight(path string) bool {
+	ents, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if e.Name() == filepath.Base(path) || jsonFileOf(e.Name()) != filepath.Base(path) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) < replaceTime {
+			return true
+		}
+	}
+	return false
+}
+
+// readBeat reads a heartbeat file that was just listed. While the agent renames a new beat over it, Windows refuses the
+// read, or the file does not exist until the rename succeeds. Without the retries a live agent is missing from ReadAgents,
+// and requeueStale takes its running requests for abandoned ones. A file that is really gone costs about 30 ms.
+func readBeat(path string) (b []byte, err error) {
+	deadline := time.Now().Add(replaceTime)
+	for wait := time.Millisecond; ; wait = min(2*wait, 32*time.Millisecond) {
+		again := wait < 32*time.Millisecond || (time.Now().Before(deadline) && replaceInFlight(path)) // asked before the read
+		err = retryFS(func() (e error) { b, e = os.ReadFile(path); return e })                        //nolint:gosec // folder of the store, listing is the point
+		if !errors.Is(err, fs.ErrNotExist) || !again {
+			return b, err
+		}
+		time.Sleep(wait)
+	}
+}
+
 // ReadAgents lists the heartbeat files, by name.
 func ReadAgents(stateDir string) ([]Heartbeat, error) {
 	ents, err := os.ReadDir(AgentsDir(stateDir))
@@ -90,12 +137,14 @@ func ReadAgents(stateDir string) ([]Heartbeat, error) {
 		return nil, err
 	}
 	var out []Heartbeat
+	seen := map[string]bool{}
 	for _, e := range ents {
-		n := e.Name()
-		if e.IsDir() || len(n) < 6 || n[len(n)-5:] != ".json" || n[0] == '.' {
+		n := jsonFileOf(e.Name())
+		if e.IsDir() || n == "" || seen[n] {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(AgentsDir(stateDir), n)) //nolint:gosec // folder of the store, listing is the point
+		seen[n] = true
+		b, err := readBeat(filepath.Join(AgentsDir(stateDir), n))
 		if err != nil {
 			continue
 		}
