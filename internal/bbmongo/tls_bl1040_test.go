@@ -106,7 +106,7 @@ func serve(t *testing.T, cfg *tls.Config) int {
 
 func probeAt(t *testing.T, port int, c Credential) error {
 	t.Helper()
-	withListenerCheck(t, func(net.Conn, int) error { return nil })
+	withListenerCheck(t, func(net.Conn, int, time.Time) error { return nil })
 	c.Host, c.Port = "localhost", port
 	return probeTLS(context.Background(), newDialer(), c.Host, c.Port, tlsConfigFor(c))
 }
@@ -443,7 +443,7 @@ func TestBL1040ProbeStaysQuietWhenNothingListens(t *testing.T) {
 
 func TestBL1040ProbeDoesNotDialAnUntrustedListener(t *testing.T) {
 	port := serve(t, nil)
-	withListenerCheck(t, func(net.Conn, int) error { return errors.New("not a service") })
+	withListenerCheck(t, func(net.Conn, int, time.Time) error { return errors.New("not a service") })
 	d := newDialer()
 	if err := probeTLS(context.Background(), d, "localhost", port, nil); err != nil {
 		t.Fatalf("err = %v", err)

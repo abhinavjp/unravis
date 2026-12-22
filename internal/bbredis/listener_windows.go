@@ -14,14 +14,14 @@ import (
 var procGetExtendedTcpTable = windows.NewLazySystemDLL("iphlpapi.dll").NewProc("GetExtendedTcpTable")
 
 const (
-	afInet                = 2
-	afInet6               = 23
-	tcpTableOwnerPidAll   = 5
-	errInsufficientBuffer = 122
-	errNotSupported       = 50
+	afInet                 = 2
+	afInet6                = 23
+	tcpTableOwnerModuleAll = 8 // TCP_TABLE_OWNER_MODULE_ALL: the rows carry liCreateTimestamp
+	errInsufficientBuffer  = 122
+	errNotSupported        = 50
 )
 
-// extendedTCPTable reads GetExtendedTcpTable(TCP_TABLE_OWNER_PID_ALL) for one family into a byte buffer. The table can
+// extendedTCPTable reads GetExtendedTcpTable(TCP_TABLE_OWNER_MODULE_ALL) for one family into a byte buffer. The table can
 // grow between the size call and the read, so the read is retried a few times with a larger buffer (capped).
 func extendedTCPTable(af uintptr) ([]byte, error) {
 	size := uint32(0)
@@ -35,7 +35,7 @@ func extendedTCPTable(af uintptr) ([]byte, error) {
 			buf = make([]byte, size)
 			p = unsafe.Pointer(&buf[0])
 		}
-		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, af, tcpTableOwnerPidAll, 0) //nolint:gosec // the Windows table call needs raw pointers
+		r, _, _ := procGetExtendedTcpTable.Call(uintptr(p), uintptr(unsafe.Pointer(&size)), 0, af, tcpTableOwnerModuleAll, 0) //nolint:gosec // the Windows table call needs raw pointers
 		if r == errInsufficientBuffer {
 			size += 4096 // the table can grow between the two calls
 			continue
@@ -51,8 +51,11 @@ func extendedTCPTable(af uintptr) ([]byte, error) {
 	return nil, errTCPTable
 }
 
-// readTCPRows reads the IPv4 and the IPv6 table. A PC with no IPv6 stack (ERROR_NOT_SUPPORTED) has no IPv6 socket, so
-// that table is empty; any other failure is returned and the caller trusts nothing.
+// readTCPRows reads the IPv4 and the IPv6 table. Any failure of the IPv4 read, ERROR_NOT_SUPPORTED included (a Windows that
+// cannot give the module table, so no socket creation time), is returned and the caller trusts nothing. Once the IPv4 module
+// table was read, ERROR_NOT_SUPPORTED for IPv6 means a machine with no IPv6 stack, so no IPv6 socket and an empty table.
+// Leaving that table out can only refuse more: a connection whose server end is not in a table read has no row, and no row
+// is refused; one IPv4 connection has one server end, so a missing IPv6 row cannot hide a second, foreign owner.
 func readTCPRows() ([]tcpConnRow, error) {
 	b4, err := extendedTCPTable(afInet)
 	if err != nil {
@@ -147,30 +150,41 @@ func pidsOfRows(buf []byte, returned uint32) (map[uint32]bool, error) {
 	return pids, nil
 }
 
-// pidTrustedBefore is the SWP-1126-1 rule for the owner of the server end: the process runs under a service account
-// (SYSTEM, LocalService, NetworkService) or is the process of an active Windows service, which only an administrator can
-// install. Where the file lives and which session the process is in prove nothing. The process handle is held open over
-// the whole decision so its PID cannot be reused meanwhile, and the process must still run and must have started before
-// notAfter (the dial): a PID that was freed after the accept and taken by a new process is refused. If the process cannot
-// be opened at all, only the service list can vouch for the PID (the rule as it was); if the services cannot be listed the
-// process is not trusted.
-func pidTrustedBefore(pid uint32, notAfter time.Time) bool {
-	if pid <= 4 {
-		return false
-	}
+// pidTrustedBefore is the SWP-1126-1 rule for the owner of a server-end row (ownerTrusted, with the Windows calls behind
+// the ownerProcess seam): the process runs under a service account (SYSTEM, LocalService, NetworkService) or is the process
+// of an active Windows service, which only an administrator can install; it is at least as old as the socket and started
+// before notAfter (the dial). A process that cannot be opened is refused.
+func pidTrustedBefore(pid uint32, sockCreated uint64, notAfter time.Time) bool {
+	return ownerTrusted(pid, sockCreated, notAfter, openOwnerProcess, activeServicePIDs)
+}
+
+// winOwner is ownerProcess over a handle opened with PROCESS_QUERY_LIMITED_INFORMATION.
+type winOwner struct{ h windows.Handle }
+
+func openOwnerProcess(pid uint32) (ownerProcess, error) {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if err != nil {
-		return trustDecision(false, pid, activeServicePIDs)
+		return nil, err
 	}
-	defer windows.CloseHandle(h)
+	return winOwner{h}, nil
+}
+
+func (o winOwner) Times() (uint64, bool, error) {
 	var created, exited, kernel, user windows.Filetime
-	if windows.GetProcessTimes(h, &created, &exited, &kernel, &user) != nil {
-		return false
+	if err := windows.GetProcessTimes(o.h, &created, &exited, &kernel, &user); err != nil {
+		return 0, false, err
 	}
 	var code uint32
-	running := windows.GetExitCodeProcess(h, &code) == nil && code == stillActive
-	return ownerDecision(time.Unix(0, created.Nanoseconds()), running, notAfter, tokenIsServiceAccount(h), pid, activeServicePIDs)
+	running := windows.GetExitCodeProcess(o.h, &code) == nil && code == stillActive
+	if created == (windows.Filetime{}) {
+		return 0, running, nil // no creation time: ownerTrusted refuses
+	}
+	return uint64(created.HighDateTime)<<32 | uint64(created.LowDateTime), running, nil
 }
+
+func (o winOwner) ServiceAccount() bool { return tokenIsServiceAccount(o.h) }
+
+func (o winOwner) Close() error { return windows.CloseHandle(o.h) }
 
 const stillActive = 259 // STILL_ACTIVE
 
@@ -194,9 +208,9 @@ func listenerTrusted(c *Client, port int) error {
 	return redisConnTrustedBy(c, port, readTCPRows, pidTrustedBefore)
 }
 
-// ConnTrusted says whether the program that accepted conn (a TCP connection to port on this PC, IPv4 or IPv6) may be
-// given a secret. The connection's own addresses name the table row, so the check holds for this connection, not for
-// the port. Its callers check right after the dial, so the owner must have started before the check began.
-func ConnTrusted(conn net.Conn, port int) error {
-	return connTrustedBy(conn, port, time.Now(), readTCPRows, pidTrustedBefore)
+// ConnTrustedSince says whether the program that accepted conn (a TCP connection to port on this machine, IPv4 or IPv6)
+// may be given a secret. The connection's own addresses name the table row, so the check holds for this connection, not
+// for the port. dialStart is when the caller began the dial: the owner must have started before it.
+func ConnTrustedSince(conn net.Conn, port int, dialStart time.Time) error {
+	return connTrustedBy(conn, port, dialStart, readTCPRows, pidTrustedBefore)
 }

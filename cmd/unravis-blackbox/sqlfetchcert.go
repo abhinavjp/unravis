@@ -28,7 +28,7 @@ package main
 //     a regular file.
 //   - Before the first byte (SWP-1129-3) it checks who accepted the connection:
 //     the program on the port must run under a service account or be an active
-//     Windows service (bbredis.ConnTrusted, the Redis and Mongo check). Any local
+//     Windows service (bbredis.ConnTrustedSince, the Redis and Mongo check). Any local
 //     user can open the port while SQL Server is stopped; such a program is sent
 //     nothing, and no certificate is read or saved.
 //     For a named instance, a forged SQL Browser answer (UDP 1434) can only
@@ -72,8 +72,9 @@ var (
 	// sqlFetchIdleGap (SWP-1129-3) is the longest silence between two reads (or a write that cannot go out): a server that answers,
 	// however slowly, is waited for; one that has stopped sending anything is not.
 	sqlFetchIdleGap = time.Minute
-	// sqlFetchListenerCheck is the listener-owner check (bbredis.ConnTrusted). A variable so tests run without Windows.
-	sqlFetchListenerCheck = bbredis.ConnTrusted
+	// sqlFetchListenerCheck is the listener-owner check (bbredis.ConnTrustedSince, bounded by the dial start). A variable so
+	// tests run without Windows.
+	sqlFetchListenerCheck = bbredis.ConnTrustedSince
 )
 
 const (
@@ -104,7 +105,7 @@ func init() {
 	sqlReasonSentences[reasonFetchProtocol] = "The answer was not a SQL Server answer. Check probe.port."
 	sqlReasonSentences[reasonFetchInstance] = "The SQL Server Browser did not give a port for that instance. Check probe.instance, or set probe.port."
 	sqlReasonSentences[reasonFetchSave] = "The certificate could not be saved in the SQL data folder."
-	sqlReasonSentences[reasonFetchNotTrusted] = "The program on the local SQL Server port is not a Windows service or a program running under a service account, so nothing was sent to it and no certificate was saved. Check that the SQL Server service is running and that probe.port or probe.instance names it."
+	sqlReasonSentences[reasonFetchNotTrusted] = "Unravis could not confirm that the program on the local SQL Server port is a Windows service or runs under a service account, so nothing was sent to it and no certificate was saved. Check that the SQL Server service is running and that probe.port or probe.instance names it."
 }
 
 // fetchErr carries only a fixed reason; the underlying error is dropped at this boundary (C10).
@@ -256,6 +257,7 @@ func preLoginEncryption(r io.Reader) (byte, error) {
 // because the certificate is what is being read.
 func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error) {
 	d := net.Dialer{Timeout: sqlFetchDialGuard}
+	start := time.Now()
 	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
@@ -263,7 +265,7 @@ func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error)
 	defer func() { _ = raw.Close() }() // the plain close: no TLS close alert is sent after the handshake
 	// The owner of the server end of this very connection, before PRELOGIN (SWP-1129-3).
 	_, ps, _ := net.SplitHostPort(addr)
-	if port, perr := strconv.Atoi(ps); perr != nil || sqlFetchListenerCheck(raw, port) != nil {
+	if port, perr := strconv.Atoi(ps); perr != nil || sqlFetchListenerCheck(raw, port, start) != nil {
 		return nil, fetchErr(reasonFetchNotTrusted)
 	}
 	nc := idleConn{Conn: raw, gap: sqlFetchIdleGap}

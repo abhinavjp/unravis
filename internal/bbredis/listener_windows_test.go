@@ -40,12 +40,25 @@ func TestSWP11262RealTableNamesTheProcessThatAcceptedThisConnection(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		pids := serverEndPIDs(rows, server, client)
-		if len(pids) != 1 || int(pids[0]) != os.Getpid() {
-			t.Fatalf("%s: owner of the accepted end = %v, want only this process (%d)", family.network, pids, os.Getpid())
+		ends := serverEndRows(rows, server, client)
+		if len(ends) != 1 || int(ends[0].PID) != os.Getpid() {
+			t.Fatalf("%s: owner of the accepted end = %v, want only this process (%d)", family.network, ends, os.Getpid())
+		}
+		// The module table gives the socket's creation time, and this process is at least as old as the socket it accepted.
+		own, err := openOwnerProcess(uint32(os.Getpid())) //nolint:gosec // G115: the pid is a small positive number
+		if err != nil {
+			t.Fatal(err)
+		}
+		created, running, err := own.Times()
+		_ = own.Close()
+		if err != nil || !running || created == 0 {
+			t.Fatalf("%s: own process times: %d %v %v", family.network, created, running, err)
+		}
+		if ends[0].Created == 0 || created > ends[0].Created || ends[0].Created > filetimeOf(time.Now().Add(time.Minute)) {
+			t.Fatalf("%s: socket created %d, process created %d: the row's liCreateTimestamp is not read right", family.network, ends[0].Created, created)
 		}
 		other := netip.AddrPortFrom(client.Addr(), client.Port()+1)
-		if got := serverEndPIDs(rows, server, other); len(got) != 0 {
+		if got := serverEndRows(rows, server, other); len(got) != 0 {
 			t.Fatalf("%s: a connection that does not exist has an owner: %v", family.network, got)
 		}
 		_ = srv.Close()
@@ -72,7 +85,7 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	if pidTrustedBefore(uint32(os.Getpid()), time.Now()) { //nolint:gosec // the pid is a small positive number
+	if pidTrustedBefore(uint32(os.Getpid()), filetimeOf(time.Now()), time.Now().Add(time.Second)) { //nolint:gosec // the pid is a small positive number
 		t.Skip("running as a service: a user process cannot be tested here")
 	}
 	if err := listenerTrusted(c, ln.Addr().(*net.TCPAddr).Port); err != ErrUntrustedListener {
@@ -83,10 +96,10 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 	}
 }
 
-// ConnTrusted takes both addresses from the connection: a port that is not the server's is refused, and a listener an
+// ConnTrustedSince takes both addresses from the connection: a port that is not the server's is refused, and a listener an
 // ordinary user runs (this test) is refused on a real IPv4 connection.
 func TestConnTrustedRefusesWrongPortAndUserListener(t *testing.T) {
-	if err := ConnTrusted(nil, 1); err != ErrUntrustedListener {
+	if err := ConnTrustedSince(nil, 1, time.Now()); err != ErrUntrustedListener {
 		t.Fatalf("nil conn: %v", err)
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -101,22 +114,23 @@ func TestConnTrustedRefusesWrongPortAndUserListener(t *testing.T) {
 		}
 	}()
 	port := ln.Addr().(*net.TCPAddr).Port
+	start := time.Now()
 	conn, err := net.DialTimeout("tcp4", ln.Addr().String(), 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = conn.Close() }()
-	if err := ConnTrusted(conn, port+1); err != ErrUntrustedListener {
+	if err := ConnTrustedSince(conn, port+1, start); err != ErrUntrustedListener {
 		t.Fatalf("wrong port: %v", err)
 	}
-	if !pidTrustedBefore(uint32(os.Getpid()), time.Now()) { //nolint:gosec // the pid is a small positive number
-		if err := ConnTrusted(conn, port); err != ErrUntrustedListener {
+	if !pidTrustedBefore(uint32(os.Getpid()), filetimeOf(time.Now()), time.Now().Add(time.Second)) { //nolint:gosec // the pid is a small positive number
+		if err := ConnTrustedSince(conn, port, start); err != ErrUntrustedListener {
 			t.Fatalf("user listener: %v", err)
 		}
 	}
 	// A process cannot have accepted a connection dialed before it started: this test process, bounded by a time before
 	// it was created, is refused whatever its account (a reused PID looks like this).
-	if pidTrustedBefore(uint32(os.Getpid()), time.Unix(0, 0)) { //nolint:gosec // the pid is a small positive number
+	if pidTrustedBefore(uint32(os.Getpid()), filetimeOf(time.Now()), time.Unix(0, 0)) { //nolint:gosec // the pid is a small positive number
 		t.Fatal("a process that started after the bound was trusted")
 	}
 }

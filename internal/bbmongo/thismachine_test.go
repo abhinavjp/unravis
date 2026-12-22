@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // fakeMachine fakes the name service and this machine's interfaces for one test.
@@ -108,7 +109,7 @@ func TestBL1040DialerChecksTheNameAndDialsTheLiteral(t *testing.T) {
 	p := strconv.Itoa(port)
 	fakeMachine(t, map[string][]string{"uk-01-mongo": {"127.0.0.1"}, "moved": {"203.0.113.9"}, "mixed": {"127.0.0.1", "203.0.113.9"}}, nil)
 	checked := 0
-	withListenerCheck(t, func(net.Conn, int) error { checked++; return nil })
+	withListenerCheck(t, func(net.Conn, int, time.Time) error { checked++; return nil })
 
 	d := newDialer()
 	for _, host := range []string{"moved", "mixed", "203.0.113.9"} {

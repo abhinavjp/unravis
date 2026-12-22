@@ -106,7 +106,8 @@ func Dial(port int, timeout time.Duration) (*Client, error) {
 // on that connection, with the setting's mode (see TLSSettings.ClientConfig). The ORDER is part of the contract:
 //
 //  1. the TCP connection to 127.0.0.1;
-//  2. the listener-owner check on that connection (TLSPeerCheck, ConnTrusted by default), BEFORE a single TLS byte is sent;
+//  2. the listener-owner check on that connection (TLSPeerCheck, ConnTrustedSince by default, bounded by the dial start),
+//     BEFORE a single TLS byte is sent;
 //  3. the handshake, which checks the certificate unless the mode is insecure.
 //
 // A password is sent only after DialTLS returned, so never before 2 and (outside insecure) never before the certificate was
@@ -131,7 +132,7 @@ func DialTLS(port int, timeout time.Duration, t TLSSettings) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if TLSPeerCheck(conn, port) != nil {
+	if TLSPeerCheck(conn, port, start) != nil {
 		_ = conn.Close() // nothing was sent: not a ClientHello, not a password
 		return nil, ErrUntrustedListener
 	}
