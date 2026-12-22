@@ -170,7 +170,8 @@ func opsRecordingError(err error) *clicore.Error {
 	return clicore.NewError(clicore.CodeInternal, "The Blackbox recording could not be read.", "")
 }
 
-// opsGapTracker finds the stretches with no sample that are longer than twice the recorder's interval. The two ends of the window count
+// opsGapTracker finds the stretches with no sample that are longer than its limit (twice the recorder's interval, unless the caller gives
+// another, as ops coverage does with coverage.HoleLimit). The two ends of the window count
 // too, from the start of the recording (not before it) to the first sample, and from the last sample to the end of what can be known.
 type opsGapTracker struct {
 	host     string
@@ -195,7 +196,12 @@ func newOpsGapTracker(host string, intervalSeconds int, start time.Time, list bo
 	if intervalSeconds <= 0 {
 		intervalSeconds = blackbox.DefaultIntervalSecond
 	}
-	return &opsGapTracker{host: host, limit: 2 * time.Duration(intervalSeconds) * time.Second, start: start.UTC(), list: list}
+	return newOpsGapTrackerLimit(host, 2*time.Duration(intervalSeconds)*time.Second, start, list)
+}
+
+// newOpsGapTrackerLimit is a tracker whose gaps are the stretches longer than limit (ops coverage gives it coverage.HoleLimit).
+func newOpsGapTrackerLimit(host string, limit time.Duration, start time.Time, list bool) *opsGapTracker {
+	return &opsGapTracker{host: host, limit: limit, start: start.UTC(), list: list}
 }
 
 func (g *opsGapTracker) edge(from, to time.Time) {
