@@ -1468,7 +1468,8 @@ export async function addSource(event?: Event, keepOpen = false) {
   if (addedCount) { completePendingRestore(); queueWorkspaceSave(); }
   // A fully successful add is done: close the drawer and show the result in the source list. A partial failure stays open so the failed databases can be retried.
   // After Accept and open the drawer stays, so the person reads that the change was accepted (the prototype's third state).
-  if (allAdded && !keepOpen) await closeConnections();
+  if (keepOpen) allAdded = false;
+  if (allAdded) await closeConnections();
 }
 
 /** Accept and open (BL-AUD-061): accept the held MongoDB change, then add the databases that waited for it again. */
