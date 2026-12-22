@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"api-audit-explorer/internal/codemode/winsandbox"
 )
 
 func TestSandboxFolderSDDL(t *testing.T) {
@@ -86,5 +88,12 @@ func TestSandboxFolderOnlyWithAWorker(t *testing.T) {
 	e.mustRun(OpUninstall, o, UninstallOptions{})
 	if !exists(filepath.Join(l.SandboxDir, "mine.txt")) {
 		t.Error("the uninstall deleted a file it did not make")
+	}
+}
+
+// Setup must put the worker where the app looks for it.
+func TestSandboxNamesMatchTheApp(t *testing.T) {
+	if SandboxDirName != winsandbox.WorkerDirName || SandboxExeName != winsandbox.WorkerExeName {
+		t.Errorf("setup places %s in %s, the app looks for %s in %s", SandboxExeName, SandboxDirName, winsandbox.WorkerExeName, winsandbox.WorkerDirName)
 	}
 }
