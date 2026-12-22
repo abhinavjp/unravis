@@ -167,6 +167,7 @@ var matrix = []Row{
 	{Op: "ops.logs.search", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.status", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.bundle", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.doctor", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "logs.list", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.tail", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.search", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
