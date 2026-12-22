@@ -215,7 +215,12 @@ test('BBMX-2x: a refused file is read again by its own Try again, the rest by Tr
 
   // The computer list now holds WEB-B, so that file goes in when it is tried again.
   await page.unroute('**/api/hosts');
-  expect((await putHosts(api, ['WEB-H', 'WEB-B'])).status).toBe(200);
+  // The list is saved only with the revision that was read (If-Match, BL-CF-05). The page can still save the list itself in the moment
+  // after the unroute, which makes this save stale (412 at e919f088f, e2e run 50983209083), so read it again and save once more.
+  let saved = await putHosts(api, ['WEB-H', 'WEB-B']);
+  for (let tries = 0; saved.status === 412 && tries < 3; tries++) saved = await putHosts(api, ['WEB-H', 'WEB-B']);
+  expect(saved.status).toBe(200);
+  await expect.poll(() => labelsOf(api)).toContain('WEB-B');
   const rowTry = first.locator('[data-row-try]');
   await expect(rowTry).toHaveText('Try again');
   await rowTry.click();
