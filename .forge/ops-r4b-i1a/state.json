@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "ops-r4b-i1a",
+  "title": "Installer-pin review follow-ups: registry delete journal, one signer check",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0fb5bbd"
+          ],
+          "rev": "0fb5bbd3723fa7ed9eaadde2ce89c7f4860cffa6",
+          "at": "2026-12-22T07:27:05.111Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0fb5bbd"
+          ],
+          "rev": "0fb5bbd3723fa7ed9eaadde2ce89c7f4860cffa6",
+          "at": "2026-12-22T07:27:13.150Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:c564f54"
+          ],
+          "rev": "c564f54d4fefb949fb9d807df7adaba06eca221c",
+          "at": "2026-12-22T07:32:20.697Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c564f54"
+          ],
+          "rev": "c564f54d4fefb949fb9d807df7adaba06eca221c",
+          "at": "2026-12-22T07:32:28.823Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ce3dd55"
+          ],
+          "rev": "ce3dd55da8392e915160c6340b5cd90d99d09d03",
+          "at": "2026-12-22T08:17:35.911Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ce3dd55"
+          ],
+          "rev": "ce3dd55da8392e915160c6340b5cd90d99d09d03",
+          "at": "2026-12-22T08:17:44.685Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:af53d31"
+          ],
+          "rev": "af53d31153b021085048d2e2271c475141d7fdd2",
+          "at": "2026-12-22T08:26:41.695Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:af53d31"
+          ],
+          "rev": "af53d31153b021085048d2e2271c475141d7fdd2",
+          "at": "2026-12-22T08:26:50.041Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T08:26:50.041Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Installer-pin review follow-ups: registry delete journal, one signer check"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/ops-r4b-i1a\",\"thread\":null,\"backlog\":[\"OPS-R4B-I1a\"]}"
+    },
+    {
+      "at": "2026-12-22T07:27:05.111Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T07:27:13.150Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T07:32:20.697Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T07:32:28.823Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T08:17:35.911Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T08:17:44.685Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T08:26:41.695Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T08:26:50.041Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/ops-r4b-i1a",
+    "thread": null,
+    "backlog": [
+      "OPS-R4B-I1a"
+    ]
+  }
+}
