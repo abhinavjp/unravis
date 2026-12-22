@@ -87,12 +87,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 	}
 	clockAhead := rd.Manifest.LastSample != nil && coverage.ClockAhead(*rd.Manifest.LastSample, now)
 	for i, s := range spans {
-		times, truncated, unread := bbCoverageTimes(ctx, src, rd.Manifest, s.From, s.To)
-		res := coverage.JudgeWindow(coverage.WindowInput{
-			From: s.From, To: s.To, Now: now, Earliest: earliest, IntervalSeconds: rd.Manifest.CadenceSeconds(),
-			Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
-			SampleTimes: times.Samples, Failed: times.Failed, Absent: times.Absent, Removed: bbRemovedSpans(rd.Manifest),
-		})
+		res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, s, now, clockAhead)
 		if i == 0 {
 			ans.Investigation = &res
 			continue
@@ -103,6 +98,17 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		}
 	}
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// bbJudgeCoverageSpan reads one span of the recording and judges it, as the Coverage window answers it: the record times of each kind
+// (bbCoverageTimes, by coverage.SampleKinds) judged by coverage.JudgeWindow.
+func bbJudgeCoverageSpan(ctx context.Context, src blackbox.Source, m blackbox.Manifest, s coverage.Span, now time.Time, clockAhead bool) coverage.WindowResult {
+	times, truncated, unread := bbCoverageTimes(ctx, src, m, s.From, s.To)
+	return coverage.JudgeWindow(coverage.WindowInput{
+		From: s.From, To: s.To, Now: now, Earliest: m.FirstSample, IntervalSeconds: m.CadenceSeconds(),
+		Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
+		SampleTimes: times.Samples, Failed: times.Failed, Absent: times.Absent, Removed: bbRemovedSpans(m),
+	})
 }
 
 // bbCoverageTimes collects, for [from, to), the record times of each kind of data. truncated is true when any part of the
@@ -153,38 +159,8 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 					rec.Absent[kind] = append(rec.Absent[kind], s.T.UnixMilli())
 				}
 			}
-			if s.Redis != nil {
-				add(coverage.TypeRedis, s.T)
-			}
-			if s.Mongo != nil || s.MongoOps != nil {
-				add(coverage.TypeMongo, s.T)
-			}
-			if s.Facts != nil {
-				add(coverage.TypeHostConfig, s.T)
-			}
-			if s.Paths != nil {
-				add(coverage.TypePaths, s.T)
-			}
-			if s.ExtraCounters != nil {
-				add(coverage.TypeExtraCounters, s.T)
-			}
-			if s.DiskCPU != nil {
-				add(coverage.TypeDiskCpu, s.T)
-			}
-			if !s.HostSkipped() {
-				add(coverage.TypeHost, s.T)
-			}
-			if len(s.Procs) > 0 {
-				add(coverage.TypeProcesses, s.T)
-			}
-			if s.Events != nil || s.Dumps != nil {
-				add(coverage.TypeEvents, s.T)
-			}
-			if s.IISLog != nil {
-				add(coverage.TypeIISLog, s.T)
-			}
-			if s.HTTP != nil {
-				add(coverage.TypeQueue, s.T)
+			for _, kind := range coverage.SampleKinds(&s) {
+				add(kind, s.T)
 			}
 		}
 		// SQL is what the SQL service read from the server itself. The host's own SQL counters are not a record that SQL was read.

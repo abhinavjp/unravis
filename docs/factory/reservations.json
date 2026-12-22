@@ -231,6 +231,33 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-10-setup-unattended-lock",
+      "executor": "external-3",
+      "items": [
+        "BL-621"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-11-test-window-watch",
+      "executor": "external-3",
+      "items": [
+        "BL-623"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-12-event-stats",
+      "executor": "external-3",
+      "items": [
+        "RV-DAT-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }
