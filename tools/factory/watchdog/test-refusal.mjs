@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { pidAlive, readJson } from './lib/jobs.mjs';
 import { addPacket, advancePackets, refusalFingerprint, refusalTail, settleStep, validatePacket, workerState } from './lib/packets.mjs';
 
@@ -49,13 +50,14 @@ const refusing = (s, id, text, code = 7, extra = {}) => ({
     machine(s, 'release', 'process.exit(0)')],
 });
 
-test('validation: refusalExitCodes needs a mutating machine step and the packet supersede block', () => {
+test('validation: refusalExitCodes needs a machine step and the packet supersede block', () => {
   const base = { schema: 1, id: 'v1', cwd: path.resolve(os.tmpdir()), supersede, steps: [{ name: 'p', needs: 'machine', mutates: true, command: ['node', 'a.cjs'], refusalExitCodes: [7] }] };
   assert.deepEqual(validatePacket(base), []);
   for (const bad of [[], [0], [256], ['7'], [7.5], [1, 2, 3, 4, 5, 6, 7, 8, 9]]) {
     assert.match(validatePacket({ ...base, steps: [{ ...base.steps[0], refusalExitCodes: bad }] }).join(), /refusalExitCodes/u, JSON.stringify(bad));
   }
-  assert.match(validatePacket({ ...base, steps: [{ ...base.steps[0], mutates: false }] }).join(), /refusalExitCodes/u, 'not on a step that does not mutate');
+  assert.deepEqual(validatePacket({ ...base, steps: [{ ...base.steps[0], mutates: false, maxAttempts: 3 }] }), [], 'a step that changes nothing may declare one: it is retried first, the last try refuses');
+  assert.match(validatePacket({ ...base, steps: [{ ...base.steps[0], needs: 'owner', prompt: 'x', command: undefined }] }).join(), /refusalExitCodes/u, 'not on an owner or ai step');
   assert.match(validatePacket({ ...base, supersede: undefined }).join(), /supersede/u);
   assert.match(validatePacket({ ...base, supersede: { group: 'A B', maxConsecutive: 3 } }).join(), /supersede/u);
   assert.match(validatePacket({ ...base, supersede: { group: 'g', maxConsecutive: 0 } }).join(), /supersede/u);
@@ -169,4 +171,78 @@ test('an owner stop stays an owner stop: a refusal that ends a step the owner st
   assert.ok(p.steps.promote.ownerStopJob, 'the stop reached the running step');
   assert.equal(p.supersededAt, undefined, 'a step the owner stopped is never superseded by the factory');
   assert.equal(p.steps.promote.status, 'escalated');
+});
+
+test('a non-mutating step is retried to its bound before a declared refusal supersedes; a mutating one supersedes at once', { timeout: 120_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, refusing(s, 'rc-retry', 'refused: could not run', 7, { mutates: false, maxAttempts: 3 }));
+  for (let i = 0; i < 280 && !progress(s, 'rc-retry')?.supersededAt; i++) {
+    await pass(s);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  assert.equal(progress(s, 'rc-retry').steps.promote.status, 'refused', 'the last try supersedes');
+  assert.ok(progress(s, 'rc-retry').supersededAt);
+  assert.equal(jobsOf(s, 'rc-retry.promote').length, 3, 'three tries (retried), the last one refused');
+  assert.equal(jobsOf(s, 'rc-retry.release').length, 0);
+});
+
+test('tooling: runtime runs the script from the runtime checkout while the frozen tree stays the cwd; other folders and missing scripts are refused', { timeout: 90_000 }, async (t) => {
+  const s = sandbox(t);
+  const runtimeRoot = path.join(s.dir, 'runtime');
+  fs.mkdirSync(path.join(runtimeRoot, 'tools', 'release'), { recursive: true });
+  fs.mkdirSync(path.join(s.work, 'tools', 'release'), { recursive: true });
+  fs.writeFileSync(path.join(s.work, 'tools', 'release', 'step.mjs'), "console.log('FROZEN COPY'); process.exit(42);\n");
+  fs.writeFileSync(path.join(runtimeRoot, 'tools', 'release', 'step.mjs'), "console.log('RUNTIME COPY cwd=' + process.cwd()); process.exit(0);\n");
+  const plain = { schema: 1, id: 'frozen-plain', cwd: s.work, steps: [{ name: 'run', needs: 'machine', command: ['node', 'tools/release/step.mjs'], maxAttempts: 1 }] };
+  addPacket(s.packetsDir, plain);
+  addPacket(s.packetsDir, { ...plain, id: 'frozen-runtime', tooling: 'runtime' });
+  await pass(s, { runtimeRoot });
+  assert.ok(await doneOf(s, 'frozen-plain.run.1')); assert.ok(await doneOf(s, 'frozen-runtime.run.1'));
+  assert.equal(readJson(path.join(s.jobsDir, 'frozen-plain.run.1', 'done.json')).exitCode, 42, 'without tooling: runtime the frozen copy runs (unchanged behaviour)');
+  const done = readJson(path.join(s.jobsDir, 'frozen-runtime.run.1', 'done.json'));
+  assert.equal(done.exitCode, 0, 'with tooling: runtime the repaired runtime copy runs');
+  assert.equal(done.revision, readJson(path.join(s.jobsDir, 'frozen-plain.run.1', 'done.json')).revision, 'the evidence is still bound to the frozen tree, not the runtime');
+  const log = fs.readFileSync(path.join(s.jobsDir, 'frozen-runtime.run.1', 'log.txt'), 'utf8');
+  assert.match(log, /RUNTIME COPY cwd=.*work/u, 'the frozen tree is the working folder');
+  // Refused: another folder, a path out of the folder, a bad value.
+  const bad = (command, tooling = 'runtime') => validatePacket({ ...plain, tooling, steps: [{ ...plain.steps[0], command }] }).join();
+  assert.match(bad(['node', 'tools/factory/watchdog/watchdog.mjs']), /runs tools\/release/u);
+  assert.match(bad(['node', 'tools/release/../factory/x.mjs']), /runs tools\/release|must be/u);
+  assert.match(bad(['node', 'tools/release/step.mjs'], 'frozen'), /tooling must be/u);
+  // Missing in the runtime: an ordinary failed attempt with a plain reason, not a run of the frozen copy.
+  addPacket(s.packetsDir, { ...plain, id: 'frozen-missing', tooling: 'runtime', steps: [{ ...plain.steps[0], command: ['node', 'tools/release/absent.mjs'] }] });
+  await pass(s, { runtimeRoot, only: 'frozen-missing' });
+  const q = progress(s, 'frozen-missing');
+  assert.equal(q.steps.run.status, 'escalated');
+  assert.match(q.steps.run.reason, /factory runtime has no tools\/release\/absent\.mjs/u);
+  assert.equal(jobsOf(s, 'frozen-missing').length, 0, 'nothing was started');
+});
+
+test('tooling: runtime is found from the state folder, not from where packets.mjs sits (the installed layout)', { timeout: 120_000 }, async (t) => {
+  const s = sandbox(t);
+  const state = path.join(s.dir, 'state');
+  // The installer copies tools/factory into <state>/watchdog, so packets.mjs lives at <state>/watchdog/watchdog/lib; the runtime is <state>/runtime.
+  const installed = path.join(state, 'watchdog');
+  fs.cpSync(path.resolve(import.meta.dirname, '..'), installed, { recursive: true, filter: (src) => !src.includes('node_modules') });
+  const runtime = path.join(state, 'runtime');
+  fs.mkdirSync(path.join(runtime, 'tools', 'release'), { recursive: true });
+  fs.mkdirSync(path.join(s.work, 'tools', 'release'), { recursive: true });
+  fs.writeFileSync(path.join(s.work, 'tools', 'release', 'step.mjs'), "console.log('FROZEN COPY'); process.exit(42);\n");
+  fs.writeFileSync(path.join(runtime, 'tools', 'release', 'step.mjs'), "console.log('RUNTIME COPY'); process.exit(0);\n");
+  const lib = await import(pathToFileURL(path.join(installed, 'watchdog', 'lib', 'packets.mjs')).href);
+  assert.ok(!path.join(installed, 'watchdog', 'lib').includes(`${path.sep}tools${path.sep}`), 'the test really runs the installed copy');
+  const packet = { schema: 1, id: 'installed-a', cwd: s.work, tooling: 'runtime', steps: [{ name: 'run', needs: 'machine', command: ['node', 'tools/release/step.mjs'], maxAttempts: 1 }] };
+  lib.addPacket(s.packetsDir, packet);
+  lib.addPacket(s.packetsDir, { ...packet, id: 'installed-b' });
+  // continuity.json tunes the retry waits for every caller of advanceNow (the job supervisor included).
+  fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ retryDelayMinutes: [0, 0, 0] }));
+  // 1. The watchdog's own call: advancePackets with no runtimeRoot.
+  await lib.advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, starts: new Map(), only: 'installed-a', ...fast });
+  // 2. The call the job supervisor and the freeze make: advanceNow with only a state folder.
+  await lib.advanceNow({ stateDir: state, only: 'installed-b' });
+  for (const id of ['installed-a', 'installed-b']) {
+    const done = await doneOf(s, `${id}.run.1`);
+    assert.ok(done, `${id} started`);
+    assert.equal(done.exitCode, 0, `${id} ran the runtime copy, not the frozen one`);
+  }
 });
