@@ -312,6 +312,24 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-19",
+      "executor": "external-3",
+      "items": [
+        "BL-1003"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-20",
+      "executor": "external-3",
+      "items": [
+        "BL-1004"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }
