@@ -139,6 +139,9 @@ func findGroup(result *audit.Analysis, key string) (audit.Comparison, error) {
 	return audit.Comparison{}, coded(CodeNotFound, "API group is not in this result; use audit_get_groups to select its apiKey")
 }
 func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (any, error) {
+	if out, done, err := b.withLocalTimes(ctx, name, raw); done {
+		return out, err
+	}
 	switch name {
 	case "audit_get_activity":
 		return b.activity(ctx, raw)

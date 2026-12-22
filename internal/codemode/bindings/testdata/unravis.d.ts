@@ -1,4 +1,4 @@
-// schema_sha256: 340db12691f1368791230361706af1362d6755355260422cddc869c8599bcd91
+// schema_sha256: aeb278664d43d667a35c29cb2dfae6660697e16850270ade11da342498089fdd
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -334,6 +334,12 @@ declare namespace unravis {
      * Opaque resultId from the latest successful audit_compare, valid for ten minutes
      */
     resultId: string;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditCompareTimelinesOutput = AuditCompareTimelinesOutputFailure | AuditCompareTimelinesOutputSuccess;
   type AuditCompareTimelinesOutputBase = {
@@ -402,6 +408,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -448,6 +455,12 @@ declare namespace unravis {
      * [minimum 0, maximum 2147483647]
      */
     userId?: number;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetActivityOutput = AuditGetActivityOutputFailure | AuditGetActivityOutputSuccess;
   type AuditGetActivityOutputBase = {
@@ -516,6 +529,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -1371,6 +1385,12 @@ declare namespace unravis {
      * includes pending asynchronous requests.
      */
     state?: "all" | "complete" | "incomplete" | "pending" | "invalid" | "unclassified";
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetRequestsOutput = AuditGetRequestsOutputFailure | AuditGetRequestsOutputSuccess;
   type AuditGetRequestsOutputBase = {
@@ -1450,6 +1470,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -1479,6 +1500,12 @@ declare namespace unravis {
      * Opaque resultId from the latest successful audit_compare, valid for ten minutes
      */
     resultId: string;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetSlowestOutput = AuditGetSlowestOutputFailure | AuditGetSlowestOutputSuccess;
   type AuditGetSlowestOutputBase = {
@@ -1556,6 +1583,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -1755,6 +1783,12 @@ declare namespace unravis {
      * Opaque resultId from the latest successful audit_compare, valid for ten minutes
      */
     resultId: string;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetTimelineOutput = AuditGetTimelineOutputFailure | AuditGetTimelineOutputSuccess;
   type AuditGetTimelineOutputBase = {
@@ -1803,6 +1837,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**
