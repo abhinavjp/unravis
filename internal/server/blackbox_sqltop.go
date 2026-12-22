@@ -19,7 +19,7 @@ const (
 	bbSQLStateRows        = "rows"
 	bbSQLStateNone        = "none"         // read, and nothing in the window: a real zero
 	bbSQLStateNotRecord   = "not-recorded" // nothing of that kind was read for the window
-	bbSQLStateCut         = "cut"          // rows exist, but a sample was cut at the service's row cap: totals are low
+	bbSQLStateCut         = "cut"          // rows exist, but a sample was cut at the service's row cap, or the read stopped early: totals are low
 	bbSQLStateCounterOnly = "counter-only" // deadlocks: no file read, only the deadlock counter of the host group
 )
 
@@ -40,9 +40,11 @@ type bbTopStatement struct {
 	Execs     uint64      `json:"execs"`
 	Plans     []bbTopPlan `json:"plans"`
 	PlansMore int         `json:"plansMore,omitempty"`
-	// PlanSeen (decision D-6 A: "A new plan was seen", never "plan changed") is true when a plan hash of the statement was
-	// first seen after an earlier sample of the statement that carried a different plan hash, or when the recorder itself
-	// flagged a flip (qPlanChange, BL-1172 item 11) inside the window. PlanSeenAt is the newest such first-seen time.
+	// PlanSeen (decision D-6 A: "A new plan was seen", never "plan changed") is true when the recorder itself flagged a flip
+	// (qPlanChange, BL-1172 item 11) inside the window, or when a plan hash of the statement was first seen after an earlier
+	// sample of the statement that carried a different plan hash AND SQL Server created that plan within the BL-1172 freshness
+	// window of the previous sample (bbsql.FreshPlan): an old cached plan that only runs again is not a new plan. PlanSeenAt is
+	// the newest such first-seen time.
 	PlanSeen   bool       `json:"planSeen"`
 	PlanSeenAt *time.Time `json:"planSeenAt,omitempty"`
 }
@@ -52,6 +54,7 @@ type bbTopAcc struct {
 	cpu, elapsed, reads, execs uint64
 	plans                      []bbTopPlan // every distinct plan hash, in first-seen order
 	seenAt                     time.Time   // the newest "new plan seen" time; zero when none
+	measured                   bool        // a row with interval figures was read (a flip row, qPlanChange, carries none)
 }
 
 type bbTopPair struct{ query, plan string }
@@ -74,9 +77,13 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 	sort.SliceStable(idx, func(a, b int) bool { return samples[idx[a]].T.Before(samples[idx[b]].T) })
 	accs := map[string]*bbTopAcc{}
 	seenPlan := map[bbTopPair]struct{}{}
+	var prevT, curT time.Time // the time of the qhash sample before this one (the recorder's previous cycle), and of this one
 	for _, i := range idx {
 		s := &samples[i]
 		t := s.T.UTC()
+		if t.After(curT) {
+			prevT, curT = curT, t
+		}
 		for _, q := range s.QHashes {
 			if !bbsql.ValidQHash(q) {
 				continue
@@ -90,6 +97,7 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 			a.elapsed += q.ElapsedUs
 			a.reads += q.Reads
 			a.execs += q.Execs
+			a.measured = a.measured || !q.PlanChange || q.CPUUs != 0 || q.ElapsedUs != 0 || q.Reads != 0 || q.Execs != 0
 			if q.PlanHash == "" {
 				continue // an older recording or a SQL NULL: it adds to the statement and names no plan
 			}
@@ -101,19 +109,27 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 				continue
 			}
 			seenPlan[k] = struct{}{}
-			// A later first sample than the statement's first plan means an earlier sample carried a different plan hash.
-			if len(a.plans) > 0 && t.After(a.plans[0].FirstSeen) && t.After(a.seenAt) {
+			// A later first sample than the statement's first plan means an earlier sample carried a different plan hash. That alone
+			// is not a new plan: the recorder drops a pair's row in any interval where it did not run, so a plan cached long ago that
+			// runs again is only new to the window. It counts when SQL Server created it within the BL-1172 freshness window of the
+			// previous sample (the recorder's own rule for qPlanChange, bbsql.FreshPlan); a flagged row is counted above.
+			if len(a.plans) > 0 && t.After(a.plans[0].FirstSeen) && t.After(a.seenAt) && bbsql.FreshPlan(q.PlanCreated, prevT) {
 				a.seenAt = t
 			}
 			a.plans = append(a.plans, bbTopPlan{PlanHash: q.PlanHash, FirstSeen: t})
 		}
 	}
-	if len(accs) == 0 {
-		return []bbTopStatement{}, bbSQLStateNone
-	}
+	// A statement whose only rows are flip rows (qPlanChange: the recorder had no baseline for the new plan, so the row carries no
+	// interval figures) has no measured time in the window. It is left out of the ranking rather than shown as a CPU of 0, which
+	// would read as a real zero; its flip shows on the next sample's row, which has figures.
 	list := make([]*bbTopAcc, 0, len(accs))
 	for _, a := range accs {
-		list = append(list, a)
+		if a.measured {
+			list = append(list, a)
+		}
+	}
+	if len(list) == 0 {
+		return []bbTopStatement{}, bbSQLStateNone
 	}
 	sort.Slice(list, func(i, j int) bool {
 		if list[i].cpu != list[j].cpu {

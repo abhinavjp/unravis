@@ -2,6 +2,7 @@ package server
 
 import (
 	"sort"
+	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
@@ -30,7 +31,10 @@ type bbDeadlockCounter struct {
 	prev     map[string]time.Time
 }
 
-type bbDeadlockReading struct{ from, t time.Time }
+type bbDeadlockReading struct {
+	from, t  time.Time
+	instance string // the counter's instance label (MSSQLSERVER for the default instance)
+}
 
 // observe takes one host sample's SQL instances. A missing counter is not a reading.
 func (c *bbDeadlockCounter) observe(t time.Time, g *blackbox.SQLHostGroup) {
@@ -52,7 +56,7 @@ func (c *bbDeadlockCounter) observe(t time.Time, g *blackbox.SQLHostGroup) {
 			if !ok {
 				from = time.Time{} // the first reading of the window: its interval is set from the cadence by marks
 			}
-			c.hot = append(c.hot, bbDeadlockReading{from: from, t: t})
+			c.hot = append(c.hot, bbDeadlockReading{from: from, t: t, instance: in.Instance})
 		}
 	}
 }
@@ -66,9 +70,24 @@ type bbDeadlockResult struct {
 	counterTaken bool
 }
 
+// bbSQLFileInstance is the counter label of the instance whose deadlock file the SQL service reads (probe.instance, BL-811): the
+// named instance, the default instance (MSSQLSERVER) when neither an instance nor a port is set, and "" (not known) for a port alone.
+func bbSQLFileInstance(p blackbox.Probe) string {
+	switch {
+	case p.Instance != "":
+		return p.Instance
+	case p.Port != 0:
+		return ""
+	default:
+		return "MSSQLSERVER"
+	}
+}
+
 // bbDeadlockMarks builds the markers of the window, oldest first, at most bbMaxDeadlockMarkers. cadence is the recorder's
 // reading interval: the interval of an instance's first reading in the window, whose previous reading is not in hand.
-func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence time.Duration) bbDeadlockResult {
+// fileInstance is the instance the file times come from (bbSQLFileInstance): a file time covers the counter of that instance
+// only, and of every instance when it is not known ("").
+func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence time.Duration, fileInstance string) bbDeadlockResult {
 	var r bbDeadlockResult
 	// Every distinct file time read (the addHealthSeries rule: the same instant read twice, or in two zones, is one deadlock).
 	seen := map[time.Time]bool{}
@@ -109,9 +128,11 @@ func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence 
 			if from.IsZero() {
 				from = h.t.Add(-cadence)
 			}
-			// A file time in (from, t] is the same deadlock, already marked exactly: no second marker.
+			// A file time in (from, t] of the same instance is the same deadlock, already marked exactly: no second marker.
+			// Another instance's counter is another deadlock.
+			sameInstance := fileInstance == "" || strings.EqualFold(h.instance, fileInstance)
 			k := sort.Search(len(times), func(i int) bool { return times[i].After(from) })
-			if k < len(times) && !times[k].After(h.t) {
+			if sameInstance && k < len(times) && !times[k].After(h.t) {
 				continue
 			}
 			counted[h.t] = true

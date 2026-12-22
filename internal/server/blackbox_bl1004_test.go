@@ -186,9 +186,11 @@ func TestBL1004PlanSeen(t *testing.T) {
 			// The recorder flagged a flip: the plan it replaced was read before the window.
 			{Hash: flagged, PlanHash: p3, PlanChange: true, PlanCreated: at(4).Unix(), Plans: 2}}},
 		{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{
-			{Hash: flip, PlanHash: p1, CPUUs: 10}, {Hash: flip, PlanHash: p2, CPUUs: 10},
+			{Hash: flip, PlanHash: p1, CPUUs: 10}, {Hash: flip, PlanHash: p2, CPUUs: 10, PlanCreated: at(8).Unix(), Plans: 2},
 			{Hash: plain, CPUUs: 5},
-			{Hash: both, PlanHash: p1, CPUUs: 3}}},
+			{Hash: both, PlanHash: p1, CPUUs: 3},
+			// The next cycle has a baseline for the flagged plan, so its row has figures (a flip row alone is not ranked).
+			{Hash: flagged, PlanHash: p3, CPUUs: 4, Execs: 1}}},
 	}
 	rows, _ := bbTopStatements(samples)
 	by := map[string]bbTopStatement{}

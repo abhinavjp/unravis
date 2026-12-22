@@ -19,7 +19,8 @@
       "mongoOperations",
       "rowCounts",
       "rowsTruncated",
-      "errorLog"
+      "errorLog",
+      "markersTruncated"
     ]
   },
   "if": {
@@ -93,6 +94,9 @@
     },
     "markers": {
       "type": "array"
+    },
+    "markersTruncated": {
+      "type": "boolean"
     },
     "mongoOperations": {
       "type": "array"

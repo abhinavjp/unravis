@@ -1216,7 +1216,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		marks = append(marks, bbSeriesMarker{T: ev.T.UTC(), Kind: ev.Kind, Detail: ev.Detail})
 	}
 	// BL-1004: deadlock markers from the file times and the host counter, one per deadlock, then every marker in time order.
-	deadlocks := bbDeadlockMarks(sqlIn, &deadlockCounter, win, time.Duration(m.CadenceSeconds())*time.Second)
+	deadlocks := bbDeadlockMarks(sqlIn, &deadlockCounter, win, time.Duration(m.CadenceSeconds())*time.Second, bbSQLFileInstance(m.Probe))
 	marks = append(marks, deadlocks.marks...)
 	sort.SliceStable(marks, func(i, j int) bool { return marks[i].T.Before(marks[j].T) })
 	sqlPart := bbSQLSummary(sqlIn)
