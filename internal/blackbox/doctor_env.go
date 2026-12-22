@@ -123,11 +123,13 @@ type DoctorEnv interface {
 // Platform-specific methods (IsAdmin, ServiceState, ServiceDetail, ProgramFolderWriteAccounts)
 // live in doctor_env_windows.go and doctor_env_other.go.
 type OSDoctorEnv struct {
-	ConfigPath string
-	Svc        ServiceControl
-	DetailSvc  ServiceDetailReader
-	Disk       DiskSpace
-	Timeout    time.Duration
+	// ProgramFolder, when set, is used in place of %ProgramFiles%\Unravis Blackbox, so a reader need not trust its environment.
+	ProgramFolder string
+	ConfigPath    string
+	Svc           ServiceControl
+	DetailSvc     ServiceDetailReader
+	Disk          DiskSpace
+	Timeout       time.Duration
 }
 
 const defaultDoctorCallTimeout = 2 * time.Second
@@ -171,6 +173,9 @@ func NewOSDoctorEnv(configPath string) *OSDoctorEnv {
 }
 
 func (e *OSDoctorEnv) progDir() string {
+	if e.ProgramFolder != "" {
+		return e.ProgramFolder
+	}
 	dir, err := OSEnv{}.ProgramDir()
 	if err != nil {
 		return ""

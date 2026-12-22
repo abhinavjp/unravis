@@ -324,6 +324,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"ops.logs.search":           {n, a, n, n, n},
 		"ops.diag.status":           {n, a, n, n, n},
 		"ops.diag.bundle":           {n, a, n, n, n},
+		"ops.doctor":                {n, a, n, n, n},
 		"logs.list":                 {n, a, d, d, d},
 		"logs.tail":                 {n, a, d, d, d},
 		"logs.search":               {n, a, d, d, d},
@@ -364,7 +365,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 // opsReadVerbs are the only operations an "ops." row may name: the one-shot reader of a server has read verbs and nothing else. The
 // matrix has no write column, so this is the guard that no ops verb becomes a write: a new ops row must be added here by a person who
 // has read what it does.
-var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.history": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true, "ops.live": true, "ops.logs.list": true, "ops.logs.tail": true, "ops.logs.search": true, "ops.diag.status": true, "ops.diag.bundle": true}
+var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.history": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true, "ops.live": true, "ops.logs.list": true, "ops.logs.tail": true, "ops.logs.search": true, "ops.diag.status": true, "ops.diag.bundle": true, "ops.doctor": true}
 
 func TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces(t *testing.T) {
 	found := 0
