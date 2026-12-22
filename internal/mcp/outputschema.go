@@ -100,6 +100,12 @@ var stableTypes = map[string]map[string]any{
 	"connections_list":        {"connections": jsonType("array"), "unreadable": jsonType("array"), "note": jsonType("string")},
 	"connections_forget":      {"kind": jsonType("string"), "found": jsonType("boolean"), "applied": jsonType("boolean"), "note": jsonType("string")},
 	"blackbox_get_fix_script": {"kind": jsonType("string"), "why": jsonType("string"), "steps": jsonType("array"), "script": jsonType("string"), "note": jsonType("string")},
+	// BL-1070: the grant panel's text and the access check of a saved SQL Server connection.
+	"connections_grant_script": {"kind": jsonType("string"), "version": jsonType("string"), "script": jsonType("string"), "checks": jsonType("object"), "guide": jsonType("object", "null"), "note": jsonType("string")},
+	"connections_check_access": {
+		"reached": jsonType("boolean"), "ready": jsonType("boolean"), "verdict": map[string]any{"type": "string", "enum": []any{"ready", "needs-grant", "too-many-rights", "unreadable"}},
+		"version": jsonType("string"), "checks": jsonType("array"), "script": jsonType("string"), "writableDatabases": jsonType("integer"), "note": jsonType("string"),
+	},
 	"blackbox_doctor": {
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
@@ -111,6 +117,7 @@ var stableTypes = map[string]map[string]any{
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
 		"processStarts": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
+		"sql": jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),
@@ -120,6 +127,7 @@ var stableTypes = map[string]map[string]any{
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
 		"errorLog": jsonType("array"), "slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
+		"markersTruncated": jsonType("boolean"),
 	},
 	"blackbox_get_diagnostics": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
