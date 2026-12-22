@@ -54,14 +54,20 @@ const maxWireLine = 1 << 20
 
 var workerOps = map[Op]bool{OpInstall: true, OpUpgrade: true, OpRepair: true, OpUninstall: true}
 
-// otherSetupRunning says preflight found the setup lock held by another setup (the "other-setup" check).
+// otherSetupRunning says the one thing preflight stopped for is another setup holding the setup lock (the "other-setup" check). When
+// any other check failed too, this run failed for a reason of its own as well, and that is reported, not Busy (BL-621).
 func otherSetupRunning(checks []Check) bool {
+	other := false
 	for _, c := range checks {
-		if c.ID == "other-setup" && c.Status == CheckFailed {
-			return true
+		if c.Status != CheckFailed {
+			continue
 		}
+		if c.ID != "other-setup" {
+			return false
+		}
+		other = true
 	}
-	return false
+	return other
 }
 
 // Perform runs one request from start to end: find the install, decide what the run really does, check the PC, plan, and execute.

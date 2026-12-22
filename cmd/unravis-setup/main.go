@@ -350,8 +350,12 @@ func runSilent(o options, e env) int {
 //
 // A run that found another setup holding the setup lock (res.Busy) changed nothing and closed nothing: that setup owns the install
 // now and ends with its own result. So nothing is started (it would run in the middle of that setup's work) and no note is written
-// (a "failed" note would stand for a run that never started, or cover the other setup's own). With no note the app's time limit for
-// a launch that left no result lets it try again later (BL-621).
+// (a "failed" note would stand for a run that never started, or cover the other setup's own). What the app sees then depends on when
+// the lock was found held (BL-621). Usually preflight finds it, and this program ends within the app's launch grace (a few seconds):
+// the app reports the launch itself as failed ("the setup program closed right away"), and an automatic apply is tried again on a
+// later tick, within its cap of tries. If this program ends after the grace (a slow start), or Execute loses the lock after preflight
+// passed, the app counted the launch as started; with no note, its time limit for a launch that left no result (20 minutes) ends the
+// wait, and the automatic apply tries again after its wait.
 func afterUnattended(o options, e env, d setup.Dirs, old *setup.Installed, res setup.Result, say func(string, ...any), l *setup.FileLog) {
 	if res.Busy {
 		l.Line("result: another setup holds the setup lock; no update result written and Unravis not started")
