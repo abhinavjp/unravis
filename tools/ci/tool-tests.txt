@@ -181,4 +181,4 @@ node tools/ci/test-real-build-journeys.mjs
 @5 node --test tools/factory/dashboard/test-truth.mjs
 node tools/factory/isolation/test-isolation.mjs
 node tools/completeness/test-build-tags.mjs
-@15 node --test tools/ci/test-heavy-slot.mjs
+@48 node --test tools/ci/test-heavy-slot.mjs

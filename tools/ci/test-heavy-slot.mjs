@@ -23,9 +23,9 @@ async function until(check, what, ms = 30_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (check()) return
   assert.fail(`timed out waiting for ${what}`)
 }
+// The gate runs this test inside a slot of its own: its settings must not reach the runs tested here.
+const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_') && k !== 'GOFLAGS'))
 function start(state, script, env = {}, flags = []) {
-  const base = { ...process.env }
-  for (const k of Object.keys(base)) if (k.startsWith('PREPUSH_') || k === 'GOFLAGS') delete base[k]
   const child = spawn(process.execPath, [helper, '--hs', hs, '--what', 'the test', ...flags, '--', process.execPath, '-e', script],
     { env: { ...base, PREPUSH_LOCK_STATE_DIR: state, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   const out = { child, stdout: '', stderr: '' }
@@ -190,7 +190,7 @@ test('settings: whole numbers only, and the caller own -p wins', () => {
 })
 
 test('a slot command that cannot be started means NOT run, not a failed check', () => {
-  const env = { ...process.env, PREPUSH_LOCK_STATE_DIR: newState(), PREPUSH_HEAVY_SLOTS: '1' }
+  const env = { ...base, PREPUSH_LOCK_STATE_DIR: newState(), PREPUSH_HEAVY_SLOTS: '1' }
   const r = spawnSync(process.execPath, [helper, '--hs', path.join(dir, 'no-such-program.exe'), '--what', 'the test', '--', process.execPath, '-e', ''], { env, encoding: 'utf8' })
   assert.equal(r.status, NO_SLOT)
   assert.match(r.stderr, /the test was NOT run: the slot command could not be started/)
