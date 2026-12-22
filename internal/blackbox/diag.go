@@ -271,7 +271,9 @@ func (d *DiagLog) rotateLocked() {
 		// name: put it back first, so it is not removed as a leftover before the
 		// rotation has worked (BL-713). A rotation that works then replaces it, as
 		// it replaces any ".1": the log keeps two files.
-		_ = d.fsys.Rename(aside, old)
+		if d.fsys.Rename(aside, old) == nil {
+			d.asideNotePending = false // back in place: nothing left to say
+		}
 	}
 	err := d.fsys.Rename(cur, old)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -315,12 +317,16 @@ func (d *DiagLog) rotateLocked() {
 
 // writeAsideNoteLocked writes the one line that says the old ".1" is kept at
 // its side name, if that is still to be said and the file is open (BL-713).
-// The file was just started or emptied, so the line stays well under the cap.
+// A note that would take the file past its cap waits for the next rotation.
 func (d *DiagLog) writeAsideNoteLocked() {
 	if !d.asideNotePending || d.f == nil {
 		return
 	}
-	n, err := d.f.WriteString(d.format("event", "kind", "diag-old-copy-aside", "detail", "-"))
+	note := d.format("event", "kind", "diag-old-copy-aside", "detail", "-")
+	if d.size+int64(len(note)) > diagMaxBytes {
+		return
+	}
+	n, err := d.f.WriteString(note)
 	d.size += int64(n)
 	if err == nil {
 		d.asideNotePending = false

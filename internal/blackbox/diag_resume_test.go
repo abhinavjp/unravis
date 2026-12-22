@@ -190,3 +190,69 @@ func TestBL713LeftoverSideFileIsDroppedAfterARotationThatWorked(t *testing.T) {
 		t.Fatalf("the new .1 is %d bytes (%v)", len(got), err)
 	}
 }
+
+// BL-713: a copy that is put back before any note was written leaves no note:
+// the note would say the copy is aside when it is in place.
+func TestBL713NoNoteOnceTheOldCopyIsBackInPlace(t *testing.T) {
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, diagOldName)
+	if err := os.WriteFile(oldPath, []byte("2020-01-01T00:00:00.000Z round old=kept\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: t0}
+	d := OpenDiagLog(dir, c.now)
+	defer d.Close()
+	// The put-back fails and the emptying fails too: stuck, nothing written.
+	fs := &openFailingDiagFS{failingDiagFS: failingDiagFS{failRename: true, noReplace: true, failTruncate: true}, failRestore: true}
+	d.fsys = fs
+	fillDiagNearCap(t, d, c, dir)
+	for i := 0; i < 5; i++ {
+		c.t = c.t.Add(time.Millisecond)
+		d.Line("round", "pad", strings.Repeat("x", 150))
+	}
+	// Next try: the put-back works, the rename still fails, the emptying works.
+	fs.failRestore, fs.failTruncate = false, false
+	c.t = c.t.Add(2 * time.Minute)
+	d.Line("round", "seq", "back")
+	tail := string(d.Tail(DiagTailBytes))
+	if strings.Contains(tail, "kind=diag-old-copy-aside") {
+		t.Fatalf("a note says the copy is aside while it is in place:\n%s", tail)
+	}
+	if got, err := os.ReadFile(oldPath); err != nil || !strings.Contains(string(got), "old=kept") { //nolint:gosec // G304: a test temp file
+		t.Fatalf("the old copy is not back in place: %q, %v", got, err)
+	}
+}
+
+// BL-713: where a rename cannot overwrite, the rotation after a failed put-back
+// still works: the copy goes back, is moved aside again, and the new ".1" takes
+// its place with no side file left.
+func TestBL713RotationAfterAFailedPutBackWhereRenameCannotOverwrite(t *testing.T) {
+	dir := t.TempDir()
+	oldPath := filepath.Join(dir, diagOldName)
+	if err := os.WriteFile(oldPath, []byte("2020-01-01T00:00:00.000Z round old=kept\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{t: t0}
+	d := OpenDiagLog(dir, c.now)
+	defer d.Close()
+	fs := &openFailingDiagFS{failingDiagFS: failingDiagFS{failRename: true, noReplace: true}, failRestore: true}
+	d.fsys = fs
+	fillDiagNearCap(t, d, c, dir)
+	for i := 0; i < 5; i++ {
+		c.t = c.t.Add(time.Millisecond)
+		d.Line("round", "pad", strings.Repeat("x", 150))
+	}
+	fs.failRename, fs.failRestore = false, false // noReplace stays
+	fillDiagNearCap(t, d, c, dir)
+	for i := 0; i < 5; i++ {
+		c.t = c.t.Add(time.Millisecond)
+		d.Line("round", "pad", strings.Repeat("z", 150))
+	}
+	if _, err := os.Stat(oldPath + ".tmp"); err == nil {
+		t.Fatal("a side file was left behind")
+	}
+	got, err := os.ReadFile(oldPath) //nolint:gosec // G304: a test temp file
+	if err != nil || strings.Contains(string(got), "old=kept") || len(got) < diagMaxBytes-1000 {
+		t.Fatalf("the new .1 did not replace the old copy (%d bytes, %v)", len(got), err)
+	}
+}
