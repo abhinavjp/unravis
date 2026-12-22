@@ -37,19 +37,26 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # Each step fails on a skipped sandbox test: a skip is not a pass.
       - name: Hostile program against the sandbox
         shell: pwsh
         run: |
-          go test -count=1 -v -timeout 10m ./internal/codemode/winsandbox | Tee-Object -FilePath hostile.log
+          go test -count=1 -v -timeout 4m ./internal/codemode/winsandbox | Tee-Object -FilePath hostile.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Select-String -Path hostile.log -Pattern '--- SKIP' -Quiet) { throw 'A sandbox test was skipped; a skip is not a pass.' }
+          if (Select-String -Path hostile.log -Pattern '--- SKIP' -Quiet) { throw 'A sandbox test was skipped.' }
 
       - name: The worker's own suite, inside the sandbox
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: go test -count=1 -v -timeout 20m ./cmd/unravis-sandbox
+        run: |
+          go test -count=1 -v -timeout 12m ./cmd/unravis-sandbox | Tee-Object -FilePath worker.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path worker.log -Pattern '--- SKIP' -Quiet) { throw 'A worker test was skipped.' }
 
       - name: A script through the app's routes, inside the sandbox
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: go test -count=1 -v -timeout 10m -run 'CodeMode|Code' ./cmd/audit-explorer
+        run: |
+          go test -count=1 -v -timeout 6m -run 'TestCodeModeRunsAScriptInTheSandbox' ./cmd/audit-explorer | Tee-Object -FilePath app.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path app.log -Pattern '--- PASS: TestCodeModeRunsAScriptInTheSandbox' -Quiet)) { throw 'The script test did not run.' }

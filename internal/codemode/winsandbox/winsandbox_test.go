@@ -8,7 +8,8 @@ import (
 )
 
 func full() confinement {
-	return confinement{appContainer: true, lpac: true, profileSID: true, inJob: true, noWin32k: true, noChildren: true, noDynamic: true,
+	return confinement{appContainer: true, lpac: true, ownContainer: true, image: true, inJob: true, jobLimits: true, jobUI: true, noWin32k: true, noFsctl: true,
+		noChildren: true, noDynamic: true,
 		strictHandle: true, noExtensions: true, noFonts: true, imageLoad: true}
 }
 
@@ -29,8 +30,16 @@ func TestEveryMissingLayerIsRefused(t *testing.T) {
 			c.lpac = false
 		case "capabilities":
 			c.capabilities = 1
-		case "profileSID":
-			c.profileSID = false
+		case "ownContainer":
+			c.ownContainer = false
+		case "image":
+			c.image = false
+		case "jobLimits":
+			c.jobLimits = false
+		case "jobUI":
+			c.jobUI = false
+		case "noFsctl":
+			c.noFsctl = false
 		case "inJob":
 			c.inJob = false
 		case "noWin32k":

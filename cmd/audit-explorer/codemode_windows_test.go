@@ -100,8 +100,11 @@ func TestCodeModeRunsAScriptInTheSandbox(t *testing.T) {
 	if st, body := run(`while(true){}`); st == casestore.RunOK || !strings.Contains(body, "ticks") {
 		t.Errorf("an endless loop: %s %s", st, body)
 	}
-	if st, body := run(`const a=[]; while(true) a.push("x".repeat(1<<20)+a.length);`); st == casestore.RunOK || !strings.Contains(body, "oom") {
+	if st, body := run(`const a=[]; while(true) a.push(new ArrayBuffer(1<<20));`); st == casestore.RunOK || !strings.Contains(body, "oom") {
 		t.Errorf("a memory bomb: %s %s", st, body)
+	}
+	if st, body := run(`let a=[]; for(let i=0;i<100000;i++) a=[a]; return JSON.stringify(a).length;`); st == casestore.RunOK || !strings.Contains(body, `"stack"`) {
+		t.Errorf("a deep recursion: %s %s", st, body)
 	}
 
 	c, err := store.Open(context.Background(), info.ID)
@@ -111,7 +114,7 @@ func TestCodeModeRunsAScriptInTheSandbox(t *testing.T) {
 	defer c.Close() //nolint:errcheck // test
 	runs := c.(casestore.CodeRunStore)
 	list, err := runs.ListRuns(context.Background(), casestore.RunQuery{Limit: 10})
-	if err != nil || len(list) != 3 {
+	if err != nil || len(list) != 4 {
 		t.Fatalf("%d runs in the case: %v", len(list), err)
 	}
 	for _, r := range list {

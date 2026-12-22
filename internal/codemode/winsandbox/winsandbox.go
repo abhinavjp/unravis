@@ -22,8 +22,10 @@ const (
 	WorkerDirName = "sandbox"
 	// WorkerExeName is the worker file.
 	WorkerExeName = "unravis-sandbox.exe"
-	// ProfileName is the AppContainer profile of the worker.
-	ProfileName = "Unravis.CodeSandbox.v1"
+	// containerPrefix starts the name of the container of a run; the rest is random, so no two runs are the same container and one
+	// worker is a stranger to the next. Windows starts a container only with a profile (a folder and a registry key that the worker may
+	// write), so each run has its own, and it is deleted with everything in it when the worker is gone.
+	containerPrefix = "Unravis.CodeSandbox.v1."
 )
 
 // PinnedWorkerSHA256 is the SHA-256 (64 lower-case hex) of the worker this program may start. The build sets it with
@@ -48,6 +50,7 @@ type Spawner struct {
 	AllowSession0 bool
 	// tamper, in tests only, changes what was read back from the suspended worker, to prove that a mismatch is refused.
 	tamper func(*confinement)
+	testHooks
 }
 
 var _ codemode.Spawner = (*Spawner)(nil)
@@ -67,11 +70,15 @@ func Default() (*Spawner, error) {
 // confinement is what Windows says about the suspended worker.
 type confinement struct {
 	appContainer bool // TokenIsAppContainer
-	lpac         bool // TokenIsLessPrivilegedAppContainer
+	lpac         bool // a less privileged one: ALL APPLICATION PACKAGES does not count for it
 	capabilities int  // number of capability SIDs in the token
-	profileSID   bool // the container SID is the one of ProfileName
+	ownContainer bool // the container is the one made for this run
+	image        bool // the program is the very file that was hashed
 	inJob        bool
+	jobLimits    bool // memory, one process, killed with this program
+	jobUI        bool // all eight user interface limits
 	noWin32k     bool
+	noFsctl      bool // or a Windows that does not have this one (before build 22000)
 	noChildren   bool
 	noDynamic    bool // arbitrary code guard
 	strictHandle bool
@@ -88,7 +95,8 @@ func (c confinement) check() error {
 		on   bool
 	}{
 		{"app container", c.appContainer}, {"less privileged app container", c.lpac}, {"no capabilities", c.capabilities == 0},
-		{"container profile", c.profileSID}, {"job", c.inJob}, {"win32k off", c.noWin32k}, {"no child processes", c.noChildren},
+		{"own container", c.ownContainer}, {"the pinned file", c.image}, {"job", c.inJob}, {"job limits", c.jobLimits},
+		{"job ui limits", c.jobUI}, {"win32k off", c.noWin32k}, {"file system controls off", c.noFsctl}, {"no child processes", c.noChildren},
 		{"no dynamic code", c.noDynamic}, {"strict handles", c.strictHandle}, {"no extension points", c.noExtensions},
 		{"no fonts", c.noFonts}, {"image load", c.imageLoad},
 	} {

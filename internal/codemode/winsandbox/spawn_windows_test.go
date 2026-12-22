@@ -28,8 +28,7 @@ import (
 )
 
 // These tests start real processes in the real sandbox. .github/workflows/code-sandbox.yml runs them on windows-2025 with
-// UNRAVIS_SANDBOX_TESTS=1, where a skip is a failure of the job; elsewhere they need the same variable, because they register the
-// AppContainer profile of the current user.
+// UNRAVIS_SANDBOX_TESTS=1, where a skip is a failure of the job.
 var hostileExe, workerExe string
 
 func TestMain(m *testing.M) {
@@ -280,10 +279,20 @@ func TestBadTokenIsRefusedBeforeItRuns(t *testing.T) {
 		"win32": func(c *confinement) { c.noWin32k = false },
 	} {
 		s.tamper = change
+		var kept windows.Handle
+		s.suspended = func(process windows.Handle) {
+			if err := windows.DuplicateHandle(windows.CurrentProcess(), process, windows.CurrentProcess(), &kept, 0, false, windows.DUPLICATE_SAME_ACCESS); err != nil {
+				t.Error(err)
+			}
+		}
 		w, err := s.Start(t.Context(), codemode.SpawnOptions{AllowDegraded: true})
 		if !errors.Is(err, ErrNotConfined) || w != nil {
 			t.Errorf("%s: got %v", name, err)
 		}
+		if ev, err := windows.WaitForSingleObject(kept, 10_000); err != nil || ev != windows.WAIT_OBJECT_0 {
+			t.Errorf("%s: the refused process is still there: %v", name, err)
+		}
+		_ = windows.CloseHandle(kept)
 	}
 }
 
@@ -320,20 +329,126 @@ func TestLessPrivilegedContainerIsReal(t *testing.T) {
 	}
 }
 
-func TestProfileAlreadyExists(t *testing.T) {
+// Two runs are two containers, neither worker can open the other, and nothing stays behind for a later run to find.
+func TestEachRunIsItsOwnContainer(t *testing.T) {
 	needSandbox(t)
-	a, err := containerSID()
+	s := spawnerFor(t, hostileExe)
+	var sids []string
+	s.suspended = func(process windows.Handle) {
+		var tok windows.Token
+		if err := windows.OpenProcessToken(process, windows.TOKEN_QUERY, &tok); err != nil {
+			t.Error(err)
+			return
+		}
+		defer tok.Close() //nolint:errcheck // test
+		buf, err := tokenInfo(tok, tokenAppContainerID)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		sids = append(sids, (*(**windows.SID)(unsafe.Pointer(&buf[0]))).String()) //nolint:gosec // the documented layout
+	}
+	a, b := start(t, s), start(t, s)
+	if len(sids) != 2 || sids[0] == sids[1] {
+		t.Fatalf("containers %v", sids)
+	}
+	pid, err := windows.GetProcessId(b.process)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.FreeSid(a) //nolint:errcheck // test
-	b, err := containerSID()
+	in := &session{t: t, in: a.Stdin(), out: bufio.NewReader(a.Stdout())}
+	if r := in.try("openprocess", strconv.Itoa(int(pid))); r.OK {
+		t.Error("one worker can open another")
+	} else {
+		t.Logf("the other worker: %s", r.Detail)
+	}
+	for _, p := range []*proc{a, b} {
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", p.container)
+		if _, err := os.Stat(dir); err != nil { //nolint:gosec // G703: a folder this test made
+			t.Errorf("the folder of a running container is not where the test looks: %v", err)
+		}
+		p.Kill()
+		if err := p.Wait(); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // G703: a folder this test made
+			t.Errorf("a folder is left behind: %v", err)
+		}
+	}
+}
+
+// A container that a killed program left is removed once it is older than any run; a fresh one may be in use and stays.
+func TestOldContainersAreSwept(t *testing.T) {
+	needSandbox(t)
+	made := map[string]bool{}
+	for _, old := range []bool{true, false} {
+		name, sid, err := newContainer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer deleteContainer(name)
+		defer windows.FreeSid(sid) //nolint:errcheck // test
+		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", name)
+		if old {
+			then := time.Now().Add(-2 * containerAge)
+			if err := os.Chtimes(dir, then, then); err != nil {
+				t.Fatal(err)
+			}
+		}
+		made[dir] = old
+	}
+	sweepContainers()
+	for dir, old := range made {
+		if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) != old {
+			t.Errorf("%s (old %v): %v", dir, old, err)
+		}
+	}
+}
+
+// The network is closed by the missing network capabilities and not only because the socket library cannot start in there: in an ordinary
+// container with the same (no) capabilities sockets work, and the connection is still refused. The listener never sees anybody.
+func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
+	needSandbox(t)
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.FreeSid(b) //nolint:errcheck // test
-	if !a.Equals(b) {
-		t.Fatalf("%s and %s", a, b)
+	defer tcp.Close() //nolint:errcheck // test
+	seen := make(chan struct{}, 8)
+	go func() {
+		for {
+			c, err := tcp.Accept()
+			if err != nil {
+				return
+			}
+			seen <- struct{}{}
+			_ = c.Close()
+		}
+	}()
+	if r := free(t).try("dial", tcp.Addr().String()); !r.OK {
+		t.Fatalf("the control: %+v", r)
+	}
+	<-seen
+	s := spawnerFor(t, hostileExe)
+	s.ordinaryContainer = true
+	if _, err := s.Start(t.Context(), codemode.SpawnOptions{}); !errors.Is(err, ErrNotConfined) {
+		t.Fatalf("an ordinary container was not refused: %v", err)
+	}
+	s.tamper = func(c *confinement) { c.lpac = true }
+	p := start(t, s)
+	in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
+	r := in.try("dial", tcp.Addr().String())
+	t.Logf("with working sockets: %+v", r)
+	if r.OK {
+		t.Error("the listener was reached")
+	}
+	if !strings.Contains(r.Detail, "connectex") {
+		t.Error("the program did not get as far as a connection, so this proves nothing")
+	}
+	select {
+	case <-seen:
+		t.Error("the listener saw a connection")
+	default:
 	}
 }
 
@@ -366,7 +481,7 @@ func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
 	}
 }
 
-// A folder without the access entry for restricted packages gives no working sandbox, and never an unconfined one.
+// A worker in a folder without the access entry for restricted packages either does not start or is as confined as any other.
 func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	needSandbox(t)
 	dir := t.TempDir()
@@ -378,17 +493,19 @@ func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	if err := os.WriteFile(exe, b, 0o700); err != nil { //nolint:gosec // G306: a program must be runnable
 		t.Fatal(err)
 	}
-	w, err := spawnerFor(t, exe).Start(t.Context(), codemode.SpawnOptions{})
-	if err != nil {
-		t.Logf("refused: %v", err)
-		return
+	p := start(t, spawnerFor(t, exe))
+	in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
+	if r := in.try("ping", ""); !r.OK {
+		t.Fatalf("%+v", r)
 	}
-	defer w.Kill()
-	_, err = bufio.NewReader(w.Stdout()).ReadByte()
-	t.Logf("started, first read: %v", err)
+	if r := in.try("read", exe); r.OK {
+		t.Error("the worker can read its own folder without the entry")
+	}
 }
 
-// The worker holds the two pipes and NUL, and nothing else of this process: not even a handle that is inheritable.
+// The worker is born with the two pipes and NUL, and nothing else of this process: not even a handle that is inheritable. The look is
+// taken while the worker is suspended: these are the handles it was given, before it could open or close any, and asking about a pipe that
+// somebody reads from would wait for that read.
 func TestWorkerHandleAudit(t *testing.T) {
 	needSandbox(t)
 	path := filepath.Join(t.TempDir(), "case.db")
@@ -400,49 +517,51 @@ func TestWorkerHandleAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(leak) //nolint:errcheck // test
-	s, p := confined(t)
-	s.try("ping", "")
-
-	const processHandleInformation = 51
-	buf := make([]byte, 256<<10)
-	var n uint32
-	if err := windows.NtQueryInformationProcess(p.process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &n); err != nil { //nolint:gosec // the documented call shape
-		t.Fatal(err)
-	}
-	type entry struct {
-		Handle                     windows.Handle
-		HandleCount, PointerCount  uintptr
-		Access, Type, Attr, unused uint32
-	}
-	count := *(*uintptr)(unsafe.Pointer(&buf[0]))                                          //nolint:gosec // the documented layout
-	entries := unsafe.Slice((*entry)(unsafe.Pointer(&buf[2*unsafe.Sizeof(count)])), count) //nolint:gosec // the documented layout
+	s := spawnerFor(t, hostileExe)
 	pipes, char := 0, 0
-	for _, e := range entries {
-		var h windows.Handle
-		if windows.DuplicateHandle(p.process, e.Handle, windows.CurrentProcess(), &h, 0, false, windows.DUPLICATE_SAME_ACCESS) != nil {
-			continue
+	s.suspended = func(process windows.Handle) {
+		const processHandleInformation = 51
+		buf := make([]uintptr, 32<<10)
+		var n uint32
+		if err := windows.NtQueryInformationProcess(process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf))*8, &n); err != nil { //nolint:gosec // the documented call shape
+			t.Error(err)
+			return
 		}
-		kind, err := windows.GetFileType(h)
-		switch {
-		case err != nil: // not a file object
-		case kind == windows.FILE_TYPE_PIPE:
-			pipes++
-		case kind == windows.FILE_TYPE_CHAR:
-			char++
-		case kind == windows.FILE_TYPE_DISK:
-			w := make([]uint16, 1024)
-			_, _ = windows.GetFinalPathNameByHandle(h, &w[0], uint32(len(w)), 0) //nolint:gosec // 1024
-			file := windows.UTF16ToString(w)
-			t.Logf("file handle: %s", file)
-			if !strings.Contains(strings.ToLower(file), `\windows\system32`) {
-				t.Errorf("the worker holds %s", file)
+		type entry struct {
+			Handle                     windows.Handle
+			HandleCount, PointerCount  uintptr
+			Access, Type, Attr, unused uint32
+		}
+		for _, e := range unsafe.Slice((*entry)(unsafe.Pointer(&buf[2])), buf[0]) { //nolint:gosec // the documented layout
+			var h windows.Handle
+			if windows.DuplicateHandle(process, e.Handle, windows.CurrentProcess(), &h, 0, false, windows.DUPLICATE_SAME_ACCESS) != nil {
+				t.Errorf("a handle that cannot be looked at (type %d, access 0x%x)", e.Type, e.Access)
+				continue
 			}
+			kind, err := windows.GetFileType(h)
+			switch {
+			case err != nil:
+				t.Errorf("a handle that is no file: type %d, access 0x%x", e.Type, e.Access)
+			case kind == windows.FILE_TYPE_PIPE:
+				pipes++
+			case kind == windows.FILE_TYPE_CHAR:
+				char++
+			default:
+				w := make([]uint16, 1024)
+				_, _ = windows.GetFinalPathNameByHandle(h, &w[0], 1024, 0)
+				file := windows.UTF16ToString(w)
+				t.Logf("file: %s", file)
+				if !strings.HasSuffix(strings.ToLower(file), `\windows\system32`) { // the current folder
+					t.Errorf("the worker holds %s", file)
+				}
+			}
+			_ = windows.CloseHandle(h)
 		}
-		_ = windows.CloseHandle(h)
+		t.Logf("%d handles, %d pipes, %d character devices", buf[0], pipes, char)
 	}
-	t.Logf("%d handles, %d pipes, %d character devices", count, pipes, char)
-	if pipes != 2 {
-		t.Errorf("%d pipe handles, want 2", pipes)
+	start(t, s)
+	if pipes != 2 || char != 1 {
+		t.Errorf("%d pipes and %d character devices, want 2 and 1", pipes, char)
 	}
 }
 
@@ -572,7 +691,7 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := wire.Marshal(wire.Run{T: wire.TypeRun, JS: "(async()=>{return 1+1})()", Tools: []string{},
-		Limits: wire.Limits{MemPages: 1024, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: 1 << 20, LogBytes: 64 << 10, MaxCalls: 50, InFlight: 4},
+		Limits: wire.Limits{MemPages: 640, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: 1 << 20, LogBytes: 64 << 10, MaxCalls: 50, InFlight: 4},
 		Clock:  wire.Clock{Mode: "live", BaseMs: 1700000000000}, Seed: "00112233445566778899aabbccddeeff"})
 	if err != nil {
 		t.Fatal(err)
@@ -587,13 +706,10 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 	if err := wire.Decode(data, &done); err != nil || !done.OK || string(done.Result) != "2" {
 		t.Fatalf("%s %v", data, err)
 	}
-	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	if err := windows.QueryInformationJobObject(p.job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), uint32(unsafe.Sizeof(lim)), nil); err == nil { //nolint:gosec // the documented call shape
-		t.Logf("peak commit %d KiB of %d KiB", lim.PeakProcessMemoryUsed>>10, lim.ProcessMemoryLimit>>10)
-	}
 	if err := p.Wait(); err != nil || p.ExitCode() != 0 {
 		t.Fatalf("exit %d %v", p.ExitCode(), err)
 	}
+	t.Logf("peak commit %d MiB of %d MiB", p.PeakCommit()>>20, commitCap>>20)
 }
 
 func TestStartWithAnEndedContext(t *testing.T) {
