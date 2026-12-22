@@ -364,7 +364,6 @@
     "cases create": {"cli":"cases create"},
     "cases close": {"cli":"cases close"},
     "cases reopen": {"cli":"cases reopen"},
-    "import": {"cli":"import"},
     "import check": {"cli":"import check"},
     "import run": {"cli":"import run"},
     "cases list": {"cli":"cases list"},

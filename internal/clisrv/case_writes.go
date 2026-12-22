@@ -443,7 +443,7 @@ func multipartBody(fields [][2]string, files []ImportFile, keyed bool) (io.ReadC
 				if err != nil {
 					return err
 				}
-				src, err := os.Open(f.path) //nolint:gosec // the file the person named on their own command line
+				src, err := os.Open(f.path) // the file the person named on their own command line
 				if err != nil {
 					return err
 				}
