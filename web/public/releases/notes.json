@@ -13,6 +13,30 @@
         {
           "label": "Memory",
           "text": "Opening a week chart no longer makes the app grab a large amount of memory at once, so the computer stays calmer while you look back."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a part of the server does not exist on that PC, such as IIS on a PC without it, the history now says it does not apply here instead of saying the recording failed. Older recordings read the same as before."
+        },
+        {
+          "label": "Coverage",
+          "text": "When you ask what a recording covers for a time window, the answer now also covers Redis, MongoDB, server facts, file locations and extra counters, and says why a stretch is empty: never recorded, expired, switched off or failed."
+        },
+        {
+          "label": "History",
+          "text": "On a server, the history read now accepts a window of up to seven days, not one day, and hands it over page by page."
+        },
+        {
+          "label": "Time windows",
+          "text": "You can now ask for the last 4 hours and Unravis picks the period before it to compare against, and a sensible chart step. Local times are shown beside the standard ones, and the periods themselves never move."
+        },
+        {
+          "label": "Servers",
+          "text": "You can now pull server logs for an exact start and end time, not only the last few hours. Times are in UTC, the start is included and the end is not."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now list the SQL Server error log events of a time window one by one: when, which error number, how severe and how many times. The message text is never shown."
         }
       ],
       "changes": [
@@ -38,7 +62,54 @@
         "BL-none: prototype pipeline step 14, an approved prototype is the versioned definitive UX spec",
         "BL-1239: rc slot opens the What's new notes pull request even when the pre-flight table cuts the message, and names the failing check in a refusal",
         "Prototype evidence gate: spec-check refuses stale baselines, empty backend traces and undeclared redesigns",
-        "BL-none: rc slot completeness refusal shows the checker's reason; R4 evidence note 21 Dec"
+        "BL-none: rc slot completeness refusal shows the checker's reason; R4 evidence note 21 Dec",
+        "unravis servers pull and plan take --from and --to; the MCP tools and Code Mode take from and to.",
+        "factory: sync gates for swp-1213-1",
+        "External workstream 3: backlog lines and progress board",
+        "factory: start external3-integration",
+        "factory: sync gates for external3-integration",
+        "Prototype pipeline: spec-check refuses without UX and responsiveness evidence; viewport-run tool",
+        "factory: start p4-ops-history-window",
+        "gofmt",
+        "factory: sync gates for p4-ops-history-window",
+        "Regenerate capabilities manifest for the ops history window",
+        "servers pull and plan: absolute from/to window (UTC, from included, to not included) on CLI, MCP, Code Mode and the route (BL-NEW-C)",
+        "One shared time-window contract (internal/timewin) with a cross-door fixture test",
+        "factory: start p1-timewin",
+        "factory: start p3-servers-pull-window",
+        "factory: sync gates for p1-timewin",
+        "Regenerate capability, binding and lint fixes for the shared window contract",
+        "factory: sync gates for p3-servers-pull-window",
+        "MCP catalog digest for the from/to window",
+        "History window uses the shared time contract; drop stray forge state",
+        "spec-check: windowsHide on git call",
+        "Re-run checks with the backlog line in the PR body",
+        "Store and importer windows are half open [from,to) like Blackbox, audit and ops",
+        "factory: start p5-windowed-coverage",
+        "BL-NEW-D: ERRORLOG times resolve the repeated DST hour by log order and mark it",
+        "factory: start p8-errorlog-zone",
+        "factory: sync gates for p5-windowed-coverage",
+        "Coverage window: kind-for-Missing-word lives in the coverage package; screen route test counts 13 kinds",
+        "BL-NEW-D: DST test uses the shared append helpers; keep last time in UTC",
+        "Re-run checks with the PR body naming BL-none",
+        "Coverage types: keep the matrix name lists at their allowance",
+        "Lint: nolint note on the test query built from placeholders (G202, left by PR 1263)",
+        "Lint: check rows.Err in the timeline index test (left by PR 1263)",
+        "Fix gosec G202 in timeline index test",
+        "factory: start p10-audit-last-zone",
+        "factory: sync gates for p10-audit-last-zone",
+        "Take develop's version of the timeline index test lint fix",
+        "factory: start p7-errorlog-events",
+        "factory: start p9-correlate-both",
+        "factory: sync gates for p9-correlate-both",
+        "factory: sync gates for p7-errorlog-events",
+        "BL-none: completeness spec runner uses the Go toolchain go.mod needs (rc.98 R4 failures)",
+        "factory: start p6-absent-vs-failed",
+        "factory: sync gates for p6-absent-vs-failed",
+        "factory: start p6b-clr-not-applicable",
+        "factory: sync gates for p6b-clr-not-applicable",
+        "docs: factory recovery audit 22 Dec (BL-none: read-only audit)",
+        "Completeness R4: keep failed spec output, retry a failed spec once, flag systemic failures"
       ]
     },
     {
