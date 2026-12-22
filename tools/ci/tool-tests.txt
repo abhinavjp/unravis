@@ -179,3 +179,4 @@ node tools/ci/test-real-build-journeys.mjs
 @60 node tools/factory/dashboard/test-home.mjs
 @5 node --test tools/factory/dashboard/test-truth.mjs
 node tools/factory/isolation/test-isolation.mjs
+node tools/completeness/test-build-tags.mjs
