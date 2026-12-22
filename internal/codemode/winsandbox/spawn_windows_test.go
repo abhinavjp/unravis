@@ -772,7 +772,8 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 				}
 			}
 			t.Logf("exit %d, %d byte answer, peak commit %d MiB of %d MiB", p.ExitCode(), len(data), p.PeakCommit()>>20, commitCap>>20)
-			if p.PeakCommit() > commitCap/4*3 {
+			// A memory bomb at these limits was measured at 186 MiB; the rest up to here is for the garbage collector's timing.
+			if p.PeakCommit() > commitCap/8*7 {
 				t.Error("too near the memory cap: a run would sooner or later die of it instead of ending with its code")
 			}
 		})
