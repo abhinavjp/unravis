@@ -19,6 +19,8 @@ $pulseTaskName = 'Unravis-FactoryPulse'
 $refreshTaskName = 'Unravis-WatchdogRefresh'
 $destination = Join-Path $env:LOCALAPPDATA 'Unravis\factory\watchdog'
 $runtime = Join-Path $env:LOCALAPPDATA 'Unravis\factory\runtime'
+# The rc slot's state folder: the release-stall detector and slot trigger read it (lib/release-stall.mjs).
+$rcslotDir = Join-Path $env:LOCALAPPDATA 'Unravis\rcslot'
 $code = Join-Path $destination 'watchdog'
 $taskPath = '\'
 $files = @(
@@ -239,7 +241,7 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
     # --deps: Docker and the Home Stretch agent are restarted through Homestretch-AutoRedeploy; the app and the dashboard are reported.
     $depsList = 'docker,homestretch-agent,homestretch-app,factory-dashboard'
-    $taskArguments = @($script, '--act', '--deps', $depsList, '--release-repo', $repo, '--rcslot-dir', (Join-Path $env:LOCALAPPDATA 'Unravis\rcslot'), '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
+    $taskArguments = @($script, '--act', '--deps', $depsList, '--release-repo', $repo, '--rcslot-dir', $rcslotDir, '--then', $node, $sweepScript, '--root', $repo, '--git-ref', 'origin/develop',
         '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', $refreshCommand,
         '--then', $node, $conductScript, '--scheduled', '--root', $runtime,
         '--then', $node, $reportScript, '--write', '--root', $runtime)
