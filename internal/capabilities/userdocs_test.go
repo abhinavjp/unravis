@@ -2,6 +2,7 @@ package capabilities
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -52,7 +53,7 @@ func TestUserPagesNameTheDoors(t *testing.T) {
 		if exempt[slug] {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.FromSlash("../../docs/user/" + slug + ".md"))
+		raw, err := fs.ReadFile(os.DirFS(filepath.FromSlash("../../docs/user")), slug+".md")
 		if err != nil {
 			t.Errorf("%s: %v", slug, err)
 			continue
