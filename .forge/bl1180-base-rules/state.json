@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-22T13:29:18.627Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f080563"
+          ],
+          "rev": "f080563e4d081ce6a0e5f8b0cb845f66685eba4f",
+          "at": "2026-12-22T13:45:31.032Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f080563"
+          ],
+          "rev": "f080563e4d081ce6a0e5f8b0cb845f66685eba4f",
+          "at": "2026-12-22T13:45:50.159Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T13:45:50.159Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1180-base-rules\",\"thread\":null,\"backlog\":[\"BL-1180\"]}"
+    },
+    {
+      "at": "2026-12-22T13:45:31.032Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T13:45:50.159Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
