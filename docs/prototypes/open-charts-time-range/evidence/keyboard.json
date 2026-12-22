@@ -1,0 +1,27 @@
+{
+ "html": "prototype.html",
+ "htmlSha256": "393c8f4ed483890d8f187d7ade54f2562dd1b83630e943b3a9774a49bfe79d7b",
+ "generatedAt": "2026-12-22T18:34:17.244Z",
+ "tabOrder": [
+  "button \"Last 15 min\"",
+  "button \"Last hour\"",
+  "button \"Last 6 hours\"",
+  "button \"Last 24 hours\"",
+  "button \"Last 7 days\"",
+  "button \"Custom\"",
+  "button \"Charts\"",
+  "button \"What happened\"",
+  "button \"Latest compared\"",
+  "button \"Everything\"",
+  "button \"Normal\"",
+  "button \"Log\"",
+  "input \"on\"",
+  "input \"on\"",
+  "input \"on\"",
+  "select#sit \"Real: last 7 days Real: pick 15 days Rea\"",
+  "select#p1 \"A: draw as it arrivesB: wait, then draw\"",
+  "select#p2 \"A: below toolbar, with coverage stripB: \"",
+  "button#theme \"Light / dark\""
+ ],
+ "focusReturn": []
+}

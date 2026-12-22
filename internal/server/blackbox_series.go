@@ -219,8 +219,14 @@ type bbSeriesMarker struct {
 }
 
 type bbSeriesAnswer struct {
-	Start           time.Time            `json:"start"`
-	End             time.Time            `json:"end"`
+	Start time.Time `json:"start"`
+	End   time.Time `json:"end"`
+	// CoveredFrom is the time from which the answer read everything saved: later than Start when one read could not hold the whole
+	// range (ask again with the same start and end = coveredFrom for the rest). OldestSaved is the oldest reading the recording
+	// still holds, and KeepDays the recorder's days-to-keep setting (absent when the source does not report it).
+	CoveredFrom     *time.Time           `json:"coveredFrom,omitempty"`
+	OldestSaved     *time.Time           `json:"oldestSaved,omitempty"`
+	KeepDays        int                  `json:"keepDays,omitempty"`
 	BucketSeconds   int                  `json:"bucketSeconds"`
 	IntervalSeconds int                  `json:"intervalSeconds"`
 	Samples         int                  `json:"samples"`
@@ -637,7 +643,11 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	win := bbWindow{Start: body.Start.UTC(), End: body.End.UTC()}
-	if !win.valid() {
+	// Any From before To: the read itself is bounded (file cap and byte budget) and says in coveredFrom how far it got.
+	if now := b.now(); win.End.After(now) {
+		win.End = now.UTC() // nothing is recorded after now
+	}
+	if !win.validRange() || win.Start.Year() < 1970 || win.End.Year() > 9999 {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
@@ -680,11 +690,51 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	if body.Rows {
 		ans.Rows = buildBBRows(samples, win)
 	}
+	covered := rep.CoveredFrom.UTC()
+	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
+	ans.Gaps = bbGapsFrom(ans.Gaps, covered)
+	if rd.Status != nil {
+		ans.KeepDays = rd.Status.KeepDays
+	}
 	if body.Shape == "m4" && strings.Contains(r.Header.Get("Accept"), bbSeriesBinaryType) {
 		writeBBSeriesBinary(w, ans)
 		return
 	}
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// bbOldestSaved is the time of the oldest reading the recording's file list holds, nil when it holds none.
+func bbOldestSaved(m blackbox.Manifest) *time.Time {
+	var oldest time.Time
+	for _, f := range m.Files {
+		t := f.First
+		if t.IsZero() {
+			t = f.Hour
+		}
+		if oldest.IsZero() || t.Before(oldest) {
+			oldest = t
+		}
+	}
+	if oldest.IsZero() {
+		return nil
+	}
+	oldest = oldest.UTC()
+	return &oldest
+}
+
+// bbGapsFrom drops the gaps, or the part of a gap, before the time the read reached: what was not read is not "not recorded".
+func bbGapsFrom(gaps []bbSeriesGap, from time.Time) []bbSeriesGap {
+	out := []bbSeriesGap{}
+	for _, g := range gaps {
+		if !g.To.After(from) {
+			continue
+		}
+		if g.From.Before(from) {
+			g.From, g.Seconds = from, int(g.To.Sub(from)/time.Second)
+		}
+		out = append(out, g)
+	}
+	return out
 }
 
 // bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once.

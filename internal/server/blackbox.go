@@ -2078,6 +2078,9 @@ func (w bbWindow) valid() bool {
 	return !w.Start.IsZero() && w.End.After(w.Start) && w.End.Sub(w.Start) <= bbMaxSpan
 }
 
+// validRange is valid without the length limit: only the series read, which reports how far it got, takes any length.
+func (w bbWindow) validRange() bool { return !w.Start.IsZero() && w.End.After(w.Start) }
+
 func (w bbWindow) engine() investigate.Window {
 	return investigate.Window{Start: w.Start.UTC(), End: w.End.UTC()}
 }
