@@ -104,9 +104,9 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
                   the certificate is NOT checked (use only on a network you trust).
               --redis-ca-file (-c) <path>  full path of the CA certificate (ca.pem) for
                   custom; never the server's key file. It must be an ordinary
-                  file on a local disk of this PC (not on a network drive, not
-                  itself a link, not a OneDrive online-only file): copy it to a
-                  local folder such as C:\certs
+                  file on a local disk of this machine (not on a network drive,
+                  not itself a link, not a OneDrive online-only file): copy it
+                  to a local folder such as C:\certs
               --redis-server-name (-n) <name>  required with system and custom: the name on
                   Redis's certificate (not localhost). Without --redis-address
                   the connection is to this machine (127.0.0.1)
@@ -166,7 +166,7 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               --mongo-ca-file <path>  full path of the CA certificate file (PEM),
                   only with --mongo-tls custom; read by this command (an
                   administrator action) and kept in the sealed login. It must
-                  be an ordinary file on a local disk of this PC (not on a
+                  be an ordinary file on a local disk of this machine (not on a
                   network drive, not itself a link, not a OneDrive online-only
                   file): copy it to a local folder such as C:\certs
               Short names for typing by hand: -a is --mongo-address, -t is --mongo-tls,
