@@ -1,3 +1,4 @@
+// BL-1008: tests of the service state model (state words, tracker, cap, defaults).
 package blackbox
 
 import (
