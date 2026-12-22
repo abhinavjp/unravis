@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-22T17:15:48.597Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cab8e79"
+          ],
+          "rev": "cab8e79dc7356fac2c9cf15ab244642de03ec70f",
+          "at": "2026-12-22T17:22:13.244Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cab8e79"
+          ],
+          "rev": "cab8e79dc7356fac2c9cf15ab244642de03ec70f",
+          "at": "2026-12-22T17:22:20.537Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T17:22:20.537Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"external3/help-whatsnew\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-22T17:22:13.244Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T17:22:20.537Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
