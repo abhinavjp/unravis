@@ -584,6 +584,8 @@ type BlackboxMarker struct {
 	RecordID string    `json:"recordId"`
 	T        time.Time `json:"t"`
 	Kind     string    `json:"kind"`
+	// Detail is fixed words for the recorder's note (blackbox.MarkerWords), never the text the host wrote.
+	Detail string `json:"detail,omitempty"`
 }
 
 type BlackboxRead struct {
@@ -594,15 +596,15 @@ type BlackboxRead struct {
 	MissingCount int `json:"missingCount"`
 }
 
-// bbMarkerIn is the input shape of a marker from the series route. Detail is read only to hash into the recordId and is never copied to
-// BlackboxMarker or returned in any output.
+// bbMarkerIn is the input shape of a marker from the series route. The raw Detail is hashed into the recordId and turned into fixed words
+// (blackbox.MarkerWords); the raw text is never returned.
 type bbMarkerIn struct {
 	T      time.Time `json:"t"`
 	Kind   string    `json:"kind"`
 	Detail string    `json:"detail"`
 }
 
-// bbSeriesIn is what the series route answers, cut to what the two tools keep. Marker detail is decoded only to hash into the recordId;
+// bbSeriesIn is what the series route answers, cut to what the two tools keep. Marker detail is decoded only to hash into the recordId and pick fixed words;
 // other fields not named here (the dropped and missing file names, the state's detail text) are never decoded.
 type bbSeriesIn struct {
 	Start           time.Time              `json:"start"`
@@ -1192,6 +1194,7 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 			RecordID: bbRecID(id, "marker", mt, disc),
 			T:        mt,
 			Kind:     kind,
+			Detail:   blackbox.MarkerWords(m.Kind, m.Detail),
 		}
 	}
 	// An event id count covers the whole window and has no time of its own. The server counts by channel, event id, level and provider, so the id is
@@ -1217,7 +1220,7 @@ func (b *Bridge) blackboxEvents(ctx context.Context, raw json.RawMessage) (any, 
 		"slowCommands": slowCmds, "latencySpikes": spikes, "mongoOperations": mongoOps, "rowCounts": counts, "rowsTruncated": rowsCut,
 		"id": id, "start": in.Start.UTC(), "end": in.End.UTC(), "eventIds": events, "dumps": dumps, "gaps": gaps, "markers": markers,
 		"hostBreaks": breaks, "state": bbCleanState(in.State), "read": bbRead(in), "timeZone": "UTC",
-		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, provider, id, level, count), with no message text; provider is a fixed code, and providerName and meaning are looked up from the recorder's fixed table (absent on older recordings, which did not record the provider; provider 254 is a source the table does not list and 255 one whose name could not be read on this recording: both have a meaning and no providerName). " + blackbox.EventsStorageResetNote() + " Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id, level and provider code; a marker's recordId also reflects its detail, which is never shown, so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host. errorLog (SQL Server error log events: kind, time, instance, number, severity, state, count, a fixed meaning for a listed message number, repeatedHour when the stamp is in the hour that happens twice at the end of daylight saving; never the message text) is capped at 50, highest severity first. slowCommands (Redis), latencySpikes (Redis) and mongoOperations are counts, durations and fixed words only: never a command argument, key, query, namespace or client; a Redis command name that is not a core Redis command, or an event name that is not a real Redis latency event, reads other. They are capped at 50 each, longest first; rowCounts is the full count and rowsTruncated says a list was cut. A MongoDB operation's recordId is made from its first sighting in the window, so it can change when the window changes. A Redis or MongoDB group that was not recorded or not read in the window gives empty lists, which is not the same as none happened: check blackbox_get_coverage.",
+		"note": "Times are RFC3339 UTC. Event ids are counts only (channel, provider, id, level, count), with no message text; provider is a fixed code, and providerName and meaning are looked up from the recorder's fixed table (absent on older recordings, which did not record the provider; provider 254 is a source the table does not list and 255 one whose name could not be read on this recording: both have a meaning and no providerName). " + blackbox.EventsStorageResetNote() + " Each record has a recordId made from the Blackbox id, its kind and its UTC time (an event id count has no time, so its recordId is made from the channel, event id, level and provider code; a marker's recordId also reflects its raw detail, which is never shown (detail is a fixed sentence looked up from it, absent when there is none), so two notes at the same instant and kind have different ids), so it can be cited and found again; the same recording read again gives the same ids. Dump names and targets, gap causes and marker kinds are text written by the monitored host. errorLog (SQL Server error log events: kind, time, instance, number, severity, state, count, a fixed meaning for a listed message number, repeatedHour when the stamp is in the hour that happens twice at the end of daylight saving; never the message text) is capped at 50, highest severity first. slowCommands (Redis), latencySpikes (Redis) and mongoOperations are counts, durations and fixed words only: never a command argument, key, query, namespace or client; a Redis command name that is not a core Redis command, or an event name that is not a real Redis latency event, reads other. They are capped at 50 each, longest first; rowCounts is the full count and rowsTruncated says a list was cut. A MongoDB operation's recordId is made from its first sighting in the window, so it can change when the window changes. A Redis or MongoDB group that was not recorded or not read in the window gives empty lists, which is not the same as none happened: check blackbox_get_coverage.",
 	}
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"context"
 	"encoding/json"
 	"errors"
@@ -397,6 +398,13 @@ func TestBL1119MarkerRecordIDIncludesDetailHash(t *testing.T) {
 	wantNoDetail := bbRecID(bbTestID, "marker", ts, "throttled")
 	if got := firstIDs[5]; got != wantNoDetail {
 		t.Errorf("no-detail marker recordId = %q, want old formula %q", got, wantNoDetail)
+	}
+	// BL-1060: a known detail gives fixed words; a note with none has no detail field.
+	if got := firstMarkers[0].(map[string]any)["detail"]; got != blackbox.MarkerWords("throttled", details[0]) || got == "" {
+		t.Errorf("marker detail = %q", got)
+	}
+	if got, ok := firstMarkers[5].(map[string]any)["detail"]; ok {
+		t.Errorf("marker without a detail carries %q", got)
 	}
 	rawJSON, err := json.Marshal(firstOut)
 	if err != nil {

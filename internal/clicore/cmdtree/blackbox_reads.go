@@ -86,7 +86,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
-		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and DETAIL, one fixed sentence on what the recorder noted (empty when it has none; never the text the host wrote). " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -130,7 +130,7 @@ var (
 	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
-	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
+	bbMarkerHeader   = []string{"TIME", "KIND", "DETAIL", "RECORD ID"}
 	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
 	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
 	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
@@ -550,6 +550,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			RecordID string  `json:"recordId"`
 			T        bbStamp `json:"t"`
 			Kind     string  `json:"kind"`
+			Detail   string  `json:"detail"`
 		} `json:"markers"`
 		HostBreaks []struct {
 			RecordID string  `json:"recordId"`
@@ -645,7 +646,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		ga = append(ga, []string{g.From.String(), g.To.String(), itoa(g.Seconds), g.Cause, g.RecordID})
 	}
 	for _, m := range d.Markers {
-		ma = append(ma, []string{m.T.String(), m.Kind, m.RecordID})
+		ma = append(ma, []string{m.T.String(), m.Kind, m.Detail, m.RecordID})
 	}
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
