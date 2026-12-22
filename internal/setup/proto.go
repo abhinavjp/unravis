@@ -54,6 +54,16 @@ const maxWireLine = 1 << 20
 
 var workerOps = map[Op]bool{OpInstall: true, OpUpgrade: true, OpRepair: true, OpUninstall: true}
 
+// otherSetupRunning says preflight found the setup lock held by another setup (the "other-setup" check).
+func otherSetupRunning(checks []Check) bool {
+	for _, c := range checks {
+		if c.ID == "other-setup" && c.Status == CheckFailed {
+			return true
+		}
+	}
+	return false
+}
+
 // Perform runs one request from start to end: find the install, decide what the run really does, check the PC, plan, and execute.
 // Nothing changes unless preflight passes and the plan is sound. The window, the worker and silent mode all use it.
 func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
@@ -85,7 +95,7 @@ func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
 			r.logf("preflight %s: %s: %s", c.ID, c.Status, c.Detail)
 		}
 		if Blocked(checks) {
-			return Result{Outcome: OutcomePreflightFailed, Op: op, Version: version, Checks: checks,
+			return Result{Outcome: OutcomePreflightFailed, Op: op, Version: version, Checks: checks, Busy: otherSetupRunning(checks),
 				Message: "Setup found something to fix first. Nothing was changed."}
 		}
 	}

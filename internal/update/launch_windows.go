@@ -107,8 +107,7 @@ func launchSetup(path, sha256hex, version string, extra []string) error {
 	}
 	// The setup has no console, so if it refuses to run (its own file or version check) nobody would see why. A setup that is still
 	// running after a few seconds is up; one that stopped at once is reported.
-	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	exited := WatchSetup(cmd.Wait) // also what SetupRunning reports for as long as the setup runs
 	select {
 	case <-exited:
 		return errors.New("the setup program closed right away; its log is in the setup-logs folder under Unravis in your local app data")

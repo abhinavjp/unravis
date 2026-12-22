@@ -347,7 +347,17 @@ func runSilent(o options, e env) int {
 // afterUnattended is the end of an update the app started and nobody watches: start the app again if it was running, and leave a
 // plain note for the next start (or the current one) to show. A failed run was rolled back by the engine; the old version is started
 // again then too, so the person is never left with no program.
+//
+// A run that found another setup holding the setup lock (res.Busy) changed nothing and closed nothing: that setup owns the install
+// now and ends with its own result. So nothing is started (it would run in the middle of that setup's work) and no note is written
+// (a "failed" note would stand for a run that never started, or cover the other setup's own). With no note the app's time limit for
+// a launch that left no result lets it try again later (BL-621).
 func afterUnattended(o options, e env, d setup.Dirs, old *setup.Installed, res setup.Result, say func(string, ...any), l *setup.FileLog) {
+	if res.Busy {
+		l.Line("result: another setup holds the setup lock; no update result written and Unravis not started")
+		say("update result: none, another setup is running")
+		return
+	}
 	from := ""
 	loc := ""
 	if old != nil {

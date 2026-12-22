@@ -83,6 +83,9 @@ type Result struct {
 	// Notes are things a finished install wants the person to know (the AI reader record could not be written); they are also at the
 	// end of Message.
 	Notes []string `json:"notes,omitempty"`
+	// Busy says another setup held the one-setup-at-a-time lock: this run changed nothing and closed nothing, and the install is that
+	// other setup's to finish (BL-621).
+	Busy bool `json:"busy,omitempty"`
 }
 
 // Step is one action of a plan.
@@ -184,7 +187,7 @@ func (r *Runner) Execute(ctx context.Context, p *Plan) Result {
 	if r.Sys.Lock != nil {
 		release, err := r.Sys.Lock()
 		if err != nil {
-			res.Outcome = OutcomePreflightFailed
+			res.Outcome, res.Busy = OutcomePreflightFailed, true
 			res.Message = "Another Unravis setup is already running. Finish or close it, then try again."
 			r.logf("lock: FAILED: %v", err)
 			return res
