@@ -192,26 +192,174 @@ func TestBL622DotlessKeysAreTheHostRead(t *testing.T) {
 }
 
 // trimEvents drops the oldest repeat events first and keeps the order; with too few repeats the oldest of the other
-// events make up the rest (BL-622).
+// events make up the rest (BL-622). The oldest throttled marker of a detail is not a repeat; the later ones are.
 func TestBL622TrimEventsDropsRepeatsFirst(t *testing.T) {
-	ev := func(kind string, m int) Event {
-		return Event{T: t0.Add(time.Duration(m) * time.Minute), Kind: kind}
+	ev := func(kind, detail string, m int) Event {
+		return Event{T: t0.Add(time.Duration(m) * time.Minute), Kind: kind, Detail: detail}
 	}
-	in := []Event{ev(EventRestart, 0), ev(EventHostSlow, 1), ev(EventHostStillSlow, 2), ev(EventThrottled, 3),
-		ev(EventCollectStillFailing, 4), ev(EventWriteStillFailing, 5), ev(EventDiagStopped, 6), ev(EventHostStillSlow, 7)}
-	got := trimEvents(slices.Clone(in), 5)
-	want := []Event{in[0], in[1], in[5], in[6], in[7]}
+	const host = "still-running:host"
+	in := []Event{ev(EventRestart, "", 0), ev(EventHostSlow, "", 1), ev(EventThrottled, host, 2), ev(EventHostStillSlow, "", 3),
+		ev(EventThrottled, host, 4), ev(EventCollectStillFailing, "", 5), ev(EventWriteStillFailing, "", 6),
+		ev(EventDiagStopped, "", 7), ev(EventHostStillSlow, "", 8)}
+	// Repeats: 3, 4, 5, 6 and 8. The marker at 2 is the first of its detail and stays.
+	got := trimEvents(slices.Clone(in), 6)
+	want := []Event{in[0], in[1], in[2], in[6], in[7], in[8]}
 	if !slices.Equal(got, want) {
-		t.Fatalf("trim to 5:\n got %v\nwant %v", got, want)
+		t.Fatalf("trim to 6:\n got %v\nwant %v", got, want)
 	}
-	// Six events must go and there are five repeats: all five go, then the oldest other event.
+	// Seven events must go and there are five repeats: all five go, then the two oldest other events.
 	got = trimEvents(slices.Clone(in), 2)
-	want = []Event{in[1], in[6]}
+	want = []Event{in[2], in[7]}
 	if !slices.Equal(got, want) {
 		t.Fatalf("trim to 2:\n got %v\nwant %v", got, want)
 	}
 	if got := trimEvents(slices.Clone(in), len(in)); !slices.Equal(got, in) {
 		t.Fatalf("nothing to trim: %v", got)
+	}
+}
+
+// BL-622 review: a throttled marker has no first event of its own, so the first marker of a run is the only record of
+// when the hold-back began. The second and later markers of a run, those with a detail already in the window, go
+// before any other event; the first marker of each detail goes only with the other events, oldest first.
+func TestBL622LaterThrottledMarkersGoFirst(t *testing.T) {
+	ev := func(kind, detail string, m int) Event {
+		return Event{T: t0.Add(time.Duration(m) * time.Minute), Kind: kind, Detail: detail}
+	}
+	const heap, host = "own-heap:sql", "still-running:host"
+	in := []Event{ev(EventThrottled, heap, 0), ev(EventRestart, "", 1), ev(EventThrottled, heap, 2), ev(EventThrottled, host, 3),
+		ev(EventDiagStopped, "", 4), ev(EventThrottled, heap, 5), ev(EventThrottled, host, 6), ev(EventHostStillSlow, "", 7)}
+	if got, want := repeatEvents(in), []bool{false, false, true, false, false, true, true, true}; !slices.Equal(got, want) {
+		t.Fatalf("repeats %v, want %v", got, want)
+	}
+	got := trimEvents(slices.Clone(in), 5)
+	want := []Event{in[0], in[1], in[3], in[4], in[7]}
+	if !slices.Equal(got, want) {
+		t.Fatalf("trim to 5: the later markers of a run must go before the other events\n got %v\nwant %v", got, want)
+	}
+	// Five events must go and there are four repeats: all four go, then the oldest other event, the first own-heap
+	// marker. The first still-running marker stays.
+	got = trimEvents(slices.Clone(in), 3)
+	want = []Event{in[1], in[3], in[4]}
+	if !slices.Equal(got, want) {
+		t.Fatalf("trim to 3:\n got %v\nwant %v", got, want)
+	}
+}
+
+// bl622SlowRun writes, through the store, a lone own-heap marker on day 1 and then a host read that stays slow for
+// three days: host-slow, host-still-slow every 15 minutes and a still-running:host marker every 10 (the limiter's
+// throttleMarkEvery), with a rare event in the middle. It returns when the lone marker, the first still-running
+// marker and the rare event were written.
+func bl622SlowRun(t *testing.T, st *Store, clk *clock) (heapAt, firstHostAt, midAt time.Time) {
+	t.Helper()
+	heapAt = clk.t
+	st.recordThrottled(clk.t, []throttleMark{{reason: throttleOwnHeap, group: "sql"}})
+	clk.t = clk.t.Add(time.Hour)
+	st.Event(EventDiagStopped, "diag-log-stuck")
+	clk.t = clk.t.Add(time.Hour)
+	st.Event(EventHostSlow, "timeout")
+	firstHostAt = clk.t
+	hostMark := []throttleMark{{reason: throttleStillRunning, group: hostGroup}}
+	const steps = 3 * 24 * 12 // three days of five minute steps
+	for i := 0; i <= steps; i++ {
+		if i > 0 && i%3 == 0 {
+			st.Event(EventHostStillSlow, "code=timeout rounds=60")
+		}
+		st.recordThrottled(clk.t, hostMark)
+		if i == steps/2 {
+			st.Event(EventDiagResumed, "diag-log-ok")
+			midAt = clk.t
+		}
+		clk.t = clk.t.Add(5 * time.Minute)
+	}
+	return heapAt, firstHostAt, midAt
+}
+
+func bl622HasEvent(evs []Event, kind, detail string, at time.Time) bool {
+	for _, e := range evs {
+		if e.Kind == kind && e.Detail == detail && e.T.Equal(at) {
+			return true
+		}
+	}
+	return false
+}
+
+// BL-622 review: a lone own-heap marker on day 1 (one hold-back, never repeated) survives a slow host run that raises
+// far more repeats than the window holds. Before the review every throttled marker counted as a repeat, so this marker,
+// the only record of the hold-back, was the first event to go.
+func TestBL622LoneThrottledMarkerSurvivesSlowHostRun(t *testing.T) {
+	clk := &clock{t: t0}
+	st := openT(t, t.TempDir(), "run1", clk)
+	heapAt, firstHostAt, midAt := bl622SlowRun(t, st, clk)
+
+	m := st.Manifest()
+	if len(m.Events) != maxEvents {
+		t.Fatalf("%d events kept, want a full window of %d", len(m.Events), maxEvents)
+	}
+	for _, w := range []struct {
+		kind, detail string
+		at           time.Time
+	}{
+		{EventThrottled, "own-heap:sql", heapAt},
+		{EventDiagStopped, "diag-log-stuck", heapAt.Add(time.Hour)},
+		{EventHostSlow, "timeout", firstHostAt},
+		{EventThrottled, "still-running:" + hostGroup, firstHostAt},
+		{EventDiagResumed, "diag-log-ok", midAt},
+	} {
+		if !bl622HasEvent(m.Events, w.kind, w.detail, w.at) {
+			t.Errorf("%s %s at +%s was pushed out of the window by the repeats of a host that stays slow", w.kind, w.detail, w.at.Sub(t0))
+		}
+	}
+	if n := len(eventsOfKinds(m, EventThrottled)); n < maxEvents/2 {
+		t.Fatalf("only %d throttled markers kept: the newest markers of the run should fill the window", n)
+	}
+}
+
+// BL-622 review: the trimmed window is what reaches the disk, and a store opened again from the disk sees the same
+// window (with its restart event added, trimmed by the same rule) and seeds its marker limiter from it.
+func TestBL622TrimmedWindowSurvivesReopen(t *testing.T) {
+	dir := t.TempDir()
+	clk := &clock{t: t0}
+	st := openT(t, dir, "run1", clk)
+	heapAt, firstHostAt, midAt := bl622SlowRun(t, st, clk)
+	before := st.Manifest().Events
+	if err := st.Close("stop"); err != nil {
+		t.Fatal(err)
+	}
+	same := func(a, b []Event) bool {
+		return slices.EqualFunc(a, b, func(x, y Event) bool { return x.T.Equal(y.T) && x.Kind == y.Kind && x.Detail == y.Detail })
+	}
+	disk, err := ReadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !same(disk.Events, before) {
+		t.Fatalf("the manifest on disk holds %d events, not the %d of the window in memory", len(disk.Events), len(before))
+	}
+
+	clk.t = clk.t.Add(time.Minute)
+	st2 := openT(t, dir, "run2", clk)
+	got := st2.Manifest().Events
+	want := trimEvents(append(slices.Clone(before), Event{T: clk.t, Kind: EventRestart, Detail: RestartAfterStop}), maxEvents)
+	if !same(got, want) {
+		t.Fatalf("reopened window differs:\n got %d events\nwant %d events", len(got), len(want))
+	}
+	for _, w := range []struct {
+		kind, detail string
+		at           time.Time
+	}{
+		{EventThrottled, "own-heap:sql", heapAt},
+		{EventHostSlow, "timeout", firstHostAt},
+		{EventDiagResumed, "diag-log-ok", midAt},
+	} {
+		if !bl622HasEvent(got, w.kind, w.detail, w.at) {
+			t.Errorf("%s %s at +%s is gone after the reopen", w.kind, w.detail, w.at.Sub(t0))
+		}
+	}
+	// The newest still-running marker is in the window, so the limiter seeded from it holds a marker due within
+	// throttleMarkEvery back.
+	st2.recordThrottled(clk.t, []throttleMark{{reason: throttleStillRunning, group: hostGroup}})
+	if after := st2.Manifest().Events; !same(after, got) {
+		t.Fatalf("a still-running marker due less than %s after the last one was written after the reopen", throttleMarkEvery)
 	}
 }
 

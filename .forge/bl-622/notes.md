@@ -20,8 +20,17 @@ Item: review nits from #353 (902da3c7f, RV-BB-1 / W-04) on the Blackbox slow hos
 - Fix: store.go trimEvents — when the window is over 200, the oldest repeat events go first (host-still-slow,
   collect-still-failing, write-still-failing, throttled); only when too few repeats are left do the oldest of any kind
   go. Same idea as makeRoomForScheduledLocked for scheduled markers. Also TestBL622TrimEventsDropsRepeatsFirst.
-- Choice to review: throttled markers of every reason are treated as repeats (they are all rate-limited repeats of an
-  ongoing condition), and so are the collect/write still-failing kinds, which have the same flood.
+- Review fix (medium): a throttled marker has no first event of its own, so counting every marker as a repeat let a
+  lone marker (one own-heap hold-back on day 1) go before older non-repeat events. Now (store.go repeatEvents) a
+  throttled marker is a repeat only when an earlier marker with the same detail (reason and group) is still in the
+  window, so each run keeps its first marker. host-still-slow, collect-still-failing and write-still-failing stay
+  repeats: each follows its own first event (host-slow, collect-failed, write-failed; recorder.go failureEvent).
+  Tests: TestBL622LaterThrottledMarkersGoFirst, TestBL622LoneThrottledMarkerSurvivesSlowHostRun (both fail on the
+  old rule), TestBL622TrimEventsDropsRepeatsFirst updated for the new rule.
+- Review fix (low): TestBL622TrimmedWindowSurvivesReopen: the trimmed window is what ReadManifest reads, a reopened
+  store holds the same window plus its restart event, and the marker limiter seeds from it.
+- Review fix (low): wording of the old "newest 200" rule updated in manifest.go (PausedDiskLow, Removed),
+  docs/blackbox/HISTORY-CONTRACT.md (older rule) and internal/bbhistory comments (contract.go, engine.go).
 
 ## Nit 3: `isHostLine` and dotless keys — ruled out
 - isHostLine is still in web/src/lib/blackboxSeries.ts:381 (`!key.includes('.') && key !== 'diskFreePct'`).
@@ -39,4 +48,7 @@ Item: review nits from #353 (902da3c7f, RV-BB-1 / W-04) on the Blackbox slow hos
 ## Checks
 - gofmt -l: empty; go vet and GOOS=windows go vet on internal/blackbox and internal/server: clean.
 - go test -count=1 ./internal/blackbox/ (full) and ./internal/server/ (full): ok.
+- After the review fixes: gofmt -l empty; go vet and GOOS=windows go vet on internal/blackbox, internal/server and
+  internal/bbhistory clean; go test -run 'BL622|Event|Throttl|Scheduled|Manifest' ./internal/blackbox/, the whole
+  ./internal/blackbox/, ./internal/server/ -run 'BL622|Marker|Series' and ./internal/bbhistory/: ok.
 - Unit tests only, not seen on a live recorder.
