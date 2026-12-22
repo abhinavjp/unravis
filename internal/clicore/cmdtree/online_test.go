@@ -798,3 +798,24 @@ func TestCompareLastAndZone(t *testing.T) {
 		}
 	}
 }
+
+// BL-1065: the six range filters of a comparison are flags; MIN..MAX with one side optional.
+func TestParseRange(t *testing.T) {
+	for v, want := range map[string]string{"500..2000": `{"min":500,"max":2000}`, "500..": `{"min":500}`, "..2.5": `{"max":2.5}`, "0..0": `{"min":0,"max":0}`} {
+		r, err := parseRange("observed-ms", v)
+		if got, _ := json.Marshal(r); err != nil || string(got) != want {
+			t.Errorf("%q = %s, %v; want %s", v, got, err, want)
+		}
+	}
+	for _, v := range []string{"", "..", "500", "2000..500", "-1..", "NaN..", "..Inf", "a..b", "1..2..3"} {
+		if _, err := parseRange("observed-ms", v); err == nil {
+			t.Errorf("%q was accepted", v)
+		}
+	}
+	cmd := (&state{}).compareCmd()
+	for _, f := range rangeFlags {
+		if cmd.Flags().Lookup(f.name) == nil || compareFlags[f.name] == "" {
+			t.Errorf("--%s is not wired", f.name)
+		}
+	}
+}
