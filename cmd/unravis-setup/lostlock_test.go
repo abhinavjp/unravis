@@ -117,7 +117,7 @@ func installOldForUser(t *testing.T, rg *testRig) {
 func unattendedUpgradeArgs(t *testing.T, rg *testRig) []string {
 	t.Helper()
 	exe, _ := rg.env.setupExe()
-	data, err := os.ReadFile(exe)
+	data, err := os.ReadFile(filepath.Clean(exe)) // the rig's own setup file in a temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
