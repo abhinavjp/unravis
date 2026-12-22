@@ -270,6 +270,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a plan only: nothing is removed", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"removing a saved connection, saving one, and any password"},
 	},
+	"connections_grant_script": {
+		Summary: "The grant script the grant panel shows for an audit source: sql (SQL Server 2019 or 2022, with the grant each check needs), mongo (MongoDB roles) or mongo-profiler (the profiler guide). Text only: nothing is run and no server is read.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"kind":"sql","version":"2022","login":"unravis_ro","database":"AuditDb"}`,
+		Limits:  []string{"text only: nothing is run and no server is read", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a kind other than sql, mongo or mongo-profiler (the answer names the list)", "any password: a login or database name only fills a placeholder"},
+	},
+	"connections_check_access": {
+		Summary: "The access check of a saved SQL Server connection, as Check access in the window: the app signs in with the login it saved and says, in fixed words, which rights are there and which are missing, with the grant when one is missing.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"connection":"Prod SQL"}`,
+		Limits:  []string{"a saved SQL Server connection only, by name", "changes nothing on the server", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords, server names and logins: only the name of a saved connection"},
+	},
 	"servers_list": {
 		Summary: "List the servers saved in the Servers screen: host, how each is reached, its Salt machines, the folders saved for each kind of log, and whether sign-in and host key are saved. Asks no server.",
 		Needs:   []string{"app", "servers"},
@@ -557,6 +571,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
 		Refuses: []string{"a pattern or a regular expression", "any field of an audit line that is not on the allow-list of its log"},
 	},
+	"ops doctor": {
+		NoApp:   true,
+		Example: "unravis ops doctor --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"any path or option of the recorder (the doctor runs inside the reader and takes none)", "account names, ports, instance names and other facts about the server: only the doctor's fixed words are returned"},
+	},
 	"ops diag status": {
 		NoApp:   true,
 		Example: "unravis ops diag status --json",
@@ -760,6 +780,18 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis connections forget redis Cache --yes -o json",
 		Limits:  []string{"a plan only: nothing is removed, with or without --yes (without it the exit code is 6)", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"removing a saved connection: that is done in the Blackbox page of the app"},
+	},
+	"connections grant-script": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis connections grant-script sql --sql-version 2022 --login unravis_ro --database AuditDb -o json",
+		Limits:  []string{"prints text only: nothing is run and no server is read", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a kind other than sql, mongo or mongo-profiler (exit 2, with the list)", "any password: there is no password option"},
+	},
+	"connections access-check": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis connections access-check \"Prod SQL\" -o json",
+		Limits:  []string{"a saved SQL Server connection only: there is no password option", "a check that finds a missing right still exits 0: read verdict", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords, server names and logins"},
 	},
 	"blackbox inspect": {
 		Example: "unravis blackbox inspect --offline --input <recording-file> --summary -o json",

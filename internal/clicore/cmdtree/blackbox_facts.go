@@ -13,7 +13,7 @@ import (
 // that tool and are checked there.
 var blackboxFactsSpec = readSpec{op: "blackbox.facts", use: "facts --start T --end T [--id ID | --host NAME]", short: "Latest server facts of one Blackbox and what changed in a window (a live read)",
 	long: "Reads the server facts the recorder wrote in a window of at most 24 hours: the newest reading (operating system, IIS, SQL Server versions, .NET release, time zone, when the server last started, whether Windows waits for a restart, the services of the stack, the end date of each certificate and where the logs and settings files are, by size and last write only) and what changed between the readings (a restart, a restart now waiting, a service stopped or started, a certificate that came or went, a version or the time zone that changed). " + bbTarget + " " +
-		"The recorder reads the facts once an hour and nothing new is collected for this: it reads the recording. A window of under two hours may hold one reading or none; the answer then says so. " +
+		"The recorder reads the facts once an hour and nothing new is collected for this: it reads the recording. A window of under two hours may hold one reading or none; the answer then says so. The answer for the same Blackbox and window is kept for 60 seconds. " +
 		"A certificate is shown by the first 8 characters of its fingerprint and its end date, never by its subject; only the services of the stack (IIS, SQL Server, Redis, MongoDB, Salt minion, the recorder, DTC) are listed. " +
 		"Version text, instance and service names come from the monitored host: untrusted data. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
