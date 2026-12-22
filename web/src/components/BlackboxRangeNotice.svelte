@@ -14,7 +14,21 @@
   const kinds = { saved: T.kindSaved, none: T.gapLabel, unloaded: T.notLoadedLabel };
   const label = $derived(T.coverageLabel(segments.map((s) => kinds[s.kind] + ' ' + stamp(s.startMs) + ' ' + T.coverageTo + ' ' + stamp(s.endMs)).join('; ')));
   const partial = $derived(status !== 'done');
+
+  // Said aloud once per state change (not per percent). The region stays in the page so a screen reader hears it change.
+  const said = $derived([
+    before && oldestMs !== null ? T.partWarningTitle + ' ' + T.partWarningBody(stamp(oldestMs), keepDays) : '',
+    status === 'loading' ? T.sayLoading : status === 'done' ? T.sayShown : T.olderNotLoaded
+  ].filter(Boolean).join(' '));
+  // The Stop / Load the rest button goes away when the range is whole: focus moves to the notice region, not to the page body.
+  let region = $state<HTMLDivElement>();
+  let action = $state<HTMLButtonElement>();
+  $effect.pre(() => {
+    if (status === 'done' && action && document.activeElement === action) region?.focus();
+  });
 </script>
+
+<div class="visually-hidden" role="status" tabindex="-1" data-bbc-range-said bind:this={region}>{said}</div>
 
 {#if before || partial || segments.some((s) => s.kind !== 'saved')}
   <div class="bbc-range-notice" data-bbc-range-notice>
@@ -28,8 +42,9 @@
     {#if partial}
       <p class="bbc-range-acts" data-bbc-partial>
         <span>{status === 'loading' ? T.loadingOlder(Math.floor(progress * 100)) : T.olderNotLoaded}</span>
-        {#if status === 'loading'}<button type="button" class="secondary-button" data-bbc-load-stop onclick={onStop}>{T.stopLoading}</button>
-        {:else}<button type="button" class="secondary-button" data-bbc-load-rest onclick={onLoadRest}>{T.loadRest}</button>{/if}
+        <!-- One button for both actions, so focus stays on it when the state changes. -->
+        <button bind:this={action} type="button" class="secondary-button" data-bbc-load-stop={status === 'loading' ? '' : null} data-bbc-load-rest={status === 'loading' ? null : ''}
+          onclick={() => (status === 'loading' ? onStop() : onLoadRest())}>{status === 'loading' ? T.stopLoading : T.loadRest}</button>
       </p>
     {/if}
     <div class="bbc-range-strip" role="img" aria-label={label}>

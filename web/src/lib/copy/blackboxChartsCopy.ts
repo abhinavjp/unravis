@@ -51,6 +51,8 @@ export const BBC_TEXT = {
   keepLongerHint: 'Opens Days to keep. Close that screen to come back to this range.',
   olderNotLoaded: 'Older part not loaded yet. Anything below is for the loaded part only.',
   loadingOlder: (pct: number) => `Loading older readings, ${pct}% done. Anything below is for the loaded part only.`,
+  sayLoading: 'Loading the range.',
+  sayShown: 'The range is shown.',
   loadRest: 'Load the rest',
   stopLoading: 'Stop loading',
   loadedPartOnly: ', loaded part only',
