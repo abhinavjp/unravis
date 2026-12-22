@@ -1041,6 +1041,9 @@
    "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
+   "mongo-version-offer.spec.ts": [
+    "sources"
+   ],
    "servers-skip-copied.spec.ts": [
    "servers"
   ],
