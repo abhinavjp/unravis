@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unravis prototype: Blackbox, look back</title>
+<style>
+:root{color-scheme:dark;--bg:#050807;--surface:#0a0f0d;--surface-2:#101714;--line:#1a2621;--control:#6b8478;--text:#eef3f1;--text-2:#93a39b;--accent:#3fd6b0;--accent-ink:#03130e;--warn:#e3b341;--bad:#ff7b72;--ok:#3fb27f;--idle:#8fa39a;--focus:#7ff0d0}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#f5f5f3;--surface:#fff;--surface-2:#eeeeeb;--line:#d9d9d4;--control:#74808f;--text:#16191d;--text-2:#4a525c;--accent:#0b6b57;--accent-ink:#fff;--warn:#8a5609;--bad:#b02a3d;--ok:#176b43;--idle:#5b6878;--focus:#0b6b57}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+h1{font-size:18px;margin:0}
+h2{font-size:14px;margin:0}
+button,select,input{font:inherit;color:inherit}
+button,select,input{background:var(--surface);border:1px solid var(--control);border-radius:2px;min-height:30px;padding:3px 10px}
+button{cursor:pointer}
+button:disabled{opacity:.5;border-style:dashed;cursor:default}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+.link{border:0;background:none;color:var(--accent);text-decoration:underline;padding:2px 4px;min-height:24px}
+.help{border-radius:50%;width:22px;min-height:22px;height:22px;padding:0;color:var(--text-2)}
+.muted{color:var(--text-2)}
+.proto{display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:3px 16px;border-bottom:1px dashed var(--control);color:var(--text-2);font-size:12px}
+.proto select{min-height:24px;padding:0 6px;font-size:12px}
+header{display:flex;align-items:center;gap:16px;height:48px;padding:0 24px;background:var(--surface);border-bottom:1px solid var(--line)}
+header .brand{font-weight:600;font-size:15px}
+header .right{margin-left:auto}
+main{max-width:1680px;margin:0 auto;padding:12px 24px 40px}
+.titlerow{display:flex;gap:12px;align-items:baseline}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:10px 12px;margin-top:10px}
+.range{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end}
+.field{display:flex;flex-direction:column;gap:2px}
+.field>span{color:var(--text-2);font-size:12px}
+.pair{display:flex;gap:4px}
+.utc{display:flex;gap:6px;align-items:center;color:var(--text-2);margin-top:6px}
+.note{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid var(--warn);border-radius:2px;padding:6px 10px;margin-top:10px}
+.note.bad{border-color:var(--bad)}
+.note.info{border-color:var(--control)}
+.servers{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.srv{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:210px;text-align:left;padding:6px 12px}
+.srv[aria-pressed="true"]{border:2px solid var(--accent);padding:5px 11px;background:var(--surface-2)}
+.srv b{font-size:14px}
+.st{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.g{width:16px;height:16px;flex:none}
+.s-data{color:var(--ok)}
+.s-quiet{color:var(--ok)}
+.s-failed,.s-part{color:var(--warn)}
+.s-expired{color:var(--bad)}
+.s-down{color:var(--bad)}
+.s-locked{color:var(--warn)}
+.s-off,.s-na,.s-never,.s-unread{color:var(--idle)}
+.grid{display:grid;grid-template-columns:190px minmax(120px,1fr) 190px 210px;gap:4px 12px;align-items:center}
+.axis{display:flex;gap:2px}
+.axis button{flex:1;min-width:0;min-height:24px;padding:0;border-width:0 0 2px;border-color:var(--control);border-radius:0;background:none;color:var(--text-2);font-size:11px;overflow:hidden}
+.axis button[aria-pressed="true"]{border:2px solid var(--accent);color:var(--text)}
+.strip{display:flex;gap:2px;height:16px}
+.strip i{flex:1;min-width:0;border:1px solid transparent;border-radius:1px}
+.c-data{background:var(--ok)}
+.c-part{background:linear-gradient(var(--ok) 0 55%,var(--warn) 55%)}
+.c-quiet{border:1px dashed var(--ok)!important}
+.c-failed{background:repeating-linear-gradient(135deg,var(--warn) 0 3px,transparent 3px 6px);border-color:var(--warn)!important}
+.c-expired{background:repeating-linear-gradient(45deg,var(--bad) 0 2px,transparent 2px 5px);border-color:var(--bad)!important}
+.c-locked{background:repeating-linear-gradient(90deg,var(--warn) 0 2px,transparent 2px 4px)}
+.c-off{border-color:var(--control)!important}
+.c-na{border-top:0!important;border-bottom:0!important;background:linear-gradient(var(--control),var(--control)) center/100% 1px no-repeat}
+.c-never{background:radial-gradient(var(--idle) 1.5px,transparent 2px) center/6px 6px}
+.c-unread{background:repeating-linear-gradient(0deg,var(--idle) 0 1px,transparent 1px 4px)}
+.gname{display:flex;gap:6px;align-items:center;justify-content:flex-start;border:0;background:none;padding:2px 0;text-align:left;font-weight:600}
+.gname .chev{display:inline-block;width:10px;color:var(--text-2)}
+.gname[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.grid .st{white-space:normal;min-width:0}
+.sub{justify-self:start;padding-left:16px;color:var(--text-2)}
+.fix{justify-self:start;min-height:26px}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{text-align:left;padding:4px 10px 4px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--text-2);font-weight:500}
+td.n{font-family:"IBM Plex Mono",Consolas,monospace;font-variant-numeric:tabular-nums}
+.tl-head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.seg{display:flex}
+.seg button{border-radius:0;margin-left:-1px;min-height:28px}
+.seg button[aria-pressed="true"]{background:var(--surface-2);border-color:var(--accent);box-shadow:inset 0 -2px 0 var(--accent)}
+.more{margin-top:8px;display:flex;gap:12px;align-items:center}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--control);border-radius:2px;max-width:420px;width:calc(100% - 32px);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin-bottom:8px}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.legend{display:grid;grid-template-columns:44px 1fr;gap:6px 10px;align-items:center}
+.legend .strip{width:44px}
+.card{max-width:560px;margin:24px auto}
+.card .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.skel{height:16px;background:var(--surface-2);margin:10px 0}
+.field{position:relative}
+input[type=checkbox]{min-height:0;padding:0;margin:0}
+.stale{opacity:.45}
+.strip i{cursor:pointer}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.menu{top:100%;left:0;position:absolute;z-index:5;background:var(--surface);border:1px solid var(--control);padding:8px 12px;display:flex;flex-direction:column;gap:6px;min-width:220px}
+[hidden]{display:none!important}
+@media (max-width:1000px){.grid{grid-template-columns:1fr}.axis,.strip{width:100%}table{display:block;overflow-x:auto}}
+@media (max-width:760px){.axis button{font-size:0}header{padding:0 12px}main{padding:10px 12px 32px}.range,.field{width:100%}.pair>*{flex:1;min-width:0}.srv{min-width:0;width:100%}}
+</style>
+</head>
+<body>
+<div class="proto"><label for="proto">Prototype. UK servers are made up.</label><select id="proto"></select></div>
+<header data-nav>
+  <span class="brand">Unravis</span>
+  <span class="muted">Blackbox / Look back</span>
+  <button class="link right" id="back">Back to Blackbox</button>
+</header>
+<main id="main"></main>
+<div class="sr" id="say" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-labelledby="dlg-t"><h2 id="dlg-t"></h2><div id="dlg-b"></div><div class="row"><button id="dlg-x">Close</button></div></dialog>
+<script>
+const REAL={"day":{"cov":{"aspnet":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"clr":[["2026-12-21T21","2026-12-22T17","collection_failed","collector-reported-missing"]],"cpu":[["2026-12-21T21","2026-12-22T17","data",""]],"disk":[["2026-12-21T21","2026-12-22T17","data",""]],"diskCpu":[["2026-12-21T21","2026-12-22T17","data",""]],"dumps":[["2026-12-21T21","2026-12-22T17","data",""]],"events":[["2026-12-21T21","2026-12-21T23","data",""],["2026-12-21T23","2026-12-22T03","collection_failed","collector-reported-missing"],["2026-12-22T03","2026-12-22T04","data",""],["2026-12-22T04","2026-12-22T06","collection_failed","collector-reported-missing"],["2026-12-22T06","2026-12-22T07","data",""],["2026-12-22T07","2026-12-22T14","collection_failed","collector-reported-missing"],["2026-12-22T14","2026-12-22T15","data",""],["2026-12-22T15","2026-12-22T16","collection_failed","collector-reported-missing"],["2026-12-22T16","2026-12-22T17","data",""]],"extraCounters":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"facts":[["2026-12-21T21","2026-12-22T17","data",""]],"http":[["2026-12-21T21","2026-12-22T17","data",""]],"iis":[["2026-12-21T21","2026-12-22T17","collection_failed","collector-reported-missing"]],"iisLog":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"logs":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"memPressure":[["2026-12-21T21","2026-12-22T17","data",""]],"memory":[["2026-12-21T21","2026-12-22T17","data",""]],"mongo":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"mongoOps":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"network":[["2026-12-21T21","2026-12-22T17","data",""]],"paths":[["2026-12-21T21","2026-12-22T17","data",""]],"proc10":[["2026-12-21T21","2026-12-22T17","data",""]],"procIO":[["2026-12-21T21","2026-12-22T17","data",""]],"procs":[["2026-12-21T21","2026-12-22T17","data",""]],"redis":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"sqlDmv.ag":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.agdetail":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.blocking":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.conns":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.deadlocks":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.facts":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.factscfg":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.factsdb":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.filestats":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.grants":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.health":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.latches":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.locks":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.mem":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.memclerks":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.pendingio":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.perfctr":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.qhash":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.qtext":[["2026-12-21T21","2026-12-22T17","restricted","statement-text-not-served"]],"sqlDmv.requests":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.rg":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.schedulers":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.semaphores":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.tempdb":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.trans":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.waiting":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.waits":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlDmv.workers":[["2026-12-21T21","2026-12-22T17","collector_off","no-sql-file-for-hour"]],"sqlHost":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"sqlLog":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"tcp":[["2026-12-21T21","2026-12-22T17","data",""]],"vm":[["2026-12-21T21","2026-12-22T17","collector_off","not-in-recorded-samples"]],"volumes":[["2026-12-21T21","2026-12-22T17","data",""]]},"coverageTo":null,"retainedFrom":"2026-12-15T17:00:00Z"},"week":{"cov":{"aspnet":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"clr":[["2026-12-15T19","2026-12-20T10","collection_failed","collector-reported-missing"]],"cpu":[["2026-12-15T19","2026-12-20T10","data",""]],"disk":[["2026-12-15T19","2026-12-20T10","data",""]],"diskCpu":[["2026-12-15T19","2026-12-20T10","data",""]],"dumps":[["2026-12-15T19","2026-12-20T10","data",""]],"events":[["2026-12-15T19","2026-12-16T02","collection_failed","collector-reported-missing"],["2026-12-16T02","2026-12-16T03","data",""],["2026-12-16T03","2026-12-16T08","collection_failed","collector-reported-missing"],["2026-12-16T08","2026-12-16T09","data",""],["2026-12-16T09","2026-12-16T15","collection_failed","collector-reported-missing"],["2026-12-16T15","2026-12-16T16","data",""],["2026-12-16T16","2026-12-16T19","collection_failed","collector-reported-missing"],["2026-12-16T19","2026-12-16T20","data",""],["2026-12-16T20","2026-12-16T22","collection_failed","collector-reported-missing"],["2026-12-16T22","2026-12-16T23","data",""],["2026-12-16T23","2026-12-17T02","collection_failed","collector-reported-missing"],["2026-12-17T02","2026-12-17T03","data",""],["2026-12-17T03","2026-12-17T07","collection_failed","collector-reported-missing"],["2026-12-17T07","2026-12-17T08","data",""],["2026-12-17T08","2026-12-17T09","collection_failed","collector-reported-missing"],["2026-12-17T09","2026-12-17T11","data",""],["2026-12-17T11","2026-12-17T19","collection_failed","collector-reported-missing"],["2026-12-17T19","2026-12-17T20","data",""],["2026-12-17T20","2026-12-17T23","collection_failed","collector-reported-missing"],["2026-12-17T23","2026-12-18T00","data",""],["2026-12-18T00","2026-12-18T07","collection_failed","collector-reported-missing"],["2026-12-18T07","2026-12-18T08","data",""],["2026-12-18T08","2026-12-18T09","collection_failed","collector-reported-missing"],["2026-12-18T09","2026-12-18T10","data",""],["2026-12-18T10","2026-12-18T15","collection_failed","collector-reported-missing"],["2026-12-18T15","2026-12-18T16","data",""],["2026-12-18T16","2026-12-18T19","collection_failed","collector-reported-missing"],["2026-12-18T19","2026-12-18T22","data",""],["2026-12-18T22","2026-12-19T09","collection_failed","collector-reported-missing"],["2026-12-19T09","2026-12-19T10","data",""],["2026-12-19T10","2026-12-19T11","collection_failed","collector-reported-missing"],["2026-12-19T11","2026-12-19T12","data",""],["2026-12-19T12","2026-12-19T13","collection_failed","collector-reported-missing"],["2026-12-19T13","2026-12-19T15","data",""],["2026-12-19T15","2026-12-19T16","collection_failed","collector-reported-missing"],["2026-12-19T16","2026-12-19T21","data",""],["2026-12-19T21","2026-12-19T22","collection_failed","collector-reported-missing"],["2026-12-19T22","2026-12-20T03","data",""],["2026-12-20T03","2026-12-20T10","collection_failed","collector-reported-missing"]],"extraCounters":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"facts":[["2026-12-15T19","2026-12-20T10","data",""]],"http":[["2026-12-15T19","2026-12-20T10","data",""]],"iis":[["2026-12-15T19","2026-12-20T10","collection_failed","collector-reported-missing"]],"iisLog":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"logs":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"memPressure":[["2026-12-15T19","2026-12-20T10","data",""]],"memory":[["2026-12-15T19","2026-12-20T10","data",""]],"mongo":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"mongoOps":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"network":[["2026-12-15T19","2026-12-20T10","data",""]],"paths":[["2026-12-15T19","2026-12-20T10","data",""]],"proc10":[["2026-12-15T19","2026-12-20T10","data",""]],"procIO":[["2026-12-15T19","2026-12-20T10","data",""]],"procs":[["2026-12-15T19","2026-12-20T10","data",""]],"redis":[["2026-12-15T19","2026-12-16T06","collector_off","not-in-recorded-samples"],["2026-12-16T06","2026-12-16T07","collection_failed","collector-reported-missing"],["2026-12-16T07","2026-12-20T10","collector_off","not-in-recorded-samples"]],"sqlDmv.ag":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.agdetail":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.blocking":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.conns":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.deadlocks":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.facts":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.factscfg":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.factsdb":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.filestats":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.grants":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.health":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.latches":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.locks":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.mem":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.memclerks":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.pendingio":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.perfctr":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.qhash":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.qtext":[["2026-12-15T19","2026-12-20T10","restricted","statement-text-not-served"]],"sqlDmv.requests":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.rg":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.schedulers":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.semaphores":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.tempdb":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.trans":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.waiting":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.waits":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlDmv.workers":[["2026-12-15T19","2026-12-20T10","collector_off","no-sql-file-for-hour"]],"sqlHost":[["2026-12-15T19","2026-12-16T06","collector_off","not-in-recorded-samples"],["2026-12-16T06","2026-12-16T07","collection_failed","collector-reported-missing"],["2026-12-16T07","2026-12-20T10","collector_off","not-in-recorded-samples"]],"sqlLog":[["2026-12-15T19","2026-12-20T10","collector_off","not-in-recorded-samples"]],"tcp":[["2026-12-15T19","2026-12-20T10","data",""]],"vm":[["2026-12-15T19","2026-12-16T06","collector_off","not-in-recorded-samples"],["2026-12-16T06","2026-12-16T07","collection_failed","collector-reported-missing"],["2026-12-16T07","2026-12-20T10","collector_off","not-in-recorded-samples"]],"volumes":[["2026-12-15T19","2026-12-20T10","data",""]]},"coverageTo":"2026-12-20T10:00:00Z","retainedFrom":"2026-12-15T17:00:00Z"},"rows":[["2026-12-21T21:00:02Z",18,45,32.8,0.1,0,0],["2026-12-21T21:00:17Z",23,46,32.3,0.1,0,0],["2026-12-21T21:00:32Z",42,46,30.8,0.2,0,0],["2026-12-21T21:00:47Z",40,47,30.5,0.7,6,0],["2026-12-21T21:01:02Z",53,49,28.8,0.2,0,0],["2026-12-21T21:01:17Z",48,47,31,0.3,0,0],["2026-12-21T22:00:02Z",19,51,27.6,1,5,0],["2026-12-21T22:00:17Z",10,51,27.9,0.7,3,0],["2026-12-21T22:00:32Z",8,51,27.8,1,4,0],["2026-12-21T22:00:47Z",7,51,27.7,3.1,5,0],["2026-12-21T22:01:02Z",9,51,28,1.1,3,0],["2026-12-21T22:01:17Z",9,51,27.9,0.8,5,0],["2026-12-21T23:00:02Z",47,46,31.3,0.7,8,0],["2026-12-21T23:00:17Z",38,46,31.4,0.6,0,0],["2026-12-21T23:00:32Z",48,46,31.2,0.1,0,0],["2026-12-21T23:00:47Z",44,46,30.1,0.4,0,0],["2026-12-21T23:01:02Z",36,46,30.8,0.6,1,0],["2026-12-21T23:01:17Z",41,47,30.3,0.4,0,0],["2026-12-22T00:00:02Z",36,47,30,0.1,0,0],["2026-12-22T00:00:17Z",31,47,29.8,0.7,0,0],["2026-12-22T00:00:32Z",33,47,30.7,0.2,0,0],["2026-12-22T00:00:47Z",19,47,30.5,0.1,0,0],["2026-12-22T00:01:02Z",14,46,31.3,0.1,0,0],["2026-12-22T00:01:17Z",11,47,31.1,0.1,0,0],["2026-12-22T01:00:02Z",4,44,34.3,0.1,0,0],["2026-12-22T01:00:17Z",2,44,34.3,0.2,0,0],["2026-12-22T01:00:32Z",3,44,34.4,0.1,0,0],["2026-12-22T01:00:47Z",3,44,34.1,0.2,0,0],["2026-12-22T01:01:02Z",5,44,34.1,0.1,0,0],["2026-12-22T01:01:17Z",2,44,34.3,0.2,0,0],["2026-12-22T02:00:02Z",25,47,30.3,0.1,0,0],["2026-12-22T02:00:17Z",16,47,30.7,0.3,0,0],["2026-12-22T02:00:32Z",25,46,31.1,0.3,0,0],["2026-12-22T02:00:47Z",22,45,31.6,0.1,1,0],["2026-12-22T02:01:02Z",20,45,31.6,0.6,0,0],["2026-12-22T02:01:17Z",34,46,30.6,0.1,0,0],["2026-12-22T03:00:02Z",6,43,33.8,0.2,0,0],["2026-12-22T03:00:17Z",5,43,34,0.1,0,0],["2026-12-22T03:00:32Z",4,43,33.9,0.2,0,0],["2026-12-22T03:00:47Z",5,43,34,0.2,0,0],["2026-12-22T03:01:02Z",6,42,34.1,0.1,0,0],["2026-12-22T03:01:17Z",4,43,34.1,0.1,0,0],["2026-12-22T04:00:02Z",35,46,31.4,0.5,6,0],["2026-12-22T04:00:17Z",28,45,32,0.3,0,0],["2026-12-22T04:00:32Z",23,45,32.3,0.4,0,0],["2026-12-22T04:00:47Z",19,45,31.9,0.1,0,0],["2026-12-22T04:01:02Z",16,45,31.9,0.3,0,0],["2026-12-22T04:01:17Z",17,45,32.4,0.3,2,0],["2026-12-22T05:00:02Z",6,42,33.7,0.1,0,0],["2026-12-22T05:00:17Z",6,43,33.4,1.4,0,0],["2026-12-22T05:00:32Z",5,43,33.5,0.1,0,0],["2026-12-22T05:00:47Z",8,43,33.4,2.5,0,0],["2026-12-22T05:01:02Z",7,43,33.6,0,0,0],["2026-12-22T05:01:17Z",5,43,33.5,0.1,0,0],["2026-12-22T06:00:02Z",36,48,31.4,0.1,0,null],["2026-12-22T06:00:17Z",31,48,31.8,0.4,4,null],["2026-12-22T06:00:32Z",35,48,31.9,0.4,2,0],["2026-12-22T06:00:47Z",24,46,33,0.3,0,0],["2026-12-22T06:01:02Z",17,46,33.4,0.1,0,0],["2026-12-22T06:01:17Z",17,46,32.9,0.1,0,0],["2026-12-22T06:01:32Z",16,null,null,0.1,0,null],["2026-12-22T07:00:02Z",37,44,32.5,0.3,0,0],["2026-12-22T07:00:17Z",33,45,31.8,0.1,0,0],["2026-12-22T07:00:32Z",48,46,31.1,0.1,0,0],["2026-12-22T07:00:47Z",55,47,30.5,0.4,0,0],["2026-12-22T07:01:02Z",55,46,31.2,0.1,0,0],["2026-12-22T07:01:17Z",51,47,30.3,0.1,0,0],["2026-12-22T08:00:02Z",49,56,25.8,0.1,0,0],["2026-12-22T08:00:17Z",53,57,25.1,0.1,0,0],["2026-12-22T08:00:32Z",51,58,24.5,0,1,0],["2026-12-22T08:00:47Z",55,58,24.2,0,0,0],["2026-12-22T08:01:02Z",57,59,23.4,0,0,0],["2026-12-22T08:01:17Z",57,58,24.4,0.1,0,0],["2026-12-22T09:00:02Z",43,54,27,0.2,0,0],["2026-12-22T09:00:17Z",37,55,26.4,0.3,0,0],["2026-12-22T09:00:32Z",38,54,27.8,0.3,0,0],["2026-12-22T09:00:47Z",54,54,27.6,0.2,0,0],["2026-12-22T09:01:02Z",56,55,26.2,0.1,0,0],["2026-12-22T09:01:17Z",51,56,26.1,0.1,1,0],["2026-12-22T10:00:02Z",30,54,27.7,0.8,0,0],["2026-12-22T10:00:17Z",47,56,26.5,0.2,3,0],["2026-12-22T10:00:32Z",46,54,27.6,0.3,0,0],["2026-12-22T10:00:47Z",46,54,27.6,1.1,0,0],["2026-12-22T10:01:02Z",46,54,27.7,0.7,0,0],["2026-12-22T10:01:17Z",54,55,27,0.3,0,0],["2026-12-22T11:00:02Z",28,56,26.5,0.1,0,0],["2026-12-22T11:00:17Z",33,56,24.9,0.2,0,0],["2026-12-22T11:00:32Z",42,57,25,0.3,1,0],["2026-12-22T11:00:47Z",43,57,25.5,0.1,0,0],["2026-12-22T11:01:02Z",32,57,25.5,0.1,0,0],["2026-12-22T11:01:17Z",36,58,25.4,0.1,0,0],["2026-12-22T12:00:02Z",52,58,26.4,0.9,12,0],["2026-12-22T12:00:17Z",54,59,26.3,1.5,9,0],["2026-12-22T12:00:32Z",55,59,25.9,1.8,3,0],["2026-12-22T12:00:47Z",61,60,24,0.3,0,0],["2026-12-22T12:01:02Z",52,59,25.5,0.4,4,0],["2026-12-22T12:01:17Z",52,60,25.5,2,1,0],["2026-12-22T13:00:02Z",48,64,21.4,0.2,0,0],["2026-12-22T13:00:17Z",49,65,21.1,0.4,0,0],["2026-12-22T13:00:32Z",39,65,21.3,0.3,0,0],["2026-12-22T13:00:47Z",41,65,20.9,0.2,0,0],["2026-12-22T13:01:02Z",33,64,21.5,0.6,0,0],["2026-12-22T13:01:17Z",31,64,21.7,0.2,0,0],["2026-12-22T14:00:02Z",45,58,24.4,0.8,0,0],["2026-12-22T14:00:17Z",40,58,23.7,0.2,0,0],["2026-12-22T14:00:32Z",44,58,24.6,0.2,0,0],["2026-12-22T14:00:47Z",53,59,23.4,0.3,0,0],["2026-12-22T14:01:02Z",52,59,23.5,0.4,0,0],["2026-12-22T14:01:17Z",46,60,23,0.1,0,0],["2026-12-22T15:00:02Z",63,72,19.9,0.5,2,0],["2026-12-22T15:00:17Z",57,72,22.9,0.2,1,0],["2026-12-22T15:00:32Z",71,69,21.3,0.2,1,0],["2026-12-22T15:00:47Z",58,62,22.7,0.1,1,0],["2026-12-22T15:01:02Z",52,62,22.5,0.3,0,0],["2026-12-22T15:01:17Z",42,61,23.5,0.3,0,0],["2026-12-22T16:00:02Z",50,55,28.4,0.1,1,null],["2026-12-22T16:00:17Z",50,55,28.2,0.1,1,null],["2026-12-22T16:00:32Z",49,56,27.7,0.1,0,0],["2026-12-22T16:00:47Z",48,55,28.9,0.1,0,null],["2026-12-22T16:01:02Z",46,55,28.9,0.6,0,null],["2026-12-22T16:01:17Z",45,55,28.9,0.1,0,0],["2026-12-22T16:01:32Z",46,55,28.8,0.1,0,null],["2026-12-22T16:01:47Z",45,null,null,null,null,null]]};
+const H=3600e3;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- status words ---------- */
+const ST={
+  data:['Recorded','M3 8l3.5 3.5L13 5'],
+ part:['Partly recorded','M2 8l2.5 2.5L8 6M10 8h4'],
+  quiet:['Nothing happened','M3 8h10'],
+  failed:['Missed','M8 2l6.5 12h-13zM8 6.5v3.5M8 12v.5'],
+  expired:['Deleted, too old','M8 2a6 6 0 100 12A6 6 0 008 2zM8 4.5V8l3 2'],
+  down:['Not reachable','M8 2a6 6 0 100 12A6 6 0 008 2zM4 4l8 8'],
+  locked:['Locked','M4 7h8v6H4zM6 7V5a2 2 0 014 0v2'],
+  off:['Not switched on','M6 3v10M10 3v10'],
+  na:['Not on this server','M4 8h8'],
+  never:['Before recording began','M8 3v10M8 3L5 6M8 3l3 3'],
+  unread:['Not read yet','M3 8h.5M8 8h.5M13 8h.5']
+};
+const RANK=['down','expired','failed','part','locked','unread','never','data','quiet','off','na'];
+const icon=k=>`<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="${ST[k][1]}"/></svg>`;
+const chip=(k,extra)=>`<span class="st s-${k}">${icon(k)}<span>${esc(extra||ST[k][0])}</span></span>`;
+
+/* ---------- groups and plain names ---------- */
+const GROUPS=[
+ ['machine','Windows machine',{cpu:'Processor',memory:'Memory',memPressure:'Memory pressure',disk:'Disk speed',diskCpu:'Disk and processor detail',volumes:'Disk space',network:'Network traffic',tcp:'Network connections',procs:'Process list',proc10:'Watched programs',procIO:'Watched program activity',events:'Windows events',dumps:'Crash dump list',logs:'Log copies',paths:'Log and config paths',facts:'Server facts',extraCounters:'Extra Windows counters',vm:'Virtual machine'}],
+ ['web','Web (IIS)',{http:'Web request queues',iis:'Web workers',aspnet:'ASP.NET',clr:'.NET programs',iisLog:'IIS log catalogue'}],
+ ['sql','SQL Server',{sqlHost:'SQL host counters',sqlLog:'SQL Server log','sqlDmv.requests':'Running requests','sqlDmv.waits':'Waits','sqlDmv.blocking':'Blocking','sqlDmv.deadlocks':'Deadlocks','sqlDmv.health':'SQL health','sqlDmv.tempdb':'Temporary database','sqlDmv.filestats':'Database file speed','sqlDmv.locks':'Locks','sqlDmv.trans':'Open transactions','sqlDmv.waiting':'Waiting tasks','sqlDmv.workers':'Workers','sqlDmv.schedulers':'Processor queues','sqlDmv.grants':'Memory grants','sqlDmv.semaphores':'Memory queues','sqlDmv.mem':'SQL memory','sqlDmv.memclerks':'Memory users','sqlDmv.latches':'Latches','sqlDmv.pendingio':'Pending disk work','sqlDmv.perfctr':'SQL counters','sqlDmv.conns':'Connections','sqlDmv.rg':'Resource limits','sqlDmv.ag':'Availability groups','sqlDmv.agdetail':'Availability group detail','sqlDmv.facts':'SQL facts','sqlDmv.factsdb':'Database facts','sqlDmv.factscfg':'SQL settings','sqlDmv.qhash':'Busiest queries','sqlDmv.qtext':'Statement text'}],
+ ['redis','Redis',{redis:'Redis readings'}],
+ ['mongo','MongoDB',{mongo:'MongoDB readings',mongoOps:'MongoDB slow operations'}]
+];
+
+/* ---------- zone maths ---------- */
+const ZONES=[['Asia/Dubai','Dubai'],['Europe/London','London'],['UTC','UTC'],['Asia/Kolkata','India'],['America/New_York','New York']];
+function offset(ms,z){const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:z,hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(ms).map(x=>[x.type,x.value]));return Date.UTC(+p.year,p.month-1,+p.day,+p.hour,+p.minute,+p.second)-Math.floor(ms/1000)*1000}
+/* returns {ms,note}; note is set when the local time was skipped or happens twice */
+function toUtc(d,t,z){const wall=Date.parse(d+'T'+t+':00Z');const c=[...new Set([offset(wall-12*H,z),offset(wall+12*H,z)])].map(o=>wall-o);const ok=c.filter(x=>x+offset(x,z)===wall).sort((a,b)=>a-b);
+ if(!ok.length)return{ms:Math.max(...c),note:'The clock skipped that time. Using one hour later.'};
+ if(ok.length>1)return{ms:ok[0],note:'That time happens twice. Using the first one.'};
+ return{ms:ok[0],note:''}}
+const fmt=(ms,z,o)=>new Intl.DateTimeFormat('en-GB',{timeZone:z,hourCycle:'h23',...o}).format(ms);
+const dayTime=(ms,z)=>fmt(ms,z,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).replace(',','');
+const hm=(ms,z)=>fmt(ms,z,{hour:'2-digit',minute:'2-digit'});
+const inputDate=(ms,z)=>new Intl.DateTimeFormat('en-CA',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit'}).format(ms);
+
+/* ---------- servers ---------- */
+const hourOf=s=>Date.parse(s+':00:00Z');
+const word=(s,r)=>s==='data'?'data':s==='no_events'?'quiet':s==='collection_failed'?'failed':s==='restricted'?(r==='statement-text-not-served'?'policy':'locked'):r==='not-applicable'?'na':'off';
+const DAY_FROM=Date.parse('2026-12-21T21:00:00Z'),DAY_TO=Date.parse('2026-12-22T17:00:00Z'),NOW=DAY_TO+25*60e3;
+const BEGAN=Date.parse('2026-12-13T08:00:00Z'),KEPT=Date.parse('2026-12-15T17:00:00Z'),CUT=Date.parse(REAL.week.coverageTo),FIRST=Date.parse('2000-01-01T00:00:00Z'),LAST=Date.parse('2100-01-01T00:00:00Z');
+/* This PC: real hours where we have them, the day's pattern repeated elsewhere */
+function pcCov(){const o={};for(const[k,d]of Object.entries(REAL.day.cov)){const day=d.map(([f,t,s,r])=>[hourOf(f),hourOf(t),word(s,r),r]);const w=(REAL.week.cov[k]||[]).map(([f,t,s,r])=>[hourOf(f),hourOf(t),word(s,r),r]);
+ if(day.every(p=>['off','na','policy'].includes(p[2]))&&!w.some(p=>p[2]==='failed'||p[2]==='data')){o[k]=[[FIRST,LAST,day[0][2],day[0][3]]];continue}
+ const fill=(a,b)=>{const out=[];for(let n=-12;n<12;n++)for(const[f,end,s,r]of day){const t=end>=DAY_TO?DAY_FROM+24*H:end;const x=Math.max(a,f+n*24*H),y=Math.min(b,t+n*24*H);if(x<y)out.push([x,y,s,r])}return out};
+ const wk=w.map(([f,t,s,r])=>[Math.max(f,KEPT),Math.min(t,CUT),s,r]).filter(p=>p[0]<p[1]);
+ o[k]=[[FIRST,BEGAN,'never'],[BEGAN,KEPT,'expired'],...wk,...fill(wk.length?CUT:KEPT,DAY_FROM),...day,...fill(DAY_TO,NOW+24*H)]}
+ return o}
+const all=(st,r)=>[[FIRST,LAST,st,r||'']];
+function madeUp(over){const o={};for(const g of GROUPS)for(const k of Object.keys(g[2]))o[k]=all(k==='sqlDmv.qtext'?'policy':['events','dumps','sqlDmv.deadlocks','sqlDmv.health'].includes(k)?'quiet':'data',k==='sqlDmv.qtext'?'statement-text-not-served':'');
+ return Object.assign(o,over||{})}
+const SQLKEYS=Object.keys(GROUPS[2][2]);
+const thisPc=()=>({id:'pc',name:'This PC',here:true,cov:pcCov()});
+const webServer=()=>({id:'web',name:'UK-WEB-01',made:true,cov:madeUp({...Object.fromEntries(SQLKEYS.map(k=>[k,all('na','not-applicable')])),
+ redis:[[FIRST,Date.parse('2026-12-22T07:00:00Z'),'data'],[Date.parse('2026-12-22T07:00:00Z'),Date.parse('2026-12-22T09:00:00Z'),'failed'],[Date.parse('2026-12-22T09:00:00Z'),LAST,'data']]})});
+function sqlServer(){const o={};for(const k of SQLKEYS)if(k!=='sqlDmv.qtext')o[k]=all('locked','sql-folder-locked');
+ for(const k of ['http','iis','aspnet','clr','iisLog','redis','mongo','mongoOps'])o[k]=all('na','not-applicable');
+ return{id:'sql',name:'UK-SQL-01',made:true,cov:madeUp(o)}}
+const MAKE={'This PC':thisPc,'UK-WEB-01':webServer,'UK-SQL-01':sqlServer};
+
+function cellStatus(sp,a,b,cut){const found=new Set();if(cut&&a>=cut)return'unread';for(const[f,t,s]of sp)if(f<b&&t>a&&s!=='policy')found.add(s);
+ return RANK.find(x=>found.has(x))||'na'}
+const worst=list=>{const live=list.filter(x=>x!=='off'&&x!=='na');return RANK.find(x=>(live.length?live:list).includes(x))||'na'};
+
+/* ---------- screen states ---------- */
+const STATES=['results','web server','sql locked','everything recorded','older than kept','not read yet','not reachable','too many reads','bad range','loading','first visit','blackbox list'];
+let S={};
+function preset(name){
+ const base={name,zone:'Asia/Dubai',from:DAY_FROM,to:DAY_TO,servers:[thisPc(),webServer()],sel:'pc',open:null,view:'machine',only:'all',hour:null,shown:6,table:false,error:null,menu:false,draft:null};
+ if(name==='web server'){base.sel='web';base.view='redis';base.open='redis';base.table=true}
+ if(name==='sql locked'){base.servers=[sqlServer()];base.sel='sql';base.view='sql';base.open='sql'}
+ if(name==='everything recorded'){base.servers=[{id:'web',name:'UK-WEB-01',made:true,cov:madeUp()}];base.sel='web';base.table=true}
+ if(name==='older than kept'){base.from=Date.parse('2026-12-12T20:00:00Z');base.to=Date.parse('2026-12-17T20:00:00Z');base.servers=[thisPc()]}
+ if(name==='not read yet'){base.from=Date.parse('2026-12-15T19:00:00Z');base.to=DAY_TO;base.servers=[{...thisPc(),cut:CUT}]}
+ if(name==='not reachable'){base.servers=[thisPc(),{id:'sql',name:'UK-SQL-01',made:true,down:true}];base.sel='sql'}
+ if(name==='too many reads')base.error='busy';
+ if(name==='loading')base.error='loading';
+ if(name==='first visit')base.error='first';
+ if(name==='bad range'){base.from=DAY_TO;base.to=DAY_FROM;base.error='range'}
+ return base}
+
+/* ---------- fixes ---------- */
+const FIX={
+ part:s=>['Check this recorder','The recorder could not read some parts in some hours. Opens Blackbox status and runs its check for '+s.name+'. Missed hours cannot be filled in.'],
+ off:s=>s.here?['Change what is recorded','Opens Blackbox status, then What to record, for this PC. Recording starts from now; earlier hours stay empty.']:['How to switch it on','View only from here. Open Unravis on '+s.name+' and change what is recorded. Recording starts from then.'],
+ sqloff:s=>['Set up SQL recording','Opens the SQL recording setup on Blackbox status for '+s.name+'. Earlier hours stay empty.'],
+ failed:s=>['Check this recorder','The recorder could not read this in those hours. Opens Blackbox status and runs its check for '+s.name+'. Missed hours cannot be filled in.'],
+ expired:s=>['Keep recordings longer','Opens "How long it keeps" on Blackbox status. Deleted hours cannot come back; this protects newer ones.'],
+ locked:s=>['How to unlock','This account may not read the SQL folder on '+s.name+'. Start Unravis with "Run as administrator", then look back again.'],
+ never:s=>['Start where recording began','']
+};
+
+/* ---------- rendering ---------- */
+function buckets(){const hs=[];for(let t=Math.floor(S.from/H)*H;t<S.to;t+=H)hs.push(t);
+ if(hs.length<=36)return hs.map(t=>({a:t,b:t+H,unit:'hour'}));
+ const size=hs.length>62*24?7:1,m=new Map();let n=0,last='';for(const t of hs){const d=inputDate(t,S.zone);if(d!==last){last=d;n++}const k=Math.floor((n-1)/size);if(!m.has(k))m.set(k,{a:t,b:t+H,unit:size>1?'week':'day'});else m.get(k).b=t+H}return[...m.values()]}
+function server(){return S.servers.find(x=>x.id===S.sel)||S.servers[0]}
+function groupOf(srv,g,bk){const rows=Object.entries(g[2]).filter(([k])=>srv.cov[k]).map(([k,name])=>{const sp=srv.cov[k];const cells=bk.map(x=>cellStatus(sp,x.a,x.b,srv.cut));return{key:k,name,cells,policy:sp.every(p=>p[2]==='policy'),status:(w=>w==='failed'&&cells.some(x=>x==='data'||x==='quiet')?'part':w)(worst(cells)),why:sp[0][3]}});
+ const live=rows.filter(r=>!r.policy);
+ const cells=bk.map((_,i)=>{const c=live.map(r=>r.cells[i]),w=worst(c);return w==='failed'&&c.some(x=>x==='data'||x==='quiet')?'part':w});
+ return{key:g[0],name:g[1],rows,cells,status:worst(cells),someOff:live.some(r=>r.status==='off')}}
+function partly(g){const bad=g.rows.filter(r=>r.status===g.status||g.status==='part'&&r.status==='failed');return`${ST[g.status][0]}: ${bad.length===1?bad[0].name:bad.length+' parts'}`}
+function serverHead(srv){if(srv.down)return chip('down');const bk=buckets();const st=GROUPS.map(g=>groupOf(srv,g,bk).status);
+ const bad=st.filter(x=>['failed','part','expired','locked','never','unread'].includes(x));
+ if(!bad.length)return chip('data',st.includes('off')?'Nothing lost':'Complete');
+ const k=RANK.find(x=>bad.includes(x));return chip(k==='unread'||k==='locked'?k:'failed',k==='unread'?'Read in part':k==='locked'?'Partly locked':'Some parts missing')}
+function spoken(cells,bk){const out=[];for(let i=0;i<cells.length;){let j=i;while(cells[j+1]===cells[i])j++;out.push(ST[cells[i]][0]+' '+dayTime(bk[i].a,S.zone)+' to '+dayTime(bk[j].b,S.zone));i=j+1}return out.join(', ')}
+const strip=(cells,bk)=>`<div class="strip"${bk?` role="img" aria-label="${spoken(cells,bk)}"`:' aria-hidden="true"'}>${cells.map((c,i)=>`<i class="c-${c}"${bk?` data-hour="${bk[i].a}" title="${dayTime(bk[i].a,S.zone)}: ${ST[c][0]}"`:''}></i>`).join('')}</div>`;
+function fixButton(srv,g){let k=g.status;if(k==='expired'&&srv.id==='pc'&&S.from<KEPT)return'';if(k==='data'&&g.someOff)k='off';if(g.key==='sql'&&k==='off')k='sqloff';const f=FIX[k];if(!f||srv.made&&k==='never')return'';return`<button class="fix" data-fix="${k}" data-opens-dialog aria-haspopup="dialog" aria-label="${f(srv)[0]}: ${g.name}">${f(srv)[0]}</button>`}
+
+function coverage(){const srv=server(),bk=buckets(),z=S.zone;
+ const gs=GROUPS.map(g=>groupOf(srv,g,bk)).sort((a,b)=>RANK.indexOf(a.status)-RANK.indexOf(b.status));
+ const step=Math.ceil(bk.length/5);
+ let h=`<section class="panel" aria-label="What was recorded"><div class="grid"><div class="st"><h2>What was recorded</h2><button class="help" data-legend data-opens-dialog aria-haspopup="dialog" aria-label="What the marks mean">?</button></div>
+ <div class="axis" role="group" aria-label="Pick a time to read from. Arrow keys move.">${bk.map((b,i)=>`<button data-hour="${b.a}" tabindex="${(S.hour===null?i===0:S.hour===b.a)?0:-1}" aria-pressed="${S.hour===b.a}" aria-label="Read from ${dayTime(Math.max(b.a,S.from),z)}">${S.hour===b.a||!(i%step)?b.unit==='hour'?hm(b.a,z):fmt(b.a,z,{day:'numeric',month:'short'}):''}</button>`).join('')}</div><span class="muted">Pick ${bk[0].unit==='hour'?'an hour':'a '+bk[0].unit}, ${ZONES.find(x=>x[0]===z)[1]}</span><span></span>`;
+ for(const g of gs){const open=S.open===g.key;
+  const label=g.status==='data'&&g.someOff?'Recorded, some off':['failed','part','expired'].includes(g.status)?partly(g):ST[g.status][0];
+  h+=`<button class="gname" data-group="${g.key}" aria-expanded="${open}"><span class="chev">&#9656;</span>${g.name}</button>${strip(g.cells,bk)}${chip(g.status,label)}${fixButton(srv,g)||'<span></span>'}`;
+  const same=g.rows.length>3&&g.rows.every(r=>r.policy||r.status===g.rows[0].status)&&!['data','quiet','part'].includes(g.status);
+  if(open&&same)h+=`<span class="sub">All ${g.rows.length} parts</span>${strip(g.cells,bk)}${chip(g.status)}<span></span>`;
+  if(open&&!same)for(const r of g.rows){h+=`${['data','part'].includes(r.status)?`<button class="link sub" data-part="${r.key}" aria-label="Read ${r.name}">${r.name}</button>`:`<span class="sub">${r.name}</span>`}${r.policy?'<span class="muted">Never shown, by rule.</span>':strip(r.cells,bk)}${r.policy?`<span class="st s-locked">${icon('locked')}<span>Hidden by rule</span></span><button class="link fix" data-why data-opens-dialog aria-haspopup="dialog">Why?</button>`:chip(r.status)+'<span></span>'}`}
+ }
+ return h+'</div></section>'}
+
+/* This PC rows are real readings, repeated on other days; the other servers are made up */
+const VIEWS={
+ machine:['Machine','cpu',['Processor','Memory used','Disk delay','Web queue']],
+ redis:['Redis','redis',['Clients','Memory','Commands a second','Waiting clients']],
+ mongo:['MongoDB','mongo',['Connections','Operations a second','Readers waiting','Writers waiting']],
+ sql:['SQL','sqlDmv.requests',['Running requests','Blocked sessions','Longest wait','Statement text']]
+};
+/* the four hours the real day does not reach repeat the four before them */
+const PC_ROWS=[...REAL.rows,...REAL.rows.filter(r=>{const h=new Date(r[0]).getUTCHours();return h>=13&&h<17}).map(r=>[new Date(Date.parse(r[0])+4*H).toISOString(),...r.slice(1)])].sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]));
+function* stream(srv,from,to){const cov=srv.cov[viewOf()[1]]||[],ok=t=>['data','quiet'].includes(cellStatus(cov,t,t+1,srv.cut));
+ if(srv.id==='pc'&&S.view==='machine'){for(let day=Math.floor((from-DAY_FROM)/(24*H));DAY_FROM+day*24*H<to;day++)for(const r of PC_ROWS){const t=Date.parse(r[0])+day*24*H;if(t>=from&&t<to&&ok(t))yield{t,s:srv.name,v:[r[1]+'%',r[2]+'%',r[4]+' ms',r[6]??'Not read']}}return}
+ for(let t=Math.ceil(from/(15e3))*15e3+7000;t<to;t+=15000){if(!ok(t)||t%H>9e4){t=Math.ceil((t+1)/H)*H-8000;continue}const i=Math.floor(t/15000)%97;
+  yield{t,s:srv.name,v:S.view==='part'?[(SAMPLE[S.part]||['Sample not in this prototype'])[i%2]]:S.view==='machine'?[18+i*7%23+'%','61%',(0.4+i%3/10).toFixed(1)+' ms',i%4]:S.view==='redis'?[41+i%5,'212 MB',880+i*13%90,i%2]:S.view==='mongo'?[118+i%4,240+i*11%60,0,i%3]:[6+i%3,i%4===0?1:0,(12+i*9%40)+' ms','Hidden']}}}
+const SAMPLE={procs:['w3wp.exe 14%, sqlservr.exe 9%','w3wp.exe 31%, sqlservr.exe 8%'],proc10:['w3wp.exe 12%, unravis.exe 0.2%','w3wp.exe 29%, unravis.exe 0.2%'],events:['No new Windows events','No new Windows events'],dumps:['No new crash dumps','No new crash dumps']};
+const partName=k=>GROUPS.map(g=>g[2][k]).find(Boolean);
+const viewOf=()=>S.view==='part'?[partName(S.part),S.part,['What was read']]:VIEWS[S.view];
+function shownServers(){return S.servers.filter(x=>!x.down&&(S.only==='all'||x.id===S.only))}
+function rowsFor(from,to,n){const its=shownServers().map(s=>{const g=stream(s,from,to);return{g,h:g.next()}});const out=[];
+ while(out.length<n){let best=null;for(const x of its)if(!x.h.done&&(!best||x.h.value.t<best.h.value.t))best=x;if(!best)break;out.push(best.h.value);best.h=best.g.next()}return out}
+function missing(from){return shownServers().filter(s=>stream(s,from,S.to).next().done).map(srv=>{const k=viewOf()[1];const st=worst(buckets().map(x=>cellStatus(srv.cov[k]||[],x.a,x.b,srv.cut)));
+ const f=st==='off'&&S.view==='sql'?'sqloff':st;return`<div class="note info">${chip(st)}<span>${st==='data'?'This prototype has no sample readings at this time for '+esc(srv.name):'No readings to show for '+esc(srv.name)}.</span>${FIX[f]?`<button data-fix="${f}" data-sid="${srv.id}" data-opens-dialog aria-haspopup="dialog">${FIX[f](srv)[0]}</button>`:''}</div>`}).join('')}
+function timeline(){const z=S.zone,from=Math.max(S.hour??S.from,S.from),up=S.servers.filter(x=>!x.down);
+ const seg=(attr,list,cur,label)=>`<div class="seg" role="group" aria-label="${label}">${list.map(([k,n])=>`<button data-${attr}="${k}" aria-pressed="${cur===k}">${n}</button>`).join('')}</div>`;
+ let h=`<section class="panel" aria-label="Readings"><div class="tl-head"><h2>Readings, oldest first</h2>${seg('view',[...Object.entries(VIEWS).map(([k,v])=>[k,v[0]]),...(S.view==='part'?[['part',partName(S.part)]]:[])],S.view,'Show')}${up.length>1&&S.table?seg('only',[['all','All servers'],...up.map(x=>[x.id,x.name])],S.only,'Servers in the list'):''}${S.table?'':'<button id="showr">Show readings</button>'}</div>`;
+ if(!S.table)return h+'</section>';
+ const got=rowsFor(from,S.to,S.shown+1),shown=got.slice(0,S.shown);h+=missing(from);
+ if(!shown.length)return h+'</section>';
+ h+=`<table id="tbl" tabindex="-1"><thead><tr><th>Time (${ZONES.find(x=>x[0]===z)[1]})</th><th>Server</th>${viewOf()[2].map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${shown.map(r=>`<tr><td class="n" title="${new Date(r.t).toISOString().slice(0,19)} UTC">${fmt(r.t,z,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}).replace(',','')}</td><td>${r.s}</td>${r.v.map(v=>v==='Hidden'?`<td><button class="link" data-why data-opens-dialog aria-haspopup="dialog">Hidden</button></td>`:`<td class="n">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+ h+=`<div class="more">${got.length>shown.length?'<button id="more">Load more</button>':''}<span class="muted">Shown up to ${dayTime(shown.at(-1).t,z)}.</span></div>`;
+ return h+'</section>'}
+
+const fields=()=>S.draft||{fd:inputDate(S.from,S.zone),ft:hm(S.from,S.zone),td:inputDate(S.to,S.zone),tt:hm(S.to,S.zone)};
+function form(){const z=S.zone,v=fields(),names=S.servers.map(x=>x.name);
+ return`<div class="titlerow"><h1>Look back</h1></div>
+ <form class="panel" id="f" novalidate><div class="range">
+  <div class="field"><span>From</span><span class="pair"><input type="date" id="fd" value="${v.fd}" aria-label="From date" aria-describedby="utc"><input type="time" id="ft" value="${v.ft}" aria-label="From time" aria-describedby="utc"></span></div>
+  <div class="field"><span>To</span><span class="pair"><input type="date" id="td" value="${v.td}" aria-label="To date" aria-describedby="utc"><input type="time" id="tt" value="${v.tt}" aria-label="To time" aria-describedby="utc"></span></div>
+  <label class="field"><span>Time zone</span><select id="tz">${ZONES.map(([v,n])=>`<option value="${v}"${v===z?' selected':''}>${n}</option>`).join('')}</select></label>
+  <div class="field"><span>Servers</span><button type="button" id="pick" aria-expanded="${S.menu}">${names.length===1?esc(names[0]):names.length+' servers'} &#9662;</button>${S.menu?`<div class="menu">${Object.keys(MAKE).map(n=>`<label><input type="checkbox" data-srv="${n}"${names.includes(n)?' checked':''}> ${n}</label>`).join('')}<span class="muted">Keep at least one. Up to 16.</span><button type="button" id="done">Done</button></div>`:''}</div>
+  <button class="${['busy','loading'].includes(S.error)||S.name==='not reachable'||S.name==='not read yet'?'':'primary'}" id="go">Look back</button>
+ </div><div class="utc" id="utc"></div></form>`}
+function utcLine(){const z=$('#tz').value,ids=['fd','ft','td','tt'],v=Object.fromEntries(ids.map(i=>[i,$('#'+i).value]));
+ let msg='',a,b;if(ids.some(i=>!v[i]))msg='Fill in both dates and times.';else{a=toUtc(v.fd,v.ft,z);b=toUtc(v.td,v.tt,z);
+  if(!(a.ms<b.ms))msg='"To" must be after "From".';else if(a.ms>=NOW)msg='That time has not happened yet.';else if(b.ms-a.ms>366*24*H)msg='Pick 366 days or less.'}
+ const extra=msg?'':S.zoned?'Same moments, shown in the new zone.':a.note||b.note||(b.ms>NOW?'The end is in the future. Reading up to now.':'');
+ $('#utc').innerHTML=msg?`<span class="st s-failed">${icon('failed')}<span>${msg}</span></span><button type="button" class="link" id="fixrange">Use the last 24 hours</button>`
+  :`<span>UTC: ${dayTime(a.ms,'UTC')} to ${dayTime(b.ms,'UTC')}. End not included.</span><button type="button" class="help" data-utc data-opens-dialog aria-haspopup="dialog" aria-label="What is UTC?">?</button>${extra?`<span>${extra}</span>`:''}`;
+ $('#go').disabled=!!msg;ids.forEach(i=>$('#'+i).setAttribute('aria-invalid',!!msg));
+ const old=!!S.draft&&!msg&&(a.ms!==S.from||Math.min(b.ms,NOW)!==S.to);const res=$('#res');if(res){res.classList.toggle('stale',old);$('#old').hidden=!old}
+ return{a:a?.ms,b:b?.ms,msg}}
+function typed(){S.draft=Object.fromEntries(['fd','ft','td','tt'].map(i=>[i,$('#'+i).value]));utcLine()}
+
+function body(){
+ if(S.error==='first')return`<div class="note info"><span>Pick a time and press Look back.</span></div>`;
+ if(S.error==='loading')return`<section class="panel" role="status"><div class="st"><h2>Reading 2 servers, one at a time</h2></div><div class="skel"></div><div class="skel"></div><div class="skel"></div><button class="primary" id="stop">Stop reading</button></section>`;
+ if(S.error==='busy')return`<div class="note">${chip('failed','Another look back is running')}<span>One runs at a time. Wait, then retry.</span><button class="primary" data-retry>Try again</button></div>`;
+ if(S.error==='range')return'';
+ const srv=server();
+ let h=`<div class="servers" role="group" aria-label="Servers">${S.servers.map(x=>`<button class="srv" aria-pressed="${x.id===srv.id}" data-tab="${x.id}"><b>${x.name}</b>${serverHead(x)}</button>`).join('')}</div>`;
+ if(srv.down)return h+`<div class="note bad">${chip('down')}<span>UK-SQL-01 did not answer. The others were read.</span><button class="primary" data-retry>Try again</button><button data-tab="pc">Show This PC</button><button data-conn data-opens-dialog aria-haspopup="dialog">Change the whole connection</button><span class="muted">This could also be the wrong address or port.</span></div>`;
+ if(srv.cut)h+=`<div class="note">${chip('unread','Read up to '+dayTime(srv.cut,S.zone))}<span>Too much to read at once. Nothing is lost.</span><button class="primary" id="rest">Read the rest</button></div>`;
+ if(srv.id==='pc'&&S.from<KEPT)h+=`<div class="note">${chip('expired','Kept since '+dayTime(KEPT,S.zone))}<span>Older readings were deleted.</span><button data-fix="expired" data-opens-dialog aria-haspopup="dialog">Keep recordings longer</button>${S.to>KEPT?'<button data-kept>Start from kept hours</button>':''}</div>`;
+ return h+coverage()+timeline()}
+
+function listScreen(){return`<div class="card"><h1>Blackbox</h1><section class="panel"><b>web</b> <span class="muted">this PC</span> ${chip('data','Recording')}<div class="btns"><button data-other="Blackbox status">Open status</button><button data-other="charts">Open charts</button><button class="primary" id="lookback">Look back</button></div></section></div>`}
+
+function render(){
+ $('header .muted').textContent=S.name==='blackbox list'?'Blackbox':'Blackbox / Look back';
+ $('#back').hidden=S.name==='blackbox list';
+ if(S.name==='blackbox list'){$('#main').innerHTML=listScreen();return}
+ $('#main').innerHTML=form()+'<div class="note info" id="old" hidden>Press Look back to update what is below.</div><div id="res">'+body()+'</div>';utcLine()}
+
+/* ---------- events ---------- */
+let opener=null;
+function dialog(title,html,from){opener=from;$('#dlg-t').textContent=title;$('#dlg-b').innerHTML=html;$('#dlg').showModal()}
+$('#dlg-x').onclick=()=>$('#dlg').close();
+$('#dlg').addEventListener('close',()=>{if(opener&&opener.isConnected)opener.focus()});
+function go(name){S=preset(name);$('#proto').value=name;render()}
+function redraw(sel){render();if(sel)document.querySelector(sel)?.focus({preventScroll:true})}
+const say=x=>{$('#say').textContent='';setTimeout(()=>$('#say').textContent=x,50)};
+function apply(keep){if(keep!==true)S.hour=null;S.draft=null;S.error=null;S.menu=false;S.shown=6;S.name='results';redraw('#go');say('Showing '+dayTime(S.from,S.zone)+' to '+dayTime(S.to,S.zone))}
+document.addEventListener('submit',e=>{e.preventDefault();const r=utcLine();if(r.msg){say(r.msg);return}S.from=r.a;S.to=Math.min(r.b,NOW);S.zone=$('#tz').value;S.servers.forEach(x=>delete x.cut);apply()});
+document.addEventListener('input',e=>{if(['fd','ft','td','tt'].includes(e.target.id))typed()});
+document.addEventListener('change',e=>{const n=e.target.dataset.srv;
+ if(n){if(e.target.checked)S.servers.push(MAKE[n]());else if(S.servers.length>1)S.servers=S.servers.filter(x=>x.name!==n);S.sel=server().id;S.only='all';redraw(`[data-srv="${n}"]`)}
+ else if(e.target.id==='tz'){const z=e.target.value;if(S.draft){const d=S.draft,c=(x,y)=>x&&y?toUtc(x,y,S.zone).ms:null,a=c(d.fd,d.ft),b=c(d.td,d.tt);S.draft=a&&b?{fd:inputDate(a,z),ft:hm(a,z),td:inputDate(b,z),tt:hm(b,z)}:d}S.zone=z;S.zoned=true;redraw('#tz')}
+ else if(e.target.closest('#f'))typed()});
+document.addEventListener('focusin',e=>{if(S.menu&&!e.target.closest('.menu')&&e.target.id!=='pick'&&e.target!==document.body){S.menu=false;document.querySelector('.menu')?.remove();$('#pick')?.setAttribute('aria-expanded','false')}});
+document.addEventListener('click',e=>{if(e.target.matches('.strip i[data-hour]')){pickHour(+e.target.dataset.hour);return}
+ const b=e.target.closest('button');if(S.menu&&!e.target.closest('.menu')&&b?.id!=='pick'){S.menu=false;document.querySelector('.menu')?.remove()}if(!b||b.id==='dlg-x'||b.id==='go')return;const d=b.dataset;
+ if(b.id==='done'){S.menu=false;redraw('#pick')}
+ else if(b.id==='pick'){S.menu=!S.menu;redraw('#pick')}
+ else if(d.tab){S.sel=d.tab;S.only=d.tab;S.shown=6;redraw(`[aria-pressed][data-tab="${d.tab}"]`)}
+ else if(d.group){S.open=S.open===d.group?null:d.group;redraw(`[data-group="${d.group}"]`)}
+ else if(d.part){S.view='part';S.part=d.part;S.table=true;S.shown=6;redraw('[data-view="part"]');toReadings()}
+ else if(b.id==='showr'){S.table=true;redraw('[data-view][aria-pressed="true"]')}
+ else if(d.hour)pickHour(+d.hour)
+ else if(d.view){S.table=true;S.view=d.view;S.shown=6;redraw(`[data-view="${d.view}"]`)}
+ else if(d.only){S.only=d.only;S.shown=6;redraw(`[data-only="${d.only}"]`)}
+ else if(b.id==='more'){S.shown+=12;redraw($('#tbl')&&rowsFor(Math.max(S.hour??S.from,S.from),S.to,S.shown+1).length>S.shown?'#more':'#tbl')}
+ else if(d.fix){const srv=S.servers.find(x=>x.id===d.sid)||server();const[t,x]=FIX[d.fix](srv);dialog(t,`<p>${x}</p>`,b)}
+ else if(d.legend!==undefined){dialog('What the marks mean',`<div class="legend">${Object.keys(ST).filter(k=>k!=='down').map(k=>strip([k,k,k])+`<span>${ST[k][0]}</span>`).join('')}</div><p>One mark is one hour, or more for long ranges.</p>`,b)}
+ else if(d.utc!==undefined){dialog('What is UTC?','<p>The one clock every recording uses. It does not change with summer time.</p>',b)}
+ else if(d.why!==undefined){dialog('Statement text is hidden','<p>SQL statement text can hold personal data. Unravis does not show it here. There is nothing to fix.</p>',b)}
+ else if(d.conn!==undefined){dialog('Change the whole connection','<p>Opens the full connection form for UK-SQL-01, in the same window.</p>',b)}
+ else if(d.retry!==undefined){if(S.servers.some(x=>x.down)){S.servers=[S.servers[0],sqlServer()]}apply()}
+ else if(b.id==='rest'){delete server().cut;apply(true);say('All hours are read.')}
+ else if(d.kept!==undefined){S.from=KEPT;apply()}
+ else if(b.id==='stop'){S.error='first';redraw('#go')}
+ else if(b.id==='fixrange'){S.from=NOW-24*H;S.to=NOW;apply()}
+ else if(b.id==='back'){go('blackbox list');$('#lookback').focus()}
+ else if(b.id==='lookback'){go('results');$('#go').focus()}
+ else if(d.other){dialog(d.other==='charts'?'Charts':'Blackbox status','<p>This screen exists today and does not change.</p>',b)}
+});
+function toReadings(){document.querySelector('[aria-label="Readings"]')?.scrollIntoView({block:'nearest'})}
+function pickHour(h){S.table=true;S.hour=h;S.shown=6;redraw(`.axis [data-hour="${h}"]`);toReadings()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.menu){S.menu=false;redraw('#pick')}
+ const b=e.target.closest?.('.axis button');if(b&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){e.preventDefault();const n=e.key==='ArrowLeft'?b.previousElementSibling:b.nextElementSibling;if(n){b.tabIndex=-1;n.tabIndex=0;n.focus()}}});
+$('#proto').innerHTML=STATES.map(s=>`<option>${s}</option>`).join('');
+$('#proto').onchange=e=>{location.hash=encodeURIComponent(e.target.value);go(e.target.value)};
+const h0=decodeURIComponent(location.hash.slice(1));
+go(STATES.includes(h0)?h0:'results');
+</script>
+</body>
+</html>

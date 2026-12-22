@@ -1,0 +1,78 @@
+{
+ "html": "blackbox-history-PROTOTYPE.html",
+ "htmlSha256": "8f855619b7ce491298e303784c2f15d1315ee6dbe6112f3628f078c9bdfa2529",
+ "generatedAt": "2026-12-22T17:36:29.401Z",
+ "tabOrder": [
+  "select#proto \"resultsweb serversql lockedeverything re\"",
+  "button#back \"Back to Blackbox\"",
+  "input#fd \"From date\"",
+  "input#fd \"From date\"",
+  "input#fd \"From date\"",
+  "input#fd \"From date\"",
+  "input#ft \"From time\"",
+  "input#ft \"From time\"",
+  "input#ft \"From time\"",
+  "input#ft \"From time\"",
+  "input#td \"To date\"",
+  "input#td \"To date\"",
+  "input#td \"To date\"",
+  "input#td \"To date\"",
+  "input#tt \"To time\"",
+  "input#tt \"To time\"",
+  "input#tt \"To time\"",
+  "input#tt \"To time\"",
+  "select#tz \"DubaiLondonUTCIndiaNew York\"",
+  "button#pick \"2 servers ▾\"",
+  "button#go \"Look back\"",
+  "button \"What is UTC?\"",
+  "button \"This PCSome parts missing\"",
+  "button \"UK-WEB-01Some parts missing\"",
+  "button \"What the marks mean\"",
+  "button \"Read from 22 Dec 01:00\"",
+  "button \"▸Windows machine\"",
+  "button \"Check this recorder: Windows machine\"",
+  "button \"▸Web (IIS)\"",
+  "button \"Check this recorder: Web (IIS)\"",
+  "button \"▸SQL Server\"",
+  "button \"Set up SQL recording: SQL Server\"",
+  "button \"▸Redis\"",
+  "button \"Change what is recorded: Redis\"",
+  "button \"▸MongoDB\"",
+  "button \"Change what is recorded: MongoDB\"",
+  "button \"Machine\"",
+  "button \"Redis\"",
+  "button \"MongoDB\"",
+  "button \"SQL\"",
+  "button#showr \"Show readings\""
+ ],
+ "focusReturn": [
+  {
+   "opener": "What is UTC?",
+   "returned": true
+  },
+  {
+   "opener": "What the marks mean",
+   "returned": true
+  },
+  {
+   "opener": "Check this recorder: Windows machine",
+   "returned": true
+  },
+  {
+   "opener": "Check this recorder: Web (IIS)",
+   "returned": true
+  },
+  {
+   "opener": "Set up SQL recording: SQL Server",
+   "returned": true
+  },
+  {
+   "opener": "Change what is recorded: Redis",
+   "returned": true
+  },
+  {
+   "opener": "Change what is recorded: MongoDB",
+   "returned": true
+  }
+ ]
+}
