@@ -449,16 +449,33 @@ func (st *state) sourcesCmd() *cobra.Command {
 				var d struct {
 					Sources []struct {
 						ID, Label, Database, Collection string
+						Mongo                           *struct{ Generation, Driver, Notice string } `json:"mongo"`
 					} `json:"sources"`
 				}
 				if json.Unmarshal(data, &d) != nil {
 					return pretty(w, data)
 				}
 				rows := make([][]string, len(d.Sources))
+				var notices []string
 				for i, s := range d.Sources {
-					rows[i] = []string{s.ID, s.Label, s.Database, s.Collection}
+					mongo := ""
+					if s.Mongo != nil { // the app's source line: the MongoDB release and the driver that reads it
+						mongo = "MongoDB " + s.Mongo.Generation + ", " + s.Mongo.Driver
+						if s.Mongo.Notice != "" {
+							notices = append(notices, s.ID+": "+s.Mongo.Notice)
+						}
+					}
+					rows[i] = []string{s.ID, s.Label, s.Database, s.Collection, mongo}
 				}
-				return clicore.WriteTable(w, []string{"ID", "LABEL", "DATABASE", "COLLECTION"}, rows)
+				if err := clicore.WriteTable(w, []string{"ID", "LABEL", "DATABASE", "COLLECTION", "MONGODB"}, rows); err != nil {
+					return err
+				}
+				for _, n := range notices { // the same-driver notice the Sources list shows under the source
+					if _, err := io.WriteString(w, clicore.Printable(n)+"\n"); err != nil {
+						return err
+					}
+				}
+				return nil
 			})
 		},
 	})

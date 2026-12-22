@@ -2,6 +2,7 @@ package statuscards
 
 import (
 	"errors"
+	"strings"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -104,6 +105,30 @@ func FixFor(kind, why string) (Fix, error) {
 		}
 	}
 	return Fix{}, ErrUnknownFix
+}
+
+// loginArg is a SQL login as one argument of the command line: bare when it is ASCII letters, digits and _ . @ -, in double quotes when
+// it also has spaces, and the word NAME otherwise. A quote, a backslash (it escapes the closing quote), a dollar, a percent, a leading
+// dash or @ (PowerShell splatting), a non-ASCII letter (a code page can map one to a quote) or a control character would change the
+// command; the login itself is in the status answer's recorder block, sqlLogin.
+func loginArg(login string) string {
+	plain, spaced := login != "", false
+	for _, r := range login {
+		switch {
+		case r == ' ':
+			spaced = true
+		case r == '_' || r == '.' || r == '@' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+		default:
+			plain = false
+		}
+	}
+	switch {
+	case !plain || strings.HasPrefix(login, "-") || strings.HasPrefix(login, "@") || strings.TrimSpace(login) != login:
+		return "NAME"
+	case spaced:
+		return `"` + login + `"`
+	}
+	return login
 }
 
 // fixCommand is the command line that prints the script of a card, for the card's own "fix" line.

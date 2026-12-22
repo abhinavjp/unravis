@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Cases show readings of watched programs",
+  "highlights": [
+    {
+      "label": "Cases",
+      "text": "A Blackbox recording added to a case now brings the readings of the programs it watches: processor, memory, activity and .NET figures. Each program is shown under a made-up label, never its own name or folder."
+    }
+  ]
+}

@@ -268,7 +268,7 @@ func TestBlackboxEventsReads(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart", "DETAIL", "The earlier run did not stop cleanly"} {
+	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart", "MEANING", "The earlier run did not stop cleanly"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
 		}
