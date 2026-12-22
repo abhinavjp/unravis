@@ -77,6 +77,9 @@ func addLocalTimes(v any, loc *time.Location) {
 		for k, e := range t {
 			s, ok := e.(string)
 			if !ok {
+				if k == "query" {
+					continue // the echo of what was asked can be sent back to audit_compare, which takes no other field
+				}
 				addLocalTimes(e, loc)
 				continue
 			}

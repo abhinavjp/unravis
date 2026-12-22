@@ -819,3 +819,36 @@ func TestParseRange(t *testing.T) {
 		}
 	}
 }
+
+// BL-1065 end to end through the command line and the owner side on the demo source.
+func TestRangeFlagsAndZoneReachTheOwner(t *testing.T) {
+	o := newOwner(t, nil)
+	compare := append([]string{"audit", "compare", "--json"}, o.window()...)
+	r := o.run(append(compare, "--observed-ms", "1..", "--api-time-ms", "..900000", "--audit-create-time-ms", "0..900000", "--request-kb", "0..5000", "--response-kb", "..5000")...)
+	if r.code != 0 {
+		t.Fatalf("compare: %+v", r)
+	}
+	seen := o.opsSeen()
+	args, _ := json.Marshal(seen[len(seen)-1]["args"])
+	for _, want := range []string{`"observedMs":{"min":1}`, `"apiTimeMs":{"max":900000}`, `"auditCreateTimeMs":{"max":900000,"min":0}`, `"requestKb":{"max":5000,"min":0}`, `"responseKb":{"max":5000}`} {
+		if !strings.Contains(string(args), want) {
+			t.Errorf("missing %s in %s", want, args)
+		}
+	}
+	id, _ := data(t, r)["resultId"].(string)
+	if r = o.run("audit", "slowest", "--result-id", id, "--limit", "3", "--zone", "Europe/Paris", "--json"); r.code != 0 || !strings.Contains(r.out, "Local") {
+		t.Errorf("zone: %+v", r)
+	}
+	// an unfinished-request age cannot be combined with the completed-only ranges, so it has its own run
+	if r = o.run(append(compare, "--incomplete-age-ms", "0..", "--completion", "incomplete")...); r.code != 0 {
+		t.Errorf("incomplete age: %+v", r)
+	}
+	seen = o.opsSeen()
+	if args, _ = json.Marshal(seen[len(seen)-1]["args"]); !strings.Contains(string(args), `"incompleteAgeMs":{"min":0}`) {
+		t.Errorf("missing incompleteAgeMs in %s", args)
+	}
+	n := len(o.opsSeen())
+	if r = o.run(append(compare, "--observed-ms", "9..1")...); r.code != 2 || len(o.opsSeen()) != n {
+		t.Errorf("a bad range: %+v", r)
+	}
+}
