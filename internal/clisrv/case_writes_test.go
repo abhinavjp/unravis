@@ -248,3 +248,104 @@ func TestCaseWritesRefuseAKeyedCase(t *testing.T) {
 		t.Errorf("writes=%d lines=%+v", writes, log.lines)
 	}
 }
+
+// sentAudit hands every line to the test, so that it can wait for a write that outlives its command.
+type sentAudit chan remoteaudit.Record
+
+func (a sentAudit) Append(r remoteaudit.Record) error { a <- r; return nil }
+
+func (a sentAudit) next(t *testing.T) remoteaudit.Record {
+	t.Helper()
+	select {
+	case r := <-a:
+		return r
+	case <-time.After(30 * time.Second):
+		t.Fatal("no audit line")
+		return remoteaudit.Record{}
+	}
+}
+
+func writeServer(t *testing.T) (*server, sentAudit, InternalCase) {
+	t.Helper()
+	store, err := sqlite.New(sqlite.Options{Root: t.TempDir(), Protector: storetest.RandomProtector(), MinFreeBytes: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	hm, err := hosts.Load(strings.NewReader(`{"version":1,"hosts":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dash := dashboard.New(audit.NewDemo(time.Now().UTC()), nil, caseToken, false, dashboard.WithCases(store, hm, all.Registry()))
+	log := make(sentAudit, 16)
+	real := NewInternalCase(dash, caseToken)
+	return &server{d: Deps{Internal: NewInternalGET(dash, caseToken), InternalCase: real, CaseAudit: log, Now: time.Now}}, log, real
+}
+
+// The command gives up (Ctrl+C, deadline) just as the change is saved: the log must still say it was made.
+func TestCaseWriteIsLoggedWhenTheCommandStopsAfterTheSave(t *testing.T) {
+	s, log, real := writeServer(t)
+	var stop context.CancelFunc
+	s.d.InternalCase = func(ctx context.Context, method, path, expect, contentType string, body io.Reader) (int, []byte, error) {
+		status, resp, err := real(ctx, method, path, expect, contentType, body)
+		stop()
+		if ctx.Err() != nil {
+			return 0, nil, ctx.Err()
+		}
+		return status, resp, err
+	}
+	finished := func(verb string) string {
+		t.Helper()
+		if r := log.next(t); r.Verb != verb+"-start" {
+			t.Fatalf("first line: %+v", r)
+		}
+		r := log.next(t)
+		if r.Verb != verb+"-finish" || r.Outcome != remoteaudit.OK {
+			t.Fatalf("closing line: %+v", r)
+		}
+		return r.Path
+	}
+	// command is the context of one command line call; stop is that call giving up.
+	command := func() context.Context {
+		ctx, cancel := context.WithCancel(context.Background())
+		t.Cleanup(cancel)
+		stop = cancel
+		return ctx
+	}
+	_, _ = s.casesCreate(command(), json.RawMessage(`{"title":"Slow payroll","apply":true}`))
+	id := finished("case-create")
+	for _, move := range []string{"close", "reopen"} {
+		_, _ = s.casesMove(command(), move, json.RawMessage(`{"id":"`+id+`","apply":true}`))
+		finished("case-" + move)
+	}
+}
+
+// A reopen that was saved while the case could not be loaded afterwards is logged as made.
+func TestReopenedNotOpenedIsLoggedAsApplied(t *testing.T) {
+	s, log, real := writeServer(t)
+	ctx := context.Background()
+	made, e := s.casesCreate(ctx, json.RawMessage(`{"title":"Slow payroll","apply":true}`))
+	if e != nil {
+		t.Fatal(e.Message)
+	}
+	arg := json.RawMessage(`{"id":"` + made.(CaseChange).ID + `","apply":true}`)
+	if _, e := s.casesMove(ctx, "close", arg); e != nil {
+		t.Fatal(e.Message)
+	}
+	for len(log) > 0 {
+		<-log
+	}
+	s.d.InternalCase = func(c context.Context, method, path, expect, contentType string, body io.Reader) (int, []byte, error) {
+		if _, _, err := real(c, method, path, expect, contentType, body); err != nil {
+			return 0, nil, err
+		}
+		return http.StatusInternalServerError, []byte(`{"reason":"reopened-not-opened"}`), nil
+	}
+	if _, e := s.casesMove(ctx, "reopen", arg); e == nil {
+		t.Fatal("the person is told the case could not be opened")
+	}
+	log.next(t)
+	if r := log.next(t); r.Verb != "case-reopen-finish" || r.Outcome != remoteaudit.OK || r.Reason != "reopened-not-opened" {
+		t.Fatalf("closing line: %+v", r)
+	}
+}

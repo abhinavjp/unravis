@@ -179,5 +179,5 @@ func ownerName(flag string) string {
 // cliHandlerFor is the command line route of this owner: hello says the --owner of this copy, and app.stop (which quits through
 // stop) works only when that is headless. The desktop shell's owner (--pipe-only with no --owner) is never stopped from the command line.
 func cliHandlerFor(f runFlags, dashboard http.Handler, token string, stop func(), broker *codemode.Broker) http.Handler {
-	return newCLIHandler(dashboard, token, ownerName(f.owner), stop, codeapi.CLI(broker))
+	return newCLIHandler(dashboard, token, ownerName(f.owner), stop, codeapi.CLI(broker), casesAudit(os.Getenv, f.demo))
 }

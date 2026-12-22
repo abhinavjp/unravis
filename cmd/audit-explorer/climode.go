@@ -18,7 +18,7 @@ import (
 // never sees that token: the pipe's peer policy is the gate (BL-318, option B). Identifiers are shown, as in the app for its operator.
 // owner is what the app says of itself in hello: "app", "headless" or "shell". stop starts the normal quit (app.stop of a headless owner).
 // code is the entrance of "unravis code types|run" into the code-mode broker (BL-371); nil answers ENDPOINT_UNAVAILABLE.
-func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), code clisrv.Code) http.Handler {
+func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), code clisrv.Code, caseLog clisrv.CaseAudit) http.Handler {
 	gen := ""
 	if start, err := selfStart(); err == nil && !start.IsZero() {
 		gen = start.UTC().Format(time.RFC3339Nano) // the locator's startTime, so the command line can match the two
@@ -30,7 +30,7 @@ func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), cod
 		InternalPost: clisrv.NewInternalPOST(dashboard, token),
 		InternalCall: clisrv.NewInternalCall(dashboard, token),
 		InternalCase: clisrv.NewInternalCase(dashboard, token),
-		CaseAudit:    casesAudit(os.Getenv),
+		CaseAudit:    caseLog,
 		Stop:         stop,
 		Code:         code,
 		Info: func() clisrv.Info {
@@ -47,7 +47,18 @@ type lazyAudit struct {
 	log    *audit.Log
 }
 
-func casesAudit(getenv func(string) string) clisrv.CaseAudit { return &lazyAudit{getenv: getenv} }
+// A demo run that was given no AUDIT_CONFIG_DIR keeps no log, so that it never writes into the real profile. It has no cases to change:
+// demo cases exist only with AUDIT_CONFIG_DIR set.
+func casesAudit(getenv func(string) string, demo bool) clisrv.CaseAudit {
+	if demo && getenv("AUDIT_CONFIG_DIR") == "" {
+		return discardAudit{}
+	}
+	return &lazyAudit{getenv: getenv}
+}
+
+type discardAudit struct{}
+
+func (discardAudit) Append(audit.Record) error { return nil }
 
 func (l *lazyAudit) Append(r audit.Record) error {
 	l.mu.Lock()

@@ -219,6 +219,33 @@ func outcomeOf(e *clicore.Error) string {
 
 // ---- create, close, reopen ----
 
+// finishWrite runs a write and its closing audit line to the end, even when the command stops waiting (Ctrl+C, deadline): a change
+// that was saved must not be logged as failed. goesOn tells the person how to see what happened.
+func finishWrite(ctx context.Context, goesOn string, write func(context.Context) (any, *clicore.Error)) (any, *clicore.Error) {
+	if ctx.Err() != nil {
+		return nil, ctxError(ctx)
+	}
+	type end struct {
+		v any
+		e *clicore.Error
+	}
+	done := make(chan end, 1)
+	go func() {
+		run, cancel := context.WithTimeout(context.WithoutCancel(ctx), MaxDeadline)
+		defer cancel()
+		v, e := write(run)
+		done <- end{v, e}
+	}()
+	select {
+	case <-ctx.Done():
+		ce := ctxError(ctx)
+		ce.Message += " The change may still be made; " + goesOn
+		return nil, ce
+	case r := <-done:
+		return r.v, r.e
+	}
+}
+
 func (s *server) casesCreate(ctx context.Context, args json.RawMessage) (any, *clicore.Error) {
 	var in struct {
 		Title string `json:"title"`
@@ -235,6 +262,14 @@ func (s *server) casesCreate(ctx context.Context, args json.RawMessage) (any, *c
 	if !in.Apply {
 		return out, nil
 	}
+	return finishWrite(ctx, "run 'unravis cases list' before you try again.", func(run context.Context) (any, *clicore.Error) {
+		return s.createCase(run, out)
+	})
+}
+
+// createCase makes the case and writes both audit lines.
+func (s *server) createCase(ctx context.Context, out CaseChange) (any, *clicore.Error) {
+	title := out.Title
 	var rnd [16]byte
 	if _, err := rand.Read(rnd[:]); err != nil {
 		return nil, clicore.NewError(clicore.CodeInternal, "A request id could not be made.", "")
@@ -323,18 +358,32 @@ func (s *server) casesMove(ctx context.Context, move string, args json.RawMessag
 	if !in.Apply {
 		return out, nil
 	}
-	if s.logCase("case-"+move+"-start", in.ID, audit.OK, "") != nil {
+	return finishWrite(ctx, "run 'unravis cases show "+in.ID+"' to see its state.", func(run context.Context) (any, *clicore.Error) {
+		return s.moveCase(run, move, after, out)
+	})
+}
+
+// moveCase closes or reopens the case (out.State is its state now) and writes both audit lines.
+func (s *server) moveCase(ctx context.Context, move, after string, out CaseChange) (any, *clicore.Error) {
+	if s.logCase("case-"+move+"-start", out.ID, audit.OK, "") != nil {
 		return nil, auditRefused()
 	}
-	status, resp, e := s.caseDo(ctx, http.MethodPost, "/api/cases/"+in.ID+"/"+move, c.State, "", nil)
+	status, resp, e := s.caseDo(ctx, http.MethodPost, "/api/cases/"+out.ID+"/"+move, out.State, "", nil)
+	if e == nil && status != http.StatusOK && reasonOf(resp) == "reopened-not-opened" {
+		// The reopen is saved; only loading the case afterwards failed. The log records the change as made.
+		if s.logCase("case-"+move+"-finish", out.ID, audit.OK, "reopened-not-opened") != nil {
+			return nil, auditLost("The case was reopened")
+		}
+		return nil, caseRefusal(status, resp)
+	}
 	if e == nil && status != http.StatusOK {
 		e = caseRefusal(status, resp)
 	}
 	if e != nil {
-		_ = s.logCase("case-"+move+"-finish", in.ID, outcomeOf(e), string(e.Code))
+		_ = s.logCase("case-"+move+"-finish", out.ID, outcomeOf(e), string(e.Code))
 		return nil, e
 	}
-	if s.logCase("case-"+move+"-finish", in.ID, audit.OK, "") != nil {
+	if s.logCase("case-"+move+"-finish", out.ID, audit.OK, "") != nil {
 		return nil, auditLost("The case was changed")
 	}
 	out.Applied, out.State = true, after
