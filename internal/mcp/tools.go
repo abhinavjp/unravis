@@ -375,6 +375,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.connectionsList(ctx, raw)
 	case "connections_forget":
 		return b.connectionsForget(ctx, raw)
+	case "connections_grant_script":
+		return b.connectionsGrantScript(ctx, raw)
+	case "connections_check_access":
+		return b.connectionsCheckAccess(ctx, raw)
 	case "blackbox_get_fix_script":
 		return b.blackboxGetFixScript(ctx, raw)
 	case "blackbox_doctor":
@@ -405,6 +409,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesTimeline(ctx, raw)
 	case "cases_resource":
 		return b.casesResource(ctx, raw)
+	case "glossary_get":
+		return b.glossaryGet(raw)
 	case "hosts_list":
 		return b.hostsList(ctx, raw)
 	case "discover_scan":

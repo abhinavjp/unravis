@@ -6,7 +6,9 @@ Program: Blackbox recorder reliability (catalogue: `FAILURE-MODES.md`). Slice S2
 
 `unravis-blackbox doctor [--json]` checks every dependency of the recorder on this machine and answers, for each, one of: ok, warn, fail, unknown, skipped. Every state other than ok carries the **real reason** (a fixed word) and the **fix** (exact steps, in order). It is read-only: it starts nothing, changes no setting, no service and no ACL, opens no SQL connection and runs no grant.
 
-Doors (parity rule): the same report is available from the recorder CLI, from `unravis blackbox doctor` (CLI), from the MCP tool `blackbox_doctor`, from Code Mode (`unravis.blackbox.doctor()`), from the Salt read verb `blackbox.doctor` and from the app's status screen (UI wording follows the prototype pipeline and is a later slice).
+Doors (parity rule): the same report is available from the recorder CLI, from `unravis blackbox doctor` (CLI), from the MCP tool `blackbox_doctor`, from Code Mode (`unravis.blackbox.doctor()`), from the Salt read verb `unravis.doctor` and from the app's status screen (UI wording follows the prototype pipeline and is a later slice).
+
+The Salt read verb is built as the function `unravis.doctor`, which runs `unravis ops doctor` (CLI). Unlike the other doors it runs the doctor inside `unravis.exe`, not through `unravis-blackbox.exe`, and returns the fixed words only (no `facts`, no `version`, no account name); see `docs/ops/OPS-READER-SPEC.md`. Not yet run through Salt on a server.
 
 ## Rules
 

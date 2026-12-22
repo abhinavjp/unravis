@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Help names the command for each screen",
+  "highlights": [
+    {
+      "label": "Help",
+      "text": "Help pages now name the command and AI tool for each screen, with a new page for the analysis screens."
+    }
+  ]
+}

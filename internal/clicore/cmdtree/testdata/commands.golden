@@ -57,7 +57,9 @@ unravis code run | --allow-identifiers bool, --case string, --code string, --rea
 unravis code types | 
 unravis code | 
 unravis completion | 
+unravis connections access-check | 
 unravis connections forget | --yes bool
+unravis connections grant-script | --database string, --login string, --sql-version string
 unravis connections list | --kind string
 unravis connections save | 
 unravis connections | 
@@ -65,6 +67,7 @@ unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
+unravis glossary | 
 unravis hosts list | 
 unravis hosts | 
 unravis logs list | --kind string
@@ -82,6 +85,7 @@ unravis ops coverage | --from string, --max-bytes-out int64, --max-bytes-read in
 unravis ops diag bundle | --lines-per-log int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops diag status | --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops diag | 
+unravis ops doctor | --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops history | --collector stringArray, --cursor string, --from string, --limit int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --to string
 unravis ops live | --action string, --bucket-seconds int, --controller string, --dim string, --from string, --kind string, --limit int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --metric string, --op string, --outcome string, --slow-ms float64, --source string, --to string, --top int, --zone string
 unravis ops logs list | --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration

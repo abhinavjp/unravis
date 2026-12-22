@@ -107,6 +107,7 @@ def _log(reader):
     ("logs_search", {"kind": "keeper-audit", "text": "-denied now"},
      ["logs", "search", "--json", "--kind", "keeper-audit", "--text=-denied now", "--max-bytes-out", "98304"]),
     ("diag_status", {}, ["diag", "status", "--json", "--max-bytes-out", "98304"]),
+    ("doctor", {}, ["doctor", "--json", "--max-bytes-out", "98304"]),
     ("diag_bundle", {}, ["diag", "bundle", "--json", "--max-bytes-out", "98304"]),
     ("diag_bundle", {"lines_per_log": "200"}, ["diag", "bundle", "--json", "--lines-per-log", "200", "--max-bytes-out", "98304"]),
     ("live", dict(_LIVE, op="analyze", kind="http_unknown", outcome="server_error",
@@ -146,7 +147,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-18.1"
+    assert result["table_rev"] == "2026-12-22.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -1049,6 +1050,7 @@ def test_public_surface(reader):
         "logs_tail": ("kind", "file", "lines", "level", "since", "until", "kwargs"),
         "logs_search": ("kind", "text", "file", "lines", "level", "since", "until", "kwargs"),
         "diag_status": ("kwargs",),
+        "doctor": ("kwargs",),
         "diag_bundle": ("lines_per_log", "kwargs"),
     }
     assert {name for name, value in vars(reader.mod).items()

@@ -28,11 +28,11 @@ var defaultListenerCheck = listenerCheck
 // TestMain lets the fake servers of this package (this test program, not a Windows service) pass the listener-owner check. The
 // tests below that are about the check set their own fake and put this one back.
 func TestMain(m *testing.M) {
-	listenerCheck = func(net.Conn, int) error { return nil }
+	listenerCheck = func(net.Conn, int, time.Time) error { return nil }
 	os.Exit(m.Run())
 }
 
-func fakeListenerCheck(t *testing.T, f func(net.Conn, int) error) {
+func fakeListenerCheck(t *testing.T, f func(net.Conn, int, time.Time) error) {
 	t.Helper()
 	old := listenerCheck
 	listenerCheck = f
@@ -137,7 +137,7 @@ func TestImpostorOnTheLocalSQLPortIsSentNothing(t *testing.T) {
 			s := startByteSink(t)
 			var checked []int
 			var mu sync.Mutex
-			fakeListenerCheck(t, func(c net.Conn, port int) error {
+			fakeListenerCheck(t, func(c net.Conn, port int, _ time.Time) error {
 				mu.Lock()
 				defer mu.Unlock()
 				if ra, ok := c.RemoteAddr().(*net.TCPAddr); !ok || ra.Port != port {
@@ -184,7 +184,7 @@ func TestTrustedListenerStillGetsPreloginAfterTheCheck(t *testing.T) {
 	s := startSink(t, true)
 	var order []string
 	var mu sync.Mutex
-	fakeListenerCheck(t, func(net.Conn, int) error {
+	fakeListenerCheck(t, func(net.Conn, int, time.Time) error {
 		mu.Lock()
 		defer mu.Unlock()
 		order = append(order, "check")
@@ -206,13 +206,13 @@ func TestTrustedListenerStillGetsPreloginAfterTheCheck(t *testing.T) {
 }
 
 func TestCheckListenerRefusesWhatItCannotRead(t *testing.T) {
-	fakeListenerCheck(t, func(net.Conn, int) error { return nil })
+	fakeListenerCheck(t, func(net.Conn, int, time.Time) error { return nil })
 	for _, p := range []string{"", "x", "0", "65536", "-1"} {
-		if err := checkListener(nil, p); !errors.Is(err, errListenerNotTrusted) {
+		if err := checkListener(nil, p, time.Time{}); !errors.Is(err, errListenerNotTrusted) {
 			t.Errorf("checkListener(port %q) = %v; want the fixed refusal", p, err)
 		}
 	}
-	if err := checkListener(nil, "1433"); err != nil {
+	if err := checkListener(nil, "1433", time.Time{}); err != nil {
 		t.Fatalf("a passing check on a valid port = %v", err)
 	}
 }
@@ -238,8 +238,8 @@ func TestThisPCAddress(t *testing.T) {
 }
 
 func TestListenerCheckIsTheSharedRedisCheck(t *testing.T) {
-	if reflect.ValueOf(defaultListenerCheck).Pointer() != reflect.ValueOf(bbredis.ConnTrusted).Pointer() {
-		t.Fatal("the SQL listener check must be bbredis.ConnTrusted (one implementation for Redis, Mongo and SQL)")
+	if reflect.ValueOf(defaultListenerCheck).Pointer() != reflect.ValueOf(bbredis.ConnTrustedSince).Pointer() {
+		t.Fatal("the SQL listener check must be bbredis.ConnTrustedSince (one implementation for Redis, Mongo and SQL)")
 	}
 	if CodeListenerNotTrusted != "listener-not-trusted" || !ValidCode(CodeListenerNotTrusted) {
 		t.Fatal("the fixed code changed or is not registered")
@@ -293,11 +293,11 @@ func TestNamedInstanceBrowserQueryIsNotRefusedAndItsTCPDialIsChecked(t *testing.
 	asked := fakeSQLBrowser(t, s.port())
 	var mu sync.Mutex
 	var checks []string
-	fakeListenerCheck(t, func(c net.Conn, port int) error {
+	fakeListenerCheck(t, func(c net.Conn, port int, _ time.Time) error {
 		mu.Lock()
 		defer mu.Unlock()
 		checks = append(checks, c.LocalAddr().Network()+":"+strconv.Itoa(port))
-		if _, ok := c.LocalAddr().(*net.TCPAddr); !ok { // what bbredis.ConnTrusted does with a non-TCP connection
+		if _, ok := c.LocalAddr().(*net.TCPAddr); !ok { // what bbredis.ConnTrustedSince does with a non-TCP connection
 			return bbredis.ErrUntrustedListener
 		}
 		return nil

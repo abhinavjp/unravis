@@ -215,7 +215,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 		p, ok := s.prev[key]
 		// A plan that is only now climbing into the top 50 was not "changed to": it must have been created since the previous cycle
 		// (creation_time within planFreshWindow of the previous cycle), else the query did not change plan, the row is only new to this list.
-		if !ok && plan != "" && hadPlan[r.Hash] && freshPlan(r.PlanCreated, s.prevTime) {
+		if !ok && plan != "" && hadPlan[r.Hash] && FreshPlan(r.PlanCreated, s.prevTime) {
 			// A flip: the query hash ran a different plan last sample. No baseline, so no interval figures.
 			out = append(out, QHash{
 				Hash: r.Hash, PlanHash: plan,
@@ -263,10 +263,10 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 // saw the plan, never earlier than the real change; the plan's creation time is carried in the row.
 const planFreshWindow = 30 * time.Minute
 
-// freshPlan reports whether a plan created at planCreated (unix seconds) was created within planFreshWindow of prev, the previous
+// FreshPlan reports whether a plan created at planCreated (unix seconds) was created within planFreshWindow of prev, the previous
 // cycle's time (or later). Unknown on either side (no creation time, no previous cycle time) is not fresh: a flip is never claimed
-// without the evidence.
-func freshPlan(planCreated int64, prev time.Time) bool {
+// without the evidence. The recorder uses it for qPlanChange; the series answer's "new plan seen" (BL-1004) uses the same rule.
+func FreshPlan(planCreated int64, prev time.Time) bool {
 	return planCreated > 0 && !prev.IsZero() && planCreated >= prev.Add(-planFreshWindow).Unix()
 }
 

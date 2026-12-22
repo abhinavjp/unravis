@@ -99,7 +99,7 @@ func startFakeTDS(t *testing.T, mode string, cert tls.Certificate) *fakeTDS {
 	t.Cleanup(func() { _ = ln.Close() })
 	// The fake is this test program, not a Windows service: let it pass the listener-owner check (SWP-1129-3). The tests about the
 	// check set their own after this.
-	fakeSQLFetchListener(t, func(net.Conn, int) error { return nil })
+	fakeSQLFetchListener(t, func(net.Conn, int, time.Time) error { return nil })
 	go f.serve()
 	return f
 }
@@ -577,7 +577,7 @@ func TestFetchReasonOf(t *testing.T) {
 
 // SWP-1129-3: who accepted the connection is checked before the first byte.
 
-func fakeSQLFetchListener(t *testing.T, f func(net.Conn, int) error) {
+func fakeSQLFetchListener(t *testing.T, f func(net.Conn, int, time.Time) error) {
 	t.Helper()
 	old := sqlFetchListenerCheck
 	sqlFetchListenerCheck = f
@@ -588,7 +588,7 @@ func TestFetchCertSendsAnImpostorNothingAndSavesNothing(t *testing.T) {
 	cert, _ := testCert(t, time.Now().Add(time.Hour))
 	f := startFakeTDS(t, "ok", cert)
 	var checked atomic.Int64
-	fakeSQLFetchListener(t, func(c net.Conn, port int) error {
+	fakeSQLFetchListener(t, func(c net.Conn, port int, _ time.Time) error {
 		if ra, ok := c.RemoteAddr().(*net.TCPAddr); !ok || ra.Port != port || port != f.port() {
 			t.Errorf("the check was not given this very connection: %v, port %d", c.RemoteAddr(), port)
 		}
@@ -668,8 +668,8 @@ func TestIdleConnRestartsTheGapOnEveryReadAndWrite(t *testing.T) {
 
 func TestFetchListenerCheckIsTheSharedOne(t *testing.T) {
 	// The defaults, read before any test replaced them: the Redis and Mongo check, and a long idle gap.
-	if reflect.ValueOf(defaultSQLFetchListenerCheck).Pointer() != reflect.ValueOf(bbredis.ConnTrusted).Pointer() {
-		t.Fatal("sql-fetch-cert must use bbredis.ConnTrusted")
+	if reflect.ValueOf(defaultSQLFetchListenerCheck).Pointer() != reflect.ValueOf(bbredis.ConnTrustedSince).Pointer() {
+		t.Fatal("sql-fetch-cert must use bbredis.ConnTrustedSince")
 	}
 	if defaultSQLFetchIdleGap < 30*time.Second {
 		t.Fatal("the idle gap is a guard against a silent peer, not a duration limit: keep it long")
