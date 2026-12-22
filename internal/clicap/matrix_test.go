@@ -286,6 +286,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"capabilities":              {n, a, n, n, n},
 		"sources.list":              {a, a, s, s, d},
 		"audit.guide":               {a, a, s, s, d},
+		"glossary":                  {n, a, n, n, n},
 		"audit.compare":             {a, a, s, s, d},
 		"audit.groups":              {a, a, s, s, d},
 		"audit.timeline":            {a, a, s, s, d},

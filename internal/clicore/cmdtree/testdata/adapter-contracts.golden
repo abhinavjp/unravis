@@ -54,6 +54,7 @@ operation connections.list | The connections the Unravis app has saved, by kind,
 operation diag.bundle | The status page plus the newest scrubbed lines of every readable log on this PC, in one answer to hand to w...
 operation diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
+operation glossary | 
 operation hosts.list | Live query.
 operation import.check | Check which files can be imported into a case, with the same check as Add files.
 operation import.run | Import files into an open case, with the same checks and import job as Add files (apply false only checks).
@@ -131,6 +132,7 @@ native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c1
 native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+native glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
 native import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
 native import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
 native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
@@ -228,6 +230,7 @@ schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c1
 schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
+schema glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
 schema hosts.list | 77cc70f25c2aa72db39472f24af5b8c3ace2220be55f9541748e4698c14512b5
 schema import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
 schema import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
@@ -285,6 +288,7 @@ mcp audit_get_breakdown | 3b296d6ad3f5cf49e5ab45fa5cc24c6edbf21574db369e538e2503
 matrix version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix schema | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix capabilities | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix glossary | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix sources.list | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_list_sources
 matrix audit.guide | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_get_guide
 matrix audit.compare | gui=allow human=allow auto=scoped mcp=scoped sandbox=deny tool=audit_compare
@@ -466,6 +470,7 @@ command connections.list | unravis connections list
 command diag.bundle | unravis diag bundle
 command diag.status | unravis diag status
 command doctor | unravis doctor
+command glossary | unravis glossary
 command hosts.list | unravis hosts list
 command import.check | unravis import check
 command import.run | unravis import run

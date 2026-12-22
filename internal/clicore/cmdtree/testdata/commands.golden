@@ -68,6 +68,7 @@ unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
+unravis glossary | 
 unravis hosts list | 
 unravis hosts | 
 unravis import check | --computer string, --type string, --year int
