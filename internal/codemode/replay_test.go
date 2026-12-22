@@ -1,0 +1,321 @@
+package codemode
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/casestore"
+)
+
+func (e *env) replay(runID string) (ReplayResult, error) {
+	return e.b.Replay(context.Background(), ReplayRequest{RunID: runID, Surface: "cli"})
+}
+
+func wantRefusal(t *testing.T, err error, code string) {
+	t.Helper()
+	var ref *Refusal
+	if !errors.As(err, &ref) || ref.Code != code {
+		t.Fatalf("got %v, want %s", err, code)
+	}
+}
+
+// noHosts fails the test when a tool is called.
+func noHosts(t *testing.T) HostFactory {
+	return func(HostScope) Host {
+		t.Error("a replay made a tool host")
+		return nil
+	}
+}
+
+// twoCalls makes two calls at once and returns the answers in the order in which they came.
+func twoCalls(first, second string) fakeScript {
+	return func(w *fakeWorker) {
+		a, _ := w.CallAsync(first, map[string]any{"b": 1, "a": 2})
+		b, _ := w.CallAsync(second, map[string]any{})
+		var got []string
+		for a != nil || b != nil {
+			select {
+			case r, ok := <-a:
+				if !ok {
+					return
+				}
+				got, a = append(got, "a"+string(r.Result)), nil
+			case r, ok := <-b:
+				if !ok {
+					return
+				}
+				got, b = append(got, "b"+string(r.Result)), nil
+			}
+		}
+		w.done(got)
+	}
+}
+
+// The recorded answers come back in the order in which the calls finished, not in the order in which they were made, and no tool runs.
+func TestReplayGivesTheRecordedAnswersInTheRecordedOrder(t *testing.T) {
+	secondDone := make(chan struct{})
+	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"), func(e *env) {
+		e.hosts = func(HostScope) Host {
+			return hostFunc(func(_ context.Context, tool string, _ json.RawMessage) ([]byte, bool) {
+				if tool == "audit_get_guide" {
+					<-secondDone // the first call ends last
+				} else {
+					defer close(secondDone)
+				}
+				return []byte(`{"tool":"` + tool + `"}`), false
+			})
+		}
+	})
+	res := e.run("return 1")
+	if res.Status != casestore.RunOK {
+		t.Fatalf("%+v", res)
+	}
+	before := e.verify()
+	e.hosts = noHosts(t)
+	got, err := e.replay(res.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Same || got.Calls != 2 || !got.SameWorker || got.ResultHash == "" || got.ResultHash != got.RecordedHash {
+		t.Errorf("%+v", got)
+	}
+	run := e.sp.worker(1).runMsg
+	if run.Clock.Mode != "frozen" || run.Clock.BaseMs != e.getRun(res.RunID).ClockMS || run.Seed != e.getRun(res.RunID).Seed {
+		t.Errorf("clock %+v seed %q", run.Clock, run.Seed)
+	}
+	if after := e.verify(); after.Head != before.Head || len(e.runs()) != 1 {
+		t.Error("a replay wrote to the record")
+	}
+	if !e.sp.worker(1).isKilled() {
+		t.Error("the worker of the replay is still there")
+	}
+}
+
+func TestReplayChangedCallOrder(t *testing.T) {
+	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"))
+	id := e.run("return 1").RunID
+	for name, script := range map[string]fakeScript{
+		"order":     twoCalls("audit_list_sources", "audit_get_guide"),
+		"arguments": func(w *fakeWorker) { _, _ = w.Call("audit_get_guide", map[string]any{"a": 3, "b": 1}) },
+		"fewer":     func(w *fakeWorker) { w.done(1) },
+		"more": func(w *fakeWorker) {
+			_, _ = w.CallAsync("audit_get_guide", map[string]any{"b": 1, "a": 2})
+			_, _ = w.CallAsync("audit_list_sources", map[string]any{})
+			_, _ = w.Call("audit_list_sources", map[string]any{})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e.sp.script = script
+			_, err := e.replay(id)
+			wantRefusal(t, err, CodeReplayDivergence)
+		})
+	}
+}
+
+// The script made the same calls and ended otherwise: an answer that says so, not an error.
+func TestReplayWithAnotherEnding(t *testing.T) {
+	e := newEnv(t, func(w *fakeWorker) { w.done("one") })
+	id := e.run("return 1").RunID
+	e.sp.script = func(w *fakeWorker) { w.done("two") }
+	got, err := e.replay(id)
+	if err != nil || got.Same || got.Status != casestore.RunOK || got.ResultHash == got.RecordedHash {
+		t.Errorf("another result: %+v %v", got, err)
+	}
+	e.sp.script = func(w *fakeWorker) { w.doneErr(CodeScriptError, "boom") }
+	got, err = e.replay(id)
+	if err != nil || got.Same || got.Status != casestore.RunError || got.ErrorCode != CodeScriptError {
+		t.Errorf("an error: %+v %v", got, err)
+	}
+	failed := e.run("return 1").RunID
+	if got, err = e.replay(failed); err != nil || !got.Same || got.RecordedError != CodeScriptError {
+		t.Errorf("a recorded script error: %+v %v", got, err)
+	}
+}
+
+func TestReplayHashOnlyNotReplayable(t *testing.T) {
+	e := newEnv(t, func(w *fakeWorker) { r, _ := w.Call("audit_get_guide", map[string]any{}); w.done(len(r)) },
+		func(e *env) { e.set.KeepResults = false })
+	id := e.run("return 1").RunID
+	_, err := e.replay(id)
+	wantRefusal(t, err, CodeReplayNotPossible)
+	if v, err := e.b.Verify(context.Background(), "", "cli"); err != nil || !v.OK || v.Runs != 1 || len(v.Head) != 64 {
+		t.Errorf("it can still be verified: %+v %v", v, err)
+	}
+}
+
+// changedStore is a case whose rows were changed behind the store's back.
+type changedStore struct {
+	casestore.CodeRunStore
+	bad    bool
+	result error
+}
+
+func (s *changedStore) VerifyCodeChain(ctx context.Context, a *casestore.ChainAnchor) (casestore.ChainReport, error) {
+	rep, err := s.CodeRunStore.VerifyCodeChain(ctx, a)
+	if s.bad {
+		rep.OK = false
+		rep.Problems = append(rep.Problems, casestore.ChainProblem{N: 2, Check: casestore.CheckBeginMismatch})
+	}
+	return rep, err
+}
+
+func (s *changedStore) CallResult(ctx context.Context, runID string, seq int) ([]byte, error) {
+	if s.result != nil {
+		return nil, s.result
+	}
+	return s.CodeRunStore.CallResult(ctx, runID, seq)
+}
+
+// The store finds a changed source or call row in the chain (its own tests change real rows); a replay of such a case starts nothing.
+func TestReplayTamperedRecord(t *testing.T) {
+	e := newEnv(t, func(w *fakeWorker) { r, _ := w.Call("audit_get_guide", map[string]any{}); w.done(len(r)) })
+	id := e.run("return 1").RunID
+	for name, s := range map[string]*changedStore{"source": {bad: true}, "blob": {result: casestore.ErrCodeTampered}} {
+		s.CodeRunStore = e.cas
+		e.inner = s
+		_, err := e.replay(id)
+		wantRefusal(t, err, CodeVerifyFailed)
+		if n := e.sp.started(); n != 1 {
+			t.Errorf("%s: a worker was started for a changed record", name)
+		}
+	}
+	e.inner = &changedStore{CodeRunStore: e.cas, bad: true}
+	if v, err := e.b.Verify(context.Background(), "", "cli"); err != nil || v.OK || len(v.Problems) != 1 || v.Problems[0].N != 2 {
+		t.Errorf("%+v %v", v, err)
+	}
+}
+
+func TestReplayRefusals(t *testing.T) {
+	e := newEnv(t, func(w *fakeWorker) { w.done(1) }, func(e *env) { e.operator = true })
+	id := e.run("return 1").RunID
+	shown, err := e.runReq(RunRequest{Code: "return 1", AllowIdentifiers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.replay(shown.RunID)
+	wantRefusal(t, err, CodeDenied)
+	if got, err := e.b.Replay(context.Background(), ReplayRequest{RunID: shown.RunID, Surface: "cli", AllowIdentifiers: true}); err != nil || !got.Same {
+		t.Errorf("with the permission: %+v %v", got, err)
+	}
+	syntax := e.run("return (").RunID
+	_, err = e.replay(syntax)
+	wantRefusal(t, err, CodeReplayNotPossible)
+	_, err = e.replay("00000000-0000-7000-8000-000000000000")
+	wantRefusal(t, err, CodeReplayNotPossible)
+	_, err = e.replay("x")
+	wantRefusal(t, err, CodeBadRequest)
+	_, err = e.b.Replay(context.Background(), ReplayRequest{RunID: id, Surface: "mcp"})
+	wantRefusal(t, err, CodeBadRequest)
+
+	e.b.cfg.Authorize = NewCLIGate(nil).Authorize
+	_, err = e.replay(id)
+	wantRefusal(t, err, CodeCLIClosed)
+	_, err = e.b.Verify(context.Background(), "", "cli")
+	wantRefusal(t, err, CodeCLIClosed)
+	e.b.cfg.Authorize = nil
+	e.set.Enabled = false
+	_, err = e.replay(id)
+	wantRefusal(t, err, CodeModeOff)
+}
+
+// A run ended from outside is not repeated, and closing the case ends a replay that is going.
+func TestReplayAndCancel(t *testing.T) {
+	started := make(chan struct{}, 2)
+	hang := func(w *fakeWorker) { started <- struct{}{}; <-w.killed }
+	e := newEnv(t, func(w *fakeWorker) { w.done(1) })
+	id := e.run("return 1").RunID
+	e.sp.script = hang
+	go func() { <-started; e.b.CancelCase(e.caseID) }()
+	_, err := e.replay(id)
+	wantRefusal(t, err, CodeCancelled)
+	go func() { <-started; e.b.CancelCase(e.caseID) }()
+	res := e.run("return 1")
+	if res.Status != casestore.RunCancelled {
+		t.Fatalf("%+v", res)
+	}
+	_, err = e.replay(res.RunID)
+	wantRefusal(t, err, CodeReplayNotPossible)
+}
+
+// procSpawner starts the real worker as a plain process: a test of the script engine, not of the sandbox.
+type procSpawner struct{ exe string }
+
+func (procSpawner) Available() error { return nil }
+
+func (s procSpawner) Start(context.Context, SpawnOptions) (Worker, error) {
+	cmd := exec.Command(s.exe) //nolint:gosec // G204: the worker this test built
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	return &procWorker{cmd: cmd, in: in, out: out}, cmd.Start()
+}
+
+type procWorker struct {
+	cmd *exec.Cmd
+	in  io.WriteCloser
+	out io.ReadCloser
+}
+
+func (w *procWorker) Stdin() io.WriteCloser { return w.in }
+func (w *procWorker) Stdout() io.ReadCloser { return w.out }
+func (w *procWorker) Kill()                 { _ = w.cmd.Process.Kill() }
+func (w *procWorker) Wait() error           { return w.cmd.Wait() }
+func (w *procWorker) Mode() string          { return ModeLPAC }
+func (w *procWorker) SHA256() string        { return strings.Repeat("ab", 32) }
+
+// Real JavaScript in the real worker, over the real tools on the demo data and a real sealed case: random numbers, the clock and two calls
+// at once come back the same; a script that measures time does not, and the answer says so.
+func TestReplayRealScripts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the worker")
+	}
+	exe := filepath.Join(t.TempDir(), "worker")
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", exe, "../../cmd/unravis-sandbox")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	e := newEnv(t, nil)
+	e.b.cfg.Spawner, e.b.cfg.RequiredMitigations, e.b.helloWait = procSpawner{exe}, nil, HelloTimeout
+	for _, c := range []struct {
+		name, code string
+		same       bool
+	}{
+		{"random and tools", `const [a, b] = await Promise.all([unravis.audit_get_guide({}), unravis.audit_list_sources({})]);
+			return {r: [Math.random(), Math.random()], a, n: JSON.stringify(b).length}`, true},
+		{"thrown error", `throw new Error("no " + Math.random())`, true},
+		{"measured time", `const t = Date.now(); for (let i = 0; i < 3e5; i++) {} return performance.now() + Date.now() - t`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			res := e.run(c.code)
+			if c.name != "thrown error" && res.Status != casestore.RunOK {
+				t.Fatalf("%+v", res.Error)
+			}
+			got, err := e.replay(res.RunID)
+			t.Logf("%+v %v", got, err)
+			if c.same && (err != nil || !got.Same) {
+				t.Error("the replay is not the same")
+			}
+			if !c.same && err == nil && got.Same {
+				t.Error("a script that waits for time to go by cannot end the same on a clock that stands still")
+			}
+		})
+	}
+	e.verify()
+}
