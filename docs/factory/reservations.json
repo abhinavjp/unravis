@@ -213,6 +213,24 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-8-slow-host-nits",
+      "executor": "external-3",
+      "items": [
+        "BL-622"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-9-ops-coverage-rhythm",
+      "executor": "external-3",
+      "items": [
+        "BL-1187"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }
