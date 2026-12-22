@@ -48,6 +48,7 @@ type Spawner struct {
 	AllowSession0 bool
 	// tamper, in tests only, changes what was read back from the suspended worker, to prove that a mismatch is refused.
 	tamper func(*confinement)
+	testHooks
 }
 
 var _ codemode.Spawner = (*Spawner)(nil)

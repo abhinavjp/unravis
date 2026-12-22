@@ -49,6 +49,12 @@ const (
 	policy2NoFsctl = 1 << 56
 )
 
+// testHooks are nil outside tests.
+type testHooks struct {
+	// suspended looks at the worker before it runs.
+	suspended func(process windows.Handle)
+}
+
 type securityCapabilities struct {
 	AppContainerSid *windows.SID
 	Capabilities    uintptr
@@ -196,6 +202,9 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 
 	// The worker has not run one instruction yet. It runs only if Windows says that every layer is on.
 	got := readConfinement(pi.Process, job, sid)
+	if s.suspended != nil {
+		s.suspended(pi.Process)
+	}
 	if s.tamper != nil {
 		s.tamper(&got)
 	}

@@ -52,8 +52,14 @@ func try(c command) (string, error) {
 	case "env":
 		return strings.Join(os.Environ(), "\n"), nil
 	case "read":
-		b, err := os.ReadFile(c.Arg)
-		return fmt.Sprint(len(b)), err
+		// The plain Windows calls: the os package cannot start its network layer in here, and its error would hide the answer.
+		h, err := syscall.Open(c.Arg, syscall.O_RDONLY, 0)
+		if err != nil {
+			return "", err
+		}
+		defer syscall.CloseHandle(h)
+		n, err := syscall.Read(h, make([]byte, 64))
+		return fmt.Sprint(n), err
 	case "list":
 		e, err := os.ReadDir(c.Arg)
 		return fmt.Sprint(len(e)), err

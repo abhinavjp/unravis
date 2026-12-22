@@ -388,7 +388,9 @@ func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	t.Logf("started, first read: %v", err)
 }
 
-// The worker holds the two pipes and NUL, and nothing else of this process: not even a handle that is inheritable.
+// The worker is born with the two pipes and NUL, and nothing else of this process: not even a handle that is inheritable. The look is
+// taken while the worker is suspended: these are the handles it was given, before it could open or close any, and asking about a pipe that
+// somebody reads from would wait for that read.
 func TestWorkerHandleAudit(t *testing.T) {
 	needSandbox(t)
 	path := filepath.Join(t.TempDir(), "case.db")
@@ -400,49 +402,51 @@ func TestWorkerHandleAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(leak) //nolint:errcheck // test
-	s, p := confined(t)
-	s.try("ping", "")
-
-	const processHandleInformation = 51
-	buf := make([]byte, 256<<10)
-	var n uint32
-	if err := windows.NtQueryInformationProcess(p.process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &n); err != nil { //nolint:gosec // the documented call shape
-		t.Fatal(err)
-	}
-	type entry struct {
-		Handle                     windows.Handle
-		HandleCount, PointerCount  uintptr
-		Access, Type, Attr, unused uint32
-	}
-	count := *(*uintptr)(unsafe.Pointer(&buf[0]))                                          //nolint:gosec // the documented layout
-	entries := unsafe.Slice((*entry)(unsafe.Pointer(&buf[2*unsafe.Sizeof(count)])), count) //nolint:gosec // the documented layout
+	s := spawnerFor(t, hostileExe)
 	pipes, char := 0, 0
-	for _, e := range entries {
-		var h windows.Handle
-		if windows.DuplicateHandle(p.process, e.Handle, windows.CurrentProcess(), &h, 0, false, windows.DUPLICATE_SAME_ACCESS) != nil {
-			continue
+	s.suspended = func(process windows.Handle) {
+		const processHandleInformation = 51
+		buf := make([]uintptr, 32<<10)
+		var n uint32
+		if err := windows.NtQueryInformationProcess(process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf))*8, &n); err != nil { //nolint:gosec // the documented call shape
+			t.Error(err)
+			return
 		}
-		kind, err := windows.GetFileType(h)
-		switch {
-		case err != nil: // not a file object
-		case kind == windows.FILE_TYPE_PIPE:
-			pipes++
-		case kind == windows.FILE_TYPE_CHAR:
-			char++
-		case kind == windows.FILE_TYPE_DISK:
-			w := make([]uint16, 1024)
-			_, _ = windows.GetFinalPathNameByHandle(h, &w[0], uint32(len(w)), 0) //nolint:gosec // 1024
-			file := windows.UTF16ToString(w)
-			t.Logf("file handle: %s", file)
-			if !strings.Contains(strings.ToLower(file), `\windows\system32`) {
-				t.Errorf("the worker holds %s", file)
+		type entry struct {
+			Handle                     windows.Handle
+			HandleCount, PointerCount  uintptr
+			Access, Type, Attr, unused uint32
+		}
+		for _, e := range unsafe.Slice((*entry)(unsafe.Pointer(&buf[2])), buf[0]) { //nolint:gosec // the documented layout
+			var h windows.Handle
+			if windows.DuplicateHandle(process, e.Handle, windows.CurrentProcess(), &h, 0, false, windows.DUPLICATE_SAME_ACCESS) != nil {
+				t.Errorf("a handle that cannot be looked at (type %d, access 0x%x)", e.Type, e.Access)
+				continue
 			}
+			kind, err := windows.GetFileType(h)
+			switch {
+			case err != nil:
+				t.Logf("not a file: type %d, access 0x%x", e.Type, e.Access)
+			case kind == windows.FILE_TYPE_PIPE:
+				pipes++
+			case kind == windows.FILE_TYPE_CHAR:
+				char++
+			default:
+				w := make([]uint16, 1024)
+				_, _ = windows.GetFinalPathNameByHandle(h, &w[0], 1024, 0)
+				file := windows.UTF16ToString(w)
+				t.Logf("file: %s", file)
+				if !strings.HasSuffix(strings.ToLower(file), `\windows\system32`) { // the current folder
+					t.Errorf("the worker holds %s", file)
+				}
+			}
+			_ = windows.CloseHandle(h)
 		}
-		_ = windows.CloseHandle(h)
+		t.Logf("%d handles, %d pipes, %d character devices", buf[0], pipes, char)
 	}
-	t.Logf("%d handles, %d pipes, %d character devices", count, pipes, char)
-	if pipes != 2 {
-		t.Errorf("%d pipe handles, want 2", pipes)
+	start(t, s)
+	if pipes != 2 || char != 1 {
+		t.Errorf("%d pipes and %d character devices, want 2 and 1", pipes, char)
 	}
 }
 

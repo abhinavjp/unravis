@@ -40,7 +40,7 @@ jobs:
       - name: Hostile program against the sandbox
         shell: pwsh
         run: |
-          go test -count=1 -v -timeout 10m ./internal/codemode/winsandbox | Tee-Object -FilePath hostile.log
+          go test -count=1 -v -timeout 4m ./internal/codemode/winsandbox | Tee-Object -FilePath hostile.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (Select-String -Path hostile.log -Pattern '--- SKIP' -Quiet) { throw 'A sandbox test was skipped; a skip is not a pass.' }
 

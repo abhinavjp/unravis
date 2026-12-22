@@ -140,7 +140,7 @@ func noAllAppPackages(tok windows.Token) bool {
 	if info.Count == 0 || info.Attributes == nil {
 		return false
 	}
-	for _, a := range unsafe.Slice(info.Attributes, info.Count) {
+	for _, a := range unsafe.Slice(info.Attributes, info.Count) { //nolint:gosec // the documented layout
 		if a.Name.String() == "WIN://NOALLAPPPKG" && (a.ValueType == typeInt64 || a.ValueType == typeUint64) && a.ValueCount > 0 && a.Values != nil {
 			return *a.Values != 0
 		}
