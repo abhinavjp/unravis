@@ -54,6 +54,22 @@ const maxWireLine = 1 << 20
 
 var workerOps = map[Op]bool{OpInstall: true, OpUpgrade: true, OpRepair: true, OpUninstall: true}
 
+// otherSetupRunning says the one thing preflight stopped for is another setup holding the setup lock (the "other-setup" check). When
+// any other check failed too, this run failed for a reason of its own as well, and that is reported, not Busy (BL-621).
+func otherSetupRunning(checks []Check) bool {
+	other := false
+	for _, c := range checks {
+		if c.Status != CheckFailed {
+			continue
+		}
+		if c.ID != "other-setup" {
+			return false
+		}
+		other = true
+	}
+	return other
+}
+
 // Perform runs one request from start to end: find the install, decide what the run really does, check the PC, plan, and execute.
 // Nothing changes unless preflight passes and the plan is sound. The window, the worker and silent mode all use it.
 func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
@@ -85,7 +101,7 @@ func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
 			r.logf("preflight %s: %s: %s", c.ID, c.Status, c.Detail)
 		}
 		if Blocked(checks) {
-			return Result{Outcome: OutcomePreflightFailed, Op: op, Version: version, Checks: checks,
+			return Result{Outcome: OutcomePreflightFailed, Op: op, Version: version, Checks: checks, Busy: otherSetupRunning(checks),
 				Message: "Setup found something to fix first. Nothing was changed."}
 		}
 	}
