@@ -3,6 +3,7 @@
 package iislog
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -141,4 +142,26 @@ func TestReaderDoesNotCountARoundWhoseLogCannotBeOpened(t *testing.T) {
 	if got := round(t, r); got.Requests != 1 || !r.Opened() {
 		t.Fatalf("the row written while it was locked is counted once it opens: %+v", got)
 	}
+}
+
+// SWP-1206-4: the folder is opened as itself, never through a junction.
+func TestSWP12064OpenDirSharedRefusesAJunction(t *testing.T) {
+	base := t.TempDir()
+	elsewhere := filepath.Join(base, "elsewhere")
+	if err := os.Mkdir(elsewhere, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "W3SVC1")
+	makeFolderLink(t, link, elsewhere)
+	if f, err := openDirShared(link); err == nil {
+		_ = f.Close()
+		t.Fatal("a junction was opened as the log folder")
+	} else if !errors.Is(err, errFolderIsLink) {
+		t.Fatalf("err = %v, want the folder refused as a link", err)
+	}
+	f, err := openDirShared(elsewhere)
+	if err != nil {
+		t.Fatalf("a real folder: %v", err)
+	}
+	_ = f.Close()
 }

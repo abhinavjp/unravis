@@ -140,6 +140,10 @@ func (r *Reader) ReadRoundCap(limit uint64) (stats Stats, err error) {
 	}()
 
 	pending, discoverErr := r.discover()
+	if errors.Is(discoverErr, errFolderIsLink) {
+		// The open log would be read through the link too: read nothing.
+		return stats, discoverErr
+	}
 	if pending {
 		stats.Markers |= DiscoveryPending
 	}
