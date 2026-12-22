@@ -260,6 +260,78 @@
       "expiresAt": "2027-01-05"
     },
     {
+      "package": "h3-13",
+      "executor": "external-3",
+      "items": [
+        "BL-1008"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-14",
+      "executor": "external-3",
+      "items": [
+        "BL-1009"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-15",
+      "executor": "external-3",
+      "items": [
+        "BL-1012"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-16",
+      "executor": "external-3",
+      "items": [
+        "BL-1070"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-17",
+      "executor": "external-3",
+      "items": [
+        "SWP-1126-2"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-18",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-19",
+      "executor": "external-3",
+      "items": [
+        "BL-1003"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-20",
+      "executor": "external-3",
+      "items": [
+        "BL-1004"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
       "package": "cloud-parity-1",
       "executor": "cloud-parity",
       "items": [

@@ -18,6 +18,7 @@ Setup opens its window in Microsoft Edge or Google Chrome, in a plain app window
 | Windows | Windows 10 version 1809 or later, or Windows Server 2019 or later, 64-bit. |
 | Setup program | The programs inside setup match their manifest. |
 | Other setup | No other Unravis setup is running. |
+| Setup lock | Shown only when it fails: setup could not take its one-at-a-time lock, for a reason other than another setup running. It says "Setup could not check whether another Unravis setup is running". Restart the PC, then run setup again. |
 | Earlier install | Whether Unravis is already on this PC. If it is, setup upgrades or repairs it instead. |
 | Unravis open | Whether Unravis is running. Setup can close your own Unravis for you and open it again afterwards. If it is open for another person on this PC, this check fails with "Unravis is open for another person on this PC": setup never closes someone else's Unravis, so ask them to close it or sign out. |
 | Blackbox service | Only when you place a Blackbox: no Blackbox is installed on this PC yet. |
