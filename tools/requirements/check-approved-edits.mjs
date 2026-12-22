@@ -3,7 +3,7 @@
 // a "cmsg_..." in the added lines, or a line "Owner-Cite: cmsg_..." in the PR body. Editing the contract to match the build is the failure this stops.
 //   node tools/requirements/check-approved-edits.mjs --base <ref> --head <ref> [--pr-body-file f] [--repo owner/name]
 // A release range has many PRs and no one body: with --repo, EVERY first-parent commit that changed an approved file must pass this same rule
-// on its own, with the body of the PR into develop that the commit merged. A direct push or a failed lookup stays a failure.
+// on its own, with the body of the PR into develop that the commit merged. A commit no develop PR claims as its merge commit, or a failed lookup, stays a failure.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
