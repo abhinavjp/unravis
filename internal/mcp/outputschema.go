@@ -34,18 +34,22 @@ var stableTypes = map[string]map[string]any{
 		"nextOffset": jsonType("integer", "null"), "sort": map[string]any{"type": "string", "enum": groupSorts}, "resultId": jsonType("string"),
 	},
 	"audit_get_timeline": {
+		"zone":     jsonType("string"),
 		"resultId": jsonType("string"), "query": jsonType("object"), "group": jsonType("object"), "points": jsonType("array"), "note": jsonType("string"),
 		"loadCorrelation": jsonType("number", "null"), "loadReading": map[string]any{"type": "string", "enum": []any{"slows_under_load", "faster_under_load", "no_clear_link", "not_enough_data"}},
 	},
 	"audit_compare_timelines": {
+		"zone":     jsonType("string"),
 		"resultId": jsonType("string"), "query": jsonType("object"), "groups": jsonType("array"), "slots": jsonType("array"), "note": jsonType("string"),
 	},
 	"audit_get_requests": {
+		"zone":     jsonType("string"),
 		"resultId": jsonType("string"), "sourceId": jsonType("string"), "controller": jsonType("string"), "action": jsonType("string"), "kind": jsonType("string"),
 		"outcome": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"), "sources": jsonType("array", "null"),
 		"truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"), "order": map[string]any{"type": "string", "enum": []any{"newest", "oldest"}}, "state": jsonType("string"),
 	},
 	"audit_get_slowest": {
+		"zone":     jsonType("string"),
 		"resultId": jsonType("string"), "metric": jsonType("string"), "query": jsonType("object"), "rows": jsonType("array"), "nextCursor": jsonType("string"),
 		"sources": jsonType("array", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
@@ -56,6 +60,7 @@ var stableTypes = map[string]map[string]any{
 		"provenance": jsonType("array"),
 	},
 	"audit_get_activity": {
+		"zone":  jsonType("string"),
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array", "null"), "rows": jsonType("array"), "sources": jsonType("array", "null"),
 		"nextCursor": jsonType("string"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},

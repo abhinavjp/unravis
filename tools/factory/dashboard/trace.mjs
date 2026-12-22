@@ -5,6 +5,7 @@ import path from 'node:path';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { isDone, readClosed } from '../lib/derived-done.mjs';
+import { laterAnswers, remainingDecisions } from './collect.mjs';
 
 export const NOT_RECORDED = 'not recorded';
 export const STAGES = ['discover', 'prototype', 'clarify', 'spec', 'plan', 'implement', 'review', 'merge', 'release', 'verified'];
@@ -103,11 +104,12 @@ export async function readRecords(ctx) {
   const items = parseBacklogText(text);
   const commits = await attempt('git log', async () => (await ctx.git(['log', 'origin/develop', '-i', '-E', '--grep=BL-?[0-9]', '--format=%h%x09%s'])).split('\n').filter(Boolean).map((l) => { const [sha, ...s] = l.split('\t'); return { sha, subject: s.join('\t') }; }), []);
   const prs = await attempt('pull requests (gh)', async () => JSON.parse(await ctx.gh(['pr', 'list', '--repo', ctx.repo, '--state', 'all', '--limit', '400', '--json', 'number,title,headRefName,headRefOid,state,createdAt,mergedAt,mergeCommit,url'])), []);
+  const later = await attempt('decision answers', () => laterAnswers(ctx.roundsDir), []);
   const rounds = await attempt('decision rounds', () => fs.readdirSync(ctx.roundsDir).filter((n) => n.endsWith('.json') && !n.endsWith('.answers.json')).flatMap((n) => {
     let v; try { v = json(path.join(ctx.roundsDir, n)); } catch { unreadable.push(`round ${n}`); return []; }
     if (v.status === 'withdrawn' || v.status === 'superseded') return [];
     const round = n.slice(0, -5);
-    return [{ round, title: clip(v.title ?? round, 100), createdAt: Date.parse(v.createdAt), answered: fs.existsSync(path.join(ctx.roundsDir, `${round}.answers.json`)),
+    return [{ round, title: clip(v.title ?? round, 100), createdAt: Date.parse(v.createdAt), answered: fs.existsSync(path.join(ctx.roundsDir, `${round}.answers.json`)) || (v.decisions?.length > 0 && remainingDecisions(v, path.join(ctx.roundsDir, n), later)?.length === 0),
       blocks: (Array.isArray(v.blocks) ? v.blocks : []).filter((b) => b && ['unravis', 'factory', 'home-stretch'].includes(b.project)).map((b) => ({ ref: String(b.ref ?? ''), reason: clip(b.reason) })) }];
   }), []);
   const forge = await attempt('work items (.forge)', () => listItems(ctx.runtimeDir).flatMap((n) => { try { return [readState(ctx.runtimeDir, n)]; } catch { unreadable.push(`work item ${n}`); return []; } }), []);

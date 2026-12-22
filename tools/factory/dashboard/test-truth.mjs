@@ -78,8 +78,8 @@ test('a run that state.json does not show yet is the current execution, with its
   assert.equal(T.currentExecution.state, 'running'); assert.equal(T.frozenCandidate.commit, '95b8b31640d3');
   assert.equal(T.nextScheduled.at, null); assert.match(T.nextScheduled.text, /automatic release is OFF/u);
   // The switch and slot gates block the next scheduled release only; readiness names the run, not "ready to cut".
-  assert.deepEqual(T.mandatory.map((g) => [g.id, g.blocks]), [['auto', 'next scheduled release'], ['slot', 'next scheduled release'], ['slot-outcome', 'the next cut (the run in progress has its own pinned commit)']]);
-  assert.equal(T.mandatory.find((g) => g.id === 'slot-outcome').state, 'unknown', 'no slot status.json in this fixture: unknown, never pass');
+  assert.deepEqual(T.mandatory.map((g) => [g.id, g.blocks]), [['auto', 'next scheduled release'], ['slot', 'next scheduled release']]);
+  assert.equal(panel(snap, 'rc').data.slotCheck.state, 'unknown', 'no slot status.json in this fixture: unknown, never pass');
   const rc = panel(snap, 'rc');
   assert.match(rc.data.readiness, /^0\.1\.0-rc\.97 is being released now \(run-start from Preflight, candidate 95b8b3164\)$/u);
   assert.equal(rc.data.cadence, null); assert.equal(rc.health, 'healthy');
