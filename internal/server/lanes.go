@@ -540,7 +540,7 @@ func ensureLanes(in *investigate.Input) map[string]investigate.Tri {
 }
 
 // grantScripts returns text for the owner to run. It never runs anything and never reads a connection: the login and database names only fill
-// the placeholders.
+// the placeholders. The command line ('unravis connections grant-script') and the MCP tool connections_grant_script read this route (BL-1070).
 func (h *handler) grantScripts(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	login, database := q.Get("login"), q.Get("database")
@@ -549,7 +549,7 @@ func (h *handler) grantScripts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch q.Get("kind") {
-	case "sql":
+	case dbhealth.GrantKindSQL:
 		era, ok := dbhealth.ParseEra(q.Get("version"))
 		if !ok {
 			writeError(w, http.StatusBadRequest, "Version must be 2019 or 2022.")
@@ -564,17 +564,17 @@ func (h *handler) grantScripts(w http.ResponseWriter, r *http.Request) {
 			Version string                       `json:"version"`
 			Script  string                       `json:"script"`
 			Checks  map[string]dbhealth.GrantFix `json:"checks"`
-		}{"sql", string(era), dbhealth.SQLGrantScript(era, login, database), fixes}, 64<<10)
-	case "mongo":
+		}{dbhealth.GrantKindSQL, string(era), dbhealth.SQLGrantScript(era, login, database), fixes}, 64<<10)
+	case dbhealth.GrantKindMongo:
 		writeJSON(w, http.StatusOK, struct {
 			Kind   string `json:"kind"`
 			Script string `json:"script"`
-		}{"mongo", dbhealth.MongoGrantScript(login, database)}, 64<<10)
-	case "mongo-profiler":
+		}{dbhealth.GrantKindMongo, dbhealth.MongoGrantScript(login, database)}, 64<<10)
+	case dbhealth.GrantKindMongoProfiler:
 		writeJSON(w, http.StatusOK, struct {
 			Kind  string                 `json:"kind"`
 			Guide dbhealth.ProfilerGuide `json:"guide"`
-		}{"mongo-profiler", dbhealth.MongoProfilerGuide(database)}, 64<<10)
+		}{dbhealth.GrantKindMongoProfiler, dbhealth.MongoProfilerGuide(database)}, 64<<10)
 	default:
 		writeError(w, http.StatusBadRequest, "Kind must be sql, mongo or mongo-profiler.")
 	}

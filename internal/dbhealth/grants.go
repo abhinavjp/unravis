@@ -45,6 +45,20 @@ func EraOf(version string) SQLEra {
 	return Era2022
 }
 
+// SQLEras are the versions a SQL Server grant script is written for, in the order a person picks them.
+var SQLEras = []SQLEra{Era2019, Era2022}
+
+// Grant script kinds: what GET /api/grant-scripts serves. GrantKinds is the one list the route, the command line ('unravis connections
+// grant-script KIND') and the MCP tool connections_grant_script accept and name when they refuse a kind (BL-1070).
+const (
+	GrantKindSQL           = "sql"
+	GrantKindMongo         = "mongo"
+	GrantKindMongoProfiler = "mongo-profiler"
+)
+
+// GrantKinds lists the grant script kinds in the order they are named.
+var GrantKinds = []string{GrantKindSQL, GrantKindMongo, GrantKindMongoProfiler}
+
 // ParseEra turns the "2019" or "2022" the browser sends into an era. Anything else is refused.
 func ParseEra(s string) (SQLEra, bool) {
 	switch strings.TrimSpace(s) {

@@ -139,6 +139,8 @@ These pictures show the same panel with each version chosen (2019 and 2022). Typ
 ![The grant script for SQL Server 2022 or later, dark](screenshots/P7/p7-grant-script-2022-dark.png)
 ![The grant script for SQL Server 2022 or later, light](screenshots/P7/p7-grant-script-2022-light.png)
 
+The same scripts are available without the window. `unravis connections grant-script sql` prints the SQL Server script (add `--sql-version 2019` for 2019 or earlier, and `--login` and `--database` to fill in the names); `mongo` and `mongo-profiler` print the MongoDB roles script and the profiler guide. `unravis connections access-check NAME` runs Check access on a saved SQL Server connection and says which rights the login has and which it is missing. It signs in with the login the app saved, so you never type a password there. An AI client has the same two as the MCP tools `connections_grant_script` and `connections_check_access`, and Code mode as `unravis.connections_grant_script` and `unravis.connections_check_access`.
+
 ### Read MongoDB
 
 Read MongoDB reads the MongoDB server itself, not the audit logs. The user needs the clusterMonitor role on admin and the read role on the audit database. The panel shows the script for the owner to run in mongosh.

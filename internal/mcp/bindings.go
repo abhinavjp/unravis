@@ -5,6 +5,8 @@ import (
 	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
+	"api-audit-explorer/internal/dbhealth"
+	"api-audit-explorer/internal/sqlaccess"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -165,6 +167,10 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"nextStep": of(bbcNextStep{})}
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
+	case "connections_grant_script":
+		return map[string]any{"checks": map[string]any{"type": "object", "additionalProperties": of(dbhealth.GrantFix{})}, "guide": nullable(of(dbhealth.ProfilerGuide{}))}
+	case "connections_check_access":
+		return map[string]any{"checks": array(of(sqlaccess.Check{}))}
 	case "blackbox_doctor":
 		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":

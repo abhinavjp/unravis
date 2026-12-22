@@ -205,6 +205,9 @@ var matrix = []Row{
 	{Op: "blackbox.check.saved", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.forget.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-1070 (GAP-53): the grant script of an audit source (text only) and the access check of a saved SQL Server connection, the same way.
+	{Op: "connections.grantscript", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.access", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.save", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
 	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
