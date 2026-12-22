@@ -1,0 +1,133 @@
+{
+  "operation": "connections.grantscript",
+  "description": "The grant script the Unravis window's grant panel shows for an audit source (GET /api/grant-scripts): the SQL Server grant for 2019 or 2022 with the one grant each SQL check needs, the MongoDB roles script, or the MongoDB profiler guide. Text for a database owner to run: nothing is run and no server is read. A login or database name only fills a placeholder; there is no password field. It runs the tool connections_grant_script of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "kind"
+    ],
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "mongo",
+          "mongo-profiler"
+        ],
+        "description": "sql (SQL Server grant), mongo (MongoDB roles) or mongo-profiler (MongoDB profiler guide)"
+      },
+      "version": {
+        "enum": [
+          "2019",
+          "2022"
+        ],
+        "description": "sql only: the SQL Server version the grant is written for; default 2022, as the window"
+      },
+      "login": {
+        "type": "string",
+        "maxLength": 256,
+        "description": "sql and mongo: the login or user name the script grants to (a name, never a password)"
+      },
+      "database": {
+        "type": "string",
+        "maxLength": 256,
+        "description": "the audit database the script names"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "kind",
+      "version",
+      "script",
+      "checks",
+      "guide",
+      "note"
+    ],
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "version": {
+        "type": "string"
+      },
+      "script": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "permission": {
+              "type": "string"
+            },
+            "script": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "guide": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "check": {
+            "type": "string"
+          },
+          "switchOn": {
+            "type": "string"
+          },
+          "switchOff": {
+            "type": "string"
+          }
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections grant-script sql"
+    },
+    {
+      "command": "unravis connections grant-script sql --sql-version 2019 --login unravis_ro --database AuditDb -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}
