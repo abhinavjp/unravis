@@ -191,7 +191,7 @@ function Get-NoVisibleChangeReason { param([string]$LastRelease) return "Nothing
 
 function New-SlotResult {
     param([string]$Outcome, [string]$Reason, [string]$Rc = '', [string]$Previous = '', [string]$GSha = '', [string[]]$Carries = @())
-    return [pscustomobject]@{ Outcome = $Outcome; Reason = $Reason; Rc = $Rc; Previous = $Previous; GSha = $GSha; Carries = @($Carries) }
+    return [pscustomobject]@{ Outcome = $Outcome; Reason = $Reason; Rc = $Rc; Previous = $Previous; GSha = $GSha; Carries = @($Carries); Again = $false }
 }
 
 # Reads the release-lock answer (a gh api result). $null = free to go, else why not. Anything odd is a skip: never a guess that it is free.
@@ -327,6 +327,7 @@ function Get-LockAgeText {
 
 function Step-Busy {
     param($c)
+    if ($c.Lock) { return }   # a later round of the same run already holds it
     $dir = $script:Cfg.StateDir
     $busy = New-Refusal 'busy' ('another rc slot is running (lock held, started {0} ago)' -f (Get-LockAgeText $dir))
     if ($script:Cfg.DryRun) { if (Test-SlotLockHeld $dir) { return $busy }; return $null }
@@ -468,28 +469,116 @@ function Get-NextRcVersion {
     return ''
 }
 
+# ---- One run carries the notes to the freeze -------------------------------------------------------------------------------------------
+# INVARIANT: once a green develop commit holds the next version's notes and has no waiting note file of its own, a later merge can neither
+# invalidate it nor push it out: Step-Green keeps offering it until it is frozen or refused once. Note files that land later belong to the
+# next rc. Reaching such a commit still needs one notes pull request during which no other note file lands; a run tries that up to
+# $NotesTries times, back to back. No gate changes: every check of the slot and of the promotion judges the chosen commit.
+$script:ChainMinutes = 150; $script:GreenWaitMinutes = 45; $script:NotesTries = 3; $script:RoundLimit = 6
+$script:ChainEnd = [datetime]::MaxValue
+function Get-SlotNow { return [datetime]::UtcNow }
+function Wait-RcSeconds { param([int]$Seconds) Start-Sleep -Seconds $Seconds }
+# May this run go on by itself? Not past its time, and not after somebody switched automatic rc off.
+function Test-ChainOpen { return ((Get-SlotNow) -lt $script:ChainEnd -and (Get-AutoConfig $script:Cfg.StateDir).Enabled) }
+
+# Note files waiting at a commit: $true, $false, or $null when git cannot say.
+function Test-NotesWaiting {
+    param([string]$Ref)
+    $r = Invoke-RcGit $script:Cfg.RepoFolder @('ls-tree', '--name-only', $Ref, 'docs/whatsnew/fragments/')
+    if ($r.Code -ne 0) { return $null }
+    return [bool]@($r.Lines | Where-Object { $_ -like '*.json' }).Count
+}
+
+# Covered: no waiting note file at the commit, and its notes.json has the next version's entry.
+function Test-NotesCovered {
+    param([string]$Sha, [string]$Version)
+    if ((Test-NotesWaiting $Sha) -ne $false) { return $false }
+    $n = Invoke-RcGit $script:Cfg.RepoFolder @('show', "${Sha}:web/public/releases/notes.json")
+    if ($n.Code -ne 0) { return $false }
+    try { return [bool]@((($n.Lines -join "`n") | ConvertFrom-Json -ErrorAction Stop).releases | Where-Object { [string]$_.version -ceq $Version }).Count } catch { return $false }
+}
+
+# Was this commit already frozen as this version (packetIdFor in rc-cadence.mjs)? Then it had its try.
+function Test-PacketMade {
+    param([string]$Sha, [string]$Version)
+    $id = 'rc-' + ($Version -creplace '[^0-9a-z]+', '-') + '-' + (Get-ShortSha $Sha)
+    return [bool]@(Get-ChildItem -LiteralPath (Join-Path $script:Auto.FactoryStateDir 'packets') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $id -or $_.Name -like "$id-r*" }).Count
+}
+
+# The first covered commit of a list (newest first) that is on develop and not on master, or ''. The walk ends at a commit that
+# already had a packet or was refused earlier in this run ($Refused): anything older lacks whatever fixes that refusal, so a refused commit costs one try, not one per ancestor.
+function Find-CoveredCommit {
+    param([string[]]$Shas, [string]$Version, [string[]]$Refused = @())
+    foreach ($s in $Shas) {
+        if ($Refused -contains $s -or (Test-PacketMade $s $Version)) { return '' }
+        if (-not (Test-NotesCovered $s $Version)) { continue }
+        if ((Test-GitAncestor $s 'origin/develop') -eq $true -and (Test-GitAncestor $s 'origin/master') -eq $false) { return $s }
+    }
+    return ''
+}
+
+# Waits (bounded) until Step-Green offers a covered commit.
+function Wait-CoveredGreen {
+    param([string]$Tag, [string[]]$Refused = @())
+    $end = (Get-SlotNow).AddMinutes($script:GreenWaitMinutes)
+    while ((Test-ChainOpen) -and (Get-SlotNow) -lt $end) {
+        $p = @{ Tag = $Tag; GSha = ''; Refused = $Refused }
+        if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')).Code -eq 0 -and -not (Step-Green $p) -and $p.Covered) { return $true }
+        Wait-RcSeconds 60
+    }
+    return $false
+}
+
+# The run's own checks are old by the time a notes try starts (one wait is up to 45 minutes): may it still write or merge notes? $null = yes.
+function Get-NotesStop {
+    param([string]$Version, [string]$Prev, [string]$G)
+    if (-not (Test-ChainOpen)) { return (New-SlotResult 'skipped' "What's new notes for ${Version}: this run stopped before the next step (its time is over or automatic rc was switched off)" '' $Prev $G) }
+    $no = Step-InFlight @{ Tag = $Prev; GSha = $G }
+    if ($no) { return (New-SlotResult $no.Outcome "What's new notes for ${Version} wait: $($no.Reason)" '' $Prev $G) }
+    return $null
+}
+
 # Release notes through a pull request (rolling rc, no AI): note files wait in docs/whatsnew/fragments, so the existing
-# Prepare-WhatsNew.ps1 writes the version's entry and opens ONE pull request whatsnew/<version> into develop; a later slot merges it once
-# develop's required checks pass (rc-roll.mjs merge-green). The What's new gate itself is unchanged: the freeze waits for a green develop
-# commit that holds the notes.
+# Prepare-WhatsNew.ps1 writes the version's entry and opens ONE pull request whatsnew/<version> into develop, and rc-roll.mjs merge-green
+# merges it once develop's required checks pass. A note file that landed meanwhile starts the next try at once. The What's new gate itself
+# is unchanged: the freeze waits for a green develop commit that holds the notes (Again: the same run goes on to it).
 function Invoke-NotesPr {
     param([string]$Wt, [string]$Prev, [string]$G)
     $v = Get-NextRcVersion $Prev
     if (-not $v) { return (New-SlotResult 'failed' "cannot work out the next rc version after $Prev" '' $Prev $G) }
-    $m = Invoke-RcNode @('tools/release/rc-roll.mjs', 'merge-green', '--head', "whatsnew/$v", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $Wt
-    $j = $null
-    try { $j = (@($m.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
-    if (-not $j) { return (New-SlotResult 'failed' ('release notes pull request could not be read: ' + (Format-OneLine (($m.Lines | Select-Object -Last 2) -join ' ') 200)) '' $Prev $G) }
-    switch ([string]$j.state) {
-        'merged' { return (New-SlotResult 'skipped' "What's new notes for $v merged (pull request #$($j.pr)); the next slot freezes at a green develop commit that holds them" '' $Prev $G) }
-        'waiting' { return (New-SlotResult 'busy' "What's new notes for $v wait for develop's required checks (pull request #$($j.pr))" '' $Prev $G) }
-        'none' { }
-        default { return (New-SlotResult 'failed' ("What's new notes pull request for ${v}: " + (Format-OneLine ([string]$j.reason) 240)) '' $Prev $G) }
+    $tries = 0; $open = $false
+    while ($true) {
+        $stop = Get-NotesStop $v $Prev $G
+        if ($stop) { return $stop }
+        $tip = [string](@((Invoke-RcGit $script:Cfg.RepoFolder @('rev-parse', 'origin/develop')).Lines) | Select-Object -Last 1)
+        $m = Invoke-RcNode @('tools/release/rc-roll.mjs', 'merge-green', '--head', "whatsnew/$v", '--repo', $script:Cfg.Repo, '--wait-minutes', '45') $Wt
+        $j = $null
+        try { $j = (@($m.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+        if (-not $j) { return (New-SlotResult 'failed' ('release notes pull request could not be read: ' + (Format-OneLine (($m.Lines | Select-Object -Last 2) -join ' ') 200)) '' $Prev $G) }
+        switch ([string]$j.state) {
+            'merged' {
+                if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')).Code -ne 0) { return (New-SlotResult 'failed' "What's new notes for $v merged (pull request #$($j.pr)); git fetch origin failed" '' $Prev $G) }
+                $done = New-SlotResult 'skipped' "What's new notes for $v merged (pull request #$($j.pr)); the next slot freezes at a green develop commit that holds them" '' $Prev $G
+                if ((Test-NotesWaiting 'origin/develop') -ne $true) { $done.Again = $true; return $done }
+                # A note file that landed after the merge leaves the merge commit itself covered: go on to that one, not to more notes.
+                # Only commits newer than this merge attempt count: an older covered one had its chance (its run may never go green).
+                $line = Invoke-RcGit $script:Cfg.RepoFolder @('rev-list', '--first-parent', "$tip..origin/develop")
+                if ($line.Code -eq 0 -and (Find-CoveredCommit $line.Lines $v)) { $done.Again = $true; return $done }
+                if ($tries -ge $script:NotesTries -or -not (Test-ChainOpen)) { $done.Reason = "What's new notes for $v merged (pull request #$($j.pr)), but more note files landed meanwhile; the next slot adds them"; return $done }
+                $open = $false
+            }
+            'waiting' { return (New-SlotResult 'busy' "What's new notes for $v wait for develop's required checks (pull request #$($j.pr))" '' $Prev $G) }
+            'none' { }
+            default { return (New-SlotResult 'failed' ("What's new notes pull request for ${v}: " + (Format-OneLine ([string]$j.reason) 240)) '' $Prev $G) }
+        }
+        if ($open) { return (New-SlotResult 'skipped' "What's new notes for ${v}: pull request whatsnew/$v opened by Prepare-WhatsNew.ps1; merged by a later slot once develop's required checks pass" '' $Prev $G) }
+        $stop = Get-NotesStop $v $Prev $G
+        if ($stop) { return $stop }
+        $run = Invoke-RcScript $Wt (Join-Path $Wt 'tools\release\Prepare-WhatsNew.ps1') @('-Version', $v, '-Repo', $script:Cfg.Repo)
+        Save-LastOutput 'prepare notes' $run
+        if ($run.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'prepare notes' $run) '' $Prev $G) }
+        $tries++; $open = $true
     }
-    $run = Invoke-RcScript $Wt (Join-Path $Wt 'tools\release\Prepare-WhatsNew.ps1') @('-Version', $v, '-Repo', $script:Cfg.Repo)
-    Save-LastOutput 'prepare notes' $run
-    if ($run.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'prepare notes' $run) '' $Prev $G) }
-    return (New-SlotResult 'skipped' "What's new notes for ${v}: pull request whatsnew/$v opened by Prepare-WhatsNew.ps1; merged by a later slot once develop's required checks pass" '' $Prev $G)
 }
 
 function Step-LastTag {
@@ -519,6 +608,16 @@ function Step-Green {
     $ok = @($runs | Where-Object { $_.conclusion -eq 'success' -and ([string]$_.headSha) -match '^[0-9a-f]{40}$' } | Sort-Object { [long]$_.databaseId } -Descending)
     if ($ok.Count -eq 0) { return (New-Refusal 'skipped' 'no green develop run') }
     $g = [string]$ok[0].headSha
+    # Automatic packets only: the newest green commit may hold note files nobody wrote up yet, while an older green one is complete.
+    $c.Covered = $false; $c.Older = $false
+    $v = if ($script:Auto -and $script:Auto.Enabled -and $script:Auto.Mode -eq 'packet' -and $script:Auto.AutoRoll) { Get-NextRcVersion $c.Tag } else { '' }
+    if ($v) {
+        $c.Covered = Test-NotesCovered $g $v
+        if (-not $c.Covered -and (Test-NotesWaiting $g) -and (Test-GitAncestor $g 'origin/master') -eq $false) {
+            $old = Find-CoveredCommit @($ok | Select-Object -Skip 1 | ForEach-Object { [string]$_.headSha }) $v $c.Refused
+            if ($old) { $g = $old; $c.Covered = $true; $c.Older = $true }
+        }
+    }
     $c.GSha = $g
     $on = Test-GitAncestor $g 'origin/develop'
     if ($null -eq $on) { return (New-Refusal 'failed' 'git merge-base against origin/develop failed') }
@@ -560,6 +659,7 @@ function Invoke-ScopeRoll {
     param($c, [long]$Next, $Refusal)
     $auto = $script:Auto
     if (-not $auto -or -not $auto.Enabled -or -not $auto.AutoRoll) { return $Refusal }
+    if ($c.Older) { return $Refusal }   # a roll merged now can never reach an older commit: this run goes on with the newest one
     # Never roll while a release is in flight (open promote/* pull request, held release lock) or when nothing a release would carry changed:
     # the later checks of the slot say so first.
     foreach ($first in @({ param($x) Step-InFlight $x }, { param($x) Step-Product $x })) {
@@ -867,22 +967,37 @@ function Invoke-SlotRun {
     }
     if (-not $AfterRelease) { $AfterRelease = { Invoke-PostReleaseHousekeeping } }
     $script:Auto = $auto
-    $ctx = @{ Tag = ''; GSha = ''; Lock = $null; ReleaseOnly = $false }
+    $ctx = @{ Tag = ''; GSha = ''; Lock = $null; ReleaseOnly = $false; Refused = @() }
+    $script:ChainEnd = (Get-SlotNow).AddMinutes($script:ChainMinutes)
     try {
-        try {
-            $d = Get-SlotDecision -Steps $Steps -Ctx $ctx
-            if ($d.Go -and $Cfg.DryRun) {
-                $how = if (-not $auto) { '' } elseif (-not $auto.Enabled) { " (automatic rc is off: $($auto.Why))" } elseif ($auto.Mode -eq 'packet') { ' (as a factory packet: snapshot, promote, release, verify)' } else { ' (inline)' }
-                $res = New-SlotResult 'go' "would $(Get-GoText $ctx)$how" '' $ctx.Tag $ctx.GSha
-            } elseif ($d.Go) {
-                # A killed run leaves this trace; the final status overwrites it. Nothing runs while automation is off, so nothing to trace.
-                if (-not $auto -or $auto.Enabled) { Write-SlotStatus -Dir $Cfg.StateDir -Result (New-SlotResult 'running' "started $(Get-UtcStamp)" '' $ctx.Tag $ctx.GSha) }
-                $res = @(& $Act $ctx) | Select-Object -Last 1
-            } else {
-                $res = New-SlotResult $d.Outcome $d.Reason '' $ctx.Tag $ctx.GSha
+        for ($round = 1; ; $round++) {
+            try {
+                $d = Get-SlotDecision -Steps $Steps -Ctx $ctx
+                if ($d.Go -and $Cfg.DryRun) {
+                    $how = if (-not $auto) { '' } elseif (-not $auto.Enabled) { " (automatic rc is off: $($auto.Why))" } elseif ($auto.Mode -eq 'packet') { ' (as a factory packet: snapshot, promote, release, verify)' } else { ' (inline)' }
+                    $res = New-SlotResult 'go' "would $(Get-GoText $ctx)$how" '' $ctx.Tag $ctx.GSha
+                } elseif ($d.Go) {
+                    # A killed run leaves this trace; the final status overwrites it. Nothing runs while automation is off, so nothing to trace.
+                    if (-not $auto -or $auto.Enabled) { Write-SlotStatus -Dir $Cfg.StateDir -Result (New-SlotResult 'running' "started $(Get-UtcStamp)" '' $ctx.Tag $ctx.GSha) }
+                    $res = @(& $Act $ctx) | Select-Object -Last 1
+                } else {
+                    $res = New-SlotResult $d.Outcome $d.Reason '' $ctx.Tag $ctx.GSha
+                }
+            } catch {
+                $res = New-SlotResult 'failed' ('error: ' + $_.Exception.Message) '' $ctx.Tag $ctx.GSha
             }
-        } catch {
-            $res = New-SlotResult 'failed' ('error: ' + $_.Exception.Message) '' $ctx.Tag $ctx.GSha
+            # Go on in the same run, with every check from the start: with the newest green commit when the older covered one was refused, or
+            # with the commit that now holds the merged notes. Anything else ends the run; the next one resumes from what is on GitHub.
+            if ($round -ge $script:RoundLimit) { break }
+            $refused = $ctx.Older -and $res.Outcome -in 'skipped', 'failed'
+            if (-not $refused) {
+                if ($Cfg.DryRun -or -not ($res.PSObject.Properties['Again'] -and $res.Again)) { break }
+            }
+            if (-not $refused -and -not (Wait-CoveredGreen $ctx.Tag $ctx.Refused)) { break }
+            if ($auto -and -not (Get-AutoConfig $Cfg.StateDir).Enabled) { break }
+            if (-not $Cfg.DryRun) { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason }
+            $no = @($ctx.Refused) + $(if ($refused) { $ctx.GSha })
+            $ctx = @{ Tag = ''; GSha = ''; Lock = $ctx.Lock; ReleaseOnly = $false; Refused = $no }
         }
         if ($Cfg.DryRun) {
             Write-Host "rc slot dry run: $($res.Outcome): $(Protect-Text $res.Reason)"
