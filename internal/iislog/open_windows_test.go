@@ -190,12 +190,51 @@ func TestSWP12064OpenSharedRefusesAFileReachedThroughAFolderJunction(t *testing.
 	}
 	_ = f.Close()
 	// A short (8.3) folder name is the same folder: not refused.
-	if short, err := shortName(elsewhere); err == nil && short != elsewhere {
-		f, err := openShared(filepath.Join(short, dayOne))
-		if err != nil {
-			t.Fatalf("the log by the folder's short name %q: %v", short, err)
-		}
-		_ = f.Close()
+	short, err := shortName(elsewhere)
+	if err != nil || short == elsewhere {
+		t.Logf("no short name on this volume (%v): the 8.3 case is not checked here", err)
+		return
+	}
+	f, err = openShared(filepath.Join(short, dayOne))
+	if err != nil {
+		t.Fatalf("the log by the folder's short name %q: %v", short, err)
+	}
+	_ = f.Close()
+}
+
+// SWP-1206-4: a log opened through a junction that is then swapped back for a
+// real folder is refused: its real parent is the junction's target, not the
+// folder now at that name.
+func TestSWP12064AFileOpenedThroughAJunctionSwappedBackIsRefused(t *testing.T) {
+	base := t.TempDir()
+	elsewhere := filepath.Join(base, "elsewhere")
+	if err := os.Mkdir(elsewhere, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	putLog(t, elsewhere, dayOne, header+goodRow)
+	link := filepath.Join(base, "W3SVC1")
+	makeFolderLink(t, link, elsewhere)
+	p, err := windows.UTF16PtrFromString(filepath.Join(link, dayOne))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := windows.CreateFile(p, windows.GENERIC_READ, shareAll, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	if err := os.Remove(link); err != nil { // removes the junction, not its target
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(link, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := fileIsInFolder(h, link); !errors.Is(err, errFolderIsLink) {
+		t.Fatalf("err = %v, want the file refused as not in the folder", err)
+	}
+	// The same check passes for the folder the file really is in.
+	if err := fileIsInFolder(h, elsewhere); err != nil {
+		t.Fatalf("the file's real folder: %v", err)
 	}
 }
 

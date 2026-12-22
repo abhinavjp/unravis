@@ -61,13 +61,13 @@ func fileIsInFolder(h windows.Handle, dir string) error {
 		return err
 	}
 	defer func() { _ = windows.CloseHandle(dh) }()
-	folder, err := finalPath(dh)
+	folder, file, err := finalPaths(dh, h, 0)
 	if err != nil {
-		return err
-	}
-	file, err := finalPath(h)
-	if err != nil {
-		return err
+		// Some file servers refuse the normalized name: compare the names the
+		// handles were opened by instead (both the same way).
+		if folder, file, err = finalPaths(dh, h, fileNameOpened); err != nil {
+			return err
+		}
 	}
 	if !strings.EqualFold(filepath.Dir(file), filepath.Clean(folder)) {
 		return errFolderIsLink
@@ -75,17 +75,34 @@ func fileIsInFolder(h windows.Handle, dir string) error {
 	return nil
 }
 
+// fileNameOpened is FILE_NAME_OPENED for GetFinalPathNameByHandle.
+const fileNameOpened = 0x8
+
+// finalPaths is the real path of the folder handle and of the file handle, both
+// asked the same way (flags).
+func finalPaths(folder, file windows.Handle, flags uint32) (string, string, error) {
+	f, err := finalPath(folder, flags)
+	if err != nil {
+		return "", "", err
+	}
+	p, err := finalPath(file, flags)
+	return f, p, err
+}
+
 // finalPath is the real path of an open handle.
-func finalPath(h windows.Handle) (string, error) {
+func finalPath(h windows.Handle, flags uint32) (string, error) {
 	buf := make([]uint16, 1024)
-	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), flags)
 	if err != nil {
 		return "", err
 	}
-	if int(n) > len(buf) {
+	if int(n) >= len(buf) {
 		buf = make([]uint16, n+1)
-		if n, err = windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), 0); err != nil {
+		if n, err = windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), flags); err != nil {
 			return "", err
+		}
+		if int(n) >= len(buf) {
+			return "", windows.ERROR_INSUFFICIENT_BUFFER // the path grew between the two calls
 		}
 	}
 	return windows.UTF16ToString(buf[:n]), nil
