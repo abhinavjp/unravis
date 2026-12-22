@@ -1,6 +1,8 @@
 package blackbox
 
 import (
+	_ "embed"
+	"encoding/json"
 	"regexp"
 	"strconv"
 	"strings"
@@ -11,46 +13,17 @@ import (
 // The raw detail is text written on the monitored host and is never repeated: only known codes and whole numbers are read, and a
 // detail that does not fit gives no words at all.
 
-var markerRestart = map[string]string{
-	"after-stop":  "The earlier run had stopped cleanly. Nothing for you to do.",
-	"after-crash": "The earlier run did not stop cleanly (power cut or forced close).",
-}
+//go:embed marker_words.json
+var markerWordsJSON []byte
 
-var markerCause = map[string]string{
-	"collect-failed":    "the Windows counters could not be read",
-	"host-slow":         "reading this PC took too long",
-	"host-busy":         "an earlier reading of this PC was still running",
-	"write-failed":      "the sample could not be written",
-	"permission-denied": "permission was denied",
-	"disk-full":         "the drive is full",
-}
-
-const (
-	markerMainReadings = "The main readings (processor, memory, disk, network) carried on."
-	markerHeldLimit    = "The recorder held back this reading. It had reached its processor limit. "
-	markerHeldReadCap  = "The recorder held back this reading. It had reached its limit for how much it reads at once. "
-	markerHeldMemory   = "The recorder held back this reading. It had reached its memory limit. "
-)
-
-var markerHeld = map[string]string{
-	"own-cpu":       markerHeldLimit + markerMainReadings + " Nothing for you to do.",
-	"read-cap":      markerHeldReadCap + markerMainReadings + " Nothing for you to do.",
-	"own-heap":      markerHeldMemory + markerMainReadings + " Nothing for you to do.",
-	"own-private":   markerHeldMemory + markerMainReadings + " Nothing for you to do.",
-	"still-running": "The recorder held back this reading while the previous one was still running. Nothing for you to do.",
-	"failing":       "The recorder skipped this reading after three failures. It tries again by itself. " + markerMainReadings + " Nothing for you to do now.",
-}
-
-var markerParts = map[string]string{
-	// GROUP_TITLES
-	"host": "Machine", "diskCpu": "Disks and processor detail", "memPressure": "Memory pressure", "vm": "Virtual machine",
-	"tcp": "Network (TCP)", "events": "Windows events", "redis": "Redis", "mongo": "MongoDB", "mongoOps": "MongoDB: slow work",
-	"sqlHost": "SQL Server", "sqlDmv": "SQL Server: deeper checks",
-	// PART_NAMES, which wins over GROUP_TITLES on the screen
-	"facts": "Server details", "paths": "Log and settings file locations", "sqlLog": "SQL Server error log",
-	"proc10": "Watched programs\u2019 processor and memory", "procIO": "Watched program activity", "aspnet": "Web app readings",
-	"clr": "Windows program readings", "iis": "Web server processes", "http": "Waiting web requests", "extraCounters": "Extra Windows readings",
-}
+var markerText = func() (w struct {
+	Restart, Cause, Held, Parts, Text map[string]string
+}) {
+	if err := json.Unmarshal(markerWordsJSON, &w); err != nil {
+		panic(err) // embedded file; TestMarkerWords reads it
+	}
+	return w
+}()
 
 var (
 	markerFailingRe   = regexp.MustCompile(`^code=([a-z-]{1,30}) rounds=([0-9]{1,9})$`)
@@ -109,14 +82,14 @@ func MarkerWords(kind, detail string) string {
 	}
 	switch kind {
 	case EventRestart:
-		return markerRestart[detail]
+		return markerText.Restart[detail]
 	case "diag-log-stopped":
 		if detail == "diag-log-stuck" {
-			return "Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again."
+			return markerText.Text["diagStopped"]
 		}
 	case "diag-log-resumed":
 		if detail == "diag-log-ok" {
-			return "The recorder can write to the file diagnostics.log in the recordings folder again."
+			return markerText.Text["diagResumed"]
 		}
 	case "collect-still-failing", "write-still-failing", "host-still-slow":
 		m := markerFailingRe.FindStringSubmatch(detail)
@@ -124,49 +97,49 @@ func MarkerWords(kind, detail string) string {
 			return ""
 		}
 		out := ""
-		if c := markerCause[m[1]]; c != "" {
-			out = "Latest cause: " + c + ". "
+		if c := markerText.Cause[m[1]]; c != "" {
+			out = markerText.Text["latestCause"] + c + ". "
 		}
 		if kind == "host-still-slow" {
-			return out + markerRounds(m[2]) + " had no reading of this PC since the last note."
+			return out + markerRounds(m[2]) + markerText.Text["noReading"]
 		}
-		return out + markerRounds(m[2]) + " failed since the last note."
+		return out + markerRounds(m[2]) + markerText.Text["failedSince"]
 	case "collect-recovered", "write-recovered", "host-recovered":
 		m := markerRecoveredRe.FindStringSubmatch(detail)
 		if m == nil {
 			return ""
 		}
 		if kind == "host-recovered" {
-			return "It was slow for " + markerRounds(m[1]) + " over " + markerLength(m[2]) + ", then was back to normal."
+			return markerText.Text["slowFor"] + markerRounds(m[1]) + " over " + markerLength(m[2]) + markerText.Text["backToNormal"]
 		}
-		return "It failed for " + markerRounds(m[1]) + " over " + markerLength(m[2]) + ", then worked again."
+		return markerText.Text["failedFor"] + markerRounds(m[1]) + " over " + markerLength(m[2]) + markerText.Text["workedAgain"]
 	case "recorder-crashed":
 		m := markerCrashRe.FindStringSubmatch(detail)
 		if m == nil {
 			return ""
 		}
-		saved := "A crash file was saved"
+		saved := markerText.Text["crashOne"]
 		if n, _ := strconv.Atoi(m[1]); n != 1 {
-			saved = strconv.Itoa(n) + " crash files were saved"
+			saved = strconv.Itoa(n) + markerText.Text["crashMany"]
 		}
-		return saved + ` in the "crash" folder inside the recordings folder. Keep it: it shows what the recorder was doing when it stopped.`
+		return saved + markerText.Text["crashWhere"]
 	case EventThrottled:
 		m := markerHeldRe.FindStringSubmatch(detail)
-		if m == nil || markerHeld[m[1]] == "" {
+		if m == nil || markerText.Held[m[1]] == "" {
 			return ""
 		}
-		if part := markerParts[m[2]]; part != "" {
-			return "Held back: " + part + ". " + markerHeld[m[1]]
+		if part := markerText.Parts[m[2]]; part != "" {
+			return markerText.Text["heldBack"] + part + ". " + markerText.Held[m[1]]
 		}
-		return markerHeld[m[1]]
+		return markerText.Held[m[1]]
 	case EventScheduled:
 		m := markerEveryRe.FindStringSubmatch(detail)
 		if m == nil {
 			return ""
 		}
 		secs, _ := strconv.Atoi(m[2])
-		if part := markerParts[m[1]]; part != "" && secs >= 1 && secs <= 86400 {
-			return part + " is read less often, by design (" + markerEvery(secs) + ")."
+		if part := markerText.Parts[m[1]]; part != "" && secs >= 1 && secs <= 86400 {
+			return part + markerText.Text["scheduled"] + " (" + markerEvery(secs) + ")."
 		}
 	}
 	return ""

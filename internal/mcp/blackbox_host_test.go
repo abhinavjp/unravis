@@ -417,6 +417,24 @@ func TestBL1119MarkerRecordIDIncludesDetailHash(t *testing.T) {
 	}
 }
 
+// BL-1060: the sentences must not push markers out of the answer: the most markers, each with the longest one, all come back.
+func TestBL1060LongestMarkerDetailsFit(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		markers := make([]any, bbMaxMarkers)
+		for i := range markers {
+			markers[i] = map[string]any{"t": time.Date(2026, 12, 1, 10, 0, i, 0, time.UTC).Format(time.RFC3339), "kind": "throttled", "detail": "read-cap:proc10"}
+		}
+		s["markers"] = markers
+		return s
+	}
+	out := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())
+	if got := len(out["markers"].([]any)); got != bbMaxMarkers || out["truncation"] != nil {
+		t.Errorf("markers = %d, truncation = %v", got, out["truncation"])
+	}
+}
+
 // bbWalkIDs visits every string stored under a key called recordId.
 func bbWalkIDs(prefix string, v any, visit func(path, id string)) {
 	switch x := v.(type) {
