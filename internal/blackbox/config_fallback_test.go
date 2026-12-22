@@ -690,6 +690,7 @@ func withPublicConfigDir(t *testing.T, dir string) {
 	prev := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = prev })
+	trustPublicFolderForTest(t)
 }
 
 func writeDegradedManifest(t *testing.T, dir, name string, updated time.Time, interval int) {
