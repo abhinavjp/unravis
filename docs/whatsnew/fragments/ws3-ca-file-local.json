@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Certificate files must be on this PC",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A company certificate file for a MongoDB or Redis connection must now be an ordinary file on a disk of this PC. One on a network drive, one that is itself a link, or a OneDrive online-only file is refused, so saving the connection cannot get stuck reading from a slow or unreachable place. Copy the file to a folder on this PC and give that one."
+    }
+  ]
+}
