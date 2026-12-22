@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/mcp"
 )
 
 // bl1003Keys is testdata/series-http-keys.json: the http keys and labels of a three-pool recording (BL-1003 P-02). The MCP door
@@ -225,15 +228,146 @@ func TestPoolLabelsAreUniqueBL1003(t *testing.T) {
 	}
 }
 
-// BL-1045 with BL-1003: when the recorder knows a pool's sites, the size line keeps them at the end, in the words the charts
-// screen reads ("(pool X, used by site Y)"), and still names the counter and the meaning of 0.
+// BL-1045 with BL-1003: when the recorder knows a pool's sites, the size line keeps BL-1045's label exactly ("Requests waiting
+// in queue (pool X, used by site Y)"): the charts screen shows the server's label of an http line holding "(pool ", cut at 120
+// characters, and reads the sites back from its end, so a longer start would cut the site off. This is the one exception to
+// REQ-005 (notes.md). The pool's other lines, and the size line of a pool with no sites, keep the BL-1003 labels.
 func TestBL1003QueueLabelKeepsSites(t *testing.T) {
 	start := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
-	samples := bl1003Recording(start, "Orders", "orders ")
+	samples := bl1003Recording(start, "Orders", "orders ", "SiteNamesPool")
 	samples[0].HTTP.Queues[1].Sites = []string{"Shop (W3SVC2)"}
+	samples[0].HTTP.Queues[2].Sites = []string{"Shop (W3SVC93)"}
 	ans := bl1003Series(samples, start)
-	const want = "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool orders (2), used by site Shop (W3SVC2))" // "Orders" is first
-	if l := lineOf(ans, "http.orders .currentQueueSize"); l == nil || l.Label != want {
-		t.Errorf("size line with a site = %+v, want label %q", l, want)
+	for key, want := range map[string]string{
+		"http.orders .currentQueueSize": "Requests waiting in queue (pool orders (2), used by site Shop (W3SVC2))", // "Orders" is first
+		// The fake label of tools/e2e/specs/bb-charts-site-names.spec.ts (BL-1045), which must stay what the server sends.
+		"http.SiteNamesPool.currentQueueSize": "Requests waiting in queue (pool SiteNamesPool, used by site Shop (W3SVC93))",
+		"http.Orders.currentQueueSize":        "Requests waiting in the queue (CurrentQueueSize), pool Orders. 0 means nothing was waiting.",
+		"http.orders .maxQueueItemAge":        "Oldest waiting request (MaxQueueItemAge), pool orders (2). No value while nothing is waiting.",
+	} {
+		if l := lineOf(ans, key); l == nil || l.Label != want {
+			t.Errorf("%s = %+v, want label %q", key, l, want)
+		}
+	}
+}
+
+// REQ-006, REQ-020: invisible format characters (zero-width space, right-to-left override) are not shown either, so a name
+// that differs from another only by them gets " (2)"; a name made only of spaces is shown quoted, never as blank space.
+func TestPoolNamesDropFormatCharactersBL1003(t *testing.T) {
+	start := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	lines := bl1003HTTPLines(bl1003Series(bl1003Recording(start, "Orders", "Orders\u200b", "Ord\u202eers", "   "), start))
+	want := map[string]string{"Orders": "Orders", "Orders\u200b": "Orders (2)", "Ord\u202eers": "Orders (3)", "   ": `"   "`}
+	n := 0
+	for _, l := range lines {
+		pool, field, ok := bbHTTPPoolKey(l.Key)
+		if !ok || field != "rejectedRequests" {
+			continue
+		}
+		n++
+		if w := "Requests turned away (RejectedRequests), pool " + want[pool]; l.Label != w {
+			t.Errorf("%q: label %q, want %q", l.Key, l.Label, w)
+		}
+		if strings.ContainsAny(l.Label, "\u200b\u202e") {
+			t.Errorf("%q: label %q keeps a format character", l.Key, l.Label)
+		}
+	}
+	if n != len(want) {
+		t.Errorf("found %d of %d pools", n, len(want))
+	}
+}
+
+// bl1003MCPLines calls blackbox_get_series for the http group through the MCP door over the real routes, except that the series
+// route answers with the server's own builder over samples (so the lines come in the server's real order), and returns the keys.
+func bl1003MCPLines(t *testing.T, samples []blackbox.Sample, start time.Time) ([]string, bool) {
+	t.Helper()
+	b := newBBEnv(t, nil)
+	b.world.put(share, bbRec("web-pools", nil))
+	it := b.mustAdd(share, "")
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(time.Hour)}, 60)
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/"+it.ID+"/series") {
+			w.Header().Set("Content-Type", "application/json")
+			if err := json.NewEncoder(w).Encode(ans); err != nil {
+				t.Error(err)
+			}
+			return
+		}
+		b.e.h.ServeHTTP(w, r)
+	})
+	args := `{"id":"` + it.ID + `","start":"` + start.Format(time.RFC3339) + `","end":"` + start.Add(time.Hour).Format(time.RFC3339) + `","groups":["http"]}`
+	got, err := mcp.NewLocal(h, testToken).Call(context.Background(), "blackbox_get_series", json.RawMessage(args))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Lines     []struct{ Key string } `json:"lines"`
+		Truncated bool                   `json:"truncated"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	keys := make([]string, 0, len(out.Lines))
+	for _, l := range out.Lines {
+		keys = append(keys, l.Key)
+	}
+	return keys, out.Truncated
+}
+
+// bl1003StoppedPools is a recording of n pools (Pool00 ...) with every queue counter and the pool manager's counters, in two
+// samples a minute apart; the pool that sorts last stops in the second (its state code goes from running to stopped).
+func bl1003StoppedPools(start time.Time, n int) []blackbox.Sample {
+	var names []string
+	for i := 0; i < n; i++ {
+		names = append(names, fmt.Sprintf("Pool%02d", i))
+	}
+	samples := append(bl1003Recording(start, names...), bl1003Recording(start.Add(time.Minute), names...)...)
+	for s := range samples {
+		for i, p := range names {
+			state := 3.0
+			if s == 1 && i == n-1 {
+				state = 5
+			}
+			samples[s].HTTP.Pools = append(samples[s].HTTP.Pools, blackbox.AppPoolWAS{Pool: p, State: f64(state), WorkerProcesses: f64(1),
+				WorkerFailures: f64(0), WorkerStartupFailures: f64(0), Recycles: f64(0), WorkerPingFailures: f64(0)})
+		}
+	}
+	return samples
+}
+
+// BL-1003 REQ-002 with BL-1153 R-05, from the server's real line order through the MCP door's 40-line cut: with 37 pools every
+// pool's size survives, the stopped pool's first; with 12 pools every size survives and so does every line of the stopped pool.
+func TestBL1003MCPKeepsEveryPoolSize(t *testing.T) {
+	start := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+	for _, n := range []int{37, 12} {
+		t.Run(fmt.Sprintf("%d pools", n), func(t *testing.T) {
+			keys, truncated := bl1003MCPLines(t, bl1003StoppedPools(start, n), start)
+			if len(keys) != 40 || !truncated {
+				t.Fatalf("lines %d truncated %v, want 40 and true", len(keys), truncated)
+			}
+			in := map[string]int{}
+			for i, k := range keys {
+				in[k] = i
+			}
+			for i := 0; i < n; i++ {
+				if _, ok := in[fmt.Sprintf("http.Pool%02d.currentQueueSize", i)]; !ok {
+					t.Errorf("the size of Pool%02d was cut: %v", i, keys)
+				}
+			}
+			stopped := fmt.Sprintf("http.Pool%02d.", n-1)
+			if keys[3] != stopped+"currentQueueSize" || keys[4] != "http.Pool00.currentQueueSize" {
+				t.Errorf("want the three machine-wide lines, then the stopped pool's size, then the others by name: %v", keys[:6])
+			}
+			if n == 12 {
+				for _, f := range []string{"maxQueueItemAge", "rejectedRequests", "arrivalRate", "poolState", "workerFailures", "workerProcesses"} {
+					if _, ok := in[stopped+f]; !ok {
+						t.Errorf("the stopped pool lost its %s line: %v", f, keys)
+					}
+				}
+			}
+		})
 	}
 }

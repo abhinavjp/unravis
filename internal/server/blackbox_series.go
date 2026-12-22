@@ -622,8 +622,9 @@ func bbHTTPLess(a, b string) bool {
 	return ap < bp
 }
 
-// bbHTTPPoolNames gives each pool of the http keys the name its labels show: the recorded name without control characters
-// and surrounding spaces (BL-1003 REQ-006). Two pools whose shown names are equal ignoring letter case (two pools that differ
+// bbHTTPPoolNames gives each pool of the http keys the name its labels show: the recorded name without control characters,
+// invisible format characters (unicode.Cf: a zero-width space, a right-to-left override) and surrounding spaces (BL-1003
+// REQ-006); a name left blank is shown quoted with its characters escaped, so a pool named only of spaces reads "   ". Two pools whose shown names are equal ignoring letter case (two pools that differ
 // only by case are already one pool, review R-19; "Orders" and "orders " are two) would get equal labels, so the later one in
 // name order gets " (2)", the next " (3)" (REQ-020). The keys are not changed.
 func bbHTTPPoolNames(keys []string) map[string]string {
@@ -637,13 +638,16 @@ func bbHTTPPoolNames(keys []string) map[string]string {
 	taken := map[string]bool{}
 	for _, p := range slices.Sorted(maps.Keys(pools)) {
 		base := strings.TrimSpace(strings.Map(func(r rune) rune {
-			if unicode.IsControl(r) {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 				return -1
 			}
 			return r
 		}, p))
 		if base == "" {
 			base = strings.Trim(strconv.QuoteToASCII(p), `"`)
+			if strings.TrimSpace(base) == "" {
+				base = strconv.QuoteToASCII(p)
+			}
 		}
 		name := base
 		for n := 2; taken[strings.ToLower(name)]; n++ {
@@ -657,13 +661,15 @@ func bbHTTPPoolNames(keys []string) map[string]string {
 
 // bbHTTPPoolLabel is the label of a per-pool http line: "<plain name> (<Perfmon name>), pool <pool>. <detail>" for a queue
 // counter, and the pool manager's own labels (bbSeriesFieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
-// When the recorder knows the sites of a pool, its size line ends with them in brackets with the pool, "(pool P, used by site
-// S)", the words the charts screen reads back (BL-1045). ok is false for a field with no label.
+// When the recorder knows the sites of a pool, its size line keeps BL-1045's label exactly, "Requests waiting in queue (pool P,
+// used by site S)": the charts screen shows that label (an http label holding "(pool ") cut at 120 characters and reads the
+// sites back from its end, so a longer start would cut the site off. It is the one exception to BL-1003 REQ-005 (notes.md).
+// ok is false for a field with no label.
 func bbHTTPPoolLabel(field, pool string, sites *blackbox.HTTPQueue) (string, bool) {
 	if r := bbHTTPFieldRank(field); r < len(bbHTTPQueueFields) {
 		f := bbHTTPQueueFields[r]
 		if sites != nil && field == "currentQueueSize" {
-			return f.name + ". " + strings.TrimSuffix(f.detail, ".") + " (pool " + pool + bbQueueSites(*sites) + ")", true
+			return "Requests waiting in queue (pool " + pool + bbQueueSites(*sites) + ")", true
 		}
 		label := f.name + ", pool " + pool
 		if f.detail != "" {
