@@ -382,6 +382,17 @@ test('the home page', { skip }, async (t) => {
     assert.match(unknown.verdict, /Release gates not confirmed/);
   });
 
+  await sub(t, 'a tried episode says retrying only while someone still acts on it', async () => {
+    for (const [executor, attempts, retrying] of [['watchdog', 1, true], [null, 3, false]]) {
+      STATES.tmp = (s) => { calm(s); P(s)('watchdog').data.open = [{ id: 'dep:agent', class: 'dependency-down', since: s.generatedAt - H, escalations: 0, attempts, action: 'start X failed', evidence: 'down', executor }]; return s; };
+      const { page } = await open('tmp');
+      const all = await page.textContent('#app');
+      await page.close(); delete STATES.tmp;
+      assert.equal(/Retrying/.test(all), retrying, all);
+      assert.equal(/no automatic start/i.test(all), !retrying);
+    }
+  });
+
   await sub(t, 'a late release with a next slot says overdue and when it tries, never "not scheduled"; each action says who runs it', async () => {
     const { page, errors } = await open('overdue');
     const all = (await page.textContent('#app')).replace(/\s+/g, ' ');

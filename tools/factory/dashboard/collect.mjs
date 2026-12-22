@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '../watchdog/lib/release-resume.mjs';
+import { ATTEMPT_DELAYS } from '../watchdog/lib/episodes.mjs';
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
@@ -489,11 +490,15 @@ function release(ctx, shared = {}) {
   };
 }
 
-// Who acts on an open episode without a person: the rc slot task for a release stall (not a permanent fault), the watchdog for the
-// recoveries it says it runs itself. Anything else has no executor.
+// Who acts on an open episode without a person. The rc slot: a release stall with a transient or recoverable cause, never a stuck
+// packet (an approval-dependent or permanent cause waits for a person). The watchdog: a recovery it says it runs, or has tried
+// fewer than its limit. Anything else has no executor.
 export function executorOf(e) {
-  if (String(e.id).startsWith('rcstall:')) return (e.evidence ?? [])[0] === 'cause class: permanent' ? null : 'rc-slot';
-  return /^(the watchdog starts scheduled task|automatic resume)/iu.test(e.suggestedAction ?? '') ? 'watchdog' : null;
+  const id = String(e.id);
+  if (id.startsWith('rcstall:')) return !id.startsWith('rcstall:packet:') && /^cause class: (transient|recoverable)$/u.test((e.evidence ?? [])[0] ?? '') ? 'rc-slot' : null;
+  const attempts = e.attempts ?? 0;
+  if (attempts >= ATTEMPT_DELAYS.length) return null;
+  return attempts > 0 || /^(the watchdog starts scheduled task|automatic resume)/iu.test(e.suggestedAction ?? '') ? 'watchdog' : null;
 }
 function watchdog(ctx) {
   const esc = readJson(path.join(ctx.factoryDir, 'escalation.json'));
@@ -627,18 +632,28 @@ export function decisionRank({ holdsRelease, blocksUnravis, project }) {
   return UNRAVIS_FAMILY[key];
 }
 export const OWN_RANK_MAX = 2;
+// The release warning. A run in progress is "held" only by a gate that fails; an open stall beside it is said as a stall.
+export function rcWarning(d) {
+  if (!d.executing) return `Release: ${d.auto.oldSlot ? d.auto.why : d.cadence ?? d.readiness}`;
+  const failing = (d.gates ?? []).filter((g) => g.state === 'fail').map((g) => g.name);
+  if (failing.length) return `Release: the next cut is held by ${failing.join('; ')} (the run in progress has its own pinned commit)`;
+  return `Release: ${d.readiness}${d.stalls?.length ? `; open release stall: ${d.stalls.map((x) => x.id).join(', ')}` : ''}`;
+}
 // A decision can be asked again, and answered, in a later round. It counts as answered for an older round only when an answers
 // file of the same project, submitted after that round was made or last written, selects an option the older round offers, under
-// the exact same decision id. "Unsure", an empty selection or a question not shown answer nothing.
+// the exact same decision id and the same question text, read from the round the answers file belongs to: ids get reused. "Unsure",
+// an empty selection, a question not shown or one whose text cannot be read answer nothing.
+const questionOf = (d) => typeof d?.question === 'string' ? d.question.replace(/\s+/gu, ' ').trim() : '';
 export function laterAnswers(dir) {
   const out = [];
   for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.answers.json'))) {
     try {
       const v = readJson(path.join(dir, name)); const at = ms(v.submittedAt); const project = projectKey(v.project);
       if (at === null || !project) continue;
+      const asked = new Map((readJson(path.join(dir, name.replace(/\.answers\.json$/u, '.json'))).decisions ?? []).map((d) => [d?.id, questionOf(d)]));
       const notShown = new Set((Array.isArray(v.notShown) ? v.notShown : []).map((x) => x?.decisionId ?? x?.id ?? x));
       for (const a of Array.isArray(v.answers) ? v.answers : []) {
-        if (a && !a.unsure && !notShown.has(a.decisionId) && Array.isArray(a.selected) && a.selected.length) out.push({ project, id: a.decisionId, selected: a.selected, at });
+        if (a && !a.unsure && !notShown.has(a.decisionId) && Array.isArray(a.selected) && a.selected.length) out.push({ project, id: a.decisionId, question: asked.get(a.decisionId), selected: a.selected, at });
       }
     } catch { /* an unreadable answers file answers nothing */ }
   }
@@ -649,7 +664,7 @@ export function remainingDecisions(round, file, answers) {
   if (!list) return null;
   const project = projectKey(round.project);
   const asked = Math.max(ms(round.createdAt) ?? 0, ms(round.updatedAt) ?? 0, mtime(file) ?? Infinity);
-  return list.filter((d) => !answers.some((a) => a.project === project && a.id === d?.id && a.at > asked
+  return list.filter((d) => !answers.some((a) => a.project === project && a.id === d?.id && a.question && a.question === questionOf(d) && a.at > asked
     && a.selected.every((s) => (Array.isArray(d.options) ? d.options : []).some((o) => o?.id === s))));
 }
 function decisions(ctx) {
@@ -1140,7 +1155,7 @@ export function createCollector(ctx) {
     // The watchdog's own episode for the app already says it is down: not listed twice.
     if (ok('homestretch') && byId.homestretch.health !== 'healthy' && !(byId.watchdog.data?.open ?? []).some((e) => e.id === 'dep:homestretch-app')) add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
     for (const i of staged.values()) if (i.blockers.length && !listed.has(i.item)) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
-    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, byId.rc.data.executing ? `Release: the next cut is held by ${(byId.rc.data.gates ?? []).filter((g) => g.state === 'fail').map((g) => g.name).join('; ') || 'an unknown gate'} (the run in progress has its own pinned commit)` : `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
+    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, rcWarning(byId.rc.data));
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const releaseTruth = releaseTruth0;
     const notOk = panels.filter((p) => p.status !== 'OK').length;

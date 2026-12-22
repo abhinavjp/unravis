@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { SOURCES, createCollector, decisionRank, harnessOf, healthOf, median, parseGateLog, workKindOf } from './collect.mjs';
+import { SOURCES, createCollector, decisionRank, executorOf, harnessOf, healthOf, median, parseGateLog, rcWarning, workKindOf } from './collect.mjs';
 import { EXIT_CHANGED, EXIT_PORT_IN_USE, createDashboard, headCommit, supervise } from './server.mjs';
 import { EventEmitter } from 'node:events';
 import { probeDashboard } from '../watchdog/lib/deps.mjs';
@@ -622,16 +622,20 @@ beat(); setInterval(beat, 250);`);
   const made = new Date(NOW - 24 * 60 * MIN);
   const round = (name, ids) => {
     const file = path.join(f.roundsDir, name);
-    write(file, { project: 'unravis', createdAt: made.toISOString(), title: name, decisions: ids.map((id) => ({ id, title: id, options: [{ id: 'yes' }] })) });
+    write(file, { project: 'unravis', createdAt: made.toISOString(), title: name, decisions: ids.map((id) => ({ id, title: id, question: `${id}?`, options: [{ id: 'yes' }] })) });
     fs.utimesSync(file, made, made);
   };
-  round('closed.json', ['a']); round('partly.json', ['a', 'b']); round('unsure.json', ['u']); round('unoffered.json', ['o']); round('stale.json', ['s']); round('other.json', ['p']);
+  // The later round that asked: its text is what an answer answers.
+  const asking = (name, ids, text = (id) => `${id}?`) => write(path.join(f.roundsDir, `${name}.json`), { project: 'unravis', decisions: ids.map((id) => ({ id, question: text(id) })) });
+  round('closed.json', ['a']); round('partly.json', ['a', 'b']); round('unsure.json', ['u']); round('unoffered.json', ['o']); round('stale.json', ['s']); round('other.json', ['p']); round('reworded.json', ['r']); round('orphan.json', ['n']);
+  asking('later', ['a', 'u', 'o', 'r'], (id) => id === 'r' ? 'something else?' : `${id}?`); asking('before', ['s']); asking('elsewhere', ['p']);
   const answers = (name, project, at, list) => write(path.join(f.roundsDir, name), { project, submittedAt: at, answers: list });
-  answers('later.answers.json', 'unravis', iso(NOW - MIN), [{ decisionId: 'a', selected: ['yes'] }, { decisionId: 'u', selected: ['yes'], unsure: true }, { decisionId: 'o', selected: ['gone'] }]);
+  answers('later.answers.json', 'unravis', iso(NOW - MIN), [{ decisionId: 'a', selected: ['yes'] }, { decisionId: 'u', selected: ['yes'], unsure: true }, { decisionId: 'o', selected: ['gone'] }, { decisionId: 'r', selected: ['yes'] }]);
+  answers('gone.answers.json', 'unravis', iso(NOW - MIN), [{ decisionId: 'n', selected: ['yes'] }]);
   answers('before.answers.json', 'unravis', iso(NOW - 48 * 60 * MIN), [{ decisionId: 's', selected: ['yes'] }]);
   answers('elsewhere.answers.json', 'pms', iso(NOW - MIN), [{ decisionId: 'p', selected: ['yes'] }]);
   const open = panel(await run(f.ctx), 'decisions').data.open;
-  assert.deepEqual(open.map((o) => o.round).sort(), ['other', 'partly', 'stale', 'unoffered', 'unsure']);
+  assert.deepEqual(open.map((o) => o.round).sort(), ['orphan', 'other', 'partly', 'reworded', 'stale', 'unoffered', 'unsure']);
   assert.deepEqual(open.find((o) => o.round === 'partly').asks, ['b']);
 }
 
@@ -656,6 +660,14 @@ beat(); setInterval(beat, 250);`);
   write(path.join(f.factoryDir, 'escalation.json'), { generatedAt: iso(NOW - MIN), unknown: [], open: [{ id: 'rcstall:age', class: 'release-stalled', evidence: ['cause class: permanent'], suggestedAction: 'No action' }] });
   assert.equal(panel(await run(f.ctx), 'watchdog').data.open[0].executor, null, 'a permanent stall has nobody acting on it');
   assert.ok(!JSON.stringify(snap.releaseTruth.advisory ?? snap).includes('Packet rc-0-1-0-rc-9-abc'), 'an ended packet raises no warning');
+  const running = rcWarning({ executing: { version: '1' }, gates: [{ state: 'pass' }], stalls: [{ id: 'rcstall:age' }], readiness: 'release 1 is running' });
+  assert.equal(running, 'Release: release 1 is running; open release stall: rcstall:age');
+  assert.match(rcWarning({ executing: {}, gates: [{ name: 'CI', state: 'fail' }] }), /held by CI/);
+  const who = (id, cause, extra = {}) => executorOf({ id, evidence: [`cause class: ${cause}`], suggestedAction: 'No action', ...extra });
+  assert.deepEqual([who('rcstall:age', 'recoverable'), who('rcstall:age', 'approval-dependent'), who('rcstall:repeat', 'permanent'), who('rcstall:packet:rc-1', 'recoverable'), who('rcstall:packet:rc-1', 'permanent')], ['rc-slot', null, null, null, null]);
+  // After an attempt the episode's action is the attempt's result; the watchdog still owns it until its three tries are used.
+  const tried = (attempts) => executorOf({ id: 'dep:agent', attempts, suggestedAction: 'schtasks /run X failed' });
+  assert.deepEqual([tried(1), tried(2), tried(3)], ['watchdog', 'watchdog', null]);
   fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - 48 * 60 * MIN), new Date(NOW - 48 * 60 * MIN));
   assert.ok(!panel(await run(f.ctx), 'work').data.packets.some((p) => p.id === 'rc-0-1-0-rc-9-abc'));
 }
