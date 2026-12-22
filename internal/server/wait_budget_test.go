@@ -8,8 +8,10 @@ import (
 // jobWaitBudget is how long a test waits for a background import job or file scan to end (BL-1189). It was a fixed 10 s, and two
 // end-to-end tests failed with "job did not finish" on the owner's PC while a CI agent ran beside them: the job was slow, not stuck.
 // A job that never ends still fails the test, at the latest a few seconds before the test binary's own deadline, so the failure
-// keeps its own message instead of a timeout panic.
-const jobWaitBudget = 2 * time.Minute
+// keeps its own message instead of a timeout panic. A minute, not more: about 70 waits in this package use it, and if every job hung a
+// few of them would otherwise use up the CI shard's -timeout before the failures name themselves. A wait always looks once, so a job
+// that has ended is never reported as unfinished because the deadline had passed.
+const jobWaitBudget = time.Minute
 
 // jobWaitDeadline is when a wait that starts now gives up.
 func jobWaitDeadline(t *testing.T) time.Time {

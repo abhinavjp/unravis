@@ -63,7 +63,7 @@ func (e *caseEnv) job(caseID, job string) importJobDTO {
 func (e *caseEnv) settle(caseID, job string) importJobDTO {
 	e.t.Helper()
 	deadline := jobWaitDeadline(e.t) // BL-1189: slow under load is not stuck
-	for time.Now().Before(deadline) {
+	for first := true; first || time.Now().Before(deadline); first = false { // always one look, even past the deadline
 		out := e.job(caseID, job)
 		if out.State == jobDone || out.State == jobFailed {
 			return out
