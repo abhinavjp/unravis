@@ -160,7 +160,16 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
   expect(url.searchParams.get('bucket')).toBe('1');
   expect(Number(url.searchParams.get('width'))).toBeGreaterThan(0);
   expect(binary.headers()['content-type']).toContain('application/octet-stream');
-  const read = await bodies.get(binary);
+  // Chrome can drop a large binary body from its network buffer under load even for the read the chart drew (null here in full runs
+  // at e919f088f and b900af6ab, never in a run of this test alone). Then the same address is read again through the page's own request
+  // context, with the page's headers, so the frame checked below is still the server's answer to this exact read.
+  let read = await bodies.get(binary);
+  if (!read) {
+    const again = await page.request.get(binary.url(), { headers: binary.request().headers() });
+    expect(again.status(), 'the same read asked again').toBe(200);
+    expect(again.headers()['content-type']).toContain('application/octet-stream');
+    read = await again.body();
+  }
   expect(read, 'the binary answer has a body').toBeTruthy();
   const frame = read as Buffer;
   expect(frame.subarray(0, 4).toString('ascii')).toBe('URS1');
