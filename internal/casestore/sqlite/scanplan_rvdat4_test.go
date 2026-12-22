@@ -36,7 +36,7 @@ func rvdat4Full(t *testing.T, db *sql.DB) (int64, int64, map[string]int64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var total int64
 	kinds := map[string]int64{}
 	for rows.Next() {
