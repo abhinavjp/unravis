@@ -53,16 +53,19 @@ type incoming struct {
 // worker is one running worker process seen from the broker's side.
 type worker struct {
 	t      *testing.T
-	cmd    *exec.Cmd
+	stop   func()
 	stdin  io.WriteCloser
 	frames chan incoming
 	stderr *bytes.Buffer
 	exited chan struct{}
-	exit   error
+	exit   int
 }
 
 func startWorker(t *testing.T) *worker {
 	t.Helper()
+	if confinedStart != nil {
+		return confinedStart(t)
+	}
 	cmd := exec.Command(workerBin)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -76,14 +79,27 @@ func startWorker(t *testing.T) *worker {
 		t.Fatal(err)
 	}
 	cmd.Stdout = stdoutW
-	w := &worker{t: t, cmd: cmd, stdin: stdin, frames: make(chan incoming, 4096), stderr: &bytes.Buffer{}, exited: make(chan struct{})}
-	cmd.Stderr = w.stderr
+	stderr := &bytes.Buffer{}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		_ = stdout.Close()
 		_ = stdoutW.Close()
 		t.Fatal(err)
 	}
 	_ = stdoutW.Close() // the child holds its own copy; the parent's copy must go so the reader sees EOF when the child exits
+	return attach(t, stdin, stdout, stderr, func() { _ = cmd.Process.Kill() }, func() int {
+		_ = cmd.Wait()
+		return cmd.ProcessState.ExitCode()
+	})
+}
+
+// confinedStart, when set, starts every worker of this suite in the real Windows sandbox instead of as a plain child process
+// (UNRAVIS_SANDBOX_TESTS=1 on Windows, see confined_windows_test.go).
+var confinedStart func(t *testing.T) *worker
+
+// attach reads the frames of a started worker and waits for its end. wait returns the exit code.
+func attach(t *testing.T, stdin io.WriteCloser, stdout io.ReadCloser, stderr *bytes.Buffer, stop func(), wait func() int) *worker {
+	w := &worker{t: t, stop: stop, stdin: stdin, frames: make(chan incoming, 4096), stderr: stderr, exited: make(chan struct{})}
 	t.Cleanup(w.kill)
 	go func() {
 		defer close(w.frames)
@@ -100,16 +116,14 @@ func startWorker(t *testing.T) *worker {
 		}
 	}()
 	go func() {
-		w.exit = cmd.Wait()
+		w.exit = wait()
 		close(w.exited)
 	}()
 	return w
 }
 
 func (w *worker) kill() {
-	if w.cmd.Process != nil {
-		_ = w.cmd.Process.Kill()
-	}
+	w.stop()
 	_ = w.stdin.Close()
 	select {
 	case <-w.exited:
@@ -154,10 +168,7 @@ func (w *worker) sendFrame(v any) {
 func (w *worker) waitExit(wait time.Duration) int {
 	select {
 	case <-w.exited:
-		if w.cmd.ProcessState == nil {
-			return -1
-		}
-		return w.cmd.ProcessState.ExitCode()
+		return w.exit
 	case <-time.After(wait):
 		return -1
 	}
