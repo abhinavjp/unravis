@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-22T19:33:22.491Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:38d95fc"
+          ],
+          "rev": "38d95fc34b58bfe0279745c788ac81c70c088db6",
+          "at": "2026-12-22T19:50:21.053Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:38d95fc"
+          ],
+          "rev": "38d95fc34b58bfe0279745c788ac81c70c088db6",
+          "at": "2026-12-22T19:51:13.551Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T19:51:13.551Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/parity-live-check-vpn\",\"thread\":null,\"backlog\":[\"BL-1047\",\"BL-1075\",\"BL-1211\"]}"
+    },
+    {
+      "at": "2026-12-22T19:50:21.053Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:51:13.551Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
