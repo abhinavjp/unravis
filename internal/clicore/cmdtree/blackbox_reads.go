@@ -955,9 +955,10 @@ func bbSQLSignInLine(signIn, login string) string {
 	return ""
 }
 
-// The titles of the app's What happened list (web/src/lib/blackboxHappened.ts NOTE_TITLES, PART_NAMES, HELD_REASONS chips and
-// web/src/lib/blackboxSeries.ts GROUP_TITLES), so blackbox events says the same words. blackbox_events_words_test.go checks them
-// against the web files.
+// The titles of the app's What happened list (web/src/lib/blackboxHappened.ts NOTE_TITLES and the HELD_REASONS chips), so blackbox
+// events says the same words; TestBLAUD081EventsWordsAreTheApps checks them against the web file. A reading is named by its group id
+// (as blackbox series names it), not by the app's display name: a second list of collection names here would drift from the matrix
+// (tools/ci/check-blackbox-matrix.mjs R1).
 var (
 	bbNoteTitles = map[string]string{
 		"restart": "The recorder started again", "clock-jump": "The PC clock jumped forward", "clock-back": "The PC clock went back",
@@ -970,15 +971,6 @@ var (
 		"write-recovered": "Samples are being saved again", "settings-applied": "New settings were applied",
 		"diag-log-stopped": "The recorder's diagnostics file stopped growing", "diag-log-resumed": "The recorder's diagnostics file is growing again",
 		"recorder-crashed": "The recorder crashed and was started again",
-	}
-	bbPartNames = map[string]string{
-		"facts": "Server details", "paths": "Log and settings file locations", "sqlLog": "SQL Server error log",
-		"proc10": "Watched programs\u2019 processor and memory", "procIO": "Watched program activity", "aspnet": "Web app readings",
-		"clr": "Windows program readings", "iis": "Web server processes", "http": "Waiting web requests", "extraCounters": "Extra Windows readings",
-		// GROUP_TITLES for the groups PART_NAMES does not name
-		"host": "Machine", "diskCpu": "Disks and processor detail", "memPressure": "Memory pressure", "vm": "Virtual machine", "tcp": "Network (TCP)",
-		"sqlHost": "SQL Server", "sqlDmv": "SQL Server: deeper checks", "events": "Windows events", "redis": "Redis", "mongo": "MongoDB",
-		"mongoOps": "MongoDB: slow work",
 	}
 	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
 		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}
@@ -997,16 +989,16 @@ func bbMarkerMeaning(kind, restart, held, group string, every int) string {
 		}
 	case "throttled":
 		title := "Reading held back"
-		if part := bbPartNames[group]; part != "" && held != "" {
-			title = "Held back: " + part
+		if group != "" && held != "" {
+			title = "Held back: " + group
 		}
 		if chip := bbHeldChips[held]; chip != "" {
 			title += " (" + chip + ")"
 		}
 		return title
 	case "scheduled":
-		if part := bbPartNames[group]; part != "" && every > 0 {
-			return part + " is read less often, by design (every " + itoa(every) + " s)"
+		if group != "" && every > 0 {
+			return group + " is read less often, by design (every " + itoa(every) + " s)"
 		}
 		return "Some readings are read less often, by design"
 	}

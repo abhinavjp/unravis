@@ -93,11 +93,11 @@ func TestBLAUD081EventsMarkerMeaning(t *testing.T) {
 		{"restart", "after-stop", "", "", 0, "Clean stop and restart"},
 		{"restart", "after-crash", "", "", 0, "The recorder started again (the earlier run did not stop cleanly)"},
 		{"restart", "", "", "", 0, "The recorder started again"},
-		{"throttled", "", "own-cpu", "sqlDmv", 0, "Held back: SQL Server: deeper checks (recorder at its limit)"},
-		{"throttled", "", "own-cpu", "facts", 0, "Held back: Server details (recorder at its limit)"},
+		{"throttled", "", "own-cpu", "sqlDmv", 0, "Held back: sqlDmv (recorder at its limit)"},
+		{"throttled", "", "own-cpu", "facts", 0, "Held back: facts (recorder at its limit)"},
 		{"throttled", "", "failing", "", 0, "Reading held back (will retry)"},
 		{"throttled", "", "", "", 0, "Reading held back"},
-		{"scheduled", "", "", "sqlDmv", 300, "SQL Server: deeper checks is read less often, by design (every 300 s)"},
+		{"scheduled", "", "", "sqlDmv", 300, "sqlDmv is read less often, by design (every 300 s)"},
 		{"scheduled", "", "", "", 0, "Some readings are read less often, by design"},
 		{"clock-jump", "", "", "", 0, "The PC clock jumped forward"},
 		{"made-up", "", "", "", 0, ""},
@@ -117,8 +117,8 @@ func TestBLAUD081EventsWordsAreTheApps(t *testing.T) {
 		}
 		return string(b)
 	}
-	web := read("web/src/lib/blackboxHappened.ts") + read("web/src/lib/blackboxSeries.ts")
-	for _, m := range []map[string]string{bbNoteTitles, bbPartNames, bbHeldChips} {
+	web := read("web/src/lib/blackboxHappened.ts")
+	for _, m := range []map[string]string{bbNoteTitles, bbHeldChips} {
 		for k, v := range m {
 			v = strings.ReplaceAll(v, "\u2019", `\u2019`)
 			if !strings.Contains(web, "'"+v+"'") && !strings.Contains(web, `"`+v+`"`) {
