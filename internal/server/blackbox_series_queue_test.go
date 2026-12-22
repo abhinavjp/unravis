@@ -8,7 +8,8 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// BL-1045 builds the queue label from the recording and preserves the old fallback when no sites were recorded.
+// BL-1045 builds the queue label from the recording; with no sites recorded the label still names the pool and the counter
+// (BL-1003 P-02, which also gave the oldest-age line its own label).
 func TestBL1045QueueSeriesLabels(t *testing.T) {
 	const key = "http.OrdersPool.currentQueueSize"
 	start := time.Unix(1000, 0).UTC()
@@ -18,12 +19,12 @@ func TestBL1045QueueSeriesLabels(t *testing.T) {
 		metadata string
 		want     string
 	}{
-		{"no known sites", `,"sites":[],"sitesMore":0`, key},
-		{"one site", `,"sites":["Shop (W3SVC2)"]`, "Requests waiting in queue (pool OrdersPool, used by site Shop (W3SVC2))"},
-		{"two sites", `,"sites":["A (W3SVC1)","B (W3SVC2)"]`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1) and B (W3SVC2))"},
-		{"four sites", `,"sites":["A (W3SVC1)","B (W3SVC2)","W3SVC3"],"sitesMore":1`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2), W3SVC3 and 1 more)"},
-		{"overflow wording", `,"sites":["A (W3SVC1)","B (W3SVC2)"],"sitesMore":3`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2) and 3 more)"},
-		{"old reading", "", key},
+		{"no known sites", `,"sites":[],"sitesMore":0`, "Requests waiting in the queue (CurrentQueueSize), pool OrdersPool. 0 means nothing was waiting."},
+		{"one site", `,"sites":["Shop (W3SVC2)"]`, "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool OrdersPool, used by site Shop (W3SVC2))"},
+		{"two sites", `,"sites":["A (W3SVC1)","B (W3SVC2)"]`, "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool OrdersPool, used by sites A (W3SVC1) and B (W3SVC2))"},
+		{"four sites", `,"sites":["A (W3SVC1)","B (W3SVC2)","W3SVC3"],"sitesMore":1`, "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2), W3SVC3 and 1 more)"},
+		{"overflow wording", `,"sites":["A (W3SVC1)","B (W3SVC2)"],"sitesMore":3`, "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2) and 3 more)"},
+		{"old reading", "", "Requests waiting in the queue (CurrentQueueSize), pool OrdersPool. 0 means nothing was waiting."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sample blackbox.Sample
@@ -40,8 +41,8 @@ func TestBL1045QueueSeriesLabels(t *testing.T) {
 			if line == nil || line.Label != tc.want || len(line.Points) != 1 || line.Points[0][1] != 3 {
 				t.Errorf("queue series = %+v, want label %q and value 3", line, tc.want)
 			}
-			const ageKey = "http.OrdersPool.maxQueueItemAge"
-			if age := lineOf(ans, ageKey); age == nil || age.Label != ageKey {
+			const ageKey, ageLabel = "http.OrdersPool.maxQueueItemAge", "Oldest waiting request (MaxQueueItemAge), pool OrdersPool. No value while nothing is waiting."
+			if age := lineOf(ans, ageKey); age == nil || age.Label != ageLabel {
 				t.Errorf("unexpected queue age line %+v", age)
 			}
 		})
@@ -62,7 +63,7 @@ func TestBL1045QueueSeriesUsesLatestReading(t *testing.T) {
 	}
 	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 4)
 	line := lineOf(ans, "http.Orders.Pool.currentQueueSize")
-	const want = "Requests waiting in queue (pool Orders.Pool, used by site Shop (W3SVC2))"
+	const want = "Requests waiting in the queue (CurrentQueueSize). 0 means nothing was waiting (pool Orders.Pool, used by site Shop (W3SVC2))"
 	if line == nil || line.Label != want || len(line.Points) != 2 {
 		t.Errorf("queue series = %+v, want label %q and two points", line, want)
 	}

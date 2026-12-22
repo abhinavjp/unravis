@@ -129,11 +129,17 @@
       "event": "regroomed",
       "stage": "plan",
       "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
+    },
+    {
+      "at": "2026-12-22T19:07:41.316Z",
+      "event": "linked",
+      "stage": "plan",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1003-p02\",\"thread\":null,\"backlog\":[\"BL-1003\"]}"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1003-p02",
     "thread": null,
     "backlog": [
       "BL-1003"
