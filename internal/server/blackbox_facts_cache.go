@@ -35,6 +35,9 @@ type bbFactsFlight struct {
 	kept bool      // the answer may be given to later callers (set before done is closed)
 	at   time.Time // when it was made
 	used time.Time // when it was last given, for the least-recently-used drop
+	// waiting counts the callers blocked on done (under the cache's mu), so a test can release the maker only once its waiters are
+	// registered.
+	waiting int
 }
 
 // bbFactsCache holds the recent facts answers. now is the clock (the hub's, a test seam).
@@ -78,19 +81,42 @@ func (c *bbFactsCache) get(ctx context.Context, key bbFactsKey, compute func(con
 			continue
 		default:
 		}
+		f.waiting++
 		c.mu.Unlock()
+		var err error
 		select {
 		case <-f.done:
 			// Made: loop, to take it when it was kept or make our own when it was not (it is then gone from the map).
 		case <-ctx.Done():
-			return bbFactsAnswer{}, ctx.Err()
+			err = ctx.Err()
+		}
+		c.mu.Lock()
+		f.waiting--
+		c.mu.Unlock()
+		if err != nil {
+			return bbFactsAnswer{}, err
 		}
 	}
 	f := &bbFactsFlight{done: make(chan struct{})}
 	c.m[key] = f
 	c.mu.Unlock()
 
+	// A compute that panics must not leave the key stuck (done never closed, the entry never dropped, as trim never drops an answer
+	// being made): the entry goes and done is closed, so waiters make their own answer, and the panic goes on to this caller.
+	finished := false
+	defer func() {
+		if finished {
+			return
+		}
+		c.mu.Lock()
+		if c.m[key] == f {
+			delete(c.m, key)
+		}
+		close(f.done)
+		c.mu.Unlock()
+	}()
 	ans, keep, err := compute(ctx)
+	finished = true
 
 	c.mu.Lock()
 	if err == nil && keep {
@@ -130,6 +156,16 @@ func (c *bbFactsCache) trim() {
 	}
 }
 
+// waiters is the number of callers waiting for key's answer to be made (for tests).
+func (c *bbFactsCache) waiters(key bbFactsKey) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if f := c.m[key]; f != nil {
+		return f.waiting
+	}
+	return 0
+}
+
 // size is the number of answers held or being made (for tests).
 func (c *bbFactsCache) size() int {
 	c.mu.Lock()
@@ -144,4 +180,20 @@ func (c *bbFactsCache) size() int {
 // an answer is kept like any other.
 func bbFactsKeepable(rep blackbox.ReadReport) bool {
 	return !rep.Limited && !rep.Capped && len(rep.Dropped) == 0 && len(rep.Missing) == 0
+}
+
+// forget drops every answer of Blackbox id, kept or being made (SWP-1213-3 review): a new read key keeps the key's hasKey true, so
+// the hub calls this when a key is set or the Blackbox is removed. An answer being made is only taken out of the map: its maker still
+// answers its own caller, and its waiters, not finding it, make their own.
+func (c *bbFactsCache) forget(id string) {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.m {
+		if k.id == id {
+			delete(c.m, k)
+		}
+	}
 }

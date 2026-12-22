@@ -28,6 +28,18 @@ func (c *fakeClock) add(d time.Duration) {
 	c.mu.Unlock()
 }
 
+// waitForWaiters blocks until n callers wait for key's answer, so a test releases the maker only once they are registered.
+func (c *bbFactsCache) waitForWaiters(t *testing.T, key bbFactsKey, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for c.waiters(key) < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of %d callers are waiting", c.waiters(key), n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 func factsKey(id string, startHour int) bbFactsKey {
 	return bbFactsKey{id: id, start: invT0.Add(time.Duration(startHour) * time.Hour).UnixNano(), end: invT0.Add(24 * time.Hour).UnixNano()}
 }
@@ -68,15 +80,26 @@ func TestSWP12133FactsCacheKeysByBlackboxAndWindow(t *testing.T) {
 	clk := &fakeClock{t: invT0}
 	c := newBBFactsCache(clk.now)
 	var n atomic.Int32
-	for _, k := range []bbFactsKey{factsKey("bb-1", 0), factsKey("bb-1", 1), factsKey("bb-2", 0), {id: "bb-1", start: factsKey("bb-1", 0).start, end: factsKey("bb-1", 0).end + 1}} {
+	base := factsKey("bb-1", 0)
+	with := func(f func(*bbFactsKey)) bbFactsKey { k := base; f(&k); return k }
+	keys := []bbFactsKey{
+		base,
+		factsKey("bb-1", 1),
+		factsKey("bb-2", 0),
+		with(func(k *bbFactsKey) { k.end++ }),
+		with(func(k *bbFactsKey) { k.kind = "folder" }),            // the same Blackbox reached another way
+		with(func(k *bbFactsKey) { k.canon = `\\\\host\\share2` }), // saved again with another place
+		with(func(k *bbFactsKey) { k.hasKey = true }),              // a read key added
+	}
+	for _, k := range keys {
 		if _, err := c.get(context.Background(), k, countingCompute(&n)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n.Load() != 4 {
-		t.Fatalf("computed %d times for 4 different keys", n.Load())
+	if int(n.Load()) != len(keys) {
+		t.Fatalf("computed %d times for %d different keys", n.Load(), len(keys))
 	}
-	if _, err := c.get(context.Background(), factsKey("bb-1", 1), countingCompute(&n)); err != nil || n.Load() != 4 {
+	if _, err := c.get(context.Background(), factsKey("bb-1", 1), countingCompute(&n)); err != nil || int(n.Load()) != len(keys) {
 		t.Fatalf("a repeated window must be a hit: calls %d err %v", n.Load(), err)
 	}
 }
@@ -139,6 +162,7 @@ func TestSWP12133FactsCacheConcurrentCallsComputeOnce(t *testing.T) {
 			errs <- err
 		}()
 	}
+	c.waitForWaiters(t, k, callers-1) // every other caller waits on the first one before it is released
 	close(release)
 	wg.Wait()
 	close(errs)
@@ -280,5 +304,127 @@ func TestSWP12133FactsRouteReadsOncePerWindowFor60s(t *testing.T) {
 	post(win(invT0.Add(-30*time.Minute)), http.StatusOK)
 	if opens.Load() == second {
 		t.Fatal("after 60 s the window must be read again")
+	}
+}
+
+// A compute that panics must not leave its key stuck: the panic reaches its own caller, the entry is gone, and the next caller (and a
+// caller that was waiting) makes its own answer instead of waiting forever.
+func TestSWP12133FactsCachePanickingComputeDoesNotStickTheKey(t *testing.T) {
+	clk := &fakeClock{t: invT0}
+	c := newBBFactsCache(clk.now)
+	k := factsKey("bb-1", 0)
+	release := make(chan struct{})
+	started := make(chan struct{})
+	leader := make(chan any, 1)
+	go func() {
+		defer func() { leader <- recover() }()
+		_, _ = c.get(context.Background(), k, func(context.Context) (bbFactsAnswer, bool, error) {
+			close(started)
+			<-release
+			panic("compute broke")
+		})
+	}()
+	<-started
+	waiter := make(chan bbFactsAnswer, 1)
+	go func() {
+		ans, _ := c.get(context.Background(), k, func(context.Context) (bbFactsAnswer, bool, error) {
+			return bbFactsAnswer{Read: bbReadSummary{Files: 5}}, true, nil
+		})
+		waiter <- ans
+	}()
+	c.waitForWaiters(t, k, 1)
+	close(release)
+	if p := <-leader; p != "compute broke" {
+		t.Fatalf("the panic must reach the leader's caller, got %v", p)
+	}
+	select {
+	case ans := <-waiter:
+		if ans.Read.Files != 5 {
+			t.Fatalf("the waiter must make its own answer: %+v", ans)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the waiter is stuck on a key whose compute panicked")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var n atomic.Int32
+	if _, err := c.get(ctx, factsKey("bb-1", 1), countingCompute(&n)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A new read key keeps HasKey true, so the key alone does not see it: setting a key, or removing the Blackbox, drops that Blackbox's
+// kept answers, and the next facts call reads again with the new key.
+func TestSWP12133FactsRouteReadsAgainAfterANewReadKey(t *testing.T) {
+	var opens atomic.Int32
+	b := newBBEnv(t, func(d *BlackboxDeps) {
+		open := d.Open
+		d.Open = func(loc blackbox.Location, key string) blackbox.Source {
+			opens.Add(1)
+			return open(loc, key)
+		}
+	})
+	b.world.put("http://web-k:7788", bbRec("web-k", func(r *simRec) { r.Key = bbKeyA; factsRec(r) }))
+	it := b.mustAdd("web-k:7788", bbKeyA)
+	b.world.put(share, bbRec("web-f", func(r *simRec) { factsRec(r) }))
+	other := b.mustAdd(share, "")
+	body := `{"start":"` + invT0.Add(-30*time.Minute).Format(time.RFC3339) + `","end":"` + invT0.Add(3*time.Hour).Format(time.RFC3339) + `"}`
+	post := func(id string) {
+		t.Helper()
+		if res := b.post("/api/blackbox/"+id+"/facts", body); res.Code != http.StatusOK {
+			t.Fatalf("facts = %d %s", res.Code, res.Body)
+		}
+	}
+	post(it.ID)
+	post(other.ID)
+	before := opens.Load()
+	post(it.ID)
+	if opens.Load() != before {
+		t.Fatal("the same window within 60 s must be kept")
+	}
+	b.world.get("http://web-k:7788").key = bbKeyB
+	if res := b.e.json(http.MethodPut, "/api/blackbox/"+it.ID+"/key", jb(map[string]string{"key": bbKeyB})); res.Code != http.StatusOK {
+		t.Fatalf("put key = %d %s", res.Code, res.Body)
+	}
+	before = opens.Load()
+	post(it.ID)
+	if opens.Load() == before {
+		t.Fatal("after a new read key the facts must be read again, not answered from the answer read with the old key")
+	}
+	before = opens.Load()
+	post(other.ID)
+	if opens.Load() != before {
+		t.Fatal("a new key of one Blackbox must not drop another Blackbox's kept answer")
+	}
+}
+
+func TestSWP12133FactsCacheForgetDropsOneBlackbox(t *testing.T) {
+	clk := &fakeClock{t: invT0}
+	c := newBBFactsCache(clk.now)
+	var n atomic.Int32
+	for _, k := range []bbFactsKey{factsKey("bb-1", 0), factsKey("bb-1", 1), factsKey("bb-2", 0)} {
+		if _, err := c.get(context.Background(), k, countingCompute(&n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.forget("bb-1")
+	if got := c.size(); got != 1 {
+		t.Fatalf("after forgetting bb-1, %d answers are held, want 1", got)
+	}
+	var m atomic.Int32
+	if _, err := c.get(context.Background(), factsKey("bb-2", 0), countingCompute(&m)); err != nil || m.Load() != 0 {
+		t.Fatalf("bb-2's answer must still be kept: %v", err)
+	}
+}
+
+// The facts read stops before the read timeout and answers with the newest hours (Limited) instead of failing the whole answer on a
+// slow share (SWP-1213-3 review); the margin leaves the reader the 32 s its check byte budget is sized for.
+func TestSWP12133FactsReadStopsBeforeTheReadTimeout(t *testing.T) {
+	o := bbFactsReadOptions()
+	if len(o.Groups) == 0 {
+		t.Fatal("the facts read decodes only the facts and paths lines")
+	}
+	if o.StopBefore <= 0 || bbReadTimeout-o.StopBefore < 32*time.Second {
+		t.Fatalf("StopBefore = %s with a %s read timeout: want a margin that leaves the read 32 s", o.StopBefore, bbReadTimeout)
 	}
 }

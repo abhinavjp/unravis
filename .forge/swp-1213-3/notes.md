@@ -57,3 +57,10 @@ Open/unsure: a 7-day read of a real busy recorder (~3.9 GB of checked lines) mus
 at about 185 MB/s (~21 s), a slow share may time out, and a timeout is an error for the whole answer (unchanged behaviour). The MCP and
 CLI doors allow at most 24 hours and no web page calls /facts today, so a 7-day window comes only from a direct route call
 (the route allows bbMaxSpan, 7 days). Windows that end at "now" differ per call and so rarely hit the cache.
+
+## 2026-12-22 review fixes (branch external3/swp-1213-3b)
+- Merged origin/develop (internal/mcp/blackbox.go merged without conflict; catalog digest unchanged; the additive shape fixtures of the audit tools grew from develop's fields only and were left as they were).
+- A compute that panicked left its key stuck (done never closed, entry kept, trim never drops entries being made). The leader now has a deferred cleanup that drops the entry and closes done; the panic goes on to its caller. TestSWP12133FactsCachePanickingComputeDoesNotStickTheKey (failed: waiter stuck 10 s).
+- SetKey kept hasKey true, so a new key was answered from the old key's answer. bbFactsCache.forget(id) on every SetKey and Remove path (bbSetKey, install re-place, servers key save, bbRemoveEntry, remove from this PC). TestSWP12133FactsRouteReadsAgainAfterANewReadKey, TestSWP12133FactsCacheForgetDropsOneBlackbox.
+- The 4 GiB check budget could run a 7-day read past the 40 s read timeout. ReadOptions.StopBefore (reader stops as Limited, newest hours kept, reusing the budget-stop path); facts route uses 8 s; maxReadCheckBytes 1 GiB (32 s x 32 MiB/s). TestSWP12133FactsReadStopsBeforeTheDeadlineAndKeepsTheNewestHours, TestSWP12133CheckByteBudgetFitsTheReadTimeout, TestSWP12133FactsReadStopsBeforeTheReadTimeout.
+- Single-flight test now waits until all waiters are registered (bbFactsFlight.waiting); keys test varies kind, canon and hasKey.

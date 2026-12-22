@@ -95,8 +95,12 @@ var (
 	maxReadTotalChecks = 1000000
 	// maxReadCheckBytes bounds the input bytes of the lines ONE ReadSamplesWith call only checks (ReadOptions.Groups). Those lines do
 	// not spend maxReadTotalBytes (SWP-1213-3: a 7-day window of a busy recorder is far more than 128 MB, but its hourly facts are
-	// a few MB), so this is sized for a week of the largest recording a recorder writes (every program, about 550 MB a day).
-	maxReadCheckBytes int64 = 4 << 30
+	// a few MB). It is sized to fit the read's time, not a week of the largest recording (about 550 MB a day): the facts route reads
+	// under the 40 s read timeout and stops 8 s before it (ReadOptions.StopBefore), so the read has about 32 s, and at a slow
+	// share's 32 MiB/s that is 32 s x 32 MiB/s = 1 GiB (in memory the check runs at about 185 MB/s, so 1 GiB costs about 6 s).
+	// A week of a typical recording fits; a week of the largest is cut here or, on a slower share, at StopBefore, and both keep
+	// the newest hours.
+	maxReadCheckBytes int64 = 1 << 30
 )
 
 // Read admission (W12-04). A folder read runs its file-system calls on helper
@@ -161,6 +165,13 @@ type readBudget struct {
 	checksLeft int
 	// checkBytesLeft bounds the input bytes of those checked lines; they do not spend bytesLeft (SWP-1213-3).
 	checkBytesLeft int64
+	// stopAt, when not zero, is when the read stops as Limited (ReadOptions.StopBefore before the ctx deadline).
+	stopAt time.Time
+}
+
+// timeUp says whether the read has reached its stopAt.
+func (b *readBudget) timeUp() bool {
+	return !b.stopAt.IsZero() && !readNow().Before(b.stopAt)
 }
 
 // budgetReader counts input bytes against the budget and stops one byte past
@@ -955,7 +966,15 @@ type ReadOptions struct {
 	// budget; the checked lines spend their own (maxReadTotalChecks lines, maxReadCheckBytes bytes), so a week of a busy recorder,
 	// far more than the 128 MB byte budget, still yields every hour's facts.
 	Groups []string
+	// StopBefore, when not zero and ctx has a deadline, stops the read as Limited once less than StopBefore is left before that
+	// deadline: what is kept is the newest hours read so far, as when a budget stops it (a file stopped part way is dropped when a
+	// newer one was read), instead of the whole read failing as cancelled when the deadline comes (SWP-1213-3 review: a 7-day facts
+	// read on a slow share). The margin covers what the caller still does after the read and the longest single wait inside it.
+	StopBefore time.Duration
 }
+
+// readNow is the reader's clock for StopBefore (a test seam).
+var readNow = time.Now
 
 // groupMarkers are the bytes a line holds when it carries one of groups: the recorder writes a group as `"name":` (encoding/json
 // writes no space after the colon). A line that only mentions the name inside a string value is decoded too, which is harmless.
@@ -974,7 +993,7 @@ func (o ReadOptions) groupMarkers() [][]byte {
 func ReadSamplesWith(ctx context.Context, src Source, m Manifest, from, to time.Time, opts ReadOptions) ([]Sample, ReadReport, error) {
 	var parts [][]Sample // newest file first
 	var cur []Sample
-	rep, skipped, err := readWindow(ctx, src, m, from, to, opts.groupMarkers(),
+	rep, skipped, err := readWindow(ctx, src, m, from, to, opts,
 		func(s Sample, _ []byte) { cur = append(cur, s) },
 		func(keep bool) {
 			if keep {
@@ -996,9 +1015,9 @@ func ReadSamplesWith(ctx context.Context, src Source, m Manifest, from, to time.
 
 // readWindow reads the window's files newest first under the cumulative budgets.
 // line is called for every sample of a file (with its raw line, valid only during
-// the call), then done says whether that file's samples are part of the read. markers, when not nil, limits decoding to the lines
-// that hold one of them (ReadOptions.Groups); skipped counts the lines of the kept files that were only checked.
-func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time, markers [][]byte, line func(Sample, []byte),
+// the call), then done says whether that file's samples are part of the read. opts.Groups, when set, limits decoding to the lines
+// that hold one of them; skipped counts the lines of the kept files that were only checked. opts.StopBefore stops the read early.
+func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time, opts ReadOptions, line func(Sample, []byte),
 	done func(keep bool)) (rep ReadReport, skipped int, err error) {
 	release, ok := acquireSlot(ctx, readAdmit)
 	if !ok {
@@ -1019,12 +1038,22 @@ func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time,
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
+	markers := opts.groupMarkers()
 	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks, checkBytesLeft: maxReadCheckBytes}
+	if dl, ok := ctx.Deadline(); ok && opts.StopBefore > 0 {
+		bud.stopAt = dl.Add(-opts.StopBefore)
+	}
 	kept := 0
 	for i := len(names) - 1; i >= 0; i-- {
 		f := names[i]
 		if err := ctx.Err(); err != nil {
 			return rep, skipped, readErr(ReadUnreachable, "The read was cancelled.", err)
+		}
+		if bud.timeUp() {
+			// Out of time (StopBefore): keep the newer files read so far and leave this one and every older one out.
+			rep.Limited = true
+			rep.OmittedFiles += i + 1
+			break
 		}
 		st, err := readFile(ctx, src, f.Name, from, to, bud, markers, line)
 		rep.Files++
@@ -1171,6 +1200,11 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		if lines%32 == 1 {
 			if cerr := ctx.Err(); cerr != nil {
 				return st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+			}
+			if bud.timeUp() {
+				st.limited = true // out of time (ReadOptions.StopBefore): stopped like a budget
+				st.torn = pendingBad
+				return st, nil
 			}
 		}
 		lines++
