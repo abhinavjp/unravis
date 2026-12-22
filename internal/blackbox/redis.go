@@ -161,6 +161,7 @@ const (
 	redisBudget   = 900 * time.Millisecond // one whole sample, inside the one-second group limit
 	redisExtraMin = 300 * time.Millisecond // the slower read is skipped when less than this is left
 	redisExtraGap = time.Minute            // the slower reads run once a minute
+	redisMinUnix  = 1_000_000_000          // a smaller SLOWLOG time is not a Unix time
 	redisBackoff0 = 30 * time.Second       // first pause after a failed connect; doubles up to redisBackoffMax
 	// A refused or missing password is not tried again for this long (each try is a failed login in Redis 6 ACL LOG),
 	// unless the sealed file changed, which means the owner set a new one.
@@ -179,6 +180,7 @@ type redisGroup struct {
 	unsupported map[string]bool
 	denied      map[string]bool
 	slowAfter   int64 // newest slow-log id seen; -1 = none (Redis numbers its entries from 0)
+	slowRead    bool  // the slow log has been read once since this group started
 
 	remote    *bbredis.Endpoint // the other server of the last connect, nil for this machine
 	connMod   time.Time         // the sealed password file's time at the last connect
@@ -515,12 +517,25 @@ func (g *redisGroup) extra(c *bbredis.Client, now time.Time, out *RedisGroup) {
 			g.slowAfter = -1
 			entries = bbredis.SlowEntries(rep, -1, g.cfg.RedisSlowArgs())
 		}
+		first := !g.slowRead
+		g.slowRead = true
+		kept := entries[:0]
 		for _, e := range entries {
 			if e.ID > g.slowAfter {
 				g.slowAfter = e.ID
 			}
+			// Garnet stamps an entry with seconds since the computer started, not Unix time, so it would fall outside
+			// every window. The first read cannot tell how old its entries are, so they are not recorded; an entry
+			// that is new on a later read gets the time it was read, about one slow-read gap after it ran at most.
+			if e.Unix < redisMinUnix {
+				if first {
+					continue
+				}
+				e.Unix = now.Unix()
+			}
+			kept = append(kept, e)
 		}
-		out.Slow = entries
+		out.Slow = kept
 	case "latency":
 		out.Latency = bbredis.LatencyEntries(rep)
 	case "clients":

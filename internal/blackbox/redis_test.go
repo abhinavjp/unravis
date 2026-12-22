@@ -20,16 +20,18 @@ import (
 )
 
 type redisFake struct {
-	ln       net.Listener
-	mu       sync.Mutex
-	seen     [][]string
-	password string // "" = no password needed
-	user     string // "" = the default user (one-argument AUTH); otherwise AUTH must carry this name
-	authed   map[net.Conn]bool
-	unknown  map[string]bool // commands answered with -ERR unknown command
-	noperm   map[string]bool // commands answered with -NOPERM
-	delay    time.Duration   // every answer after PING waits this long
-	info     string          // the INFO answer; "" = fakeInfo
+	ln        net.Listener
+	mu        sync.Mutex
+	seen      [][]string
+	password  string // "" = no password needed
+	user      string // "" = the default user (one-argument AUTH); otherwise AUTH must carry this name
+	authed    map[net.Conn]bool
+	unknown   map[string]bool // commands answered with -ERR unknown command
+	noperm    map[string]bool // commands answered with -NOPERM
+	delay     time.Duration   // every answer after PING waits this long
+	info      string          // the INFO answer; "" = fakeInfo
+	slowSince int             // when set, SLOWLOG times are this number, as Garnet answers
+	slowNewID int             // when set, SLOWLOG also holds a newer entry with this id
 }
 
 func redisBulk(s string) string { return fmt.Sprintf("$%d\r\n%s\r\n", len(s), s) }
@@ -67,6 +69,13 @@ func newRedisFake(t *testing.T) *redisFake {
 	}
 	t.Cleanup(func() { redisDial = old })
 	return f
+}
+
+func (f *redisFake) slowTime(unix string) string {
+	if f.slowSince != 0 {
+		return strconv.Itoa(f.slowSince)
+	}
+	return unix
 }
 
 func (f *redisFake) commands() [][]string {
@@ -133,9 +142,15 @@ func (f *redisFake) serve(c net.Conn) {
 		case cmd == "INFO" && len(args) == 2 && args[1] == "commandstats":
 			resp = redisBulk(fakeCmdstats)
 		case cmd == "SLOWLOG":
-			resp = "*2\r\n" +
-				"*6\r\n:2\r\n:1700000200\r\n:15000\r\n*2\r\n" + redisBulk("GET") + redisBulk("user:42") + redisBulk("10.9.9.9:1") + redisBulk("secretname") +
-				"*6\r\n:1\r\n:1700000100\r\n:12000\r\n*2\r\n" + redisBulk("AUTH") + redisBulk("hunter2") + redisBulk("10.9.9.9:1") + redisBulk("")
+			f.mu.Lock()
+			count, newer := 2, ""
+			if f.slowNewID != 0 {
+				count, newer = 3, "*6\r\n:"+strconv.Itoa(f.slowNewID)+"\r\n:"+f.slowTime("1700000300")+"\r\n:11000\r\n*1\r\n"+redisBulk("KEYS")+redisBulk("")+redisBulk("")
+			}
+			f.mu.Unlock()
+			resp = "*" + strconv.Itoa(count) + "\r\n" + newer +
+				"*6\r\n:2\r\n:" + f.slowTime("1700000200") + "\r\n:15000\r\n*2\r\n" + redisBulk("GET") + redisBulk("user:42") + redisBulk("10.9.9.9:1") + redisBulk("secretname") +
+				"*6\r\n:1\r\n:" + f.slowTime("1700000100") + "\r\n:12000\r\n*2\r\n" + redisBulk("AUTH") + redisBulk("hunter2") + redisBulk("10.9.9.9:1") + redisBulk("")
 		case cmd == "LATENCY":
 			resp = "*1\r\n*4\r\n" + redisBulk("command") + ":1700000000\r\n:12\r\n:40\r\n"
 		case cmd == "CLIENT":
@@ -625,5 +640,48 @@ func TestRedisPingDeniedEndsTheEarlierBackoff(t *testing.T) {
 	}
 	if g.hold(RedisDown); g.backoff != redisBackoff0 {
 		t.Errorf("the next outage starts at %v, want %v", g.backoff, redisBackoff0)
+	}
+}
+
+func TestRedisSlowEntryWithoutAUnixTimeGetsTheReadTime(t *testing.T) {
+	f := newRedisFake(t)
+	f.slowSince = 411554 // Garnet: seconds since the computer started
+	cfg := redisTestConfig(t, "")
+	newGroup := func() *redisGroup {
+		g, err := newRedisGroup(GroupDeps{Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = g.(*redisGroup).Close() })
+		return g.(*redisGroup)
+	}
+	t0 := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	read := func(g *redisGroup, from time.Time) []bbredis.SlowEntry {
+		var got []bbredis.SlowEntry
+		for i := 0; i < 4; i++ { // one minute of 15 s samples holds one slow read
+			v, err := g.Collect(from.Add(time.Duration(i)*15*time.Second), 15)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, v.(*RedisGroup).Slow...)
+		}
+		return got
+	}
+	g := newGroup()
+	if got := read(g, t0); len(got) != 0 {
+		t.Fatalf("first read recorded %v: its entries may be any age", got)
+	}
+	f.mu.Lock()
+	f.slowNewID = 3
+	f.mu.Unlock()
+	got := read(g, t0.Add(time.Minute))
+	if len(got) != 1 || got[0].ID != 3 {
+		t.Fatalf("second read %v, want only the new entry", got)
+	}
+	if u := got[0].Unix; u < t0.Add(time.Minute).Unix() || u >= t0.Add(2*time.Minute).Unix() {
+		t.Errorf("time %d is not the read time", u)
+	}
+	if again := read(newGroup(), t0.Add(2*time.Minute)); len(again) != 0 {
+		t.Errorf("a restarted recorder recorded old entries again: %v", again)
 	}
 }

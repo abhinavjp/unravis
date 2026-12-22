@@ -609,6 +609,9 @@ func bbSeriesUnit(key string) string {
 		return "perSec"
 	case strings.HasSuffix(l, "pct") || l == "cpu" || l == "diskfreepct":
 		return "pct"
+	// A Windows counter such as "Available MBytes" counts megabytes: its number is not a number of bytes.
+	case strings.HasSuffix(l, " kbytes") || strings.HasSuffix(l, " mbytes"):
+		return "count"
 	case strings.HasSuffix(l, "bytes") || l == "memavail" || l == "memcommit" || l == "memcommitlimit" || l == "workingset":
 		return "bytes"
 	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
