@@ -22,3 +22,4 @@ Open strikes block promotion and the rc slot. To close one, add a check that wou
 - [Recorder connection tour](recorder-connect-tour.md)
 - [Scheduled cadence](scheduled-cadence.md)
 - [Servers and Blackbox wizard](servers-and-blackbox-wizard.md)
+- [Servers copy and its progress](servers-wizard-copy-progress.md)
