@@ -141,8 +141,8 @@ func (h *handler) bbHistory(w http.ResponseWriter, r *http.Request) {
 // text, a hash, a host name, a path or a key. Unlike h.event it reports whether the line was written: with no log, or a write that fails,
 // the text is withheld.
 func (h *handler) auditStatementText(ctx context.Context, r *http.Request, a bbhistory.TextAudit) error {
-	sink := h.log().Handler()
-	if h.logger == nil || !sink.Enabled(ctx, slog.LevelInfo) {
+	sink := h.textAudit
+	if sink == nil || !sink.Enabled(ctx, slog.LevelInfo) {
 		return errors.New("no audit log")
 	}
 	doors := make([]string, 0, len(a.Doors))

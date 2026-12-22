@@ -62,11 +62,13 @@ type handler struct {
 	clientLogs connectionTestLimiter
 	// logger and logDir are the journey log wiring (see httplog.go); logger nil
 	// means silent, logDir "" means /api/logs/info has no file to name.
-	logger  *slog.Logger
-	logDir  string
-	repeats analyzeRepeats
-	launch  launchState
-	rollups rollupCache
+	logger *slog.Logger
+	logDir string
+	// textAudit takes the audit line of a statement text read; nil withholds the text (see WithStatementAudit).
+	textAudit slog.Handler
+	repeats   analyzeRepeats
+	launch    launchState
+	rollups   rollupCache
 	// mongoTests holds the database names of recent connection tests (names
 	// only) so a classification can be checked against them.
 	mongoTests mongoTests

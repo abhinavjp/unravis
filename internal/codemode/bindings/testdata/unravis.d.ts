@@ -1,4 +1,4 @@
-// schema_sha256: 29251f942b117f10e691c149c9299f69ad6e15e29368abef1b4b6ddc347e4d19
+// schema_sha256: 591881d82c975cd65f8a9bafec4fc8f33ef13b8db4f403dbe8a2a30155d30938
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6846,7 +6846,7 @@ declare namespace unravis {
     withheld?: string;
   };
   type StatementTextItem = {
-    qHash: string;
+    qHash?: string;
     /**
      * [format date-time]
      */

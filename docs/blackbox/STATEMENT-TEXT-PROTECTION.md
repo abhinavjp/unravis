@@ -2,7 +2,7 @@
 
 The decision is `DECISION-D3-statement-text.md`. This file holds the rules the code follows, the switch, what an independent security review must check, and where the review is recorded.
 
-**State: built, and OFF on every interface.** No review is recorded, so no interface returns statement text. Nothing here changes what is recorded.
+**State: built, and OFF on every interface.** The independent security review of PR 1325 found it safe to merge with every door off, and that NO door may be enabled yet (see "Review record"). No interface returns statement text.
 
 ## The switch
 
@@ -26,11 +26,12 @@ While a door is off, a request that names `sqlDmv.qtext` is answered `restricted
 2. **Local recording only.** Text is read from a recording folder on the PC that answers. A URL, a key, a network share path or any other source is answered `restricted` (`statement-text-local-only`). The recorder's HTTP interface and `/sql/files/` still do not serve the files.
 3. **Cleaned again on read** (`internal/blackbox/sqltext.go`), whatever the recorder did:
    - `querytext.Scrub`, cut at 1000 characters: the whole statement is withheld when it has a credential word or a procedure call with bare-word arguments; comments are dropped; literals become `?`; bracketed identifiers that hold `@`, `\`, a quote or start with a digit are masked; `secretscrub.Mask`.
-   - then control, format and line separator characters become spaces, and e-mail addresses become `***`.
+   - then control, format and line separator characters become spaces, and e-mail addresses become `***`;
+   - a text holding `?\` is withheld: an older recorder kept the tail of a hex value continued with a backslash.
 4. **Strict input.** A line must be exactly what the recorder writes (version 1, kind `qtext`, known fields, at most 32 rows, hash `0x` and 16 hex digits). Anything else is counted in `badLines` and gives nothing. A line still being written is not decoded.
 5. **Size bounds.** 100 statements and 32 KiB of text per answer over all servers; the newest 31 days of the range; 256 KiB per line; 32 MiB read per server, inside the request's byte budget. `truncated` says something was left out. Servers share the bounds in order, so the first can use them all: a later server with no item beside `truncated: true` was not read, which is not the same as no text recorded.
-6. **Labelled data, never prose.** Text is only in `untrustedStatementText` (`untrustedData: true`, a fixed `note`, `items[]` of `server`, `qHash`, `text`, `seenAt`). MCP and Code Mode list those three strings as untrusted paths. No sentence of any door repeats a recorded string.
-7. **Audit before text.** The dashboard writes `blackbox statement text read` (request id, doors, server count, statement count, truncated, from, to); the ops reader adds `statementText=N truncated=...` to its audit line. Never text, a hash, a host name, a path or a key. If the line cannot be written the text is withheld (`withheld: "audit-failed"`; the ops reader returns nothing at all).
+6. **Labelled data, never prose.** Text is only in `untrustedStatementText` (`untrustedData: true`, a fixed `note`, `items[]` of `server`, `qHash`, `text`, `seenAt`). `qHash` is left out on the `mcp` and `codemode` doors. MCP and Code Mode list those strings as untrusted paths. No sentence of any door repeats a recorded string.
+7. **Audit before text.** The dashboard writes `blackbox statement text read` (request id, doors, server count, statement count, truncated, from, to); the ops reader adds `statementText=N truncated=...` to its audit line. Never text, a hash, a host name, a path or a key. The line must reach the log FILE (a copy on stderr does not count); if it cannot be written the text is withheld (`withheld: "audit-failed"`; the ops reader returns nothing at all).
 8. **First page only.** A later page (`cursor`) carries no text.
 9. **Nowhere else.** No case file, export, snapshot, support bundle or pull holds or copies the text.
 
@@ -41,10 +42,10 @@ Code: `internal/bbtextgate`, `internal/blackbox/sqltext.go`, `internal/bbhistory
 1. **Off means off.** No path enables a door or reads a `bb-sqlq` file while off. Test: `TestBL1211StatementTextIsServedByNoDoorAsShipped`, `internal/bbtextgate` tests.
 2. **Door declaration.** `textDoor` is sent by the caller. The CLI, MCP and Code Mode bridges set their own. A process that can call the dashboard route directly (it needs the dashboard session) is the `app` door and needs only `app`: decide whether enabling `app` while `mcp` or `cli` stays off is acceptable, given that an agent on the same PC with the session could call the route.
 3. **Scrubbing.** Try to get a value through `querytext.Scrub`. Known limit: **identifiers are kept** (table, column, procedure and database names). A customer name in an identifier, or an identifier written as an instruction, reaches the reader. D3 asks to keep structure; ruling (b) of the BL-810-822 record calls names customer-identifying. Decide whether this is acceptable per door, above all `mcp` and `codemode`, where the text leaves the machine for the AI client.
-4. **Hash beside text.** Ruling Q9 and condition 5 of the BL-810-822 record say no hash is paired with text for MCP and Code Mode. D3 (later, owner) asks to keep fingerprints, and this build returns `qHash` with each text on every door. Accept or require removal.
+4. **Hash beside text.** Ruling Q9 and condition 5 of the BL-810-822 record say no hash is paired with text for MCP and Code Mode. D3 (later, owner) asks to keep fingerprints: `qHash` is returned with each text on `app`, `cli` and `ops`, and left out on `mcp` and `codemode` (Q9 applied after the review).
 5. **Route strength (ruling (c), F-11).** The text goes only over the dashboard's own API (loopback, session) and the ops reader's standard output; never the recorder's plain-HTTP read key. Confirm, including the ops door over Salt.
 6. **Access.** Each door uses the interface's existing authorisation; no extra scope is added. Confirm limited-grant MCP bridges still refuse the tool.
-7. **Audit.** Fail-closed on a write error or a disabled log. The app log rotates: decide whether that retention is enough for an audit line.
+7. **Audit.** Fail-closed on a file write error or with no file log. The app log rotates: decide whether that retention is enough for an audit line.
 8. **Local folder test.** `LocalSQLText` refuses UNC paths; a mapped drive letter or a mounted folder that points to a share is not detected.
 9. **Containment.** The file opener takes only `bb-sqlq-<hour>` names inside the recording's `sql` folder; check links and reparse points against the Windows ACL handling of the other SQL files.
 10. **Outside this packet.** The record-side scrub, the `queryText` switch and its consent are unchanged (ruling (c) first four bullets).
@@ -62,8 +63,27 @@ Record the review here, then set that door to `true` in `internal/bbtextgate/gat
 
 ## Review record
 
-None. Every door is off.
+Independent security review of PR 1325, 23 December 2026 (relayed by the coordinating session; no reviewer name was given): **safe to merge with all doors off; no door may be enabled yet.**
 
 | Door | Reviewer | Date | Record | Enabled in |
 |---|---|---|---|---|
-| (none) | | | | |
+| (all five) | independent security review of PR 1325 | 2026-12-23 | not approved to enable | none |
+
+### Open findings, per door
+
+| Finding | app | cli | mcp | codemode | ops |
+|---|---|---|---|---|---|
+| Identifiers (table, column, procedure, database names) are kept and reach an AI client | | | open | open | open (the RC Agent reads this door) |
+| Code Mode persists logs, result previews and call results in the case database (`internal/casestore/coderuns.go`, about lines 697-751) | | | | open | |
+| Doors are not independent: the caller declares its own door, and one dashboard token serves them all | open | open | open | open | |
+| Audit retention and attribution: the log rotates and the line does not say who read | open | open | open | open | open |
+| A mapped drive or mounted folder that points to a share passes as local | open | open | open | open | open |
+| Scrub gaps beyond the two fixed below | open | open | open | open | open |
+
+The scrubber is a list of rules, not a T-SQL parser. One further gap seen while fixing: a call glued to a number (`IF @x = 1EXEC usp Smith`) loses the word `EXEC` with the number, so the bare argument stays.
+
+### Fixed after the review
+
+- Text is withheld unless the audit line was written to the log file. Before, the line counted as written when stderr alone took it. Test: `TestBL1211StatementTextIsWithheldWhenTheAuditFileWriteFails`. The `ops` door already withheld its whole answer when its audit file line could not be written.
+- `qHash` is left out beside text on `mcp` and `codemode` (ruling Q9, condition 5). Test: `TestBL1211NoHashBesideTextForAnAIClient`.
+- `IF (@a = 1)EXEC usp Smith` is withheld, and a hex value continued with a backslash is masked whole. Test: `TestBL1211ReviewScrubGaps`. Both are in `internal/querytext`, which the recorder also uses, so new recordings are cleaned more strictly too; the `queryText` switch and its consent are unchanged.

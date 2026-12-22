@@ -227,3 +227,26 @@ func TestScrubMasksBracketedPersonNames(t *testing.T) {
 		}
 	}
 }
+
+// BL-1211 H10 security review: a call glued to the text before it, and a hex value continued over a line with a backslash.
+func TestBL1211ReviewScrubGaps(t *testing.T) {
+	for _, in := range []string{
+		"IF (@a = 1)EXEC usp Smith",
+		"IF @a = 'x'EXEC usp Smith",
+		"IF (@a = 1)ELSE EXEC usp Smith",
+		"WHILE (@a < 2)EXECUTE dbo.[usp] Smith",
+	} {
+		if got := Scrub(in, 0); got != Withheld {
+			t.Errorf("Scrub(%q) = %q, want withheld", in, got)
+		}
+	}
+	for _, in := range []string{
+		"SELECT c FROM t WHERE h = 0x4142\\\nDEADBEEF AND k = 1",
+		"SELECT c FROM t WHERE h = 0x4142\\\r\nDEAD\\\nBEEF AND k = 1",
+		"SELECT c FROM t WHERE h = 0x\\\nDEADBEEF AND k = 1",
+	} {
+		if got := Scrub(in, 0); got != "SELECT c FROM t WHERE h = ? AND k = ?" {
+			t.Errorf("Scrub(%q) = %q", in, got)
+		}
+	}
+}

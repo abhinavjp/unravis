@@ -42,10 +42,11 @@ type StatementText struct {
 	Withheld string `json:"withheld,omitempty"`
 }
 
-// StatementTextItem is one distinct statement of one server: the newest scrubbed text of its query hash in the range.
+// StatementTextItem is one distinct statement of one server: the newest scrubbed text of its query hash in the range. QHash is left out
+// when an AI client is among the doors: no hash is paired with text there (ruling Q9, condition 5 of the BL-810-822 record).
 type StatementTextItem struct {
 	Server string    `json:"server"`
-	QHash  string    `json:"qHash"`
+	QHash  string    `json:"qHash,omitempty"`
 	Text   string    `json:"text"`
 	SeenAt time.Time `json:"seenAt"`
 }
@@ -123,6 +124,11 @@ func (t *textRead) release(ctx context.Context, opt Options) *StatementText {
 	}
 	out := t.out
 	out.UntrustedData, out.Note = true, textNote
+	if slices.Contains(opt.TextDoors, bbtextgate.MCP) || slices.Contains(opt.TextDoors, bbtextgate.CodeMode) {
+		for i := range out.Items {
+			out.Items[i].QHash = ""
+		}
+	}
 	err := opt.TextAudit(ctx, TextAudit{Doors: opt.TextDoors, Servers: t.servers, Items: len(out.Items), Truncated: out.Truncated, From: t.from, To: t.to})
 	if err != nil {
 		out.Items, out.Withheld = nil, textAuditFailed

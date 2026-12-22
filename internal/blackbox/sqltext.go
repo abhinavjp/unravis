@@ -208,6 +208,10 @@ const textKind = "qtext"
 // scrubStatement is the reader's own cleaning of one recorded statement.
 func scrubStatement(s string) string {
 	s = querytext.Scrub(s, querytext.DefaultMaxChars)
+	// An older recorder masked only the first line of a hex value continued with a backslash, and kept the tail after "?\".
+	if strings.Contains(s, `?\`) {
+		return querytext.Withheld
+	}
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) {
 			return ' '

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/applog"
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/blackbox"
@@ -94,7 +95,7 @@ type stEnv struct {
 	log func() string
 }
 
-func newStEnv(t *testing.T, logger func(*strings.Builder) *slog.Logger) *stEnv {
+func newStEnv(t *testing.T, logger func(*strings.Builder) *slog.Logger, opts ...Option) *stEnv {
 	t.Helper()
 	if runtime.GOOS != "windows" {
 		t.Skip("blackbox.ParseLocation only accepts Windows folder paths")
@@ -105,9 +106,13 @@ func newStEnv(t *testing.T, logger func(*strings.Builder) *slog.Logger) *stEnv {
 		l = logger(buf)
 	}
 	dir := stRecording(t)
+	opts = append([]Option{WithLogger(l)}, opts...)
+	if l != nil && len(opts) == 1 {
+		opts = append(opts, WithStatementAudit(l.Handler()))
+	}
 	b := newBBEnvWith(t, func(d *BlackboxDeps) {
 		d.Open = func(loc blackbox.Location, _ string) blackbox.Source { return blackbox.NewFolderSource(loc) }
-	}, WithLogger(l))
+	}, opts...)
 	if res := b.add(dir, ""); res.Code != http.StatusOK && res.Code != http.StatusCreated {
 		t.Fatalf("add = %d %s", res.Code, res.Body)
 	}
@@ -249,5 +254,39 @@ func TestBL1211StatementTextIsWithheldWhenItCannotBeAudited(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Security review of BL-1211 H10: the log writes to stderr and the file, and a line that reached only stderr is not an audit line.
+func TestBL1211StatementTextIsWithheldWhenTheAuditFileWriteFails(t *testing.T) {
+	bbtextgate.EnableForTest(t, stDoors...)
+	f, err := applog.Open(t.TempDir(), slog.LevelInfo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil { // every later write to the file fails; stderr still takes it
+		t.Fatal(err)
+	}
+	e := newStEnv(t, func(*strings.Builder) *slog.Logger { return f.Logger }, WithStatementAudit(f.AuditHandler()))
+	for _, door := range stDoors {
+		if out := e.ask(door); strings.Contains(out, stKept) || !strings.Contains(out, "audit-failed") {
+			t.Errorf("%s: %.600s", door, out)
+		}
+	}
+}
+
+// Q9 and condition 5 of the BL-810-822 record: no hash is paired with text for an AI client.
+func TestBL1211NoHashBesideTextForAnAIClient(t *testing.T) {
+	bbtextgate.EnableForTest(t, stDoors...)
+	e := newStEnv(t, nil)
+	for _, door := range stDoors {
+		out := e.ask(door)
+		if !strings.Contains(out, stKept) {
+			t.Fatalf("%s: no text: %.600s", door, out)
+		}
+		ai := door == bbtextgate.MCP || door == bbtextgate.CodeMode
+		if got := strings.Contains(strings.ToUpper(out), "0X00000000000000A"); got == ai {
+			t.Errorf("%s: hash beside text = %v: %.900s", door, got, out)
+		}
 	}
 }

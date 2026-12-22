@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/querytext"
 )
 
 // BL-1211 H10: the reader's bounds and its refusals of anything that is not exactly what the recorder writes. Synthetic lines only.
@@ -135,5 +136,12 @@ func TestLocalSQLTextRefusesEverythingButALocalFolder(t *testing.T) {
 			_ = rc.Close()
 			t.Errorf("%s opened under %s", name, dir)
 		}
+	}
+}
+
+// Text a recorder before the hex continuation fix wrote kept the tail after "?\"; the reader cannot tell it from a value, so it withholds it.
+func TestBL1211ReaderWithholdsAnOldContinuedHexTail(t *testing.T) {
+	if got := scrubStatement("SELECT c FROM t WHERE h = ?\\ DEADBEEF"); got != querytext.Withheld {
+		t.Errorf("scrubStatement = %q", got)
 	}
 }

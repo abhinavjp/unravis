@@ -188,10 +188,7 @@ func shape(s string) string {
 			i = skipIdentTail(s, i)
 			b.WriteByte('?')
 		case !prevIdent && c == '0' && i+1 < len(s) && (s[i+1] == 'x' || s[i+1] == 'X'):
-			i += 2
-			for i < len(s) && isHex(s[i]) {
-				i++
-			}
+			i = skipHex(s, i+2)
 			b.WriteByte('?')
 		case !prevIdent && (isDigit(c) || (c == '.' && i+1 < len(s) && isDigit(s[i+1]))):
 			i = skipIdentTail(s, skipNumber(s, i)) // 12AB34 is one token
@@ -240,6 +237,26 @@ func skipNumber(s string, i int) int {
 				j++
 			}
 			return j
+		}
+	}
+	return i
+}
+
+// skipHex moves past the digits of a hex value. A backslash at the end of a line continues the value on the next one (T-SQL).
+func skipHex(s string, i int) int {
+	for i < len(s) {
+		switch {
+		case isHex(s[i]):
+			i++
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] == '\n':
+			i += 2
+		case s[i] == '\\' && i+1 < len(s) && s[i+1] == '\r':
+			i += 2
+			if i < len(s) && s[i] == '\n' {
+				i++
+			}
+		default:
+			return i
 		}
 	}
 	return i
@@ -324,12 +341,20 @@ func callTokens(s string) []string {
 					continue
 				}
 				j++
+				// A word can follow a ) or a masked value with no space (IF (@a = ?)EXEC p x): it is a token of its own.
+				if j < len(s) && (s[j-1] == ')' || s[j-1] == '?') && startsName(s[j]) {
+					break
+				}
 			}
 			toks = append(toks, s[i:j])
 			i = j
 		}
 	}
 	return toks
+}
+
+func startsName(c byte) bool {
+	return c == '[' || c == '_' || c == '@' || c == '#' || c >= utf8.RuneSelf || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
 }
 
 // execBareArgs says whether a procedure call passes a bare word as an argument. In T-SQL an argument may be written without quotes
