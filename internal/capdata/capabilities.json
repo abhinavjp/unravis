@@ -2564,7 +2564,7 @@
         "example": {},
         "limits": [
           "at most 256 servers are remembered; the one seen longest ago goes first",
-          "in this build a change that needs another driver path does not close the source: it still opens as before, and the change waits for the person's accept"
+          "a change that needs another driver path keeps the source closed until the person accepts it (Accept and open in the app, or unravis sources mongo-versions accept --key KEY)"
         ],
         "refuses": [
           "accepting a change (the person's own command, unravis sources mongo-versions accept --key KEY), addresses, user names and passwords; an AI host with a limited grant"

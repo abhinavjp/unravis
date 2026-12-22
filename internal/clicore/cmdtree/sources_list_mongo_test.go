@@ -1,0 +1,38 @@
+package cmdtree
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"api-audit-explorer/internal/clicore"
+)
+
+// The sources list table carries the MongoDB line the app's Sources list shows under each MongoDB source (BL-AUD-061 offer screen),
+// and the same-driver notice under the table, so the command line says what the screen says.
+func TestSourcesListShowsTheMongoLineAndNotice(t *testing.T) {
+	o := newOwner(t, fakeBackend(func(_ context.Context, tool string, _ json.RawMessage) (any, *clicore.Error) {
+		return map[string]any{"sources": []map[string]any{
+			{"id": "s1", "label": "Orders", "database": "audit", "collection": "events",
+				"mongo": map[string]any{"generation": "8.0", "driver": "main driver", "notice": "MongoDB on Orders changed from 7.0 to 8.0. Unravis reads it the same way as before."}},
+			{"id": "s2", "label": "Old file", "database": "", "collection": ""},
+		}}, nil
+	}))
+	r := o.run("sources", "list")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	lines := strings.Split(strings.TrimRight(r.out, "\n"), "\n")
+	if len(lines) != 4 || !strings.Contains(lines[0], "MONGODB") || !strings.Contains(lines[1], "MongoDB 8.0, main driver") ||
+		strings.Contains(lines[2], "MongoDB") || lines[3] != "s1: MongoDB on Orders changed from 7.0 to 8.0. Unravis reads it the same way as before." {
+		t.Errorf("table:\n%s", r.out)
+	}
+	// a control character in a notice from the app never reaches the terminal
+	o = newOwner(t, fakeBackend(func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
+		return map[string]any{"sources": []map[string]any{{"id": "s1", "label": "x", "mongo": map[string]any{"generation": "8.0", "driver": "main driver", "notice": "a\x1b[31mb"}}}}, nil
+	}))
+	if r := o.run("sources", "list"); strings.Contains(r.out, "\x1b") {
+		t.Errorf("a control character reached the terminal: %q", r.out)
+	}
+}
