@@ -1,4 +1,4 @@
-name: External2 real MongoDB versions
+name: External2 real MongoDB versions and SQL grants
 
 # Not for develop. A CI vehicle for external workstream 2 (BL-AUD-061): it starts the official MongoDB image of each release line on
 # this runner, with no data and no users, and runs internal/store's TestRealMongoServerVersions against them. Nothing outside the runner
@@ -41,3 +41,30 @@ jobs:
         env:
           AUDIT_REAL_MONGO_SERVERS: '3.4=mongodb://127.0.0.1:27034,4.2=mongodb://127.0.0.1:27042,4.4=mongodb://127.0.0.1:27044,6.0=mongodb://127.0.0.1:27060,7.0=mongodb://127.0.0.1:27070,8.0=mongodb://127.0.0.1:27080'
         run: go test ./internal/store -run 'TestRealMongoServerVersions' -count=1 -v
+
+  sql-grant:
+    # FID-24: the grant scripts run for real on SQL Server LocalDB on a Windows runner (throwaway logins, removed after each case).
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Start SQL Server LocalDB
+        run: |
+          sqllocaldb info
+          sqllocaldb start MSSQLLocalDB
+          sqllocaldb info MSSQLLocalDB
+          sqlcmd -S "(localdb)\MSSQLLocalDB" -E -Q "SELECT @@VERSION"
+      - name: Run the grant scripts for every accepted login name
+        env:
+          UNRAVIS_REAL_SQLCMD_SERVER: '(localdb)\MSSQLLocalDB'
+        run: go test ./internal/blackbox -run 'TestSQLGrantScriptOnARealSQLServer' -count=1 -v
