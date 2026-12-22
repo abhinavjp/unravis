@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,27 +36,20 @@ func noHosts(t *testing.T) HostFactory {
 	}
 }
 
-// twoCalls makes two calls at once and returns the answers in the order in which they came.
+// twoCalls makes two calls at once, waits for both and returns the answers in the order in which they came.
 func twoCalls(first, second string) fakeScript {
 	return func(w *fakeWorker) {
 		a, _ := w.CallAsync(first, map[string]any{"b": 1, "a": 2})
 		b, _ := w.CallAsync(second, map[string]any{})
-		var got []string
-		for a != nil || b != nil {
-			select {
-			case r, ok := <-a:
-				if !ok {
-					return
-				}
-				got, a = append(got, "a"+string(r.Result)), nil
-			case r, ok := <-b:
-				if !ok {
-					return
-				}
-				got, b = append(got, "b"+string(r.Result)), nil
-			}
+		ra, ok := <-a
+		rb, ok2 := <-b
+		if !ok || !ok2 {
+			return
 		}
-		w.done(got)
+		w.mu.Lock()
+		order := slices.Clone(w.answered)
+		w.mu.Unlock()
+		w.done([]any{order, string(ra.Result), string(rb.Result)})
 	}
 }
 
@@ -86,6 +80,9 @@ func TestReplayGivesTheRecordedAnswersInTheRecordedOrder(t *testing.T) {
 	}
 	if !got.Same || got.Calls != 2 || !got.SameWorker || got.ResultHash == "" || got.ResultHash != got.RecordedHash {
 		t.Errorf("%+v", got)
+	}
+	if w := e.sp.worker(1); !slices.Equal(w.answered, []int64{2, 1}) {
+		t.Errorf("answers in the order %v, recorded 2, 1", w.answered)
 	}
 	run := e.sp.worker(1).runMsg
 	if run.Clock.Mode != "frozen" || run.Clock.BaseMs != e.getRun(res.RunID).ClockMS || run.Seed != e.getRun(res.RunID).Seed {
