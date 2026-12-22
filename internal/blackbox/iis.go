@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"errors"
 	"sort"
 	"strconv"
 	"strings"
@@ -74,7 +75,10 @@ func newIISGroup(d GroupDeps) (Group, error) {
 		}
 		p, err := NewPDHSource(iisPaths)
 		if err != nil {
-			return nil, err // no PDH (non-Windows) or no IIS: skipped
+			if errors.Is(err, errPDHMissing) {
+				return nil, notApplicableBecause("no IIS counters here (IIS is not installed, or this account cannot read them)")
+			}
+			return nil, err // no PDH (non-Windows): skipped
 		}
 		src, owned = p, true
 	}

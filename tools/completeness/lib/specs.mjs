@@ -9,7 +9,19 @@ import { escapeRegExp, mentions, specKind } from './backlog.mjs';
 export const cacheFile = join(tmpdir(), 'unravis-completeness-cache.json');
 const TIMEOUT = 90_000;
 
-export function specEvidence(item, read) {
+// annotated: also accept a Test function whose own doc comment (the // lines directly above it) names the ID.
+function goPlan(file, id, content, annotated = false) {
+  const nameId = new RegExp(escapeRegExp(id.replaceAll('-', '')) + '(?!\\d)', 'i');
+  const names = [...content.replaceAll('\r\n', '\n').matchAll(/^((?:\/\/.*\n)*)func\s+(Test[\p{L}\p{N}_]*)\s*\(\s*\w+\s+\*testing\.T\s*\)/gmu)]
+    .filter((match) => nameId.test(match[2]) || (annotated && mentions(match[1], id)))
+    .map((match) => match[2]).sort();
+  if (!names.length) return undefined;
+  const folder = posix.dirname(file);
+  return { file, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
+    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+}
+
+export function specEvidence(item, read, files = []) {
   const file = item.fields.Test;
   const kind = specKind(file);
   const content = kind ? read(file) : undefined;
@@ -20,19 +32,23 @@ export function specEvidence(item, read) {
     return { file, kind, args: ['test', '--config', 'playwright.config.ts', '(?:^|[/\\\\])'
       + escapeRegExp(file.slice('tools/e2e/'.length)).replaceAll('/', '[/\\\\]') + '$', '--grep', grep] };
   }
-  const nameId = new RegExp(escapeRegExp(item.id.replaceAll('-', '')) + '(?!\\d)', 'i');
-  const names = [...content.matchAll(/^func\s+(Test[\p{L}\p{N}_]*)\s*\(\s*\w+\s+\*testing\.T\s*\)/gmu)]
-    .map((match) => match[1]).filter((name) => nameId.test(name)).sort();
+  const own = goPlan(file, item.id, content);
   // A comment can contain the literal ID, but Go also needs a runnable test name for the ID.
-  if (!names.length) return { problem: file + ' must have a Go Test function named for ' + item.id };
+  if (!own) return { problem: file + ' must have a Go Test function named for ' + item.id };
+  // Other test files of the same package that also prove the ID. A file whose build constraints exclude it on this
+  // GOOS/GOARCH proves nothing here, so another file for the same ID (e.g. _windows_test.go next to a !windows one) can.
   const folder = posix.dirname(file);
-  return { file, kind, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
-    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+  const siblings = files.filter((other) => other !== file && posix.dirname(other) === folder && specKind(other) === 'go')
+    .map((other) => { const text = read(other); const plan = text !== undefined && mentions(text, item.id) ? goPlan(other, item.id, text, true) : undefined;
+      // The digest is part of testKey: an edited sibling must not reuse a cached pass.
+      return plan && { ...plan, digest: createHash('sha256').update(text).digest('hex') }; })
+    .filter(Boolean).sort((a, b) => (a.file < b.file ? -1 : 1));
+  return { file, kind, names: own.names, args: own.args, siblings };
 }
 
 export function testKey(plan, spec, changedDigest) {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify(['v1', plan.file, plan.args, changedDigest]));
+  hash.update(JSON.stringify(['v3', plan.file, plan.args, plan.siblings ?? [], changedDigest]));
   return hash.update(spec).digest('hex');
 }
 
@@ -66,7 +82,34 @@ export function saveCache(results, file = cacheFile) {
   }
 }
 
-export function runNamedSpec(plan, root) {
+// Offline (GOPROXY=off) but not GOTOOLCHAIN=local: go.mod can need a newer Go than the first go on PATH (rc.98 froze with
+// 1.27.4 on PATH and go.mod at 1.27.5, so all 37 named Go tests "failed" with "go.mod requires go >= 1.27.5"). 'auto' uses the
+// toolchain already in the module cache. GOSUMDB stays default: GOSUMDB=off makes go refuse to verify that toolchain.
+export function specEnv(base) {
+  const env = { ...base, GOPROXY: 'off', GOTOOLCHAIN: 'auto' };
+  delete env.GOSUMDB;
+  return env;
+}
+
+const TAIL_LINES = 40;
+const TAIL_LINE_CHARS = 300;
+export const SYSTEMIC_FAILURES = 5;
+
+/** The last lines of untrusted tool output: control characters (ANSI escapes, NUL, CR) stripped, bounded in count and width. */
+export function tailOf(text, lines = TAIL_LINES) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').split('\n')
+    .map((line) => line.trimEnd().slice(0, TAIL_LINE_CHARS)).filter(Boolean).slice(-lines).join('\n');
+}
+
+function goOutput(stdout) {
+  return String(stdout ?? '').split(/\r?\n/).filter(Boolean).map((line) => {
+    try { return JSON.parse(line).Output ?? ''; } catch { return line; }
+  }).join('');
+}
+
+/** Like runNamedSpec but a failure also carries the tail of what the run printed: { verdict, tail }. */
+export function runNamedSpecDetailed(plan, root) {
   let cwd = root;
   let command = 'go';
   let args = plan.args;
@@ -77,45 +120,132 @@ export function runNamedSpec(plan, root) {
     try {
       playwright = require.resolve('@playwright/test/package.json');
     } catch (error) {
-      if (error.code === 'MODULE_NOT_FOUND') return 'runner unavailable (local Playwright is missing)';
+      if (error.code === 'MODULE_NOT_FOUND') return { verdict: 'runner unavailable (local Playwright is missing)' };
       throw error;
     }
     // Same Playwright runner and config as tools/e2e. Resolve the local binary without npm installing anything.
     command = process.execPath;
     args = [join(dirname(playwright), JSON.parse(readFileSync(playwright, 'utf8')).bin.playwright), ...args];
   }
-  const result = spawnSync(command, args, {
-    cwd, timeout: TIMEOUT, stdio: ['ignore', plan.kind === 'go' ? 'pipe' : 'ignore', 'ignore'],
-    encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true,
-    env: { ...process.env, GOPROXY: 'off', GOSUMDB: 'off', GOTOOLCHAIN: 'local' },
-  });
-  if (result.error?.code === 'ETIMEDOUT') return 'timed out after 90 seconds';
-  if (result.error) return 'runner unavailable (' + result.error.code + ')';
-  if (result.status !== 0) return 'failed';
-  if (plan.kind === 'go') {
-    const passed = new Set(result.stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
-      .filter((event) => event.Action === 'pass').map((event) => event.Test));
-    if (plan.names.some((name) => !passed.has(name))) return 'did not pass every named test';
-  }
-  return 'passed';
+  if (plan.kind === 'go') return runGoSpecs(plan, root);
+  const result = spawnSync(command, args, { ...spawnOptions(cwd), windowsHide: true });
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
+  if (result.status !== 0) return { verdict: 'failed', tail: tailOf(result.stderr) || tailOf(result.stdout) };
+  return { verdict: 'passed' };
 }
 
-export function testVerdicts(plans, repository, { execute, useCache, runner = runNamedSpec, file = cacheFile }) {
+const spawnOptions = (cwd) => ({
+  cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
+  encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: specEnv(process.env),
+});
+
+/** Test files of the folder's package that the Go toolchain compiles on this GOOS/GOARCH (build constraints applied). */
+function applicableFiles(folderArg, root) {
+  const result = spawnSync('go', ['list', '-e', '-f', '{{range .TestGoFiles}}{{.}}\n{{end}}{{range .XTestGoFiles}}{{.}}\n{{end}}', folderArg],
+    { ...spawnOptions(root), windowsHide: true });
+  if (result.error || result.status !== 0) return undefined; // unknown: run every candidate and let go test report the truth
+  return new Set(String(result.stdout).split(/\r?\n/).filter(Boolean));
+}
+
+function runGoSpec(spec, root) {
+  const result = spawnSync('go', spec.args, { ...spawnOptions(root), windowsHide: true });
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
+  const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
+  if (result.status !== 0) return { verdict: 'failed', tail: tail() };
+  const events = String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  const acted = (action) => new Set(events.filter((event) => event.Action === action).map((event) => event.Test));
+  const passed = acted('pass');
+  const skipped = acted('skip');
+  if (spec.names.some((name) => !passed.has(name))) {
+    return { verdict: 'did not pass every named test', tail: tail(), allSkipped: spec.names.every((name) => skipped.has(name)) };
+  }
+  return { verdict: 'passed' };
+}
+
+/** Proven only if at least one spec applicable on this platform passes with all its named tests run and no applicable spec fails. */
+function runGoSpecs(plan, root) {
+  const all = [{ file: plan.file, names: plan.names, args: plan.args }, ...(plan.siblings ?? [])];
+  const folder = posix.dirname(plan.file);
+  const applicable = applicableFiles(folder === '.' ? '.' : './' + folder, root);
+  const runnable = applicable ? all.filter((spec) => applicable.has(posix.basename(spec.file))) : all;
+  if (!runnable.length) {
+    return { verdict: 'no applicable spec on ' + goPlatform(root) + ' (every spec file naming this ID is excluded by its build constraints: '
+      + all.map((spec) => spec.file).join(', ') + ')' };
+  }
+  let proven = false;
+  let idle;
+  for (const spec of runnable) {
+    const { allSkipped, ...run } = runGoSpec(spec, root);
+    if (run.verdict === 'passed') { proven = true; continue; }
+    const failure = runnable.length > 1 ? { ...run, tail: spec.file + '\n' + (run.tail ?? '') } : run;
+    // A sibling whose named tests all skip (opt-in live tests) proves nothing, like an excluded file. The named spec may not.
+    if (allSkipped && spec.file !== plan.file) { idle ??= failure; continue; }
+    return failure;
+  }
+  return proven ? { verdict: 'passed' } : idle;
+}
+
+function goPlatform(root) {
+  const result = spawnSync('go', ['env', 'GOOS', 'GOARCH'], { ...spawnOptions(root), windowsHide: true });
+  return result.status === 0 ? String(result.stdout).trim().split(/\s+/).join('/') : process.platform;
+}
+
+export function runNamedSpec(plan, root) {
+  return runNamedSpecDetailed(plan, root).verdict;
+}
+
+const normalize = (run) => (typeof run === 'string' ? { verdict: run } : run);
+const retryable = (run) => run.verdict === 'failed' || run.verdict === 'did not pass every named test';
+const withTail = (run) => run.verdict + (run.tail ? '\n' + run.tail.split('\n').map((line) => '  | ' + line).join('\n') : '');
+
+function commonFirstLine(runs) {
+  const counts = new Map();
+  for (const run of runs) {
+    const line = (run.tail ?? '').split('\n')[0];
+    if (line) counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '(no output captured)';
+}
+
+export function testVerdicts(plans, repository, { execute, useCache, runner = runNamedSpecDetailed, file = cacheFile }) {
   if (!plans.length || (!execute && !useCache)) return new Map();
   const cache = readCache(file);
   const changes = changedDigest(repository.changedFiles(), (path) => repository.bytes(path));
   const updates = {};
   const verdicts = new Map();
+  const first = [];
   for (const [id, plan] of plans) {
     const key = testKey(plan, repository.bytes(plan.file), changes);
     let verdict = updates[key] ?? cache[key];
     if (execute && !verdict) {
-      verdict = runner(plan, repository.diskRoot());
+      const run = normalize(runner(plan, repository.diskRoot()));
+      verdict = run.verdict;
       // Only a pass is remembered: a failure or timeout may be the machine's (no demo app, a busy PC), so it is run again next time.
       if (verdict === 'passed') updates[key] = verdict;
+      else if (retryable(run)) { first.push({ id, plan, key, run }); continue; }
     }
     if (verdict) verdicts.set(id, verdict);
   }
+  // Evidence for the output and the JSON: which specs only passed on retry, and whether many failed together.
+  const evidence = { passedOnRetry: [], environmentSuspected: undefined };
+  const systemic = first.length > SYSTEMIC_FAILURES;
+  if (systemic) evidence.environmentSuspected = { failed: first.length, commonFirstLine: commonFirstLine(first.map((f) => f.run)) };
+  for (const { id, plan, key, run } of first) {
+    if (systemic) {
+      verdicts.set(id, 'failed; environment suspected (' + first.length + ' specs failed in this run, common first line: '
+        + evidence.environmentSuspected.commonFirstLine + ')\n' + withTail(run).split('\n').slice(1).join('\n'));
+      continue;
+    }
+    const retry = normalize(runner(plan, repository.diskRoot()));
+    if (retry.verdict === 'passed') {
+      updates[key] = 'passed';
+      verdicts.set(id, 'passed');
+      evidence.passedOnRetry.push({ id, firstFailure: run.verdict, tail: run.tail ?? '' });
+    } else verdicts.set(id, withTail(retry.tail ? retry : { ...retry, tail: run.tail }).replace(/\n$/, ''));
+  }
+  Object.defineProperty(verdicts, 'evidence', { value: evidence });
   if (Object.keys(updates).length) saveCache(updates, file);
   return verdicts;
 }

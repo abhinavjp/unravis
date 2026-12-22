@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"slices"
@@ -365,8 +366,9 @@ func (b *Bridge) connectionsForget(ctx context.Context, raw json.RawMessage) (an
 
 func (b *Bridge) blackboxGetFixScript(_ context.Context, raw json.RawMessage) (any, error) {
 	var args struct {
-		Kind string `json:"kind"`
-		Why  string `json:"why"`
+		Kind  string `json:"kind"`
+		Why   string `json:"why"`
+		Login string `json:"login"`
 	}
 	if err := b.bbArgs(raw, &args); err != nil {
 		return nil, err
@@ -374,7 +376,10 @@ func (b *Bridge) blackboxGetFixScript(_ context.Context, raw json.RawMessage) (a
 	if err := bbcKind(args.Kind); err != nil {
 		return nil, err
 	}
-	fix, err := statuscards.FixFor(args.Kind, args.Why)
+	fix, err := statuscards.FixForLogin(args.Kind, args.Why, args.Login)
+	if errors.Is(err, statuscards.ErrBadLogin) {
+		return nil, coded(CodeInvalidArguments, "login is for the SQL Server grant only, and must be 1 to 128 printable characters with no semicolon and no -- , /* or */")
+	}
 	if err != nil {
 		return nil, coded(CodeInvalidArguments, "why is for SQL Server only, and is grant or stopped")
 	}
@@ -415,7 +420,8 @@ func connectionTools() []map[string]any {
 		{"blackbox_check_connection", "Live query. One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain reason and the next step. Name a saved connection (connection, from connections_list), or leave it out for SQL Server and MongoDB to check the recorder on this PC with its own login. Redis needs a saved connection. The saved sign-in stays inside the Unravis app: do not send a password, address or connection string. Sends read commands only. " + common,
 			object(map[string]any{"kind": kind("Which database"), "connection": name("The name of a saved connection of that kind, from connections_list; leave out to check the recorder on this PC (not for Redis)")}, "kind")},
 		{"blackbox_get_fix_script", "Live query. The step list and the script that fix a database card of the Blackbox Open status (blackbox_get_status names the command that prints it). Text for a person to run: it is safe to run twice and holds placeholders only, never a password. Nothing is run and no server is read. " + common,
-			object(map[string]any{"kind": kind("Which database"), "why": map[string]any{"type": "string", "enum": []any{statuscards.WhyGrant, statuscards.WhyStopped}, "description": "SQL Server only: grant (default) lets the recorder's login read; stopped starts the recorder's SQL service"}}, "kind")},
+			object(map[string]any{"kind": kind("Which database"), "why": map[string]any{"type": "string", "enum": []any{statuscards.WhyGrant, statuscards.WhyStopped}, "description": "SQL Server only: grant (default) lets the recorder's login read; stopped starts the recorder's SQL service"},
+				"login": map[string]any{"type": "string", "minLength": 1, "maxLength": 128, "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"}}, "kind")},
 		{"blackbox_doctor", "Live query. Checks every dependency of the Blackbox recorder on the machine the app runs on (the service, its settings, the recording folder, disk space, SQL, MongoDB and Redis) and names the reason and the fix steps for each problem. Optionally pass only (list of up to 12 check ids) to re-check a subset (sets partial true and echoes only). When a plan item has needsPort, an uncounted read fetches sqlPort {found, candidates[] {port, source, listening, dynamic}} with no instance names and no server say text. A full run (no only) also returns collections[]: one entry per recorded collection (class, group, state, reason, say, fix) with the commands a person copies to recover it, and action when the app's own approval fix does the same. Read-only: it fixes nothing and changes nothing, and nothing in this tool can run a fix. Account names and other machine details are not included; run unravis-blackbox doctor on the PC for them. Answer: supported, verdict (healthy, degraded, failing or unknown), partial and only (when re-checking a subset), checks[] {id, state, reason, say, fix[], answer}, plan[] {action, title, consent, checks[], needsPort, manual[]} (the fixes the Unravis app could run for you after you approve the Windows prompt, read-only here), sqlPort (optional, only when a plan item needs a port), text. answer carries the one shared internal/blackbox/state word (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed) and its evidence when this check's own state and reason map to a data state; it is left out for a healthy check and for a reason the mapping does not know. supported false means the recorder on this PC is too old to run the doctor. Example: {}. " + common,
 			object(map[string]any{"only": map[string]any{"type": "array", "description": "Optional subset of doctor check ids to re-check (at most 12, unique).", "items": map[string]any{"type": "string", "enum": doctorIDEnum}, "maxItems": 12, "uniqueItems": true}})},
 		{"connections_list", "Live query. The connections the Unravis app has saved, by kind, name, host, port and user. Passwords, connection strings and ids are never returned. " + common,

@@ -31,7 +31,7 @@ export const START_TEXT = {
   waitForList: 'The list of cases could not be read, so this is off for now. Press Try again first.',
   enterSoon: 'Entering a case code is not ready yet.',
 
-  createTitle: 'Create a new one',
+  createTitle: 'Start with your logs',
   createText: 'Start a new case and add the logs and data you want to look at.',
   createButton: 'Create a new case',
 

@@ -51,11 +51,18 @@ export async function main(args, { print = console.log, env = process.env } = {}
     for (const id of a ? [a] : listPackets(packetsDir)) {
       const packet = readJson(path.join(packetsDir, id, 'packet.json'));
       const progress = readJson(path.join(packetsDir, id, 'progress.json'));
-      out.push({ id, title: packet?.title ?? null, completedAt: progress?.completedAt ?? null,
+      out.push({ id, title: packet?.title ?? null, completedAt: progress?.supersededAt ? null : progress?.completedAt ?? null, supersededAt: progress?.supersededAt ?? null, superseded: progress?.superseded ?? null,
         steps: (packet?.steps ?? []).map((step) => ({ name: step.name, needs: step.needs, ...(progress?.steps?.[step.name] ?? { status: 'pending' }) })) });
     }
+    // The installed slot script is a copy: one that does not know supersededAt cannot be trusted with a superseded packet (rollout: Invoke-RcSlot.ps1 -Install).
+    let slotNote = null;
+    if (out.some((p) => p.supersededAt)) {
+      try { if (!fs.readFileSync(path.join(process.env.LOCALAPPDATA ?? '', 'Unravis', 'rcslot', 'Invoke-RcSlot.ps1'), 'utf8').includes('supersededAt')) slotNote = 'REINSTALL NEEDED: the installed rc slot script does not know superseded packets; run: pwsh tools/release/Invoke-RcSlot.ps1 -Install (normal terminal)'; } catch { /* not installed here */ }
+    }
+    if (slotNote) for (const p of out) p.reinstallNeeded = slotNote;
+    if (slotNote && !values.json) print(slotNote);
     if (values.json) print(JSON.stringify(out));
-    else for (const p of out) print(`${p.id}${p.completedAt ? ` (complete ${p.completedAt})` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
+    else for (const p of out) print(`${p.id}${p.completedAt && !p.supersededAt ? ` (complete ${p.completedAt})` : ''}${p.supersededAt ? ` (SUPERSEDED ${p.supersededAt} by ${p.superseded?.by ?? '?'}: ${p.superseded?.step ?? 'step'} refused with exit ${p.superseded?.exitCode ?? '?'}, old sha ${String(p.superseded?.sha ?? '?').slice(0, 7)}; nothing was changed in the repository)` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
     return 0;
   }
   if ((verb === 'complete' || verb === 'retry') && a && b) {

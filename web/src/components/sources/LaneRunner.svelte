@@ -160,7 +160,7 @@
   <p class="hint">{RUN_TEXT.timesHint}</p>
   <p class="hint">{DAY_TEXT.checkAgain}</p>
   <div class="actions">
-    <button type="button" class={primary ? 'btn-primary' : 'btn'} disabled={busy} onclick={() => void run()}>{busy ? RUN_TEXT.running : (runLabel || RUN_TEXT.run)}</button>
+    <button type="button" class={primary ? 'btn-primary' : 'btn'} data-lane-read disabled={busy} onclick={() => void run()}>{busy ? RUN_TEXT.running : (runLabel || RUN_TEXT.run)}</button>
   </div>
   <div aria-live="polite">
     {#if problem}<p class="say bad" role="alert" data-problem>{problem}</p>{/if}

@@ -30,6 +30,14 @@
  "reads": [
   {
    "paths": [
+    "tools/release/Preflight-Release.ps1"
+   ],
+   "dirs": [
+    "internal/blackbox/matrix"
+   ]
+  },
+  {
+   "paths": [
     "MCP.md",
     "docs/llms.txt",
     "docs/blackbox/HISTORY-EXAMPLES.md",
@@ -967,6 +975,9 @@
    "blackbox-status-flows.spec.ts": [
     "blackbox"
    ],
+   "blackbox-status-sql-grant-login.spec.ts": [
+    "blackbox"
+   ],
    "blackbox-card-help.spec.ts": [
     "blackbox"
    ],
@@ -1030,7 +1041,19 @@
    "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
+   "operation-table-twin.spec.ts": [
+    "analysis"
+   ],
+   "mongo-version-offer.spec.ts": [
+    "sources"
+   ],
    "servers-skip-copied.spec.ts": [
+   "servers"
+  ],
+   "servers-copy-progress.spec.ts": [
+   "servers"
+  ],
+   "servers-leave-out.spec.ts": [
    "servers"
   ],
   "computer-flows.spec.ts": [
@@ -1081,6 +1104,14 @@
     "blackbox-charts"
    ],
    "bb-charts-site-names.spec.ts": ["blackbox"],
+   "bb-charts-iislog.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bb-charts-httpqueue.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
@@ -1110,6 +1141,56 @@
     "blackbox"
    ],
    "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-panel.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-connections-drawer.spec.ts": [
+    "sources",
+    "analysis",
+    "case-home"
+   ],
+   "bbmx2-blackbox-charts.spec.ts": [
+    "blackbox-charts",
+    "blackbox"
+   ],
+   "bbmx2-blackbox-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bbmx2-blackbox-tools.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-lanes.spec.ts": [
+    "blackbox-charts",
+    "timeline",
+    "blackbox"
+   ],
+   "bbmx2-saved-connections.spec.ts": [
+    "sources",
+    "keeper"
+   ],
+   "bbmx2-wizard-cards.spec.ts": [
+    "case-wizard",
+    "sources",
+    "blackbox"
+   ],
+   "bbmx2-wizard.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources",
+    "case-home",
+    "timeline"
+   ],
+   "bl-aud-078-blackbox-check.spec.ts": [
+    "blackbox"
+   ],
+   "bl-aud-080-recorder-connect.spec.ts": [
+    "blackbox",
+    "case-wizard"
+   ],
+   "bl-aud-081-scheduled-cadence.spec.ts": [
     "blackbox"
    ],
    "bb-check-fidelity.spec.ts": [

@@ -106,10 +106,10 @@ func eachStreams(t *testing.T, f Factory, caps casestore.Caps) {
 			t.Errorf("%s: Each delivered %d events, Events %d", name, len(b), len(a))
 		}
 	}
-	// The window is inclusive at both ends: seconds 2, 3, 4 and 5 are four events.
+	// The window is half open [from, to): seconds 2, 3 and 4 are three events; the event at second 5 is not in.
 	w := importer.Window{From: t0.Add(2 * time.Second), To: t0.Add(5 * time.Second)}
-	if got, _ := collectEach(t, c, casestore.EventQuery{Window: w}); len(got) != 4 {
-		t.Errorf("inclusive window: %d events, want 4", len(got))
+	if got, _ := collectEach(t, c, casestore.EventQuery{Window: w}); len(got) != 3 {
+		t.Errorf("half-open window: %d events, want 3", len(got))
 	}
 	// Delivered events are copies.
 	err = c.Each(e.ctx, casestore.EventQuery{}, func(x evidence.Event) error {

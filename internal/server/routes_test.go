@@ -56,6 +56,8 @@ var routeCases = []routeCase{
 	{"/api/cases/{id}/workspace", "/api/cases/c1/workspace", "GET, PUT"},
 	{"/api/connections/remember", "/api/connections/remember", "POST"},
 	{"/api/connections/test", "/api/connections/test", "POST"},
+	{"/api/mongo-versions", "/api/mongo-versions", "GET"},
+	{"/api/mongo-versions/accept", "/api/mongo-versions/accept", "POST"},
 	{"/api/probe/reachable", "/api/probe/reachable", "POST"},
 	{"/api/master-key/status", "/api/master-key/status", "GET"},
 	{"/api/master-key/setup", "/api/master-key/setup", "POST"},

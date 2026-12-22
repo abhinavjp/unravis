@@ -10,12 +10,12 @@ export function changedLine(changed, file, from, to = from) {
   return ranges === null || (ranges?.some(([first, last]) => from <= last && first <= to) ?? false);
 }
 
-export function itemContext({ read, changed, mode }) {
+export function itemContext({ read, changed, mode, files = [] }) {
   const items = parseBacklog(read(BACKLOG) ?? '');
   const scope = (item) => mode === 'release' || changedLine(changed, BACKLOG, item.number);
   const specScope = (item) => !item.nonShipped && (scope(item) || changed.has(item.fields.Test));
   const specs = new Map(items.filter((item) => !item.nonShipped && (item.ticked || item.fields.Test))
-    .map((item) => [item.id, specEvidence(item, read)]));
+    .map((item) => [item.id, specEvidence(item, read, files)]));
   return { items, scope, specScope, specs };
 }
 

@@ -97,6 +97,9 @@ type sqlLogCursor struct {
 	Offset  int64
 	Head    [sqlLogHeadBytes]byte
 	HeadLen int
+	// LastT is the latest line time read in this log (UTC): the next poll uses it to tell the two passes of
+	// the repeated hour at the end of daylight saving apart.
+	LastT time.Time
 }
 
 // sqlLogCursors is the whole read position of the group.
@@ -384,6 +387,7 @@ func aggregateSQLLog(rows []SQLLogEvent) ([]SQLLogEvent, bool) {
 		}
 		if r.T.After(e.T) {
 			e.T = r.T
+			e.RepeatedHour = r.RepeatedHour
 		}
 	}
 	out := make([]SQLLogEvent, 0, len(by))

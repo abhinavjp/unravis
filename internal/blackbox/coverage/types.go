@@ -17,6 +17,36 @@ const (
 
 var Order = []string{TypeHost, TypeProcesses, TypeEvents, TypeSQL, TypeIISLog, TypeQueue, TypeServices}
 
+// TypeDiskCpu is the processor, disk and network group (diskCpu). Its status row stays under host_metrics (it follows the host heartbeat);
+// a window judges it on its own, so a recording made before the group existed, or with it off, reads "not recorded" for it.
+const TypeDiskCpu = "disk_cpu"
+
+// WindowKinds are the kinds a window answer judges: the seven of Order, then Redis, MongoDB, the server facts, the files list, the extra
+// counters and the processor-disk group (BL-1211 H3). Order stays first: the sparse events rule reads the host row by position.
+var WindowKinds = append(append([]string(nil), Order...), TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters, TypeDiskCpu)
+
+// MissingKind says which window kind a sample's Missing word (the recorder could not read that group this round) names, if it names one of
+// the extra kinds the window judges on their own.
+func MissingKind(word string) (string, bool) {
+	if word == "diskCpu" {
+		return TypeDiskCpu, true
+	}
+	switch t := TypeOfGroup(word); t {
+	case TypeRedis, TypeMongo, TypeHostConfig, TypePaths, TypeExtraCounters:
+		return t, HasGroup(word)
+	}
+	return "", false
+}
+
+// AbsentKind says which window kind a sample's Absent word (the recorder said that group does not apply on this PC) names. Unlike MissingKind it
+// covers every mapped group, since a PC without IIS has no IIS log kind either.
+func AbsentKind(word string) (string, bool) {
+	if !HasGroup(word) {
+		return "", false
+	}
+	return TypeOfGroup(word), true
+}
+
 // groups maps each sample group name to its coverage data type.
 // redis, mongo/mongoOps, facts, paths and extraCounters have their own types
 // (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics

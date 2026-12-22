@@ -161,25 +161,26 @@ func blackboxCheckTable(w io.Writer, data json.RawMessage) error {
 var bbFixOp = "blackbox.fixscript"
 
 func (st *state) blackboxFixScriptCmd() *cobra.Command {
-	var why string
+	var why, login string
 	cmd := &cobra.Command{
-		Use:   "fix-script KIND [--why WHY]",
+		Use:   "fix-script KIND [--why WHY] [--login NAME]",
 		Short: "The steps and the script that fix a database card of the Open status (text only)",
 		Long: "Prints the text the Unravis app window shows for a database card that needs a fix: the steps a person follows, and the script to run. KIND is sql, redis or mongo. " +
 			"The script is safe to run twice. It holds a placeholder or a prompt where a password goes, never a password: replace the placeholder with a password of your own, or type it when the tool asks. " +
 			"Nothing is run by this command and no server is read: it only prints text. The Open status ('unravis blackbox status') names the command for each card that has a fix. " +
 			"For sql, --why grant (the default) lets the recorder's login read the server, and --why stopped starts the recorder's own SQL service. " +
+			"When the recorder signs in with a saved SQL login (sqlSignIn sql in the this-PC block), add --login NAME with that login: the grant then names it, as a bracketed identifier, instead of the recorder's Windows login, and creates nothing. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and --why.\n\n" +
 			"Output: KIND and WHY (sql only), then STEPS, numbered, then SCRIPT, the text to run, line by line. With -o json it prints the same data as the MCP tool blackbox_get_fix_script (kind, why, steps, script); " +
 			"the script field is the exact text to save and run." +
-			bbcExits + "\n\nExamples:\n  unravis blackbox fix-script sql\n  unravis blackbox fix-script sql --why stopped\n  unravis blackbox fix-script redis -o json",
+			bbcExits + "\n\nExamples:\n  unravis blackbox fix-script sql\n  unravis blackbox fix-script sql --why stopped\n  unravis blackbox fix-script sql --login blackbox_reader\n  unravis blackbox fix-script redis -o json",
 		Args:        cobra.MaximumNArgs(1),
 		Annotations: online(bbFixOp, ""),
 		RunE: func(c *cobra.Command, args []string) error {
 			if st.opts.request != "" && len(args) > 0 {
 				return usage("--request cannot be combined with a kind.")
 			}
-			a, err := st.requestOr(c, []string{"why"}, func() (json.RawMessage, error) {
+			a, err := st.requestOr(c, []string{"why", "login"}, func() (json.RawMessage, error) {
 				kind, err := bbcKindArg(args, 1, "blackbox fix-script")
 				if err != nil {
 					return nil, err
@@ -192,6 +193,13 @@ func (st *state) blackboxFixScriptCmd() *cobra.Command {
 				if set {
 					body["why"] = text
 				}
+				text, set, err = bbcFlagText(c, "login", login)
+				if err != nil {
+					return nil, err
+				}
+				if set {
+					body["login"] = text
+				}
 				return json.Marshal(body)
 			})
 			if err != nil {
@@ -201,6 +209,7 @@ func (st *state) blackboxFixScriptCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&why, "why", "", "sql only: grant (the default) lets the recorder's login read the server; stopped starts the recorder's own SQL service")
+	cmd.Flags().StringVar(&login, "login", "", "sql grant only: the SQL login the recorder signs in with; the grant names it (as [NAME], with ] doubled) instead of the recorder's Windows login. 1 to 128 printable characters, no ; and no -- /* */")
 	return cmd
 }
 

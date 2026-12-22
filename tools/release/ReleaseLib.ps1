@@ -2520,14 +2520,31 @@ function Get-CompletenessCacheHours {
 }
 
 # The same remembered-pass rule for any whole-tree check that is a pure function of the tree: $Run is the real check, $Name keeps the questions apart.
-function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run) {
+# Who judged a remembered pass: the git tree hash of the checkers' own folder (HEAD:tools) in the checkout they ran from. A pass is a function of the judged tree
+# AND the checker; the cache key is the tree only (the frozen promote must keep accepting a pass, so a repaired checker is never undone by running the old one
+# again). When the gates run with a checker checkout other than the judged tree ($ToolRoot), a pass is reused only if the SAME checker made it, so a tightened
+# checker is never answered from a pass an older or looser one recorded (for example the slot's dry run on the frozen tree).
+function Get-CheckerIdentity([string]$Dir) {
+    try {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git -or -not $Dir) { return $null }
+        $id = "$(& $git.Source -C $Dir rev-parse 'HEAD:tools' 2>$null)".Trim()
+        if ($LASTEXITCODE -eq 0 -and $id -match '^[0-9a-f]{40,64}$') { return $id }
+    } catch { }
+    return $null
+}
+function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run, [string]$ToolRoot = '') {
     $hours = Get-CompletenessCacheHours
+    $checkerDiffers = $false
+    if ($ToolRoot) { try { $checkerDiffers = ((Resolve-Path -LiteralPath $ToolRoot).Path.TrimEnd('\', '/') -ine (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\', '/')) } catch { $checkerDiffers = $true } }
+    $checkerId = Get-CheckerIdentity $(if ($ToolRoot) { $ToolRoot } else { $Root })
     $cache = $null
     if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root $Name }
     if ($cache -and (Test-Path -LiteralPath $cache.File -PathType Leaf)) {
         try {
             $records = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop)
             $hit = $records | Where-Object { $_.key -eq $cache.Key } | Select-Object -First 1
+            if ($hit -and $checkerDiffers -and (-not $checkerId -or $hit.checker -ne $checkerId)) { $hit = $null }
             if ($hit) {
                 $age = ([DateTime]::UtcNow - [DateTime]::Parse($hit.passedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours
                 if ($age -ge 0 -and $age -lt $hours) {
@@ -2543,7 +2560,7 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
             $kept = @()
             # A record that cannot be read is replaced, not kept: it must not stop later passes from being remembered.
             if (Test-Path -LiteralPath $cache.File -PathType Leaf) { try { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) } catch { $kept = @() } }
-            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; passedAt = [DateTime]::UtcNow.ToString('o') }
+            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; checker = $checkerId; passedAt = [DateTime]::UtcNow.ToString('o') }
             $tmp = $cache.File + '.tmp'
             Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject @($kept) -Compress) -Encoding utf8
             Move-Item -LiteralPath $tmp -Destination $cache.File -Force
@@ -2552,17 +2569,19 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
     return $verdict
 }
 
-function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+# $ToolRoot (optional): where the CHECKER scripts come from when they differ from the tree being judged ($Root). The factory runs the gates
+# of a frozen release candidate with the current tooling (a repaired checker reaches an already frozen snapshot); $Root stays the content. Empty = $Root.
+function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Completeness check could not run: $refusal A release is refused when the check cannot run (fail closed)."; Questions = @() } }
-    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
 
-function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') {
+function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
-    $script = Join-Path $Root 'tools/completeness/check.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
     $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source @($script, '--mode', 'release', '--json', '--run-tests', '--root', $Root) $Root
     $code = $r.ExitCode
@@ -2576,7 +2595,7 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
     $questions = @()
     try {
         $json = $stdout | ConvertFrom-Json -ErrorAction Stop
-        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)] To close: $($f.close)" }) }
+        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)]$(if ($f.note) { " Why: $($f.note)" }) To close: $($f.close)" }) }
     } catch { return (& $result $false "Completeness check failed and its answer cannot be read: $stdout" @()) }
     if (-not $questions.Count) { return (& $result $false 'Completeness check failed (exit 1) but named no question. A release is refused (fail closed).' @()) }
     $lines = for ($i = 0; $i -lt $questions.Count; $i++) { '  ' + ($i + 1) + '. ' + $questions[$i] }
@@ -2587,16 +2606,16 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
 # exist, carry a test with a BBMX-1 group id and pass through tools/completeness/check-click-matrix.mjs.
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
-function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Click matrix could not run: $refusal A release is refused when the click matrix cannot run (fail closed)." } }
-    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
-function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
+function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
-    $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check-click-matrix.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
     $r = Invoke-ReleaseCheckScript 'click matrix' $node.Source @($script, '--root', $Root, '--json') $Root
     $code = $r.ExitCode
@@ -2621,12 +2640,13 @@ function Get-BlackboxReliabilityVerdict(
     [string]$Repo = 'abhinavjp/unravis',
     [switch]$NoDispatch,
     [int]$WaitMinutes = 55,
-    [string]$NodeCommand = 'node'
+    [string]$NodeCommand = 'node',
+    [string]$ToolRoot = ''
 ) {
     $result = { param($ok, $code, $msg, $runId, $runUrl, $tree) [pscustomobject]@{ Ok = $ok; ExitCode = $code; Message = $msg; RunId = $runId; RunUrl = $runUrl; Tree = $tree } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 2 'Blackbox reliability check could not run: node is not installed or not on PATH. A release is refused when it cannot run (fail closed).' $null $null $null) }
-    $script = Join-Path $Root 'tools/release/check-blackbox-reliability.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/release/check-blackbox-reliability.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false 2 "Blackbox reliability check could not run: $script is missing. A release is refused when it cannot run (fail closed)." $null $null $null) }
     $cliArgs = @($script, '--sha', $Sha, '--ref', $Ref, '--repo', $Repo, '--wait-minutes', [string]$WaitMinutes, '--json')
     if ($NoDispatch) { $cliArgs += '--no-dispatch' }

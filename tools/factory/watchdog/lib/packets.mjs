@@ -6,6 +6,11 @@
 //     check: { exitCode: 0, files: [paths] }, maxAttempts, timeoutMinutes, requires: [dependency names], prompt }] }
 //   optional: lane (product|enablement, product first), step.resume (ai steps: one Claude session per step, resumed after an
 //   interruption; see docs/factory/DURABLE-DEVELOPMENT.md)
+//   refusal recovery (docs/factory/DURABLE-DEVELOPMENT.md, "Failure taxonomy"): a machine step with mutates:true may declare refusalExitCodes, the
+//   exits its command guarantees happen BEFORE any repository change (Promote-Develop.ps1 documents them). Such an exit is a clean
+//   refusal, not an unknown outcome: the packet (which must declare supersede: { group, maxConsecutive }) is marked superseded
+//   so the scheduler freezes a fresh one, at most maxConsecutive times in a row for the same refusal, then one escalation to a person.
+//   Every other end (timeout, killed, crash, any other code) keeps failOrHold: escalated, retry only with the owner's confirmation.
 // <state>/packets/<id>/progress.json what happened (written only by the pass, under a lock, atomically).
 //
 // Rules: a step runs only as a durable job (lib/jobs.mjs) with a fresh id per attempt, so it never runs twice at once. A step's
@@ -58,6 +63,24 @@ function runningAi(packetsDir, except) {
   }
   return used;
 }
+// Current tooling for a frozen packet (docs/factory/RECOVERY-AUDIT-2026-12-22.md F3). A packet's cwd is a frozen work tree, so a node script
+// named relative to it is the FROZEN commit's copy: a repair merged after the freeze never reached it. A packet that declares
+// tooling: 'runtime' still has the frozen tree as cwd (the content, and what the evidence binding reads), but its node scripts under
+// tools/release/ are run from the factory runtime checkout: <state dir>/runtime (the watchdog keeps it current), found from the state dir
+// every pass already works in. It is NOT derived from where this file sits: the scheduled tasks run an installed copy of this file whose
+// location says nothing about the runtime. Only that one folder and only .mjs files; the script name is checked against the same rules as
+// before, the runtime must hold it, and nothing else about the command changes. Callers may pass runtimeRoot (tests, a manual run).
+export const runtimeRootFor = (packetsDir) => path.join(path.dirname(path.resolve(packetsDir)), 'runtime');
+const RUNTIME_SCRIPT = /^tools\/release\/[A-Za-z0-9._-]+\.mjs$/u;
+export function runtimeCommand(packet, command, root) {
+  if (packet?.tooling !== 'runtime' || command?.[0] !== 'node') return { command };
+  const script = String(command[1] ?? '').replaceAll('\\', '/');
+  if (!RUNTIME_SCRIPT.test(script)) return { error: `tooling: runtime allows only tools/release/<name>.mjs scripts, not ${JSON.stringify(command[1])}` };
+  const file = path.join(root, ...script.split('/'));
+  if (!fs.existsSync(file)) return { error: `the factory runtime has no ${script} (${root}); the runtime checkout must be current` };
+  return { command: [command[0], file, ...command.slice(2)] };
+}
+
 const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
@@ -210,6 +233,13 @@ export function validatePacket(packet) {
   }
   if (!Array.isArray(packet?.steps) || !packet.steps.length) errors.push('steps must be a non-empty list');
   if (packet?.lane !== undefined && !LANES.has(packet.lane)) errors.push('lane must be product or enablement');
+  if (packet?.tooling !== undefined && packet.tooling !== 'runtime') errors.push("tooling must be 'runtime' when given");
+  if (packet?.supersede !== undefined) {
+    const sp = packet.supersede;
+    if (!sp || typeof sp !== 'object' || !/^[a-z0-9-]{1,40}$/u.test(sp.group ?? '') || !(Number.isSafeInteger(sp.maxConsecutive) && sp.maxConsecutive >= 1 && sp.maxConsecutive <= 10)) {
+      errors.push('supersede must be { group: lowercase letters, digits, hyphens; maxConsecutive: 1 to 10 }');
+    }
+  }
   const names = new Set();
   for (const [index, step] of (packet?.steps ?? []).entries()) {
     const at = `steps[${index}]`;
@@ -227,7 +257,16 @@ export function validatePacket(packet) {
       if (problem) errors.push(`${at}.${field} ${problem}`);
     }
     if (step?.mutates !== undefined && typeof step.mutates !== 'boolean') errors.push(`${at}.mutates must be true or false`);
+    if (step?.refusalExitCodes !== undefined && (!Array.isArray(step.refusalExitCodes) || !step.refusalExitCodes.length || step.refusalExitCodes.length > 8
+        || !step.refusalExitCodes.every((c) => Number.isSafeInteger(c) && c >= 1 && c <= 255) || step.needs !== 'machine'
+        || (step.check?.exitCode ?? 0) !== 0)) {
+      errors.push(`${at}.refusalExitCodes must be 1 to 8 exit codes (1-255), on a machine step`);
+    }
+    if (step?.refusalExitCodes !== undefined && !packet?.supersede) errors.push(`${at}.refusalExitCodes needs the packet's supersede: { group, maxConsecutive }`);
     if (step?.resume !== undefined && (step.resume !== true || step.needs !== 'ai' || step.mutates)) errors.push(`${at}.resume may only be true, on an ai step that is not mutates`);
+    if (packet?.tooling === 'runtime' && step?.needs === 'machine' && step.command !== undefined && step.command[0] === 'node' && !RUNTIME_SCRIPT.test(String(step.command[1] ?? '').replaceAll('\\', '/'))) {
+      errors.push(`${at}.command: with tooling 'runtime' a node step runs tools/release/<name>.mjs`);
+    }
     if (step?.poll !== undefined && (step.needs !== 'machine' || !isCommand(step.poll?.command) ||
         (step.poll.pendingExitCodes !== undefined && (!Array.isArray(step.poll.pendingExitCodes) || !step.poll.pendingExitCodes.every(Number.isSafeInteger))))) {
       errors.push(`${at}.poll needs a command and integer pendingExitCodes, on a machine step`);
@@ -266,6 +305,38 @@ export function aiOutcomeText(text) {
   return String(text ?? '').split(/\r?\n/u).filter((line) => !line.trimStart().startsWith('{') || /"type"\s*:\s*"result"/u.test(line)).join('\n');
 }
 
+const REFUSAL_TAIL = 600;
+/** Last REFUSAL_TAIL characters of a job log as one line of plain text: escapes and control characters removed, spaces collapsed. */
+export function refusalTail(text) {
+  const plain = String(text ?? '').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/gu, '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/gu, ' ').replace(/\s+/gu, ' ').trim();
+  return plain.slice(-REFUSAL_TAIL);
+}
+/** Same refusal for the same reason: step, exit code and the tail with digits and long hex ids (commit ids, run ids, times) removed. */
+export function refusalFingerprint(step, exitCode, tail) {
+  const stable = String(tail).toLowerCase().replace(/[0-9a-f]{7,40}/gu, '#').replace(/\d+/gu, '#').replace(/\s+/gu, ' ').slice(-300);
+  return createHash('sha256').update(`${step}\n${exitCode}\n${stable}`).digest('hex').slice(0, 16);
+}
+/** Superseded packets of one group, newest first, counted back from now until a packet that completed or was superseded for another reason. */
+export function refusalStreak(packetsDir, group, fingerprint, exceptId) {
+  const events = [];
+  for (const id of listPackets(packetsDir)) {
+    if (id === exceptId) continue;
+    const packet = readJson(path.join(packetsDir, id, 'packet.json'));
+    if (packet?.supersede?.group !== group) continue;
+    const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    if (progress?.supersededAt) events.push({ at: Date.parse(progress.supersededAt) || 0, superseded: true, fingerprint: progress.superseded?.fingerprint });
+    else if (progress?.completedAt) events.push({ at: Date.parse(progress.completedAt) || 0, superseded: false });
+  }
+  events.sort((a, b) => b.at - a.at);
+  let any = 0; let same = 0; let sameOpen = true;
+  for (const e of events) {
+    if (!e.superseded) break;
+    any++;
+    if (sameOpen && e.fingerprint === fingerprint) same++; else sameOpen = false;
+  }
+  return { same, any };
+}
+
 const freshStep = () => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null });
 
 function readProgress(dir, packet) {
@@ -274,7 +345,8 @@ function readProgress(dir, packet) {
   const steps = {};
   for (const step of packet.steps) steps[step.name] = valid && progress.steps[step.name] ? progress.steps[step.name] : freshStep();
   return { schema: 1, id: packet.id, steps, history: valid && Array.isArray(progress.history) ? progress.history : [],
-    ...(valid && typeof progress.completedAt === 'string' ? { completedAt: progress.completedAt } : {}) };
+    ...(valid && typeof progress.completedAt === 'string' ? { completedAt: progress.completedAt } : {}),
+    ...(valid && typeof progress.supersededAt === 'string' && progress.superseded ? { supersededAt: progress.supersededAt, superseded: progress.superseded } : {}) };
 }
 
 function writeProgress(dir, progress) {
@@ -343,9 +415,10 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
   delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
-  bootAt = Date.now() - os.uptime() * 1000 } = {}) {
+  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null } = {}) {
   const rows = [];
   const actions = [];
+  runtimeRoot ??= runtimeRootFor(packetsDir);
   // Product packets first: they claim the AI worker slots before engineering-enablement ones. Within a lane, by id.
   const laneOf = (id) => readJson(path.join(packetsDir, id, 'packet.json'))?.lane ?? 'product';
   const ids = listPackets(packetsDir).map((id) => ({ id, lane: laneOf(id) }))
@@ -375,7 +448,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     }
     const run = async () => {
       const progress = readProgress(dir, packet);
-      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
+      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
       actions.push(...out.actions);
@@ -410,10 +483,12 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 }
 
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll,
-  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0 }) {
+  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot }) {
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
+  // A superseded packet is final too: its refusal changed nothing, and a newer packet carries the work. Nothing runs here again.
+  if (progress.supersededAt) return { rows, actions: [{ packet: packet.id, result: `superseded (${progress.superseded?.step ?? 'step'} refused)` }] };
   if (progress.completedAt) return { rows, actions: [{ packet: packet.id, result: 'complete' }] };
   const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
   const note = (step, text) => progress.history.push({ at: new Date(now).toISOString(), step, text });
@@ -449,6 +524,35 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     s.status = 'escalated';
     s.reason = `${step.name} changes the repository and did not finish cleanly (${reason}); it is not run again by itself. Check what it did, then packet.mjs retry ${packet.id} ${step.name}`;
     note(step.name, s.reason);
+  };
+
+  // A clean refusal: the step ended with an exit code its command guarantees is raised before any repository change (see
+  // refusalExitCodes). Nothing was changed, so the packet is not left for a person: it is superseded and the scheduler freezes a new one.
+  // At most supersede.maxConsecutive in a row for the same refusal (and twice that for any refusals), then one escalation. The
+  // tail is untrusted output: control characters removed, fixed length, stored as data and never run or followed.
+  const refuse = (step, s, done) => {
+    const tail = refusalTail(logTail(jobsDir, s.jobId));
+    const fingerprint = refusalFingerprint(step.name, done.exitCode, tail);
+    const group = packet.supersede.group;
+    const limit = packet.supersede.maxConsecutive;
+    const streak = refusalStreak(path.dirname(dir), group, fingerprint, packet.id);
+    const sha = packet.rcCadence?.sha ?? null;
+    s.refusal = { exitCode: done.exitCode, tail, fingerprint, jobId: s.jobId };
+    if (streak.same + 1 >= limit || streak.any + 1 >= limit * 2) {
+      s.status = 'escalated';
+      s.reason = `${step.name} was refused ${streak.same + 1} time(s) in a row for the same reason (exit ${done.exitCode}); the factory supersedes at most ${limit - 1}. Nothing was changed in the repository by the refusals. A person looks. Output tail (untrusted text): ${tail}`;
+      note(step.name, s.reason);
+      return;
+    }
+    s.status = 'refused';
+    s.reason = `${step.name} refused (exit ${done.exitCode}) before changing anything; superseded. Output tail (untrusted text): ${tail}`;
+    progress.supersededAt = new Date(now).toISOString();
+    // Also finished for a reader that does not know supersededAt (an old installed Invoke-RcSlot.ps1 skips completed packets, so it cannot answer
+    // 'busy' for this one forever); everything that does know it checks supersededAt first and shows 'superseded', never 'complete'.
+    progress.completedAt = progress.supersededAt;
+    progress.superseded = { by: 'factory', step: step.name, exitCode: done.exitCode, reason: `${step.name} exit ${done.exitCode} is a declared pre-change refusal`, tail, fingerprint, sha, group, consecutive: streak.same + 1 };
+    note(step.name, `superseded by factory: ${step.name} exit ${done.exitCode} (declared refusal, no repository change); old sha ${sha ?? 'unknown'}; tail: ${tail}`);
+    actions.push({ packet: packet.id, step: step.name, result: `superseded: ${step.name} refused (exit ${done.exitCode}); a newer packet can be frozen` });
   };
 
   // A step whose product is a new revision: a repository-changing step, or a resumable AI step (it edits the work folder).
@@ -602,7 +706,12 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
-          if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
+          // A step that changes nothing (a gates step) is retried first: a declared refusal supersedes the packet only on its LAST attempt, so a transient
+          // "the check could not run" (exit 7 also means that) gets the same bounded 5/15/45 minute retries as any other failure.
+          if (done.status === 'failed' && step.needs === 'machine' && Array.isArray(step.refusalExitCodes) && step.refusalExitCodes.includes(done.exitCode) && !missing.length
+              && (step.mutates || s.attempts >= (step.maxAttempts ?? 2))) {
+            refuse(step, s, done);
+          } else if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
           else if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
           else if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
           else if (limit?.kind === 'auth') {
@@ -615,6 +724,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     }
 
     releaseSlot();
+    // A refused step ends the packet's advance: the packet is superseded (or escalated at the bound) and nothing runs again here.
+    if (s.status === 'refused') return { rows, actions };
     if (s.status === 'waiting-event') {
       // Asynchronous hand-over: nothing occupies a worker while CI or Home Stretch runs. Each pass checks the real state once
       // (reconciling a missed event), and only then moves on.
@@ -702,10 +813,11 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
       note(step.name, `waiting for the check of ${step.name}`);
       if (act) writeProgress(dir, progress);
-      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
+      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
     }
     let session = [];
     let command = null;
+    let launchError = null;
     // The slot is claimed under one lock shared by every pass (pulse, watchdog, completion events) and recounted from the files,
     // so two passes advancing different packets at the same moment cannot both take the last slot.
     if (step.needs === 'ai' && act) {
@@ -722,6 +834,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       actions.push({ packet: packet.id, step: step.name, result: `waiting for an AI worker slot (${slots.used} of ${slots.max} in use)` });
       return { rows, actions };
     } else prepareLaunch();
+    // The runtime tooling the packet names is missing: an ordinary failed attempt with that reason (bounded retries), never a run of another copy.
+    if (launchError) { if (act) writeProgress(dir, progress); return { rows, actions }; }
     if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
     try {
       await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
@@ -756,7 +870,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     // every Bash command); the deny list above still wins over any allow rule in the user's settings.
     const fixed = ai?.command?.[0] === 'claude' ? ['--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config'] : [];
     const named = step.needs === 'ai' ? [...ai.command, ...fixed, ...session, prompt.replace(/^[\s-]+/u, '')] : step.command;
-    command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
+    const mapped = step.needs === 'ai' ? { command: named } : runtimeCommand(packet, named, runtimeRoot);
+    if (mapped.error) { launchError = mapped.error; s.attempts++; failOrHold(step, s, mapped.error); return true; }
+    command = mapped.command[0] === 'node' ? [process.execPath, ...mapped.command.slice(1)] : mapped.command;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
     s.jobId = `${packet.id}.${step.name}.${s.runs}`;
@@ -868,7 +984,14 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   const starts = pids.length ? await processStarts(pids) : new Map();
   let ai = null;
   try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
-  const result = await advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only });
+  // continuity.json may tune the retry waits (minutes, at most three, 0 to 60 each; default 5/15/45): a step started by a job's supervisor or by a
+  // freeze must wait exactly as the watchdog's own pass does, so every caller reads the same file.
+  let delays;
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).retryDelayMinutes;
+    if (Array.isArray(m) && m.length >= 1 && m.length <= 3 && m.every((x) => Number.isFinite(x) && x >= 0 && x <= 60)) delays = m.map((x) => x * 60_000);
+  } catch { /* defaults */ }
+  const result = await advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only, ...(delays ? { delays } : {}) });
   if (act) {
     try { writeWorkers(stateDir, workerState(stateDir, Date.now(), ai)); } catch { /* a view only; the next pass writes it again */ }
   }
@@ -895,11 +1018,12 @@ export function workerState(stateDir, now = Date.now(), ai = null) {
     const job = s?.jobId ? jobStatus(jobsDir, s.jobId, now) : null;
     const recoveries = steps.flatMap((step) => (progress?.steps?.[step.name]?.recoveries ?? []).map((entry) => ({ step: step.name, ...entry })));
     workers.push({
-      packet: id, title: packet.title ?? id, lane: packet.lane ?? 'product', complete: Boolean(progress?.completedAt), completedAt: progress?.completedAt ?? null,
+      packet: id, title: packet.title ?? id, lane: packet.lane ?? 'product', complete: Boolean(progress?.completedAt) && !progress?.supersededAt, completedAt: progress?.supersededAt ? null : progress?.completedAt ?? null,
       stepsDone: steps.filter((step) => progress?.steps?.[step.name]?.status === 'done').length, steps: steps.length,
       step: at?.name ?? null, needs: at?.needs ?? null,
       actor: !at ? null : at.needs === 'machine' ? 'runner' : at.needs === 'owner' ? 'owner' : ai?.command?.length ? 'ai-worker' : 'person-or-thread',
-      status: at ? s.status : 'complete', reason: s?.reason ?? null, jobId: s?.jobId ?? null, jobState: job?.state ?? null,
+      superseded: Boolean(progress?.supersededAt), supersededAt: progress?.supersededAt ?? null,
+      status: progress?.supersededAt ? 'superseded' : at ? s.status : 'complete', reason: progress?.supersededAt ? (progress.superseded?.reason ?? s?.reason ?? null) : s?.reason ?? null, jobId: s?.jobId ?? null, jobState: job?.state ?? null,
       heartbeatAgeMs: job?.heartbeatAgeMs ?? null, sessionId: s?.sessionId ?? null, attempts: s?.attempts ?? 0, resumes: steps.reduce((n, step) => n + (progress?.steps?.[step.name]?.resumes ?? 0), 0),
       startedAt: s?.startedAt ?? null, resumedAt: s?.resumedAt ?? null, lastInterruption: s?.lastInterruption ?? null, recoveries,
     });
@@ -909,7 +1033,7 @@ export function workerState(stateDir, now = Date.now(), ai = null) {
     schema: 1, generatedAt: new Date(now).toISOString(),
     aiSlots: { max: Number.isSafeInteger(ai?.maxConcurrent) && ai.maxConcurrent > 0 ? ai.maxConcurrent : 1, used: running.filter((w) => w.needs === 'ai').length, headless: Boolean(ai?.command?.length) },
     counts: { running: running.length, aiWorkers: running.filter((w) => w.actor === 'ai-worker').length, runner: running.filter((w) => w.actor === 'runner').length,
-      waiting: workers.filter((w) => /^waiting|retry-wait|blocked|pending/u.test(w.status)).length, escalated: workers.filter((w) => w.status === 'escalated').length,
+      waiting: workers.filter((w) => /^waiting|retry-wait|blocked|pending/u.test(w.status)).length, escalated: workers.filter((w) => w.status === 'escalated').length, superseded: workers.filter((w) => w.superseded).length,
       complete: workers.filter((w) => w.complete).length, recovered: workers.reduce((n, w) => n + w.recoveries.filter((r) => r.resumedBy).length, 0) },
     workers,
   };

@@ -120,3 +120,56 @@ func TestBBRowsRedisWordsAreFixedLists(t *testing.T) {
 		}
 	}
 }
+
+// BL-1059: the SQL ERRORLOG rows carry kind, time, severity and numbers only; a message number outside the allowlist, a bad instance label and a
+// row outside the window never appear, and no text of any kind is in the answer.
+func TestBBRowsErrorLogFixedWordsOnly(t *testing.T) {
+	win, start := rowsWin()
+	at := func(m int) time.Time { return start.Add(time.Duration(m) * time.Minute) }
+	g := &blackbox.SQLLogGroup{Errors: []blackbox.SQLLogEvent{
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindError, Number: 823, Severity: 24, State: 2, Count: 2, T: at(2)},
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindError, Number: 18456, Severity: 14, State: 8, Count: 9, T: at(3)},
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindMessage, Number: 17890, Count: 1, T: at(4)},
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindMessage, Number: 99999, Count: 1, T: at(4)}, // not on the allowlist
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindSlowIO, Database: 5, Seconds: 15, Count: 3, T: at(5)},
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindStartup, Count: 1, T: at(1), RepeatedHour: true},
+		{Instance: "bad name; drop", Kind: blackbox.SQLLogKindError, Number: 1, Severity: 20, Count: 1, T: at(2)},
+		{Instance: "MSSQLSERVER", Kind: "evil kind text", Count: 1, T: at(2)},
+		{Instance: "MSSQLSERVER", Kind: blackbox.SQLLogKindError, Number: 50000, Severity: 16, Count: 1, T: start.Add(-time.Hour)}, // outside the window
+	}}
+	// the same poll seen in two samples must not double a row
+	samples := []blackbox.Sample{{T: at(6), SQLLog: g}, {T: at(7), SQLLog: g}}
+	r := buildBBRows(samples, win)
+	if r.Counts.ErrorLog != 7 || len(r.ErrorLog) != 7 {
+		t.Fatalf("rows: %+v", r.ErrorLog)
+	}
+	if first := r.ErrorLog[0]; first.Number != 823 || first.Severity != 24 || first.State != 2 || first.Kind != "error" || !first.T.Equal(at(2)) {
+		t.Errorf("highest severity first, with its time: %+v", first)
+	}
+	var msg, other, startup bool
+	for _, e := range r.ErrorLog {
+		switch {
+		case e.Kind == "message" && e.Number == 17890 && e.Meaning != "":
+			msg = true
+		case e.Kind == "other":
+			other = true
+			if e.Number != 0 || e.Meaning != "" {
+				t.Errorf("an unlisted row carries no number or meaning: %+v", e)
+			}
+		case e.Kind == "startup" && e.RepeatedHour:
+			startup = true
+		}
+		if e.Instance != "MSSQLSERVER" {
+			t.Errorf("instance %q", e.Instance)
+		}
+	}
+	if !msg || !other || !startup {
+		t.Errorf("msg %v other %v startup %v: %+v", msg, other, startup, r.ErrorLog)
+	}
+	b, _ := json.Marshal(r)
+	for _, bad := range []string{"drop", "evil", "99999", "50000", "bad name"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("answer holds %q: %s", bad, b)
+		}
+	}
+}

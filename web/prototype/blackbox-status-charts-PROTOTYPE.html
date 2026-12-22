@@ -878,6 +878,9 @@ const RROWS = [
   { id: 'crash', t: 'Crash dump list', d: 'A note when a program leaves a crash file.', tag: 'when present', f: ['Crash dump files found'] },
   { id: 'sqlhost', t: 'SQL Server host counters', d: 'Counters SQL Server keeps in Windows. No SQL login needed. Choose single counters in the SQL step.', tag: 'extra step', f: SQL13 },
   { id: 'facts', key: 'facts', t: 'Server facts', d: 'Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.', tag: 'new', f: ['Versions and install paths', 'Services and their state', 'Certificate expiry dates', 'Time sync and pending reboot'] },
+  /* BL-AUD-076: the IIS request log row, word for word from internal/blackbox/items/catalog.json (iisLog). The note under it is iisRecordNote
+     in web/src/lib/blackboxIisLog.ts; the recorder reads the logs at its 15 s cadence. */
+  { id: 'iisLog', key: 'iisLog', t: 'IIS request logs (numbers only)', d: 'Counts and times of web requests for each website. Numbers only: no address, page name or user name is kept.', tag: 'new', f: ['Requests and their status classes (2xx to 5xx)', 'Exact server error codes (500, 502, 503, 504)', 'Requests slower than 1, 5 and 30 seconds', 'Typical, slowest 5% and slowest times'], extra: 'iisnote' },
   { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
   { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
 ];
@@ -936,11 +939,11 @@ const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), 
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
 const DEPS = { sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
-const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'counters', 'paths'];
+const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
-  recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'facts', 'paths']), light: ON6([]) },
-    opts: [['recommended', 'Recommended', 'Process list, IIS log catalogue, server facts and log paths. Log copies off.'], ['light', 'Light', 'Only what is recorded on its own. All the extras off.'], ['custom', 'Custom', 'Tick the groups you want.']] },
+  recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'iisLog', 'facts', 'paths']), light: ON6([]) },
+    opts: [['recommended', 'Recommended', 'Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.'], ['light', 'Light', 'Only what is recorded on its own. All the extras off.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   redis: { keys: ['slow', 'latency', 'clients', 'slowArgs'], def: 'standard', pre: { standard: { slow: 1, latency: 0, clients: 0, slowArgs: 0 }, everything: { slow: 1, latency: 1, clients: 1, slowArgs: 0 } },
     opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
@@ -1005,6 +1008,7 @@ function pRow(id, r, d) {
   let h = '<div class="wz-row">' + (lock ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Recorded on its own. It cannot be changed.">' + TICKI + '</span>' + body + cnt + '</div>' : '<label class="wz-h"><input type="checkbox" data-tick="' + r.key + '"' + (on ? ' checked' : '') + '>' + body + cnt + '</label>');
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
+  if (r.extra === 'iisnote' && id === 'recorder') h += '<p class="hint wz-extra" data-iislog-state="' + (on ? 'on' : 'off') + '">' + (on ? 'On. The recorder reads the logs about every 15 seconds.' : 'Off. Earlier recordings are kept; no new IIS log numbers are recorded.') + '</p>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
   if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
   if (r.id === 'processes' && id === 'recorder') h += lvPicker(id, d);
@@ -1448,7 +1452,7 @@ function areas() {
   const sr = run.sql;
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
-  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + sqlScriptOf(k) }); }
   /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
   else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. Not turned on at this server.', say: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
   else A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. You have not turned this on.', say: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', fixLabel: 'Set up SQL recording', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
@@ -1598,8 +1602,22 @@ const SQL_SCRIPT_REAL = [
   'GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];'
 ].join('\n');
 const SQL_SCRIPTS = { perm: SQL_SCRIPT_REAL, nologin: SQL_SCRIPT_REAL };
+/* FID-24: a recorder that signs in with a SQL login gets the grant to that login, not to its Windows account. The login exists (it signed in),
+   so nothing is created. The name goes in only as one bracketed identifier, ] doubled; a name that cannot be one (empty, over 128, a
+   semicolon, a comment marker or a character that does not print) keeps the Windows script and its "give these same rights" line.
+   Real text: SQLLoginGrantTemplate in internal/blackbox/sqlgrant_text.go, filled by sqlGrantForLogin in web/src/lib/blackboxSql.ts. */
+const SQL_LOGIN_TEMPLATE = [
+  '-- Run in SSMS as an admin. The Blackbox never runs this for you.',
+  '-- The recorder signs in with this SQL login. Safe to run again: a repeat GRANT changes nothing.',
+  'GRANT VIEW SERVER PERFORMANCE STATE TO {{login}};',
+  '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
+  'GRANT VIEW ANY DATABASE TO {{login}};'
+].join('\n');
+const sqlIdent = (login) => { const s = String(login || ''); if (/^\p{White_Space}/u.test(s)) return ''; const t = s.replace(/ +$/, ''); if (t.length < 1 || t.length > 128 || /;|--|\/\*|\*\//.test(t)) return ''; const syn = /[[\]';\-/*]/; for (const c of t) if (c === '\uFFFD' || (c !== ' ' && /[\p{C}\p{Z}]/u.test(c)) || (!syn.test(c) && syn.test(c.normalize('NFKC')))) return ''; return '[' + t.split(']').join(']]') + ']'; };
+const sqlNamed = (k) => { const who = sqlWho(); if (k !== 'perm' || who === RECORDER_LOGIN) return ''; const id = sqlIdent(who); return id ? SQL_LOGIN_TEMPLATE.split('{{login}}').join(id) : ''; };
+const sqlScriptOf = (k) => sqlNamed(k) || SQL_SCRIPTS[k];
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
-const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
+const sqlScript = (k, ver) => { let t = sqlScriptOf(k).split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
 const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
 const MONGO_SCRIPT = [
   'use admin',
@@ -1669,7 +1687,7 @@ function guideParts(id) {
   if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
   h += S.fields;
   if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
-  if (id === 'sql' && S.script) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
+  if (id === 'sql' && S.script && !sqlNamed(g.kind)) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
   if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
   if (conn && hintHere(id, g.kind, S.n)) h += '<p class="g-small whole-hint">' + esc(wrongText(id)) + '</p>';
   let b = '';

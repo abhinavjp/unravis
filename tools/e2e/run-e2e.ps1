@@ -3,12 +3,15 @@
 #   -Only <ids>     scenario ids to run, for example CASE-10,SEC-08 (matches the start of a test title)
 #   -Headed         show the browser
 #   -Archive       run the archived guided specs (archive/guided) and write report/archive.json
+#   -Journeys      run the real-build journeys (journeys/, REACH-8) and write report/journeys.json; with -Exe pointing at the installed
+#                  rc (for example "$env:LOCALAPPDATA\Programs\Unravis\unravis.exe" or "C:\Program Files\Unravis\unravis.exe")
 # The JSON report goes to report/results.json (git-ignored); the archive run writes report/archive.json.
 param(
   [string]$Exe = '',
   [string[]]$Only = @(),
   [switch]$Headed,
-  [switch]$Archive
+  [switch]$Archive,
+  [switch]$Journeys
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,9 +25,14 @@ if ($Exe -ne '') {
 New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot 'report') | Out-Null
 
 $args2 = @('playwright', 'test')
+if ($Archive -and $Journeys) { throw 'Use -Archive or -Journeys, not both.' }
 if ($Archive) {
   if (-not $env:E2E_REPORT) { $env:E2E_REPORT = 'report/archive.json' }
   $args2 += @('--config', 'playwright.archive.config.ts')
+}
+if ($Journeys) {
+  if (-not $env:E2E_REPORT) { $env:E2E_REPORT = 'report/journeys.json' }
+  $args2 += @('--config', 'playwright.journeys.config.ts')
 }
 if ($Only.Count -gt 0) {
   $ids = @()

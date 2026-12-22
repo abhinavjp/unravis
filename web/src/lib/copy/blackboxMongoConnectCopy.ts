@@ -33,7 +33,7 @@ export const MONGOX_TEXT = {
   saveFailed: 'The sign-in could not be saved. Try again.',
   acceptFirst: 'Test again unlocks after you tick “I accept this”.',
   acceptSend: 'Tick “I accept this” before a sign-in is sent.',
-  wide: 'This MongoDB user can do more than read. The recorder would only read, but the user could change data. Only continue if you accept that.',
+  wide: 'This MongoDB user can do more than read. The recorder should have its own read-only user. Only continue if you accept that.',
 
   nextLocked: 'Next unlocks after a successful test. Press “Test and list databases” first.',
   scriptMissing: 'There is no script to offer for this server. Ask the owner of the MongoDB server to give this user read rights, then press “Test and list databases”.',

@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "p10-audit-last-zone",
+  "title": "BL-1065: audit compare takes --last with an automatic reference, an automatic bucket and --zone",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e2b0fa0"
+          ],
+          "rev": "e2b0fa05869c7ae51793ac809de3a4757ed98f56",
+          "at": "2026-12-21T20:45:23.230Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e2b0fa0"
+          ],
+          "rev": "e2b0fa05869c7ae51793ac809de3a4757ed98f56",
+          "at": "2026-12-21T20:45:32.608Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-21T20:45:32.608Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T20:35:31.196Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1065: audit compare takes --last with an automatic reference, an automatic bucket and --zone"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T20:35:31.196Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p10-audit-last-zone\",\"thread\":null,\"backlog\":[\"BL-1065\"]}"
+    },
+    {
+      "at": "2026-12-21T20:45:23.230Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-21T20:45:32.608Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p10-audit-last-zone",
+    "thread": null,
+    "backlog": [
+      "BL-1065"
+    ]
+  }
+}

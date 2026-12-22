@@ -90,5 +90,5 @@
     {/if}
     {#if said}<p class="say {said.good ? 'good' : 'bad'}" role={said.good ? 'status' : 'alert'} data-said>{said.text}</p>{/if}
   {/if}
-  {#if onCancel && shown.cancel}<div class="actions"><button type="button" class="btn" onclick={() => onCancel?.()}>{DAY_TEXT.cancel}</button></div>{/if}
+  {#if onCancel && shown.cancel}<div class="actions"><button type="button" class="btn" data-day-cancel onclick={() => onCancel?.()}>{DAY_TEXT.cancel}</button></div>{/if}
 </section>

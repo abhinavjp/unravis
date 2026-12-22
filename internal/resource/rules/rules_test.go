@@ -108,7 +108,7 @@ func (h *harness) commit() {
 func (h *harness) eval(from, to time.Time, stalls ...join.Interval) rules.Result {
 	h.t.Helper()
 	h.commit()
-	res, err := rules.Evaluate(h.ctx, h.c, importer.Window{From: from, To: to}, stalls, rules.DefaultThresholds())
+	res, err := rules.Evaluate(h.ctx, h.c, importer.Window{From: from, To: to.Add(time.Millisecond)}, stalls, rules.DefaultThresholds())
 	if err != nil {
 		h.t.Fatal(err)
 	}

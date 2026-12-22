@@ -339,7 +339,9 @@ var (
 		"SQLServer:Exec Statistics", "SQLServer:Cursor Manager by Type", "SQLServer:Workload Group Stats",
 		"SQLServer:Resource Pool Stats", "SQLServer:Availability Replica", "SQLServer:Database Replica",
 		// Figures the Blackbox derives itself, so they are never filed under a Windows counter that means something else.
-		"Blackbox TCP", "Blackbox IIS", "Blackbox Memory", "Blackbox VM", "Blackbox ASP.NET")
+		"Blackbox TCP", "Blackbox IIS", "Blackbox Memory", "Blackbox VM", "Blackbox ASP.NET",
+		// The figures of the programs the Blackbox watches, which it joins to a program itself (BL-700).
+		"Blackbox Programs", "Blackbox Programs .NET")
 	counterNames = fold("% Processor Time", "% User Time", "% Privileged Time", "% Idle Time", "% Interrupt Time", "% DPC Time",
 		"% C1 Time", "% C2 Time", "% C3 Time", "Processor Frequency", "% of Maximum Frequency", "Interrupts/sec", "DPCs Queued/sec",
 		"Processor Queue Length", "Context Switches/sec", "System Calls/sec", "Threads", "Processes",
@@ -396,7 +398,9 @@ var (
 		// The three IIS queue totals of the Blackbox http group (Windows counter names, and its own derived rate).
 		"Requests In Application Queue", "Current Blocked Async I/O Requests", "Blocked Async I/O Requests/sec",
 		// More host figures the Blackbox reads (memory lists, CPU utility) and two it sums or converts itself.
-		"Modified Page List Bytes", "% Processor Utility", "% Processor Performance", "Standby Bytes", "Memory Ballooned")
+		"Modified Page List Bytes", "% Processor Utility", "% Processor Performance", "Standby Bytes", "Memory Ballooned",
+		// A Process counter of the watched programs (BL-700) that no other list above holds.
+		"Page File Bytes")
 )
 
 var counterObjectCanon = canonicalValues(counterObjects)

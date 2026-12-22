@@ -40,7 +40,7 @@
   {#each active as file (file.name)}
     <div class="active-line">
       <b class="sv-mono">{file.name}</b>
-      <div class="bar"><CopyMeter label={file.name} percent={copyPercent(file.bytes, file.size)} /></div>
+      <div class="bar"><CopyMeter label={T.copyFileProgress(file.name)} percent={copyPercent(file.bytes, file.size)} /></div>
       <span class="sv-sub sv-mono">{T.copySize(formatBytes(file.bytes), formatBytes(file.size))}</span>
     </div>
   {/each}

@@ -170,7 +170,7 @@ export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 const FIELD_NAMES: Record<string, string> = {
   cpu: 'Processor busy (% Processor Time)', memAvail: 'Memory available (Available Bytes)', memCommit: 'Memory committed (Committed Bytes)',
   diskQueue: 'Disk queue (Current Disk Queue Length)', diskMs: 'Disk time per transfer (Avg. Disk sec/Transfer)',
-  diskFreePct: 'Free space on the recordings drive', netInBps: 'Network received (Bytes Received/sec)', netOutBps: 'Network sent (Bytes Sent/sec)',
+  diskFreePct: 'Free space on the recordings drive', netInBps: 'Network data in (Bytes Received/sec)', netOutBps: 'Network data out (Bytes Sent/sec)',
   currentQueueSize: 'Requests waiting in queue (CurrentQueueSize)', maxQueueItemAge: 'Oldest waiting request (MaxQueueItemAge)',
   rejectedRequests: 'Requests turned away (RejectedRequests)', arrivalRate: 'Requests arriving (ArrivalRate)',
   applicationQueueRequests: 'Requests waiting in app queues (Requests In Application Queue; 0 is normal in Integrated mode)',

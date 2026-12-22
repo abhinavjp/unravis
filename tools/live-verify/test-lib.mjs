@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { redisDataset, sha256, respCall, startEmulatedRedis } from './lib.mjs';
+const a = redisDataset({ n: 40 }); const b = redisDataset({ n: 40 });
+assert.equal(sha256(JSON.stringify(a.rows)), sha256(JSON.stringify(b.rows)), 'same seed, same rows');
+assert.notEqual(sha256(JSON.stringify(redisDataset({ seed: 1, n: 40 }).rows)), sha256(JSON.stringify(a.rows)));
+assert.equal(a.rows.filter((r) => r.instantaneous_ops_per_sec === 9000).length, 5);
+const s = await startEmulatedRedis(a);
+assert.match(await respCall(s.port, ['PING']), /PONG/);
+assert.match(await respCall(s.port, ['INFO']), /redis_version:7\.2\.4/);
+assert.equal(s.infoCalls(), 1);
+await s.stop();
+console.log('live-verify lib tests ok');

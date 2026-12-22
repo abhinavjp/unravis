@@ -32,6 +32,29 @@ func PublicConfigPath() string {
 	return filepath.Join(dir, PublicConfigName)
 }
 
+// PublicConfigTrustCheck decides whether the copy may be believed, given its full path. Its folder must be one that only the PC's
+// administrators, the system and services control and add files to, and the file itself must be owned by them and writable by nobody
+// else (owner and access list, no link): a stricter form of the rule the log reader applies to this folder (BL-1022 review F2,
+// internal/logread). ProgramData lets any person create a folder, so a person who made %ProgramData%\Unravis Blackbox before the first
+// install would otherwise own it, PublishThisPC would fail on its owner check and leave their file in place, and the recorder, the scan
+// and the doctor fixes would take their settings (SWP-1213-1). The check also holds against a system-owned folder that a person renamed
+// into place, because a file they planted there is theirs. A variable so tests can point the copy at a temporary folder.
+var PublicConfigTrustCheck = publicConfigCheck
+
+// TrustedPublicConfigPath is the copy's full path when PublicConfigTrustCheck passes, and "" when the PC has no ProgramData folder or
+// the copy may not be trusted. Every reader of the copy goes through it; PublishThisPC and RemovePublicThisPC use PublicConfigPath,
+// because writing locks the folder first. The check and the read are two opens of the same path: nobody but an administrator can
+// add, delete or replace a file in a folder that passed, but a PC whose C:\ProgramData itself lets everyone delete what is in it (some
+// third-party installers widen it) could have the folder renamed away between the two. Reading the bytes from the checked handle would
+// close that; it is left as a follow-up on SWP-1213-1.
+func TrustedPublicConfigPath() string {
+	p := PublicConfigPath()
+	if p == "" || PublicConfigTrustCheck == nil || PublicConfigTrustCheck(p) != nil {
+		return ""
+	}
+	return p
+}
+
 // PublishThisPC writes the copy. The folder is locked first (administrators and SYSTEM write, everyone reads), so a person cannot put a
 // file of their own there for the scan to trust. It is best effort for the caller: the recorder works without the copy.
 func PublishThisPC(env interface {
@@ -55,12 +78,39 @@ func PublishThisPC(env interface {
 	if err := env.SecureDir(dir, true); err != nil {
 		return err
 	}
-	return SaveConfig(filepath.Join(dir, PublicConfigName), cfg, false)
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	data, err := cfg.Marshal()
+	if err != nil {
+		return err
+	}
+	// The readers believe the copy only when the administrators or the system own it (SWP-1213-1): it is written owned by them.
+	p := filepath.Join(dir, PublicConfigName)
+	removePublicCopyLeftovers(p)
+	return writePublicCopyFn(p, data)
 }
+
+// removePublicCopyLeftovers deletes temporary files that a write of the copy cut short (a crash or power loss between create and
+// rename) left beside it, so they do not pile up and the folder can be removed. Best effort.
+func removePublicCopyLeftovers(path string) {
+	matches, err := filepath.Glob(path + ".tmp-*")
+	if err != nil {
+		return
+	}
+	for _, m := range matches {
+		_ = os.Remove(m)
+	}
+}
+
+// writePublicCopyFn is writePublicCopy; a variable so a test that writes the copy into its own temporary folder, without an elevated
+// run, can use the ordinary atomic write.
+var writePublicCopyFn = writePublicCopy
 
 // RemovePublicThisPC deletes the copy (and its folder when it is empty). Best effort.
 func RemovePublicThisPC() {
 	if p := PublicConfigPath(); p != "" {
+		removePublicCopyLeftovers(p)
 		_ = os.Remove(p)
 		_ = os.Remove(filepath.Dir(p))
 	}

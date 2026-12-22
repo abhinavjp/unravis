@@ -5,7 +5,7 @@ unravis app stop |
 unravis app | 
 unravis audit activity | --cursor string, --end string, --limit int, --operation string, --source stringArray, --start string, --user-id int
 unravis audit breakdown | --dim string, --include-ip bool, --result-id string, --top int, --zone string
-unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray
+unravis audit compare | --action string, --audit-id string, --baseline-end string, --baseline-start string, --bucket-seconds int, --completion string, --controller string, --end string, --kind string, --last string, --limit int, --metric string, --operation string, --outcome string, --sort string, --source stringArray, --start string, --status-code stringArray, --ui-version stringArray, --url-contains string, --user-agent-contains string, --user-id stringArray, --user-ip stringArray, --zone string
 unravis audit daily | --end string, --source stringArray, --start string, --zone string
 unravis audit endpoint-daily | --end string, --operation string, --source stringArray, --start string, --zone string
 unravis audit groups | --limit int, --offset int, --result-id string, --search string, --sort string, --state string
@@ -29,7 +29,7 @@ unravis blackbox disks |
 unravis blackbox doctor | --only string
 unravis blackbox events | --end string, --host string, --id string, --start string
 unravis blackbox facts | --end string, --host string, --id string, --start string
-unravis blackbox fix-script | --why string
+unravis blackbox fix-script | --login string, --why string
 unravis blackbox history | --collector stringArray, --cursor string, --from string, --limit int, --server stringArray, --to string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
@@ -94,8 +94,8 @@ unravis schema |
 unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
 unravis servers list | 
-unravis servers plan | --dir string, --id string, --kind string, --machine string, --pattern string, --since-hours int
-unravis servers pull | --dir string, --fresh bool, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --wait bool, --yes bool
+unravis servers plan | --dir string, --from string, --id string, --kind string, --machine string, --pattern string, --since-hours int, --to string
+unravis servers pull | --dir string, --fresh bool, --from string, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --to string, --wait bool, --yes bool
 unravis servers pull-discard | --id string, --job string, --yes bool
 unravis servers pull-status | --id string, --job string
 unravis servers pulls | --id string
@@ -108,6 +108,9 @@ unravis sources ai-readable |
 unravis sources coverage | --end string, --start string
 unravis sources import-list | --file string, --yes bool
 unravis sources list | 
+unravis sources mongo-versions accept | --key string
+unravis sources mongo-versions list | 
+unravis sources mongo-versions | 
 unravis sources scan | 
 unravis sources show | 
 unravis sources | 

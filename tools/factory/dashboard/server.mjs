@@ -1,18 +1,23 @@
-// Unravis Factory: a small read-only local server for the home page (/) and the full status page (/status). No AI, no actions, no writes.
+// Unravis Factory: a small local server for the home page (/) and the full status page (/status). No AI. Reads are GET; the only writes
+// are the actions in actions.mjs (BL-1235: Home Stretch start, open, recover, diagnose), each audited, single-flight and locked.
 //   node tools/factory/dashboard/server.mjs [--port 8791] [--supervise]
 // --supervise (the logon task): a parent that keeps one child serving, restarts it after a crash, and restarts it when the checkout it
 // runs from moves to another commit, so the page is always the merged build.
 // Bound to 127.0.0.1 only. A request must carry Host 127.0.0.1:<port> (refuses DNS rebinding) and, when the browser sends an Origin or
-// Sec-Fetch-Site header, it must be this same origin (refuses another web page reading it). Only GET and HEAD; anything else is 405.
+// Sec-Fetch-Site header, it must be this same origin (refuses another web page reading it). GET and HEAD, plus POST /api/action/<id>,
+// which also needs: Origin exactly this page, Sec-Fetch-Site same-origin when sent, Content-Type application/json, and the header
+// X-Factory-Token with this process's random token (GET /api/session; another site cannot read it). Anything else is 405.
 // The page is refreshed by the browser every 5 s; the collector reads each source at most as often as its own cache allows (gh: 60 s).
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCollector, realContext } from './collect.mjs';
+import { createActions } from './actions.mjs';
+import { createTracer } from './trace.mjs';
 
 const pageFile = fileURLToPath(new URL('./index.html', import.meta.url));      // the full status page, at /status
 const homeFile = fileURLToPath(new URL('./home.html', import.meta.url));       // the home page, at /
@@ -77,9 +82,14 @@ export function supervise(args, { start = (argv) => spawn(process.execPath, argv
   });
 }
 
-export function createDashboard({ ctx = realContext(), collector = createCollector(ctx), stamp = buildStamp } = {}) {
+export function createDashboard({ ctx = realContext(), collector = createCollector(ctx), stamp = buildStamp, actions = null } = {}) {
   const loaded = { commit: headCommit(), stamp: stamp(), startedAt: new Date().toISOString() };
   let cache = null; let inFlight = null;
+  let actions0 = actions; const act = (...args) => (actions0 ??= createActions(ctx))(...args);   // made on first use
+  const token = randomBytes(24).toString('hex');
+  const tokenOk = (value) => { if (typeof value !== 'string') return false; const a = Buffer.from(value); const b = Buffer.from(token); return a.length === b.length && timingSafeEqual(a, b); };   // byte lengths: a non-ASCII header must not throw
+  const readBody = (req) => new Promise((resolve, reject) => { let size = 0; const parts = []; req.on('data', (c) => { size += c.length; if (size > 4096) { reject(new Error('too large')); req.destroy(); } else parts.push(c); }); req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject); });
+  const tracer = createTracer(ctx);
   const snapshot = () => {
     const now = Date.now();
     if (cache && now - cache.at < 4000) return Promise.resolve(cache.value);
@@ -95,8 +105,22 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
     try {
       const address = server.address();
       if (!address || req.headers.host !== `127.0.0.1:${address.port}`) return send(res, 403, 'Forbidden');
-      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
       const origin = req.headers.origin;
+      const actionRoute = /^\/api\/action\/([a-z]+\.[a-z]+)$/u.exec((req.url ?? '').split('?')[0]);
+      if (req.method === 'POST' && actionRoute) {
+        const json = (status, body) => send(res, status, JSON.stringify(body), 'application/json; charset=utf-8');
+        if (origin !== `http://127.0.0.1:${address.port}`) return json(403, { outcome: 'refused', detail: 'wrong or missing Origin' });
+        if (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin') return json(403, { outcome: 'refused', detail: 'not a same-origin request' });
+        if (!/^application\/json\b/u.test(String(req.headers['content-type'] ?? ''))) return json(415, { outcome: 'refused', detail: 'Content-Type must be application/json' });
+        if (!tokenOk(req.headers['x-factory-token'])) return json(403, { outcome: 'refused', detail: 'missing or wrong page token: reload the page' });
+        let input = {};
+        try { const text = await readBody(req); input = text ? JSON.parse(text) : {}; } catch { return json(400, { outcome: 'refused', detail: 'body is not small JSON' }); }
+        const key = typeof input.key === 'string' ? input.key.replace(/[^A-Za-z0-9-]/gu, '').slice(0, 40) : null;
+        const result = await act(actionRoute[1], { confirm: input.confirm === true, key, origin });
+        cache = null;   // the next snapshot shows what the action changed
+        return json(result.status, result.body);
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
       if (origin && origin !== `http://127.0.0.1:${address.port}`) return send(res, 403, 'Forbidden');
       const site = req.headers['sec-fetch-site'];
       if (site && !['same-origin', 'none'].includes(site)) return send(res, 403, 'Forbidden');
@@ -114,6 +138,14 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
         try { return send(res, 200, JSON.stringify(await snapshot()), 'application/json; charset=utf-8'); }
         catch (error) { return send(res, 503, JSON.stringify({ error: 'collector failed' }), 'application/json; charset=utf-8'); }
       }
+      // One backlog item traced across its records, read on demand so the snapshot stays small.
+      const traced = /^\/api\/item(?:\/(BL-[A-Za-z0-9.-]{1,30}))?$/u.exec(route);
+      if (traced) {
+        try {
+          const value = traced[1] ? await tracer.item(traced[1]) : await tracer.list();
+          return send(res, value ? 200 : 404, JSON.stringify(value ?? { error: 'no such backlog item' }), 'application/json; charset=utf-8');
+        } catch { return send(res, 503, JSON.stringify({ error: 'the backlog records cannot be read' }), 'application/json; charset=utf-8'); }
+      }
       // An open decision round's own page (the standalone wizard the decision pipeline built), read-only from the rounds folder.
       // The id must be an open round's file name as listed by the folder; the page keeps its answers in this origin's storage.
       const round = /^\/round\/([A-Za-z0-9][A-Za-z0-9._-]{0,80})$/u.exec(route);
@@ -127,6 +159,7 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
         return res.end(req.method === 'HEAD' ? '' : fs.readFileSync(path.join(ctx.roundsDir, `${id}.html`)));
       }
       if (route === '/healthz') return send(res, 200, 'ok');
+      if (route === '/api/session') return send(res, 200, JSON.stringify({ token }), 'application/json; charset=utf-8');
       if (route === '/api/version') return send(res, 200, JSON.stringify({ commit: loaded.commit, startedAt: loaded.startedAt, current: stamp() === loaded.stamp }), 'application/json; charset=utf-8');
       return send(res, 404, 'Not found');
     } catch { if (!res.headersSent) send(res, 500, 'Error'); else res.destroy(); }

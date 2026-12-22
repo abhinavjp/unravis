@@ -186,9 +186,15 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			Query audit.Query `json:"query"`
 			Limit int         `json:"limit"`
 			Sort  string      `json:"sort"`
+			Last  string      `json:"last"`
+			Zone  string      `json:"zone"`
 		}
 		if err := strictArgs(raw, &args); err != nil {
 			return nil, err
+		}
+		window, werr := ResolveWindow(&args.Query, args.Last, args.Zone, b.now())
+		if werr != nil {
+			return nil, werr
 		}
 		if len(args.Query.SourceIDs) > 0 { // none named: validation says so, and request() still refuses it on a scoped bridge
 			if err := b.checkScope(args.Query); err != nil { // before validation: every id outside the grant, a blank one included, is refused alike
@@ -248,6 +254,9 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		}
 		b.pageGroups(&result, page)
 		page["resultId"] = id
+		if window != nil {
+			page["window"] = window
+		}
 		page["query"] = result.Query
 		page["sources"] = result.Sources
 		page["quality"] = result.Quality
@@ -385,6 +394,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesLanes(ctx, raw)
 	case "update_status":
 		return b.updateStatus(ctx, raw)
+	case "audit_get_mongo_versions":
+		return b.mongoVersions(ctx, raw)
 	case "audit_get_call_trace":
 		return b.auditGetCallTrace(ctx, raw)
 	case "cases_timeline":

@@ -221,7 +221,7 @@ func (e *OSDoctorEnv) LoadSettings() DoctorConfigResult {
 			return DoctorConfigResult{Config: cfg, ConfigPath: path}
 		}
 		if !e.IsAdmin() && !errors.Is(err, fs.ErrNotExist) {
-			if pub := PublicConfigPath(); pub != "" {
+			if pub := TrustedPublicConfigPath(); pub != "" {
 				if pcfg, perr := LoadConfig(pub); perr == nil {
 					return DoctorConfigResult{Config: pcfg, ConfigPath: path, FromPublic: true}
 				}

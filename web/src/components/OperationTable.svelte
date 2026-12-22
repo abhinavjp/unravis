@@ -21,6 +21,17 @@
   };
   const arrow = (field: OperationSort) => sort === field ? direction < 0 ? ' ↓' : ' ↑' : '';
   const ariaSort = (field: OperationSort) => sort === field ? direction < 0 ? 'descending' : 'ascending' : 'none';
+  // BL-1057: each column tooltip ends with its twin, the command line sort and the AI client tool that give the same list. The screen's
+  // comparison has no result ID of its own, so the sentence says where ID comes from (owner answer BL-1057.tooltips, 22 Dec).
+  const TWIN: Record<string, string> = {
+    events: ' Same list from a command line: unravis audit operations --result-id ID --sort events, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+    traffic: ' Same list from a command line: unravis audit operations --result-id ID --sort traffic, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+    p95: ' Same list from a command line: unravis audit operations --result-id ID --sort p95, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+    client: ' Same list from a command line: unravis audit operations --result-id ID --sort client, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+    server: ' Same list from a command line: unravis audit operations --result-id ID --sort server, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+    completion: ' Same list from a command line: unravis audit operations --result-id ID --sort completion, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.',
+  };
+  const twin = (sortWord: string) => TWIN[sortWord];
   const referenceNote = 'Changes are hidden (shown as —) unless the reference period has at least ' + MIN_SAMPLE + ' usable timings for this API; the P95 change also needs ' + MIN_SAMPLE + ' in the current period.';
 </script>
 
@@ -36,12 +47,12 @@
     <thead><tr>
       <th>Operation</th>
       <th>Request type</th>
-      <th aria-sort={ariaSort('events')}><button type="button" class="sort-button" title="Events of this operation and request type in the current period that match the filters, including incomplete and pending ones. Rows whose request type is unknown are not added to the Synchronous or Asynchronous operations; they appear as their own HTTP (polling type unknown) operations." onclick={() => sortBy('events')}>Events{arrow('events')}</button></th>
-      <th aria-sort={ariaSort('trafficDelta')}><button type="button" class="sort-button" title="Change in events per minute against the reference period. +25% means a quarter more traffic." onclick={() => sortBy('trafficDelta')}>Δ traffic{arrow('trafficDelta')}</button></th>
-      <th aria-sort={ariaSort('p95DeltaMs')}><button type="button" class="sort-button" title="Change in the estimated P95 response time against the reference period, in milliseconds." onclick={() => sortBy('p95DeltaMs')}>Δ P95{arrow('p95DeltaMs')}</button></th>
-      <th aria-sort={ariaSort('clientErrorDelta')}><button type="button" class="sort-button" title="Change in the 4xx share of events with a known result, in percentage points." onclick={() => sortBy('clientErrorDelta')}>Δ 4xx{arrow('clientErrorDelta')}</button></th>
-      <th aria-sort={ariaSort('serverErrorDelta')}><button type="button" class="sort-button" title="Change in the 5xx share (including failed Hangfire jobs) of events with a known result, in percentage points." onclick={() => sortBy('serverErrorDelta')}>Δ 5xx{arrow('serverErrorDelta')}</button></th>
-      <th aria-sort={ariaSort('completionDelta')}><button type="button" class="sort-button" title="Change in the share of events that completed with a usable timing, in percentage points." onclick={() => sortBy('completionDelta')}>Δ completion{arrow('completionDelta')}</button></th>
+      <th aria-sort={ariaSort('events')}><button type="button" class="sort-button" title={"Events of this operation and request type in the current period that match the filters, including incomplete and pending ones. Rows whose request type is unknown are not added to the Synchronous or Asynchronous operations; they appear as their own HTTP (polling type unknown) operations." + twin('events')} onclick={() => sortBy('events')}>Events{arrow('events')}</button></th>
+      <th aria-sort={ariaSort('trafficDelta')}><button type="button" class="sort-button" title={"Change in events per minute against the reference period. +25% means a quarter more traffic." + twin('traffic')} onclick={() => sortBy('trafficDelta')}>Δ traffic{arrow('trafficDelta')}</button></th>
+      <th aria-sort={ariaSort('p95DeltaMs')}><button type="button" class="sort-button" title={"Change in the estimated P95 response time against the reference period, in milliseconds." + twin('p95')} onclick={() => sortBy('p95DeltaMs')}>Δ P95{arrow('p95DeltaMs')}</button></th>
+      <th aria-sort={ariaSort('clientErrorDelta')}><button type="button" class="sort-button" title={"Change in the 4xx share of events with a known result, in percentage points." + twin('client')} onclick={() => sortBy('clientErrorDelta')}>Δ 4xx{arrow('clientErrorDelta')}</button></th>
+      <th aria-sort={ariaSort('serverErrorDelta')}><button type="button" class="sort-button" title={"Change in the 5xx share (including failed Hangfire jobs) of events with a known result, in percentage points." + twin('server')} onclick={() => sortBy('serverErrorDelta')}>Δ 5xx{arrow('serverErrorDelta')}</button></th>
+      <th aria-sort={ariaSort('completionDelta')}><button type="button" class="sort-button" title={"Change in the share of events that completed with a usable timing, in percentage points." + twin('completion')} onclick={() => sortBy('completionDelta')}>Δ completion{arrow('completionDelta')}</button></th>
     </tr></thead>
     <tbody>
       {#each visible as row (row.controller + '|' + row.action + '|' + (row.kind ?? ''))}

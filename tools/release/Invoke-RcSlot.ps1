@@ -70,6 +70,7 @@ $script:LogKeep = 500
 $script:PromoteCompletenessExit = 7   # Promote-Develop.ps1's exit code for "the completeness check refused" (see its .NOTES)
 $script:PromoteNoNotesExit = 6  # Promote-Develop.ps1's exit code for "no What's new notes for the next release" (see its .NOTES)
 $script:Cfg = @{}
+$script:Auto = $null
 
 # ---- Small pure helpers -------------------------------------------------------------------------------------------------------
 
@@ -353,7 +354,7 @@ function Step-Tools {
 function Get-AutoConfig {
     param([string]$Dir)
     $file = Join-Path $Dir 'rc-auto.json'
-    $off = { param($why) [pscustomobject]@{ Enabled = $false; Mode = ''; File = $file; Why = $why; FactoryStateDir = ''; WorkRoot = '' } }
+    $off = { param($why) [pscustomobject]@{ Enabled = $false; Mode = ''; File = $file; Why = $why; FactoryStateDir = ''; WorkRoot = ''; AutoRoll = $false } }
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return (& $off "$file does not exist") }
     try { $j = Get-Content -LiteralPath $file -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { return (& $off "$file is not readable JSON") }
     if ($null -eq $j -or -not ($j.PSObject.Properties['enabled'] -and $j.enabled -is [bool] -and $j.enabled)) { return (& $off "$file does not say `"enabled`": true") }
@@ -361,7 +362,9 @@ function Get-AutoConfig {
     if ($mode -notin 'packet', 'inline') { return (& $off "$file has an unknown mode '$(Format-OneLine $mode 20)'") }
     $fs = if ($j.PSObject.Properties['factoryStateDir'] -and $j.factoryStateDir) { [string]$j.factoryStateDir } else { Get-FactoryStateDir }
     $wr = if ($j.PSObject.Properties['workRoot'] -and $j.workRoot) { [string]$j.workRoot } else { 'D:\Scratch\rc-cadence' }
-    return [pscustomobject]@{ Enabled = $true; Mode = $mode; File = $file; Why = ''; FactoryStateDir = $fs; WorkRoot = $wr }
+    # Rolling scope (owner standing policy 20 Dec 2026, tools/release/rc-roll.mjs): OFF unless the file also says "autoRoll": true.
+    $roll = [bool]($j.PSObject.Properties['autoRoll'] -and $j.autoRoll -is [bool] -and $j.autoRoll)
+    return [pscustomobject]@{ Enabled = $true; Mode = $mode; File = $file; Why = ''; FactoryStateDir = $fs; WorkRoot = $wr; AutoRoll = $roll }
 }
 
 function Get-FactoryStateDir { if ($env:WATCHDOG_STATE_DIR) { return $env:WATCHDOG_STATE_DIR } return (Join-Path $env:LOCALAPPDATA 'Unravis\factory') }
@@ -378,6 +381,8 @@ function Get-OpenRcPackets {
         if (Test-Path -LiteralPath (Join-Path $d.FullName 'stop')) { continue }
         try { $g = Get-Content -LiteralPath (Join-Path $d.FullName 'progress.json') -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { $g = $null }
         if ($g -and $g.PSObject.Properties['completedAt'] -and $g.completedAt) { continue }
+        # Superseded by the factory after a declared pre-change refusal (packets.mjs refuse): finished, a newer packet carries the work.
+        if ($g -and $g.PSObject.Properties['supersededAt'] -and $g.supersededAt) { continue }
         $at = $null; $stuck = $null
         foreach ($s in @($p.steps)) {
             $st = if ($g -and $g.steps -and $g.steps.PSObject.Properties[$s.name]) { $g.steps.($s.name) } else { [pscustomobject]@{ status = 'pending'; reason = $null } }
@@ -425,11 +430,20 @@ function Invoke-SlotHandOff {
     }
     $cad = Join-Path $wt 'tools\release\rc-cadence.mjs'
     if (-not (Test-Path -LiteralPath $cad -PathType Leaf)) { return (New-SlotResult 'failed' "the snapshot $(Get-ShortSha $g) has no tools/release/rc-cadence.mjs (older than BL-1214)" '' $prev $g) }
+    # A commit whose packet the factory just superseded after a refused promote waits out its cooldown: say so now, without the expensive promote
+    # dry run (exit 7 can mean "the check could not run", so after the cooldown the same commit is tried again under a new packet id).
+    $rf2 = Invoke-RcNode @('tools/release/rc-cadence.mjs', 'refused', '--sha', $g, '--previous', $prev, '--state-dir', $Auto.FactoryStateDir) $wt
+    if ($rf2.Code -eq 1) {
+        $rj = $null; try { $rj = (@($rf2.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $rj = $null }
+        if ($rj -and $rj.refused) { return (New-SlotResult 'skipped' (Format-OneLine ([string]$rj.reason) 300) '' $prev $g) }
+    }
     if (-not $Ctx.ReleaseOnly) {
         $chk = Invoke-RcScript $wt (Join-Path $wt 'tools\release\Promote-Develop.ps1') @('-UpTo', $g, '-DryRun', '-Repo', $script:Cfg.Repo)
         Save-LastOutput 'promote check' $chk
         if ($chk.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
         if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
+        # The pre-flight prints this refusal inside a table whose cell is cut with '...' ("...docs/whatsnew/fragment..."), so match the part that always survives.
+        if ($chk.Code -eq 1 -and $Auto.AutoRoll -and @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragment" }).Count) { return (Invoke-NotesPr $wt $prev $g) }
         if ($chk.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'promote check' $chk) '' $prev $g) }
     }
     $fArgs = @('tools/release/rc-cadence.mjs', 'freeze', '--sha', $g, '--previous', $prev, '--work-tree', $wt, '--repo', $script:Cfg.Repo, '--state-dir', $Auto.FactoryStateDir)
@@ -437,11 +451,45 @@ function Invoke-SlotHandOff {
     $fr = Invoke-RcNode $fArgs $wt
     $j = $null
     try { $j = (@($fr.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+    # A commit whose packet was refused and superseded is not frozen again: it would be refused the same way. Not a failure: wait for a newer one.
+    if ($fr.Code -ne 0 -and $j -and $j.PSObject.Properties['waiting'] -and $j.waiting) { return (New-SlotResult 'skipped' (Format-OneLine ([string]$j.reason) 300) '' $prev $g) }
     if ($fr.Code -ne 0 -or -not $j -or -not $j.frozen) {
         $why = if ($j -and $j.reason) { [string]$j.reason } else { ($fr.Lines | Select-Object -Last 2) -join ' ' }
         return (New-SlotResult 'failed' ('freeze refused: ' + (Format-OneLine $why 240)) '' $prev $g)
     }
     return (New-SlotResult 'frozen' "froze $(Get-ShortSha $g) as v$($j.version) in packet $($j.packet); the factory runs promote, release and verify" '' $prev $g)
+}
+
+# The next rc version after a release tag (same rule as nextRcVersion in rc-cadence.mjs).
+function Get-NextRcVersion {
+    param([string]$Tag)
+    if ($Tag -match '^v(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$') { return "$($Matches[1]).$($Matches[2]).$($Matches[3])-rc.$([long]$Matches[4] + 1)" }
+    if ($Tag -match '^v(\d+)\.(\d+)\.(\d+)$') { return "$($Matches[1]).$($Matches[2]).$([long]$Matches[3] + 1)-rc.1" }
+    return ''
+}
+
+# Release notes through a pull request (rolling rc, no AI): note files wait in docs/whatsnew/fragments, so the existing
+# Prepare-WhatsNew.ps1 writes the version's entry and opens ONE pull request whatsnew/<version> into develop; a later slot merges it once
+# develop's required checks pass (rc-roll.mjs merge-green). The What's new gate itself is unchanged: the freeze waits for a green develop
+# commit that holds the notes.
+function Invoke-NotesPr {
+    param([string]$Wt, [string]$Prev, [string]$G)
+    $v = Get-NextRcVersion $Prev
+    if (-not $v) { return (New-SlotResult 'failed' "cannot work out the next rc version after $Prev" '' $Prev $G) }
+    $m = Invoke-RcNode @('tools/release/rc-roll.mjs', 'merge-green', '--head', "whatsnew/$v", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $Wt
+    $j = $null
+    try { $j = (@($m.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+    if (-not $j) { return (New-SlotResult 'failed' ('release notes pull request could not be read: ' + (Format-OneLine (($m.Lines | Select-Object -Last 2) -join ' ') 200)) '' $Prev $G) }
+    switch ([string]$j.state) {
+        'merged' { return (New-SlotResult 'skipped' "What's new notes for $v merged (pull request #$($j.pr)); the next slot freezes at a green develop commit that holds them" '' $Prev $G) }
+        'waiting' { return (New-SlotResult 'busy' "What's new notes for $v wait for develop's required checks (pull request #$($j.pr))" '' $Prev $G) }
+        'none' { }
+        default { return (New-SlotResult 'failed' ("What's new notes pull request for ${v}: " + (Format-OneLine ([string]$j.reason) 240)) '' $Prev $G) }
+    }
+    $run = Invoke-RcScript $Wt (Join-Path $Wt 'tools\release\Prepare-WhatsNew.ps1') @('-Version', $v, '-Repo', $script:Cfg.Repo)
+    Save-LastOutput 'prepare notes' $run
+    if ($run.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'prepare notes' $run) '' $Prev $G) }
+    return (New-SlotResult 'skipped' "What's new notes for ${v}: pull request whatsnew/$v opened by Prepare-WhatsNew.ps1; merged by a later slot once develop's required checks pass" '' $Prev $G)
 }
 
 function Step-LastTag {
@@ -497,11 +545,46 @@ function Step-Scope {
     if ($r.Code -eq 1 -and -not @($r.Lines | Where-Object { $_ -match '^(Blockers without a commit:|## Preflight approvals)' }).Count) {
         return (New-Refusal 'failed' ('release scope status could not judge (exit 1 without its report): ' + (Format-OneLine (($r.Lines | Select-Object -First 3) -join ' ') 300)))
     }
-    if ($r.Code -eq 1) { return (New-Refusal 'skipped' "release status constraints:`n$preflight`n$reportNote") }
+    if ($r.Code -eq 1) { return (Invoke-ScopeRoll $c $next (New-Refusal 'skipped' "release status constraints:`n$preflight`n$reportNote")) }
     if ($r.Code -ne 0) { return (New-Refusal 'failed' ('release scope status could not judge: ' + ($r.Lines -join ' '))) }
     $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
-    if ($gate.Code -eq 1) { return (New-Refusal 'skipped' ("release scope is not reconciled: $($gate.Lines -join ' ')`n$preflight`n$reportNote")) }
+    if ($gate.Code -eq 1) { return (Invoke-ScopeRoll $c $next (New-Refusal 'skipped' ("release scope is not reconciled: $($gate.Lines -join ' ')`n$preflight`n$reportNote"))) }
     if ($gate.Code -ne 0) { return (New-Refusal 'failed' ('release scope check could not judge: ' + ($gate.Lines -join ' '))) }
+}
+
+# Rolling scope (owner standing policy, 20 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT): when the scope gates refuse rc.N
+# and automatic rc is on, tools/release/rc-roll.mjs carries every unfinished non-blocker item forward to rc.(N+1) through ONE pull request
+# into develop that develop's required checks judge; it merges it when they pass (bounded wait). The gates are never weakened: the next slot
+# reads them again at a green develop commit that contains the roll. Designated blockers (Blocker: true) are never moved and still hold.
+function Invoke-ScopeRoll {
+    param($c, [long]$Next, $Refusal)
+    $auto = $script:Auto
+    if (-not $auto -or -not $auto.Enabled -or -not $auto.AutoRoll) { return $Refusal }
+    # Never roll while a release is in flight (open promote/* pull request, held release lock) or when nothing a release would carry changed:
+    # the later checks of the slot say so first.
+    foreach ($first in @({ param($x) Step-InFlight $x }, { param($x) Step-Product $x })) {
+        $no = @(& $first $c) | Where-Object { $_ -and $_.PSObject.Properties['Outcome'] } | Select-Object -First 1
+        if ($no) { return $no }
+    }
+    if ($script:Cfg.DryRun) { return (New-Refusal $Refusal.Outcome ("$($Refusal.Reason)`n(automatic rc is on: a real slot carries the unfinished items forward with tools/release/rc-roll.mjs ensure --target $Next)")) }
+    $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
+    $j = $null
+    try { $j = (@($r.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300))) }
+    $pr = if ($j.PSObject.Properties['pr'] -and $j.pr) { " #$($j.pr)" } else { '' }
+    $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
+    switch ([string]$j.state) {
+        'merged' { return (New-Refusal 'skipped' "release scope rolled forward: pull request$pr merged ($moved item(s) carried to rc.$($Next + 1)); the next slot freezes at a green develop commit that contains it") }
+        'opened' { return (New-Refusal 'skipped' "release scope roll: pull request$pr opened ($moved item(s) to rc.$($Next + 1)); merged by the next slot once develop's required checks pass") }
+        'waiting' { return (New-Refusal 'busy' "release scope roll: pull request$pr waits for develop's required checks ($(Format-OneLine ([string]$j.reason) 120))") }
+        'clean' {
+            $tip = [string]$j.tip
+            if ($tip -and $tip -ne $c.GSha) { return (New-Refusal 'skipped' "release scope is already rolled on develop $(Get-ShortSha $tip); waiting for a green develop run that contains it (newest green: $(Get-ShortSha $c.GSha))`n$($Refusal.Reason)") }
+            return $Refusal
+        }
+        'blocked' { return (New-Refusal 'skipped' ("designated release blockers hold rc.${Next}: " + (Format-OneLine ([string]$j.reason) 300) + "`n$($Refusal.Reason)")) }
+        default { return (New-Refusal 'failed' ("rolling scope $($j.state): " + (Format-OneLine ([string]$j.reason) 300))) }
+    }
 }
 
 function Step-Product {
@@ -605,6 +688,9 @@ function Save-LastOutput {
 function Get-RunFailure {
     param([string]$Name, $Run)
     $why = if ($Run.Last) { Format-OneLine $Run.Last 300 } else { "exit code $($Run.Code)" }
+    # A pre-flight table ends with "see table above": name the failing check rows instead, so the status says what failed.
+    $rows = @($Run.Tail | Where-Object { $_ -match '^\S.*\|\s*FAIL\s*\|' } | Select-Object -First 3)
+    if ($rows.Count) { $why = Format-OneLine (($rows | ForEach-Object { ($_ -replace '\s*\|\s*', ': ' -replace ': FAIL: ', ' failed: ') }) -join ' ; ') 300 }
     return "${Name}: $why"
 }
 
@@ -686,11 +772,50 @@ function Read-ReleaseResult {
 # ---- Log and status -------------------------------------------------------------------------------------------------------------
 
 # One line per run, newest last; the file keeps its last 500 lines.
+# A repeat of the previous slot's outcome and reason (failed or skipped) does not add a line: the previous line is replaced by
+# "<time> <outcome> unchanged since <first time>, N slots (stuck <duration>): <reason>", so a stuck packet is one line, not one per slot.
+function Format-Stuck {
+    param([datetime]$Since, [datetime]$Now = [datetime]::UtcNow)
+    $d = $Now - $Since; if ($d.TotalMinutes -lt 1) { return '0m' }
+    if ($d.TotalHours -lt 1) { return ('{0}m' -f [int]$d.TotalMinutes) }
+    if ($d.TotalDays -lt 1) { return ('{0}h {1}m' -f [int][math]::Floor($d.TotalHours), $d.Minutes) }
+    return ('{0}d {1}h' -f [int][math]::Floor($d.TotalDays), $d.Hours)
+}
+# The streak this result continues: same outcome (failed or skipped) and same reason as the status.json the previous slot wrote.
+function Get-SlotStreak {
+    param([string]$Dir, $Result)
+    $now = Get-UtcStamp
+    $fresh = [pscustomobject]@{ Since = $now; Repeats = 1 }
+    if ([string]$Result.Outcome -notin 'failed', 'skipped') { return $fresh }
+    try {
+        $f = Join-Path $Dir 'status.json'
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $fresh }
+        $raw = Get-Content -LiteralPath $f -Raw -ErrorAction Stop
+        $old = $raw | ConvertFrom-Json -ErrorAction Stop
+        if ([string]$old.outcome -ne [string]$Result.Outcome -or [string]$old.reason -ne (Protect-Text ([string]$Result.Reason))) { return $fresh }
+        # The times are read as text (ConvertFrom-Json would turn them into local dates).
+        $since = if ($raw -match '"since":\s*"([^"]+)"') { $Matches[1] } elseif ($raw -match '"at":\s*"([^"]+)"') { $Matches[1] } else { $now }
+        $n = if ($old.PSObject.Properties['repeats'] -and $old.repeats) { [int]$old.repeats } else { 1 }
+        return [pscustomobject]@{ Since = $since; Repeats = $n + 1 }
+    } catch { return $fresh }
+}
+
 function Add-SlotLog {
-    param([string]$Dir, [string]$Outcome, [string]$Reason)
+    param([string]$Dir, [string]$Outcome, [string]$Reason, [string]$Since = '', [int]$Repeats = 1)
     try {
         New-Item -ItemType Directory -Force -Path $Dir | Out-Null
         $f = Join-Path $Dir 'rc-slot.log'
+        if ($Repeats -gt 1 -and $Since -and (Test-Path -LiteralPath $f -PathType Leaf)) {
+            $all = @(Get-Content -LiteralPath $f)
+            # Only the previous slot's own line is replaced (the same outcome and reason); anything else stays and the repeat is a new line.
+            if ($all.Count -and $all[-1] -match (' {0} (?:unchanged since .*?: )?{1}$' -f [regex]::Escape($Outcome), [regex]::Escape((Protect-Text $Reason)))) {
+                $stuck = try { Format-Stuck ([datetime]::Parse($Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)) } catch { '?' }
+                $line = '{0} {1} unchanged since {2}, {3} slots (stuck {4}): {5}' -f (Get-UtcStamp), $Outcome, $Since, $Repeats, $stuck, (Protect-Text $Reason)
+                $keep = if ($all.Count -gt 1) { $all[0..($all.Count - 2)] } else { @() }
+                Set-Content -LiteralPath $f -Value (@($keep) + $line) -Encoding utf8
+                return
+            }
+        }
         Add-Content -LiteralPath $f -Value ('{0} {1} {2}' -f (Get-UtcStamp), $Outcome, (Protect-Text $Reason)) -Encoding utf8
         $all = @(Get-Content -LiteralPath $f)
         if ($all.Count -gt $script:LogKeep) { Set-Content -LiteralPath $f -Value $all[($all.Count - $script:LogKeep)..($all.Count - 1)] -Encoding utf8 }
@@ -698,12 +823,13 @@ function Add-SlotLog {
 }
 
 function Write-SlotStatus {
-    param([string]$Dir, $Result)
+    param([string]$Dir, $Result, [string]$Since = '', [int]$Repeats = 1)
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $s = [ordered]@{
         at = (Get-UtcStamp); outcome = [string]$Result.Outcome; reason = (Protect-Text ([string]$Result.Reason))
         rc = [string]$Result.Rc; previous = [string]$Result.Previous; gSha = [string]$Result.GSha; carries = @($Result.Carries)
     }
+    if ($Repeats -gt 1 -and $Since) { $s['since'] = $Since; $s['repeats'] = $Repeats; $st = '?'; try { $st = Format-Stuck ([datetime]::Parse($Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)) } catch { }; $s['stuck'] = $st }
     $tmp = Join-Path $Dir 'status.json.tmp'
     [IO.File]::WriteAllText($tmp, ($s | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $tmp -Destination (Join-Path $Dir 'status.json') -Force
@@ -740,6 +866,7 @@ function Invoke-SlotRun {
         else { $Act = { param($c) Invoke-SlotAct $c } }
     }
     if (-not $AfterRelease) { $AfterRelease = { Invoke-PostReleaseHousekeeping } }
+    $script:Auto = $auto
     $ctx = @{ Tag = ''; GSha = ''; Lock = $null; ReleaseOnly = $false }
     try {
         try {
@@ -762,9 +889,13 @@ function Invoke-SlotRun {
             if ($auto) { Write-Host ('automatic rc: ' + $(if ($auto.Enabled) { "on, mode $($auto.Mode) ($($auto.File))" } else { "off ($($auto.Why))" })) }
             return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
         }
-        try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason; Write-SlotStatus -Dir $Cfg.StateDir -Result $res } catch { }
+        $streak = Get-SlotStreak -Dir $Cfg.StateDir -Result $res
+        try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason -Since $streak.Since -Repeats $streak.Repeats; Write-SlotStatus -Dir $Cfg.StateDir -Result $res -Since $streak.Since -Repeats $streak.Repeats } catch { }
         if ($res.Outcome -eq 'released') { try { & $AfterRelease } catch { } }
-        if ($res.Outcome -in 'released', 'failed', 'frozen') { Write-Host "rc slot: $($res.Outcome): $(Format-OneLine $res.Reason 300)" }
+        if ($res.Outcome -in 'released', 'failed', 'frozen') {
+            $same = if ($streak.Repeats -gt 1) { "unchanged since $($streak.Since), $($streak.Repeats) slots (stuck $(Format-Stuck ([datetime]::Parse($streak.Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)))): " } else { '' }
+            Write-Host "rc slot: $($res.Outcome): $same$(Format-OneLine $res.Reason 300)"
+        }
         return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
     } finally { if ($ctx.Lock) { $ctx.Lock.Dispose() } }
 }

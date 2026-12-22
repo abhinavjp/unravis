@@ -155,7 +155,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'collection-missing': 'The database has no collection with the audit log name that was tried. Open Add data, choose the right collection, then add it again.',
   'no-access': 'The account is not allowed to read the audit collection. Ask for read access to it, or choose another collection from Add data.',
   'password-rejected': 'The database refused the saved sign-in. Test the connection again with the right password, then add it from Add data.',
-  'old-server': 'This MongoDB server version is not supported. Unravis reads MongoDB 3.4 and 4.4 or newer.',
+  'old-server': 'This MongoDB server version is not supported. Unravis reads MongoDB 4.4 or newer.',
   'db-unreachable': 'The database server could not be reached, or its certificate was refused. Check the address and your network, then add it from Add data.',
   'bad-tag': 'A name was empty, too long, or looked like a password.',
   'tag-cap-exceeded': 'The case already holds as many names as it can.',

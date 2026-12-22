@@ -89,6 +89,7 @@ node tools/factory/lib/test-derived-done.mjs
 node tools/factory/rounds/test-desk.mjs
 node tools/ci/test-prepush-scoped.mjs
 node tools/factory/conduct/test-planner.mjs
+node tools/factory/conduct/test-replenish.mjs
 node tools/factory/conduct/test-approve-actions.mjs
 node tools/factory/conduct/test-executor.mjs
 node tools/factory/conduct/test-escalation-summary.mjs
@@ -169,8 +170,13 @@ node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
 node tools/factory/conduct/test-hourly-report.mjs
 node tools/ci/test-instruction-pointers.mjs
+node tools/ci/test-real-build-journeys.mjs
 @30 node tools/factory/watchdog/test-release-resume.mjs
+@30 node tools/factory/watchdog/test-release-stall.mjs
 @60 node tools/factory/watchdog/test-continuity.mjs
 @15 node tools/factory/watchdog/test-resume.mjs
 @12 node tools/factory/dashboard/test-dashboard.mjs
 @60 node tools/factory/dashboard/test-home.mjs
+@5 node --test tools/factory/dashboard/test-truth.mjs
+node tools/factory/isolation/test-isolation.mjs
+node tools/completeness/test-build-tags.mjs

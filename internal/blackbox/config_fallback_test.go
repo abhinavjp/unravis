@@ -690,6 +690,7 @@ func withPublicConfigDir(t *testing.T, dir string) {
 	prev := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = prev })
+	trustPublicFolderForTest(t)
 }
 
 func writeDegradedManifest(t *testing.T, dir, name string, updated time.Time, interval int) {
@@ -1068,5 +1069,48 @@ func TestPromoteWhenHealthy_SkipsDefaultsFallback(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if _, err := os.Stat(cfgPath + LastKnownGoodSuffix); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lkg should not be written on defaults start: %v", err)
+	}
+}
+
+// BL-1104: every realistic way a settings file gets damaged (power loss, editor, sync tool) must start the recorder on the last good copy.
+func TestLoadStartSettings_DamagedShapesUseLKG(t *testing.T) {
+	good := `{"name":"x","port":7789}`
+	shapes := map[string][]byte{
+		"empty":        {},
+		"truncated":    []byte(good[:len(good)/2]),
+		"nul-bytes":    bytes.Repeat([]byte{0}, 64),
+		"utf16-bom":    {0xff, 0xfe, '{', 0, '}', 0},
+		"binary":       {0x89, 'P', 'N', 'G', 0x0d, 0x0a},
+		"json-array":   []byte("[]"),
+		"json-null":    []byte("null"),
+		"wrong-types":  []byte(`{"name":5,"port":"x"}`),
+		"bad-port":     []byte(`{"name":"x","port":99999999}`),
+		"trailing-bin": append([]byte(good), 0, 0, 0),
+	}
+	for label, raw := range shapes {
+		t.Run(label, func(t *testing.T) {
+			startRetryPause = 0
+			t.Cleanup(func() { startRetryPause = 200 * time.Millisecond })
+			cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+			if err := os.WriteFile(cfgPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			lkg := testFallbackConfig(t, "from-lkg", 7790)
+			writeTestConfigFile(t, cfgPath+LastKnownGoodSuffix, lkg)
+			s, err := LoadStartSettings(cfgPath)
+			if err != nil {
+				t.Fatalf("service must start on the last good copy: %v", err)
+			}
+			if s.FellBackTo != "lkg" || s.LoadErr == nil || s.Config.Name != "from-lkg" || s.Config.Bind != DefaultBind {
+				t.Fatalf("got fellBackTo=%q loadErr=%v name=%q bind=%q", s.FellBackTo, s.LoadErr, s.Config.Name, s.Config.Bind)
+			}
+			if SettingsFallbackDetail(s.FellBackTo) == "" {
+				t.Fatal("no marker sentence for the fallback")
+			}
+			after, _ := os.ReadFile(cfgPath) //nolint:gosec // test temp file
+			if !bytes.Equal(after, raw) {
+				t.Fatal("the damaged file must be left as found")
+			}
+		})
 	}
 }

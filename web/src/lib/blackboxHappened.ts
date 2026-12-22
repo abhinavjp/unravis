@@ -65,7 +65,7 @@ const NOTE_TITLES: Record<string, { title: string; tone: Tone }> = {
   'recorder-crashed': { title: 'The recorder crashed and was started again', tone: 'bad' }
 };
 const RESTART_DETAIL: Record<string, string> = {
-  'after-stop': 'The earlier run had stopped cleanly.',
+  'after-stop': 'The earlier run had stopped cleanly. Nothing for you to do.',
   'after-crash': 'The earlier run did not stop cleanly (power cut or forced close).'
 };
 
@@ -185,11 +185,16 @@ export function parseScheduledDetail(detail: unknown): { group: string; seconds:
   return seconds >= 1 && seconds <= 86400 ? { group: m[1], seconds } : null;
 }
 
+/** BL-AUD-081 (scheduled-cadence.html): the titles of a held-back note, and the help when the note cannot be read. */
+export const HELD_TITLE = (part: string): string => 'Held back: ' + part;
+export const HELD_TITLE_UNKNOWN = 'Reading held back';
+export const HELD_WHY_UNKNOWN = 'This copy of Unravis cannot show which reading was held back, or why.';
 function heldNote(m: SeriesMarker, base: Pick<HappenedItem, 'id' | 't'>): HappenedItem {
   const d = parseHeldDetail(m.detail);
   const reason = d ? own(HELD_REASONS, d.reason) : undefined;
   const part = d ? partName(d.group) : undefined;
-  return { ...base, kind: 'held', tone: 'info', title: 'A reading was held back' + (part ? ': ' + part : ''), detail: reason?.why ?? '', chip: reason?.chip ?? '' };
+  // Only a fixed reason and a known part name are ever shown; a note that does not parse says this copy cannot read it.
+  return { ...base, kind: 'held', tone: 'info', title: part ? HELD_TITLE(part) : HELD_TITLE_UNKNOWN, detail: reason?.why ?? HELD_WHY_UNKNOWN, chip: reason?.chip ?? '' };
 }
 function scheduledNote(m: SeriesMarker, base: Pick<HappenedItem, 'id' | 't'>): HappenedItem {
   const d = parseScheduledDetail(m.detail);
@@ -206,7 +211,8 @@ export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
   const base = { id: 'note:' + i + ':' + t, t };
   if (m.kind === 'throttled') return heldNote(m, base);
   if (m.kind === 'scheduled') return scheduledNote(m, base);
-  const known = own(NOTE_TITLES, m.kind);
+  // A start after a clean stop has the prototype's own title (scheduled-cadence.html, TITLE_RESTART); any other restart keeps the plain one.
+  const known = m.kind === 'restart' && m.detail === 'after-stop' ? { title: 'Clean stop and restart', tone: 'info' as Tone } : own(NOTE_TITLES, m.kind);
   const detail = m.kind === 'restart' ? (own(RESTART_DETAIL, m.detail) ?? '') : failureDetail(m.kind, m.detail);
   return { id: 'note:' + i + ':' + t, kind: m.kind === 'restart' ? 'restart' : 'note', t, tone: known?.tone ?? 'info', title: known?.title ?? 'Recorder note: ' + (safeText(m.kind, 40) || 'unknown'), detail };
 }
@@ -226,7 +232,10 @@ export function happenedItems(a: SeriesAnswer): Happened {
   const gapSpans = gaps.filter((g) => g.kind === 'restart' || g.kind === 'crash' || g.kind === 'disk');
   // The recording confirms a clean stop when a restart note says "after-stop" at the end of the gap (the note itself is then not listed twice).
   const stops = a.markers.filter((m) => m.kind === 'restart' && m.detail === 'after-stop').map((m) => Date.parse(m.t)).filter(Number.isFinite);
-  for (const g of gapSpans) if (g.kind === 'restart' && stops.some((t) => t >= g.t - 60_000 && t <= (g.end ?? g.t) + 60_000)) g.clean = true;
+  for (const g of gapSpans) if (g.kind === 'restart' && stops.some((t) => t >= g.t - 60_000 && t <= (g.end ?? g.t) + 60_000)) {
+    g.clean = true;
+    g.title = 'Clean stop and restart';
+  }
   const noted = a.markers.map(noteItem).filter((x): x is HappenedItem => !!x).filter(inRange);
   const notes = noted.filter((n) => n.kind !== 'scheduled')
     .filter((n) => !(n.kind === 'restart' && gapSpans.some((g) => n.t >= g.t - 60_000 && n.t <= (g.end ?? g.t) + 60_000)));

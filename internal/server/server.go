@@ -25,6 +25,7 @@ import (
 	"api-audit-explorer/internal/evidence"
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/ledger"
+	"api-audit-explorer/internal/mongoversion"
 	"api-audit-explorer/internal/power"
 	"api-audit-explorer/internal/sessionproof"
 	"api-audit-explorer/internal/sourcelinks"
@@ -85,6 +86,8 @@ type handler struct {
 	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).
 	links sourceLinkStore
+	// mongoVersions is the MongoDB version memory (WithMongoVersions); nil keeps none.
+	mongoVersions *mongoversion.Book
 	// importMu serialises "sources import-list", so two lists cannot count the same free room (see sources_import.go).
 	importMu sync.Mutex
 	// reconn is the state of the reopening pass (see reconnect.go).
@@ -519,11 +522,12 @@ func writeConnectionError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	writeJSON(w, http.StatusBadRequest, struct {
-		Error       string   `json:"error"`
-		Code        string   `json:"code"`
-		Stage       string   `json:"stage"`
-		Collections []string `json:"collections,omitempty"`
-	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections}, 4096)
+		Error       string             `json:"error"`
+		Code        string             `json:"code"`
+		Stage       string             `json:"stage"`
+		Collections []string           `json:"collections,omitempty"`
+		MongoChange *audit.MongoChange `json:"mongoChange,omitempty"`
+	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections, MongoChange: connectionError.MongoChange}, 4096)
 	return true
 }
 

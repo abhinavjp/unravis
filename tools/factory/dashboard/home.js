@@ -61,7 +61,12 @@ function derive(s, lostMs) {
   // Mandatory release gates: what really refuses a release (the collector names the script for each). Anything else is advisory.
   // A release reading from a build without gates proves none of them: one unknown gate stands for all.
   const gates = !live('rc') ? [] : Array.isArray(rc.gates) ? rc.gates : [{id:'none', name:'Release gates', state:'unknown', detail:'this release reading lists no gates', source:'rc'}];
-  const gateFail = gates.filter((g) => g.state === 'fail'), gateUnknown = gates.filter((g) => g.state === 'unknown');
+  // BL-1235: a release run in progress, from execution state (locks, lock-info, audit), never from state.json alone.
+  const RT = s.releaseTruth || null, ex = RT && RT.currentExecution && ['running', 'interrupted', 'no-sign-of-life'].includes(RT.currentExecution.state) && RT.currentExecution.reading !== 'missing' ? RT.currentExecution : null;
+  const executing = ex && ex.state === 'running' ? ex : null;
+  // While a run executes it has its own pinned, checked commit: every failing gate then holds the next cut, not this run.
+  const gateFail = executing ? [] : gates.filter((g) => g.state === 'fail'), gateUnknown = executing ? [] : gates.filter((g) => g.state === 'unknown');
+  const nextFail = executing ? gates.filter((g) => g.state === 'fail') : [];
 
   // Check: GitHub's ci.yml is the release gate; this PC (Home Stretch) is a second, advisory checker. Each named by the commit it judged.
   const tip = bl.developSha ? short(bl.developSha) : null;
@@ -80,10 +85,12 @@ function derive(s, lostMs) {
   const since = rc.latest?.sinceHours ?? null;
   let rel;
   if (!live('rc')) rel = {s:'unknown', word:'No reading'};
+  else if (executing) rel = {s:'running', word:`Releasing ${String(executing.version || '').replace(/^0\.1\.0-/, '')}`};
+  else if (ex) rel = {s:'failed', word:'Release run stopped'};
   else if (rc.nextAt && !gateFail.length) rel = {s:'scheduled', word:`Next ~${hhmm(rc.nextAt)}`};
   else if (rc.heldBy === 'decision') rel = {s:'blocked', word:'Waits for you'};
   else rel = {s:'blocked', word:'Not scheduled'};
-  const relWhy = !live('rc') ? 'no release reading' : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].name : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
+  const relWhy = !live('rc') ? 'no release reading' : executing ? `at ${executing.stage || 'an unknown stage'}${executing.candidate ? `, candidate ${short(executing.candidate)}` : ''}` : ex ? `${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'shows no sign of life'} at ${ex.stage || 'an unknown stage'}` : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].name : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
 
   // Needs you: open Unravis-family decision rounds (ranks 0-2: holding the release or blocking Unravis, Unravis, its factory).
   // Other projects' rounds and rounds with no recorded project (ranks 3-4) are listed apart, never counted as this page's own.
@@ -102,7 +109,8 @@ function derive(s, lostMs) {
   if (advPrs.length) add({panel:'prs', sev:2, gate:'advisory', title:`${plural(advPrs.length, 'pull request')} ${advPrs.length === 1 ? 'fails' : 'fail'} a check`, ev:advPrs.map((r) => `#${r.number}`).join(', '), field:'prs.data.rows[].failing'});
   const WT = {'dependency-down':(e) => /homestretch/.test(e.id) ? 'Home Stretch app is not running' : /dashboard/.test(e.id) ? 'Watchdog cannot reach the Factory dashboard' : 'A dependency is down',
     'hash-drift':() => 'Installed watchdog tasks differ from the repo', 'resource-budget':() => 'A scheduled task went over its budget', 'app-down':() => 'Home Stretch is not answering'};
-  if (live('watchdog')) for (const e of P('watchdog').data.open || []) add({panel:'watchdog', sev:1, manual:/no scheduled task starts it|^Review|^Investigate/i.test(e.action || ''), title:(WT[e.class] || (() => e.class))(e), ev:e.evidence, fix:e.action, field:`watchdog.data.open[${e.id}]`, ...(e.attempts > 0 ? {s:'running', state:`Retrying (attempt ${e.attempts})`} : {})});
+  const HS_FIX = 'Start it from the Home Stretch drawer: it asks first, then checks that it answers.';
+  if (live('watchdog')) for (const e of P('watchdog').data.open || []) add({panel:'watchdog', sev:1, manual:/no scheduled task starts it|^Review|^Investigate/i.test(e.action || ''), title:(WT[e.class] || (() => e.class))(e), ev:e.evidence, fix:e.id === 'dep:homestretch-app' ? HS_FIX : e.action, link:e.id === 'dep:homestretch-app' ? 'link:hs' : null, field:`watchdog.data.open[${e.id}]`, ...(e.attempts > 0 ? {s:'running', state:`Retrying (attempt ${e.attempts})`} : {})});
   if (fresh(P('usage')) === 'unknown') add({panel:'usage', sev:1, title:'AI usage has no reading', ev:P('usage').reason, field:'usage.status'});
   if (live('conductor')) for (const h of P('conductor').data.health || []) add({panel:'conductor', sev:1, title:'Daily snapshot skipped', ev:h.reason, field:'conductor.data.health'});
   for (const b of pl.blocked || []) add({panel:'pipeline', sev:1, title:`${b.item} is blocked`, ev:plural(b.blockers, 'open blocker'), field:'pipeline.data.blocked'});
@@ -127,7 +135,9 @@ function derive(s, lostMs) {
   const ITEMS = live('stages') ? (P('stages').data.items || []) : [];
   const buildItems = ITEMS.filter((x) => x.stage === 'implement');
   const by = pl.byStage || {};
-  const inBuild = live('pipeline') ? (by.implement || 0) : live('stages') ? buildItems.length : null;
+  // The sweep's count (pipeline) and the item records (stages) are the same data; a current item list beats an old sweep count.
+  const pipeLive = fresh(P('pipeline')) === 'live', stagesLive = fresh(P('stages')) === 'live';
+  const inBuild = pipeLive ? (by.implement || 0) : stagesLive ? buildItems.length : live('pipeline') ? (by.implement || 0) : live('stages') ? buildItems.length : null;
   const countsDiffer = live('pipeline') && live('stages') && buildItems.length !== (by.implement || 0);
   const idleList = buildItems.filter((x) => x.updatedAt && now - x.updatedAt > 7 * DAY);
   const idle = idleList.length, blockedItems = live('stages') ? buildItems.filter((x) => (x.blockers || []).length).length : (pl.blocked || []).length;
@@ -137,7 +147,7 @@ function derive(s, lostMs) {
   const must = bl.tally ? t(bl.tally.Must) : null, should = bl.tally ? t(bl.tally.Should) : null;
 
   const blind = s.panels.filter((p) => fresh(p) !== 'live');
-  const coreBlind = ['rc', 'ci', 'backlog', 'pipeline', 'decisions'].filter((id) => fresh(P(id)) !== 'live');
+  const coreBlind = ['rc', 'ci', 'backlog', 'pipeline', 'decisions'].filter((id) => fresh(P(id)) !== 'live' && !(id === 'pipeline' && stagesLive));
 
   // Verdict: the single most important fact, then at most two reasons. Only mandatory gates hold the release.
   const youRel = you.find((y) => y.holdsRelease);
@@ -145,6 +155,8 @@ function derive(s, lostMs) {
   let v;
   if (lost) v = {s:'unknown', t:'The status server does not answer', l:`This page has had no new reading for ${Math.round(lostMs / 1000)} s. Nothing here is shown as healthy until it answers.`, src:'*', open:'list:sources'};
   else if (coreBlind.length) v = {s:'unknown', t:'Some readings are missing', l:`No current reading for ${coreBlind.map((id) => SHORTN[id]).join(', ')}. Nothing here is shown as healthy without one.`, src:coreBlind[0], open:'list:sources'};
+  else if (ex && !executing) v = {s:'failed', t:'The release run stopped', l:`${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'holds its lock but shows no sign of life'} at ${ex.stage || 'an unknown stage'}.`, src:'release', open:'rc'};
+  else if (executing) v = {s:'running', t:`${executing.version} is being released`, l:`Stage ${executing.stage || 'unknown'}${executing.candidate ? `, frozen candidate ${short(executing.candidate)}` : ''}.${nextFail.length ? ` The next cut waits: ${nextFail.map((g) => GATE_WHY[g.id] || g.name).join(', ')}.` : ''}`, src:'release', open:'rc'};
   else if (youRel) v = {s:'blocked', t:'The next release waits for you', l:`Your answer to “${youRel.title.replace(/[.?!]+$/, '')}” holds it.${check.s === 'verified' ? ' GitHub passed.' : ''}`, src:'decisions', open:`you:${youRel.i}`};
   else if (gateFail.length) v = {s:'blocked', t:'The next release is stuck', l:`${cap(gateFail.slice(0, 2).map((g) => GATE_WHY[g.id] || g.name).join(', and '))}.${advTail}`, src:'rc', open:'rc'};
   else if (check.s === 'running') v = {s:'running', t:'Recovering', l:'Develop is being re-checked.', src:'ci', open:'ci'};
@@ -152,7 +164,7 @@ function derive(s, lostMs) {
   else v = {s:'verified', t:'On track', l:`Every release gate passes.${rc.nextAt ? ` Next release ~${hhmm(rc.nextAt)}.` : ''}${advTail}`, src:'rc', open:'rc'};
 
   return {now, lost, lostMs, P, fresh, hstate, v, you, youOther, youAll, fixes, started, advisory, jobsRunning, packetsOpen, sessions, moved, kinds, ciRunning, ciQueued, retries,
-    check, gh, loc, loc0, tip, recheck, disagree, rel, relWhy, since, rc, gates, gateFail, must, should, inBuild, countsDiffer, buildItems, idle, idleList, blockedItems, build, failingPrs, reqFail, advPrs,
+    RT, ex, executing, nextFail, check, gh, loc, loc0, tip, recheck, disagree, rel, relWhy, since, rc, gates, gateFail, must, should, inBuild, countsDiffer, buildItems, idle, idleList, blockedItems, build, failingPrs, reqFail, advPrs,
     prsOpen:fresh(prs) === 'unknown' ? null : (prs.data.rows || []).length, blind, by, ITEMS, mustBlocked:bl.mustBlocked || null};
 }
 
@@ -169,7 +181,7 @@ function header() {
   return `<header class="top"><div class="brand"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 17V8l5 3V8l5 3V4h6v13z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>Factory</div>
     <button type="button" class="fresh" data-open="list:sources"><span class="num">${claim('hdr-read', `Read ${day}, ${hhmm(SNAP.generatedAt)}`, '*', 'snapshot.generatedAt')}</span> · ${f}</button>
     ${M.lost ? `<button type="button" class="fresh lost" data-open="list:sources">${stc('stale', `No answer for ${Math.round(M.lostMs / 1000)} s`, 'hdr-lost', '*', 'time since the last /api/snapshot answer (browser clock)')}</button>` : ''}<span class="spacer"></span>
-    ${hsUrl ? `<a class="toplink" href="${esc(hsUrl)}" target="_blank" rel="noopener">Home Stretch ↗</a>` : '<button type="button" class="toplink" data-open="link:hs">Home Stretch ↗</button>'}
+    ${hsUrl && hs.data.ready !== false ? '<button type="button" class="toplink" data-act="homestretch.open">Home Stretch ↗</button>' : '<button type="button" class="toplink" data-open="link:hs">Home Stretch ↗</button>'}
     <a class="toplink" href="/status">All details</a>
     <button type="button" class="qbtn" data-open="list:legend" aria-label="What the shapes mean">?</button></header>`;
 }
@@ -285,7 +297,7 @@ const PLAIN = {rc:'Release', backlog:'Scope: Must and Should', work:'Factory job
 const COLS = {prs:{rows:['number', 'title', 'harness', 'base', 'failing', 'tally']}, ci:{develop:['workflow', 'conclusion', 'sha', 'at', 'reason'], running:['what', 'workflow', 'sha', 'minutes'], queued:['what', 'workflow', 'sha', 'minutes'], workflows:['workflow', 'runs', 'success', 'failure', 'medianWaitMin', 'medianRunMin'], slowestJobs:['job', 'status', 'minutes'], agents:['name', 'state', 'slots', 'running', 'hold'], stuckRecords:['request', 'job', 'days']},
   tasks:{rows:['name', 'state', 'lastRun', 'nextRun', 'meaning']}, watchdog:{open:['class', 'since', 'attempts', 'action', 'evidence']}, decisions:{open:['title', 'project', 'questions', 'waitingDays']},
   processes:{rows:['role', 'runningMinutes', 'cpuSeconds', 'memoryMB']}, claims:{worktrees:['branch', 'kind', 'backlog', 'ageHours']}, work:{jobs:['id', 'state', 'minutes']}, rc:{gates:['name', 'state', 'detail', 'source']}, stages:{items:['item', 'title', 'stage', 'idleDays']}};
-const HEAD = {number:'PR', harness:'from', failing:'failing checks', tally:'checks', sha:'commit', at:'when', lastRun:'last run', nextRun:'next run', medianWaitMin:'median wait (min)', medianRunMin:'median run (min)', runningMinutes:'running (min)', cpuSeconds:'CPU (s)', memoryMB:'memory (MB)', ageHours:'last commit (h ago)', waitingDays:'waiting (days)', class:'kind', meaning:'what it means', updatedAt:'last change', blockers:'blockers', idleDays:'idle (days)', kind:'work'};
+const HEAD = {number:'PR', harness:'from', failing:'failing checks', tally:'checks', sha:'commit', at:'when', lastRun:'last run', nextRun:'next run', medianWaitMin:'median wait (min)', medianRunMin:'median run (min)', runningMinutes:'running (min)', cpuSeconds:'CPU (s)', memoryMB:'memory (MB)', ageHours:'last commit (h ago)', waitingDays:'waiting (days)', class:'kind', meaning:'what it means', updatedAt:'last change', blockers:'blockers', idleDays:'idle (days)', kind:'work', moved:'times moved', since:'first promised', now:'now in'};
 function cellOf(k, v) {
   if (v == null || v === '') return '';
   if (typeof v === 'number' && v > 1e12) return esc(`${hhmm(v)} (${ago(M.now - v)})`);
@@ -300,6 +312,12 @@ function cellOf(k, v) {
   if (typeof v === 'object') return esc(JSON.stringify(v).slice(0, 80));
   if (typeof v === 'number') return String(Math.round(v * 10) / 10);
   return esc(String(v).slice(0, 160));
+}
+// Ageing and repeated deferrals, in the backlog drill-down only (the home page stays as approved). A move is never progress.
+function deferralBlock(data) {
+  const rows = data?.deferrals || [], c = data?.deferralCounts;
+  if (!c) return '';
+  return `<div><h3 class="h">Moved to a later release</h3><p class="lead" style="font-size:13.5px">${esc(c.total ? `${plural(c.total, 'open item')} moved at least once (${c.must} Must-haves), ${c.repeat} of them more than once. The Factory starts these first when they can start; a move never counts as progress.` : 'No open Must or Should item has been moved to a later release.')}</p>${rows.length ? tableOf(rows, ['id', 'priority', 'moved', 'since', 'now', 'text'], 25) : ''}</div>`;
 }
 function tableOf(arr, cols, max = 14) {
   if (!Array.isArray(arr) || !arr.length || typeof arr[0] !== 'object') return '';
@@ -332,13 +350,95 @@ function workersDrawer() {
     ${tableOf((M.P('work').data?.jobs || []), ['id', 'state', 'minutes'], 6)}${tableOf((M.P('ci').data?.running || []), ['what', 'workflow', 'sha', 'minutes'], 6)}</div>
     <div class="muted" style="font-size:12.5px">${esc(`Read: branches ${P.asOf ? hhmm(P.asOf) : 'never'}, processes ${pr.asOf ? hhmm(pr.asOf) : 'never'}.`)}</div>`;
 }
+const HS_WORD = {ready:['verified', 'Ready'], stopped:['blocked', 'Not running'], unhealthy:['failed', 'Not answering'], conflict:['blocked', 'Several copies'], 'not-installed':['unknown', 'Not installed']};
+function hsDrawer(hs) {
+  const d = hs.data || {}, f = M.fresh(hs);
+  if (f === 'unknown') return `<div class="callout">${esc(hs.reason || 'No reading of the Home Stretch app.')}</div>`;
+  const [s, w] = HS_WORD[d.state] || ['unknown', d.state || 'Unknown'];
+  const b = d.install && d.install.build;
+  const acts = (d.actions || []).filter((a) => a.enabled);
+  return `<p class="lead">Home Stretch runs the checks on this PC and shows every run, the queue, the machines and the releases.</p>
+    <dl class="kv"><dt>State</dt><dd>${st(s, w)} ${esc(d.why || '')}${f === 'stale' ? ' (old reading)' : ''}</dd><dt>Endpoint</dt><dd class="mono">${esc(d.url || 'none answers')}</dd>
+    <dt>Installed</dt><dd>${b ? esc(`build ${b.revision || '?'}${b.time ? ` of ${b.time.slice(0, 10)}` : ''}${b.modified ? ' (modified tree)' : ''} at ${d.install.exe}`) : esc(d.install ? `no build info in ${d.install.exe}` : 'unknown')}</dd>
+    <dt>Copies</dt><dd>${(d.apps || []).length ? esc(d.apps.map((a) => `pid ${a.pid}: ${a.port ? `port ${a.port}, ${a.answer}` : 'no loopback port'}${a.installed === false ? ', not the installed exe' : ''}`).join('; ')) : 'none running'}</dd></dl>
+    <div class="acts">${acts.map((a, i) => `<button type="button" class="btn${i ? ' ghost' : ''}" data-act="${esc(a.id)}" data-consent="${a.consent ? 1 : 0}" title="${esc(a.why)}">${esc(a.label)}</button>`).join(' ')}</div>
+    <div id="actOut" class="callout" role="status"${LAST_ACT ? '' : ' hidden'}>${LAST_ACT ? esc(LAST_ACT) : ''}</div>
+    <div class="muted" style="font-size:12.5px">${esc(d.note || '')} Start and Recover ask you first; every action is recorded in factory/actions/audit.jsonl and checks Home Stretch answers before it says done.</div>`;
+}
+function truthBlock() {
+  const T = M.RT; if (!T) return '';
+  const R = (x) => x.reading === 'live' ? '' : ` <span class="tag">${esc(x.reading === 'last-known' ? 'last known' : x.reading)}</span>`;
+  const e = T.currentExecution, c = T.frozenCandidate, n = T.nextScheduled, l = T.latestPublished;
+  return `<div><h3 class="h">Where the release is</h3><dl class="kv">
+    <dt>Latest published</dt><dd>${esc(l.tag || 'unknown')}${l.publishedAt ? esc(` (${ago(M.now - l.publishedAt)})`) : ''}${R(l)}</dd>
+    <dt>Running now</dt><dd>${esc(['running', 'interrupted', 'no-sign-of-life'].includes(e.state) ? `${e.version}: ${e.state} at ${e.stage || '?'}${e.holder ? `, pid ${e.holder.pid} ${e.holder.alive ? 'alive' : 'gone'}` : ''}` : e.state === 'none' ? `nothing${e.lastFinished ? `; last finished ${e.lastFinished.version} (${e.lastFinished.status})` : ''}` : 'unknown')}${R(e)}</dd>
+    <dt>Frozen candidate</dt><dd>${c.commit ? `<span class="mono">${esc(short(c.commit))}</span>${c.why ? esc(` (${c.why})`) : ''}` : esc(c.why || 'none')}${R(c)}</dd>
+    <dt>Next scheduled</dt><dd>${esc(n.at ? `slot at ${hhmm(n.at)}` : n.text || 'unknown')}${R(n)}</dd></dl></div>`;
+}
+let LAST_ACT = null, TOKEN = null;
+async function runAction(btn) {
+  const id = btn.dataset.act;
+  if (btn.disabled) return;
+  const consent = btn.dataset.consent === '1';
+  if (consent && !confirm(`${btn.textContent.trim()}? ${btn.title}`)) return;
+  // A tab opened after awaits can be blocked as a popup: open it in the click, point it at the link when the answer comes.
+  const tab = id === 'homestretch.open' ? window.open('about:blank', '_blank') : null;
+  btn.disabled = true; btn.setAttribute('aria-busy', 'true');
+  const out = document.getElementById('actOut'); if (out) { out.hidden = false; out.textContent = 'Working: it is checked before it says done…'; }
+  let b;
+  try {
+    if (!TOKEN) TOKEN = (await (await fetch('/api/session', {cache:'no-store'})).json()).token;
+    const r = await fetch(`/api/action/${encodeURIComponent(id)}`, {method:'POST', headers:{'Content-Type':'application/json', 'X-Factory-Token':TOKEN}, body:JSON.stringify({confirm:consent, key:crypto.randomUUID ? crypto.randomUUID() : String(Date.now())})});
+    b = await r.json();
+    if (r.status === 403) TOKEN = null;
+  } catch (error) { b = {outcome:'failed', detail:`the page could not reach the status server (${error.message})`}; }
+  if (tab) { if (b.open) { tab.opener = null; tab.location.href = b.open; } else tab.close(); } else if (b.open) window.open(b.open, '_blank', 'noopener');
+  LAST_ACT = `${btn.textContent.trim()}: ${b.outcome}${b.joined ? ' (joined the run already in progress)' : ''}. ${b.detail || ''}`;
+  btn.disabled = false; btn.removeAttribute('aria-busy');
+  await poll();
+  const d = document.getElementById('drawer');
+  if (d.open && curKey === 'link:hs') openDrawer('link:hs', 'back'); else if (!b.open) openDrawer('link:hs', btn);
+}
 let opener = null, openedAt = 0, stack = [], curKey = null, leaving = false;
+// Per-item trace (read on demand). Every line is a record; "not recorded" is shown as it is.
+const TRACE = {};
+function traceBody(key) {
+  const v = TRACE[key];
+  if (!v) return '<div class="callout">Reading the records…</div>';
+  if (v.error) return `<div class="callout">${esc(v.error)}</div>`;
+  if (key === 'list:items') return `<p class="lead">${v.length} backlog items. Open one to see its records.</p><ul class="rows">${v.map((i) => `<li><button type="button" class="row" data-open="item:${esc(i.id)}">${st(i.mark === 'x' || i.mark === 'X' ? 'verified' : 'todo', '')}<span class="t"><span class="mono">${esc(i.id)}</span> ${esc(i.text)}</span><span class="m">${esc(i.priority)}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>`;
+  const lines = (title, list) => `<div><h3 class="h">${title}</h3>${list.length ? `<ul class="drows">${list.map((x) => `<li>${x}</li>`).join('')}</ul>` : '<div class="muted">not recorded</div>'}</div>`;
+  const since = v.waitingSince ? `${AGE(v.waitingSince)} d` : 'not recorded';
+  return `<p class="lead">${esc(v.text)}</p>${v.needsYou.length ? `<div class="callout"><b>Needs you:</b> ${v.needsYou.map((r) => `<a href="/round/${encodeURIComponent(r)}" target="_blank" rel="noopener">${esc(r)}</a>`).join(', ')}</div>` : ''}
+    ${lines('Now', [['Stage', v.stage], ['Execution', v.execution], ['Owner', v.owner], ['Waiting', since], ['Next action', v.next], ['Pipeline version', v.pipelineVersion]].map(([k, x]) => `<b>${k}:</b> ${esc(x)}`))}
+    ${lines('Stages', v.ladder.map((s) => `<b>${esc(s.name)}:</b> ${esc(s.status)}${s.justification ? esc(` (why: ${s.justification})`) : ''}${s.evidence.length ? `<br><span class="muted">${s.evidence.map(esc).join('<br>')}</span>` : ''}`))}
+    ${lines('Blockers', v.blockers.map((b) => esc(`${b.text} (${b.source})`)))}
+    ${lines('Dependencies', v.dependencies.map((d) => esc(`${d.ref}: ${d.source}`)))}
+    ${lines('Decisions', v.decisions.map((d) => esc(`${d.round}: ${d.title}${d.answered === null ? '' : d.answered ? ' (answered)' : ' (waiting)'}`)))}
+    ${lines('Prototypes', v.prototypes.map(esc))}
+    ${lines('Pull requests', v.prs.map((p) => `<a href="${esc(p.url)}" target="_blank" rel="noopener">#${p.number}</a> ${esc(`${p.state}: ${p.title}`)}`))}
+    ${lines('Commits on develop', v.commits.map((c) => esc(`${c.sha} ${c.subject}`)))}
+    ${lines('Home Stretch runs', v.runs.map((x) => esc(`${x.id} ${x.workflow}: ${x.conclusion}`)))}
+    ${lines('Work items and jobs', v.workItems.concat(v.jobs).map(esc))}
+    ${v.unreadable.length ? `<div class="callout">Could not read: ${esc(v.unreadable.slice(0, 8).join(', '))}. "not recorded" may be wrong for these.</div>` : ''}`;
+}
+async function loadTrace(key) {
+  try {
+    const r = await fetch(key === 'list:items' ? '/api/item' : `/api/item/${encodeURIComponent(key.slice(5))}`, {cache:'no-store'});
+    const v = await r.json();
+    TRACE[key] = r.ok ? v : {error: v.error || `HTTP ${r.status}`};
+  } catch (error) { TRACE[key] = {error: error.message}; }
+  if (curKey === key && document.getElementById('drawer').open) document.getElementById('dBody').innerHTML = traceBody(key);
+}
 function openDrawer(key, from, nested) {
   const d = document.getElementById('drawer'), b = document.getElementById('dBody');
   if (nested) stack.push(curKey); else if (from !== 'back') { stack = []; opener = from; }
   curKey = key;
   let title = '', state = '', body = '';
-  if (key === 'list:legend') {
+  if (key === 'list:items' || key.startsWith('item:')) {
+    title = key === 'list:items' ? 'Backlog items' : key.slice(5);
+    body = traceBody(key); loadTrace(key);
+  } else if (key === 'list:legend') {
     title = 'What the shapes mean';
     body = `<div class="legendlist">${[['verified', 'Checked and passed, on the named commit.'], ['running', 'In progress, with evidence: a check, a job, a retry or a recent commit.'], ['failed', 'Ran and failed.'], ['blocked', 'Cannot move until something else happens.'], ['stale', 'The reading is older than its limit, or an item has not changed for over a week.'], ['unknown', 'No reading. Never shown as healthy.'], ['todo', 'Nobody has started it: no retry, re-check or job is recorded.']].map(([s, t]) => `<div>${st(s)}<span>${t}</span></div>`).join('')}
       <div><span class="st">${IC.you}Needs you</span><span>A decision only you can make. Everything else is the factory's.</span></div>
@@ -355,7 +455,7 @@ function openDrawer(key, from, nested) {
   } else if (key === 'link:hs') {
     const hs = M.P('homestretch');
     title = 'Home Stretch'; state = freshPill(hs);
-    body = `<p class="lead">Home Stretch runs the checks on this PC and shows every run, the queue, the machines and the releases. The Factory links to it instead of copying its tables.</p><div class="callout">${esc(M.fresh(hs) === 'unknown' ? 'No reading of the Home Stretch app.' : hs.summary || '')}${hs.data?.start ? esc(` Start it with ${hs.data.start}.`) : ''}</div>`;
+    body = hsDrawer(hs);
   } else if (key === 'list:you' || key === 'list:youOther') {
     const other = key === 'list:youOther', rows = other ? M.youOther : M.you;
     title = other ? `Other projects · ${rows.length}` : `Needs you · ${rows.length}`;
@@ -375,7 +475,7 @@ function openDrawer(key, from, nested) {
       const f = M.fixes[+key.slice(4)] || {title:'Gone', panel:'rc', s:'unknown', state:'No longer listed'}; const p = M.P(f.panel);
       title = f.title; state = pill(f.s, f.state);
       body = `<dl class="kv"><dt>Evidence</dt><dd>${esc(f.ev || 'none recorded')}</dd>${f.fix ? `<dt>What fixes it</dt><dd>${esc(f.fix)}</dd>` : ''}<dt>Release</dt><dd>${f.gate === 'mandatory' ? 'Holds the release: a release gate refuses until this passes.' : f.gate === 'advisory' ? 'Advisory: no release script reads it.' : 'Not a release gate.'}</dd><dt>Started?</dt><dd>${f.s === 'running' ? esc(f.state) : 'No: no retry, re-check or job is recorded for it.'}${f.manual ? ' Nothing starts it automatically: a factory session has to.' : ''}</dd><dt>Read</dt><dd>${p.asOf ? `${hhmm(p.asOf)} (${ago(M.now - p.asOf)})` : 'no reading'}, from ${esc(PLAIN[f.panel])}</dd></dl>
-        <div><button type="button" class="btn" data-open="${esc(f.panel)}">Open the full reading</button></div>`;
+        <div><button type="button" class="btn" data-open="${esc(f.link || f.panel)}">${f.link === 'link:hs' ? 'Open Home Stretch actions' : 'Open the full reading'}</button></div>`;
     }
   } else if (key.startsWith('stage:') || key === 'scope:blocked') {
     const k = key.slice(6), open = M.ITEMS.filter((x) => x.stage !== 'done');
@@ -407,10 +507,11 @@ function openDrawer(key, from, nested) {
         <div>${M.recheck ? st('running', `Re-check running on ${short(M.recheck.sha)}`) : (p.data?.running || []).length ? st('running', `${(p.data.running || []).length} running now`) : `<span class="muted">Nothing running or queued right now.${(p.data?.stuckRecords || []).length ? ' Old records that still say "running" are stuck records, not runs.' : ''}</span>`}</div>${gatesList()}${advisoryList()}`;
     }
     if (key === 'prs') lead = `<p class="lead">${esc(`${M.failingPrs.length} of ${M.prsOpen ?? '?'} open pull requests have a failing check. ${M.reqFail.length ? `${plural(M.reqFail.length, 'pull request')} into master fail a required check (${(p.data?.requiredNote || '').replace(/^Required on master[^:]*: /, '').replace(/\..*$/, '')}): those hold a release.` : 'None into master fails a required check, so none holds a release.'}`)}</p>`;
-    if (key === 'rc') lead = `<p class="lead">${esc(`Latest ${M.rc.latest?.tag || 'unknown'}, ${M.since == null ? '' : M.since.toFixed(1) + ' h ago'}. ${M.rel.word}: ${M.relWhy}.`)}</p>${gatesList()}${M.rc.readiness ? `<div class="callout"><b>The release reading says:</b> ${esc(M.rc.readiness)}</div>` : ''}${advisoryList()}`;
-    if (key === 'backlog') lead = `<p class="lead">${M.must ? esc(`Must-haves: ${M.must.done} verified, ${M.must.built} touched on develop, ${M.must.todo} not touched, of ${M.must.total}. Should-haves: ${M.should.done} verified, ${M.should.built} touched, of ${M.should.total}.`) : 'No reading.'}</p><div class="callout">Verified means ticked in the backlog, which the owner rule allows only after it works on live data. Touched means a develop commit names the item: built, groomed or only mentioned. Only verified fills the bar.</div>`;
+    if (key === 'rc') lead = `${truthBlock()}<p class="lead">${esc(`Latest ${M.rc.latest?.tag || 'unknown'}, ${M.since == null ? '' : M.since.toFixed(1) + ' h ago'}. ${M.rel.word}: ${M.relWhy}.`)}</p>${gatesList()}${M.rc.readiness ? `<div class="callout"><b>The release reading says:</b> ${esc(M.rc.readiness)}</div>` : ''}${advisoryList()}`;
+    if (key === 'backlog') lead = `<p class="lead">${M.must ? esc(`Must-haves: ${M.must.done} verified, ${M.must.built} touched on develop, ${M.must.todo} not touched, of ${M.must.total}. Should-haves: ${M.should.done} verified, ${M.should.built} touched, of ${M.should.total}.`) : 'No reading.'}</p><div class="callout">Verified means ticked in the backlog, which the owner rule allows only after it works on live data. Touched means a develop commit names the item: built, groomed or only mentioned. Only verified fills the bar.</div>${deferralBlock(M.P('backlog').data)}`;
     if (key === 'processes') lead = `<p class="lead">${esc(`${M.sessions ?? '?'} of ${(p.data?.rows || []).length} watched processes are AI sessions.`)}</p>`;
     if (key === 'claims') lead = `<p class="lead">${esc(`${M.moved ? M.moved.length : '?'} of ${(p.data?.worktrees || []).length} branches had a commit in the last 2 hours.`)}</p><div class="callout">${esc(p.data?.kindRule || '')}</div>`;
+    if (key === 'backlog') lead += '<div><button type="button" class="btn" data-open="list:items">Trace a backlog item</button></div>';
     body = `${lead || `<p class="lead">${esc(p.summary || p.reason || '')}</p>`}${howWeKnow([key])}${readingLine(p)}
       ${rawTables(key, p) ? `<details><summary>All rows</summary>${rawTables(key, p)}</details>` : ''}<div class="muted" style="font-size:12.5px">Every reading in full: <a href="/status">All details</a>.</div>`;
   }
@@ -453,6 +554,8 @@ function render() {
   if (focusKey) { const el = document.querySelector(`#app [data-open="${CSS.escape(focusKey)}"]`); const t = el && (el.matches('button,a') ? el : el.querySelector('button')); if (t) t.focus(); }
 }
 document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-act]');
+  if (a && M) { e.preventDefault(); runAction(a); return; }
   const o = e.target.closest('[data-open]');
   if (!o || !M) return;
   e.preventDefault();

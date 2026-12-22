@@ -74,3 +74,7 @@ A copy started with **Run as administrator** is refused with "Unravis does not r
 ## What shows up in logs and security tools
 
 Opening a tab starts `rundll32.exe url.dll,FileProtocolHandler <link>`, by its full path under Windows. The one-time link is therefore on that command line, where process-creation auditing (event 4688, Sysmon or an EDR product) can record it. The link works once and only for 2 minutes. A browser-open failure message never shows it.
+
+## A copy from a server is slow or looks stuck
+
+On **Servers > Copy to your PC**, files come at the pace the server's connection allows. Until Unravis has measured a speed, the time chip says **Estimating time**; then it shows about how many minutes are left. **Slow connection, still working** means data is still arriving: wait, nothing restarts and the files already copied are kept (the **?** beside the note says the same). After 3 minutes with no data the status says **Copy may be stuck**. Press **Resume the copy**: files already copied are kept and only the unfinished file starts again. A file Unravis cannot read as plain text, such as a SQL Server ERRORLOG, shows **Leave it out**, so the rest of the copy can finish. From the command line, `unravis servers pull-status` shows such a file with the note that it is not plain text; leave it out by running `unravis servers pull` again with `--resume <job>` and a `--pattern` that names only the other files.

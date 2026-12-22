@@ -423,7 +423,7 @@ func simHTTPRows(start, t time.Time, step time.Duration) *blackbox.HTTPGroup {
 			orders.RejectedRequests = f64(float64(5 + (k%5)*5))
 		}
 	}
-	return &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{def, orders, dotted}, ApplicationQueueRequests: f64(0)}
+	return &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{def, orders, dotted}, ApplicationQueueRequests: f64(0), BlockedAsyncIORequests: f64(0), BlockedAsyncIORequestsPerSec: f64(0)}
 }
 
 /* ------------------------------------------------------------- the world */

@@ -61,7 +61,8 @@ test('L3-03 the connections page keeps results, always offers Refresh and says w
   assert.match(page, /tests = rememberTest\(key,/);
   assert.match(page, /tests = dropTest\(row\.key\)/);
   assert.ok((page.match(/announceConnectionsChanged\(\)/g) ?? []).length >= 2);
-  assert.match(page, /\n\s*<button type="button" class="btn" onclick=\{\(\) => void load\(\)\}>\{CONN_TEXT\.refresh\}<\/button>\r?\n\s*\{#if askedMongo\}[^\n]*CONN_TEXT\.refreshAfterMongo/);
+  // The button may carry a data-* test hook (BBMX-2); what matters is that Refresh is always there, not inside an {#if}.
+  assert.match(page, /\n\s*<button type="button" class="btn"(?: data-[a-z0-9-]+)* onclick=\{\(\) => void load\(\)\}>\{CONN_TEXT\.refresh\}<\/button>\r?\n\s*\{#if askedMongo\}[^\n]*CONN_TEXT\.refreshAfterMongo/);
   assert.match(page, /\{#if askedMongo\}[^\n]*CONN_TEXT\.refresh/);
   assert.match(page, /data-no-sql/);
   assert.match(page, /data-no-mongo/);

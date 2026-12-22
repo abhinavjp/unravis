@@ -83,6 +83,25 @@ Tests: `tools/factory/watchdog/test-resume.mjs` (stable session id and transcrip
 packet before the enablement one; the slot under two concurrent passes; the stream-json limit filter; re-arm), 8/8 on Windows and in
 a Linux `node:22.23.5` container. `test-continuity.mjs` still passes (27/27).
 
+## Failure taxonomy and refusal recovery (rc.98, 21 Dec 2026)
+
+rc.98 stopped because `promote` ended with exit 7. The step is `mutates: true`, and a mutating step that does not end cleanly is never run again by
+the factory (what it changed is unknown), so the packet waited for a person, the slot reported it every 2 hours, and the frozen tree lacked the fix
+anyway. Nothing had actually been changed: exit 7 is raised before the script touches GitHub. The classes, and what the software now does:
+
+| Class | Examples | What the factory does | Who decides |
+|---|---|---|---|
+| Transient | a non-mutating step failed, a dependency is down, a usage limit | retry with backoff up to `maxAttempts`, wait for the dependency or the reset; then escalate | nobody until the bound |
+| Recoverable by supersede | a declared pre-change refusal (`refusalExitCodes`, today only promote exit 7) | mark the packet **superseded** (audit line: by factory, reason, output tail, old sha); the scheduler freezes a fresh packet at the newest green commit; at most `supersede.maxConsecutive` (3) in a row for the same refusal, then escalate once | nobody for the first two; a person at the bound |
+| Approval-dependent | an owner step, a hold, an owner stop, re-running a mutating step after an unknown end | wait; never bypassed. `retry` of a mutating step and `resume` of a stopped packet need the owner's confirmation on an interactive console | the owner |
+| Permanent / unknown | timeout, kill, crash or any other exit of a mutating step; a refusal past the bound | escalated, one report (repeats are counted, not repeated), never re-run by itself | a person |
+
+The rules that keep this safe: the code list is declared by the step and guaranteed by the command it runs (for promote, by the REFUSAL CONTRACT in
+`Promote-Develop.ps1` and a test that reads the script); only `status: failed` with a declared code counts (not `timeout` or `killed`); a step the
+owner stopped is never superseded; the output tail is fixed-length plain text kept as data; a superseded packet is final (no step runs again);
+other packets are not blocked by it. A new refusal code needs a new line in the contract and the test, not just in the packet.
+Tests: `node --test tools/factory/watchdog/test-refusal.mjs tools/release/test-rc-cadence.mjs`.
+
 ## Not done / not proven
 
 - Live use: the scheduled `Unravis-FactoryPulse` runs the runtime checkout, which gets this code only after merge and sync; the live

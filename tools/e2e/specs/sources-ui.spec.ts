@@ -21,7 +21,8 @@ const rowsOf = (block: ReturnType<Page['locator']>) => block.getByRole('list', {
 
 async function openSqlForm(page: Page) {
   const block = await savedConnections(page);
-  await block.getByRole('button', { name: '+ SQL Server', exact: true }).click();
+  await expect(block.locator('[data-conn-add-sql]')).toHaveText('+ SQL Server');
+  await block.locator('[data-conn-add-sql]').click();
   const server = page.locator('input[id$="-server"]');
   await expect(server).toBeVisible();
   return { block, server, user: page.locator('input[id$="-user"]'), pass: page.locator('input[id$="-pass"]'), auth: page.locator('select[id$="-auth"]') };
@@ -54,13 +55,14 @@ test('SRC-05: Test on the SQL row says Works with the demo server line, a double
   const posts: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/sql-connections\/test/.test(r.url())) posts.push(r.url()); });
   const sql = rowsOf(block).filter({ hasText: 'Demo SQL Server' });
-  await sql.getByRole('button', { name: 'Test: Demo SQL Server' }).dblclick();
+  await expect(sql.locator('[data-conn-test]')).toHaveAccessibleName('Test: Demo SQL Server');
+  await sql.locator('[data-conn-test]').dblclick();
   await expect(sql.getByText('Works', { exact: true })).toBeVisible();
   await expect(sql).toContainText('Connected. SQL Server 16.0.1000.6 Developer (demo).');
   expect(posts.length).toBe(1);
   await expect(sql.getByText('Not tested')).toHaveCount(0);
   const mongo = rowsOf(block).filter({ hasText: 'Demo MongoDB' });
-  await mongo.getByRole('button', { name: 'Test: Demo MongoDB' }).click();
+  await mongo.locator('[data-conn-test]').click();
   await expect(block.getByText('Testing is not available here. Real connections are tested on your own computer.')).toBeVisible();
   await expect(mongo).toContainText('Not tested');
   expect(posts.length).toBe(1);
@@ -88,7 +90,7 @@ test('SRC-06: a saved SQL connection shows password saved, Edit keeps the passwo
   await expect(rowsOf(block).filter({ hasText: 'qa-sql.example.invalid' }), 'the double-click saved the connection once').toHaveCount(1);
 
   // Edit: the box is empty and the note says the password is kept.
-  await row.getByRole('button', { name: /^Edit/ }).click();
+  await row.locator('[data-conn-edit]').click();
   await expect(page.locator('input[id$="-pass"]')).toHaveValue('');
   await expect(page.getByText('A password is saved. Leave the password empty to keep it.')).toBeVisible();
   expect(await page.content()).not.toContain(SECRET);
@@ -126,13 +128,13 @@ test('SRC-08: Forget asks first, Keep it changes nothing, Forget it removes the 
   const countBefore = Number(((await counter.innerText()).match(/(\d+) of 40/) as RegExpMatchArray)[1]);
   const target = rows.filter({ hasText: 'qa-sql2.example.invalid' });
   await expect(target).toHaveCount(1);
-  const name = (await target.getByRole('button', { name: /^Forget/ }).getAttribute('aria-label')) as string;
-  await target.getByRole('button', { name: /^Forget/ }).click();
+  await expect(target.locator('[data-forget]')).toHaveAccessibleName(/^Forget/);
+  await target.locator('[data-forget]').click();
   await expect(block.getByText('Forget this connection? Its saved password goes too. Cases keep the data they already read. No server is touched.')).toBeVisible();
-  await block.getByRole('button', { name: 'Keep it' }).click();
+  await block.locator('[data-forget-keep]').click();
   await expect(rows).toHaveCount(before);
-  await target.getByRole('button', { name: new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }).click();
-  await block.getByRole('button', { name: 'Forget it' }).click();
+  await target.locator('[data-forget]').click();
+  await block.locator('[data-forget-yes]').click();
   await expect(rows).toHaveCount(before - 1);
   await expect(block.getByText('qa-sql2.example.invalid')).toHaveCount(0);
   await expect(block.getByText(new RegExp('^' + (countBefore - 1) + ' of 40 SQL Server connections saved\\.'))).toBeVisible();
@@ -143,7 +145,8 @@ test('SRC-08: Forget asks first, Keep it changes nothing, Forget it removes the 
 test('SRC-10: the Connections drawer lists the saved Mongo connection with only a sample address, and there is no way to create one in the demo', async ({ page }) => {
   const block = await savedConnections(page);
   await expect(rowsOf(block).filter({ hasText: 'Demo MongoDB' })).not.toContainText(/mongodb(?:\+srv)?:\/\//i);
-  await block.getByRole('button', { name: '+ MongoDB', exact: true }).click();
+  await expect(block.locator('[data-conn-add-mongo]')).toHaveText('+ MongoDB');
+  await block.locator('[data-conn-add-mongo]').click();
   const drawer = page.getByRole('dialog', { name: /Connections/ });
   await expect(drawer).toBeVisible();
   // In the demo the drawer opens on the New connection tab and explains why nothing can be added.

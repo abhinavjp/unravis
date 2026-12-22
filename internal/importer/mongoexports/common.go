@@ -283,7 +283,7 @@ func inWindow(e evidence.Event, w importer.Window) bool {
 	if !w.From.IsZero() && e.End.Before(w.From) {
 		return false
 	}
-	if !w.To.IsZero() && e.Start.After(w.To) {
+	if w.PastEnd(e.Start) {
 		return false
 	}
 	return true

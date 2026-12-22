@@ -25,6 +25,11 @@ import (
 //     is not proven to be free of names a person typed. The opid is used to join the snapshots of one operation and is not served.
 //     Never the command, filter, query, application name, message or client address (the recorder does not read them).
 //
+//   - SQL ERRORLOG event (BL-1059): the instance label (letters, digits and a few signs, as the recorder already clipped it), the kind word (fixed set,
+//     else "other"), the error or allowlisted message number, the severity and state numbers, the database id and slow I/O seconds, how many lines the
+//     recorder counted, when (UTC) and whether the stamp fell in the hour that happens twice at the end of daylight saving. The meaning of an allowlisted
+//     message number is a fixed word from this program. Never the message text, a login, a host, a file path or a query (the recorder does not read them).
+//
 // Bounds: at most bbRowsMax rows of each list, the longest first, the full counts beside them; at most bbRowsKeep distinct rows are held
 // while the samples are walked, so a hostile or huge recording cannot grow the answer or the memory.
 
@@ -37,6 +42,7 @@ var (
 	bbRowCommandRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._|-]{0,31}$`)
 	bbRowEventRe   = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 	bbRowOps       = map[string]bool{"none": true, "insert": true, "update": true, "remove": true, "query": true, "getmore": true, "command": true, "killcursors": true}
+	bbRowInstance  = regexp.MustCompile(`^[A-Za-z0-9_$#@]{1,32}$`)
 	bbRowPlans     = map[string]bool{"COLLSCAN": true, "IXSCAN": true, "IDHACK": true, "COUNT_SCAN": true, "DISTINCT_SCAN": true, "TEXT": true, "EOF": true, "FETCH": true}
 )
 
@@ -67,8 +73,24 @@ type bbMongoOperation struct {
 	Samples   int       `json:"samples"`
 }
 
+// bbErrorLogRow is one SQL ERRORLOG event row of the recorder, in numbers and fixed words only.
+type bbErrorLogRow struct {
+	T            time.Time `json:"t"`
+	Instance     string    `json:"instance"`
+	Kind         string    `json:"kind"`
+	Number       uint32    `json:"number,omitempty"`
+	Severity     uint8     `json:"severity,omitempty"`
+	State        uint8     `json:"state,omitempty"`
+	Database     uint32    `json:"database,omitempty"`
+	Seconds      uint32    `json:"seconds,omitempty"`
+	Count        uint32    `json:"count"`
+	Meaning      string    `json:"meaning,omitempty"`
+	RepeatedHour bool      `json:"repeatedHour,omitempty"`
+}
+
 // bbRowCounts are the distinct rows of each list before the cap.
 type bbRowCounts struct {
+	ErrorLog        int `json:"errorLog"`
 	SlowCommands    int `json:"slowCommands"`
 	LatencySpikes   int `json:"latencySpikes"`
 	MongoOperations int `json:"mongoOperations"`
@@ -79,6 +101,7 @@ type bbRowsAnswer struct {
 	SlowCommands    []bbSlowCommand    `json:"slowCommands"`
 	LatencySpikes   []bbLatencySpike   `json:"latencySpikes"`
 	MongoOperations []bbMongoOperation `json:"mongoOperations"`
+	ErrorLog        []bbErrorLogRow    `json:"errorLog"`
 	Counts          bbRowCounts        `json:"counts"`
 	// Truncated is true when a list was cut at bbRowsMax or the walk stopped holding new rows at bbRowsKeep.
 	Truncated bool `json:"truncated"`
@@ -123,6 +146,14 @@ func buildBBRows(samples []blackbox.Sample, win bbWindow) *bbRowsAnswer {
 	slow := map[slowKey]bbSlowCommand{}
 	lat := map[latKey]bbLatencySpike{}
 	ops := map[opKey]*bbMongoOperation{}
+	type elKey struct {
+		inst, kind string
+		num        uint32
+		sev, st    uint8
+		db, secs   uint32
+		unix       int64
+	}
+	elog := map[elKey]bbErrorLogRow{}
 	held := false // a row was not held: the keep bound was reached
 	inWindow := func(t time.Time) bool { return !t.Before(win.Start) && !t.After(win.End) }
 
@@ -159,6 +190,41 @@ func buildBBRows(samples []blackbox.Sample, win bbWindow) *bbRowsAnswer {
 				lat[k] = cur
 			}
 		}
+		if g := s.SQLLog; g != nil {
+			for _, e := range g.Errors {
+				t := e.T.UTC()
+				if !inWindow(t) || !bbRowInstance.MatchString(e.Instance) || e.Count == 0 {
+					continue
+				}
+				kind := e.Kind
+				if _, known := bbSQLLogKinds[kind]; !known {
+					kind = "other"
+				}
+				row := bbErrorLogRow{T: t, Instance: e.Instance, Kind: kind, Count: e.Count, RepeatedHour: e.RepeatedHour}
+				switch kind {
+				case blackbox.SQLLogKindError:
+					row.Number, row.Severity, row.State = e.Number, e.Severity, e.State
+				case blackbox.SQLLogKindMessage:
+					if w, ok := bbSQLLogMessageWords[e.Number]; ok {
+						row.Number, row.Meaning = e.Number, w
+					} else {
+						kind, row.Kind = "other", "other"
+					}
+				case blackbox.SQLLogKindSlowIO:
+					row.Database, row.Seconds = e.Database, e.Seconds
+				}
+				k := elKey{row.Instance, row.Kind, row.Number, row.Severity, row.State, row.Database, row.Seconds, t.Unix()}
+				if cur, seen := elog[k]; seen {
+					// the same line counted again by a repeated sample of the same poll is not new; keep the larger count
+					row.Count = max(row.Count, cur.Count)
+					row.RepeatedHour = row.RepeatedHour || cur.RepeatedHour
+				} else if len(elog) >= bbRowsKeep {
+					held = true
+					continue
+				}
+				elog[k] = row
+			}
+		}
 		if m := s.MongoOps; m != nil {
 			for _, o := range m.List {
 				if o.Secs < 1 { // an operation that has run under a second is not a slow one
@@ -188,7 +254,10 @@ func buildBBRows(samples []blackbox.Sample, win bbWindow) *bbRowsAnswer {
 		}
 	}
 
-	out := &bbRowsAnswer{SlowCommands: []bbSlowCommand{}, LatencySpikes: []bbLatencySpike{}, MongoOperations: []bbMongoOperation{}}
+	out := &bbRowsAnswer{ErrorLog: []bbErrorLogRow{}, SlowCommands: []bbSlowCommand{}, LatencySpikes: []bbLatencySpike{}, MongoOperations: []bbMongoOperation{}}
+	for _, v := range elog {
+		out.ErrorLog = append(out.ErrorLog, v)
+	}
 	for _, v := range slow {
 		out.SlowCommands = append(out.SlowCommands, v)
 	}
@@ -198,6 +267,23 @@ func buildBBRows(samples []blackbox.Sample, win bbWindow) *bbRowsAnswer {
 	for _, v := range ops {
 		out.MongoOperations = append(out.MongoOperations, *v)
 	}
+	// Worst first: the higher severity, then the newest, then a stable word order.
+	sort.Slice(out.ErrorLog, func(i, j int) bool {
+		a, b := out.ErrorLog[i], out.ErrorLog[j]
+		if a.Severity != b.Severity {
+			return a.Severity > b.Severity
+		}
+		if !a.T.Equal(b.T) {
+			return a.T.After(b.T)
+		}
+		if a.Instance != b.Instance {
+			return a.Instance < b.Instance
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		return a.Number < b.Number
+	})
 	sort.Slice(out.SlowCommands, func(i, j int) bool {
 		a, b := out.SlowCommands[i], out.SlowCommands[j]
 		if a.DurationMs != b.DurationMs {
@@ -228,8 +314,11 @@ func buildBBRows(samples []blackbox.Sample, win bbWindow) *bbRowsAnswer {
 		}
 		return a.Op < b.Op
 	})
-	out.Counts = bbRowCounts{SlowCommands: len(out.SlowCommands), LatencySpikes: len(out.LatencySpikes), MongoOperations: len(out.MongoOperations)}
+	out.Counts = bbRowCounts{ErrorLog: len(out.ErrorLog), SlowCommands: len(out.SlowCommands), LatencySpikes: len(out.LatencySpikes), MongoOperations: len(out.MongoOperations)}
 	out.Truncated = held
+	if len(out.ErrorLog) > bbRowsMax {
+		out.ErrorLog, out.Truncated = out.ErrorLog[:bbRowsMax], true
+	}
 	if len(out.SlowCommands) > bbRowsMax {
 		out.SlowCommands, out.Truncated = out.SlowCommands[:bbRowsMax], true
 	}

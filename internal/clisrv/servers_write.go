@@ -54,12 +54,12 @@ const (
 // It runs only the shapes of allowedServersCall, and it sets the actor "cli" on the request's context.
 type InternalCall func(ctx context.Context, method, path string, body []byte) (status int, respBody []byte, err error)
 
-// allowedServersCall says whether method and path are one of the four shapes: start a pull, list the pulls, read one, and stop one. (The
+// allowedServersCall says whether method and path are one of the four shapes (and the MongoDB version accept, BL-AUD-061): start a pull, list the pulls, read one, and stop one. (The
 // dry run asks for the plan through the read-only 'servers.plan' operation, not through this door.) Nothing else reaches the handler: not another Servers route, not a query, not a file download.
 func allowedServersCall(method, path string) bool {
 	switch method {
 	case http.MethodPost:
-		return srvPullsPath.MatchString(path)
+		return srvPullsPath.MatchString(path) || path == mongoVersionsAcceptPath
 	case http.MethodGet:
 		return srvPullsPath.MatchString(path) || srvPullPath.MatchString(path)
 	case http.MethodDelete:
@@ -116,6 +116,8 @@ type pullStartIn struct {
 	Dir        string `json:"dir"`
 	Pattern    string `json:"pattern"`
 	SinceHours int    `json:"sinceHours"`
+	From       string `json:"from"`
+	To         string `json:"to"`
 	Resume     string `json:"resume"`
 	Fresh      bool   `json:"fresh"`
 }
@@ -203,9 +205,17 @@ func pullStart(ctx context.Context, call InternalCall, args json.RawMessage) (an
 	if in.Resume != "" && !srvJobRE.MatchString(in.Resume) {
 		return nil, badJobID()
 	}
+	if (in.From != "") != (in.To != "") || (in.From != "" && in.SinceHours != 0) {
+		return nil, clicore.NewError(clicore.CodeInvalidArgument, "Give both from and to (UTC, like 2026-12-06T10:00:00Z) and no sinceHours, or only sinceHours.", "")
+	}
+	for _, c := range []*clicore.Error{plainText("from", in.From, 40, false), plainText("to", in.To, 40, false)} {
+		if c != nil {
+			return nil, c
+		}
+	}
 	// The body is built here from the fields above: nothing the caller sent goes on as it is.
 	body, err := json.Marshal(map[string]any{"machine": in.Machine, "kind": in.Kind, "dir": in.Dir, "pattern": in.Pattern, "sinceHours": in.SinceHours,
-		"resume": in.Resume, "fresh": in.Fresh})
+		"from": in.From, "to": in.To, "resume": in.Resume, "fresh": in.Fresh})
 	if err != nil {
 		return nil, clicore.NewError(clicore.CodeInternal, "The request could not be built.", "")
 	}

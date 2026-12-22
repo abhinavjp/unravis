@@ -9,7 +9,7 @@ const locations = {
 };
 // Interrupted-release recovery is off unless a repository folder is given (the installer passes the main checkout). The release data
 // folder defaults to the one Release.ps1 uses (UNRAVIS_RELEASE_DATA, else %LOCALAPPDATA%\Unravis\release).
-const releaseFlags = ['release-repo', 'release-data', 'deps'];
+const releaseFlags = ['release-repo', 'release-data', 'deps', 'rcslot-dir', 'ci-store'];
 
 export function buildPaths(args = [], env = process.env, clock = Date.now) {
   const options = { act: 'flag', json: 'flag', once: 'flag', now: 'value' };
@@ -44,8 +44,12 @@ export function buildPaths(args = [], env = process.env, clock = Date.now) {
   const testScript = env.WATCHDOG_TEST_MODE === '1' && env.WATCHDOG_TEST_RELEASE_SCRIPT ? path.resolve(env.WATCHDOG_TEST_RELEASE_SCRIPT) : null;
   // BL-1212: dependencies to probe (comma list of lib/deps.mjs names); none unless asked (the installer passes them).
   const deps = (values.deps ?? env.WATCHDOG_DEPS ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+  // Release-stall detector and slot trigger (lib/release-stall.mjs): off unless the slot's state folder is given (the installer passes it).
+  const rcslotDir = values['rcslot-dir'] ?? env.WATCHDOG_RCSLOT_DIR;
+  requireValid(rcslotDir === undefined || rcslotDir.trim().length > 0, 'Empty --rcslot-dir');
+  const ciStore = values['ci-store'] ?? env.UNRAVIS_CI_STORE ?? path.join(local(), 'Unravis', 'ci', 'store');
   return {
-    ...overrides, deps, releaseRepo: releaseRepo === undefined ? null : path.resolve(releaseRepo),
+    ...overrides, deps, rcslotDir: rcslotDir === undefined ? null : path.resolve(rcslotDir), ciStore: path.resolve(ciStore), releaseRepo: releaseRepo === undefined ? null : path.resolve(releaseRepo),
     releaseData: releaseData === undefined ? defaultReleaseData(env) : path.resolve(releaseData), testScript, now: fixed === undefined ? clock : () => fixed, stallMinutes,
     hostDomain: env.WATCHDOG_HOST_DOMAIN ?? `win32:${os.hostname().toLowerCase()}`,
     act: values.act === true, json: values.json === true,

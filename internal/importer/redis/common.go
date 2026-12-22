@@ -125,7 +125,7 @@ func (k *sink) send(ev evidence.Event) (bad bool, err error) {
 	if !k.opts.Window.From.IsZero() && ev.End.Before(k.opts.Window.From) {
 		return false, nil
 	}
-	if !k.opts.Window.To.IsZero() && ev.Start.After(k.opts.Window.To) {
+	if k.opts.Window.PastEnd(ev.Start) {
 		return false, nil
 	}
 	if err := k.emit(ev); err != nil {

@@ -150,6 +150,23 @@ This is Read MongoDB. With no MongoDB server read it says Cannot test yet and sh
 ![Read MongoDB, dark](screenshots/P7/p7-step-8-dark.png)
 ![Read MongoDB, light](screenshots/P7/p7-step-8-light.png)
 
+### MongoDB server versions
+
+Unravis reads MongoDB 4.4 or newer with its main driver, and keeps a separate path for MongoDB 3.4 (which this build cannot use yet; see the known limit below). When it connects to a MongoDB source it reads the server's version from the connection handshake (no command is run on the server, and nothing is changed there) and remembers it, per server, in a sealed file in your own user folder. The file holds the server's version, a short key made from its host names with a secret that only this Unravis install keeps (a keyed hash: never the names themselves, and the key cannot be turned back into a name by trying names) and the connection label you gave, or the word connection and the connection's id when you gave none. A memory written by an earlier test build (before the keyed hash) is upgraded once: its servers are listed under new keys, and each takes its lasting key, with what was remembered about it, at its next connect. It never holds a host, a password or a link.
+
+- **Check connection** on a server this build cannot read now says that its MongoDB version is not supported, instead of saying that the server could not be reached. Its sentence on the screen is unchanged and still names MongoDB 3.4 among the versions Unravis reads; which MongoDB the server runs and why it is not read (for example "This server runs MongoDB 3.4. This Unravis build cannot read it yet") is in the list below, not on the screen.
+- **When a server's MongoDB changes** (it was upgraded or moved back) so that it needs the other driver path, the change and an offer to accept it wait in the list below, with the old and new versions. Accepting is your decision. In this build the source still opens as before, read with the path the new version needs; holding it closed until you accept comes with the screen for the offer, which is not built yet. A change that keeps the same driver path, or a change on a server this build never read, is only noted.
+- **After an install or an update**, the saved sources are opened again on start, and the same check runs for each MongoDB source, so a server that changed while Unravis was not running is caught then.
+
+From a command line or an AI client:
+
+    unravis sources mongo-versions list
+    unravis sources mongo-versions accept --key KEY
+
+`list` shows each remembered server (key, label, MongoDB version, driver path, when it was seen) and any change that waits. `accept` takes the key that `list` shows. Accepting is your decision: an AI client can list the versions (the MCP tool `audit_get_mongo_versions`, read only) but cannot accept a change.
+
+Known limit in this build: the driver the 3.4 path uses needs MongoDB 3.6 or later, so a real MongoDB 3.4 server cannot be read yet. Check connection says only that the version is not supported; `unravis sources mongo-versions list` (and the MCP tool) say plainly that the server runs MongoDB 3.4 and that this build cannot read it yet.
+
 ### The profiler guide
 
 The MongoDB profiler is how slow operations are seen. It is off by default. The Switched on? guide explains why it matters, what it costs, and the steps. It has three scripts: Check that it is on (read-only), Switch it on and Switch it off again. The switch-on script replaces the profiler record collection, so older records are lost. Pick a quiet moment, run it as a MongoDB administrator, then read the database again. Unravis cannot switch it on and never tries. The guide appears on Read MongoDB and carries the database name you gave.

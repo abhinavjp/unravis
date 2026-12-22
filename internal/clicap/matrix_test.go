@@ -340,6 +340,10 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	for _, op := range blackboxWriteOps {
 		golden[op] = [5]Access{a, d, d, d, d}
 	}
+	// BL-AUD-061: the MongoDB version memory list is a read for the app window and the person's command line; its accept is the person's
+	// command line only (BL-1028: a prompt only, never a silent switch, so no AI tool and no Code mode).
+	golden["sources.mongoversions"] = [5]Access{a, a, d, d, d}
+	golden["sources.mongoversions.accept"] = [5]Access{d, a, d, d, d}
 	// BL-955: the four Servers pull operations are the person's command line only (a pull copies files onto this PC).
 	for _, op := range []string{"servers.pull", "servers.pulls", "servers.pull.status", "servers.pull.discard"} {
 		golden[op] = [5]Access{d, a, d, d, d}

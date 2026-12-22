@@ -523,7 +523,14 @@ func wireData(f runFlags, demoCfg demoSettings, getenv func(string) string) (dat
 		repo = audit.NewDemoWithPatterns(demoCfg.now)
 	} else {
 		saved = wireSaved(getenv, storageFor(getenv))
-		repo = saved.auditRepo(store.New(storeOptions(f)...))
+		storeOpts := storeOptions(f)
+		if book := openMongoVersions(getenv); book != nil {
+			// The hold is on (owner answer BL-AUD-061.offer, 22 Dec 2026): a source whose server now needs the other driver waits for
+			// Accept and open on the screen, or `unravis sources mongo-versions accept`.
+			storeOpts = append(storeOpts, store.WithMongoVersionBook(book), store.WithMongoDriverHold())
+			serverOptions = append(serverOptions, server.WithMongoVersions(book))
+		}
+		repo = saved.auditRepo(store.New(storeOpts...))
 		serverOptions = append(serverOptions, saved.options...)
 		if links := openSourceLinks(getenv); links != nil {
 			serverOptions = append(serverOptions, server.WithSourceLinks(links))

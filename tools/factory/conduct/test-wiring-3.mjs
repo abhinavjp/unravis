@@ -165,6 +165,17 @@ test('level-2-creates-one-implement-request', async (t) => {
   assert.equal(requests[0].context.rev, rev);
 });
 
+test('level-2-implement-switch-off-starts-nothing-while-level-2-holds', async (t) => {
+  const f = fixture(t);
+  fs.mkdirSync(f.local, { recursive: true });
+  fs.writeFileSync(path.join(f.local, 'continuity.json'), JSON.stringify({ levelTwo: { implement: false, claudeRequests: false } }));
+  await f.pass(true);
+  assert.equal((await f.store.listRequests()).length, 0, 'the owner switched the implement actor off: L2 alone wakes nothing');
+  fs.writeFileSync(path.join(f.local, 'continuity.json'), JSON.stringify({ levelTwo: { implement: true } }));
+  await f.pass(true);
+  assert.equal((await f.store.listRequests()).length, 1, 'switched back on: the same pass creates its request');
+});
+
 test('capacity-and-unknown-facts-fail-closed', async (t) => {
   const f = fixture(t, line());
   for (let n = 0; n < 3; n++) {

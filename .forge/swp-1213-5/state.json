@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "swp-1213-5",
+  "title": "SWP-1213-5 CA file opened only from a local disk",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T01:21:37.170Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SWP-1213-5 CA file opened only from a local disk"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T01:21:37.170Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/swp-1213-5\",\"thread\":null,\"backlog\":[\"SWP-1213-5\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/swp-1213-5",
+    "thread": null,
+    "backlog": [
+      "SWP-1213-5"
+    ]
+  }
+}

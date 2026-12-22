@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dispatchWithRecovery } from '../dispatch/checkpoint.mjs';
 import { createStore } from '../dispatch/store.mjs';
-import { effectiveLevel, isPaused } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused } from '../lib/control.mjs';
 import { requiredSteps, validate as validateGate } from '../lib/gate-result.mjs';
 
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
@@ -83,7 +83,7 @@ function factoryDir(env) {
 }
 
 function authority(root, env, run) {
-  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
+  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && actorAllowed(env, 'implement') && !isPaused(env);
 }
 
 function requestFacts(request, env) {

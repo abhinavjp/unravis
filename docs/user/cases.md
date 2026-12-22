@@ -13,7 +13,7 @@ The case list pictures show made-up cases from the capture demo. They are not re
 
 ## Create a case
 
-Press Create a new case. The guide walks you through the steps. Step 1 asks what you are looking at.
+On the start screen, the card Start with your logs has the button Create a new case. Press it. The guide walks you through the steps. Step 1 asks what you are looking at.
 
 ![Create a case, step 1, dark](screenshots/P1/p1-create-1-dark.png)
 ![Create a case, step 1, light](screenshots/P1/p1-create-1-light.png)

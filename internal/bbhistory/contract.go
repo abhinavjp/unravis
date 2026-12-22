@@ -43,6 +43,10 @@ const (
 	StatusRestricted = "restricted"
 )
 
+// ReasonNotApplicable is the fixed reason of a collector_off span whose samples said the collector does not apply on this PC (the recorder's
+// absent list, BL-1230): not installed here, not a failure.
+const ReasonNotApplicable = "not-applicable"
+
 // Statuses lists the closed vocabulary.
 func Statuses() []string {
 	return []string{StatusData, StatusNoEvents, StatusNeverRecorded, StatusCollectorOff, StatusCollectionFailed, StatusExpired, StatusRestricted}
@@ -58,7 +62,7 @@ const (
 	EvidencePolicy       = "policy"
 	EvidenceReader       = "reader"
 	// EvidenceInferred: no record proves it. Reserved for an hour older than the oldest kept file with no removal record (the
-	// manifest keeps its newest 200 events only). H1, the retention ledger, replaces it with proof.
+	// manifest's event list holds at most 200 events). H1, the retention ledger, replaces it with proof.
 	EvidenceInferred = "inferred"
 	// EvidenceLedger: the manifest's removed-hours ledger (H1) names the hour. This is proof.
 	EvidenceLedger = "ledger"

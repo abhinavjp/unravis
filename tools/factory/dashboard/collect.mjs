@@ -18,8 +18,10 @@ import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '.
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
+import { deferralOf } from '../queue.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { isDone, readClosed } from '../lib/derived-done.mjs';
+import { hsState, probeHttp, readBuildInfo } from './homestretch.mjs';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -116,6 +118,9 @@ export function realContext(env = process.env) {
     // The factory runtime checkout (kept on origin/develop by the watchdog): its .forge folder is what the sweep counts.
     runtimeDir: env.UNRAVIS_RUNTIME_DIR ? path.resolve(env.UNRAVIS_RUNTIME_DIR) : path.join(factoryDir, 'runtime'),
     closedFile: path.join(factoryDir, 'closed.json'),
+    // Where Home Stretch is installed (open-homestretch.ps1 and auto-redeploy.ps1 use this folder).
+    hsDir: env.UNRAVIS_HS_DIR ? path.resolve(env.UNRAVIS_HS_DIR) : 'D:\\Projects\\unravis-ci-live',
+    readBuildInfo, httpProbe: probeHttp,
     lockHeld,
     pidAlive: (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } },
     mem: () => ({ total: os.totalmem(), free: os.freemem() }),
@@ -140,7 +145,7 @@ export function realContext(env = process.env) {
   ctx.developFetchedAt = async () => { try { return mtime((await run('git', ['-C', path.join(factoryDir, 'runtime'), 'rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'])).trim()); } catch { return null; } };
   ctx.listProcesses = async () => {
     if (process.platform !== 'win32') throw new Error('the process list needs Windows');
-    const script = `$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='go.exe' OR Name='claude.exe' OR Name='unravis-ci.exe' OR Name='unravis.exe' OR Name='unravis-blackbox.exe' OR Name='git.exe' OR Name='pwsh.exe' OR Name='homestretch.exe' OR Name='homestretch-app.exe'" | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; name=$_.Name; started=$(if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}else{$null}); cmd=$_.CommandLine; rss=[int64]$_.WorkingSetSize; cpuSeconds=[math]::Round(([int64]$_.KernelModeTime+[int64]$_.UserModeTime)/1e7,1) } } | ConvertTo-Json -Compress`;
+    const script = `$ErrorActionPreference='Stop'; Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='go.exe' OR Name='claude.exe' OR Name='unravis-ci.exe' OR Name='unravis.exe' OR Name='unravis-blackbox.exe' OR Name='git.exe' OR Name='pwsh.exe' OR Name='homestretch.exe' OR Name='homestretch-app.exe'" | ForEach-Object { [pscustomobject]@{ pid=$_.ProcessId; name=$_.Name; started=$(if($_.CreationDate){$_.CreationDate.ToUniversalTime().ToString('o')}else{$null}); cmd=$_.CommandLine; path=$_.ExecutablePath; rss=[int64]$_.WorkingSetSize; cpuSeconds=[math]::Round(([int64]$_.KernelModeTime+[int64]$_.UserModeTime)/1e7,1) } } | ConvertTo-Json -Compress`;
     const out = (await ps(script)).trim();
     return asList(out);
   };
@@ -234,24 +239,18 @@ async function stages(ctx) {
 // Home Stretch, the app: which homestretch processes run and the loopback port each really listens on (the launcher's log can name
 // an old port). The link is the bare port: the session code is never read or passed on, so the browser needs that process's
 // session cookie (from opening it once through its launcher), otherwise Home Stretch answers "Open the link printed".
+// BL-1235: the lifecycle state (stopped, ready, unhealthy, conflict, not-installed), the installed build and the actions that fit it
+// come from homestretch.mjs, the same code the actions run, so the page never offers what the action would refuse.
 async function homestretch(ctx, shared) {
-  const now = ctx.now();
   if (!Array.isArray(shared.raw)) throw new Error('cannot tell whether Home Stretch runs: the process list is unavailable');
-  const procs = shared.raw.filter((p) => /^homestretch(-app)?\.exe$/iu.test(String(p.name ?? '')));
-  if (!procs.length) {
-    return { asOf: now, level: 'warn', health: 'blocked', summary: 'Home Stretch app is not running on this PC', data: { apps: [], url: null, start: 'D:\\Projects\\unravis-ci-live\\open-homestretch.ps1 (BL-1222: it checks a fixed port and can start a second copy)' } };
-  }
-  const ports = await ctx.listeningPorts(procs.map((p) => p.pid));
-  const apps = procs.map((p) => {
-    const own = ports.filter((x) => x.pid === p.pid && /^(127\.0\.0\.1|::1)$/u.test(String(x.address)));
-    return { pid: p.pid, name: safe(p.name, 30), started: ms(p.started), port: own.length ? own[0].port : null };
-  });
-  const serving = apps.filter((a) => a.port !== null);
-  const url = serving.length === 1 ? `http://127.0.0.1:${serving[0].port}/` : null;
+  const s = await hsState(ctx, shared.raw);
+  const build = s.install.build ? `installed build ${s.install.build.revision ?? '?'}${s.install.build.time ? ` of ${s.install.build.time.slice(0, 10)}` : ''}` : 'no build info';
+  const word = { ready: 'Home Stretch is ready', stopped: 'Home Stretch app is not running on this PC', unhealthy: 'Home Stretch runs but does not answer', conflict: 'Several Home Stretch copies answer', 'not-installed': 'Home Stretch is not installed' }[s.state];
   return {
-    asOf: now, level: serving.length === 1 ? 'ok' : 'warn', health: serving.length === 1 ? 'healthy' : 'blocked',
-    summary: serving.length === 1 ? `Home Stretch answers on port ${serving[0].port} (pid ${serving[0].pid})` : serving.length ? `${serving.length} Home Stretch copies listen (${serving.map((a) => a.port).join(', ')}): which one is current cannot be told` : `${apps.length} Home Stretch process(es) run but none listens on a loopback port`,
-    data: { apps, url, note: 'The link opens the port the process really listens on. If Home Stretch says "Open the link printed", open it once through its launcher: the session code is not passed through this page.' },
+    asOf: s.asOf, level: s.ready ? 'ok' : 'warn', health: s.ready ? 'healthy' : s.state === 'unhealthy' ? 'failed' : 'blocked',
+    summary: `${word}: ${s.why}; ${build}`,
+    data: { state: s.state, why: s.why, ready: s.ready, url: s.url, port: s.port, install: s.install, apps: s.copies, launcherLogAt: s.launcherLogAt, actions: s.actions,
+      note: 'Open signs in with the launcher\'s link only when hs.log is newer than the running copy and names its port; the link is never part of this reading.' },
   };
 }
 
@@ -395,40 +394,97 @@ function tasks(ctx) { return ctx.listTasks().then((list) => {
   };
 }); }
 
-function release(ctx) {
+// The release data folder's audit log (Release.ps1 appends one JSON line per event). Only the events since the newest lock-acquired
+// matter for the run in progress: its pinned commit (the frozen candidate), its version and its newest event. Unparsable lines are
+// counted, never guessed. Reads the last 256 KiB.
+export function auditTail(file) {
+  let text;
+  try {
+    const fd = fs.openSync(file, 'r');
+    try { const size = fs.fstatSync(fd).size; const len = Math.min(size, 256 * 1024); const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, size - len); text = buf.toString('utf8'); }
+    finally { fs.closeSync(fd); }
+  } catch (error) { if (error.code === 'ENOENT') return null; throw new Error(`audit.jsonl cannot be read (${error.code ?? 'error'})`); }
+  const events = []; let bad = 0;
+  for (const line of text.split(/\r?\n/u)) { if (!line.trim()) continue; try { const e = JSON.parse(line); if (e && typeof e.event === 'string') events.push(e); else bad += 1; } catch { bad += 1; } }
+  let start = -1;
+  for (let i = events.length - 1; i >= 0; i -= 1) if (events[i].event === 'lock-acquired') { start = i; break; }
+  const run = start < 0 ? [] : events.slice(start);
+  const released = run.some((e) => e.event === 'lock-released');
+  const newest = run.length > 1 ? run.at(-1) : null;   // the newest event of this run after lock-acquired
+  const pinned = [...run].reverse().find((e) => e.event === 'pinned' && /^[0-9a-f]{7,40}$/u.test(String(e.commit ?? '')));
+  const version = [...run].reverse().find((e) => typeof e.version === 'string' && e.version)?.version ?? null;
+  const last = run.at(-1) ?? events.at(-1) ?? null;
+  const done = [...events].reverse().find((e) => e.event === 'done' && e.version);
+  return { open: start >= 0 && !released, runId: run[0]?.id ?? null, startedAt: ms(run[0]?.ts), version, candidate: pinned ? String(pinned.commit) : null, pinnedAt: ms(pinned?.ts),
+    pinnedWhy: pinned?.why ?? null, lastEvent: last ? { event: safe(last.event, 30), at: ms(last.ts) } : null, stageEvent: newest ? safe(newest.event === 'run-start' && newest.from ? `run-start from ${newest.from}` : newest.event, 40) : null, lastDone: done ? { version: safe(done.version, 40), at: ms(done.ts) } : null, unparsable: bad };
+}
+
+// The release run, reconciled (BL-1235). state.json is written when a stage finishes, so it lags: on 20 Dec it said "rc.96 done"
+// while rc.97 ran. The run in progress is proven by execution state instead: a held lock or a live lock-info.json holder, and an audit
+// run with no lock-released. state.json is then reported as the last finished record, never as the current state.
+function release(ctx, shared = {}) {
   const dir = ctx.releaseData;
   const now = ctx.now();
   const file = path.join(dir, 'state.json');
-  if (!fs.existsSync(file)) {
-    return { asOf: now, level: 'idle', limitMs: Infinity, summary: 'no release in progress (no state.json in the release data folder)', data: { verdict: 'idle', dataDir: path.basename(path.dirname(dir)) + '/' + path.basename(dir) } };
+  let state = null;
+  if (fs.existsSync(file)) {
+    state = readJson(file);
+    if (typeof state !== 'object' || state === null || Array.isArray(state)) throw new Error('release state.json is not an object');
   }
-  const state = readJson(file);
-  if (typeof state !== 'object' || state === null || Array.isArray(state)) throw new Error('release state.json is not an object');
-  const status = safe(state.status, 30);
+  const held = ctx.lockHeld(path.join(dir, 'run.lock')) || ctx.lockHeld(path.join(dir, 'release.lock'));
+  let info = null;
+  try { info = readJson(path.join(dir, 'lock-info.json')); } catch { /* no lock-info.json: a clean exit removes it */ }
+  let holder = info && Number.isSafeInteger(info.pid) ? { pid: info.pid, started: ms(info.started), alive: ctx.pidAlive(info.pid) } : null;
+  // A live pid is not proof: after a crash lock-info.json stays and Windows reuses pids. A process in the process list that started
+  // after the lock was taken cannot be the holder (2 s for clock rounding), so the run is not shown as running on its account.
+  if (holder?.alive && holder.started != null && Array.isArray(shared.raw)) {
+    const now = shared.raw.find((x) => x.pid === holder.pid);
+    const began = now ? ms(now.started) : null;
+    if (began != null && began > holder.started + 2000) holder = { ...holder, alive: false, reused: true };
+  }
+  let audit = null; let auditError = null;
+  try { audit = auditTail(path.join(dir, 'audit.jsonl')); } catch (error) { auditError = safe(error.message, 100); }
+  const status = state ? safe(state.status, 30) : '';
   const last = lastSignOfLife(dir, state);
   const staleMs = ctx.heartbeatStaleMs ?? HEARTBEAT_STALE;
-  const held = ctx.lockHeld(path.join(dir, 'run.lock')) || ctx.lockHeld(path.join(dir, 'release.lock'));
-  let holder = null;
-  try {
-    const info = readJson(path.join(dir, 'lock-info.json'));
-    if (Number.isSafeInteger(info.pid)) holder = { pid: info.pid, started: ms(info.started), alive: ctx.pidAlive(info.pid) };
-  } catch { /* no lock-info.json: a clean exit removes it */ }
-  const running = status === 'running' || status === 'withdraw-pending';
   const age = now - last;
+  const stateRunning = status === 'running' || status === 'withdraw-pending';
+  const alive = held || !!holder?.alive;
+  // A run is in progress when the record says so, or when the lock and the audit say so although the record lags.
+  const running = stateRunning || (!!info && alive) || (!!audit?.open && alive);
+  // A live or interrupted run without a version yet (an rc slot run before run-start: lock-info's version is empty) is never given the
+  // last finished run's version.
+  const unfinished = running || (!!audit?.open && !!info && !alive);
+  const runVersion = (stateRunning && state.version) || info?.version || (audit?.open ? audit.version : null) || null;
+  const version = unfinished ? (runVersion || 'version not chosen yet') : (state ? state.version : null);
   let verdict; let level;
-  if (running && age >= staleMs && !held && !(holder && holder.alive)) { verdict = 'INTERRUPTED'; level = 'bad'; }
+  if (running && age >= staleMs && !alive) { verdict = 'INTERRUPTED'; level = 'bad'; }
   else if (running && age >= staleMs) { verdict = 'LOCKED, NO SIGN OF LIFE'; level = 'bad'; }
   else if (running) { verdict = 'running'; level = 'ok'; }
+  else if (audit?.open && info && !alive) { verdict = 'INTERRUPTED'; level = 'bad'; }    // the audit run never released its lock and nothing holds it
+  else if (!state) { verdict = 'idle'; level = 'idle'; }
   else if (status === 'done') { verdict = 'done'; level = 'idle'; }
   else if (status === 'withdrawn') { verdict = 'withdrawn'; level = 'idle'; }
   else { verdict = `stopped (${status || 'no status'})`; level = 'bad'; }
+  const lags = running && !stateRunning && state && state.version !== version;
+  const execution = running || verdict === 'INTERRUPTED' ? {
+    // Stage: state.json's own when it runs this version; else the newest audit event of this run; lock-info's (the stage when the lock
+    // was taken, 'Pinned') only last.
+    version: safe(version, 40), stage: safe((stateRunning && state.version === version ? state.stage : '') || (audit?.open ? audit.stageEvent : '') || info?.stage, 40), state: verdict === 'running' ? 'running' : verdict === 'INTERRUPTED' ? 'interrupted' : 'no-sign-of-life',
+    holder, lockHeld: held, startedAt: ms(info?.started) ?? audit?.startedAt ?? null, lastEvent: audit?.lastEvent ?? null,
+    candidate: audit?.open && audit.candidate ? audit.candidate.slice(0, 12) : null, candidateWhy: audit?.open && audit.pinnedWhy ? safe(audit.pinnedWhy, 80) : null,
+    source: [info ? 'lock-info.json' : null, held ? 'run.lock/release.lock held' : null, audit?.open ? 'audit.jsonl run with no lock-released' : null, stateRunning ? 'state.json running' : null].filter(Boolean).join(', '),
+  } : null;
+  const record = state ? { version: safe(state.version, 40), stage: safe(state.stage, 20), status, at: ms(state.updated) } : null;
   const never = !running;       // a finished or stopped release is a record, not a heartbeat: it does not age into STALE
   return {
-    asOf: running ? last : (ms(state.updated) ?? last), level, limitMs: never ? Infinity : staleMs,
-    summary: `${safe(state.version, 40) || 'no version'}: ${verdict}, last finished stage ${safe(state.stage, 20) || 'none'}${running ? `, last sign of life ${Math.round(age / MIN)} min ago` : ''}`,
+    asOf: running ? last : (record?.at ?? (audit?.lastEvent?.at) ?? now), level, limitMs: never ? Infinity : staleMs,
+    summary: execution ? `${execution.version || 'no version'}: ${verdict}${execution.stage ? `, at ${execution.stage}` : ''}${execution.candidate ? `, candidate ${execution.candidate.slice(0, 9)}` : ''}, last sign of life ${Math.round(age / MIN)} min ago${lags ? ` (state.json still shows the last finished run, ${record.version} ${record.status})` : ''}`
+      : record ? `${record.version || 'no version'}: ${verdict}, last finished stage ${record.stage || 'none'}` : 'no release in progress (no state.json and no lock in the release data folder)',
     data: {
-      version: safe(state.version, 40), stage: safe(state.stage, 20), status, verdict, reason: state.reason ? safe(state.reason, 160) : null,
+      version: safe(version, 40), stage: execution?.stage ?? record?.stage ?? null, status, verdict, reason: state?.reason ? safe(state.reason, 160) : null,
       lockHeld: held, lockHolder: holder, lastSignOfLife: last, noAutoResume: fs.existsSync(path.join(dir, 'no-auto-resume')),
+      execution, record, recordLags: !!lags, audit: audit ? { open: audit.open, lastEvent: audit.lastEvent, lastDone: audit.lastDone, unparsable: audit.unparsable } : null, auditError,
     },
   };
 }
@@ -676,12 +732,18 @@ async function backlog(ctx) {
   }
   // Every open Must whose text says it waits on something (the tally's own rule), not only the first 20 open items.
   const mustBlocked = items.filter((i) => i.priority === 'Must' && i.mark === ' ' && !deferred(i) && BLOCKED_TEXT.test(i.text)).map((i) => ({ id: safe(i.id, 20), text: plain(i.text, 160) }));
+  // Ageing and repeated deferrals (drill-down only): every open Must or Should moved to a later rc at least once, most moves and oldest
+  // original rc first. A move is never progress: progress is the ticked (verified) count above.
+  const deferrals = items.filter((i) => (i.priority === 'Must' || i.priority === 'Should') && i.mark === ' ' && !deferred(i))
+    .map((i) => ({ i, d: deferralOf(i.text) })).filter(({ d }) => d.moved >= 1)
+    .sort((a, b) => b.d.moved - a.d.moved || (a.d.originalRc ?? 1e9) - (b.d.originalRc ?? 1e9) || a.i.line - b.i.line)
+    .map(({ i, d }) => ({ id: safe(i.id, 20), priority: i.priority, moved: d.moved, since: d.originalRc ? `rc.${d.originalRc}` : '?', now: d.rc ? `rc.${d.rc}` : '?', built: named.has(i.id), text: plain(i.text.replace(/^\[[^\]]*\]\s*/, ''), 100) }));
   const pct = (t) => (t.total ? Math.round((100 * t.done) / t.total) : 0);
   const line = (p) => `${p} ${tally[p].done} of ${tally[p].total} ticked (${pct(tally[p])}%), ${tally[p].open} open of which ${tally[p].built} named by a develop commit`;
   return {
     asOf: fetchedAt, level: 'ok', health: 'healthy',
     summary: `${line('Must')}; ${line('Should')}`,
-    data: { tally, open, mustBlocked, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
+    data: { tally, open, mustBlocked, deferrals: deferrals.slice(0, 40), deferralCounts: { total: deferrals.length, repeat: deferrals.filter((x) => x.moved >= 2).length, must: deferrals.filter((x) => x.priority === 'Must').length }, developSha: safe(sha, 12), developAt: Number(at) * 1000 || null, rule: 'ticked = [x] (owner rule: only after it works on live data); partial = [~]; named = open, and a develop commit message names its id (built, groomed or only mentioned); deferred = open under a "deferred" heading (not built without the owner\'s go); blocked = open and its text says blocked, waiting or parked' },
   };
 }
 
@@ -716,6 +778,15 @@ function work(ctx) {
     const progress = readOpt(path.join(dir, 'progress.json'));
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, needs: s.needs, requires: s.requires ?? [], ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stopped = fs.existsSync(path.join(dir, 'stop'));
+    // Superseded by a declared pre-change refusal (BL-none, rc self-recovery): it is not "open" and not healthy; it shows what was refused until
+    // a day has passed (a newer packet carries the work, or the bound escalated it and then it is a failed packet, not this).
+    if (progress?.supersededAt) {
+      if (now - ms(progress.supersededAt) > DAY) continue;
+      const sp = progress.superseded ?? {};
+      packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: safe(sp.step ?? 'promote', 40), done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+        status: 'superseded', needs: null, requires: [], reason: safe(`${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
+      continue;
+    }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
     if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
     const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';
@@ -819,6 +890,7 @@ async function rc(ctx) {
   let auto; let why;
   // The installed slot script is a copy; one from before BL-1214 never reads rc-auto.json and acts whenever its task runs.
   let installed = null; try { installed = fs.readFileSync(path.join(ctx.rcslotDir, 'Invoke-RcSlot.ps1'), 'utf8'); } catch { /* not installed */ }
+  const noSupersede = installed !== null && installed.includes('rc-auto.json') && !installed.includes('supersededAt');
   const oldSlot = installed !== null && !installed.includes('rc-auto.json');
   if (oldSlot) { auto = null; why = 'the installed slot script predates rc-auto.json, so the switch is not read: reinstall it (Invoke-RcSlot.ps1 -Install) before enabling the task'; }
   else if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
@@ -848,19 +920,32 @@ async function rc(ctx) {
     holds = list.filter((h) => ['unravis', 'all'].includes(String(h.project).toLowerCase()) && !h.liftedAt && ms(h.start) !== null && ms(h.start) <= now && (ms(h.end) === null || ms(h.end) > now))
       .map((h) => ({ id: safe(h.id, 40), project: safe(h.project, 20), reason: safe(h.reason, 120), end: ms(h.end) }));
   } catch (error) { holdsError = safe(error.message, 100); }
+  // BL-none (RECOVERY-AUDIT F10): the slot's own outcome and the watchdog's release-stalled episodes decide health before any "ready" wording.
+  const slotRun = readOpt(path.join(ctx.rcslotDir, 'status.json'));
+  const slotInfo = slotRun ? { outcome: safe(slotRun.outcome, 20), at: safe(slotRun.at, 30), reason: safe(slotRun.reason, 240), repeats: Number(slotRun.repeats) || 1, since: slotRun.since ? safe(slotRun.since, 30) : null } : null;
+  const slotAt = slotInfo ? ms(slotInfo.at) : null;
+  const slotFailing = Boolean(slotInfo && slotInfo.outcome === 'failed');
+  const esc = readOpt(path.join(ctx.factoryDir, 'escalation.json'));
+  const escAt = esc ? ms(esc.generatedAt) : null; const escStale = escAt === null || now - escAt > 30 * 60_000; // the episodes are only as fresh as the watchdog's last pass
+  const stalls = (Array.isArray(esc?.open) ? esc.open : []).filter((e) => String(e.id).startsWith('rcstall:')).map((e) => ({ id: safe(e.id, 60), since: ms(e.since), cause: safe((e.evidence ?? [])[0], 60), evidence: safe((e.evidence ?? [])[1], 200), action: safe(e.suggestedAction, 200) }));
+  const slotNote = slotInfo ? `rc slot last said ${slotInfo.outcome}${slotInfo.repeats > 1 ? ` ${slotInfo.repeats} times unchanged since ${slotInfo.since}` : ''}: ${slotInfo.reason}` : 'rc slot status.json missing';
   // The mandatory release gates: what really refuses a release (Invoke-RcSlot.ps1, Promote-Develop.ps1, Release.ps1). Everything else
   // the page shows about checks (Home Stretch's own develop runs, pull request checks into develop) is advisory: it holds no release.
   const gates = [
-    { id: 'github-ci', name: 'GitHub ci.yml passed on develop', source: 'Invoke-RcSlot.ps1 step 4, Release.ps1 Wait-CiGreen', state: ciRun ? (ciRun.conclusion === 'success' ? 'pass' : 'fail') : 'unknown', detail: ciRun ? `${ciRun.conclusion} on ${ciRun.sha}` : (ciError ?? 'no finished run found') },
-    { id: 'auto', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
-    { id: 'slot', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
-    { id: 'hold', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
-    { id: 'packet', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
+    { id: 'github-ci', scope: 'cut', name: 'GitHub ci.yml passed on develop', source: 'Invoke-RcSlot.ps1 step 4, Release.ps1 Wait-CiGreen', state: ciRun ? (ciRun.conclusion === 'success' ? 'pass' : 'fail') : 'unknown', detail: ciRun ? `${ciRun.conclusion} on ${ciRun.sha}` : (ciError ?? 'no finished run found') },
+    { id: 'slot-version', scope: 'cut', name: 'Installed slot script knows superseded rc packets', source: 'Invoke-RcSlot.ps1 copy in rcslot', state: noSupersede ? 'fail' : 'pass', detail: noSupersede ? 'reinstall needed: the installed slot script treats a packet refused by promote as open (the slot stays busy); run Invoke-RcSlot.ps1 -Install from a normal terminal' : 'current' },
+    { id: 'auto', scope: 'next', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
+    { id: 'slot', scope: 'next', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
+    { id: 'hold', scope: 'cut', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
+    { id: 'slot-outcome', scope: 'cut', name: 'The rc slot is not failing and no release-stalled episode is open', source: 'rcslot/status.json, factory/escalation.json (rcstall:*)', state: slotFailing || stalls.length ? 'fail' : !slotInfo || escStale ? 'unknown' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : escStale && slotInfo && !slotFailing ? `${slotNote}; watchdog escalation.json is missing or older than 30 min, so open episodes are not known` : slotNote },
+    { id: 'packet', scope: 'cut', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
   ];
   const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;
   const green = ciRun?.conclusion === 'success';
   let readiness; let health;
-  if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
+  if (stalls.length) { readiness = `RELEASE STALLED (${stalls.length} watchdog episode(s): ${stalls.map((x) => x.id).join(', ')}); ${slotNote}`; health = 'failed'; }
+  else if (slotFailing) { readiness = `not ready: ${slotNote}`; health = 'failed'; }
+  else if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
   else if (open.length) { readiness = `rc packet ${open[0].id} in progress (step ${open[0].step}, ${open[0].status})`; health = 'healthy'; }
   else if (ahead === 0) { readiness = `nothing new: develop is not ahead of ${tag}`; health = 'healthy'; }
   else if (ciRun && !green) { readiness = `not ready: newest finished develop push run of GitHub Actions ci.yml is ${ciRun.conclusion} (${ciRun.sha})`; health = 'blocked'; }
@@ -870,7 +955,7 @@ async function rc(ctx) {
   return {
     asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: (cadence || oldSlot) && health === 'healthy' ? 'blocked' : health,
     summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
-    data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, ahead, aheadError, developCi: ciRun, ciError,
+    data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, slotRun: slotInfo, slotAt, stalls, ahead, aheadError, developCi: ciRun, ciError,
       auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence, gates, holds },
   };
 }
@@ -914,6 +999,35 @@ const SOURCES = [
   { id: 'resources', title: 'Machine resources', source: 'disk free, memory, factory/resource/state.json', fn: resources },
 ];
 
+// ---- release truth (BL-1235) -----------------------------------------------------------------------------------------------------
+// One reconciled answer to "where is the release", built from the panels above, each part labelled with its reading (live, stale,
+// last-known, missing) and its source. Mandatory = a gate a release script refuses on; advisory = a failure no release script reads.
+// While a run executes, the rc panel's readiness names that run instead of "ready to cut", and the switch and slot gates are reported
+// as blockers of the next scheduled release only. The rc panel's data is replaced by a copy (the cached reading is never changed).
+export function reconcileRelease(byId) {
+  const rc = byId.rc; const rel = byId.release;
+  const part = (panel, value) => ({ ...value, reading: panel?.reading ?? (panel?.status === 'OK' ? 'live' : panel?.status === 'STALE' ? 'stale' : 'missing'), source: panel?.source ?? null, asOf: panel?.asOf ?? null });
+  const rcd = rc?.data ?? null; const reld = rel?.data ?? null;
+  const exec = reld?.execution ?? null;
+  const latestPublished = part(rc, rcd?.latest ? { tag: rcd.latest.tag, publishedAt: rcd.latest.publishedAt, sinceHours: rcd.latest.sinceHours } : { tag: null });
+  const currentExecution = part(rel, exec ? { ...exec } : { state: reld ? 'none' : 'unknown', lastFinished: reld?.record ?? null });
+  const frozenCandidate = part(rel, exec?.candidate ? { commit: exec.candidate, why: exec.candidateWhy, version: exec.version } : { commit: null, why: exec ? 'the run has not pinned a commit yet' : 'no run in progress' });
+  const nextScheduled = part(rc, rcd ? { at: rcd.nextAt ?? null, text: rcd.next ?? null, auto: rcd.auto?.enabled ?? null } : { at: null, text: null });
+  const gates = Array.isArray(rcd?.gates) ? rcd.gates : [];
+  const mandatory = gates.filter((g) => g.state !== 'pass').map((g) => ({ id: g.id, name: g.name, state: g.state, detail: g.detail, source: g.source, blocks: g.scope === 'next' ? 'next scheduled release' : exec?.state === 'running' ? 'the next cut (the run in progress has its own pinned commit)' : 'any cut' }));
+  const advisory = [];
+  for (const d of byId.ci?.data?.develop ?? []) if (d.conclusion === 'failure') advisory.push({ id: `ci:${d.workflow}`, name: `This PC (Home Stretch) failed ${d.workflow} on ${d.sha}`, source: 'Home Stretch store (no release script reads it)' });
+  for (const r of byId.prs?.data?.rows ?? []) if (r.tally?.fail && !(r.required ?? []).some((c) => c.state === 'fail')) advisory.push({ id: `pr:${r.number}`, name: `PR #${r.number} fails ${(r.failing ?? []).join(', ')}`, source: 'gh pr list (no release script reads pull requests into develop)' });
+  if (rc && rcd && exec && exec.state === 'running') {
+    const where = `${exec.version} is being released now (${exec.stage || 'stage unknown'}${exec.candidate ? `, candidate ${exec.candidate.slice(0, 9)}` : ''})`;
+    rc.data = { ...rcd, executing: { version: exec.version, stage: exec.stage, candidate: exec.candidate }, readiness: where, cadence: null };
+    if (rc.health === 'blocked' && !rcd.auto?.oldSlot && !gates.some((g) => g.scope === 'cut' && g.state === 'fail')) { rc.health = 'healthy'; if (rc.level === 'warn') rc.level = 'ok'; }
+    rc.summary = `latest ${rcd.latest?.tag}; ${where}; next: ${rcd.nextAt ? 'slot at ' + new Date(rcd.nextAt).toISOString().slice(11, 16) + ' UTC' : rcd.auto?.enabled ? 'not scheduled' : 'automatic release OFF'}`;
+  }
+  return { latestPublished, currentExecution, frozenCandidate, nextScheduled, mandatory, advisory,
+    rule: 'Latest published: gh release list. Current execution: lock-info.json, the release locks, the holder pid and audit.jsonl since the newest lock-acquired (state.json lags: it is written when a stage finishes). Frozen candidate: the audit pinned commit of that run. Next scheduled: rc-auto.json and the rc slot task. Mandatory: gates the rc slot, Promote-Develop.ps1 or Release.ps1 refuse on; advisory: failures no release script reads.' };
+}
+
 export function createCollector(ctx) {
   const memo = new Map();   // id -> { at, value } last good result
   const fresh = new Map();  // id -> { at, result|error } for ttl
@@ -939,16 +1053,16 @@ export function createCollector(ctx) {
       const age = now - result.asOf;
       const stale = age > limitMs;
       const status = stale ? 'STALE' : 'OK'; const level = stale ? 'bad' : result.level;
-      return { ...base, limitMs: Number.isFinite(limitMs) ? limitMs : null, status, asOf: result.asOf, ageMs: Math.max(0, age), level, health: healthOf({ status, level, health: result.health }),
+      return { ...base, limitMs: Number.isFinite(limitMs) ? limitMs : null, status, reading: stale ? 'stale' : 'live', asOf: result.asOf, ageMs: Math.max(0, age), level, health: healthOf({ status, level, health: result.health }),
         summary: result.summary, reason: stale ? `source time is ${Math.round(age / MIN)} min old; limit is ${Math.round(limitMs / MIN)} min` : null, data: result.data };
     } catch (error) {
       if (def.id === 'processes') shared.raw = null;
       const reason = safe(error.message, 260);
       const last = memo.get(def.id);
       if (last) {
-        return { ...base, status: 'STALE', asOf: last.asOf, ageMs: Math.max(0, now - last.asOf), level: 'bad', health: 'stale', summary: `${last.summary} (OLD: ${reason})`, reason: `refresh failed: ${reason}; showing the last good read`, data: last.data };
+        return { ...base, status: 'STALE', reading: 'last-known', asOf: last.asOf, ageMs: Math.max(0, now - last.asOf), level: 'bad', health: 'stale', summary: `${last.summary} (OLD: ${reason})`, reason: `refresh failed: ${reason}; showing the last good read`, data: last.data };
       }
-      return { ...base, status: 'UNAVAILABLE', asOf: null, ageMs: null, level: 'bad', health: 'unavailable', summary: reason, reason, data: null };
+      return { ...base, status: 'UNAVAILABLE', reading: 'missing', asOf: null, ageMs: null, level: 'bad', health: 'unavailable', summary: reason, reason, data: null };
     }
   }
 
@@ -959,6 +1073,7 @@ export function createCollector(ctx) {
     const rest = await Promise.all(SOURCES.filter((s) => s.id !== 'processes').map((s) => one(s)));
     const byId = Object.fromEntries([procPanel, ...rest].map((p) => [p.id, p]));
     const panels = SOURCES.map((s) => byId[s.id]);
+    const releaseTruth0 = reconcileRelease(byId);
     const failures = [];
     // Every listed item carries the five-word label, its panel's source and the time that source was true.
     const add = (panel, severity, label, text, ref = null) => { const p = byId[panel]; failures.push({ panel, severity, label, text, source: p.source, asOf: p.asOf, ref }); };
@@ -982,11 +1097,12 @@ export function createCollector(ctx) {
     // The watchdog's own episode for the app already says it is down: not listed twice.
     if (ok('homestretch') && byId.homestretch.health !== 'healthy' && !(byId.watchdog.data?.open ?? []).some((e) => e.id === 'dep:homestretch-app')) add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
     for (const i of staged.values()) if (i.blockers.length && !listed.has(i.item)) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
-    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
+    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, byId.rc.data.executing ? `Release: the next cut is held by ${(byId.rc.data.gates ?? []).filter((g) => g.state === 'fail').map((g) => g.name).join('; ') || 'an unknown gate'} (the run in progress has its own pinned commit)` : `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
+    const releaseTruth = releaseTruth0;
     const notOk = panels.filter((p) => p.status !== 'OK').length;
     const counts = Object.fromEntries(HEALTH.map((h) => [h, panels.filter((p) => p.health === h).length]));
-    return { generatedAt: ctx.now(), tookMs: ctx.now() - started, host: os.hostname().toLowerCase(), overall: { notOk, panels: panels.length, health: counts, healthy: notOk === 0 && failures.every((f) => f.severity === 'warn') }, panels, failures };
+    return { generatedAt: ctx.now(), tookMs: ctx.now() - started, host: os.hostname().toLowerCase(), overall: { notOk, panels: panels.length, health: counts, healthy: notOk === 0 && failures.every((f) => f.severity === 'warn') }, releaseTruth, panels, failures };
   };
 }
 

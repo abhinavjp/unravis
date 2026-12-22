@@ -304,6 +304,11 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
 		hint:      "browse a narrower folder",
 	},
+	"audit_get_mongo_versions": {
+		rows:      "servers",
+		untrusted: []string{"servers[].label", "servers[].current.version", "servers[].change.from.version", "servers[].change.to.version", "servers[].change.offer"},
+		stable:    []string{"servers", "waiting", "truncated", "note"},
+	},
 	"update_status": {
 		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
@@ -348,8 +353,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog"},
 		hint:      "ask for a shorter window",
 	},
 }

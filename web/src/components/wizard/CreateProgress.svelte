@@ -197,8 +197,8 @@
                       <ZoneChoice kind={item.kind} host={pickedHost(item.key)} name={item.name} onChange={(label) => pickHost(item.key, label)} />
                     {/if}
                     <span class="row-actions">
-                      <button type="button" class="secondary-button" aria-label={tryAgainLabel(item.name)} onclick={() => void retryOne(item.key)}>{CREATE_TEXT.rowTry}</button>
-                      <button type="button" class="quiet-button" aria-label={leaveOutLabel(item.name)} onclick={() => void leaveOut(item.key)}>{CREATE_TEXT.rowLeaveOut}</button>
+                      <button type="button" class="secondary-button" data-row-try aria-label={tryAgainLabel(item.name)} onclick={() => void retryOne(item.key)}>{CREATE_TEXT.rowTry}</button>
+                      <button type="button" class="quiet-button" data-row-leave-out aria-label={leaveOutLabel(item.name)} onclick={() => void leaveOut(item.key)}>{CREATE_TEXT.rowLeaveOut}</button>
                     </span>
                   {/if}
                 </td>
@@ -224,18 +224,18 @@
       <button type="button" class="primary-button" onclick={() => void createNow()}>{CREATE_TEXT.lockedButton}</button>
     {:else if finished && submit.caseId}
       {#if summary.imported > 0 && onTimeline}
-        <button type="button" class="primary-button" onclick={() => { opened = true; onTimeline(submit.caseId); }}>{CREATE_TEXT.openTimeline}</button>
+        <button type="button" class="primary-button" data-open-timeline onclick={() => { opened = true; onTimeline(submit.caseId); }}>{CREATE_TEXT.openTimeline}</button>
       {/if}
-      <button type="button" class={summary.imported > 0 && onTimeline ? 'secondary-button' : 'primary-button'} onclick={() => { opened = true; onOpen(submit.caseId); }}>{openLabel}</button>
+      <button type="button" class={summary.imported > 0 && onTimeline ? 'secondary-button' : 'primary-button'} data-open-case onclick={() => { opened = true; onOpen(submit.caseId); }}>{openLabel}</button>
       {#if addableNames.length > 1}
         <button type="button" class="secondary-button" disabled={busy} onclick={() => void addAll()}>{COMPUTER_FIX_TEXT.addAll(addableNames.length)}</button>
       {/if}
       {#if failedKeys.length > 0}
-        <button type="button" class="secondary-button" disabled={busy} onclick={() => void retryAll()}>{CREATE_TEXT.retryFailed}</button>
-        <button type="button" class="quiet-button" disabled={busy} onclick={() => void removeRejected()}>{CREATE_TEXT.removeRejected}</button>
+        <button type="button" class="secondary-button" data-retry-failed disabled={busy} onclick={() => void retryAll()}>{CREATE_TEXT.retryFailed}</button>
+        <button type="button" class="quiet-button" data-remove-rejected disabled={busy} onclick={() => void removeRejected()}>{CREATE_TEXT.removeRejected}</button>
       {/if}
       {#if onAddMore}
-        <button type="button" class="quiet-button" onclick={() => { opened = true; onAddMore(submit.caseId); }}>{CREATE_TEXT.addMore}</button>
+        <button type="button" class="quiet-button" data-add-more onclick={() => { opened = true; onAddMore(submit.caseId); }}>{CREATE_TEXT.addMore}</button>
       {/if}
     {/if}
   </div>

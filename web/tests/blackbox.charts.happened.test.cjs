@@ -58,7 +58,8 @@ test('a restart note alone (too short to be a gap) is still listed, with the pla
   const { items } = h.happenedItems(base({ markers: [{ t: '2026-11-18T06:12:10Z', kind: 'restart', detail: 'after-stop' }] }));
   assert.equal(items.length, 1);
   assert.equal(items[0].kind, 'restart');
-  assert.equal(items[0].detail, 'The earlier run had stopped cleanly.');
+  assert.equal(items[0].detail, 'The earlier run had stopped cleanly. Nothing for you to do.');
+  assert.equal(items[0].title, 'Clean stop and restart');
   // an unknown detail code is not shown
   assert.equal(h.happenedItems(base({ markers: [{ t: '2026-11-18T06:12:10Z', kind: 'restart', detail: '<b>x</b>' }] })).items[0].detail, '');
 });
@@ -374,7 +375,7 @@ test('recorder notes of the kinds "throttled" and "scheduled" are worded, not sh
   ] }));
   assert.equal(items.length, 1, 'the by-design note sits in its own list');
   assert.equal(items[0].kind, 'held');
-  assert.equal(items[0].title, 'A reading was held back: Watched programs\u2019 processor and memory');
+  assert.equal(items[0].title, 'Held back: Watched programs\u2019 processor and memory');
   assert.doesNotMatch(items[0].title, /Recorder note/);
   assert.deepEqual(byDesign.parts, [{ group: 'facts', part: 'Server details', every: 'once an hour' }]);
   assert.equal(h.happenedItems(base()).byDesign.parts.length, 0);

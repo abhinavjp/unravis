@@ -298,6 +298,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"a connection check writes its connect to the Servers audit log like any other Servers read", "at most 6 Servers calls a minute, one at a time", "a broken audit chain is an answer (ok false), not an error"},
 		Refuses: []string{"sign-in secrets, user names, host keys, addresses, folder paths and driver text; an AI host with a limited grant"},
 	},
+	"audit_get_mongo_versions": {
+		Summary: "Which MongoDB each audit server ran when a source was last opened on it, the driver path that reads it (modern, mongo-3.4 or none), the plain version note and warning, and a version change that waits for the person. The version is checked when a source opens: at start-up after an install or an update, and at every connect, read-only.",
+		Needs:   []string{"app"},
+		Example: `{}`,
+		Limits:  []string{"at most 256 servers are remembered; the one seen longest ago goes first", "in this build a change that needs another driver path does not close the source: it still opens as before, and the change waits for the person's accept"},
+		Refuses: []string{"accepting a change (the person's own command, unravis sources mongo-versions accept --key KEY), addresses, user names and passwords; an AI host with a limited grant"},
+	},
 	"update_status": {
 		Summary: "Is this Unravis behind the newest release? The Updates panel as a read: status (latest, available, unreachable, unverified, dev or none), the version it runs, the newest version of the signed release feed, the channel, when it last looked, the automatic-check settings, how a download or install stands, why a newer release is held back and what the last unattended update did. check false (the default) reads what the app already knows, with no network call; check true asks the signed release feed once now. Never downloads, installs or changes a setting. Answers the fleet question: which servers are behind.",
 		Needs:   []string{"app"},
@@ -900,6 +907,19 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis update check -o json",
 		Limits:  []string{"one request to the signed release feed", "at most 6 update calls a minute, one at a time"},
 		Refuses: []string{"download, install and a change of the update settings"},
+	},
+	"sources mongo-versions list": {
+		Needs:   []string{"app"},
+		Example: "unravis sources mongo-versions list -o json",
+		Limits:  []string{"at most 256 servers are remembered", "it reads the app's own memory and never talks to a MongoDB server"},
+		Refuses: []string{"addresses, user names and passwords"},
+	},
+	"sources mongo-versions accept": {
+		Changes: "records the accepted driver path of one server in Unravis's own sealed MongoDB version memory; nothing on the MongoDB server",
+		Needs:   []string{"app"},
+		Example: "unravis sources mongo-versions accept --key 0123456789abcdef",
+		Limits:  []string{"one waiting change of one server at a time", "it changes only Unravis's own memory, never the MongoDB server"},
+		Refuses: []string{"a key with no change waiting (NOT_FOUND); an AI tool or Code mode (the accept is the person's decision)"},
 	},
 	"sources show": {
 		Needs:   []string{"sources"},

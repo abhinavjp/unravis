@@ -256,6 +256,9 @@ type srvPullBody struct {
 	Pattern string `json:"pattern"`
 	// SinceHours limits the pull to files written in the last so many hours; 0 means no limit.
 	SinceHours int `json:"sinceHours"`
+	// From and To are an absolute window, RFC 3339 with a zone, from included and to not included; both or neither, never with SinceHours.
+	From string `json:"from"`
+	To   string `json:"to"`
 	// Resume is the id of an interrupted job of this server to carry on.
 	Resume string `json:"resume"`
 	Fresh  bool   `json:"fresh"`
@@ -838,15 +841,26 @@ func (h *handler) srvBrowse(w http.ResponseWriter, r *http.Request, id string) {
 	}{b.Dir, files}, 4<<20)
 }
 
-func (h *handler) srvRequest(b srvPullBody) (pull.Request, bool) {
+func (h *handler) srvRequest(b srvPullBody) (pull.Request, string) {
 	req := pull.Request{Kind: b.Kind, Dir: b.Dir, Pattern: b.Pattern}
 	if b.SinceHours < 0 || b.SinceHours > srvMaxSinceHours {
-		return req, false
+		return req, "That time range is not valid."
+	}
+	if b.From != "" || b.To != "" {
+		if b.SinceHours != 0 {
+			return req, "Use either a number of hours or a from and to time, not both."
+		}
+		f, t, problem := pull.ParseWindow(b.From, b.To, h.servers.now())
+		if problem != "" {
+			return req, problem
+		}
+		req.Since, req.Until = f, t
+		return req, ""
 	}
 	if b.SinceHours > 0 {
 		req.Since = h.servers.now().Add(-time.Duration(b.SinceHours) * time.Hour)
 	}
-	return req, true
+	return req, ""
 }
 
 func (h *handler) srvPlan(w http.ResponseWriter, r *http.Request, id string) {
@@ -857,9 +871,9 @@ func (h *handler) srvPlan(w http.ResponseWriter, r *http.Request, id string) {
 	if !decodeJSON(w, r, &b) {
 		return
 	}
-	req, ok := h.srvRequest(b)
-	if !ok {
-		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: "That time range is not valid.", Reason: "invalid"}, 4096)
+	req, bad := h.srvRequest(b)
+	if bad != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: bad, Reason: "invalid"}, 4096)
 		return
 	}
 	rec, ok := h.srvAuditBefore(w, r, id, "plan", b.Machine, b.Dir)
@@ -1079,9 +1093,9 @@ func (h *handler) srvPullStart(w http.ResponseWriter, r *http.Request, id string
 	if !decodeJSON(w, r, &b) {
 		return
 	}
-	req, ok := h.srvRequest(b)
-	if !ok {
-		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: "That time range is not valid.", Reason: "invalid"}, 4096)
+	req, bad := h.srvRequest(b)
+	if bad != "" {
+		writeJSON(w, http.StatusUnprocessableEntity, srvFailure{Error: bad, Reason: "invalid"}, 4096)
 		return
 	}
 	e, err := h.servers.deps.Reg.Get(id)

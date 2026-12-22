@@ -11,7 +11,10 @@ const CLOSED = 'Night batch overrun, 10 October';
 async function hub(page: Page, caseTitle: string, tab: string) {
   await goHome(page);
   await openCase(page, caseTitle);
-  await page.getByRole('tab', { name: tab, exact: true }).click();
+  // The section tabs of the Sources hub, pressed by their hook; the name picks which one.
+  const tabButton = page.locator('[data-hub-tab]').and(page.getByRole('tab', { name: tab, exact: true }));
+  await tabButton.click();
+  await expect(tabButton).toHaveAttribute('aria-selected', 'true');
   const panel = page.getByRole('tabpanel');
   await expect(panel).toBeVisible();
   return panel;
@@ -32,14 +35,15 @@ async function setTimes(f: Panel, t: { is?: string; ie?: string; rs?: string; re
 async function readDay(page: Page, panel: Panel, db: string, kind: 'sql' | 'mongo') {
   const f = form(panel);
   if (kind === 'sql') {
-    const again = panel.getByRole('button', { name: 'Add a SQL Server' });
+    const again = panel.locator('[data-step-add-sql]');
     await expect(again.or(f)).toBeVisible();
     if (await again.count()) await again.click();
   }
   await expect(f).toBeVisible();
   await f.getByLabel('Audit database', { exact: true }).fill(db);
   await setTimes(f, WIN);
-  await f.getByRole('button', { name: 'Read this day' }).click();
+  await expect(f.locator('[data-lane-read]')).toHaveText('Read this day');
+  await f.locator('[data-lane-read]').click();
   await expect(panel.locator('[data-notice]')).toHaveText('Read and added to the case.');
 }
 
@@ -75,11 +79,12 @@ test('GUIDE-24a: the case that read nothing says so on Step 7, never that a chec
   // Add another day opens the read form on this same step; no request is made until Read this day is pressed.
   const posts: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && !r.url().endsWith('/api/client-log')) posts.push(r.url()); });
-  await panel.getByRole('button', { name: 'Add another day' }).click();
+  await panel.locator('[data-nothing-add-day]').click();
   await expect(form(panel)).toBeVisible();
   expect(posts).toEqual([]);
   // Add data leads to the list of kinds.
-  await panel.getByRole('button', { name: 'Add data', exact: true }).click();
+  await expect(panel.locator('[data-nothing-add-data]')).toHaveText('Add data');
+  await panel.locator('[data-nothing-add-data]').click();
   await expect(page.getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
   expect(posts).toEqual([]);
 });
@@ -121,6 +126,11 @@ test('GUIDE-23a: with no SQL day in the case, Add another day says to read one f
   await expect(panel.getByText('The case holds no SQL Server day yet. Read one first, then add another.')).toBeVisible();
   await expect(panel.getByText('Only sources that can be read by day are offered.')).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Read this day' })).toHaveCount(0);
+  // Read a SQL Server day takes the person to the Read SQL Server section, where the form is.
+  await expect(panel.locator('[data-read-first]')).toHaveText('Read a SQL Server day');
+  await panel.locator('[data-read-first]').click();
+  await expect(page.locator('[data-hub-tab="sql"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(form(page.getByRole('tabpanel'))).toBeVisible();
 });
 
 test('GUIDE-22: with nothing read, Step 7 says Cannot test yet, offers the read form and shows the grant script that is never run', async ({ page }) => {
@@ -178,14 +188,23 @@ test('GUIDE-22b: the grant panel fills in the login and database, switches betwe
   await expect(script).toContainText('USE [AuditDb]');
   for (const word of ['VIEW SERVER PERFORMANCE STATE', 'VIEW ANY ERROR LOG', 'VIEW DATABASE PERFORMANCE STATE']) await expect(script).toContainText(word);
   await expect(grant.locator('[data-version-note]')).toContainText('Do not run the 2019 script here.');
-  await grant.getByRole('button', { name: 'SQL Server 2019 or earlier' }).click();
-  await expect(grant.getByRole('button', { name: 'SQL Server 2019 or earlier' })).toHaveAttribute('aria-pressed', 'true');
+  const v2019 = grant.locator('[data-grant-version="2019"]');
+  await expect(v2019).toHaveText('SQL Server 2019 or earlier');
+  await v2019.click();
+  await expect(v2019).toHaveAttribute('aria-pressed', 'true');
   await expect(grant.locator('[data-version-note]')).toContainText('Do not run the 2022 script here.');
   await expect(script).toContainText('VIEW SERVER STATE');
   await expect(script).toContainText('VIEW DATABASE STATE');
   await expect(script).not.toContainText('VIEW SERVER PERFORMANCE STATE');
   await expect(script).not.toContainText('VIEW DATABASE PERFORMANCE STATE');
   await expect(script).toContainText('svc_unravis');
+  // And back to 2022: the newer permission names return.
+  const v2022 = grant.locator('[data-grant-version="2022"]');
+  await expect(v2022).toHaveText('SQL Server 2022 or later');
+  await v2022.click();
+  await expect(v2022).toHaveAttribute('aria-pressed', 'true');
+  await expect(script).toContainText('VIEW SERVER PERFORMANCE STATE');
+  await expect(grant.locator('[data-version-note]')).toContainText('Do not run the 2019 script here.');
   // A login that is really a command is not put into the script.
   await grant.getByLabel('Login to give the permissions to', { exact: true }).fill('bad]; DROP LOGIN x;--');
   await expect(script).not.toContainText('DROP LOGIN');
@@ -198,7 +217,8 @@ test('GUIDE-22c: Copy script puts the shown script on the clipboard and says so'
   const grant = panel.getByRole('region', { name: 'Permissions to give the login' });
   const script = grant.locator('pre.script');
   await expect(script).toContainText('VIEW SERVER PERFORMANCE STATE');
-  await grant.getByRole('button', { name: 'Copy script' }).click();
+  await expect(grant.locator('[data-grant-copy]')).toHaveText('Copy script');
+  await grant.locator('[data-grant-copy]').click();
   await expect(grant.getByText('Copied. Paste it into SSMS.')).toBeVisible();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   const flat = (t: string) => t.replace(/\s+/g, ' ').trim();
@@ -212,7 +232,7 @@ test('GUIDE-22d: reading AuditDb adds a Ready day with the read message and list
   page.on('request', (r) => { if (r.method() === 'POST' && !r.url().endsWith('/api/client-log')) posts.push(r.url()); });
   await f.getByLabel('Audit database', { exact: true }).fill('AuditDb');
   await setTimes(f, WIN);
-  await f.getByRole('button', { name: 'Read this day' }).dblclick();
+  await f.locator('[data-lane-read]').dblclick();
   await expect(panel.locator('[data-notice]')).toHaveText('Read and added to the case.');
   expect(posts.length).toBe(1);
   await expect(panel.getByRole('heading', { name: 'Days read' })).toBeVisible();
@@ -226,13 +246,19 @@ test('GUIDE-22d: reading AuditDb adds a Ready day with the read message and list
   await expect(panel.getByRole('button', { name: 'Read this day' })).toHaveCount(0);
 });
 
-test('GUIDE-22e: NoGrantDb reads Partly ready, names the missing permission with a To fix script and answers no question as a pass', async ({ page }) => {
+test('GUIDE-22e: NoGrantDb reads Partly ready, names the missing permission with a To fix script and answers no question as a pass', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const panel = await hub(page, OPEN, 'Read SQL Server');
   await readDay(page, panel, 'NoGrantDb', 'sql');
   await expect(panel.getByText('Partly ready', { exact: true }).first()).toBeVisible();
   await expect(panel.getByText('Cannot read this yet: the login is missing VIEW DATABASE PERFORMANCE STATE.').first()).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'To fix' }).first()).toBeVisible();
   await expect(panel.locator('pre.script').first()).toContainText('USE [NoGrantDb]');
+  // The To fix script can be copied from where it is shown.
+  const fixCopy = panel.locator('[data-fix-copy]').first();
+  await expect(fixCopy).toHaveText('Copy script');
+  await fixCopy.click();
+  await expect(panel.getByText('Copied. Paste it into SSMS.').first()).toBeVisible();
   await expect(panel.getByText(/\bpassed\b/i)).toHaveCount(0);
 });
 
@@ -249,7 +275,8 @@ test('GUIDE-22f: EmptyDb reads Cannot test yet, shows Nothing could be read and 
   await expect(panel.locator('[data-source]')).toHaveCount(3);
 });
 
-test('GUIDE-22g: Step 8 reads Mongo AuditDb as Ready, NoGrantDb as Partly ready with a To fix, and ProfilerOffDb with the Switched on guide', async ({ page }) => {
+test('GUIDE-22g: Step 8 reads Mongo AuditDb as Ready, NoGrantDb as Partly ready with a To fix, and ProfilerOffDb with the Switched on guide', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const panel = await hub(page, OPEN, 'Read MongoDB');
   await expect(panel.locator('[data-no-source]')).toContainText('No MongoDB server has been read for this case yet');
   await readDay(page, panel, 'AuditDb', 'mongo');
@@ -263,6 +290,11 @@ test('GUIDE-22g: Step 8 reads Mongo AuditDb as Ready, NoGrantDb as Partly ready 
   await expect(panel.getByText('The profiler is off for this database').first()).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'Switched on?' })).toBeVisible();
   for (const name of ['Check that it is on', 'Switch it on (you run it)', 'Switch it off again']) await expect(panel.getByText(name).first()).toBeVisible();
+  // Each profiler command has its own Copy script; the first one copies and says so.
+  const profilerCopy = panel.locator('[data-profiler-copy]').first();
+  await expect(profilerCopy).toHaveText('Copy script');
+  await profilerCopy.click();
+  await expect(panel.getByText('Copied. Paste it into SSMS.').first()).toBeVisible();
   // A Mongo read is never offered by day.
   await expect(panel.getByRole('button', { name: 'Add another day' })).toHaveCount(0);
 });
@@ -378,5 +410,58 @@ test('GUIDE-23d: a reversed range, a zero-length range, seconds and zone letters
   await expect(problem).toHaveText(badTime);
   await tryTimes('2026-10-25 08:45', '2026-10-25 09:00 UTC');
   await expect(problem).toHaveText(badTime);
+  expect(posts).toEqual([]);
+});
+
+// BBMX-2: the buttons of Step 7 and Add another day that no test above presses. They run last: the open case now holds several days.
+test('GUIDE-25: Show on a day in Days read shows that day and marks only it as shown', async ({ page }) => {
+  const panel = await hub(page, OPEN, 'Read SQL Server');
+  const shows = panel.locator('[data-day-show]');
+  await expect.poll(() => shows.count()).toBeGreaterThan(1);
+  const pressed = await shows.evaluateAll((els) => els.map((el) => el.getAttribute('aria-pressed')));
+  const pick = pressed.indexOf('false');
+  expect(pick).toBeGreaterThanOrEqual(0);
+  await expect(shows.nth(pick)).toHaveText('Show');
+  await shows.nth(pick).click();
+  await expect(shows.nth(pick)).toHaveAttribute('aria-pressed', 'true');
+  await expect(shows.nth(pick)).toHaveText('Shown');
+  await expect(panel.locator('[data-day-show][aria-pressed="true"]')).toHaveCount(1);
+});
+
+test('GUIDE-25a: when the days cannot be read, Try again on Step 7 and on Add another day reads them again', async ({ page, allow }) => {
+  allow(/status of 500/, 'the list of days fails on purpose to show Try again');
+  let fail = true;
+  await page.route(/\/api\/cases\/[^/]+\/lanes$/, (route) => {
+    if (!fail || route.request().method() !== 'GET') return route.fallback();
+    return route.fulfill({ status: 500, json: { error: 'The days could not be read (test).' } });
+  });
+  const panel = await hub(page, OPEN, 'Read SQL Server');
+  const retry = panel.locator('[data-step-retry]');
+  await expect(retry).toHaveText('Try again');
+  fail = false;
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(panel.getByRole('heading', { name: 'Days read' })).toBeVisible();
+
+  fail = true;
+  const day = await hub(page, OPEN, 'Add another day');
+  const again = day.locator('[data-add-day] [data-load-retry]');
+  await expect(again).toHaveText('Try again');
+  fail = false;
+  await again.click();
+  await expect(day.locator('[data-add-day] [data-load-failed]')).toHaveCount(0);
+  await expect(day.locator('[data-add-day]').getByText('What the case already holds')).toBeVisible();
+});
+
+test('GUIDE-25b: Cancel on Add another day goes back to Add data and reads nothing', async ({ page }) => {
+  const panel = await hub(page, OPEN, 'Add another day');
+  await expect(panel.locator('[data-add-day]').getByText('What the case already holds')).toBeVisible();
+  const posts: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && !r.url().endsWith('/api/client-log')) posts.push(r.url()); });
+  const cancel = panel.locator('[data-day-cancel]');
+  await expect(cancel).toHaveText('Cancel');
+  await cancel.click();
+  await expect(page.locator('[data-hub-tab="add"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'What do you want to add to this case?' })).toBeVisible();
   expect(posts).toEqual([]);
 });

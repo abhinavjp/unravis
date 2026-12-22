@@ -10,7 +10,7 @@ import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
 import { git } from './lib/repository.mjs';
-import { specEvidence, testVerdicts } from './lib/specs.mjs';
+import { specEnv, specEvidence, tailOf, testVerdicts } from './lib/specs.mjs';
 
 const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const spec = 'tools/e2e/specs/flow.spec.ts';
@@ -200,10 +200,38 @@ try {
   contents = 'changed';
   assert.deepEqual(testVerdicts(plans, fakeRepository, { ...options, execute: false, useCache: true }), new Map());
   assert.equal(calls, 1);
-  const verdictsToGive = ['failed', 'passed'];
+  // A hard failure (fails twice) stays failed, is not cached, and carries its tail; the next run tries again.
+  const verdictsToGive = [{ verdict: 'failed', tail: 'boom' }, { verdict: 'failed', tail: 'boom again' }, 'passed'];
   const flaky = { ...options, file: join(root, 'failed-cache.json'), runner: () => verdictsToGive.shift() };
-  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed');
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed\n  | boom again');
   assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'passed');
+  // Flaky: first failure, passing retry -> counts as passed, evidence kept with the first failure's tail.
+  const once = [{ verdict: 'failed', tail: 'line1\nline2' }, 'passed'];
+  const recorded = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'retry-cache.json'), runner: () => once.shift() });
+  assert.equal(recorded.get('BL-2'), 'passed');
+  assert.deepEqual(recorded.evidence.passedOnRetry, [{ id: 'BL-2', firstFailure: 'failed', tail: 'line1\nline2' }]);
+  assert.equal(once.length, 0);
+  // Systemic: more than 5 failures together are not retried individually and report an environment cause.
+  const many = Array.from({ length: 6 }, (_, index) => ['BL-' + (10 + index), pwPlan]);
+  let runs = 0;
+  const systemic = testVerdicts(many, fakeRepository, { ...options, file: join(root, 'systemic-cache.json'),
+    runner: () => { runs++; return { verdict: 'failed', tail: 'go: toolchain not available\nmore' }; } });
+  assert.equal(runs, 6);
+  assert.match(systemic.get('BL-10'), /^failed; environment suspected \(6 specs failed.*go: toolchain not available/);
+  assert.deepEqual(systemic.evidence.environmentSuspected, { failed: 6, commonFirstLine: 'go: toolchain not available' });
+  assert.equal(systemic.evidence.passedOnRetry.length, 0);
+  // Exactly 5 failures are still retried individually.
+  let fiveRuns = 0;
+  testVerdicts(many.slice(0, 5), fakeRepository, { ...options, file: join(root, 'five-cache.json'),
+    runner: () => { fiveRuns++; return { verdict: 'failed', tail: 'x' }; } });
+  assert.equal(fiveRuns, 10);
+  // Untrusted output: control characters stripped, only the last 40 lines kept, long lines cut.
+  const noisy = tailOf(Array.from({ length: 100 }, (_, index) => 'l' + index + '\u001b[31m\u0000red\r').join('\n') + '\n' + 'z'.repeat(1000));
+  const noisyLines = noisy.split('\n');
+  assert.equal(noisyLines.length, 40);
+  assert.equal(noisyLines[38], 'l99red');
+  assert.equal(noisyLines[39].length, 300);
+  assert(!/[\u0000-\u0008\u001b]/.test(noisy));
   testVerdicts(plans, fakeRepository, options);
   assert.equal(calls, 2);
 
@@ -314,5 +342,9 @@ try {
 } finally {
   assert.equal(resolve(root, '..'), resolve(tmpdir()));
   rmSync(root, { recursive: true, force: true });
+}
+{
+  const env = specEnv({ GOTOOLCHAIN: 'local', GOSUMDB: 'off', GOPROXY: 'direct', KEEP: '1' });
+  assert.deepEqual([env.GOTOOLCHAIN, env.GOPROXY, env.GOSUMDB, env.KEEP], ['auto', 'off', undefined, '1']);
 }
 console.log('test-completeness-check ok');

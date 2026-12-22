@@ -95,8 +95,12 @@ watch_pid=""; watch_log="$tmp/test-windows.log"; watch_stop="$tmp/test-windows.s
 watch_start() {
   case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 0 ;; esac
   command -v powershell.exe >/dev/null 2>&1 || return 0
+  [ -z "${watch_noroot:-}" ] || return 0 # already skipped and warned once this run
+  # Root pid 0 would make the watcher count every *.test.exe on the PC (another run's too): skip it instead (BL-623).
+  local root; root="$(cat /proc/$$/winpid 2>/dev/null)"
+  case "$root" in ''|*[!0-9]*|0) watch_noroot=1; warn "the window watcher was skipped: /proc/$$/winpid is unreadable or not a process id, so this run cannot catch a test that opens a window"; return 0 ;; esac
   : >"$watch_log"; rm -f "$watch_stop" "$watch_stop.ready" "$watch_stop.done"
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w tools/ci/watch-test-windows.ps1)" -Log "$(cygpath -w "$watch_log")" -StopFile "$(cygpath -w "$watch_stop")" -RootPid "$(cat /proc/$$/winpid 2>/dev/null || echo 0)" >/dev/null 2>&1 &
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w tools/ci/watch-test-windows.ps1)" -Log "$(cygpath -w "$watch_log")" -StopFile "$(cygpath -w "$watch_stop")" -RootPid "$root" >/dev/null 2>&1 &
   watch_pid=$!
   local i; for i in $(seq 1 100); do [ -e "$watch_stop.ready" ] && return 0; kill -0 "$watch_pid" 2>/dev/null || break; sleep 0.2; done
   [ -e "$watch_stop.ready" ] || { warn "the window watcher did not start: this run cannot catch a test that opens a window"; watch_pid=""; }
@@ -270,9 +274,9 @@ pp_begin 4
 bad_t=0
 # One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
 # weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
-node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
+node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
   "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
-  "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
+  "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-spec-check.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
 memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
 if [ "$bad_t" = 0 ]; then

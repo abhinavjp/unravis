@@ -1,6 +1,7 @@
 package iislog
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,11 +32,22 @@ type dailyDiscovery struct {
 	candidate string
 }
 
+// errFolderIsLink: the site log folder is a link (a symbolic link, or on
+// Windows a junction or other reparse point). It is refused as a linked log
+// file is: nothing behind it is listed or read (SWP-1206-4).
+var errFolderIsLink = errors.New("the IIS log folder is a link")
+
 func (r *Reader) discover() (pending bool, err error) {
-	info, err := os.Stat(r.folder)
+	// Lstat, not Stat: the folder itself is looked at, never what a link at its
+	// name points to. Since Go 1.23 a Windows junction is ModeIrregular here.
+	info, err := os.Lstat(r.folder)
 	if err != nil {
 		r.resetScan()
 		return false, err
+	}
+	if info.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+		r.resetScan()
+		return false, errFolderIsLink
 	}
 	if !info.IsDir() {
 		r.resetScan()

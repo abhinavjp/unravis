@@ -767,3 +767,34 @@ func TestNoTokenOnTheWire(t *testing.T) {
 		t.Errorf("%v", seen)
 	}
 }
+
+// BL-1065: --last compares the recent window with the one before it, picks the slot width, and --zone only adds local times.
+func TestCompareLastAndZone(t *testing.T) {
+	o := newOwner(t, nil)
+	d := data(t, o.run("audit", "compare", "--source", "demo-east", "--last", "2h", "--zone", "Asia/Dubai", "--json"))
+	w, ok := d["window"].(map[string]any)
+	if !ok {
+		t.Fatalf("no window block: %v", d["window"])
+	}
+	start, _ := time.Parse(time.RFC3339, w["start"].(string))
+	end, _ := time.Parse(time.RFC3339, w["end"].(string))
+	bs, _ := time.Parse(time.RFC3339, w["baselineStart"].(string))
+	be, _ := time.Parse(time.RFC3339, w["baselineEnd"].(string))
+	if end.Sub(start) != 2*time.Hour || !be.Equal(start) || start.Sub(bs) != 2*time.Hour || w["bucketSeconds"] != float64(300) || w["referenceChosen"] != true {
+		t.Errorf("window: %v", w)
+	}
+	local, _ := time.Parse(time.RFC3339, w["endLocal"].(string))
+	if _, off := local.Zone(); off != 4*3600 || !local.Equal(end) {
+		t.Errorf("zone output is not the same instant: %v", w)
+	}
+	if time.Since(end) > time.Minute || end.After(time.Now().Add(time.Minute)) {
+		t.Errorf("the window does not end now: %v", end)
+	}
+	for name, args := range map[string][]string{
+		"bad last": {"--last", "9d"}, "bad zone": {"--last", "2h", "--zone", "Mars/Base"}, "no times": {},
+	} {
+		if r := o.run(append([]string{"audit", "compare", "--source", "demo-east"}, args...)...); r.code != 2 {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}

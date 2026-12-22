@@ -33,7 +33,7 @@
   {#if script}
     <label class="script-label" for="{uid}-script">{ACCESS_TEXT.scriptLabel}</label>
     <textarea id="{uid}-script" class="script" readonly rows={Math.min(8, script.split('\n').length)}>{script}</textarea>
-    <div class="actions"><button type="button" class="btn" onclick={() => void copy()}>{ACCESS_TEXT.copy}</button><span class="detail" role="status">{note}</span></div>
+    <div class="actions"><button type="button" class="btn" data-access-copy onclick={() => void copy()}>{ACCESS_TEXT.copy}</button><span class="detail" role="status">{note}</span></div>
   {/if}
   <p class="detail">{ACCESS_TEXT.note}</p>
 </section>

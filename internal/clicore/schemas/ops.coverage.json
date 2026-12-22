@@ -1,6 +1,6 @@
 {
   "operation": "ops.coverage",
-  "description": "Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metrics, processes, events, sql, redis, mongo, iis_log): first, last, lag in seconds, gaps, stale and truncated, read from the recording files. Read only.",
+  "description": "Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metrics, processes, events, sql, iis_log, queue, services, redis, mongo; all nine always listed): first, last, lag in seconds, gaps, stale and truncated, read from the recording files. Read only.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
     "from": {"type": "string", "format": "date-time", "description": "Start of the window, UTC, RFC 3339 with Z or an offset. Required."},
     "to": {"type": "string", "format": "date-time", "description": "End of the window, UTC, RFC 3339 with Z or an offset. Required. Not later than now, and at most 24 hours after from."},
@@ -23,8 +23,8 @@
     "stale": {"type": "boolean"},
     "truncated": {"type": "boolean"},
     "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "first", "last", "lagSeconds", "gaps", "stale", "truncated"], "properties": {
-      "type": {"enum": ["host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
-      "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for redis, mongo or iis_log with no record in the window: in fixed words, why it may be off."},
+      "type": {"enum": ["host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
+      "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer", "description": "Stretches with no record of the type longer than the Coverage window's hole limit (sql: its own rule). events take the host_metrics gaps whenever host_metrics was recorded, so events can read recorded false with gaps above 0."}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for redis, mongo or iis_log with no record in the window: in fixed words, why it may be off."},
       "readable": {"type": "boolean", "description": "True only when this read returned rows for the type in the window. recorded without readable is never a healthy sign."},
       "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"], "description": "The one shared state word (sql row): observed needs rows with a newest time; zero activity is never observed."},
       "stateReason": {"type": "string", "description": "Closed reason word that goes with state (for example not_installed, stopped, unknown, stale, partial)."},
