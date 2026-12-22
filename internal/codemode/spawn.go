@@ -12,8 +12,8 @@ const (
 	ModeFallback = "restricted_token_fallback"
 )
 
-// Spawner starts the sandbox worker. The production spawner (BL-366, BL-367: job object, handle list, mitigations, LPAC) and the worker
-// itself (BL-362) are not built yet, so a Broker without a Spawner refuses every run with sandbox_unavailable. There is no way to run a
+// Spawner starts the sandbox worker. The production spawner is winsandbox.Spawner (BL-366, BL-367), which refuses every start in a
+// build that is not pinned to a worker. A Broker without a Spawner refuses every run with sandbox_unavailable. There is no way to run a
 // script without a Spawner and nothing in the production build starts an unsandboxed process: tests give the broker a scripted fake that
 // speaks the wire protocol and runs no JavaScript.
 type Spawner interface {
