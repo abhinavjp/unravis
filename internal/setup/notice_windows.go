@@ -108,11 +108,15 @@ func nativeBox(title, text string, flags uint32, shown func(closeBox func())) in
 	return r
 }
 
+// closeWindowCallback is the EnumThreadWindows callback that posts WM_CLOSE to one window. It is made once: Windows lets a process
+// make only a limited number of callbacks (syscall.NewCallback panics past about 2000) and never frees them, so a new one per call
+// would end in a panic in a long-running program that closes many boxes (BL-623).
+var closeWindowCallback = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
+	return 1
+})
+
 // closeThreadWindows posts WM_CLOSE to every top-level window owned by thread tid (the message box). Best effort.
 func closeThreadWindows(tid uint32) {
-	cb := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
-		_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
-		return 1
-	})
-	_, _, _ = procEnumThreadWindow.Call(uintptr(tid), cb, 0)
+	_, _, _ = procEnumThreadWindow.Call(uintptr(tid), closeWindowCallback, 0)
 }
