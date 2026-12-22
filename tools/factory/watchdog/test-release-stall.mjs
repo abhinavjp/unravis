@@ -206,6 +206,44 @@ test('run(): a hung git whose wrapper dies but whose child keeps stdout open end
   }
 });
 
+test('age: an old branch commit merged minutes ago (merge commit) is not a stalled release', async (t) => {
+  const w = world(t, { tagAgeH: 72, commits: ['docs'], commitAgeH: 70 });
+  w.auto(); w.status({ outcome: 'skipped', reason: 'waiting', repeats: 1 }); w.taskState = 'Disabled';
+  const work = path.join(w.root, 'work');
+  git(work, ['checkout', '-q', '-b', 'feat']);
+  fs.writeFileSync(path.join(work, 'internal', 'feat.go'), 'package a\n'); git(work, ['add', '.']); git(work, ['commit', '-q', '-m', 'feat'], T0 - 40 * HOUR);
+  git(work, ['checkout', '-q', 'develop']); git(work, ['merge', '-q', '--no-ff', 'feat', '-m', 'Merge feat'], T0 - 5 * MIN); git(work, ['push', '-q', 'origin', 'develop']);
+  assert.deepEqual(w.stalls(await w.pass()), [], 'product work reached develop 5 min ago');
+});
+
+test('age: an open episode stays while the slot runs, so its since does not reset; a running slot only stops a new one opening', async (t) => {
+  const w = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w.auto(); w.status({ outcome: 'skipped', reason: 'waiting', repeats: 1 }); w.taskState = 'Running';
+  assert.deepEqual(w.stalls(await w.pass()), [], 'no new episode while the slot runs');
+  w.taskState = 'Disabled'; const first = w.stalls(await w.pass()).find((e) => e.id === 'rcstall:age'); assert.ok(first);
+  w.now += 10 * MIN; w.taskState = 'Running';
+  const during = w.stalls(await w.pass()).find((e) => e.id === 'rcstall:age');
+  assert.ok(during, 'kept while the slot runs'); assert.equal(during.since, first.since);
+});
+
+test('run(): real git against a silent socket is killed with its whole tree (Git\\cmd wrapper first on PATH)', { skip: process.platform !== 'win32' || !fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe') }, async (t) => {
+  const net = await import('node:net');
+  const server = net.createServer((socket) => { socket.on('error', () => {}); }); // accepts, never answers
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const oldPath = process.env.PATH;
+  process.env.PATH = `C:\\Program Files\\Git\\cmd;${oldPath}`;
+  t.after(() => { process.env.PATH = oldPath; server.close(); });
+  const started = Date.now();
+  const r = await run('git', ['ls-remote', `http://127.0.0.1:${port}/x.git`], { timeout: 1500 });
+  assert.equal(r.timedOut, true); assert.ok(Date.now() - started < 6000);
+  const survivors = () => spawnSync('powershell.exe', ['-NoProfile', '-Command',
+    `(Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'git.exe','git-remote-http.exe' -and $_.CommandLine -like '*127.0.0.1:${port}*' } | Measure-Object).Count`], { encoding: 'utf8' }).stdout.trim();
+  let left = survivors();
+  for (let i = 0; i < 20 && left !== '0'; i++) { await new Promise((r2) => setTimeout(r2, 250)); left = survivors(); }
+  assert.equal(left, '0', 'no git.exe or git-remote-http.exe survives the timeout');
+});
+
 test('approval-dependent causes say what the owner must do: automatic rc off, and a hold', async (t) => {
   const w = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
   w.status({ outcome: 'off', reason: 'automatic rc is off', repeats: 1 }); w.auto(false); w.taskState = 'Disabled';

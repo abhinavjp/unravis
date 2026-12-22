@@ -69,10 +69,11 @@ export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
     const finish = (value) => { if (!done) { done = true; clearTimeout(timer); resolve(value); } };
     const timer = setTimeout(() => {
       try { child.stdout.destroy(); } catch { /* closed */ }
+      // The tree first (taskkill /T needs the wrapper still alive to walk its children); the wrapper itself only afterwards.
+      const kill = () => { try { child.kill('SIGKILL'); } catch { /* gone */ } };
       if (process.platform === 'win32' && child?.pid) {
-        try { spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' }).on('error', () => {}); } catch { /* gone */ }
-      }
-      try { child.kill('SIGKILL'); } catch { /* gone */ }
+        try { spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' }).on('error', kill).on('close', kill); } catch { kill(); }
+      } else kill();
       finish({ code: -1, out: '', timedOut: true });
     }, timeout);
     try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
@@ -103,7 +104,7 @@ export function gitFacts({ repo, ghRepo = 'abhinavjp/unravis', exec = run }) {
     const developProducts = await products(tip.out.trim());
     if (developProducts === null) return null;
     // When product work started waiting: the committer time of the oldest commit after the tag that changes a product file.
-    const log = await git('-c', 'core.quotepath=off', 'log', '--reverse', '--no-renames', '--name-only', '--format=%x01%cI', `${tag}..${tip.out.trim()}`);
+    const log = await git('-c', 'core.quotepath=off', 'log', '--first-parent', '-m', '--reverse', '--no-renames', '--name-only', '--format=%x01%cI', `${tag}..${tip.out.trim()}`);
     if (log.code !== 0) return null;
     let firstProductAt = null;
     for (const chunk of log.out.split('\x01').slice(1)) {
@@ -200,7 +201,7 @@ function causeOf({ slot, auto, stopped }) {
   return { cause: 'transient', next: 'No action: the slot is waiting on a gate (green CI, notes pull request, release lock). If this episode does not clear within a day it is a permanent fault: read rc-slot.log.' };
 }
 
-export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, slotRunning = false }) {
+export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, slotRunning = false, known = {} }) {
   const rows = [];
   const unknown = [];
   const slot = readSlot(rcslotDir);
@@ -225,7 +226,9 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
     // that landed an hour ago is not a stalled release).
     const waitingSince = Math.max(f.tagAt, f.firstProductAt ?? f.tagAt);
     const age = now - waitingSince;
-    if (age > AGE_LIMIT && waiting > 0 && !slotRunning && !moving && !designedSkip) {
+    // A running slot or a moving packet only keeps a NEW episode from opening; one already open stays (so its `since` does not reset around every slot run).
+    const quiet = (slotRunning || moving) && !known['rcstall:age'];
+    if (age > AGE_LIMIT && waiting > 0 && !quiet && !designedSkip) {
       row('rcstall:age', { name: f.tag }, [
         `product work has waited ${hours(age)} h since ${f.tag} (limit ${hours(AGE_LIMIT)} h; tag cut ${hours(now - f.tagAt)} h ago): origin/develop holds ${waiting} product file(s), e.g. ${f.developProducts.slice(0, 3).join(', ')}`,
         slotEvidence, ...(slot.logLine ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);

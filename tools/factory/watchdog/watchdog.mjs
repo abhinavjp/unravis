@@ -20,7 +20,7 @@ import {
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
 
-async function observe(paths, now, probes) {
+async function observe(paths, now, probes, known = {}) {
   const { sessions, invalid } = readRegistry(paths.claudeHome);
   const desktop = readDesktop(paths.desktopRoot, now);
   const buckets = taskBuckets(paths.tempRoot);
@@ -116,7 +116,7 @@ async function observe(paths, now, probes) {
     try {
       const stall = await detectReleaseStall({
         rcslotDir: paths.rcslotDir, packetsDir, jobsDir, ciStore: paths.ciStore, now,
-        facts: probes.rcFacts ?? null, slotRunning: slotRunning(),
+        facts: probes.rcFacts ?? null, slotRunning: slotRunning(), known,
       });
       for (const row of stall.rows) rows.set(row.id, row);
       unknown.push(...stall.unknown);
@@ -237,7 +237,7 @@ export async function runWatchdog(paths, options = {}) {
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
-    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes);
+    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes, old.subjects);
     // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
     // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
     const checked = installCheck(manifestFile, runtimeDir);
