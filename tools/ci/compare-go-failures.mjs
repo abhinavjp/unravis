@@ -36,6 +36,7 @@ if (!write && hostOS === 'win32' && baselineFile && !/\.windows\.txt$/.test(base
 const testOutput = new Map(); // "<package>.<Test>" -> its output chunks
 const failedTests = new Set(), passedTests = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
 const unexplainedFail = new Set();
+const pkgWhy = new Map(); // package -> the output lines that say why the package as a whole failed
 const ended = new Map(), running = new Set(); // ended: package -> how many of its invocations ended
 for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
@@ -48,6 +49,12 @@ for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
   if (e.Action === 'output' && e.Test) { const k = `${e.Package}.${e.Test}`; if (!testOutput.has(k)) testOutput.set(k, []); testOutput.get(k).push(e.Output || ''); }
   if (e.Action === 'output' && /^(panic:|FAIL\t.*\[build failed\])/.test(e.Output || '')) pkgPanic.add(e.Package);
+  // Go puts a crash or a timeout under the test that was running, or under no test: keep the lines from there on.
+  if (e.Action === 'output') {
+    const why = pkgWhy.get(e.Package);
+    if (/^(panic:|fatal error:|FAIL\t|exit status )/.test(e.Output || '') && !why) pkgWhy.set(e.Package, [e.Output]);
+    else if (why && why.length < 30) why.push(e.Output || '');
+  }
   if (e.Action === 'fail' && e.Test) { failedTests.add(`${e.Package}.${e.Test}`); pkgsWithFailedTest.add(e.Package); }
   else if (e.Action === 'pass' && e.Test) passedTests.add(`${e.Package}.${e.Test}`);
   else if (e.Action === 'fail' && !e.Test) {
@@ -134,7 +141,8 @@ for (const s of stale) console.log(`::notice::baseline entry now passes, trim it
 for (const f of fresh) {
   console.log(`NEW FAILURE ${f}`);
   // The last lines of the failing test's own output, so the log says why (the JSON itself is not kept).
-  const lines = (testOutput.get(f) || []).join('').split('\n').filter((l) => l.trim()).slice(-40);
+  const own = pkgLevel.includes(f) ? pkgWhy.get(f.slice('pkg.'.length)) : testOutput.get(f);
+  const lines = (own || []).join('').split('\n').filter((l) => l.trim()).slice(-40);
   for (const l of lines) console.log(`    | ${l}`);
 }
 const summary = `### Go failures vs baseline\n\n| | count |\n|---|---|\n| failing now | ${failures.length} |\n| in baseline | ${baseline.size} |\n| new | ${fresh.length} |\n| quarantined and failing | ${held.length} |\n| temp-folder cleanup only | ${cleanup.length} |\n| baseline now passing | ${stale.length} |\n`;

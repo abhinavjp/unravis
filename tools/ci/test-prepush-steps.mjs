@@ -94,7 +94,7 @@ function checkNarrowLock(text) {
   assert.match(step8,/desk_lock go test/);
   assert.doesNotMatch(step9,/desk_lock go test/);
   assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools\/ci\/go-test-run.mjs/);
-  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 10m -json >"\$tmp\/go-test.json"/);
+  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 30m -json >"\$tmp\/go-test.json"/);
   assert.match(step9,/if \[ "\$code" = "\$PP_LOCK_BUSY" \]; then lock_failed/);
   assert.match(text,/printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "\$helper" ci exclusive desktop-first-instance "\$\{PP_LOCK_ARGS\[@\]\}" --/);
 }

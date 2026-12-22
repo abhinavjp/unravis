@@ -94,3 +94,18 @@ try {
     assert.equal(result.status,1,result.stderr); assert.match(result.stdout,/NEW FAILURE pkg\.p\/b/);
   }
 } finally { fs.rmSync(temp,{recursive:true,force:true}); }
+// A package that failed as a whole says why (a timeout names no failing test), and only from the line that explains it.
+r = run('go-test-panic.json');
+assert.match(r.stdout, /NEW FAILURE pkg\.p\/e\n\s+\| panic:/);
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-why-'));
+  try {
+    const ev = (o) => JSON.stringify({ Package: 'p/slow', ...o });
+    const file = path.join(dir, 't.json');
+    fs.writeFileSync(file, [ev({ Action: 'start' }), ev({ Action: 'output', Test: 'TestA', Output: 'chatter\n' }),
+      ev({ Action: 'output', Test: 'TestA', Output: 'panic: test timed out after 10m0s\n' }), ev({ Action: 'output', Test: 'TestA', Output: '\trunning tests:\n' }),
+      ev({ Action: 'output', Output: 'FAIL\tp/slow\t600.0s\n' }), ev({ Action: 'fail' })].join('\n'));
+    r = spawnSync(process.execPath, [path.join(here, 'compare-go-failures.mjs'), '--json', file, '--baseline', fx('baseline.txt'), '--os', 'linux'], { encoding: 'utf8' });
+    assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE pkg\.p\/slow\n\s+\| panic: test timed out after 10m0s\n\s+\| \s*running tests:/); assert.doesNotMatch(r.stdout, /chatter/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
