@@ -56,6 +56,14 @@ type bbSeriesSQL struct {
 	Limited     bool `json:"limited,omitempty"`
 	Newer       bool `json:"newer,omitempty"`
 	Failed      bool `json:"failed,omitempty"`
+	// BL-1004: the heaviest statements of the window and what they rest on (blackbox_sqltop.go), and what the deadlock
+	// markers rest on (blackbox_sqldeadlocks.go): deadlocksTotal markers in the window, of which the oldest deadlocksCut
+	// were left out of markers[]. Hashes, numbers, times and fixed words only.
+	TopStatements      []bbTopStatement `json:"topStatements"`
+	TopStatementsState string           `json:"topStatementsState"`
+	DeadlocksState     string           `json:"deadlocksState"`
+	DeadlocksCut       int              `json:"deadlocksCut"`
+	DeadlocksTotal     int              `json:"deadlocksTotal"`
 }
 
 func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
@@ -70,6 +78,8 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 			out.Truncated++
 		}
 	}
+	out.TopStatements, out.TopStatementsState = bbTopStatements(in.Samples)
+	out.DeadlocksState = bbSQLStateNotRecord // the series build fills it from the file times and the host counter
 	return out
 }
 

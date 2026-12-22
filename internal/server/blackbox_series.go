@@ -914,11 +914,13 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	var prev *blackbox.Sample
 	var times []time.Time
 	var hostBreaks []bbSeriesGap
-	var lastHost time.Time // the newest sample that read the host
-	hostRun := false       // samples whose host read was slow follow lastHost
+	var lastHost time.Time                // the newest sample that read the host
+	var deadlockCounter bbDeadlockCounter // BL-1004: the host's deadlock counter readings, for the deadlock-seen markers
+	hostRun := false                      // samples whose host read was slow follow lastHost
 	for sp := range each {
 		s := *sp
 		times = append(times, s.T)
+		deadlockCounter.observe(s.T, s.SQLHost)
 		if s.HostSkipped() {
 			hostRun = !lastHost.IsZero()
 		} else {
@@ -1213,6 +1215,12 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		}
 		marks = append(marks, bbSeriesMarker{T: ev.T.UTC(), Kind: ev.Kind, Detail: ev.Detail})
 	}
+	// BL-1004: deadlock markers from the file times and the host counter, one per deadlock, then every marker in time order.
+	deadlocks := bbDeadlockMarks(sqlIn, &deadlockCounter, win, time.Duration(m.CadenceSeconds())*time.Second)
+	marks = append(marks, deadlocks.marks...)
+	sort.SliceStable(marks, func(i, j int) bool { return marks[i].T.Before(marks[j].T) })
+	sqlPart := bbSQLSummary(sqlIn)
+	deadlocks.fill(sqlPart)
 
 	groups := make([]bbSeriesGroupCover, 0, len(bbSeriesGroups))
 	for _, g := range bbSeriesGroups {
@@ -1225,7 +1233,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
 		Samples: len(times), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
-		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: bbSQLSummary(sqlIn),
+		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: sqlPart,
 	}
 	if len(times) > 0 {
 		f, l := times[0].UTC(), times[len(times)-1].UTC()

@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1004-sql-deadlocks-top-statements",
   "title": "SQL deadlocks, plan changes and top statements in the charts",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:15:07.022Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,12 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T11:15:07.140Z"
+      "updatedAt": "2026-12-22T20:28:52.066Z"
     },
     "implement": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-08T10:58:53.448Z"
+      "updatedAt": "2026-12-22T20:28:52.066Z"
     },
     "review": {
       "status": "pending",
@@ -147,11 +147,23 @@
       "event": "regroomed",
       "stage": "plan",
       "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
+    },
+    {
+      "at": "2026-12-22T20:28:48.322Z",
+      "event": "linked",
+      "stage": "plan",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1004-p01\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
+    },
+    {
+      "at": "2026-12-22T20:28:52.066Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1004-p01",
     "thread": null,
     "backlog": [
       "BL-1004"
