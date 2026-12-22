@@ -13,8 +13,8 @@
 //   PREPUSH_HEAVY_WAIT_SECS  how long to wait for a slot (default 2700; 0 = no limit)
 //   PREPUSH_LOCK_STATE_DIR   lock folder, for tests
 //
-// Exit code: the command's own. NO_SLOT (76) means the command was never started (the wait ran out, or the caller is gone). CUT_OFF (77)
-// means it started and was stopped before it ended, so its output is incomplete. Neither is ever a pass.
+// Exit code: the command's own. NO_SLOT (76) means the command was never started (the wait ran out, the lock failed, or the caller is gone).
+// CUT_OFF (77) means it started and was stopped before it ended, so its output is incomplete. Neither is ever a pass.
 import { spawn } from 'node:child_process'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -111,7 +111,10 @@ async function outer(hs, what, caller, out, command) {
         if (started || code !== LOCK_BUSY) {
           for (const c of held) process.stderr.write(c)
           if (!started && code === 0) throw new Error('the slot command ended without starting the work')
-          if (!started) return code
+          if (!started) {
+            console.error(`heavy-slot: ${what} was NOT run: the slot lock failed before it could start (exit ${code}).`)
+            return NO_SLOT
+          }
           const result = existsSync(`${marker}.result`) ? readFileSync(`${marker}.result`, 'utf8') : ''
           if (/^\d+$/.test(result)) return Number(result)
           console.error(`heavy-slot: ${what} was CUT OFF: it started and was stopped before it ended (the slot command exited ${code}).`)

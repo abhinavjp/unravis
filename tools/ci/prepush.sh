@@ -353,7 +353,7 @@ if [ "$go_on" = "true" ]; then
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
     elif [ "$code" = "$PP_NO_SLOT" ] || [ "$code" = "$PP_CUT_OFF" ]; then heavy_failed "$code" "go test of the affected packages"
     elif [ ! -s "$tmp/go-test.json" ] || [ "$code" -gt 1 ]; then fail "go test did not run cleanly (exit $code)"
-    else node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt --packages-file "$tmp/test-packages.txt" || {
+    else CGO_ENABLED=0 node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt --packages-file "$tmp/test-packages.txt" || {
       fail "new Go test failures (compared with the baseline)"
       echo "If a failure looks unrelated: run that test again twice on a clean develop. A test that fails there too is flaky (docs/ci/THREAD-GATE.md, flaky policy): do not 'fix' it in this change."
     }; fi

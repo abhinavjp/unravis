@@ -1,5 +1,5 @@
 // Tests for compare-go-failures.mjs. Run: node tools/ci/test-compare.mjs
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,20 +31,38 @@ assert.equal(r.status, 0, r.stdout);
 // --packages-file: a package with no final result means the run was cut off, even when nothing that ran failed.
 {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-cut-'));
-  const go = (events, packages) => {
+  const go = (events, packages, cwd) => {
     fs.writeFileSync(path.join(dir, 'go.json'), events.map((e) => JSON.stringify(e)).join('\n'));
     fs.writeFileSync(path.join(dir, 'packages.txt'), packages);
-    return spawnSync('node', [path.join(here, 'compare-go-failures.mjs'), '--json', path.join(dir, 'go.json'), '--baseline', fx('baseline.txt'), '--packages-file', path.join(dir, 'packages.txt')], { encoding: 'utf8' });
+    return spawnSync('node', [path.join(here, 'compare-go-failures.mjs'), '--json', path.join(dir, 'go.json'), '--baseline', fx('baseline.txt'), '--packages-file', path.join(dir, 'packages.txt')], { encoding: 'utf8', cwd });
   };
   const done = [{ Action: 'start', Package: 'm/a' }, { Action: 'pass', Package: 'm/a' }];
   try {
-    r = go([...done, { Action: 'skip', Package: 'm/b' }, { Action: 'fail', Package: 'm/c', Test: 'TestX' }, { Action: 'fail', Package: 'm/c' }], 'm/a@1/2\nm/a@2/2\n./b\n');
+    r = go([...done, ...done, { Action: 'skip', Package: 'm/b' }, { Action: 'fail', Package: 'm/c', Test: 'TestX' }, { Action: 'fail', Package: 'm/c' }], 'm/a@1/2\nm/a@2/2\nm/b\n');
     assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE m\/c\.TestX/); assert.doesNotMatch(r.stdout, /NOT FINISHED/);
-    assert.equal(go(done, 'm/a\n./...\n').status, 0);
+    // one finished part of a split package does not stand for the parts that never ran
+    r = go(done, 'm/a@1/2\nm/a@2/2\n');
+    assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /NOT FINISHED m\/a \(1 of 2 parts\)/);
     r = go([...done, { Action: 'start', Package: 'm/b' }], 'm/a\nm/b\nm/never\n');
     assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /NOT FINISHED m\/b\n/); assert.match(r.stdout, /NOT FINISHED m\/never\n/);
-    // a pattern names no packages, but one that started and never ended still shows
-    assert.equal(go([...done, { Action: 'start', Package: 'm/b' }], './...').status, 1);
+    // ./... stands for every package of the module. One that was still compiling when the run was stopped left no event at all.
+    const mod = path.join(dir, 'mod');
+    const file = (name, text) => { fs.mkdirSync(path.dirname(path.join(mod, name)), { recursive: true }); fs.writeFileSync(path.join(mod, name), text); };
+    file('go.mod', 'module m\n\ngo 1.21\n');
+    file('a/a_test.go', 'package a\n\nimport "testing"\n\nfunc TestA(*testing.T) {}\n');
+    file('notests/n.go', 'package notests\n');
+    file('never/n.go', '//go:build neverbuilt\n\npackage never\n');
+    file('late/l_test.go', 'package late\n\nimport "testing"\n\nfunc TestL(*testing.T) {}\n');
+    const events = execFileSync('go', ['test', '-count=1', '-json', './...'], { cwd: mod, encoding: 'utf8' }).trim().split('\n').map((l) => JSON.parse(l));
+    r = go(events, './...\n', mod);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    r = go(events.filter((e) => e.Package !== 'm/late'), './...\n', mod);
+    assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /NOT FINISHED m\/late\n/);
+    r = go(events.filter((e) => e.Package !== 'm/late'), './a\n./late\n', mod);
+    assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /NOT FINISHED m\/late\n/); assert.doesNotMatch(r.stdout, /m\/a\b/);
+    // a pattern that cannot be looked up is not a pass either
+    r = go(events, './...\n', dir);
+    assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /cannot tell which packages/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 console.log('compare-go-failures: ok');

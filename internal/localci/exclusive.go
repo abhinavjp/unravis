@@ -308,6 +308,7 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 	defer func() { removeWaiter() }()
 	mine := fmt.Sprintf("%d %d", os.Getpid(), exclusiveNow().Unix())
 	info := func() WaitInfo { return WaitInfo{Resource: name, LockFile: path, Holder: readHolder(path)} }
+	denied := 0
 	for {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o640) //nolint:gosec // path is under the store
 		if err == nil {
@@ -320,29 +321,41 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 			return func() {
 				// Only remove our own file: if it was judged stale and replaced, the new holder's stays.
 				if b, err := readLock(path); err == nil && string(b) == mine {
-					_ = os.Remove(path)
+					removeLock(path)
 				}
 			}, nil
+		}
+		// Windows denies access to a file that is just being deleted, so a denial counts only when it goes on.
+		if errors.Is(err, os.ErrPermission) && denied < maxDenied {
+			denied++
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(deniedPause):
+			}
+			continue
 		}
 		if !errors.Is(err, os.ErrExist) {
 			return nil, err
 		}
+		denied = 0
 		if b, rerr := readLock(path); rerr == nil && lockIsStale(string(b), exclusiveNow()) {
 			if again, e := readLock(path); e == nil && string(again) == string(b) {
 				if !o.KeepStale {
-					_ = os.Remove(path)
-					continue
+					if removeJudged(path, string(b)) {
+						continue
+					}
+					goto wait
 				}
 				// KeepStale never removes a lock that may still be in use, but a holder that was killed (a cancelled run, a closed job)
 				// takes its lock file with it only if it can release it. When the holder's process and everything it started are gone,
 				// nobody uses the resource any more: release it, so a person's run is not stopped by a dead pid. If a program the holder
 				// started still runs, the wait goes on (the program ends or the wait limit does).
 				if h := info().Holder; h.Known && !h.Alive {
-					if !holderTreeAlive(h.PID, h.Since) {
+					if !holderTreeAlive(h.PID, h.Since) && removeJudged(path, string(b)) {
 						if o.OnRelease != nil {
 							o.OnRelease(h)
 						}
-						_ = os.Remove(path)
 						continue
 					}
 					goto wait
@@ -378,6 +391,36 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 		case <-exclusiveAfter(pause):
 		}
 	}
+}
+
+const (
+	deniedPause = 20 * time.Millisecond
+	maxDenied   = 50 // about a second in all
+)
+
+// removeJudged removes the lock file that was judged left behind, if it still holds that text. Waiters that judged the same file do this
+// one at a time, under a lock of the operating system: without it, a waiter could remove the file of the one that had already replaced it,
+// and two would hold the resource. It reports whether the file was removed; if not, the caller waits and looks again.
+func removeJudged(path, judged string) bool {
+	release, ok := tryGuard(path + ".guard")
+	if !ok {
+		return false
+	}
+	defer release()
+	b, err := readLock(path)
+	return err == nil && string(b) == judged && removeLock(path)
+}
+
+// removeLock removes a lock file. Windows refuses while another process reads it, which takes a moment, so it tries for a short while.
+func removeLock(path string) bool {
+	for range 10 {
+		err := os.Remove(path)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			return true
+		}
+		time.Sleep(deniedPause)
+	}
+	return false
 }
 
 // lockIsStale reports whether the lock file content names a process that is gone or a hold older than exclusiveMaxHold.

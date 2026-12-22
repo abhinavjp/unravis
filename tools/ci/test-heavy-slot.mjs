@@ -142,6 +142,26 @@ test('a lock that names a live process it cannot belong to does not block the sl
   assert.equal(await r.done, 0, r.stderr)
 })
 
+test('several runs that find the same dead lock still take turns', async () => {
+  const state = newState()
+  mkdirSync(path.join(state, 'locks'), { recursive: true })
+  writeFileSync(path.join(state, 'locks', 'prepush-heavy-1.lock'), `${0x7ffffff0} ${Math.floor(Date.now() / 1000)}`)
+  const log = path.join(dir, 'turns')
+  const script = `const fs=require('fs'),f=${JSON.stringify(log)};fs.appendFileSync(f,'<');setTimeout(()=>fs.appendFileSync(f,'>'),500)`
+  const runs = Array.from({ length: 5 }, () => start(state, script, { PREPUSH_HEAVY_SLOTS: '1', PREPUSH_HEAVY_WAIT_SECS: '90' }))
+  for (const r of runs) assert.equal(await r.done, 0, r.stderr)
+  assert.equal(readFileSync(log, 'utf8'), '<>'.repeat(5), 'two runs had the only slot at once')
+})
+
+test('a lock that cannot be used is reported as not run, not as a failed check', async () => {
+  const state = newState()
+  mkdirSync(state, { recursive: true })
+  writeFileSync(path.join(state, 'locks'), 'a file where the folder must be')
+  const r = start(state, 'process.exit(0)')
+  assert.equal(await r.done, NO_SLOT, r.stderr)
+  assert.match(r.stderr, /was NOT run: the slot lock failed/)
+})
+
 test('a program left behind by the command does not hang the step', async () => {
   const pidFile = path.join(dir, 'left-behind')
   const script = `const c=require('child_process').spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{detached:true,stdio:['ignore','ignore','inherit']});require('fs').writeFileSync(${JSON.stringify(pidFile)},String(c.pid));c.unref()`

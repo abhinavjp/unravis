@@ -146,6 +146,11 @@ assert.match(r.out, /^slot\nFAIL the check was cut off before it ended/);
 if (process.platform === 'win32') {
   r = runHeavy('node() { echo "$*"; return 0; }', plain);
   assert.match(r.out, / --caller [1-9]\d* -- echo ran\n$/, 'the helper must know which run it works for');
+  // It must name the run itself: alive while the helper works, gone once the run has ended.
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  r = runHeavy(`node() { command node -e 'const p=Number(process.argv[process.argv.indexOf("--caller")+1]);process.kill(p,0);console.log("alive "+p)' x "$@"; }`, plain);
+  assert.match(r.out, /^alive [1-9]\d*\n$/, r.out);
+  assert.equal(alive(Number(r.out.slice(6))), false, 'the caller must be the run, not something that outlives it');
 }
 for (const direct of ['CI=true', 'PP_SCOPE=scoped', 'PREPUSH_HEAVY_SLOT_HELD=1', 'PREPUSH_HEAVY_SLOTS=0', 'rm tools/ci/heavy-slot.mjs', 'uname() { echo Linux; }']) {
   assert.equal(runHeavy(direct, plain).out, 'ran\n', `${direct} must run the command without a slot`);
