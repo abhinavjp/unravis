@@ -37,6 +37,7 @@ const testOutput = new Map(); // "<package>.<Test>" -> its output chunks
 const failedTests = new Set(), passedTests = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
 const unexplainedFail = new Set();
 const pkgWhy = new Map(); // package -> the output lines that say why the package as a whole failed
+const whyNow = new Map(); // the same for the part that runs now: { crash, lines }
 const ended = new Map(), running = new Set(); // ended: package -> how many of its invocations ended
 for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
@@ -46,22 +47,27 @@ for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   // must not hide a later part's build failure or timeout (in either order).
   if (e.Action === 'start') running.add(e.Package);
   if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { ended.set(e.Package, (ended.get(e.Package) ?? 0) + 1); running.delete(e.Package); }
-  if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
+  if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); whyNow.delete(e.Package); }
   if (e.Action === 'output' && e.Test) { const k = `${e.Package}.${e.Test}`; if (!testOutput.has(k)) testOutput.set(k, []); testOutput.get(k).push(e.Output || ''); }
   if (e.Action === 'output' && /^(panic:|FAIL\t.*\[build failed\])/.test(e.Output || '')) pkgPanic.add(e.Package);
   // Go puts a crash or a timeout under the test that was running, or under no test: keep the lines from there on.
   if (e.Action === 'output') {
-    const why = pkgWhy.get(e.Package);
-    if (/^(panic:|fatal error:|FAIL\t|exit status )/.test(e.Output || '') && !why) pkgWhy.set(e.Package, [e.Output]);
-    else if (why && why.length < 30) why.push(e.Output || '');
+    const why = whyNow.get(e.Package), text = e.Output || '';
+    const crash = /^(panic:|fatal error:)/.test(text);
+    // A test can print "exit status 1" itself, so a crash line replaces a weaker one.
+    if ((crash && !why?.crash) || (!why && /^(FAIL\t|exit status )/.test(text))) whyNow.set(e.Package, { crash, lines: [text] });
+    else if (why && why.lines.length < 30) why.lines.push(text);
   }
   if (e.Action === 'fail' && e.Test) { failedTests.add(`${e.Package}.${e.Test}`); pkgsWithFailedTest.add(e.Package); }
   else if (e.Action === 'pass' && e.Test) passedTests.add(`${e.Package}.${e.Test}`);
   else if (e.Action === 'fail' && !e.Test) {
-    if (!pkgsWithFailedTest.has(e.Package) || pkgPanic.has(e.Package)) unexplainedFail.add(e.Package);
+    if (!pkgsWithFailedTest.has(e.Package) || pkgPanic.has(e.Package)) {
+      unexplainedFail.add(e.Package);
+      if (whyNow.has(e.Package) && !pkgWhy.has(e.Package)) pkgWhy.set(e.Package, whyNow.get(e.Package).lines);
+    }
   }
   // A later invocation can fail to build before emitting a start event.
-  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
+  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); whyNow.delete(e.Package); }
 }
 // Parent tests fail when a subtest fails; only a package fail with no failed test is a package-level problem.
 // A panic or timeout in a package (even with failed tests) is always package-level: tests after it never ran.

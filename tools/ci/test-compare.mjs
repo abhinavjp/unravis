@@ -107,5 +107,20 @@ assert.match(r.stdout, /NEW FAILURE pkg\.p\/e\n\s+\| panic:/);
       ev({ Action: 'output', Output: 'FAIL\tp/slow\t600.0s\n' }), ev({ Action: 'fail' })].join('\n'));
     r = spawnSync(process.execPath, [path.join(here, 'compare-go-failures.mjs'), '--json', file, '--baseline', fx('baseline.txt'), '--os', 'linux'], { encoding: 'utf8' });
     assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE pkg\.p\/slow\n\s+\| panic: test timed out after 10m0s\n\s+\| \s*running tests:/); assert.doesNotMatch(r.stdout, /chatter/);
+    // The crash is named even when an earlier part of the package, or a test's own output, has a line that looks like a failure.
+    const crash = [ev({ Action: 'output', Test: 'TestA', Output: 'panic: test timed out after 10m0s\n' }), ev({ Action: 'fail' })];
+    const earlierPart = [ev({ Action: 'start' }), ev({ Action: 'fail', Test: 'TestOld' }), ev({ Action: 'output', Output: 'FAIL\tp/slow\t1.0s\n' }), ev({ Action: 'fail' })];
+    const ownLine = ev({ Action: 'output', Test: 'TestA', Output: 'exit status 1\n' });
+    const compare = (lines) => {
+      fs.writeFileSync(file, lines.join('\n'));
+      return spawnSync(process.execPath, [path.join(here, 'compare-go-failures.mjs'), '--json', file, '--baseline', fx('baseline.txt'), '--os', 'linux'], { encoding: 'utf8' });
+    };
+    for (const lines of [[...earlierPart, ev({ Action: 'start' }), ...crash], [ev({ Action: 'start' }), ownLine, ...crash]]) {
+      r = compare(lines);
+      assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE pkg\.p\/slow\n\s+\| panic: test timed out after 10m0s/);
+    }
+    // A later part that cannot build has no start event.
+    r = compare([...earlierPart, ev({ Action: 'output', Output: 'FAIL\tp/slow [build failed]\n' }), ev({ Action: 'fail' })]);
+    assert.match(r.stdout, /NEW FAILURE pkg\.p\/slow\n\s+\| FAIL\tp\/slow \[build failed\]/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }

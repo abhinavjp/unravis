@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { listNames, partRegexes } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
-// Mirror localTimeoutFactor and localTimeoutFloor in internal/localci/run.go.
+// The factor is localTimeoutFactor in internal/localci/run.go. The floor stays below localTimeoutFloor there (45), so that
+// Go's own timeout names the test that hangs before the runner stops the whole job.
 const localTimeoutFactor = 4
 const localTimeoutFloor = 30 // minutes
 
