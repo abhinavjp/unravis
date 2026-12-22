@@ -344,7 +344,9 @@ func TestUntrustedPathsExist(t *testing.T) {
 			if tool == "audit_get_requests" && (p == "rows[].controller" || p == "rows[].action" || p == "rows[].kind") {
 				continue
 			}
-			if all[p] == nil && !strings.HasSuffix(p, ".connectionLabel") && !strings.Contains(p, ".filter.") && !strings.HasPrefix(p, "other.") && !strings.HasSuffix(p, "indexWarning") {
+			// mongo.notice (a same-driver MongoDB change) and recorder.sqlLogin (a recorder that reports its SQL sign-in) are omitted
+			// when there is nothing to say, as in the demo; result_external2_test.go reads them.
+			if all[p] == nil && !strings.HasSuffix(p, ".connectionLabel") && !strings.HasSuffix(p, ".mongo.notice") && !strings.HasSuffix(p, ".recorder.sqlLogin") && !strings.Contains(p, ".filter.") && !strings.HasPrefix(p, "other.") && !strings.HasSuffix(p, "indexWarning") {
 				t.Errorf("%s: untrusted path %q is not in a real result", tool, p)
 			}
 		}

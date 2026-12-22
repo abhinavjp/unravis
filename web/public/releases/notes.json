@@ -56,7 +56,7 @@
         },
         {
           "label": "MongoDB",
-          "text": "You now see that a MongoDB server's version is not supported, instead of a message that it could not be reached. Unravis also remembers each server's MongoDB version, and when it changes so that another driver is needed, the change waits for your decision in the command line list."
+          "text": "You now see that a MongoDB server's version is not supported, instead of a message that it could not be reached. Unravis also remembers each server's MongoDB version, and when it changes so that another driver is needed, Unravis waits for your decision."
         },
         {
           "label": "Blackbox",
@@ -154,7 +154,7 @@
         "A recorder set to Light before this update also reads the IIS request logs now, because the new row is on unless it is switched off; untick IIS request logs (numbers only) in What to record to keep it off.",
         "When all three databases pass, the summary says: All three work. Nothing to fix.",
         "New commands: unravis sources mongo-versions list and unravis sources mongo-versions accept --key KEY.",
-        "New read-only MCP tool audit_get_mongo_versions (contract 27).",
+        "New read-only MCP tool audit_get_mongo_versions (contract 29).",
         "The start screen card for a new case is now called Start with your logs.",
         "In the Blackbox tutorial, Skip tour now explains that Esc closes the tour and keeps it for later.",
         "A reading the recorder held back now shows as Held back: and the reading's name, or as Reading held back when this copy of Unravis cannot tell which one.",

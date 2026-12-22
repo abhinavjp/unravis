@@ -115,12 +115,16 @@ type ThisPC struct {
 	Running             bool                 `json:"running"`
 	// Folder, Port and Bind are what the installed recorder runs with (GAP-31): the status answer shows them as the recorder service's
 	// facts, with the folder cut to its last name and drive letter (never the full path).
-	Folder          string     `json:"folder"`
-	Port            int        `json:"port"`
-	Bind            string     `json:"bind"`
-	SQLInstalled    bool       `json:"sqlInstalled"`
-	SQLRunning      bool       `json:"sqlRunning"`
-	SQLShowGrant    bool       `json:"sqlShowGrant"`
+	Folder       string `json:"folder"`
+	Port         int    `json:"port"`
+	Bind         string `json:"bind"`
+	SQLInstalled bool   `json:"sqlInstalled"`
+	SQLRunning   bool   `json:"sqlRunning"`
+	SQLShowGrant bool   `json:"sqlShowGrant"`
+	// SQLSignIn and SQLLogin are how the SQL service of the recorder signs in ("windows", "sql" or "none") and the login it uses, as the
+	// app's this-PC block has them (FID-24): with a SQL login the grant must name that login, not the recorder's Windows account.
+	SQLSignIn       string     `json:"sqlSignIn,omitempty"`
+	SQLLogin        string     `json:"sqlLogin,omitempty"`
 	RedisState      string     `json:"redisState"`
 	RedisSay        string     `json:"redisSay"`
 	RedisShowScript bool       `json:"redisShowScript"`
@@ -502,6 +506,9 @@ func sqlCardState(it Item, pc ThisPC) *Card {
 			c := with(ToneWarn, wordSQLGrant, noteSQLGrant, "")
 			if pc.SQLShowGrant {
 				c.Steps, c.Command = stepsGrant, fixCommand(KindSQL, WhyGrant)
+				if pc.SQLSignIn == "sql" && pc.SQLLogin != "" { // FID-24: the grant names the recorder's SQL login, as the app's grant does
+					c.Command += " --login " + loginArg(pc.SQLLogin)
+				}
 			}
 			return c
 		}
