@@ -547,6 +547,9 @@ func (p *Plan) copyFiles(ctx context.Context, t *Txn) error {
 			names = append(names, name)
 		}
 	}
+	if p.r.Payload.Has(SandboxExeName) {
+		names = append(names, SandboxExeName)
+	}
 	for _, n := range names {
 		dst, err := p.stageFile(ctx, staging, n)
 		if err != nil {
@@ -581,7 +584,16 @@ func (p *Plan) copyFiles(ctx context.Context, t *Txn) error {
 		{CLIExeName, p.Layout.CLIExe},
 		{HomestretchExeName, p.Layout.HomestretchExe},
 		{HSExeName, p.Layout.HSExe},
+		{SandboxExeName, p.Layout.SandboxExe},
 	}...)
+	if p.staged[SandboxExeName] != "" {
+		if err := p.r.refuseLink(p.Layout.SandboxDir); err != nil {
+			return err
+		}
+		if err := t.MkdirAll(p.Layout.SandboxDir); err != nil {
+			return &StepError{Msg: "Could not make the folder " + p.Layout.SandboxDir + ": " + err.Error() + ".", Fix: "Close any program using the Unravis folder, then run setup again.", Err: err}
+		}
+	}
 	if p.staged[CLIExeName] != "" || p.staged[HomestretchExeName] != "" || p.staged[HSExeName] != "" {
 		if err := p.r.refuseLink(p.Layout.CLIDir); err != nil {
 			return err
@@ -624,6 +636,12 @@ func (p *Plan) copyFiles(ctx context.Context, t *Txn) error {
 			p.homestretchFiles[name] = id
 		}
 	}
+	// After the worker is in place: a file moved here keeps the list it had, and setting the folder's list hands the entry down to it.
+	if p.staged[SandboxExeName] != "" {
+		if err := p.openSandboxFolder(t); err != nil {
+			return &StepError{Msg: "Could not set the permissions of " + p.Layout.SandboxDir + ": " + err.Error() + ".", Fix: "Close any program using the Unravis folder, then run setup again.", Err: err}
+		}
+	}
 	// Leave the legacy dashboard usable until its replacement is in place.
 	if p.dashboardInstalled() {
 		legacy := p.Layout.legacyReleasesExe()
@@ -634,6 +652,19 @@ func (p *Plan) copyFiles(ctx context.Context, t *Txn) error {
 		}
 	}
 	return nil
+}
+
+// openSandboxFolder lets the code-mode worker, and only it, start in its container. It runs on every install, update and repair.
+func (p *Plan) openSandboxFolder(t *Txn) error {
+	now, err := p.r.Sys.Sec.SDDL(p.Layout.SandboxDir)
+	if err != nil {
+		return err
+	}
+	want, err := SandboxFolderSDDL(now)
+	if err != nil {
+		return err
+	}
+	return t.SetSDDL(p.Layout.SandboxDir, want)
 }
 
 // cliPath puts the bin folder on the PATH of this person (just for me) or of every person (for everyone). Only the bin folder goes

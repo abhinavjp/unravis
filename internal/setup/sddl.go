@@ -42,6 +42,35 @@ func KeeperFolderSDDL() string {
 // run it. The keeper runs from here, so a person who could replace its program could read every saved password.
 const ProgramFolderSDDL = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;" + usersReadExecute + ";;;BU)"
 
+// sandboxAccess lets restricted app packages (S-1-15-2-2) read and run what is in the sandbox folder. The code-mode worker runs in a
+// less privileged app container, which can open no file without such an entry, its own program included.
+const sandboxAccess = "(A;OICI;" + usersReadExecute + ";;;S-1-15-2-2)"
+
+// SandboxFolderSDDL is the access list of a folder with the sandbox entry added: nothing else in it changes, and a list that already has
+// the entry comes back as it is. The entry goes before the inherited ones, the order Windows wants. The owner is left out, so it is
+// never set.
+func SandboxFolderSDDL(current string) (string, error) {
+	i := strings.Index(current, "D:")
+	if i < 0 {
+		return "", fmt.Errorf("the access list %q has no entries to add to", current)
+	}
+	list := current[i:]
+	if strings.Contains(list, sandboxAccess) {
+		return list, nil
+	}
+	at := len(list)
+	for j := 0; j < len(list); j++ {
+		if list[j] != '(' {
+			continue
+		}
+		if f := strings.Split(list[j:], ";"); len(f) > 1 && strings.Contains(f[1], "ID") {
+			at = j
+			break
+		}
+	}
+	return list[:at] + sandboxAccess + list[at:], nil
+}
+
 // BlackboxProgramSDDL and BlackboxRecordingsSDDL are what blackbox.OSEnv.SecureDir sets: administrators and the system only, with
 // users reading the recordings.
 const (
