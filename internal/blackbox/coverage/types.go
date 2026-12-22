@@ -38,6 +38,15 @@ func MissingKind(word string) (string, bool) {
 	return "", false
 }
 
+// AbsentKind says which window kind a sample's Absent word (the recorder said that group does not apply on this PC) names. Unlike MissingKind it
+// covers every mapped group, since a PC without IIS has no IIS log kind either.
+func AbsentKind(word string) (string, bool) {
+	if !HasGroup(word) {
+		return "", false
+	}
+	return TypeOfGroup(word), true
+}
+
 // groups maps each sample group name to its coverage data type.
 // redis, mongo/mongoOps, facts, paths and extraCounters have their own types
 // (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics

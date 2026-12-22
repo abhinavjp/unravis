@@ -384,6 +384,8 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 		c.mark(throttleFailing, name)
 	}
 	if errors.Is(out.err, errNotApplicable) {
+		// Not tried and failed: this PC has nothing for the group. Say so in the sample, by the group's fixed name (BL-1230).
+		s.Absent = append(s.Absent, name)
 		return false
 	}
 	if out.dur > c.slowDur {

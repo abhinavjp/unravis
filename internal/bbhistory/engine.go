@@ -379,7 +379,7 @@ type hourState struct {
 	sqlErr   bool
 }
 
-type tally struct{ present, content, missing int }
+type tally struct{ present, content, missing, absent int }
 
 type ref struct {
 	t    time.Time
@@ -400,6 +400,17 @@ func eventLike(c string) bool {
 
 var hostWords = map[string]bool{blackbox.MissingHostSlow: true, blackbox.MissingHostBusy: true, blackbox.MissingHostError: true}
 var hostCollectors = map[string]bool{"cpu": true, "memory": true, "disk": true, "network": true, "procs": true}
+
+// absentCollector says whether a sample's Absent list names the collector: the recorder said it does not apply on this PC (BL-1230).
+// An old file has no list, so this is false for it and the hour is read as before.
+func absentCollector(s *blackbox.Sample, c string) bool {
+	for _, w := range s.Absent {
+		if w == c {
+			return true
+		}
+	}
+	return false
+}
 
 // missesCollector says whether a sample's Missing words name the collector.
 func missesCollector(s *blackbox.Sample, c string) bool {
@@ -580,6 +591,8 @@ func (e *engine) hour(hs time.Time) *Error {
 		for _, c := range q.main {
 			if missesCollector(s, c) {
 				get(c).missing++
+			} else if absentCollector(s, c) {
+				get(c).absent++
 			}
 		}
 		for _, c := range clioffline.GroupsPresent(s) {
@@ -732,6 +745,8 @@ func (e *engine) mainCell(hs time.Time, c string, st hourState, t *tally) (strin
 			return StatusCollectionFailed, "collector-reported-missing", EvidenceSampleMiss
 		case st.cut:
 			return StatusCollectionFailed, "read-stopped-" + e.stopped, EvidenceReader
+		case t.absent > 0:
+			return StatusCollectorOff, ReasonNotApplicable, EvidenceSample
 		}
 		return StatusCollectorOff, "not-in-recorded-samples", EvidenceSample
 	case st.listed:
