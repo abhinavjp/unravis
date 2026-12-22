@@ -200,7 +200,7 @@ The recorder can collect Redis figures, slow command names, latency spikes and c
 
 Open the Blackbox panel (Blackbox in the header, or More > Blackbox on a narrow window), then More under a recorder. A recorder is the small program that watches a server's databases. Under Connections, Check connection signs in to SQL Server, Redis or MongoDB once and only reads; Check all three does the three one after the other. When all three are set up and pass, the summary says "All three work. Nothing to fix." A database with nothing saved says Not set up, and What was checked says that nothing was tried. When this PC was asked and has no recorder, the panel says so; you can still check the databases of a recorder on another server.
 
-Each database has a badge: **Works** when the check signed in and read, **Login refused** when the user name or password was refused, **Cannot reach** when the server did not answer, **Failed** for any other problem (the line under it says which), **Not set up** when nothing is saved, and **Not checked yet** before the first check. From a command line, `unravis blackbox check sql` (or `redis`, `mongo`; add `--connection NAME` for a saved connection) checks one database and its Result line says the same words, with the short reason code after a failure. An AI client uses `blackbox_check_connection`.
+Each database has a badge: **Works** when the check signed in and read, **Login refused** when the user name or password was refused, **Cannot reach** when the server did not answer, **Failed** for any other problem (the line under it says which), **Not set up** when nothing is saved, and **Not checked yet** before the first check. From a command line, `unravis blackbox check sql` (or `redis`, `mongo`; add `--connection NAME` for a saved connection) checks one database and its Result line says the same words (Works, Not set up, Login refused, Cannot reach or Failed), with the short reason code after a failure. An AI client uses `blackbox_check_connection`.
 
 ## Connect MongoDB: a user that can do more than read
 
@@ -217,7 +217,7 @@ Open charts, then **What happened**, to see the timeline of the time range you a
 
 The network lines are called **Network data in** and **Network data out**, with the Perfmon counter name in brackets (Bytes Received/sec, Bytes Sent/sec).
 
-From a command line, `unravis blackbox events --host NAME --start T --end T` lists the markers with a MEANING column in the same words: Clean stop and restart, Held back with the reading and why, or a reading read less often by design. An AI client gets the same facts from `blackbox_get_events` (each marker's `restart`, `heldReason`, `group` and `everySeconds`); the recorder's own note text is never shown.
+From a command line, `unravis blackbox events --host NAME --start T --end T` lists the markers with a MEANING column that gives each the title What happened gives it, such as Clean stop and restart, Held back with the reading and its reason, or a reading read less often by design. An AI client gets the same facts from `blackbox_get_events` (each marker's `restart`, `heldReason`, `group` and `everySeconds`); the recorder's own note text is never shown.
 
 ## Use in a case
 

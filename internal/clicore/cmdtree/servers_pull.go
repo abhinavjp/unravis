@@ -172,6 +172,16 @@ type pullJobWire struct {
 // pullStuckAfterS is when a running copy with no news may be stuck, as the app's copy step says (PullStep.svelte).
 const pullStuckAfterS = 180
 
+// pullMinutesLeft is the app's etaText: whole minutes, at least 1; 0 when the estimate is not a finite number of minutes (a speed so
+// small that the copy would outlast any sensible time), and then the line says estimating time, as the app does.
+func pullMinutesLeft(left int64, rate float64) int {
+	m := math.Ceil(float64(left) / rate / 60)
+	if math.IsNaN(m) || math.IsInf(m, 0) || m > 1e6 {
+		return 0
+	}
+	return max(1, int(m))
+}
+
 func (j pullJobWire) progressText() string {
 	p := j.Progress
 	if p == nil || p.FilesTotal == 0 {
@@ -179,7 +189,7 @@ func (j pullJobWire) progressText() string {
 	}
 	t := itoa(p.FilesDone) + " of " + itoa(p.FilesTotal) + " files, " + srvBytes(p.BytesDone) + " of " + srvBytes(p.PlanBytes)
 	if j.State == "running" {
-		if p.BytesPerSec > 0 {
+		if p.BytesPerSec > 0 && p.QuietSeconds < 30 { // a quiet copy shows no speed, as the app's copy step
 			t += ", " + srvBytes(int64(p.BytesPerSec)) + "/s"
 		}
 		// The time chip of the app's copy step (BL-AUD-083, web/src/lib/servers.ts etaChipText and copyLooksRunning): the estimate once a
@@ -189,8 +199,8 @@ func (j pullJobWire) progressText() string {
 		case p.QuietSeconds >= pullStuckAfterS:
 			t += ", copy may be stuck"
 		case p.QuietSeconds >= 30:
-		case p.BytesPerSec > 0 && left > 0:
-			t += ", about " + itoa(max(1, int(math.Ceil(float64(left)/p.BytesPerSec/60)))) + " min left"
+		case p.BytesPerSec > 0 && left > 0 && pullMinutesLeft(left, p.BytesPerSec) > 0:
+			t += ", about " + itoa(pullMinutesLeft(left, p.BytesPerSec)) + " min left"
 		case left > 0:
 			t += ", estimating time"
 		}

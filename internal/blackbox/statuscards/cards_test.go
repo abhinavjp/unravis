@@ -343,6 +343,11 @@ func TestFID24GrantCommandNamesTheSQLLogin(t *testing.T) {
 		{"sql", `x"; drop`, "unravis blackbox fix-script sql --login NAME"},
 		{"sql", "$env:x", "unravis blackbox fix-script sql --login NAME"},
 		{"sql", "-why", "unravis blackbox fix-script sql --login NAME"},
+		{"sql", `a b\`, "unravis blackbox fix-script sql --login NAME"},
+		{"sql", `a\b`, "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "@x", "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "\u02bax", "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "j.smith@corp-1", "unravis blackbox fix-script sql --login j.smith@corp-1"},
 		{"sql", "", "unravis blackbox fix-script sql"},
 		{"windows", `NT SERVICE\UnravisBlackboxSQL`, "unravis blackbox fix-script sql"},
 	} {

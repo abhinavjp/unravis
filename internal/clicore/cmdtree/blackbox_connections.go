@@ -79,7 +79,7 @@ func (st *state) blackboxCheckCmd() *cobra.Command {
 			"Leave --connection out for sql or mongo to check the recorder on this PC with its own login. Redis has no such default: it needs a saved connection. " +
 			bbcNoPassword + " It sends read commands only and writes nothing. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and --connection.\n\n" +
-			"Output: KIND is the database; CHECKED says what was checked (the recorder on this PC, or a saved connection); RESULT says Works, or Login refused, Cannot reach or Failed with a short code (the words of the app's check badge); WHAT HAPPENED says it in plain words; " +
+			"Output: KIND is the database; CHECKED says what was checked (the recorder on this PC, or a saved connection); RESULT says Works, Not set up, or Login refused, Cannot reach or Failed with a short code (the words of the app's check badge); WHAT HAPPENED says it in plain words; " +
 			"NEXT STEP says what to do when it did not work; VERSION is the version of the database the sign-in reached; TOOK is how long the check took. A line with nothing to show is left out. " +
 			"With -o json it prints the same data as the MCP tool blackbox_check_connection (kind, target, ok, reasonCode, plain, nextStep, version, tookMs)." +
 			bbcExits + "\n\nExamples:\n  unravis blackbox check sql\n  unravis blackbox check redis --connection \"cache one\"\n  unravis blackbox check mongo --connection \"audit mongo\" -o json",
@@ -407,6 +407,9 @@ func (st *state) connectionsCmd() *cobra.Command {
 func checkResultWord(ok bool, reason string) string {
 	if ok {
 		return "Works"
+	}
+	if reason == "not_set_up" { // the app shows a database with nothing saved as Not set up, not as a failure (blackboxCheck.ts)
+		return "Not set up"
 	}
 	word := map[string]string{"login_refused": "Login refused", "cannot_reach": "Cannot reach"}[reason]
 	if word == "" {

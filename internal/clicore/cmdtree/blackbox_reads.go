@@ -86,7 +86,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
-		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING in the words of the app's What happened (Clean stop and restart, Held back: a reading and why, a reading read less often by design). " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -955,22 +955,60 @@ func bbSQLSignInLine(signIn, login string) string {
 	return ""
 }
 
-// bbMarkerMeaning is what the app's What happened says about a marker (BL-AUD-081): a clean stop and restart, a restart after a crash, a
-// reading held back and why, or a reading read less often by design. Empty when the marker carries none of these closed words.
-func bbMarkerMeaning(kind, restart, held, group string, every int) string {
-	why := map[string]string{"own-cpu": "recorder at its processor limit", "read-cap": "recorder at its read limit", "own-heap": "recorder's own memory",
-		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "skipped after three failures, will retry"}
-	switch {
-	case kind == "restart" && restart == "after-stop":
-		return "Clean stop and restart"
-	case kind == "restart" && restart == "after-crash":
-		return "Restart after the earlier run did not stop cleanly"
-	case kind == "throttled" && why[held] != "" && group != "":
-		return "Held back: " + group + " (" + why[held] + ")"
-	case kind == "throttled" && why[held] != "":
-		return "Reading held back (" + why[held] + ")"
-	case kind == "scheduled" && group != "" && every > 0:
-		return group + " is read every " + itoa(every) + " s, by design"
+// The titles of the app's What happened list (web/src/lib/blackboxHappened.ts NOTE_TITLES, PART_NAMES, HELD_REASONS chips and
+// web/src/lib/blackboxSeries.ts GROUP_TITLES), so blackbox events says the same words. blackbox_events_words_test.go checks them
+// against the web files.
+var (
+	bbNoteTitles = map[string]string{
+		"restart": "The recorder started again", "clock-jump": "The PC clock jumped forward", "clock-back": "The PC clock went back",
+		"manifest-rebuilt": "The recorder rebuilt its file list", "file-missing": "A recording file was missing",
+		"file-repaired": "A damaged recording file was repaired", "paused-disk-low": "Recording paused: the drive was nearly full",
+		"resumed": "Recording resumed", "housekeeping": "Old recordings were removed", "host-slow": "Reading this PC was slow",
+		"host-still-slow": "Reading this PC is still slow", "host-recovered": "Reading this PC is back to normal",
+		"collect-failed": "A reading failed", "write-failed": "A sample could not be saved", "collect-still-failing": "Readings are still failing",
+		"collect-recovered": "Readings work again", "write-still-failing": "Samples still cannot be saved",
+		"write-recovered": "Samples are being saved again", "settings-applied": "New settings were applied",
+		"diag-log-stopped": "The recorder's diagnostics file stopped growing", "diag-log-resumed": "The recorder's diagnostics file is growing again",
+		"recorder-crashed": "The recorder crashed and was started again",
 	}
-	return ""
+	bbPartNames = map[string]string{
+		"facts": "Server details", "paths": "Log and settings file locations", "sqlLog": "SQL Server error log",
+		"proc10": "Watched programs\u2019 processor and memory", "procIO": "Watched program activity", "aspnet": "Web app readings",
+		"clr": "Windows program readings", "iis": "Web server processes", "http": "Waiting web requests", "extraCounters": "Extra Windows readings",
+		// GROUP_TITLES for the groups PART_NAMES does not name
+		"host": "Machine", "diskCpu": "Disks and processor detail", "memPressure": "Memory pressure", "vm": "Virtual machine", "tcp": "Network (TCP)",
+		"sqlHost": "SQL Server", "sqlDmv": "SQL Server: deeper checks", "events": "Windows events", "redis": "Redis", "mongo": "MongoDB",
+		"mongoOps": "MongoDB: slow work",
+	}
+	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
+		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}
+)
+
+// bbMarkerMeaning is the title the app's What happened gives a marker (BL-AUD-081): Clean stop and restart, Held back: a reading with
+// the reason's chip, a reading read less often by design, or the note's own title. Empty for a kind the app has no title for.
+func bbMarkerMeaning(kind, restart, held, group string, every int) string {
+	switch kind {
+	case "restart":
+		if restart == "after-stop" {
+			return "Clean stop and restart"
+		}
+		if restart == "after-crash" {
+			return bbNoteTitles[kind] + " (the earlier run did not stop cleanly)"
+		}
+	case "throttled":
+		title := "Reading held back"
+		if part := bbPartNames[group]; part != "" && held != "" {
+			title = "Held back: " + part
+		}
+		if chip := bbHeldChips[held]; chip != "" {
+			title += " (" + chip + ")"
+		}
+		return title
+	case "scheduled":
+		if part := bbPartNames[group]; part != "" && every > 0 {
+			return part + " is read less often, by design (every " + itoa(every) + " s)"
+		}
+		return "Some readings are read less often, by design"
+	}
+	return bbNoteTitles[kind]
 }

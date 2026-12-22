@@ -3,6 +3,8 @@ package cmdtree
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -70,7 +72,8 @@ func TestBLAUD083PullStatusSaysTimeLeft(t *testing.T) {
 	}{
 		{50 << 10, 0, ", about 3 min left", "estimating"},
 		{0, 0, ", estimating time", "min left"},
-		{50 << 10, 45, ", nothing received for 45 s", "min left"},
+		{50 << 10, 45, ", nothing received for 45 s", "/s"},
+		{5e-324, 0, ", estimating time", "min left"},
 		{0, 200, ", copy may be stuck, nothing received for 200 s", "estimating"},
 	} {
 		got := job(c.rate, c.quiet).progressText()
@@ -88,15 +91,39 @@ func TestBLAUD081EventsMarkerMeaning(t *testing.T) {
 		want                       string
 	}{
 		{"restart", "after-stop", "", "", 0, "Clean stop and restart"},
-		{"restart", "after-crash", "", "", 0, "Restart after the earlier run did not stop cleanly"},
-		{"restart", "", "", "", 0, ""},
-		{"throttled", "", "own-cpu", "sqlDmv", 0, "Held back: sqlDmv (recorder at its processor limit)"},
-		{"throttled", "", "failing", "", 0, "Reading held back (skipped after three failures, will retry)"},
-		{"throttled", "", "made-up", "sqlDmv", 0, ""},
-		{"scheduled", "", "", "sqlDmv", 300, "sqlDmv is read every 300 s, by design"},
+		{"restart", "after-crash", "", "", 0, "The recorder started again (the earlier run did not stop cleanly)"},
+		{"restart", "", "", "", 0, "The recorder started again"},
+		{"throttled", "", "own-cpu", "sqlDmv", 0, "Held back: SQL Server: deeper checks (recorder at its limit)"},
+		{"throttled", "", "own-cpu", "facts", 0, "Held back: Server details (recorder at its limit)"},
+		{"throttled", "", "failing", "", 0, "Reading held back (will retry)"},
+		{"throttled", "", "", "", 0, "Reading held back"},
+		{"scheduled", "", "", "sqlDmv", 300, "SQL Server: deeper checks is read less often, by design (every 300 s)"},
+		{"scheduled", "", "", "", 0, "Some readings are read less often, by design"},
+		{"clock-jump", "", "", "", 0, "The PC clock jumped forward"},
+		{"made-up", "", "", "", 0, ""},
 	} {
 		if got := bbMarkerMeaning(c.kind, c.restart, c.held, c.group, c.every); got != c.want {
 			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}
+
+// The words above are the web app's: each title, part name and chip of the CLI is in the web source it was copied from.
+func TestBLAUD081EventsWordsAreTheApps(t *testing.T) {
+	read := func(p string) string {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", p)) //nolint:gosec // a file of this repo
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	web := read("web/src/lib/blackboxHappened.ts") + read("web/src/lib/blackboxSeries.ts")
+	for _, m := range []map[string]string{bbNoteTitles, bbPartNames, bbHeldChips} {
+		for k, v := range m {
+			v = strings.ReplaceAll(v, "\u2019", `\u2019`)
+			if !strings.Contains(web, "'"+v+"'") && !strings.Contains(web, `"`+v+`"`) {
+				t.Errorf("%s: %q is not in the web words", k, v)
+			}
 		}
 	}
 }

@@ -411,7 +411,7 @@ func TestBL1217CheckWordsMatchTheApp(t *testing.T) {
 		ok     bool
 		reason string
 		want   string
-	}{{true, "", "Works"}, {false, "login_refused", "Login refused (login_refused)"}, {false, "cannot_reach", "Cannot reach (cannot_reach)"}, {false, "timeout", "Failed (timeout)"}, {false, "", "Failed"}} {
+	}{{true, "", "Works"}, {false, "login_refused", "Login refused (login_refused)"}, {false, "cannot_reach", "Cannot reach (cannot_reach)"}, {false, "timeout", "Failed (timeout)"}, {false, "", "Failed"}, {false, "not_set_up", "Not set up"}} {
 		if got := checkResultWord(c.ok, c.reason); got != c.want {
 			t.Errorf("%v %q: %q, want %q", c.ok, c.reason, got, c.want)
 		}
