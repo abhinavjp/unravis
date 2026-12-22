@@ -29,7 +29,7 @@ type evStats struct {
 
 // eventStats returns the counts. An import adds its own counts to them when it
 // commits (addImportStats), so a full recount runs only when nothing is cached or
-// the cache is not that of the newest import: on the first call after the case is
+// the cache is older than the newest import: on the first call after the case is
 // opened, and when an import found no matching cache. The recount reads the
 // (kind, ts_ms) index alone, and reads the newest import id in the same read
 // transaction, so the counts always belong to the generation they are stored
@@ -41,7 +41,9 @@ func (c *Case) eventStats(ctx context.Context, db *sql.DB) *evStats {
 	}
 	c.statsMu.Lock()
 	defer c.statsMu.Unlock()
-	if c.stats != nil && c.stats.gen == gen {
+	// A cache newer than gen is newer counts, not wrong ones: gen only grows (nothing
+	// deletes an import) and the cache only moves by a recount or an exact delta.
+	if c.stats != nil && c.stats.gen >= gen {
 		return c.stats
 	}
 	c.statsRecounts++
@@ -55,6 +57,7 @@ func (c *Case) eventStats(ctx context.Context, db *sql.DB) *evStats {
 
 // recountHook, when set (tests only), runs in recountEvents between the read of
 // the newest import id and the count, so a test can commit an import there.
+// It is a package global: tests that set it must not run in parallel.
 var recountHook func()
 
 // recountEvents is the full GROUP BY, with the newest import id read from the same
@@ -96,8 +99,14 @@ func recountEvents(ctx context.Context, db *sql.DB) (*evStats, error) {
 // newest import id the import saw before its own row (read in its transaction),
 // id its own, and kinds the events it wrote per kind. The counts change only when
 // the cache is exactly that of prev, so they stay equal to a full recount; any
-// other cache is left for eventStats, whose generation check recounts it. The
-// caller holds the import lock, so no other import commits in between.
+// other cache is left for eventStats, whose generation check recounts it. prev
+// was read under the import lock and folder lock, so the import id is the only
+// one between prev and id, and the delta is exact whenever it is applied. Import
+// calls it after it has released those locks: by then a later import may have
+// committed, or even applied its own delta first (it then found no cache at its
+// prev and skipped), and this one moves the cache only to id, which the
+// generation check in eventStats recounts if a newer import exists. A late call
+// never moves the cache backwards: a cache past prev is not prev.
 func (c *Case) addImportStats(prev, id int64, kinds map[string]int64) {
 	c.statsMu.Lock()
 	defer c.statsMu.Unlock()

@@ -293,3 +293,110 @@ func TestRVDAT4ImportCommittedDuringARecountIsCountedOnce(t *testing.T) {
 		t.Fatalf("%d full recounts, want 1", n)
 	}
 }
+
+// An import that commits while a reader holds the counts lock (as it does across
+// a full recount) waits for that lock only after it has let go of the import
+// lock, the folder lock and its connection: a second import commits meanwhile.
+// The updates that then arrive late, in either order, never leave or return
+// counts that differ from a full recount, and a delta applied after a newer
+// import never moves the cache.
+func TestRVDAT4ImportDoesNotHoldItsLocksWhileWaitingForTheCounts(t *testing.T) {
+	s, _ := newTestStore(t)
+	c := mustOpen(t, s, mustCreate(t, s, "RV-DAT-4 lock wait").ID)
+	db, err := c.handle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	importSeries(t, c, "one", 6, 6)
+	rvdat4Check(t, c, db, "before the imports")
+	c.statsMu.Lock()
+	before := c.stats // exact counts of generation gen
+	c.statsMu.Unlock()
+	gen := before.gen
+
+	// Hold the counts lock, as a reader's recount does, while two imports run.
+	c.statsMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			c.statsMu.Unlock()
+		}
+	}()
+	imported := make(chan error, 2)
+	for _, label := range []string{"two", "three"} {
+		go func() {
+			_, err := c.Import(context.Background(), tMeta(label+".csv"), tBody(label), tRun(seriesEvents(c, label, 9, 3)))
+			imported <- err
+		}()
+	}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		var now int64
+		if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&now); err != nil {
+			t.Fatal(err)
+		}
+		if now >= gen+2 {
+			break
+		}
+		select {
+		case err := <-imported:
+			t.Fatalf("an import returned while the counts lock was held: %v", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("with the counts lock held, the newest import is %d, want %d: an import holds its locks while it waits for the counts", now, gen+2)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// The second import may still be finishing after its commit; it then lets go
+	// of the import lock without waiting for the counts.
+	for !c.importMu.TryLock() {
+		if time.Now().After(deadline) {
+			t.Fatal("the import lock is held while both imports wait for the counts lock")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	c.importMu.Unlock()
+	if c.stats != before {
+		t.Fatalf("the counts moved while their lock was held: %+v", c.stats)
+	}
+
+	// Release the lock: a read now races the two late updates and must still
+	// equal a full recount.
+	c.statsMu.Unlock()
+	locked = false
+	rvdat4Check(t, c, db, "while the late updates land")
+	for i := 0; i < 2; i++ {
+		if err := <-imported; err != nil {
+			t.Fatal(err)
+		}
+	}
+	rvdat4Check(t, c, db, "after both late updates")
+
+	// The window itself, made deterministic: the cache still holds generation
+	// gen, two newer imports have committed, and their updates have not run yet.
+	// eventStats must recount, and the late updates must then change nothing.
+	c.statsMu.Lock()
+	c.stats = before
+	c.statsMu.Unlock()
+	recounts := rvdat4Recounts(c)
+	rvdat4Check(t, c, db, "with the counts of an older generation cached")
+	if n := rvdat4Recounts(c) - recounts; n != 1 {
+		t.Fatalf("an older cache led to %d full recounts, want 1", n)
+	}
+	c.statsMu.Lock()
+	after := c.stats
+	c.statsMu.Unlock()
+	c.addImportStats(gen, gen+1, map[string]int64{"counter": 9, "metric": 3})
+	c.addImportStats(gen+1, gen+2, map[string]int64{"counter": 9, "metric": 3})
+	c.statsMu.Lock()
+	moved := c.stats != after
+	c.statsMu.Unlock()
+	if moved {
+		t.Fatal("a late update moved counts that were already of a newer generation")
+	}
+	rvdat4Check(t, c, db, "after late updates")
+	if n := rvdat4Recounts(c) - recounts; n != 1 {
+		t.Fatalf("%d full recounts after the late updates, want 1", n)
+	}
+}

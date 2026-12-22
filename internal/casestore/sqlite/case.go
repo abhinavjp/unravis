@@ -714,11 +714,19 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 		return casestore.ImportResult{}, err
 	}
 	buildAfter := false // set when the commit left the timeline indexes to the background build
+	// statsAfter, set after the commit, adds this import's counts to the cached
+	// event counts (RV-DAT-4). It waits for statsMu, which a reader holds across a
+	// full recount, so it runs here, after the import lock, the folder lock and
+	// the connection are released: an import never holds them while it waits.
+	var statsAfter func()
 	defer func() {
 		c.importRun.Store(false)
 		c.importMu.Unlock()
 		if buildAfter {
 			c.startTimelineBuild() // needs importMu, so only after it is released
+		}
+		if statsAfter != nil {
+			statsAfter()
 		}
 	}()
 	db, err := c.handle()
@@ -946,7 +954,7 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 	}
 	done = true
 	buildAfter = lateTimeline
-	c.addImportStats(prevGen, importID, kindCounts)
+	statsAfter = func() { c.addImportStats(prevGen, importID, kindCounts) }
 
 	rec := casestore.ImportRecord{
 		ID: importID, Importer: meta.Importer, FileName: meta.FileName, SHA256: sum,
