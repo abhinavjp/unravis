@@ -398,6 +398,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'a packed exe is in dist.' }
           Get-ChildItem dist -Filter *.exe | Select-Object Name, Length
 
+      - name: No proof or test-only build tag in dist (SWP-1213-4)
+        # The same check release.yml runs: a normal build.ps1 build must pass it, so the release step cannot fail for the first time on a tag.
+        shell: bash
+        run: go run ./tools/ci/buildtags dist
+
       - name: Screenshots - install
         working-directory: tools/screens
         run: |

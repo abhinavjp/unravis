@@ -109,9 +109,10 @@ func CheckLocalTarget(server string) error {
 	return &Error{CodeRemoteTarget, "Only the local SQL Server can be monitored."}
 }
 
-// errIPv6ThisPC refuses "::1" over TCP before any connection. The listener check (SWP-1129-3) reads the IPv4 table only, so a TCP
-// connection to [::1] could never be checked and would always end as listener-not-trusted, which names the wrong cause. "." and
-// "localhost" reach the same SQL Server over 127.0.0.1 (the driver tries each address of "localhost" in turn).
+// errIPv6ThisPC refuses a typed "::1" before any connection. It was added (SWP-1129-3) while the listener check read the IPv4 table
+// only. Since SWP-1126-2 the check reads the IPv4 and IPv6 tables, so a connection over [::1] can be checked, but a typed "::1"
+// stays refused here (no change of behaviour): "." and "localhost" reach the same SQL Server. Only "localhost" (or "."), when it
+// resolves to ::1, reaches the listener check over IPv6, and is judged there by the same trust rule as an IPv4 connection.
 var errIPv6ThisPC = &Error{CodeRemoteTarget, "The recorder reaches SQL Server on this PC over IPv4 only. Use . or localhost in place of ::1."}
 
 // ipv6Loopback says whether host is the IPv6 loopback in any spelling (::1, 0:0:0:0:0:0:0:1, ::0001). A bracketed "[::1]" is not a
@@ -421,6 +422,7 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 		}
 	}
 	var dl net.Dialer
+	start := time.Now()
 	c, err := dl.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 	if err != nil {
 		return nil, err
@@ -431,7 +433,7 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 	// datagram on 1434 that only names a port; the TCP dial to that port is checked here like any other, so the browser query is
 	// left alone (checking it would refuse every named instance: the listener table holds TCP rows only).
 	if isTCP(network) && (!d.remote || thisPCAddress(ips[0])) {
-		if err := checkListener(c, port); err != nil {
+		if err := checkListener(c, port, start); err != nil {
 			_ = c.Close()
 			return nil, err
 		}
@@ -442,12 +444,12 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 	return c, nil
 }
 
-// CodeListenerNotTrusted (SWP-1129-3): the program that accepted the connection to SQL Server on this PC is not a Windows service
-// or a service account, so nothing was sent to it (no PRELOGIN, no TLS, no login, no password).
+// CodeListenerNotTrusted (SWP-1129-3): the program that accepted the connection to SQL Server on this PC could not be confirmed as a
+// Windows service or a service account (or the table, process or service list could not be read), so nothing was sent to it (no PRELOGIN, no TLS, no login, no password).
 const CodeListenerNotTrusted = "listener-not-trusted"
 
 // ListenerNotTrustedText is the plain sentence for CodeListenerNotTrusted.
-const ListenerNotTrustedText = "The program on the local SQL Server port is not a Windows service or a program running under a service account, so the recorder sent it nothing."
+const ListenerNotTrustedText = "The recorder could not confirm that the program on the local SQL Server port is a Windows service or runs under a service account, so it sent it nothing."
 
 // isTCP says whether network is a TCP network name as net.Dial takes it.
 func isTCP(network string) bool { return network == "tcp" || network == "tcp4" || network == "tcp6" }
@@ -455,15 +457,16 @@ func isTCP(network string) bool { return network == "tcp" || network == "tcp4" |
 var errListenerNotTrusted = &Error{CodeListenerNotTrusted, ListenerNotTrustedText}
 
 // listenerCheck says whether the program that accepted conn (a TCP connection to port on this PC) may be sent anything. It is the
-// one listener-owner check the Redis and Mongo collectors use (bbredis.ConnTrusted: the owner of the server end of THIS connection
-// must run under a service account or be an active Windows service; IPv6 and any lookup failure are refused; off Windows nothing is
-// refused). A variable so tests run without Windows.
-var listenerCheck func(conn net.Conn, port int) error = bbredis.ConnTrusted
+// one listener-owner check the Redis and Mongo collectors use (bbredis.ConnTrustedSince: the owner of the server end of THIS
+// connection must run under a service account or be an active Windows service, and be older than its socket and than dialStart;
+// the IPv4 and IPv6 tables are read, and no row or any lookup failure is refused; off Windows nothing is refused). A variable so
+// tests run without Windows.
+var listenerCheck func(conn net.Conn, port int, dialStart time.Time) error = bbredis.ConnTrustedSince
 
 // checkListener runs listenerCheck and turns any refusal into the one fixed error.
-func checkListener(c net.Conn, port string) error {
+func checkListener(c net.Conn, port string, dialStart time.Time) error {
 	p, err := strconv.Atoi(port)
-	if err != nil || p < 1 || p > 65535 || listenerCheck(c, p) != nil {
+	if err != nil || p < 1 || p > 65535 || listenerCheck(c, p, dialStart) != nil {
 		return errListenerNotTrusted
 	}
 	return nil

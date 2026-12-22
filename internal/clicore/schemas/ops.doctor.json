@@ -1,0 +1,149 @@
+{
+ "operation": "ops.doctor",
+ "description": "The Blackbox doctor of this server, run inside the reader: a verdict, each check with its fixed reason and fix steps, and each recorded collection's state. Read only.",
+ "input": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "maxRows": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 5000,
+    "description": "Lowers the cap of rows returned. Cannot raise it."
+   },
+   "maxBytesRead": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 268435456,
+    "description": "Lowers the cap of bytes read from disk. Cannot raise it."
+   },
+   "maxBytesOut": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 2097152,
+    "description": "Lowers the cap of 2 MiB printed. Cannot raise it."
+   },
+   "maxWall": {
+    "type": "string",
+    "description": "Lowers the time cap of 60 seconds, for example 20s. Cannot raise it."
+   }
+  }
+ },
+ "output": {
+  "type": "object",
+  "required": [
+   "at",
+   "verdict",
+   "elevated",
+   "checks",
+   "collections"
+  ],
+  "properties": {
+   "at": {
+    "type": "string"
+   },
+   "verdict": {
+    "enum": [
+     "healthy",
+     "degraded",
+     "failing",
+     "unknown"
+    ]
+   },
+   "elevated": {
+    "type": "boolean"
+   },
+   "checks": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "id",
+      "state"
+     ],
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "state": {
+       "enum": [
+        "ok",
+        "warn",
+        "fail",
+        "unknown",
+        "skipped"
+       ]
+      },
+      "reason": {
+       "type": "string"
+      },
+      "say": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "collections": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "required": [
+      "class",
+      "group",
+      "state",
+      "reason",
+      "say"
+     ],
+     "properties": {
+      "class": {
+       "type": "string"
+      },
+      "group": {
+       "type": "string"
+      },
+      "state": {
+       "type": "string"
+      },
+      "reason": {
+       "type": "string"
+      },
+      "say": {
+       "type": "string"
+      },
+      "fix": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "action": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ },
+ "errors": [
+  "INVALID_ARGUMENT",
+  "NOT_FOUND",
+  "PERMISSION_DENIED",
+  "INCOMPLETE",
+  "INTERNAL",
+  "TIMEOUT",
+  "CANCELED",
+  "VERSION_INCOMPATIBLE"
+ ],
+ "examples": [
+  {
+   "command": "unravis ops doctor --json"
+  }
+ ]
+}

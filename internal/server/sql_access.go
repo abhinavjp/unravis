@@ -48,7 +48,11 @@ func (h *handler) accessSQLConnection(w http.ResponseWriter, r *http.Request) {
 	case k != nil:
 		ka, isAccess := k.(keeperAccess)
 		if !isAccess {
-			writeError(w, http.StatusServiceUnavailable, "This build cannot check a saved login that the key keeper holds.")
+			// Its own code, so the command line and the MCP tool can say this and not "could not be read" (BL-1070).
+			writeJSON(w, http.StatusServiceUnavailable, struct {
+				Error string `json:"error"`
+				Code  string `json:"code"`
+			}{"This build cannot check a saved login that the key keeper holds.", "keeper-no-access"}, 4096)
 			return
 		}
 		var err error
