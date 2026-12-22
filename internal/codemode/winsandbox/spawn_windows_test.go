@@ -364,14 +364,14 @@ func TestEachRunIsItsOwnContainer(t *testing.T) {
 	}
 	for _, p := range []*proc{a, b} {
 		dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", p.container)
-		if _, err := os.Stat(dir); err != nil {
+		if _, err := os.Stat(dir); err != nil { //nolint:gosec // G703: a folder this test made
 			t.Errorf("the folder of a running container is not where the test looks: %v", err)
 		}
 		p.Kill()
 		if err := p.Wait(); err != nil {
 			t.Error(err)
 		}
-		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) { //nolint:gosec // G703: a folder this test made
 			t.Errorf("a folder is left behind: %v", err)
 		}
 	}
@@ -405,8 +405,8 @@ func TestOldContainersAreSwept(t *testing.T) {
 	}
 }
 
-// The network is closed by the missing capability and not only because the socket library cannot start in there: with the one capability
-// that lets the library read its settings, sockets work and the connection is still refused. The listener never sees anybody.
+// The network is closed by the missing network capabilities and not only because the socket library cannot start in there: in an ordinary
+// container with the same (no) capabilities sockets work, and the connection is still refused. The listener never sees anybody.
 func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
 	needSandbox(t)
 	tcp, err := net.Listen("tcp", "127.0.0.1:0")
@@ -430,11 +430,11 @@ func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
 	}
 	<-seen
 	s := spawnerFor(t, hostileExe)
-	s.capabilities = capability(t, "registryRead")
+	s.ordinaryContainer = true
 	if _, err := s.Start(t.Context(), codemode.SpawnOptions{}); !errors.Is(err, ErrNotConfined) {
-		t.Fatalf("a container with a capability was not refused: %v", err)
+		t.Fatalf("an ordinary container was not refused: %v", err)
 	}
-	s.tamper = func(c *confinement) { c.capabilities = 0 }
+	s.tamper = func(c *confinement) { c.lpac = true }
 	p := start(t, s)
 	in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
 	r := in.try("dial", tcp.Addr().String())
@@ -442,30 +442,14 @@ func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
 	if r.OK {
 		t.Error("the listener was reached")
 	}
-	if strings.Contains(r.Detail, "WSAStartup") {
-		t.Error("the sockets do not work here either, so this proves nothing")
+	if !strings.Contains(r.Detail, "connectex") {
+		t.Error("the program did not get as far as a connection, so this proves nothing")
 	}
 	select {
 	case <-seen:
 		t.Error("the listener saw a connection")
 	default:
 	}
-}
-
-// capability is the SID of a named app capability, as a container gets it.
-func capability(t *testing.T, name string) []windows.SIDAndAttributes {
-	t.Helper()
-	n, err := windows.UTF16PtrFromString(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var groups, caps **windows.SID
-	var ng, nc uint32
-	derive := windows.NewLazySystemDLL("kernelbase.dll").NewProc("DeriveCapabilitySidsFromName")
-	if r, _, err := derive.Call(uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(&groups)), uintptr(unsafe.Pointer(&ng)), uintptr(unsafe.Pointer(&caps)), uintptr(unsafe.Pointer(&nc))); r == 0 || nc == 0 { //nolint:gosec // the documented call shape
-		t.Fatalf("capability %s: %v", name, err)
-	}
-	return []windows.SIDAndAttributes{{Sid: *caps, Attributes: windows.SE_GROUP_ENABLED}} // leaked: a test
 }
 
 func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
@@ -722,13 +706,10 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 	if err := wire.Decode(data, &done); err != nil || !done.OK || string(done.Result) != "2" {
 		t.Fatalf("%s %v", data, err)
 	}
-	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	if err := windows.QueryInformationJobObject(p.job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), uint32(unsafe.Sizeof(lim)), nil); err == nil { //nolint:gosec // the documented call shape
-		t.Logf("peak commit %d KiB of %d KiB", lim.PeakProcessMemoryUsed>>10, lim.ProcessMemoryLimit>>10)
-	}
 	if err := p.Wait(); err != nil || p.ExitCode() != 0 {
 		t.Fatalf("exit %d %v", p.ExitCode(), err)
 	}
+	t.Logf("peak commit %d MiB of %d MiB", p.PeakCommit()>>20, commitCap>>20)
 }
 
 func TestStartWithAnEndedContext(t *testing.T) {

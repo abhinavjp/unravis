@@ -9,8 +9,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// commitCap is the most memory the worker (and its job) may commit (spec D1).
-const commitCap = 128 << 20
+// commitCap is the most memory the worker (and its job) may commit. Spec D1 says 128 MiB until it is measured. Measured on Windows Server
+// 2025: a script that only adds two numbers peaks at 119 MiB (the engine, its 40 MiB of script memory and Go's own tables), and at 128 MiB
+// a deep recursion or a 2 MiB answer hung the worker. The worker's suite fails a run that
+// comes within a quarter of it.
+const commitCap = 256 << 20
 
 const uiLimits = windows.JOB_OBJECT_UILIMIT_HANDLES | windows.JOB_OBJECT_UILIMIT_READCLIPBOARD | windows.JOB_OBJECT_UILIMIT_WRITECLIPBOARD |
 	windows.JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | windows.JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | windows.JOB_OBJECT_UILIMIT_GLOBALATOMS |
@@ -86,4 +89,12 @@ func readJob(job windows.Handle) (limits, ui bool) {
 		ui = u.UIRestrictionsClass == uiLimits
 	}
 	return limits, ui
+}
+
+func peakCommit(job windows.Handle) uint64 {
+	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	if r, _, _ := procQueryJob.Call(uintptr(job), windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), unsafe.Sizeof(lim), 0); r == 0 { //nolint:gosec // the documented call shape
+		return 0
+	}
+	return uint64(lim.PeakProcessMemoryUsed)
 }

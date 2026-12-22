@@ -229,6 +229,15 @@ Order inside the area: BL-361 -> BL-360 -> BL-362 -> BL-364 -> BL-363 -> BL-365 
 - Tests: `TestTokenIsLPAC`, `TestProfileAlreadyExists`, `TestSuspendedTokenCheckRefuses` (injected bad token), `TestFallbackFlagged` (test switch), `TestFallbackRefusedByDefault`, `TestNoLoopbackNoPipeAccess` (hostile fixture does `connect()` to 127.0.0.1:<real port>, opens the real session.json, case file, Key Keeper pipe, locator pipe: all denied), `TestServer2016Documented` (test that prints the not-blocked network result, run only on such host).
 - Acceptance: as groom. Item 4 depends on a Server 2016 box; if none, recorded "not verified" in `docs/desktop/bench/code-mode/NOT-VERIFIED.md`, and D6 refuses there anyway.
 
+- As built (2026-12-22, BL-366 and BL-367, not ticked; code `internal/codemode/winsandbox`). Differences from 3.7 and D6, all on the strict side or forced by Windows:
+  - The LPAC check reads the token attribute `WIN://NOALLAPPPKG`. The class `TokenIsLessPrivilegedAppContainer` answers false for a real LPAC token on Server 2025; a test with real files shows the attribute is right.
+  - Each run has its own container `Unravis.CodeSandbox.v1.<random>`, deleted when the worker is gone (leftovers of a killed app are swept after an hour), so a run can neither reach nor leave anything for another. BL-368 has no profile to delete at uninstall.
+  - The process and thread carry an access list for the user and the system only.
+  - The environment holds `LOCALAPPDATA` with a value that names no user: Windows starts no container without it.
+  - Job limits, UI limits, the program file and the FSCTL switch are read back too. The FSCTL switch exists from Windows build 22000; older builds run without that one.
+  - `memPages` is 640 (40 MiB), taken at once: the script's 32 MiB heap is unchanged. The commit cap of D1 is 256 MiB after measuring on Server 2025: a trivial script peaks at 119 MiB, and at 128 MiB deep recursion and large answers hung the worker instead of ending with their code.
+  - No restricted-token fallback: without LPAC every run is `sandbox_unavailable`.
+
 ### BL-368 Installer and ACL
 - Files: `internal/setup/layout.go` (`SandboxExeName`, `SandboxDirName`, `Layout.SandboxExe`), `internal/setup/state.go` `payloadNames`, `internal/setup/plan.go` place list (next to `KeeperExeName`), `internal/setup/acl_windows.go` (new, `grantRestrictedAppPackages(dir)`: ACE `(OI)(CI)RX` for `S-1-15-2-2` on the `sandbox\` folder only, so the ACE never reaches `unravis.exe` or the keeper), `internal/update` file list and `tools/release/Invoke-VerifyRelease.ps1` (worker present, pin matches, `unravis code doctor --json` ok), `build.ps1`, `release.yml` (include in zip and payload), uninstall removes the profile (`DeleteAppContainerProfile`) and the folder.
 - Re-apply on OTA, rollback and `--recover`: the apply step calls `grantRestrictedAppPackages` after every file placement (idempotent). `doctor` reports "ACL ok/missing".

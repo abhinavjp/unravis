@@ -53,14 +53,14 @@ const (
 type testHooks struct {
 	// suspended looks at the worker before it runs.
 	suspended func(process windows.Handle)
-	// capabilities gives the container what the real one never has, to show what a missing one was holding back. The check before the
-	// start refuses it unless tamper lies about it.
-	capabilities []windows.SIDAndAttributes
+	// ordinaryContainer makes a container that is not a less privileged one, where the socket library works. The check before the start
+	// refuses it unless tamper lies about it.
+	ordinaryContainer bool
 }
 
 type securityCapabilities struct {
 	AppContainerSid *windows.SID
-	Capabilities    *windows.SIDAndAttributes
+	Capabilities    uintptr
 	CapabilityCount uint32
 	Reserved        uint32
 }
@@ -194,7 +194,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 		}
 	}
 
-	pi, err := create(path, handles, job, sid, s.capabilities)
+	pi, err := create(path, handles, job, sid, s.testHooks)
 	if err != nil {
 		return nil, fmt.Errorf("winsandbox: starting the worker: %w", err)
 	}
@@ -219,7 +219,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 }
 
 // create makes the suspended process with every layer set at birth: it is never outside the job or the container, not even suspended.
-func create(path string, handles []windows.Handle, job windows.Handle, sid *windows.SID, extra []windows.SIDAndAttributes) (*windows.ProcessInformation, error) {
+func create(path string, handles []windows.Handle, job windows.Handle, sid *windows.SID, hooks testHooks) (*windows.ProcessInformation, error) {
 	attrs, err := windows.NewProcThreadAttributeList(6)
 	if err != nil {
 		return nil, err
@@ -235,8 +235,8 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	child, packages := new(uint32), new(uint32)
 	*child, *packages = childProcessRestricted, allAppPackagesOptOut
 	caps := &securityCapabilities{AppContainerSid: sid}
-	if len(extra) > 0 { // tests only: see testHooks
-		caps.Capabilities, caps.CapabilityCount = &extra[0], uint32(len(extra)) //nolint:gosec // a few
+	if hooks.ordinaryContainer {
+		*packages = 0
 	}
 	private, err := privateObject()
 	if err != nil {
@@ -291,7 +291,6 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 		&env[0], dir, &si.StartupInfo, pi)
 	runtime.KeepAlive(handles)
 	runtime.KeepAlive(sid)
-	runtime.KeepAlive(extra)
 	if err != nil {
 		return nil, err
 	}
@@ -328,6 +327,7 @@ type proc struct {
 	wait     sync.Once
 	waitErr  error
 	exitCode uint32
+	peak     uint64
 }
 
 func (p *proc) Stdin() io.WriteCloser { return p.stdin }
@@ -358,6 +358,9 @@ func (p *proc) Wait() error {
 		} else if err := windows.GetExitCodeProcess(h, &p.exitCode); err != nil {
 			p.waitErr = err
 		}
+		p.mu.Lock()
+		p.peak = peakCommit(p.job)
+		p.mu.Unlock()
 		p.closeHandles()
 		deleteContainer(p.container)
 	})
@@ -379,6 +382,9 @@ func (p *proc) closeHandles() {
 
 // ExitCode is the exit code of the worker, once Wait returned nil.
 func (p *proc) ExitCode() int { return int(p.exitCode) }
+
+// PeakCommit is the most memory the worker had committed at once, in bytes, once Wait returned.
+func (p *proc) PeakCommit() uint64 { return p.peak }
 
 // abandon undoes a start that failed.
 func (p *proc) abandon() {

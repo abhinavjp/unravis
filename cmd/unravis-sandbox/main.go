@@ -36,10 +36,11 @@ const (
 
 	runtimeName = "wazero-interp"
 
-	// goMemoryLimit makes the garbage collector work harder before the process comes near the 128 MiB the sandbox lets it have
+	// goMemoryLimit makes the garbage collector work harder before the process comes near the 256 MiB the sandbox lets it have
 	// (internal/codemode/winsandbox). At the limits of the broker the worker keeps about 67 MiB alive (40 for the module, 27 for the
-	// compiled engine), and a deep recursion adds about 24 MiB of stack.
-	goMemoryLimit = 96 << 20
+	// compiled engine), and a deep recursion adds about 24 MiB of stack. A limit near what is alive would keep the collector busy all the
+	// time: at 96 MiB an empty loop took fifteen times as long on Windows.
+	goMemoryLimit = 160 << 20
 )
 
 // errProtocol is a frame or an answer the protocol does not allow. It ends the worker with exitProtocol and no done frame.

@@ -40,6 +40,12 @@ func init() {
 			if err := wk.Wait(); err != nil {
 				return -1
 			}
+			// A run that comes near the memory cap of the sandbox (256 MiB) would sooner or later die of it instead of ending with its code.
+			if peak := wk.(interface{ PeakCommit() uint64 }).PeakCommit(); peak > 192<<20 {
+				t.Errorf("the worker committed %d MiB", peak>>20)
+			} else {
+				t.Logf("peak commit %d MiB", peak>>20)
+			}
 			return wk.(interface{ ExitCode() int }).ExitCode()
 		})
 	}

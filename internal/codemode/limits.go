@@ -42,7 +42,7 @@ const (
 )
 
 // workerLimits is what the broker tells the worker (spec 3.3). MemPages is 40 MiB: the script's heap and the 6 MiB the engine keeps for
-// itself. More would not give a script anything, and it would not fit the sandbox's 128 MiB next to the engine.
+// itself. More would not give a script anything and would only bring the worker nearer to the sandbox's 256 MiB.
 func workerLimits() wire.Limits {
 	return wire.Limits{MemPages: 640, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: MaxResultBytes, LogBytes: MaxLogBytes, MaxCalls: MaxCalls, InFlight: MaxInFlight}
 }
