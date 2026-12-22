@@ -28,6 +28,7 @@ function world(over = {}) {
     git: (args) => {
       calls.push(['git', ...args]); const j = args.join(' ');
       if (j === 'rev-parse HEAD') return { code: 0, out: w.head };
+      if (j === `show -s --format=%cI ${G}`) return { code: 0, out: '2026-12-22T09:00:00+04:00' };
       if (j === 'rev-parse HEAD^{tree}') return { code: 0, out: 'f'.repeat(40) };
       if (j === 'status --porcelain --untracked-files=all') return { code: 0, out: w.dirty };
       if (j.startsWith('fetch ')) return { code: w.fetchCode, out: '' };
@@ -190,6 +191,18 @@ test('promote refuses (exit 7, nothing changed) without a gate pass for exactly 
     assert.notEqual(gatePassFile(G, env), gatePassFile(NEXT, env), 'one file per commit: another commit\'s pass is never read for this one');
     assert.equal(gatePassProblem({ schema: 1, sha: NEXT, tree: 'f'.repeat(40), repo: 'o/r', passedAt: new Date().toISOString() }, { sha: G, tree: 'f'.repeat(40), repo: 'o/r' }) !== null, true);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('release: a Preflight stop older than the frozen commit belongs to an earlier candidate; anything else stays a person\'s', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const run = (over) => {
+    const t = world({ state: { version: '0.1.0-rc.97', status: 'stopped', stage: '', updated: '2026-12-22T04:00:00Z', ...over } });
+    return [stepRelease(o, t.deps), t.calls.some((c) => c[0] === 'pwsh')];
+  };
+  assert.deepEqual(run({}), [0, true], 'stopped before the commit existed (05:00Z): the fixed candidate runs');
+  for (const over of [{ updated: '2026-12-22T06:00:00Z' }, { updated: undefined }, { stage: 'Build' }, { status: 'withdrawn' }, { status: 'withdraw-pending' }]) {
+    assert.deepEqual(run(over), [9, false], JSON.stringify(over));
+  }
 });
 
 test('release: only Release.ps1\'s done state skips it; stopped/withdrawn is a person\'s; a later promotion on master is refused', () => {

@@ -293,12 +293,23 @@ export function stepPromote(opts, deps) {
   return deps.pwsh('tools/release/Promote-Develop.ps1', ['-UpTo', sha, '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;
 }
 
+// A stop in Preflight (no stage finished: nothing built, tagged or published) recorded before the frozen commit existed is about an
+// earlier candidate of the same version, so the fixed one runs, with every Release.ps1 check again. A stop of this candidate stays a
+// person's: its record is newer than the commit. Anything unreadable stays a person's too.
+function stoppedBeforeThisCandidate(state, sha, deps) {
+  if (state.status !== 'stopped' || state.stage !== '') return false;
+  const made = deps.git(['show', '-s', '--format=%cI', sha]);
+  if (made.code !== 0 || !(Date.parse(state.updated) < Date.parse(made.out.trim()))) return false;
+  deps.log(`release ${state.version}: the stop recorded ${state.updated} is older than the frozen commit (an earlier candidate); running it`);
+  return true;
+}
+
 export function stepRelease(opts, deps) {
   const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`;
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
   const state = deps.readState();
-  if (state && state.version === version && PERSON_STATES.has(state.status)) {
+  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps)) {
     deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
     return 9;
   }
