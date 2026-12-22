@@ -42,10 +42,12 @@ export interface RangePlan {
 export function planRange(fromMs: number, toMs: number, intervalSeconds: number, maxPoints: number, saved: { oldestMs?: number; newestMs?: number } = {}): RangePlan {
   let start = Math.max(fromMs, saved.oldestMs ?? fromMs);
   let end = Math.min(toMs, saved.newestMs !== undefined ? saved.newestMs + 1000 : toMs);
-  if (!(start < end)) { start = fromMs; end = toMs; }
+  // Wholly outside what is saved: one read says so, however long the range is.
+  const outside = !(start < end);
+  if (outside) { start = fromMs; end = toMs; }
   const whole = alignedRequest(start, end, intervalSeconds, maxPoints);
   const plan = { fromMs, toMs, bucketSeconds: whole.bucketSeconds };
-  if (end - start <= CHUNK_MS) return { ...plan, chunks: [{ startMs: whole.startMs, endMs: whole.endMs, points: whole.points }] };
+  if (outside || end - start <= CHUNK_MS) return { ...plan, chunks: [{ startMs: whole.startMs, endMs: whole.endMs, points: whole.points }] };
   const step = whole.bucketSeconds * 1000;
   const per = Math.max(1, Math.floor(CHUNK_MS / step));
   const chunks: Chunk[] = [];
@@ -56,6 +58,32 @@ export function planRange(fromMs: number, toMs: number, intervalSeconds: number,
     at -= points * step;
   }
   return { ...plan, chunks };
+}
+
+export interface Segment { kind: 'saved' | 'none' | 'unloaded'; startMs: number; endMs: number }
+
+/**
+ * [fromMs, toMs] as the coverage strip shows it: no recording before the oldest saved reading and in the gaps, not loaded
+ * before loadedFromMs, saved elsewhere. An unread stretch is never called "no recording".
+ */
+export function coverageSegments(fromMs: number, toMs: number, loadedFromMs: number, oldestMs: number | null, gaps: Array<{ from: string; to: string }>): Segment[] {
+  const out: Segment[] = [];
+  const add = (kind: Segment['kind'], a: number, b: number) => {
+    const startMs = Math.max(a, out.length ? out[out.length - 1].endMs : fromMs), endMs = Math.min(b, toMs);
+    if (endMs <= startMs) return;
+    const last = out[out.length - 1];
+    if (last && last.kind === kind) last.endMs = endMs; else out.push({ kind, startMs, endMs });
+  };
+  const oldest = oldestMs ?? fromMs;
+  add('none', fromMs, oldest);
+  const loaded = Math.max(loadedFromMs, oldest, fromMs);
+  add('unloaded', fromMs, loaded);
+  for (const g of [...gaps].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))) {
+    add('saved', loaded, Date.parse(g.from));
+    add('none', Math.max(loaded, Date.parse(g.from)), Date.parse(g.to));
+  }
+  add('saved', loaded, toMs);
+  return out;
 }
 
 /** True when the read left saved time at the start of the chunk unread. */

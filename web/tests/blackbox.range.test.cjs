@@ -84,3 +84,9 @@ test('parts join in any order, and a part not loaded is never turned into a gap'
   assert.equal(r.mergeAnswers([]), null);
   assert.equal(r.mergeAnswers([newest, { ...oldest, answer: { ...oldest.answer, bucketSeconds: 1 } }]), null);
 });
+
+test('the coverage strip names what is recorded, what is not and what is not loaded', () => {
+  const { coverageSegments } = r;
+  const got = coverageSegments(0, 100, 60, 20, [{ from: new Date(70).toISOString(), to: new Date(80).toISOString() }]);
+  assert.deepEqual(got.map((s) => [s.kind, s.startMs, s.endMs]), [['none', 0, 20], ['unloaded', 20, 60], ['saved', 60, 70], ['none', 70, 80], ['saved', 80, 100]]);
+});
