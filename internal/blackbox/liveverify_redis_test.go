@@ -1,7 +1,6 @@
 package blackbox
 
 import (
-	"encoding/json"
 	"os"
 	"strconv"
 	"testing"
@@ -65,6 +64,5 @@ func TestLiveVerifyRedisRecording(t *testing.T) {
 		mono += 15 * time.Second
 	}
 	_ = r.stop("liveverify")
-	b, _ := json.Marshal(map[string]any{"samples": st.Manifest().SampleCount(), "dir": st.Dir()})
-	_ = os.WriteFile(out+".result.json", b, 0o600)
+	t.Logf("liveverify: %d samples recorded", st.Manifest().SampleCount())
 }
