@@ -212,17 +212,15 @@ test('BBMX-2x: a refused file is read again by its own Try again, the rest by Tr
   const second = table.getByRole('row').filter({ hasText: 'u_ex261032.log' });
   await expect(first).toContainText('Rejected');
   await expect(second).toContainText('Rejected');
+  // The rows say Rejected while the run still goes on: after the reads, the page tries once by itself to add the computers the files
+  // name (and is refused here). Its own Try again shows only once the run has ended, so the list is opened only after that. Opening it
+  // earlier let that save land after this test's own (412 at e919f088f and at 16db28a67), or add both computers and read both files again.
+  const rowTry = first.locator('[data-row-try]');
+  await expect(rowTry).toHaveText('Try again');
 
   // The computer list now holds WEB-B, so that file goes in when it is tried again.
   await page.unroute('**/api/hosts');
-  // The list is saved only with the revision that was read (If-Match, BL-CF-05). The page can still save the list itself in the moment
-  // after the unroute, which makes this save stale (412 at e919f088f, e2e run 50983209083), so read it again and save once more.
-  let saved = await putHosts(api, ['WEB-H', 'WEB-B']);
-  for (let tries = 0; saved.status === 412 && tries < 3; tries++) saved = await putHosts(api, ['WEB-H', 'WEB-B']);
-  expect(saved.status).toBe(200);
-  await expect.poll(() => labelsOf(api)).toContain('WEB-B');
-  const rowTry = first.locator('[data-row-try]');
-  await expect(rowTry).toHaveText('Try again');
+  expect((await putHosts(api, ['WEB-H', 'WEB-B'])).status).toBe(200);
   await rowTry.click();
   await expect(first).toContainText('Used');
   await expect(second).toContainText('Rejected');
