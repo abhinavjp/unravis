@@ -26,11 +26,11 @@ const at = (k) => new Date(Date.parse(START) + k * STEP * 1000).toISOString().re
 
 const evidence = { tool: 'tools/live-verify/run.mjs', collector: 'redis', provider, startedAt: new Date().toISOString(), assertions: [], result: 'fail' };
 const check = (name, ok, detail) => { evidence.assertions.push({ name, ok: !!ok, detail }); if (!ok) throw new Error('assertion failed: ' + name + ' ' + JSON.stringify(detail ?? '')); };
-const run = (cmd, args, env = {}, cwd = repo) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 64 << 20 });
+const run = (cmd, args, env = {}, cwd = repo) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
 
 // Async: the stand-in server lives in this process, so the recorder test must not block the event loop.
 const runAsync = (cmd, args, env = {}) => new Promise((resolve) => {
-  const p = spawn(cmd, args, { cwd: repo, env: { ...process.env, ...env } });
+  const p = spawn(cmd, args, { cwd: repo, env: { ...process.env, ...env }, windowsHide: true });
   let stdout = ''; let stderr = '';
   p.stdout.on('data', (d) => { stdout += d; }); p.stderr.on('data', (d) => { stderr += d; });
   p.on('close', (status) => resolve({ status, stdout, stderr }));
@@ -49,7 +49,7 @@ try {
     const got = sha256(fs.readFileSync(bin));
     check('server binary hash matches the pinned hash', got === want.toLowerCase(), { got });
     const port = 20000 + Math.floor(Math.random() * 20000);
-    child = spawn(bin, ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no', '--dir', work], { stdio: 'ignore' });
+    child = spawn(bin, ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no', '--dir', work], { stdio: 'ignore', windowsHide: true });
     for (let k = 0; k < 50; k++) { try { await respCall(port, ['PING']); break; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     // Seed real keys (deterministic). The INFO figures come from the real server; time windows are asserted structurally.
     for (let k = 0; k < 1000; k++) await respCall(port, ['SET', `lv:key:${k}`, `v${k}`]);
