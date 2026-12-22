@@ -12,7 +12,7 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-password-refused": "Redis did not accept that password. Nothing was saved.",
 	"redis-password-save":    "The Redis password could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 	"redis-no-password":      "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
-	"redis-not-trusted":      "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
+	"redis-not-trusted":      "Unravis could not confirm that the program answering on the Redis port is a Windows service on this machine or runs under a service account. The password was not sent and nothing was saved.",
 	"redis-user-invalid":     "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
 	"redis-no-acl":           "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
 	"login-handover":         "The password was not handed over in time, or was already used. Type it again and press Save.",

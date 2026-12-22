@@ -45,7 +45,7 @@ var redisSay = map[string]string{ //nolint:gosec // sentences for the owner, not
 	RedisPasswordNeeded:       "Redis asks for a password and the recorder has none saved. Make a read-only user for the recorder and save its password in Unravis.",
 	RedisPasswordRefused:      "Redis refused the saved password. Check it, or make a read-only user for the recorder and save that one.",
 	RedisDown:                 "Redis is not answering on this machine right now. The recorder will look again shortly.",
-	RedisNotTrusted:           "A program that is not an installed Redis service is using the Redis port, so the recorder sent no password to it.",
+	RedisNotTrusted:           "The recorder could not confirm that the program on the Redis port is a Windows service on this machine or runs under a service account, so it sent no password to it.",
 	RedisDenied:               "Redis let the recorder in, but this user may not read the Redis figures. Give it read-only rights with the script below.",
 	RedisWordTooOldForUser:    "This Redis is older than version 6, which has no separate users. The recorder signs in with a password only: save the Redis password in Unravis.",
 	RedisWordNotInstalled:     "Redis is not installed on this machine.",

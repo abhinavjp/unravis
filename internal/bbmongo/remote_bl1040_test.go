@@ -146,7 +146,7 @@ func TestBL1040MongoMixedCasePinThroughRealDriver(t *testing.T) {
 		t.Fatalf("could not load the pin: %v", err)
 	}
 	var checked atomic.Int64
-	withListenerCheck(t, func(_ net.Conn, port int) error {
+	withListenerCheck(t, func(_ net.Conn, port int, _ time.Time) error {
 		checked.Store(int64(port))
 		return nil
 	})
