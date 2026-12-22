@@ -98,7 +98,7 @@ watch_start() {
   [ -z "${watch_noroot:-}" ] || return 0 # already skipped and warned once this run
   # Root pid 0 would make the watcher count every *.test.exe on the PC (another run's too): skip it instead (BL-623).
   local root; root="$(cat /proc/$$/winpid 2>/dev/null)"
-  case "$root" in ''|*[!0-9]*|0) watch_noroot=1; warn "the window watcher was skipped: /proc/$$/winpid is unreadable, so this run cannot catch a test that opens a window"; return 0 ;; esac
+  case "$root" in ''|*[!0-9]*|0) watch_noroot=1; warn "the window watcher was skipped: /proc/$$/winpid is unreadable or not a process id, so this run cannot catch a test that opens a window"; return 0 ;; esac
   : >"$watch_log"; rm -f "$watch_stop" "$watch_stop.ready" "$watch_stop.done"
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w tools/ci/watch-test-windows.ps1)" -Log "$(cygpath -w "$watch_log")" -StopFile "$(cygpath -w "$watch_stop")" -RootPid "$root" >/dev/null 2>&1 &
   watch_pid=$!

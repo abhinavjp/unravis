@@ -9,10 +9,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// BL-623: closeThreadWindows must not make a new callback per call. Windows allows a process only about 2000 callbacks
-// (syscall.NewCallback panics past that), so 2500 calls would panic if each made its own. The thread asked about is this test's own
-// locked thread, which owns no window, so nothing is closed and no window is ever shown.
-func TestBL623CloseThreadWindowsManyTimesDoesNotRunOutOfCallbacks(t *testing.T) {
+// BL-623 smoke check, not a regression test: many closeThreadWindows calls stay fine. The old code did not fail this either (its
+// callback captured nothing, so the runtime reused one slot); the test keeps the package-level callback honest if it ever changes.
+// The Go runtime allows 2000 callbacks per process, hence 2500 calls. The thread asked about is this test's own locked thread,
+// which owns no window, so nothing is closed and no window is ever shown.
+func TestBL623CloseThreadWindowsManyCallsStayFine(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	tid := windows.GetCurrentThreadId()
