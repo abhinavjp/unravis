@@ -81,9 +81,9 @@ test('DOC-01a: in a scratch copy a renamed picture, a dropped screen and a wrong
 
 test('DOC-04: the page list of the in-app guide and the files in docs/user agree', async () => {
   const order = pageOrder();
-  expect(order).toHaveLength(11);
+  expect(order).toHaveLength(12);
   const files = mdFiles();
-  expect(files).toHaveLength(14);
+  expect(files).toHaveLength(15);
   for (const slug of order) expect(files, `${slug}.md exists`).toContain(slug + '.md');
   // Three files are not in the guide: the retired pages kept on disk (BL-180) and the screenshots list.
   expect(files.filter((f) => !order.includes(f.replace(/\.md$/, ''))).sort(), 'only the unlisted pages are outside the guide').toEqual(['guided-analysis.md', 'manual-tools.md', 'screenshots.md']);
@@ -135,7 +135,7 @@ test('DOC-06: the install page names the options, checks, flags, exit codes and 
   // Every check in the table is a check the installer makes.
   const table = install.split('## Checks')[1].split('A **Failed** check')[0];
   const names = [...table.matchAll(/^\| ([^|]+) \|/gm)].map((m) => m[1].trim()).filter((n) => n !== 'Check' && !/^-+$/.test(n));
-  expect(names.length).toBe(18);
+  expect(names.length).toBe(19);
   const preflight = read('internal', 'setup', 'preflight.go');
   const missing = names.filter((n) => !(preflight.includes(`"${n}"`) || (n === 'Blackbox port' && preflight.includes('"Blackbox port %d"'))));
   expect(missing, 'checks in the docs table that the code does not make').toEqual([]);

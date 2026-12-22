@@ -316,6 +316,7 @@
     "ops version": {"cli":"ops version"},
     "ops blackbox": {"cli":"ops blackbox"},
     "ops coverage": {"cli":"ops coverage"},
+    "ops doctor": {"cli":"ops doctor"},
     "ops history": {"cli":"ops history"},
     "ops case list": {"cli":"ops case list"},
     "ops case show": {"cli":"ops case show"},
