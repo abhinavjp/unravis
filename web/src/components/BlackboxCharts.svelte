@@ -134,7 +134,7 @@
   function startLoad(w: Win, width: number): Load {
     const maxPoints = Math.max(1, Math.min(POINTS, width));
     const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
-    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, Number.isFinite(first) ? { oldestMs: first } : {});
+    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, { ...(Number.isFinite(first) ? { oldestMs: first } : {}), newestMs: Date.now() });
     const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
     const had = loads.get(w);
     if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;

@@ -398,7 +398,10 @@
     statusArea = 'files';
     for (let i = 0; i < 60; i++) {
       const field = document.querySelector<HTMLInputElement>('.bb-status-pop #c-days');
-      if (field) { field.scrollIntoView({ block: 'center' }); field.focus(); return; }
+      if (field) {
+        for (let d = field.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+        field.scrollIntoView({ block: 'center' }); field.focus(); return;
+      }
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
