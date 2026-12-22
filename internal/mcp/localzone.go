@@ -26,9 +26,10 @@ var localZoneSchema = map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_/
 // real zone is refused before anything is read.
 func (b *Bridge) withLocalTimes(ctx context.Context, name string, raw json.RawMessage) (any, bool, error) {
 	var args map[string]json.RawMessage
-	if !localTimeTools[name] || json.Unmarshal(raw, &args) != nil {
-		return nil, false, nil // bad JSON gets the tool's own refusal
+	if !localTimeTools[name] {
+		return nil, false, nil
 	}
+	_ = json.Unmarshal(raw, &args) // bad JSON leaves no "zone" here and gets the tool's own refusal
 	z, ok := args["zone"]
 	if !ok {
 		return nil, false, nil
