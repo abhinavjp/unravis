@@ -73,7 +73,7 @@
       </fieldset>
     </div>
     {#if noEarlier}<p class="bb-note" id="bb-host-no-earlier">{T.hostNoEarlier(shownTime(item.facts?.firstSample, timeZone.zone))}</p>{/if}
-    <button type="button" class="secondary-button" disabled={busy} onclick={read} aria-describedby={noEarlier ? 'bb-host-no-earlier' : undefined}>{busy ? T.hostRunning : T.hostRun}</button>
+    <button type="button" class="secondary-button" data-host-read disabled={busy} onclick={read} aria-describedby={noEarlier ? 'bb-host-no-earlier' : undefined}>{busy ? T.hostRunning : T.hostRun}</button>
   </details>
 
   <div>

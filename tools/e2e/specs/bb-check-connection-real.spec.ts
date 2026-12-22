@@ -39,13 +39,13 @@ test('BBCHK-3: the real endpoint answers for this PC: SQL Server by the recorder
   await sql.getByRole('button', { name: 'Check connection: SQL Server' }).click();
   const res = await (await asked).json();
   expect(res).toMatchObject({ ok: true, reasonCode: 'ok', kind: 'sql' });
-  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Works');
   await expect(sql.locator('[data-check-sentence]')).toHaveText('SQL Server answered and accepted the sign-in.');
   await expect(sql.getByRole('button', { name: 'Check again: SQL Server' })).toBeEnabled();
 
   const redis = pop.locator('[data-check="redis"]');
   await redis.getByRole('button', { name: 'Check connection: Redis' }).click();
-  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Works');
   await expect(redis.locator('[data-check-sentence]')).toContainText('Redis answered and accepted the sign-in.');
 });
 
@@ -55,7 +55,7 @@ test('BBCHK-3: the real endpoint for another server asks for a Redis address, th
   await redis.getByLabel('Server', { exact: true }).fill('redis-b.example.com');
   await redis.getByLabel('Port', { exact: true }).fill('6380');
   await redis.getByRole('button', { name: 'Check connection: Redis' }).click();
-  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(redis.locator('[data-check-state]').first()).toHaveText('✓Works');
   await expect(pop.locator('[data-check-summary]')).toContainText('1 of 3 passed');
   await pop.getByRole('button', { name: 'Check all three' }).click();
   await expect(pop.locator('[data-check-summary]')).toContainText(/passed/);

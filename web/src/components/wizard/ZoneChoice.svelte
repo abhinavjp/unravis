@@ -111,7 +111,7 @@
       <p class="hint" role="status">{ZONE_CHOICE_TEXT.loading}</p>
     {:else if hostsView.failed && entries === null}
       <p class="hint" role="status">{ZONE_CHOICE_TEXT.loadFailed}</p>
-      <button type="button" class="quiet-button" onclick={() => void loadHosts(true)}>{ZONE_CHOICE_TEXT.retry}</button>
+      <button type="button" class="quiet-button" data-zone-retry onclick={() => void loadHosts(true)}>{ZONE_CHOICE_TEXT.retry}</button>
     {/if}
 
     <select bind:this={selectEl} class:invalid={problem !== ''} value={host} disabled={disabled || saving} aria-label={hostPickLabel(name)} aria-describedby={hint !== '' ? uid + '-hint' : undefined}
@@ -131,7 +131,7 @@
         <p class="hint">{ZONE_CHOICE_TEXT.zoneHelp}</p>
         {#if touched && zoneNameProblem(zoneFor) !== ''}<p class="hint bad" role="alert">{zoneProblemText(zoneNameProblem(zoneFor))}</p>{/if}
         <div class="actions">
-          <button type="button" class="secondary-button" disabled={saving || disabled} onclick={() => void saveZoneOnly()}>{saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.saveZone}</button>
+          <button type="button" class="secondary-button" data-zone-save-zone disabled={saving || disabled} onclick={() => void saveZoneOnly()}>{saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.saveZone}</button>
         </div>
       </div>
     {/if}
@@ -149,8 +149,8 @@
         {#if zoneBad !== ''}<p class="hint bad" role="alert">{zoneBad}</p>{/if}
         {#if failure !== ''}<p class="hint bad" role="alert">{failure}</p>{/if}
         <div class="actions">
-          <button type="button" class="secondary-button" disabled={saving || disabled} onclick={() => void save()}>{saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.save}</button>
-          <button type="button" class="secondary-button" disabled={saving || disabled} onclick={cancel}>{ZONE_CHOICE_TEXT.cancel}</button>
+          <button type="button" class="secondary-button" data-zone-save disabled={saving || disabled} onclick={() => void save()}>{saving ? ZONE_CHOICE_TEXT.saving : ZONE_CHOICE_TEXT.save}</button>
+          <button type="button" class="secondary-button" data-zone-cancel disabled={saving || disabled} onclick={cancel}>{ZONE_CHOICE_TEXT.cancel}</button>
         </div>
       </div>
     {:else if failure !== ''}

@@ -715,7 +715,7 @@ function leftOutHTML() {
     } else {
       const parts = [];
       if (lo.notDaily) parts.push(plural(lo.notDaily, 'site has', 'sites have') + ' no log file for today');
-      if (lo.off) parts.push(plural(lo.off, 'site has', 'sites have') + ' logging is turned off');
+      if (lo.off) parts.push(plural(lo.off, 'site has', 'sites have') + ' logging turned off');
       if (lo.central) parts.push(plural(lo.central, 'site uses', 'sites use') + ' one central log');
       t = 'Not read: ' + parts.join('. ') + '.';
     }

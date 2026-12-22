@@ -96,8 +96,8 @@
 
     {#if commandInput}
       <details class="sv-help"><summary>{T.pickHelp}</summary>
-        <CommandBlock label={T.pickCommands} text={accessCommands('salt', commandInput)} />
-        <CommandBlock label={T.pickAdmin} text={accessCommands('admin-salt', commandInput)} />
+        <CommandBlock label={T.pickCommands} textLabel={T.commandsToRun} copyLabel={T.copyCommands} text={accessCommands('salt', commandInput)} />
+        <CommandBlock label={T.pickAdmin} textLabel={T.adminNote} copyLabel={T.copyAdminNote} text={accessCommands('admin-salt', commandInput)} />
       </details>
     {/if}
   {/if}

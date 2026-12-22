@@ -34,30 +34,31 @@ test('every held-back reason gets a plain title, its chip and its help text', ()
     assert.equal(items[0].kind, 'held');
     assert.equal(items[0].tone, 'info');
     assert.equal(items[0].chip, chip, reason);
-    assert.match(items[0].title, /^A reading was held back: /);
+    assert.match(items[0].title, /^Held back: /);
     assert.equal(items[0].detail, h.HELD_REASONS[reason].why);
     assert.match(items[0].detail, /Nothing for you to do/);
   }
   assert.equal(only(mark('throttled', 'failing:clr')).items[0].detail,
     'The recorder skipped this reading after three failures. It tries again by itself. The main readings (processor, memory, disk, network) carried on. Nothing for you to do now.');
-  assert.equal(only(mark('throttled', 'read-cap:events')).items[0].title, 'A reading was held back: Windows events');
+  assert.equal(only(mark('throttled', 'read-cap:events')).items[0].title, 'Held back: Windows events');
 });
 
 test('an unknown group still shows the reading as held back, with no group name', () => {
   const it = only(mark('throttled', 'own-cpu:zzzNew')).items[0];
-  assert.equal(it.title, 'A reading was held back');
+  assert.equal(it.title, 'Reading held back');
   assert.equal(it.chip, 'recorder at its limit');
 });
 
-test('a held-back detail that does not fit the fixed format shows no detail and never echoes the text', () => {
+test('a held-back detail that does not fit the fixed format shows the fixed cannot-show sentence and never echoes the text', () => {
   const hostile = ['<img src=x onerror=alert(1)>', 'own-cpu:<img src=x onerror=alert(1)>', 'own-cpu:' + 'a'.repeat(33), 'someday-new-reason:facts', 'OWN-CPU:facts', 'own-cpu', ':', 'own-cpu:facts\nextra', '', '__proto__:facts', 'constructor:facts', 'toString:facts', undefined, 42, null, { a: 1 }];
   for (const detail of hostile) {
     const { items } = only(mark('throttled', detail));
     assert.equal(items.length, 1);
     assert.equal(items[0].kind, 'held');
-    assert.equal(items[0].detail, '', String(detail));
+    // BL-AUD-081: the fixed sentence of the prototype, never the recorded text.
+    assert.equal(items[0].detail, h.HELD_WHY_UNKNOWN, String(detail));
     assert.equal(items[0].chip, '');
-    assert.equal(items[0].title, 'A reading was held back');
+    assert.equal(items[0].title, 'Reading held back');
     assert.ok(!JSON.stringify(items).includes('onerror'), 'markup is not repeated');
   }
 });
@@ -151,7 +152,7 @@ test('lookups use own properties only: a prototype name as a kind, a reason or a
     assert.match(it.title, /^Recorder note: /);
     assert.equal(it.detail, '');
     const held = h.noteItem(mark('throttled', 'own-cpu:' + name), 1);
-    assert.equal(held.title, 'A reading was held back');
+    assert.equal(held.title, 'Reading held back');
     const sched = h.noteItem(mark('scheduled', name + ':60'), 2);
     assert.equal(sched.title, 'Some readings are read less often, by design');
     assert.equal(sched.group, undefined);
@@ -163,6 +164,10 @@ test('a restart gap says the stop was clean only when the recording confirms it,
   const clean = h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-stop', '2026-11-30T10:35:05Z')] }));
   assert.equal(clean.items.length, 1, 'the restart note and the gap are one row');
   assert.equal(clean.items[0].clean, true);
+  // BL-AUD-081: a gap the recording confirms as a clean stop has the same title as a clean restart note.
+  assert.equal(clean.items[0].title, 'Clean stop and restart');
+  assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-crash', '2026-11-30T10:35:05Z')] })).items[0].title, 'The recorder was stopped and started again', 'an unconfirmed stop keeps its own title');
+  assert.equal(h.happenedItems(base({ gaps: [gap] })).items[0].title, 'The recorder was stopped and started again');
   assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', 'after-crash', '2026-11-30T10:35:05Z')] })).items[0].clean, undefined);
   assert.equal(h.happenedItems(base({ gaps: [gap], markers: [mark('restart', '<b>x</b>', '2026-11-30T10:35:05Z')] })).items[0].clean, undefined);
   assert.equal(h.happenedItems(base({ gaps: [gap] })).items[0].clean, undefined);
@@ -180,7 +185,7 @@ test('a restart gap says the stop was clean only when the recording confirms it,
 test('every new string passes the copy lint, with no double spaces and no jargon words', () => {
   const entries = [...happenedHeldCopyEntries(), ...blackboxStatusCopyEntries().filter((e) => /verdict|held/.test(e.id))];
   for (const [reason, v] of Object.entries(h.HELD_REASONS)) entries.push({ id: 'held.' + reason + '.why', text: v.why }, { id: 'held.' + reason + '.chip', text: v.chip });
-  entries.push({ id: 'held.title', text: 'A reading was held back: Server details' }, { id: 'sched.title', text: 'Server details is read less often, by design' }, { id: 'sched.note', text: h.SCHEDULED_NOTE });
+  entries.push({ id: 'held.title', text: 'Held back: Server details' }, { id: 'held.unknown', text: h.HELD_WHY_UNKNOWN }, { id: 'sched.title', text: 'Server details is read less often, by design' }, { id: 'sched.note', text: h.SCHEDULED_NOTE });
   assert.ok(entries.length > 30);
   assert.deepEqual(lintScreenStrings(entries, []), []);
   for (const e of entries) {

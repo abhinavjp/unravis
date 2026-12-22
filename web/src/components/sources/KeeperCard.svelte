@@ -114,7 +114,7 @@
   <div class="panel keeper-card down" role="alert" data-keeper={view}>
     <h4 tabindex="-1" data-keeper-head>{view === 'stopped' ? KEEPER_TEXT.stoppedHeading : KEEPER_TEXT.impostorHeading}</h4>
     <p class="lead">{view === 'stopped' ? KEEPER_TEXT.stoppedBody : KEEPER_TEXT.impostorBody}</p>
-    <div class="actions"><button type="button" class="btn" disabled={busy !== ''} onclick={() => void run('retry')}>{busy === 'retry' ? KEEPER_TEXT.checking : KEEPER_TEXT.retry}</button></div>
+    <div class="actions"><button type="button" class="btn" data-keeper-retry disabled={busy !== ''} onclick={() => void run('retry')}>{busy === 'retry' ? KEEPER_TEXT.checking : KEEPER_TEXT.retry}</button></div>
   </div>
 {:else if view === 'migrate' && status}
   <div class="panel keeper-card" data-keeper="migrate" aria-labelledby="keeper-move-head">
@@ -122,8 +122,8 @@
     <p class="lead">{KEEPER_TEXT.migrateBody}</p>
     <p class="hint" data-pending>{keeperPendingText(status.pending.sql, status.pending.mongo, status.pending.blackbox)}</p>
     <div class="actions">
-      <button type="button" class={primary ? 'btn-primary' : 'btn'} disabled={busy !== ''} onclick={() => void run('move')}>{busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.move}</button>
-      <button type="button" class="btn" disabled={busy !== ''} onclick={onLater}>{KEEPER_TEXT.notNow}</button>
+      <button type="button" class={primary ? 'btn-primary' : 'btn'} data-keeper-move disabled={busy !== ''} onclick={() => void run('move')}>{busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.move}</button>
+      <button type="button" class="btn" data-keeper-not-now disabled={busy !== ''} onclick={onLater}>{KEEPER_TEXT.notNow}</button>
     </div>
     {#if problem !== ''}<p class="say bad" role="alert">{problem}</p>{/if}
   </div>
@@ -138,13 +138,13 @@
         <p class="hint">{KEEPER_TEXT.removeAsk}</p>
         <div class="actions">
           <button type="button" class="btn" data-keep disabled={busy !== ''} onclick={() => void ask(false)}>{KEEPER_TEXT.removeNo}</button>
-          <button type="button" class="btn" disabled={busy !== ''} onclick={() => void run('remove')}>{KEEPER_TEXT.removeYes}</button>
+          <button type="button" class="btn" data-keeper-remove-yes disabled={busy !== ''} onclick={() => void run('remove')}>{KEEPER_TEXT.removeYes}</button>
         </div>
       </div>
     {:else}
       <div class="actions">
         <button type="button" class="btn" data-remove-old onclick={() => void ask(true)}>{KEEPER_TEXT.removeOld}</button>
-        {#if refused}<button type="button" class="btn" disabled={busy !== ''} onclick={() => void run('move')}>{busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.moveAgain}</button>{/if}
+        {#if refused}<button type="button" class="btn" data-keeper-move-again disabled={busy !== ''} onclick={() => void run('move')}>{busy === 'move' ? KEEPER_TEXT.moving : KEEPER_TEXT.moveAgain}</button>{/if}
       </div>
     {/if}
     {#if problem !== ''}<p class="say bad" role="alert">{problem}</p>{/if}

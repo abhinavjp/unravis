@@ -48,7 +48,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <pre class="script" tabindex="0" aria-label={item.label}>{item.text}</pre>
           <div class="actions">
-            <button type="button" class="btn" onclick={() => void copy(item.id, item.text)}>{GRANT_TEXT.copy}</button>
+            <button type="button" class="btn" data-profiler-copy onclick={() => void copy(item.id, item.text)}>{GRANT_TEXT.copy}</button>
             <span aria-live="polite" class="hint">{copied === item.id ? GRANT_TEXT.copied : copied === 'no' ? GRANT_TEXT.copyFailed : ''}</span>
           </div>
         </div>

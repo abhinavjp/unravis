@@ -64,6 +64,26 @@ var adminSteps = map[string][]string{
 // ErrUnknownFix is the answer for a kind or reason that has no script.
 var ErrUnknownFix = errors.New("no fix script for that database")
 
+// ErrBadLogin is the answer for a SQL login name that cannot be written into a script safely (blackbox.SQLGrantScriptFor), or a login given
+// for anything but the SQL Server grant.
+var ErrBadLogin = errors.New("the login name cannot be written into the script")
+
+// FixForLogin is FixFor for a recorder that signs in with the SQL login named login (FID-24): the grant then names that login, as a
+// bracketed identifier, and creates nothing. An empty login is FixFor.
+func FixForLogin(kind, why, login string) (Fix, error) {
+	if login == "" {
+		return FixFor(kind, why)
+	}
+	if kind != KindSQL || (why != "" && why != WhyGrant) {
+		return Fix{}, ErrBadLogin
+	}
+	script, ok := blackbox.SQLGrantScriptFor(login)
+	if !ok {
+		return Fix{}, ErrBadLogin
+	}
+	return Fix{Kind: kind, Why: WhyGrant, Steps: stepsGrant, Script: script}, nil
+}
+
 // FixFor returns the fix help of one database. why is only read for SQL Server ("grant", the default, or "stopped"); the other databases have one script.
 func FixFor(kind, why string) (Fix, error) {
 	switch kind {

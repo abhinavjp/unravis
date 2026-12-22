@@ -196,7 +196,7 @@
     <ul class="bb-chips" bind:this={chipsBox}>
       {#each list as t (t.kind + ':' + t.name)}
         <li class="bb-chip"><span>{t.kind === 'appPool' ? T.targetsKindAppPool : T.targetsKindService}: {t.name}{#if chipsLabelled && chipNote(t)} <span class="bb-note">{chipNote(t)}</span>{/if}</span>
-          <button type="button" class="bb-chip-x" aria-label="{T.targetsRemove}: {t.name}" onclick={() => removeTarget(t.kind, t.name)}>×</button>
+          <button type="button" class="bb-chip-x" aria-label="{T.targetsRemove}: {t.name}" data-target-remove onclick={() => removeTarget(t.kind, t.name)}>×</button>
         </li>
       {/each}
     </ul>
@@ -265,7 +265,7 @@
     <label class="bb-field"><span>{T.targetsNameLabel}</span>
       <input id="{idPrefix}-f-targets" type="text" bind:this={nameField} bind:value={manualName} autocomplete="off" spellcheck="false" aria-invalid={targetError() ? 'true' : undefined} aria-describedby={targetError() ? idPrefix + '-targets-error' : undefined} oninput={() => { announcement = ''; if (targetRefusal) targetRefusal = ''; }} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTarget(); } }} />
     </label>
-    <button type="button" class="secondary-button" disabled={addBlocked} aria-describedby={addReason ? idPrefix + '-add-reason' : undefined} onclick={addTarget}>{T.targetsAdd}</button>
+    <button type="button" class="secondary-button" data-target-add disabled={addBlocked} aria-describedby={addReason ? idPrefix + '-add-reason' : undefined} onclick={addTarget}>{T.targetsAdd}</button>
   </div>
   {#if addReason && !targetError()}<p class="bb-note" id="{idPrefix}-add-reason">{addReason}</p>{/if}
   {#if targetError()}<p class="inline-error" id="{idPrefix}-targets-error" role="alert">{targetError()}</p>{/if}
