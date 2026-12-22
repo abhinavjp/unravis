@@ -1,4 +1,4 @@
-// schema_sha256: 6834e5cd84f41c7aee66d386bc7acbf618be7edbe048f6f50f3563f6f4eff460
+// schema_sha256: 0dc9cc4fed498696d9b540f808466d2e3285945152e1e309f4a52573de67f7f8
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2647,6 +2647,7 @@ declare namespace unravis {
     id?: string;
     latencySpikes?: BlackboxLatencySpike[];
     markers?: BlackboxMarker[];
+    markersTruncated?: boolean;
     mongoOperations?: BlackboxMongoOperation[];
     note?: string;
     /**
@@ -2694,7 +2695,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxGetEventsOutputSuccess = BlackboxGetEventsOutputBase & Required<Pick<BlackboxGetEventsOutputBase, "dumps" | "end" | "errorLog" | "eventIds" | "gaps" | "hostBreaks" | "id" | "latencySpikes" | "markers" | "mongoOperations" | "note" | "read" | "rowCounts" | "rowsTruncated" | "slowCommands" | "start" | "state" | "timeZone">> & { error?: never };
+  type BlackboxGetEventsOutputSuccess = BlackboxGetEventsOutputBase & Required<Pick<BlackboxGetEventsOutputBase, "dumps" | "end" | "errorLog" | "eventIds" | "gaps" | "hostBreaks" | "id" | "latencySpikes" | "markers" | "markersTruncated" | "mongoOperations" | "note" | "read" | "rowCounts" | "rowsTruncated" | "slowCommands" | "start" | "state" | "timeZone">> & { error?: never };
   type BlackboxGetFactsInput = {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
@@ -7348,13 +7349,14 @@ declare namespace unravis {
    * (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query),
    * rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[]
    * {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind, restart,
-   * heldReason, group, everySeconds} (at most 100; restart after-stop is a clean stop and restart,
-   * after-crash a restart after the earlier run did not stop cleanly; heldReason says why the recorder
-   * held back one reading of group on purpose: own-cpu, read-cap, own-heap, own-private, still-running
-   * or failing; a scheduled marker names the group read less often, by design, every everySeconds),
-   * hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its
-   * kind and its UTC time. All times in the answer are RFC3339 UTC (end in Z), and every time you give
-   * must carry a zone. Example:
+   * heldReason, group, everySeconds} (at most 100; when there are more, the deadlock markers are kept
+   * first, newest first, then deadlock-seen, then the others, and markersTruncated is true; restart
+   * after-stop is a clean stop and restart, after-crash a restart after the earlier run did not stop
+   * cleanly; heldReason says why the recorder held back one reading of group on purpose: own-cpu,
+   * read-cap, own-heap, own-private, still-running or failing; a scheduled marker names the group read
+   * less often, by design, every everySeconds), markersTruncated, hostBreaks[], state, read, note. Each
+   * record has a stable recordId made from the Blackbox id, its kind and its UTC time. All times in the
+   * answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
