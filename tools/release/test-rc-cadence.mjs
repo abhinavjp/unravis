@@ -275,3 +275,152 @@ test('freeze: the release reconciliation runs first, per packet, and a refusal o
     assert.equal(await reconcileFreeze({ sha: G, previous: 'v0.1.0-rc.95', repo: 'a/b', out: path.join(state, 'release-reconcile', 'rc-0-1-0-rc-97-aaaaaaa') }, async () => 0), 'release reconciliation counted from v0.1.0-rc.96, not v0.1.0-rc.95');
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
 });
+
+// ---- pre-change refusal recovery (rc.98: promote exit 7 left the packet for a person for hours) -----------------------------------
+
+import { spawnSync, execFileSync } from 'node:child_process';
+import { advancePackets } from '../factory/watchdog/lib/packets.mjs';
+import { MAX_SUPERSEDED_REFUSALS, PROMOTE_PRE_MUTATION_EXITS } from './rc-cadence.mjs';
+
+test('contract: Promote-Develop.ps1 raises a declared refusal code only above its PRE-MUTATION LINE', () => {
+  const lines = fs.readFileSync(new URL('./Promote-Develop.ps1', import.meta.url), 'utf8').split('\n');
+  const marker = lines.findIndex((l) => l.startsWith('# --- PRE-MUTATION LINE'));
+  assert.ok(marker > 0, 'the script marks where it starts changing GitHub');
+  // The marker sits right after the dry-run exit and before the first thing that creates anything (the promote branch).
+  const create = lines.findIndex((l) => /^\$branch = "promote\//u.test(l));
+  assert.ok(marker < create && lines.slice(marker, create).some((l) => /^\s*#/u.test(l)));
+  assert.ok(lines.slice(0, marker).some((l) => /^if \(\$DryRun\) \{ Write-Host 'Dry run: nothing created\.'; exit 0 \}/u.test(l)));
+  const mutating = lines.findIndex((l) => /(?:pr create|gh api "repos\/\$Repo\/merges"|pr merge|git\/refs)/u.test(l) && !l.trim().startsWith('#'));
+  assert.ok(mutating > marker, 'nothing that creates or merges is above the marker');
+  const codeIn = (line) => {
+    if (line.trim().startsWith('#')) return [];
+    const out = [];
+    for (const m of line.matchAll(/\bexit\s+(\d+)\b/gu)) out.push(Number(m[1]));
+    // Stop-Here <message> <code> }  : the code is the last word before the closing brace (digits inside the message text do not count).
+    for (const m of line.matchAll(/Stop-Here\b.*\s(\d+) \}\s*$/gu)) out.push(Number(m[1]));
+    for (const m of line.matchAll(/\{ (\d+) \} else \{ (\d+) \}/gu)) out.push(Number(m[1]), Number(m[2]));
+    return out;
+  };
+  for (const code of PROMOTE_PRE_MUTATION_EXITS) {
+    const above = lines.slice(0, marker).filter((l) => codeIn(l).includes(code));
+    const below = lines.slice(marker).filter((l) => codeIn(l).includes(code));
+    assert.ok(above.length >= 3, `exit ${code} is raised by the pre-change gates (${above.length} places)`);
+    assert.deepEqual(below, [], `exit ${code} must not be raised after the PRE-MUTATION LINE`);
+    assert.match(lines.join('\n'), new RegExp(`REFUSAL CONTRACT[\\s\\S]{0,900}exit ${code}`, 'u'));
+  }
+  const after = new Set(lines.slice(marker).flatMap(codeIn));
+  assert.deepEqual([...after].filter((c) => ![0, 1, 5].includes(c)), [], 'after the line the script exits only 0, 1 or 5; a new code needs this test and the contract updated');
+  assert.ok(!PROMOTE_PRE_MUTATION_EXITS.includes(1) && !PROMOTE_PRE_MUTATION_EXITS.includes(5), '1 and 5 are shared with post-change failures');
+});
+
+test('plan: the promote step declares exit 7 as its refusal and the packet may supersede, nothing else changes', () => {
+  const packet = buildPacket({ sha: G, previous: 'v0.1.0-rc.97', workTree: WT });
+  const promote = packet.steps.find((s) => s.name === 'promote');
+  assert.deepEqual(promote.refusalExitCodes, [7]);
+  assert.equal(promote.mutates, true);
+  assert.equal(promote.maxAttempts, 1);
+  assert.deepEqual(packet.supersede, { group: 'rc-cadence', maxConsecutive: MAX_SUPERSEDED_REFUSALS });
+  assert.deepEqual(validatePacket(packet), []);
+  assert.equal(packet.steps.filter((s) => s.refusalExitCodes).length, 1, 'release and verify are not refusals');
+  assert.equal(buildPacket({ sha: G, previous: 'v0.1.0-rc.97', workTree: WT, releaseOnly: true }).steps.some((s) => s.refusalExitCodes), false);
+});
+
+const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
+
+// A frozen work tree: a real git commit that holds rc-cadence.mjs and a stand-in Promote-Develop.ps1 whose exit code the test chooses.
+function frozenTree(root, name, modeFile) {
+  const dir = path.join(root, name);
+  fs.mkdirSync(path.join(dir, 'tools', 'release'), { recursive: true });
+  fs.copyFileSync(new URL('./rc-cadence.mjs', import.meta.url), path.join(dir, 'tools', 'release', 'rc-cadence.mjs'));
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
+    'param([string]$UpTo, [int]$CiWaitMinutes, [string]$Repo)',
+    `$mode = (Get-Content -LiteralPath '${modeFile.replace(/\\/gu, '/')}' -Raw).Trim()`,
+    "if ($mode -eq '7') { Write-Host \"Promote refused: completeness check failed at $($UpTo.Substring(0,7)) (2 questions)\"; exit 7 }",
+    "Write-Host 'Promoted'; exit 0", ''].join('\n'));
+  sh(dir, 'init', '-q'); sh(dir, 'config', 'user.email', 't@example.com'); sh(dir, 'config', 'user.name', 't');
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', `frozen ${name}`);
+  return { dir, sha: sh(dir, 'rev-parse', 'HEAD') };
+}
+
+test('scenario: promote exit 7 -> superseded -> the slot freezes a newer packet -> promote exit 0 -> release proceeds; the same commit is not frozen again',
+  { skip: !hasPwsh && 'pwsh is not available', timeout: 180_000 }, async () => {
+    const root = tmp();
+    const state = path.join(root, 'state'); const packetsDir = path.join(state, 'packets'); const jobsDir = path.join(state, 'jobs');
+    const mode = path.join(root, 'mode.txt');
+    fs.writeFileSync(mode, '7');
+    try {
+      const old = frozenTree(root, 'old', mode);
+      const fresh = frozenTree(root, 'fresh', mode);
+      const logs = [];
+      const advance = (only) => advancePackets({ packetsDir, jobsDir, now: Date.now(), act: true, starts: new Map(), only, delays: [0, 0, 0], staleMs: 1500, startGraceMs: 20_000 });
+      const progressOf = (id) => JSON.parse(fs.readFileSync(path.join(packetsDir, id, 'progress.json'), 'utf8'));
+      const settle = async (id, jobId) => {
+        const file = path.join(jobsDir, jobId, 'done.json');
+        for (let i = 0; i < 400 && !fs.existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
+        assert.ok(fs.existsSync(file), `${jobId} finished`);
+        return advance(id);
+      };
+      // 1. The slot freezes the old commit (the real freeze; the factory advance is run by this test with the real job runner).
+      const freezeAt = (tree, previous = 'v0.1.0-rc.97') => freezeReal(parseArgs(['freeze', '--sha', tree.sha, '--previous', previous, '--work-tree', tree.dir, '--state-dir', state, '--no-advance']),
+        { log: (l) => logs.push(l), reconcile: fakeReconcile() });
+      assert.equal(await freezeAt(old), 0);
+      const oldId = JSON.parse(logs.at(-1)).packet;
+      await advance(oldId); await settle(oldId, `${oldId}.snapshot.1`);
+      await settle(oldId, `${oldId}.promote.1`);
+      // 2. Exit 7: superseded, not escalated; the slot's open-packet check no longer sees it.
+      let p = progressOf(oldId);
+      assert.equal(p.steps.promote.status, 'refused');
+      assert.equal(p.superseded.sha, old.sha);
+      assert.match(p.superseded.tail, /completeness check failed/u);
+      assert.equal(activeRcPackets(packetsDir).length, 0, 'the refused packet no longer blocks the slot');
+      // 3. Same commit again: not frozen (it would be refused the same way), and said as waiting, not as a failure to freeze.
+      assert.equal(await freezeAt(old), 1);
+      const waiting = JSON.parse(logs.at(-1));
+      assert.equal(waiting.waiting, true);
+      assert.match(waiting.reason, /waiting for a newer green develop commit/u);
+      // 4. A newer commit is frozen; its tree has the fix (promote now exits 0).
+      fs.writeFileSync(mode, '0');
+      assert.equal(await freezeAt(fresh), 0);
+      const freshId = JSON.parse(logs.at(-1)).packet;
+      assert.notEqual(freshId, oldId);
+      await advance(freshId); await settle(freshId, `${freshId}.snapshot.1`);
+      await settle(freshId, `${freshId}.promote.1`);
+      p = progressOf(freshId);
+      assert.equal(p.steps.promote.status, 'done', 'promote passed in the new packet');
+      assert.equal(p.steps.promote.evidence.exitCode, 0);
+      // 5. The release step starts (its own command runs from the fresh tree; here it ends refused because nothing was merged to a real master).
+      await advance(freshId);
+      p = progressOf(freshId);
+      assert.ok(p.steps.release.jobId, 'the release step was started in the new packet');
+      assert.equal(progressOf(oldId).steps.release?.jobId ?? null, null, 'the old packet never reached release');
+      assert.equal(fs.readdirSync(jobsDir).filter((j) => j.startsWith(`${oldId}.promote`)).length, 1, 'the old promote ran exactly once');
+      // Let the release job end (its cwd is the fresh tree) before the folders are removed.
+      const rel = path.join(jobsDir, p.steps.release.jobId, 'done.json');
+      for (let i = 0; i < 300 && !fs.existsSync(rel); i++) await new Promise((r) => setTimeout(r, 100));
+    } finally { await new Promise((r) => setTimeout(r, 500)); try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* a temp folder left behind is harmless */ } }
+  });
+
+test('three refused rc packets for the same reason in a row: the third is left for a person, and the slot then stops freezing', async () => {
+  const state = tmp(); const packetsDir = path.join(state, 'packets');
+  try {
+    const mk = (n, status) => {
+      const sha = String(n).repeat(40);
+      const packet = buildPacket({ sha, previous: 'v0.1.0-rc.97', workTree: WT });
+      fs.mkdirSync(path.join(packetsDir, packet.id), { recursive: true });
+      fs.writeFileSync(path.join(packetsDir, packet.id, 'packet.json'), JSON.stringify(packet));
+      const progress = { schema: 1, id: packet.id, history: [], steps: { snapshot: { status: 'done' }, promote: { status, reason: 'x' } } };
+      if (status === 'refused') { progress.supersededAt = new Date(Date.now() - (4 - n) * 60_000).toISOString(); progress.superseded = { by: 'factory', step: 'promote', exitCode: 7, fingerprint: 'f', sha, tail: 't' }; }
+      fs.writeFileSync(path.join(packetsDir, packet.id, 'progress.json'), JSON.stringify(progress));
+      return packet.id;
+    };
+    mk(1, 'refused'); mk(2, 'refused');
+    assert.equal(activeRcPackets(packetsDir).length, 0);
+    const third = mk(3, 'escalated');
+    const open = activeRcPackets(packetsDir);
+    assert.deepEqual(open.map((o) => [o.id, o.needsPerson]), [[third, true]]);
+    const logs = [];
+    assert.equal(await freezeReal(parseArgs(['freeze', '--sha', 'd'.repeat(40), '--previous', 'v0.1.0-rc.97', '--work-tree', WT, '--state-dir', state, '--no-advance']), { log: (l) => logs.push(l), reconcile: fakeReconcile() }), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /is still open/u, 'no fourth packet while a person has not looked');
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});

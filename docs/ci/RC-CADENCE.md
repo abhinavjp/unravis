@@ -81,12 +81,25 @@ one-minute pulse. No AI is in this path.
      (printed as evidence: `developMovedPastSnapshot`, `laterMergesInRc: false`).
 - **Never passed:** `-NoUserVisibleChange`, `-Again`, `-From`, `-LastGreen`, `-KeyFile`, `-KeyDir`, `-PassphraseFromProtonPass`, `-SkipVerify`.
   No passphrase or key is read by this code; Release.ps1 fetches its own.
+- **A refused promote recovers by itself, a bounded number of times (rc.98, 21 Dec 2026).** `Promote-Develop.ps1` exit 7 (the completeness
+  check, the click matrix or the blackbox reliability run refused) is raised before it makes any branch, pull request or merge (its header
+  states this as the REFUSAL CONTRACT; `test-rc-cadence.mjs` fails if a later path could raise 7). The promote step therefore declares
+  `refusalExitCodes: [7]` (`PROMOTE_PRE_MUTATION_EXITS` in `rc-cadence.mjs`): that exit is a clean refusal, not an unknown outcome. The packet is
+  marked **superseded** (`progress.json` `supersededAt` and `superseded`: by `factory`, the exit code, a 600-character tail of the output stored
+  as untrusted text, the old sha, the refusal fingerprint, and a history line), it is no longer open, and the next slot freezes a **new**
+  packet at the newest green develop commit (the old frozen tree is never re-run: it lacks whatever fixed the refusal). The same commit is never
+  frozen twice after a refusal (`freeze` answers `waiting`, the slot records `skipped`). After 3 refused packets in a row for the same
+  refusal (the fingerprint ignores numbers and ids; any 6 refusals in a row also count) the third stays escalated: one stop for a person, no
+  fourth packet. A timeout, a kill, a crash or any other exit code is NOT a refusal: the step is escalated as before, and running it again
+  needs the owner's confirmation (`packet.mjs retry`, interactive console). An owner stop is untouched. `packet.mjs status`, the dashboard
+  packets panel and `workers.json` show such a packet as **superseded**, never as healthy or pending.
 - **One at a time, no endless retry:** an open rc packet makes every slot `busy`; an escalated one makes it `failed` ("needs a person at step
   ...") until a person settles it (`packet.mjs retry <id> <step>`, or `packet.mjs stop <id> --note "<why>"` to end it). The slot never freezes
   a newer commit over an unsettled packet. Later merges into develop are not in the frozen rc; the next slot after the packet completes picks them up.
 - **Stops for a person:** a designated blocker (`Blocker: true`), an item whose rc tag the roll cannot edit, a roll pull request a person
-  closed, a red required check on a roll or notes pull request, Owner-ack for a blocker; the completeness check (exit 7) and any other promote
-  refusal; a release that stopped itself. Unfinished non-blocker items and a missing rc-scope entry no longer stop it: see "Rolling scope"
+  closed, a red required check on a roll or notes pull request, Owner-ack for a blocker; a promote refused 3 times in a row for the same
+  reason (see above; one refusal alone is recovered by a new packet), any promote end other than a declared refusal (a timeout, a kill, exit 1
+  or 5, ...); a release that stopped itself. Unfinished non-blocker items and a missing rc-scope entry no longer stop it: see "Rolling scope"
   below. This code never writes an Owner-ack, an approvedRef or a drop.
 - **Turn on:** from a normal terminal (not the Claude app): `pwsh tools/release/Invoke-RcSlot.ps1 -Install` (refreshes the installed copy and
   the 2-hourly task), write `rc-auto.json` as above, then `Enable-ScheduledTask -TaskName 'Unravis rc slot'`. The factory pulse
@@ -143,6 +156,7 @@ completeness, feature-group, What's new and drift gates (unchanged).
 | GitHub Actions or runner outage | Check githubstatus. If runs are queued or failing for GitHub's own reason, skip the slot, retry at the next slot. A job gets one re-run at most; a repeat failure is a real failure. |
 | Flaky or Windows-only test | One re-run only. If it fails again, it is a defect: fix the test or the code (timing waits, platform file modes), record it in `docs/BACKLOG.md`. Never mark it skipped to get green. |
 | Promotion conflict or unresolved review conversations on master | Master needs every review conversation resolved. Fix the valid findings (Codex threads), answer the invalid ones with what you traced, resolve them. Never admin-merge. A merge conflict: the script merges master into the promote branch; if it still conflicts, fix by hand on `promote/<sha7>`, never force-push, never squash a `promote/*` pull request. |
+| The slot reports the same `failed` or `skipped` outcome every 2 hours | One log line, not one per slot: `<time> failed unchanged since <first time>, N slots (stuck 5h 10m): <reason>`, and `status.json` keeps `since`, `repeats` and `stuck`. A different reason starts a new line. The count says time is passing with no progress: look at the packet (`packet.mjs status`). |
 | No changes since the last rc | Skip silently. |
 | Changes since the last rc, but none a person can see (no What's new notes) | The script slot records `skipped` (see "Nothing a person can see changed" above): no failure, no release. If a person later decides a release is wanted anyway, run `Promote-Develop.ps1 -NoUserVisibleChange '<what changed and why nobody sees it>'` by hand. |
 | Bad rc (found after publishing) | Pause or withdraw it with the control file (`tools/release/Set-Control.ps1`, see `docs/auto-updater/CONTROL.md`): withdrawn versions are never offered, a paused channel offers nothing. A machine that already installed it stays on it until the next rc, so fix forward and cut the next rc at once (outside the 2-hour grid if the bug is serious). Do not delete tags or releases by hand. |

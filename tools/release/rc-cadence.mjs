@@ -33,6 +33,16 @@ const self = fileURLToPath(import.meta.url);
 const SCRIPT = 'tools/release/rc-cadence.mjs';
 const RELEASE_SCRIPTS = ['tools/release/Release.ps1', 'tools/release/ReleaseLib.ps1', 'tools/release/ProtonPass.ps1'];
 
+/**
+ * Exit codes of Promote-Develop.ps1 that are guaranteed to happen BEFORE any repository change (see its REFUSAL CONTRACT): 7 = the
+ * completeness, click-matrix or blackbox-reliability gate refused. Not 1 (also raised after the pull request exists), not 5 (also raised
+ * before the merge), not 6 (the slot's "nothing new"). test-rc-cadence.mjs fails if the script can raise one of these after its
+ * PRE-MUTATION LINE.
+ */
+export const PROMOTE_PRE_MUTATION_EXITS = Object.freeze([7]);
+/** Consecutive refused rc packets for one refusal before the factory stops superseding and asks a person (once). */
+export const MAX_SUPERSEDED_REFUSALS = 3;
+
 export class Usage extends Error {}
 
 /** The rc after a release tag: v0.1.0-rc.96 -> 0.1.0-rc.97; a stable v0.1.0 -> 0.1.1-rc.1 (numbering restarts after a stable). */
@@ -73,14 +83,15 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   const steps = [
     { name: 'snapshot', needs: 'machine', command: node('snapshot', '--sha', sha), maxAttempts: 2, timeoutMinutes: 5 },
   ];
-  // Merges into master: never run twice by the factory (mutates). A refusal or a cut-off waits for a person.
-  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240 });
+  // Merges into master: never run twice by the factory (mutates). A cut-off or an unknown end waits for a person. A pre-mutation refusal (exit 7,
+  // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
+  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
   // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
   steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
   return {
-    schema: 1, id: packetIdFor(version, sha), title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
+    schema: 1, id: packetIdFor(version, sha), supersede: { group: 'rc-cadence', maxConsecutive: MAX_SUPERSEDED_REFUSALS }, title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
     rcCadence: { version, tag: `v${version}`, sha, previous, releaseOnly: Boolean(releaseOnly), repo, frozenAt: now.toISOString() },
   };
 }
@@ -97,6 +108,8 @@ export function activeRcPackets(packetsDir, read = readJson) {
     if (fs.existsSync(path.join(dir, 'stop'))) continue;
     const progress = read(path.join(dir, 'progress.json'));
     if (progress?.completedAt) continue;
+    // Superseded by the factory after a declared pre-change refusal: finished, a newer packet carries the work.
+    if (progress?.supersededAt) continue;
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
@@ -300,6 +313,12 @@ export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultSt
   packet.rcCadence.reconcile = path.join(out, 'report.md');
   const lib = path.join(path.dirname(self), '..', 'factory', 'watchdog', 'lib', 'packets.mjs');
   const { addPacket, advanceNow } = await import(pathToFileURL(lib).href);
+  // The same commit was refused before and its packet was superseded: another packet at G would only be refused the same way. Wait for a newer one.
+  const earlier = readJson(path.join(packetsDir, packet.id, 'progress.json'));
+  if (earlier?.supersededAt) {
+    log(JSON.stringify({ frozen: false, waiting: true, reason: `develop ${packet.rcCadence.sha.slice(0, 7)} was refused (${earlier.superseded?.step ?? 'promote'} exit ${earlier.superseded?.exitCode ?? '?'}) and superseded at ${earlier.supersededAt}; waiting for a newer green develop commit: ${String(earlier.superseded?.tail ?? '').slice(-160)}` }));
+    return 1;
+  }
   let dir;
   try { dir = addPacket(packetsDir, packet); } catch (error) { log(JSON.stringify({ frozen: false, reason: error.message })); return 1; }
   let first = null;

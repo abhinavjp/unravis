@@ -405,6 +405,8 @@ beat(); setInterval(beat, 250);`);
   const packet = (id, steps, progress) => { write(path.join(f.factoryDir, 'packets', id, 'packet.json'), { schema: 1, id, title: id, steps }); write(path.join(f.factoryDir, 'packets', id, 'progress.json'), progress); };
   packet('stuck', [{ name: 'build', needs: 'machine', requires: ['docker'] }], { steps: { build: { status: 'escalated', reason: 'failed 3 times' } } });
   packet('ask-owner', [{ name: 'a', needs: 'machine' }, { name: 'b', needs: 'owner' }], { steps: { a: { status: 'done' }, b: { status: 'pending' } } });
+  packet('refused-fresh', [{ name: 'promote', needs: 'machine' }], { supersededAt: iso(NOW - 30 * MIN), superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'completeness check failed' }, steps: { promote: { status: 'refused' } } });
+  packet('refused-old', [{ name: 'promote', needs: 'machine' }], { supersededAt: iso(NOW - 3 * 24 * 60 * MIN), superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'x' }, steps: { promote: { status: 'refused' } } });
   packet('old-done', [{ name: 'a', needs: 'machine' }], { completedAt: iso(NOW - 3 * 24 * 60 * MIN), steps: { a: { status: 'done' } } });
   write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'packet.json'), { schema: 1, id: 'rc-0-1-0-rc-10-abcdef1', rcCadence: { version: '0.1.0-rc.10', sha: 'abcdef1234' }, steps: [{ name: 'snapshot', needs: 'machine' }, { name: 'promote', needs: 'machine' }] });
   write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'progress.json'), { steps: { snapshot: { status: 'done' }, promote: { status: 'running' } } });
@@ -446,6 +448,9 @@ beat(); setInterval(beat, 250);`);
   assert.equal(packBy.stuck.health, 'failed'); assert.deepEqual(packBy.stuck.requires, ['docker']);
   assert.equal(packBy['ask-owner'].health, 'blocked'); assert.equal(packBy['ask-owner'].step, 'b'); assert.equal(packBy['ask-owner'].needs, 'owner');
   assert.equal(packBy['old-done'], undefined, 'a packet completed days ago is history');
+  assert.equal(packBy['refused-fresh'].status, 'superseded', 'a refused rc packet says what happened, not healthy or pending');
+  assert.equal(packBy['refused-fresh'].health, 'blocked'); assert.match(packBy['refused-fresh'].reason, /promote refused with exit 7: completeness check failed/u);
+  assert.equal(packBy['refused-old'], undefined, 'a superseded packet a day old is history');
   assert.equal(w.level, 'bad'); assert.equal(w.health, 'failed');
 
   const c = panel(snap, 'ci');

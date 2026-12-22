@@ -778,6 +778,15 @@ function work(ctx) {
     const progress = readOpt(path.join(dir, 'progress.json'));
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, needs: s.needs, requires: s.requires ?? [], ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stopped = fs.existsSync(path.join(dir, 'stop'));
+    // Superseded by a declared pre-change refusal (BL-none, rc self-recovery): it is not "open" and not healthy; it shows what was refused until
+    // a day has passed (a newer packet carries the work, or the bound escalated it and then it is a failed packet, not this).
+    if (progress?.supersededAt) {
+      if (now - ms(progress.supersededAt) > DAY) continue;
+      const sp = progress.superseded ?? {};
+      packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: safe(sp.step ?? 'promote', 40), done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+        status: 'superseded', needs: null, requires: [], reason: safe(`${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
+      continue;
+    }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
     if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
     const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';

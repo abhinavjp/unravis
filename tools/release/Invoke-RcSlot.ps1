@@ -381,6 +381,8 @@ function Get-OpenRcPackets {
         if (Test-Path -LiteralPath (Join-Path $d.FullName 'stop')) { continue }
         try { $g = Get-Content -LiteralPath (Join-Path $d.FullName 'progress.json') -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop } catch { $g = $null }
         if ($g -and $g.PSObject.Properties['completedAt'] -and $g.completedAt) { continue }
+        # Superseded by the factory after a declared pre-change refusal (packets.mjs refuse): finished, a newer packet carries the work.
+        if ($g -and $g.PSObject.Properties['supersededAt'] -and $g.supersededAt) { continue }
         $at = $null; $stuck = $null
         foreach ($s in @($p.steps)) {
             $st = if ($g -and $g.steps -and $g.steps.PSObject.Properties[$s.name]) { $g.steps.($s.name) } else { [pscustomobject]@{ status = 'pending'; reason = $null } }
@@ -442,6 +444,8 @@ function Invoke-SlotHandOff {
     $fr = Invoke-RcNode $fArgs $wt
     $j = $null
     try { $j = (@($fr.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+    # A commit whose packet was refused and superseded is not frozen again: it would be refused the same way. Not a failure: wait for a newer one.
+    if ($fr.Code -ne 0 -and $j -and $j.PSObject.Properties['waiting'] -and $j.waiting) { return (New-SlotResult 'skipped' (Format-OneLine ([string]$j.reason) 300) '' $prev $g) }
     if ($fr.Code -ne 0 -or -not $j -or -not $j.frozen) {
         $why = if ($j -and $j.reason) { [string]$j.reason } else { ($fr.Lines | Select-Object -Last 2) -join ' ' }
         return (New-SlotResult 'failed' ('freeze refused: ' + (Format-OneLine $why 240)) '' $prev $g)
@@ -761,11 +765,50 @@ function Read-ReleaseResult {
 # ---- Log and status -------------------------------------------------------------------------------------------------------------
 
 # One line per run, newest last; the file keeps its last 500 lines.
+# A repeat of the previous slot's outcome and reason (failed or skipped) does not add a line: the previous line is replaced by
+# "<time> <outcome> unchanged since <first time>, N slots (stuck <duration>): <reason>", so a stuck packet is one line, not one per slot.
+function Format-Stuck {
+    param([datetime]$Since, [datetime]$Now = [datetime]::UtcNow)
+    $d = $Now - $Since; if ($d.TotalMinutes -lt 1) { return '0m' }
+    if ($d.TotalHours -lt 1) { return ('{0}m' -f [int]$d.TotalMinutes) }
+    if ($d.TotalDays -lt 1) { return ('{0}h {1}m' -f [int][math]::Floor($d.TotalHours), $d.Minutes) }
+    return ('{0}d {1}h' -f [int][math]::Floor($d.TotalDays), $d.Hours)
+}
+# The streak this result continues: same outcome (failed or skipped) and same reason as the status.json the previous slot wrote.
+function Get-SlotStreak {
+    param([string]$Dir, $Result)
+    $now = Get-UtcStamp
+    $fresh = [pscustomobject]@{ Since = $now; Repeats = 1 }
+    if ([string]$Result.Outcome -notin 'failed', 'skipped') { return $fresh }
+    try {
+        $f = Join-Path $Dir 'status.json'
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { return $fresh }
+        $raw = Get-Content -LiteralPath $f -Raw -ErrorAction Stop
+        $old = $raw | ConvertFrom-Json -ErrorAction Stop
+        if ([string]$old.outcome -ne [string]$Result.Outcome -or [string]$old.reason -ne (Protect-Text ([string]$Result.Reason))) { return $fresh }
+        # The times are read as text (ConvertFrom-Json would turn them into local dates).
+        $since = if ($raw -match '"since":\s*"([^"]+)"') { $Matches[1] } elseif ($raw -match '"at":\s*"([^"]+)"') { $Matches[1] } else { $now }
+        $n = if ($old.PSObject.Properties['repeats'] -and $old.repeats) { [int]$old.repeats } else { 1 }
+        return [pscustomobject]@{ Since = $since; Repeats = $n + 1 }
+    } catch { return $fresh }
+}
+
 function Add-SlotLog {
-    param([string]$Dir, [string]$Outcome, [string]$Reason)
+    param([string]$Dir, [string]$Outcome, [string]$Reason, [string]$Since = '', [int]$Repeats = 1)
     try {
         New-Item -ItemType Directory -Force -Path $Dir | Out-Null
         $f = Join-Path $Dir 'rc-slot.log'
+        if ($Repeats -gt 1 -and $Since -and (Test-Path -LiteralPath $f -PathType Leaf)) {
+            $all = @(Get-Content -LiteralPath $f)
+            # Only the previous slot's own line is replaced (the same outcome and reason); anything else stays and the repeat is a new line.
+            if ($all.Count -and $all[-1] -match (' {0} (?:unchanged since .*?: )?{1}$' -f [regex]::Escape($Outcome), [regex]::Escape((Protect-Text $Reason)))) {
+                $stuck = try { Format-Stuck ([datetime]::Parse($Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)) } catch { '?' }
+                $line = '{0} {1} unchanged since {2}, {3} slots (stuck {4}): {5}' -f (Get-UtcStamp), $Outcome, $Since, $Repeats, $stuck, (Protect-Text $Reason)
+                $keep = if ($all.Count -gt 1) { $all[0..($all.Count - 2)] } else { @() }
+                Set-Content -LiteralPath $f -Value (@($keep) + $line) -Encoding utf8
+                return
+            }
+        }
         Add-Content -LiteralPath $f -Value ('{0} {1} {2}' -f (Get-UtcStamp), $Outcome, (Protect-Text $Reason)) -Encoding utf8
         $all = @(Get-Content -LiteralPath $f)
         if ($all.Count -gt $script:LogKeep) { Set-Content -LiteralPath $f -Value $all[($all.Count - $script:LogKeep)..($all.Count - 1)] -Encoding utf8 }
@@ -773,12 +816,13 @@ function Add-SlotLog {
 }
 
 function Write-SlotStatus {
-    param([string]$Dir, $Result)
+    param([string]$Dir, $Result, [string]$Since = '', [int]$Repeats = 1)
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     $s = [ordered]@{
         at = (Get-UtcStamp); outcome = [string]$Result.Outcome; reason = (Protect-Text ([string]$Result.Reason))
         rc = [string]$Result.Rc; previous = [string]$Result.Previous; gSha = [string]$Result.GSha; carries = @($Result.Carries)
     }
+    if ($Repeats -gt 1 -and $Since) { $s['since'] = $Since; $s['repeats'] = $Repeats; $st = '?'; try { $st = Format-Stuck ([datetime]::Parse($Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)) } catch { }; $s['stuck'] = $st }
     $tmp = Join-Path $Dir 'status.json.tmp'
     [IO.File]::WriteAllText($tmp, ($s | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $tmp -Destination (Join-Path $Dir 'status.json') -Force
@@ -838,9 +882,13 @@ function Invoke-SlotRun {
             if ($auto) { Write-Host ('automatic rc: ' + $(if ($auto.Enabled) { "on, mode $($auto.Mode) ($($auto.File))" } else { "off ($($auto.Why))" })) }
             return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
         }
-        try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason; Write-SlotStatus -Dir $Cfg.StateDir -Result $res } catch { }
+        $streak = Get-SlotStreak -Dir $Cfg.StateDir -Result $res
+        try { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason -Since $streak.Since -Repeats $streak.Repeats; Write-SlotStatus -Dir $Cfg.StateDir -Result $res -Since $streak.Since -Repeats $streak.Repeats } catch { }
         if ($res.Outcome -eq 'released') { try { & $AfterRelease } catch { } }
-        if ($res.Outcome -in 'released', 'failed', 'frozen') { Write-Host "rc slot: $($res.Outcome): $(Format-OneLine $res.Reason 300)" }
+        if ($res.Outcome -in 'released', 'failed', 'frozen') {
+            $same = if ($streak.Repeats -gt 1) { "unchanged since $($streak.Since), $($streak.Repeats) slots (stuck $(Format-Stuck ([datetime]::Parse($streak.Since, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal)))): " } else { '' }
+            Write-Host "rc slot: $($res.Outcome): $same$(Format-OneLine $res.Reason 300)"
+        }
         return $(if ($res.Outcome -eq 'failed') { 1 } else { 0 })
     } finally { if ($ctx.Lock) { $ctx.Lock.Dispose() } }
 }
