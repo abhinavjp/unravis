@@ -315,10 +315,16 @@ func bl1004Budget(t *testing.T, count int, limit float64) {
 	t.Helper()
 	samples := bl1004BudgetSamples(count)
 	var rows []bbTopStatement
-	allocs := testing.AllocsPerRun(5, func() { rows, _ = bbTopStatements(samples) })
-	t.Logf("%d samples x 50 rows: %.0f allocations (limit %.0f)", count, allocs, limit)
-	if allocs > limit {
-		t.Fatalf("%d samples: %.0f allocations, limit %.0f", count, allocs, limit)
+	if raceEnabled {
+		// The race detector changes allocation counts (BL-1004 P-01 measured 7,616 here
+		// against 411 without it), so only the row and plan caps are checked there.
+		rows, _ = bbTopStatements(samples)
+	} else {
+		allocs := testing.AllocsPerRun(5, func() { rows, _ = bbTopStatements(samples) })
+		t.Logf("%d samples x 50 rows: %.0f allocations (limit %.0f)", count, allocs, limit)
+		if allocs > limit {
+			t.Fatalf("%d samples: %.0f allocations, limit %.0f", count, allocs, limit)
+		}
 	}
 	if len(rows) != bbTopStatementsMax {
 		t.Fatalf("%d rows, want %d", len(rows), bbTopStatementsMax)
