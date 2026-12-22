@@ -19,16 +19,21 @@ const scanShare = 5
 
 // evStats is the event count of the case and per kind. It is valid for one value
 // of the newest import id: events only arrive with an import, in one transaction
-// with its imports row.
+// with its imports row. The struct is never changed once stored: a newer count is
+// a new struct, so a caller may read the one it was given without the lock.
 type evStats struct {
 	gen   int64
 	total int64
 	kinds map[string]int64
 }
 
-// eventStats returns the counts, recounting only after an import. The count reads
-// the (kind, ts_ms) index alone. A failure returns nil: the caller then reads by
-// index, as it always did.
+// eventStats returns the counts. An import adds its own counts to them when it
+// commits (addImportStats), so a full recount runs only when nothing is cached or
+// the cache is not that of the newest import: on the first call after the case is
+// opened, and when an import found no matching cache. The recount reads the
+// (kind, ts_ms) index alone, and reads the newest import id in the same read
+// transaction, so the counts always belong to the generation they are stored
+// under. A failure returns nil: the caller then reads by index, as it always did.
 func (c *Case) eventStats(ctx context.Context, db *sql.DB) *evStats {
 	var gen int64
 	if err := db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&gen); err != nil {
@@ -39,26 +44,76 @@ func (c *Case) eventStats(ctx context.Context, db *sql.DB) *evStats {
 	if c.stats != nil && c.stats.gen == gen {
 		return c.stats
 	}
-	rows, err := db.QueryContext(ctx, `SELECT kind, count(*) FROM events GROUP BY kind`)
+	c.statsRecounts++
+	st, err := recountEvents(ctx, db)
 	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	st := &evStats{gen: gen, kinds: map[string]int64{}}
-	for rows.Next() {
-		var kind sql.NullString
-		var n int64
-		if err := rows.Scan(&kind, &n); err != nil {
-			return nil
-		}
-		st.kinds[kind.String] += n
-		st.total += n
-	}
-	if rows.Err() != nil {
 		return nil
 	}
 	c.stats = st
 	return st
+}
+
+// recountHook, when set (tests only), runs in recountEvents between the read of
+// the newest import id and the count, so a test can commit an import there.
+var recountHook func()
+
+// recountEvents is the full GROUP BY, with the newest import id read from the same
+// snapshot. ReadOnly keeps the transaction from taking the write lock (see Buckets).
+func recountEvents(ctx context.Context, db *sql.DB) (*evStats, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	st := &evStats{kinds: map[string]int64{}}
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&st.gen); err != nil {
+		return nil, err
+	}
+	if recountHook != nil {
+		recountHook()
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT kind, count(*) FROM events GROUP BY kind`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind sql.NullString
+		var n int64
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, err
+		}
+		st.kinds[kind.String] += n
+		st.total += n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+// addImportStats moves the cached counts on by one committed import: prev is the
+// newest import id the import saw before its own row (read in its transaction),
+// id its own, and kinds the events it wrote per kind. The counts change only when
+// the cache is exactly that of prev, so they stay equal to a full recount; any
+// other cache is left for eventStats, whose generation check recounts it. The
+// caller holds the import lock, so no other import commits in between.
+func (c *Case) addImportStats(prev, id int64, kinds map[string]int64) {
+	c.statsMu.Lock()
+	defer c.statsMu.Unlock()
+	old := c.stats
+	if old == nil || old.gen != prev || id <= prev {
+		return
+	}
+	st := &evStats{gen: id, total: old.total, kinds: make(map[string]int64, len(old.kinds)+len(kinds))}
+	for k, n := range old.kinds {
+		st.kinds[k] = n
+	}
+	for k, n := range kinds {
+		st.kinds[k] += n
+		st.total += n
+	}
+	c.stats = st
 }
 
 // preferScan reports whether an unordered query should read the table in storage

@@ -105,9 +105,11 @@ type caseState struct {
 	// for Info (see tags.go); the tag writes keep them current.
 	tagEnvs, tagSources atomic.Int64
 
-	// stats caches the event counts preferScan reads; statsMu guards it.
-	stats   *evStats
-	statsMu sync.Mutex
+	// stats caches the event counts preferScan reads; statsMu guards it and
+	// statsRecounts, the number of full recounts made (read by tests).
+	stats         *evStats
+	statsRecounts int
+	statsMu       sync.Mutex
 }
 
 // Case is one handle from Store.Open. Handles of the same case share a
@@ -776,6 +778,11 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 		}
 	}()
 
+	// The newest import before this one, for the cached event counts (RV-DAT-4).
+	var prevGen int64
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&prevGen); err != nil {
+		return casestore.ImportResult{}, c.mapDBErr(err)
+	}
 	started := c.s.now()
 	res, err := tx.ExecContext(ctx, `INSERT INTO imports(importer, file_name, sha256, bytes, rows, rejected, host_label,
 		tz_rule, imported_utc, status, ack_gating, ack_text) VALUES(?, ?, 'pending', 0, 0, 0, ?, ?, ?, 'ok', 1, ?)`,
@@ -804,6 +811,7 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 
 	caseID := string(c.id)
 	var emitted int64
+	kindCounts := map[string]int64{} // events written per kind, for the cached counts
 	// emitErr is sticky: the first refusal fails the import, and every later emit
 	// repeats it, whether or not run passes the error on.
 	var emitErr error
@@ -845,6 +853,7 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 			return emitErr
 		}
 		emitted++
+		kindCounts[e.Kind]++
 		return nil
 	}
 	rep, runErr := run(src, emit)
@@ -937,6 +946,7 @@ func (c *Case) Import(ctx context.Context, meta casestore.ImportMeta, body io.Re
 	}
 	done = true
 	buildAfter = lateTimeline
+	c.addImportStats(prevGen, importID, kindCounts)
 
 	rec := casestore.ImportRecord{
 		ID: importID, Importer: meta.Importer, FileName: meta.FileName, SHA256: sum,
