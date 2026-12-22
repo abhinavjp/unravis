@@ -146,6 +146,14 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
     const asked = Number(requests.at(-1)?.searchParams.get('width'));
     return asked > 0 && asked % 64 === 0 && asked >= Math.floor(box!.width) && asked < Math.floor(box!.width) + 64;
   }).toBe(true);
+  // Wait until the chart has stopped asking: a read that a newer one replaces is canceled, and its body is then gone (seen at e919f088f,
+  // e2e run 50983209083). The last read once the requests stop is the one the chart draws.
+  let seen = -1;
+  await expect.poll(() => {
+    const quiet = requests.length === seen && responses.length === requests.length;
+    seen = requests.length;
+    return quiet;
+  }, { intervals: [700] }).toBe(true);
   const binary = await waitForRead(requests.length);
   const url = new URL(binary.url());
   expect(url.searchParams.get('format')).toBe('binary');
