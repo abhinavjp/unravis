@@ -27,7 +27,7 @@ func TestNoProgramCodeOpensADoor(t *testing.T) {
 			if err != nil || e.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || filepath.Base(filepath.Dir(p)) == "bbtextgate" {
 				return err
 			}
-			b, err := os.ReadFile(p)
+			b, err := os.ReadFile(p) //nolint:gosec // G304: a source file found under this repository.
 			if err != nil {
 				return err
 			}

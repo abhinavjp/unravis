@@ -34,7 +34,7 @@ func TestBL1211NoStatementFileIsOpenedWhileADoorIsOff(t *testing.T) {
 		if strings.HasPrefix(filepath.Base(path), "bb-sqlq-") {
 			opened++
 		}
-		return os.Open(path)
+		return os.Open(path) //nolint:gosec // G304: a file of the test folder.
 	}
 	folder.Access = access
 	o := opts()
