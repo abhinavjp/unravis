@@ -33,7 +33,7 @@ export function runGh(args, timeout = args[0] === 'api' ? 8_000 : 60_000) {
   return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: `${result.stderr ?? ''}${result.error ? ` ${result.error.code ?? result.error.message}` : ''}` };
 }
 
-const TRANSIENT = /HTTP (?:5\d\d|429)|rate limit|timed? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EOF|no such host|dial tcp|connection (?:reset|refused)|error connecting|TLS handshake|Something went wrong/iu;
+const TRANSIENT = /HTTP (?:5\d\d|429)|rate limit|timed? ?out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EOF|no such host|dial tcp|connection (?:reset|refused)|error connecting|wsarecv|forcibly closed|read tcp|deadline exceeded|GOAWAY|TLS handshake|Something went wrong/iu;
 
 function read(gh, endpoint) {
   const out = gh(['api', '-H', 'Cache-Control: no-cache', endpoint]);
@@ -56,8 +56,11 @@ export function assess({ pr, head, gh = runGh }) {
   if (pull.base.ref !== BASE) return { state: 'stop', reason: `#${pr} targets ${pull.base.ref}, not ${BASE}` };
   if (pull.head.repo?.full_name !== REPO) return { state: 'stop', reason: `#${pr} comes from another repository` };
   if (pull.draft) return { state: 'stop', reason: `#${pr} is a draft` };
+  // Before the check is read: GitHub starts no pull_request run on a conflicting PR, so waiting for one would never end.
+  if (pull.mergeable === false) return { state: 'stop', reason: `#${pr} conflicts with ${BASE}` };
 
   const reviews = read(gh, `repos/${REPO}/pulls/${pr}/reviews?per_page=100`);
+  if (reviews.length >= 100) return { state: 'stop', reason: `#${pr} has 100 or more reviews; this reads only the first 100` };
   const latest = new Map();
   for (const r of reviews) if (['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) latest.set(r.user?.login, r.state);
   const objector = [...latest].find(([, state]) => state === 'CHANGES_REQUESTED');
@@ -70,7 +73,6 @@ export function assess({ pr, head, gh = runGh }) {
   const bad = runs.find((run) => run.conclusion !== 'success');
   if (bad) return { state: 'stop', reason: `${REQUIRED_CHECK} ended ${bad.conclusion} on ${head.slice(0, 9)}` };
 
-  if (pull.mergeable === false) return { state: 'stop', reason: `#${pr} conflicts with ${BASE}` };
   if (pull.mergeable !== true) return { state: 'pending', reason: 'GitHub is still working out whether it merges cleanly' };
 
   return { state: 'ready', reason: `#${pr} is reviewed and ${REQUIRED_CHECK} is green at ${head.slice(0, 9)}` };
@@ -131,6 +133,18 @@ export function buildPacket({ pr, head, reviewedBy, review, cwd }) {
   };
 }
 
+/** Why a packet that exists will not go on by itself, or null. */
+function notRunning(dir) {
+  const json = (name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
+  try { json('packet.json'); } catch { return 'its packet.json was never written completely'; }
+  if (fs.existsSync(path.join(dir, 'stop'))) return 'it was stopped';
+  if (!fs.existsSync(path.join(dir, 'progress.json'))) return null; // the runner has not looked at it yet
+  try {
+    const stuck = Object.entries(json('progress.json').steps ?? {}).find(([, step]) => step.status === 'escalated');
+    return stuck ? `step ${stuck[0]} waits for a person: ${stuck[1].reason}` : null;
+  } catch { return 'its progress.json cannot be read'; }
+}
+
 export async function register({ pr, head, reviewedBy, review, state, gh = runGh, print = console.log }) {
   if (!reviewedBy?.trim() || !review?.trim()) { print('refused: --reviewed-by and --review are required (who reviewed this exact commit, and the verdict)'); return STOP; }
   const now = assess({ pr, head, gh });
@@ -138,7 +152,12 @@ export async function register({ pr, head, reviewedBy, review, state, gh = runGh
   const { addPacket } = await import(new URL('./lib/packets.mjs', import.meta.url).href);
   const cwd = path.join(state, 'merge-when-green', `pr-${pr}-${head.slice(0, 9)}`);
   const packet = buildPacket({ pr, head, reviewedBy, review, cwd });
-  if (fs.existsSync(path.join(state, 'packets', packet.id))) { print(`already registered: ${packet.id}`); return READY; }
+  const dir = path.join(state, 'packets', packet.id);
+  if (fs.existsSync(dir)) {
+    const problem = notRunning(dir);
+    print(problem ? `refused: ${packet.id} is registered but will not merge (${problem}). Look at: node tools/factory/watchdog/packet.mjs status` : `already registered: ${packet.id}`);
+    return problem ? STOP : READY;
+  }
   fs.mkdirSync(cwd, { recursive: true });
   fs.copyFileSync(fileURLToPath(import.meta.url), path.join(cwd, 'merge-when-green.mjs'));
   addPacket(path.join(state, 'packets'), packet);
@@ -162,6 +181,7 @@ export async function main(argv, { gh = runGh, print = console.log, env = proces
   return register({ pr, head, reviewedBy: values['reviewed-by'], review: values.review, state: stateDir(values, env), gh, print });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// realpath: node resolves links in import.meta.url but not in argv; without it a run through a junction does nothing and exits 0 ("ready").
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => { console.error(error.message); process.exitCode = STOP; });
 }

@@ -1,4 +1,5 @@
-// merge-when-green.mjs with a fake GitHub (nothing is merged anywhere), then the real packet runner with a stub gh on PATH.
+// merge-when-green.mjs with a fake GitHub (nothing is merged anywhere), then its packet in the real packet runner with the poll result and
+// the job launch faked, then the queued copy of the script run by the runner's real poll (no GitHub call).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './lib/jobs.mjs';
-import { advancePackets, settleStep, validatePacket } from './lib/packets.mjs';
+import { advancePackets, runPoll, settleStep, validatePacket } from './lib/packets.mjs';
 import { BASE, PENDING, READY, REPO, STOP, check, main, merge, register } from './merge-when-green.mjs';
 
 const HEAD = 'a'.repeat(40);
@@ -56,6 +57,9 @@ const cases = [
   ['targets master', { base: 'master' }, STOP],
   ['from a fork', { repo: 'someone/unravis' }, STOP],
   ['conflict', { mergeable: false }, STOP],
+  ['conflict, so GitHub started no check', { mergeable: false, runs: [] }, STOP],
+  ['more reviews than one page', { reviews: Array.from({ length: 100 }, () => ({ user: { login: 'x' }, state: 'COMMENTED' })) }, STOP],
+  ['connection reset on Windows', { apiErrors: ['read tcp 10.0.0.1:1->1.1.1.1:443: wsarecv: An existing connection was forcibly closed by the remote host.'] }, PENDING],
   ['mergeable not known yet', { mergeable: null }, PENDING],
   ['changes requested', { reviews: [{ user: { login: 'x' }, state: 'CHANGES_REQUESTED' }] }, STOP],
   ['changes requested, then a comment', { reviews: [{ user: { login: 'x' }, state: 'CHANGES_REQUESTED' }, { user: { login: 'x' }, state: 'COMMENTED' }] }, STOP],
@@ -136,8 +140,38 @@ test('register: needs review evidence, refuses a stopped PR, is written once, an
   assert.equal(fs.readFileSync(path.join(packet.cwd, 'merge-when-green.mjs'), 'utf8'), fs.readFileSync(fileURLToPath(new URL('./merge-when-green.mjs', import.meta.url)), 'utf8'));
 });
 
-// The real runner and the real queued script; only gh is a stub. Pending, then green, then merged, with nothing but passes of the runner.
-test('runner: waits while pending, merges when green, and is final', async (t) => {
+test('register: a packet that will not go on is not reported as registered', async (t) => {
+  const state = sandbox(t);
+  const again = () => register({ ...mine, state, gh: github().gh, print() {} });
+  assert.equal(await again(), READY);
+  const dir = path.join(state, 'packets', fs.readdirSync(path.join(state, 'packets'))[0]);
+  const progress = path.join(dir, 'progress.json');
+  fs.writeFileSync(progress, JSON.stringify({ steps: { green: { status: 'polling' } } }));
+  assert.equal(await again(), READY);
+  fs.writeFileSync(progress, JSON.stringify({ steps: { green: { status: 'escalated', reason: 'red' } } }));
+  assert.equal(await again(), STOP);
+  fs.rmSync(progress);
+  fs.writeFileSync(path.join(dir, 'stop'), '');
+  assert.equal(await again(), STOP);
+  fs.rmSync(path.join(dir, 'stop'));
+  fs.rmSync(path.join(dir, 'packet.json'));
+  assert.equal(await again(), STOP);
+});
+
+test('the queued copy runs by itself, also through a link: it never exits 0 without having looked', async (t) => {
+  const state = sandbox(t);
+  await register({ ...mine, state, gh: github().gh, print() {} });
+  const link = path.join(sandbox(t), 'link');
+  fs.symlinkSync(state, link, 'junction');
+  const name = fs.readdirSync(path.join(state, 'merge-when-green'))[0];
+  for (const root of [state, link]) {
+    const out = runPoll(['node', 'merge-when-green.mjs', 'check', '--pr', '7', '--head', 'not-a-sha'], path.join(root, 'merge-when-green', name));
+    assert.equal(out.code, STOP, root);
+    assert.match(out.output, /^usage:/u, root);
+  }
+});
+
+test('runner: waits while pending, then starts the merge once when green', async (t) => {
   const state = sandbox(t);
   await register({ ...mine, state, gh: github({ runs: [] }).gh, print() {} });
   const id = fs.readdirSync(path.join(state, 'packets'))[0];
@@ -153,7 +187,7 @@ test('runner: waits while pending, merges when green, and is final', async (t) =
   assert.equal(launched.length, 0, 'pending: no merge');
   code = READY; now += 3 * 60_000; await pass();
   assert.equal(launched.length, 1, 'green: the merge step started');
-  await assert.rejects(settleStep(path.join(state, 'packets'), id, 'merge', 'retry', 'x'), 'a merge step is not re-armed without the owner');
+  await assert.rejects(async () => settleStep(path.join(state, 'packets'), id, 'merge', 'retry', 'x'), 'a merge step is not re-armed without the owner');
 });
 
 test('runner: a red check escalates and never merges', async (t) => {
