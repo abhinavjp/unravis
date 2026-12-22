@@ -67,7 +67,7 @@ var toolShapes = map[string]shape{
 	},
 	"audit_list_sources": {
 		rows:      "sources",
-		untrusted: []string{"sources[].label", "sources[].connectionLabel", "sources[].database", "sources[].collection"},
+		untrusted: []string{"sources[].label", "sources[].connectionLabel", "sources[].database", "sources[].collection", "sources[].mongo.notice"},
 		stable:    []string{"sources", "note"},
 		hint:      "some sources are not listed; disconnect the ones you do not need in the dashboard",
 	},
@@ -162,7 +162,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},

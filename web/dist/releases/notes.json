@@ -56,7 +56,7 @@
         },
         {
           "label": "MongoDB",
-          "text": "You now see that a MongoDB server's version is not supported, instead of a message that it could not be reached. Unravis also remembers each server's MongoDB version, and when it changes so that another driver is needed, the change waits for your decision in the command line list."
+          "text": "You now see that a MongoDB server's version is not supported, instead of a message that it could not be reached. Unravis also remembers each server's MongoDB version, and when it changes so that another driver is needed, Unravis waits for your decision."
         },
         {
           "label": "Blackbox",
@@ -77,6 +77,58 @@
         {
           "label": "Sources",
           "text": "When a MongoDB server's version changes so that Unravis needs its other driver, adding a source from it stops and asks: Accept and open, or Not now. Unravis never switches drivers by itself."
+        },
+        {
+          "label": "Assistants and command line",
+          "text": "Lists of requests can now show local times beside the usual ones, when you name a time zone. The command line can also narrow a comparison by time taken or size."
+        },
+        {
+          "label": "Assistants and command line",
+          "text": "When the recorder check skips something because it needs administrator rights, it now says so instead of calling the problem unknown."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now see at once what to fix after a database check: its badge says Works, Login refused or Cannot reach instead of Passed or Failed."
+        },
+        {
+          "label": "Analysis",
+          "text": "Hover over a heading of the Operation table to read what the column means. Each heading also names the same sorted list for a script or an AI tool, so you can repeat it outside the window."
+        },
+        {
+          "label": "Cases",
+          "text": "A Blackbox recording added to a case now brings the readings of the programs it watches: processor, memory, activity and .NET figures. Each program is shown under a made-up label, never its own name or folder."
+        },
+        {
+          "label": "Assistants and command line",
+          "text": "Scripts and AI tools now get the same facts the screens show: which MongoDB each source runs, how the recorder signs in to SQL Server, why the recorder restarted or held back a reading, and how long a copy from a server has left."
+        },
+        {
+          "label": "Servers",
+          "text": "Copying from a server now says what each step is for, the key check says what good looks like, and a step that needs your admin gives the commands to run and a note you can copy for them."
+        },
+        {
+          "label": "Servers",
+          "text": "A copy no longer stops on a file it cannot read as plain text, such as a SQL Server error log: choose Leave it out and the rest of the copy finishes."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A company certificate file for a MongoDB or Redis connection must now be an ordinary file on a disk of this PC. One on a network drive, one that is itself a link, or a OneDrive online-only file is refused, so saving the connection cannot get stuck reading from a slow or unreachable place. Copy the file to a folder on this PC and give that one."
+        },
+        {
+          "label": "Assistants and command line",
+          "text": "When you or an AI helper ask a server what it recorded, the gap counts now follow the same rule as the Coverage window. Processes and Windows events no longer show holes just because they are written less often."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A server that stays slow for days no longer pushes older notes out of its history. The repeated still-slow notes go first, so the moment trouble began and other rare events stay."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder no longer reads a website's logs through a log folder that is a link, so the link cannot point it at other files. A site whose log folder is a link now shows Not readable: point IIS at the real folder to read it again."
+        },
+        {
+          "label": "Updates",
+          "text": "An automatic update now steps aside when another Unravis setup is already running: it no longer writes a failure over that setup's work or opens Unravis in the middle of it, and Unravis tries the update again by itself later. Unravis also keeps waiting while an update it started is still working."
         }
       ],
       "changes": [
@@ -154,7 +206,7 @@
         "A recorder set to Light before this update also reads the IIS request logs now, because the new row is on unless it is switched off; untick IIS request logs (numbers only) in What to record to keep it off.",
         "When all three databases pass, the summary says: All three work. Nothing to fix.",
         "New commands: unravis sources mongo-versions list and unravis sources mongo-versions accept --key KEY.",
-        "New read-only MCP tool audit_get_mongo_versions (contract 27).",
+        "New read-only MCP tool audit_get_mongo_versions (contract 29).",
         "The start screen card for a new case is now called Start with your logs.",
         "In the Blackbox tutorial, Skip tour now explains that Esc closes the tour and keeps it for later.",
         "A reading the recorder held back now shows as Held back: and the reading's name, or as Reading held back when this copy of Unravis cannot tell which one.",
@@ -231,7 +283,39 @@
         "Check connection and Add a source say which MongoDB version a server runs when Unravis cannot read it, and that nothing was changed on the server.",
         "The Audit sources list shows each MongoDB source's version and driver, and a short note when the version changed but Unravis reads it the same way.",
         "factory: sync gates for rv-dat-4",
-        "factory: sync gates for bl-623"
+        "factory: sync gates for bl-623",
+        "unravis blackbox check prints the same words on its Result line (Works, Login refused, Cannot reach or Failed, with the reason code after a failure).",
+        "Operation table tooltips name unravis audit operations --result-id ID --sort (events, traffic, p95, client, server, completion), where ID is what unravis audit compare prints, and the MCP tool audit_get_operations.",
+        "The Blackbox history now says its diagnostics file is growing again only once it really is.",
+        "factory: start bl1180-base-rules",
+        "factory: sync gates for bl1180-base-rules",
+        "Factory dashboard: report execution truth for release schedule, stalls, actions and decisions",
+        "Factory dashboard: unreadable slot task is not 'not scheduled'; ended packets raise no warning",
+        "Factory dashboard: review fixes for executors, running-release warning and later answers",
+        "factory: start bl1065-audit-zone-filters",
+        "factory: sync gates for bl1065-audit-zone-filters",
+        "factory: start rc-starvation-invariant",
+        "factory: sync gates for rc-starvation-invariant",
+        "factory: start bl1107-doctor-doors",
+        "BL-none: owner-words check reads the promoted develop commit, so a cited prototype edit does not block its release",
+        "Help and What's new for workstream 3 items",
+        "Cover promotion detection with tests and retry the pulls read",
+        "Fail closed when the promotion's source cannot be read",
+        "Help and What's new: address review findings",
+        "factory: sync gates for bl1107-doctor-doors",
+        "factory: start external3-help-whatsnew",
+        "Workstream 2: help pages and What's new notes for every item",
+        "What's new: keep the scripts note to its highlight",
+        "factory: sync gates for external3-help-whatsnew",
+        "factory: start external2-help-parity",
+        "Help: CA file sentence keeps the recorder's wording rules",
+        "Workstream 2 parity: fixes from the fresh review",
+        "Code mode typing: the two new untrusted paths",
+        "factory: sync gates for external2-help-parity",
+        "Help: the CA file help says 'this machine', as the refusal does",
+        "blackbox events: name a held-back reading by its group id",
+        "Guide: a held-back reading is named by its id on the command line",
+        "BL-1221: live-verified: the redeploy task ends while the server it started keeps running"
       ]
     },
     {

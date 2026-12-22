@@ -201,7 +201,7 @@ func DoctorReasonRegistryEntries() []DoctorReasonEntry {
 
 // doctorReasonRegistry is the single source of truth for every non-ok check reason,
 // its default plain-English sentence and its ordered fix steps.
-var doctorReasonRegistry = []DoctorReasonEntry{
+var doctorReasonRegistry = withNeedsAdmin([]DoctorReasonEntry{
 	// elevation
 	{
 		CheckID: CheckElevation, Reason: DoctorReasonNotElevated,
@@ -727,6 +727,20 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Say: "Leftover Blackbox install files remain even though the services are not installed.",
 		Fix: []string{"Run as administrator: unravis-blackbox remove"},
 	},
+})
+
+const sayNeedsAdmin = "Skipped because this command is not running as administrator."
+
+// withNeedsAdmin adds the needs-admin reason for every check: any of them can be skipped that way, and the tools
+// describe only reasons that are in the registry.
+func withNeedsAdmin(entries []DoctorReasonEntry) []DoctorReasonEntry {
+	for _, id := range []string{
+		CheckHostService, CheckRecording, CheckSettings, CheckSQLService, CheckSQLReader, CheckSQLPort,
+		CheckSQLInstallRecord, CheckMongo, CheckRedis, CheckProgramFolderRights, CheckLeftovers,
+	} {
+		entries = append(entries, DoctorReasonEntry{CheckID: id, Reason: DoctorReasonNeedsAdmin, Say: sayNeedsAdmin, Fix: []string{fixRunElevated}})
+	}
+	return entries
 }
 
 func lookupReason(checkID, reason string) DoctorReasonEntry {
@@ -775,13 +789,7 @@ func unknownOrSkipped(elevated bool, checkID, reason string, facts map[string]an
 }
 
 func skippedNeedsAdmin(checkID string) DoctorCheck {
-	return DoctorCheck{
-		ID:     checkID,
-		State:  DoctorSkipped,
-		Reason: DoctorReasonNeedsAdmin,
-		Say:    "Skipped because this command is not running as administrator.",
-		Fix:    []string{fixRunElevated},
-	}
+	return checkFromRegistry(checkID, DoctorSkipped, DoctorReasonNeedsAdmin, nil)
 }
 
 func skippedUnreadableSettings(checkID string, cfgAdminSkipped bool) DoctorCheck {

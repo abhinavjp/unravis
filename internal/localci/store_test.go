@@ -17,7 +17,7 @@ func TestTrustedTable(t *testing.T) {
 		name                    string
 		author, headOwner, base string
 		collabs                 []string
-		wantRun, wantFromBase   bool
+		wantRun, wantUntrusted  bool
 		wantReasonHas           string
 	}{
 		{"owner on own branch", "acme", "acme", repo, collabs, true, false, ""},
@@ -37,8 +37,8 @@ func TestTrustedTable(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			got := Trusted(c.author, c.headOwner, c.collabs, c.base)
-			if got.Run != c.wantRun || got.FromBase != c.wantFromBase {
-				t.Fatalf("Trusted = %+v, want run=%v fromBase=%v", got, c.wantRun, c.wantFromBase)
+			if got.Run != c.wantRun || got.Untrusted != c.wantUntrusted {
+				t.Fatalf("Trusted = %+v, want run=%v untrusted=%v", got, c.wantRun, c.wantUntrusted)
 			}
 			if c.wantRun && got.Reason != "" {
 				t.Fatalf("a trusted run has a reason: %q", got.Reason)

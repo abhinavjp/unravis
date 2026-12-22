@@ -344,7 +344,7 @@ func TestOverlayBaseReplacesTheRunnerDefinition(t *testing.T) {
 	c, _ := mirrored(t, o)
 	ctx := context.Background()
 	protect := []string{"tools/ci"}
-	// the owner's own pull request keeps what it changed
+	// without FromBase (no pull request run asks for this) the merge keeps what it changed
 	own, err := c.PullRequest(ctx, PRSpec{RunID: "own", BaseRef: "develop", HeadSHA: o.evil, Protect: protect})
 	if err != nil {
 		t.Fatal(err)
@@ -352,7 +352,7 @@ func TestOverlayBaseReplacesTheRunnerDefinition(t *testing.T) {
 	if !strings.Contains(readT(t, filepath.Join(own.Path, ".github", "workflows", "fast-gate.yml")), "workflow=PR") {
 		t.Fatal("an owner pull request runs its own workflow")
 	}
-	// a collaborator's pull request gets the definition of the base branch
+	// every pull request run gets the definition of the base branch
 	wt, err := c.PullRequest(ctx, PRSpec{RunID: "collab", BaseRef: "develop", HeadSHA: o.evil, FromBase: true, Protect: protect})
 	if err != nil {
 		t.Fatal(err)
@@ -371,6 +371,17 @@ func TestOverlayBaseReplacesTheRunnerDefinition(t *testing.T) {
 	}
 	if readT(t, filepath.Join(wt.Path, "d.txt")) != "develop\n" {
 		t.Fatal("everything else stays")
+	}
+	// a job's own checkout is read the same way, and carries the pending list on
+	jt, err := c.JobTree(ctx, wt, "j1", true, protect)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readT(t, filepath.Join(jt.Path, "tools", "ci", "check.mjs")); got != "// base\n" || exists(filepath.Join(jt.Path, "tools", "ci", "x.mjs")) {
+		t.Fatalf("a job's tree must have the base tooling: %q", got)
+	}
+	if readT(t, filepath.Join(jt.Path, ".github", "workflows", "fast-gate.yml")) != baseWorkflow || len(jt.Pending) != 4 {
+		t.Fatalf("a job's tree must have the base workflow and the pending list: %v", jt.Pending)
 	}
 	// bad protected paths are refused and leave no worktree
 	for _, bad := range []string{"..", "../x", ".git", ".git/hooks", "/abs"} {
