@@ -3,6 +3,7 @@ package cmdtree
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -47,5 +48,34 @@ func TestFID24StatusSaysTheSQLSignIn(t *testing.T) {
 	}
 	if bbSQLSignInLine("", "") != "" || bbSQLSignInLine("none", "") != "" || strings.Contains(bbSQLSignInLine("sql", "a\x1bb"), "\x1b") {
 		t.Error("an empty or unsafe sign-in")
+	}
+}
+
+// BL-AUD-083 parity: pull-status says what the app's copy step says about time: about N min left once a speed is known, estimating time
+// while a running copy has none, nothing about time while it is quiet, and copy may be stuck from 180 s without news.
+func TestBLAUD083PullStatusSaysTimeLeft(t *testing.T) {
+	job := func(rate float64, quiet int) pullJobWire {
+		var j pullJobWire
+		raw := `{"state":"running","progress":{"filesDone":1,"filesTotal":4,"planBytes":10485760,"bytesDone":4194304,"bytesPerSec":` +
+			strconv.FormatFloat(rate, 'f', -1, 64) + `,"quietSeconds":` + strconv.Itoa(quiet) + `}}`
+		if err := json.Unmarshal([]byte(raw), &j); err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	for _, c := range []struct {
+		rate      float64
+		quiet     int
+		want, not string
+	}{
+		{50 << 10, 0, ", about 3 min left", "estimating"},
+		{0, 0, ", estimating time", "min left"},
+		{50 << 10, 45, ", nothing received for 45 s", "min left"},
+		{0, 200, ", copy may be stuck, nothing received for 200 s", "estimating"},
+	} {
+		got := job(c.rate, c.quiet).progressText()
+		if !strings.Contains(got, c.want) || strings.Contains(got, c.not) {
+			t.Errorf("%v %d: %q", c.rate, c.quiet, got)
+		}
 	}
 }
