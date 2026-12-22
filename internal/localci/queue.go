@@ -373,23 +373,43 @@ func (q *Queue) Get(id string) (Request, error) {
 	}
 	// A request moves queued -> running -> done and is written in its new folder before it is removed from the old
 	// one. Looking in the same order therefore never misses one that moves while we look; a second pass covers a
-	// request that was put back (running -> queued) in the meantime.
-	for pass := 0; pass < 2; pass++ {
-		for _, f := range []string{"queued", "running", "done"} {
-			r, err := q.read(q.path(f, id))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
+	// request that was put back (running -> queued) in the meantime. On Windows a file that is being rewritten can be
+	// gone until the rename succeeds: while a temp file shows that, look again.
+	deadline := time.Now().Add(replaceTime)
+	for last := false; ; {
+		for pass := 0; pass < 2; pass++ {
+			for _, f := range []string{"queued", "running", "done"} {
+				r, err := q.read(q.path(f, id))
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return Request{}, err
+				}
+				if f != "done" {
+					r.State = f
+				}
+				return r, nil
 			}
-			if err != nil {
-				return Request{}, err
-			}
-			if f != "done" {
-				r.State = f
-			}
-			return r, nil
+		}
+		if last {
+			return Request{}, fmt.Errorf("%w: %s", ErrNoRequest, id)
+		}
+		// The rename may have ended since the passes above, so a "no" is followed by one more look.
+		if last = time.Now().After(deadline) || !q.rewriting(id); !last {
+			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	return Request{}, fmt.Errorf("%w: %s", ErrNoRequest, id)
+}
+
+// rewriting says whether writeAtomic is replacing the file of the request in one of the folders.
+func (q *Queue) rewriting(id string) bool {
+	for _, f := range []string{"queued", "running", "done"} {
+		if replaceInFlight(q.path(f, id)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Enqueue adds a request. The second result is false when an identical request (same key and head commit) is
