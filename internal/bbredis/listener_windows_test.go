@@ -4,44 +4,53 @@ package bbredis
 
 import (
 	"net"
+	"net/netip"
 	"os"
 	"testing"
 	"time"
 	"unsafe"
 )
 
-// The owner of the server end of a connection is found from that connection's own row, not from whoever listens.
-func TestPeerPIDsNamesTheProcessThatAcceptedThisConnection(t *testing.T) {
-	ln, err := net.Listen("tcp4", "127.0.0.1:0")
-	if err != nil {
-		t.Skip("no loopback listener: " + err.Error())
-	}
-	defer func() { _ = ln.Close() }()
-	accepted := make(chan net.Conn, 1)
-	go func() {
-		if c, aerr := ln.Accept(); aerr == nil {
-			accepted <- c
+// The owner of the server end of a connection is found from that connection's own row, not from whoever listens; the real
+// tables are read for both families (SWP-1126-2).
+func TestSWP11262RealTableNamesTheProcessThatAcceptedThisConnection(t *testing.T) {
+	for _, family := range []struct{ network, addr string }{{"tcp4", "127.0.0.1:0"}, {"tcp6", "[::1]:0"}} {
+		ln, err := net.Listen(family.network, family.addr)
+		if err != nil {
+			t.Logf("%s: no loopback listener: %v", family.network, err)
+			continue
 		}
-	}()
-	conn, err := net.DialTimeout("tcp4", ln.Addr().String(), 2*time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = conn.Close() }()
-	srv := <-accepted
-	defer func() { _ = srv.Close() }()
-
-	port := ln.Addr().(*net.TCPAddr).Port
-	local := conn.LocalAddr().(*net.TCPAddr).Port
-	pids, err := peerPIDs(0x0100007f, 0x0100007f, port, local)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(pids) != 1 || int(pids[0]) != os.Getpid() {
-		t.Fatalf("owner of the accepted end = %v, want only this process (%d)", pids, os.Getpid())
-	}
-	if other, _ := peerPIDs(0x0100007f, 0x0100007f, port, local+1); len(other) != 0 {
-		t.Fatalf("a connection that does not exist has an owner: %v", other)
+		accepted := make(chan net.Conn, 1)
+		go func() {
+			if c, aerr := ln.Accept(); aerr == nil {
+				accepted <- c
+			}
+		}()
+		conn, err := net.DialTimeout(family.network, ln.Addr().String(), 2*time.Second)
+		if err != nil {
+			_ = ln.Close()
+			t.Fatal(err)
+		}
+		srv := <-accepted
+		server, client, ok := connEnds(conn)
+		if !ok {
+			t.Fatalf("%s: connection ends not readable", family.network)
+		}
+		rows, err := readTCPRows()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pids := serverEndPIDs(rows, server, client)
+		if len(pids) != 1 || int(pids[0]) != os.Getpid() {
+			t.Fatalf("%s: owner of the accepted end = %v, want only this process (%d)", family.network, pids, os.Getpid())
+		}
+		other := netip.AddrPortFrom(client.Addr(), client.Port()+1)
+		if got := serverEndPIDs(rows, server, other); len(got) != 0 {
+			t.Fatalf("%s: a connection that does not exist has an owner: %v", family.network, got)
+		}
+		_ = srv.Close()
+		_ = conn.Close()
+		_ = ln.Close()
 	}
 }
 
@@ -63,7 +72,7 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	if pidTrusted(uint32(os.Getpid())) { //nolint:gosec // the pid is a small positive number
+	if pidTrustedBefore(uint32(os.Getpid()), time.Now()) { //nolint:gosec // the pid is a small positive number
 		t.Skip("running as a service: a user process cannot be tested here")
 	}
 	if err := listenerTrusted(c, ln.Addr().(*net.TCPAddr).Port); err != ErrUntrustedListener {
@@ -74,9 +83,9 @@ func TestListenerTrustedRefusesAUserProcess(t *testing.T) {
 	}
 }
 
-// ConnTrusted takes both addresses from the connection: IPv6 and a port that is not the server's are refused, and a
-// listener an ordinary user runs (this test) is refused on a real IPv4 connection.
-func TestConnTrustedRefusesIPv6WrongPortAndUserListener(t *testing.T) {
+// ConnTrusted takes both addresses from the connection: a port that is not the server's is refused, and a listener an
+// ordinary user runs (this test) is refused on a real IPv4 connection.
+func TestConnTrustedRefusesWrongPortAndUserListener(t *testing.T) {
 	if err := ConnTrusted(nil, 1); err != ErrUntrustedListener {
 		t.Fatalf("nil conn: %v", err)
 	}
@@ -100,13 +109,15 @@ func TestConnTrustedRefusesIPv6WrongPortAndUserListener(t *testing.T) {
 	if err := ConnTrusted(conn, port+1); err != ErrUntrustedListener {
 		t.Fatalf("wrong port: %v", err)
 	}
-	if !pidTrusted(uint32(os.Getpid())) { //nolint:gosec // the pid is a small positive number
+	if !pidTrustedBefore(uint32(os.Getpid()), time.Now()) { //nolint:gosec // the pid is a small positive number
 		if err := ConnTrusted(conn, port); err != ErrUntrustedListener {
 			t.Fatalf("user listener: %v", err)
 		}
 	}
-	if _, ok := tableAddr(net.ParseIP("::1")); ok {
-		t.Fatal("an IPv6 address was matched against the IPv4 table")
+	// A process cannot have accepted a connection dialed before it started: this test process, bounded by a time before
+	// it was created, is refused whatever its account (a reused PID looks like this).
+	if pidTrustedBefore(uint32(os.Getpid()), time.Unix(0, 0)) { //nolint:gosec // the pid is a small positive number
+		t.Fatal("a process that started after the bound was trusted")
 	}
 }
 

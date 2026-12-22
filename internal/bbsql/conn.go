@@ -456,8 +456,8 @@ var errListenerNotTrusted = &Error{CodeListenerNotTrusted, ListenerNotTrustedTex
 
 // listenerCheck says whether the program that accepted conn (a TCP connection to port on this PC) may be sent anything. It is the
 // one listener-owner check the Redis and Mongo collectors use (bbredis.ConnTrusted: the owner of the server end of THIS connection
-// must run under a service account or be an active Windows service; IPv6 and any lookup failure are refused; off Windows nothing is
-// refused). A variable so tests run without Windows.
+// must run under a service account or be an active Windows service; the IPv4 and IPv6 tables are read, and no row or any lookup
+// failure is refused; off Windows nothing is refused). A variable so tests run without Windows.
 var listenerCheck func(conn net.Conn, port int) error = bbredis.ConnTrusted
 
 // checkListener runs listenerCheck and turns any refusal into the one fixed error.

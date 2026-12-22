@@ -68,6 +68,7 @@ type Client struct {
 	overall time.Time // when set, no command may run past it
 	bytes   int       // left for the answer being read
 	items   int
+	dialed  time.Time // when Dial or DialTLS started: the server end's owner must be older (SWP-1126-2)
 }
 
 // SetOverall sets one time by which every following command must be done (zero clears it). The recorder uses it to
@@ -91,11 +92,14 @@ func Dial(port int, timeout time.Duration) (*Client, error) {
 	if port < 1 || port > 65535 {
 		return nil, ErrNotLocal
 	}
+	start := time.Now()
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), timeout)
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(conn, timeout), nil
+	c := NewClient(conn, timeout)
+	c.dialed = start
+	return c, nil
 }
 
 // DialTLS connects to 127.0.0.1:port exactly as Dial does (the address is fixed, there is no host argument) and then speaks TLS
@@ -138,7 +142,9 @@ func DialTLS(port int, timeout time.Duration, t TLSSettings) (*Client, error) {
 		return nil, ClassifyHandshake(err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	return NewClient(tc, timeout), nil
+	c := NewClient(tc, timeout)
+	c.dialed = start
+	return c, nil
 }
 
 // NewClient wraps an open connection (used by tests).

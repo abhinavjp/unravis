@@ -68,7 +68,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisRefused:     "Redis did not accept that password. Nothing was saved.",
 	reasonRedisSave:        "The Redis password could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 	reasonRedisNoPassword:  "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
-	reasonRedisNotTrusted:  "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
+	reasonRedisNotTrusted:  "The program that answered on the Redis port is not a Windows service or a program running under a service account. The password was not sent and nothing was saved.",
 
 	reasonRedisUserInvalid:    "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
 	reasonRedisNoACL:          "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
@@ -144,6 +144,7 @@ func redisCheckTLS(port int, user, password string, t bbredis.TLSSettings) error
 	case password == "":
 		return errRedisRefused
 	}
+	// The owner of the server end of THIS connection must pass the trust rule before the password is sent (SWP-1126-2).
 	if bbredis.ListenerCheck(c, port) != nil {
 		return errRedisNotTrusted
 	}
