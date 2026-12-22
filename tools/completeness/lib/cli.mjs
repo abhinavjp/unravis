@@ -11,6 +11,9 @@ const BASELINE = 'tools/completeness/baseline.json';
 const RULES = 'tools/completeness/rules.json';
 const inputs = [BACKLOG, NOTES, ALLOW, ENTRYPOINTS, REACH, GROUP_CHECK, ...FACTORY_DOCS];
 const fragmentFile = (file) => /^docs\/whatsnew\/fragments\/[^/]+\.json$/.test(file);
+// specEvidence looks for sibling Go specs in this list, so test files must be in it.
+const goTestFile = (file) => file.endsWith('_test.go');
+const goRoots = ['internal', 'cmd', 'tools']; // where named specs live; a root-package sibling would be missed (fails closed)
 const relevant = (file) => inputs.includes(file) || fragmentFile(file) || registrationFile(file)
   || consumerFile(file) || /(?:_test\.go$|^tools\/e2e\/specs\/[^/]+\.spec\.ts$)/.test(file);
 
@@ -104,9 +107,9 @@ export async function scan(options, dependencies = {}) {
   const previous = base ? repository(root, base) : undefined;
   try {
     const days = options.today ?? git(root, ['show', '-s', '--format=%cs', head === 'WORKTREE' ? 'HEAD' : head]).toString().trim();
-    const listed = repo.list([...new Set([...scanRoots, ...consumerRoots, FRAGMENTS])]);
+    const listed = repo.list([...new Set([...scanRoots, ...consumerRoots, FRAGMENTS, ...goRoots])]);
     const changedPaths = new Set(diff?.files);
-    const files = listed.filter((file) => (registrationFile(file) || consumerFile(file) || fragmentFile(file))
+    const files = listed.filter((file) => (registrationFile(file) || consumerFile(file) || fragmentFile(file) || goTestFile(file))
       && (head !== 'WORKTREE' || (diff && !changedPaths.has(file)) || repo.has(file)));
     const fragments = files.filter(fragmentFile);
     const changedFiles = diff?.files.filter(relevant) ?? [];

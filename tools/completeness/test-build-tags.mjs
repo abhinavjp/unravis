@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { parseBacklog } from './lib/backlog.mjs';
-import { runNamedSpecDetailed, specEvidence } from './lib/specs.mjs';
+import { BACKLOG, parseBacklog } from './lib/backlog.mjs';
+import { parseArgs, scan } from './lib/cli.mjs';
+import { git } from './lib/repository.mjs';
+import { runNamedSpecDetailed, specEvidence, testKey } from './lib/specs.mjs';
 
 const here = process.platform === 'win32' ? 'windows' : 'linux';
 const elsewhere = here === 'windows' ? '!windows' : 'windows';
@@ -58,6 +60,40 @@ assert.equal(scenario('a_here_test.go', {
   'b_test.go': head('') + fail,
 }).verdict, 'failed');
 
+// A sibling whose tests all skip is ignored next to a passing spec, and proves nothing on its own.
+assert.equal(scenario('a_here_test.go', {
+  'a_here_test.go': head('') + pass,
+  'b_test.go': head('') + skipped,
+}).verdict, 'passed');
+assert.equal(scenario('a_other_test.go', {
+  'a_other_test.go': head(elsewhere) + pass.replace('BL7Ok', 'BL7Other'),
+  'b_test.go': head('') + skipped,
+}).verdict, 'did not pass every named test');
+
 // Applicable spec passes alone.
 assert.equal(scenario('a_here_test.go', { 'a_here_test.go': head('') + pass }).verdict, 'passed');
+// The real scan, not only specEvidence: the file list it builds must include sibling test files (rc.98, SWP-1213-5).
+const repo = mkdtempSync(join(tmpdir(), 'unravis-buildtag-repo-'));
+try {
+  const put = (name, body) => {
+    mkdirSync(dirname(join(repo, name)), { recursive: true });
+    writeFileSync(join(repo, name), body);
+  };
+  put(BACKLOG, '- [x] **BL-7** Test: internal/p/a_other_test.go\n');
+  put('internal/p/a_other_test.go', head(elsewhere) + pass.replace('BL7Ok', 'BL7Other'));
+  put('internal/p/a_here_test.go', head(here) + pass);
+  git(repo, ['init', '--quiet']);
+  git(repo, ['add', '.']);
+  git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=none', 'commit', '--quiet', '-m', 'x']);
+  const plans = [];
+  await scan(parseArgs(['--root', repo, '--mode', 'release', '--head', 'HEAD', '--today', '2026-12-02']),
+    { file: join(repo, 'cache.json'), runner: (plan) => { plans.push(plan); return 'passed'; } });
+  assert.deepEqual(plans.map((plan) => plan.siblings?.map((s) => s.file)), [['internal/p/a_here_test.go']]);
+} finally {
+  rmSync(repo, { recursive: true, force: true });
+}
+// An edited sibling changes the cache key.
+const keyOf = (body) => testKey(specEvidence(parseBacklog('- [x] **BL-7** Test: p/a_test.go')[0],
+  (f) => ({ 'p/a_test.go': '// BL-7\n' + pass, 'p/b_test.go': body })[f], ['p/a_test.go', 'p/b_test.go']), pass, 'd');
+assert.notEqual(keyOf('// BL-7\n' + fail), keyOf('// BL-7\n' + fail.replace('"no"', '"other"')));
 console.log('test-build-tags ok');
