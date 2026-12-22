@@ -383,8 +383,54 @@ func (s *Store) event(t time.Time, kind, detail string) {
 	}
 	s.m.Events = append(s.m.Events, Event{T: t.UTC(), Kind: kind, Detail: detail})
 	if len(s.m.Events) > maxEvents {
-		s.m.Events = s.m.Events[len(s.m.Events)-maxEvents:]
+		s.m.Events = trimEvents(s.m.Events, maxEvents)
 	}
+}
+
+// repeatEvent says an event only repeats a condition that is still going on: the still-failing and still-slow events
+// (raised at most every failureEventEvery) and the throttled markers (at most every throttleMarkEvery per marker). A
+// condition that lasts for days raises far more of them than the event window holds (BL-622).
+func repeatEvent(kind string) bool {
+	switch kind {
+	case EventHostStillSlow, EventCollectStillFailing, EventWriteStillFailing, EventThrottled:
+		return true
+	default:
+		return false
+	}
+}
+
+// trimEvents cuts the window down to keep events. The oldest repeat events go first, so a condition that lasts for
+// days can never push the rare events out of the window: the one before it, the first event of the condition, one
+// raised while it went on, or the event that closes it (BL-622). Only when too few repeats are left do the oldest
+// events of any kind go.
+func trimEvents(evs []Event, keep int) []Event {
+	over := len(evs) - keep
+	if over <= 0 {
+		return evs
+	}
+	repeats := 0
+	for _, e := range evs {
+		if repeatEvent(e.Kind) {
+			repeats++
+		}
+	}
+	// Every repeat that has to go goes first; when there are too few, the oldest of the other events make up the rest.
+	dropRepeats := min(over, repeats)
+	dropOthers := over - dropRepeats
+	kept := evs[:0]
+	for _, e := range evs {
+		if repeatEvent(e.Kind) {
+			if dropRepeats > 0 {
+				dropRepeats--
+				continue
+			}
+		} else if dropOthers > 0 {
+			dropOthers--
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept
 }
 
 // Event records something about the recording in the manifest.
