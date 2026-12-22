@@ -29,16 +29,16 @@ const FIXES = { fixes: [
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const fixAnswer = (outcome: string, say = '') => json({ result: { action: 'start-recorder', outcome, reason: outcome, say, next: '', manual: START }, verify: outcome === 'done' ? [{ id: 'host-service', state: 'ok' }] : [] });
 
-interface Fake { report: () => ReturnType<typeof json>; fix?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; full?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; calls: string[] }
+interface Fake { report: () => ReturnType<typeof json>; fix?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; full?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; calls: string[]; bodies: unknown[] }
 async function fake(page: Page, handlers: Partial<Fake> & { report: Fake['report'] }): Promise<Fake> {
-  const f: Fake = { fix: () => fixAnswer('done'), ...handlers, calls: [] };
+  const f: Fake = { fix: () => fixAnswer('done'), ...handlers, calls: [], bodies: [] };
   await page.route('**/api/blackbox/this-pc/doctor**', async (route) => {
     const url = new URL(route.request().url());
     const p = url.pathname.replace(/^.*\/doctor/, '') || '/';
     f.calls.push(route.request().method() + ' ' + p + url.search);
     if (p === '/') return route.fulfill(f.report());
     if (p === '/fixes') return route.fulfill(json(FIXES));
-    if (p === '/fix') return route.fulfill(await f.fix!());
+    if (p === '/fix') { f.bodies.push(route.request().postDataJSON()); return route.fulfill(await f.fix!()); }
     if (p === '/sql-port') return route.fulfill(json({ candidates: [{ instance: 'MSSQLSERVER', port: 1433, source: 'registry', listening: true, dynamic: false }], found: true, say: 'Found SQL Server on port 1433.' }));
     if (p === '/full-check' && f.full) return route.fulfill(await f.full());
     return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
@@ -297,5 +297,70 @@ test('BBDOC-17 another server has no Check this PC entry', async ({ page }) => {
   await expect(pop.locator('[data-area-headline]')).toBeVisible();
   await expect(page.locator('dialog.bb-status-pop[open] [data-act="doctor"], dialog.bb-status-pop[open] [data-key="doctor-foot"]')).toHaveCount(0);
 });
+
+// The eight changes the recorder can make (web/src/lib/blackboxDoctor.ts FixAction). Each check carries the recorder's own fix line
+// (internal/blackbox/doctor.go), and the page must turn it into that change and no other.
+const sc = (name: string) => [`Run as administrator: sc.exe failure ${name} reset= 86400 actions= restart/5000/restart/15000/restart/60000`];
+const admin = (cmd: string) => ['Run as administrator: unravis-blackbox ' + cmd];
+const ACTIONS: [string, Over][] = [
+  ['start-recorder', { 'host-service': ['fail', 'stopped', 'The recorder service is installed but not running.', START] }],
+  ['set-sql-port', PORT],
+  ['install-sql', { 'sql-service': ['fail', 'not-installed', 'SQL recording is not installed.', admin('install-sql')], 'sql-reader': ['skipped', 'not-installed', 'Not checked until SQL recording is installed.'] }],
+  ['update-recorder', { recording: ['fail', 'newer-format', 'The recordings were written by a newer version.', admin('update')] }],
+  ['apply-settings', { settings: ['fail', 'unreadable', 'The settings file cannot be read.', ['Restore blackbox.json from your backup copy, or recreate it: Run as administrator: unravis-blackbox apply']] }],
+  ['enable-sql', { 'sql-reader': ['fail', 'turned-off', 'The SQL reader turned itself off.', admin('enable-sql')] }],
+  ['repair-service', { 'host-service': ['fail', 'no-restart-on-failure', 'Windows will not restart the recorder if it stops.', sc('UnravisBlackbox')] }],
+  ['repair-sql-service', { 'sql-service': ['fail', 'no-restart-on-failure', 'Windows will not restart SQL recording if it stops.', sc('UnravisBlackboxSql')] }]
+];
+for (const [action, over] of ACTIONS) {
+  test(`BBDOC-18 the fix ${action} asks for that change only, after its own consent words, and the check follows (BL-1108)`, async ({ page }) => {
+    let fixed = false;
+    const f = await fake(page, { report: () => json(report(fixed ? {} : over)), fix: () => { fixed = true; return json({ result: { action, outcome: 'done', reason: '', say: 'Done.', next: '' }, verify: [] }); } });
+    const consent = 'Unravis will ask Windows for permission: ' + action + '.';
+    await page.route('**/api/blackbox/this-pc/doctor/fixes', (route) => route.fulfill(json({ fixes: [{ action, title: action, consent, needsPort: action === 'set-sql-port', manual: [] }] })));
+    const pop = await open(page, true);
+    await expect(pop.locator('[data-doctor-run]').getByText(consent)).toBeVisible();
+    await run(pop).click();
+    await expect(pop.locator('.dc-head.good')).toBeVisible({ timeout: 20_000 });
+    expect(f.bodies).toEqual([action === 'set-sql-port' ? { action, port: 1433 } : { action }]);
+  });
+}
+
+test('BBDOC-19 an HTTP refusal saying "declined" is the person\'s own No: nothing ran, the command stays folded, Ask again (BL-1108)', async ({ page, allow }) => {
+  allow(/status of 403/, 'the doctor route refuses on purpose');
+  await fake(page, { report: () => json(report(STOPPED)), fix: () => json({ reason: 'declined' }, 403) });
+  const pop = await open(page, true);
+  await run(pop).click();
+  const box = pop.locator('[data-doctor-run] [data-state="cancelled"]');
+  await expect(box).toContainText('You did not approve it');
+  await expect(run(pop)).toBeVisible();
+  await expect(pop.locator('[data-act="doctor-copy"]').first()).toBeHidden();
+});
+
+// The full check's endings: the route answers 200 with a typed result, or refuses with an HTTP status and a reason.
+const FULL_ENDS: [string, string, () => ReturnType<typeof json>][] = [
+  ['declined', 'cancelled', () => json({ outcome: 'cancelled', reason: 'declined' })],
+  ['declined by HTTP refusal', 'cancelled', () => json({ reason: 'declined' }, 403)],
+  ['not permitted', 'not-permitted', () => json({ outcome: 'not-permitted', reason: 'no-admin' })],
+  ['failed', 'failed', () => json({ outcome: 'failed', reason: 'failed' })],
+  ['timed out', 'timed-out', () => json({ outcome: 'timed-out', reason: 'timed-out' })]
+];
+for (const [name, state, full] of FULL_ENDS) {
+  test(`BBDOC-20 full check ${name}: it is said, the rows stay skipped, the command is reachable (BL-1108)`, async ({ page, allow }) => {
+    allow(/status of 403/, 'the full check refuses on purpose');
+    await fake(page, { report: () => json(report(SKIPPED)), full });
+    const pop = await open(page, false, true);
+    const bundle = pop.locator('[data-doctor-full]');
+    await bundle.locator('[data-act="doctor-run"]').click();
+    await expect(bundle.locator(`[data-state="${state}"]`)).toBeVisible();
+    await shot(page, 'bbdoc-full-' + name.replaceAll(' ', '-'));
+    const copy = bundle.locator('[data-act="doctor-copy"]');
+    if (state === 'cancelled') {
+      await expect(copy).toBeHidden();
+      await bundle.locator('[data-act="doctor-fallback"]').click();
+    }
+    await expect(copy).toBeVisible();
+  });
+}
 
 // covers: data-act=doctor-grant-guide
