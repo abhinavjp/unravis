@@ -4,6 +4,7 @@ import { configureClientLog, dropClientLog, reportAction, reportError } from './
 import { noticeKeeperRefusal, type KeeperStatus } from './keeper';
 import { guardSignal, isAbortLike, READ_TIMEOUT_MS, TIMEOUT_CODE, timeoutMessage } from './requestTimeout';
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
+import { parseMongoChange, type MongoChange } from './mongoChange';
 import { UNREACHABLE_CODE, UNREACHABLE_MESSAGE } from './copy/unreachableCopy';
 import { noteAnswered, noteRefused, noteUnreachable } from './livenessCore';
 import { rollupPath, type DailyResponse, type HourGridResponse, type RollupParams } from './rollup';
@@ -126,6 +127,8 @@ export class ApiError extends Error {
   readonly reason?: string;
   /** For code collection_missing: the collections of that database whose name looks like an audit log. */
   readonly collections?: string[];
+  /** For code mongo_driver_change: the held MongoDB version change, to accept with Accept and open (BL-AUD-061). */
+  mongoChange?: MongoChange;
   constructor(message: string, code?: string, stage?: string, status?: number, reasons?: string[], reason?: string, collections?: string[]) {
     super(message);
     this.name = 'ApiError';
@@ -201,10 +204,11 @@ async function requestOnce<T>(path: string, init: RequestInit, signal: AbortSign
     let reasons: string[] | undefined;
     let reason: string | undefined;
     let collections: string[] | undefined;
+    let mongoChange: MongoChange | undefined;
     try {
       // Only fields of the documented type are taken: a wrong shape keeps the plain sentence (a non-string message used to throw a
       // TypeError below, which the caller then reported as "the app could not be reached").
-      const body = await response.json() as { error?: unknown; code?: unknown; stage?: unknown; reasons?: unknown; reason?: unknown; collections?: unknown } | null;
+      const body = await response.json() as { error?: unknown; code?: unknown; stage?: unknown; reasons?: unknown; reason?: unknown; collections?: unknown; mongoChange?: unknown } | null;
       if (body && typeof body === 'object') {
         if (typeof body.error === 'string' && body.error) message = body.error;
         if (typeof body.code === 'string' && body.code) code = body.code;
@@ -212,9 +216,11 @@ async function requestOnce<T>(path: string, init: RequestInit, signal: AbortSign
         if (Array.isArray(body.reasons)) reasons = body.reasons.filter((r): r is string => typeof r === 'string');
         if (typeof body.reason === 'string' && body.reason) reason = body.reason;
         if (Array.isArray(body.collections)) collections = body.collections.filter((c): c is string => typeof c === 'string');
+        if (code === 'mongo_driver_change') mongoChange = parseMongoChange(body.mongoChange);
       }
     } catch { /* keep the plain sentence */ }
     const failure = new ApiError(plainApiMessage(response.status, message), code, stage, response.status, reasons, reason, collections);
+    if (mongoChange) failure.mongoChange = mongoChange;
     // Every ApiError is reported: it is, by construction, an error the caller
     // is about to show the user.
     reportError({ status: failure.status, code: failure.code, stage: failure.stage, message: failure.message, reqId });
@@ -287,6 +293,8 @@ export const api = {
     method: 'POST', body: JSON.stringify(input)
   }, signal),
   addSource: (input: SourceInput) => request<Source>('/sources', json(input)),
+  /** Accept a held MongoDB version change (BL-AUD-061, Accept and open): the server's sources then open with the driver its version needs. */
+  acceptMongoChange: (key: string) => request<{ note: string }>('/mongo-versions/accept', json({ key })),
   deleteSource: (id: string) => request<void>('/sources/' + encodeURIComponent(id), { method: 'DELETE' }),
   /** The size line of one audit source: an estimated document count (-1 when unknown) and the time of the newest document. Cheap: no scan. */
   sourceStats: async (sourceId: string, signal?: AbortSignal): Promise<{ docs: number; newestAt: string }> => {

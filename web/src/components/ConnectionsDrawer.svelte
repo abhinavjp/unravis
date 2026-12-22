@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { addSource, app, clearCACertificate, clearConnectionDetails, closeConnections, conn, displayLastUsed, finishRecentSetAside, forgetRecent, loadCACertificate, loadRecent, recheckRecents, panels, redactedAddress, saveConnectionDetails, selectAllDatabases, setDatabaseSelected, startNewConnection, testConnection } from '../lib/appState.svelte';
+  import { acceptMongoOffer, declineMongoOffer, addSource, app, clearCACertificate, clearConnectionDetails, closeConnections, conn, displayLastUsed, finishRecentSetAside, forgetRecent, loadCACertificate, loadRecent, recheckRecents, panels, redactedAddress, saveConnectionDetails, selectAllDatabases, setDatabaseSelected, startNewConnection, testConnection } from '../lib/appState.svelte';
   import Drawer from './Drawer.svelte';
+  import { mongoChangeWords } from '../lib/mongoChange';
   import RemoveConfirm from './RemoveConfirm.svelte';
   import SavedFileDamaged from './sources/SavedFileDamaged.svelte';
   import { announceConnectionsChanged } from './sources/connectionMemory';
@@ -53,6 +54,19 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="source-form" role="group" aria-label="New connection" onkeydown={onFormKeys}>
     {#if conn.sourceError}<div class="inline-error" role="alert">{conn.sourceError}</div>{/if}
+    {#if conn.mongoOffer}
+      {@const words = mongoChangeWords(conn.mongoOffer.change, conn.mongoOffer.message)}
+      <!-- BL-AUD-061: the held MongoDB version change, as the approved mongo-version-offer prototype draws it (state 2). -->
+      <div class="mongo-offer" role="alert" data-mongo-offer>
+        <p><b>{words.head}</b></p>
+        <p>{words.body}</p>
+        <div class="mongo-offer-actions">
+          <button type="button" class="primary-button" data-mongo-accept onclick={acceptMongoOffer} disabled={conn.mongoAccepting || conn.sourceBusy}>Accept and open</button>
+          <button type="button" class="secondary-button" data-mongo-not-now onclick={declineMongoOffer} disabled={conn.mongoAccepting || conn.sourceBusy}>Not now</button>
+        </div>
+      </div>
+    {/if}
+    {#if conn.mongoAccepted}<p class="connection-status mongo-accepted" role="status" data-mongo-accepted>{conn.mongoAccepted}</p>{/if}
     {#if conn.sourceSuccess}<p class="connection-status" role="status">{conn.sourceSuccess}</p>{/if}
     {#if conn.recentSaveError}<p class="connection-status warning" role="status">{#if conn.recentSaveErrorStage}<span class="error-stage">{conn.recentSaveErrorStage}</span>{/if}{conn.recentSaveError}</p>{/if}
     {#if conn.recentSaveSuccess}<p class="connection-status" role="status">{conn.recentSaveSuccess}</p>{/if}

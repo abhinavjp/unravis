@@ -41,14 +41,12 @@ func TestRealMongoServerVersions(t *testing.T) {
 				if res.Mongo == nil || res.Mongo.Generation != line || !res.Mongo.Readable || res.Mongo.DriverPath != mongoversion.PathModern || res.Mongo.Warning != "" {
 					t.Fatalf("version note = %+v; want MongoDB %s read with the 4.4 and later driver, no warning", res.Mongo, line)
 				}
-				if !strings.HasPrefix(res.Mongo.Version, line+".") {
-					t.Fatalf("buildInfo version %q is not on line %s", res.Mongo.Version, line)
-				}
-				t.Logf("MongoDB %s (%s): %s", line, res.Mongo.Version, res.Mongo.Note)
+				// The check reads the release line from the handshake (no login, so no buildInfo version).
+				t.Logf("MongoDB %s: %s", line, res.Mongo.Note)
 				return
 			}
 			var ce *audit.ConnectionError
-			if !errors.As(err, &ce) || ce.Code != "unsupported_version" || ce.Message != unsupportedVersionSentence {
+			if !errors.As(err, &ce) || ce.Code != "unsupported_version" {
 				t.Fatalf("connection check = %v; want the unsupported_version refusal", err)
 			}
 
@@ -66,7 +64,7 @@ func TestRealMongoServerVersions(t *testing.T) {
 			if facts == nil || facts.Generation != line || facts.Readable {
 				t.Fatalf("facts after the refusal = %+v; want MongoDB %s, not readable", facts, line)
 			}
-			wantWarning := "This server runs MongoDB " + line + ", older than the MongoDB 4.4 that this Unravis build's driver needs, so Unravis cannot read it. Nothing was changed on the server."
+			wantWarning := "This server runs MongoDB " + line + ". Unravis reads MongoDB 4.4 or newer, so it cannot read this server. Nothing was changed on the server."
 			if line == "3.4" {
 				wantWarning = "This server runs MongoDB 3.4. This Unravis build cannot read it yet: the MongoDB driver its 3.4 path uses needs MongoDB 3.6 or later. Nothing was changed on the server."
 				if facts.DriverPath != mongoversion.PathMongo34 {
@@ -84,6 +82,10 @@ func TestRealMongoServerVersions(t *testing.T) {
 			}
 			if facts.Warning != wantWarning {
 				t.Fatalf("warning = %q; want %q", facts.Warning, wantWarning)
+			}
+			// The screens show the same words (BL-AUD-061, approved prototype state 1).
+			if ce.Message != wantWarning {
+				t.Fatalf("the screen's words = %q; want %q", ce.Message, wantWarning)
 			}
 			t.Logf("MongoDB %s: refused (%s) and the memory would say: %s", line, ce.Message, facts.Warning)
 		})

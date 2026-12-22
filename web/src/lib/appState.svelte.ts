@@ -4,6 +4,7 @@
 // startApp() must be called once from App.svelte's script: it registers the effects and the mount work, which need a component.
 import { onMount, tick, untrack } from 'svelte';
 import { api, ApiError, hasSessionToken } from './api';
+import { mongoAcceptedWords, type MongoChange } from './mongoChange';
 import { installClientErrorHandlers, reportNav } from './clientLog';
 import { createDrawerHistory } from './drawerHistory';
 import { classifyStartupFailure } from './copy/startupCopy';
@@ -87,6 +88,10 @@ let sourceBusy = $state(false);
 let busyDelete = $state('');
 let error = $state('');
 let sourceError = $state('');
+// BL-AUD-061: a MongoDB version change that keeps the source closed until the person accepts it (Accept and open, Not now).
+let mongoOffer = $state<{ change: MongoChange; message: string } | null>(null);
+let mongoAccepting = $state(false);
+let mongoAccepted = $state('');
 let sourceSuccess = $state('');
 let requestError = $state('');
 let recordError = $state('');
@@ -1146,7 +1151,7 @@ export function loadRecent(recent: RecentConnection) {
   acceptedRecentSignature = JSON.stringify([addUri, addUsername, addPassword, addAuthSource, addTLSMode, addCACertificate, savedConnectionId]);
   discoveredDatabases = []; completedDatabases = []; selectedDatabases = []; manualDatabaseName = '';
   manualDatabase = false; connectionTestedSignature = ''; connectionWarning = ''; connectionError = '';
-  recentSaveError = ''; recentSaveSuccess = ''; recentSaveErrorStage = ''; sourceError = ''; sourceSuccess = '';
+  recentSaveError = ''; recentSaveSuccess = ''; recentSaveErrorStage = ''; sourceError = ''; sourceSuccess = ''; mongoOffer = null; mongoAccepted = '';
 }
 // A failed read of the saved list: an unreadable file gets its own way out (no "Try again"), anything else keeps the old message.
 function noteRecentsFailure(cause: unknown) {
@@ -1398,11 +1403,12 @@ async function noteSavedConnection(added: Source[], connection: ConnectionInput,
   for (const source of added) registerSourceSaved(source, saved.id);
   if (connection.password && !saved.hasCredentials) sessionCredentialIds.add(saved.id);
 }
-export async function addSource(event?: Event) {
+export async function addSource(event?: Event, keepOpen = false) {
   event?.preventDefault();
   // A second submit while one add is running (a double click, Enter held down) must not add every database twice.
   if (sourceBusy) return;
-  sourceError = ''; sourceSuccess = '';
+  sourceError = ''; sourceSuccess = ''; mongoOffer = null;
+  if (!keepOpen) mongoAccepted = '';
   if (historyMutationBusy) { sourceError = 'Wait for the recent connection update to finish before adding a profile.'; return; }
   const databaseNames = manualDatabase ? [manualDatabaseName.trim()].filter(Boolean) : selectedDatabases.slice();
   if (!addLabel.trim() || !addUri.trim() || !databaseNames.length || !addCollection.trim()) {
@@ -1436,12 +1442,19 @@ export async function addSource(event?: Event) {
         if (!hasUnresolvedKnownSources(investigationIntent, sources)) investigationIntent = null;
         completedDatabases = [...completedDatabases, database];
         addedCount++;
-      } catch (cause) { failures.push({ database, error: safeConnectionMessage(cause, connection) }); }
+      } catch (cause) {
+        // The server's MongoDB changed so that it needs the other driver: the offer is shown once, with its own buttons, not as a failure line.
+        if (cause instanceof ApiError && cause.code === 'mongo_driver_change' && cause.mongoChange) mongoOffer = { change: cause.mongoChange, message: cause.message };
+        failures.push({ database, error: safeConnectionMessage(cause, connection) });
+      }
     }
     if (manualDatabase) {
       if (!failures.length) manualDatabaseName = '';
     } else selectedDatabases = failures.map(item => item.database);
-    if (failures.length) {
+    if (failures.length && mongoOffer && failures.length === databaseNames.length) {
+      // Every database waits for the same decision: the offer box says it all.
+      sourceError = '';
+    } else if (failures.length) {
       const details = failures.map(item => `${item.database}: ${item.error}`).join(' · ');
       sourceError = `Added ${addedCount} of ${databaseNames.length} selected database${databaseNames.length === 1 ? '' : 's'}. Failed databases remain selected so you can retry: ${details}`;
     } else {
@@ -1454,7 +1467,32 @@ export async function addSource(event?: Event) {
   if (addedSources.length && !info?.demo) await noteSavedConnection(addedSources, connection, labelPrefix, collection);
   if (addedCount) { completePendingRestore(); queueWorkspaceSave(); }
   // A fully successful add is done: close the drawer and show the result in the source list. A partial failure stays open so the failed databases can be retried.
+  // After Accept and open the drawer stays, so the person reads that the change was accepted (the prototype's third state).
+  if (keepOpen) allAdded = false;
   if (allAdded) await closeConnections();
+}
+
+/** Accept and open (BL-AUD-061): accept the held MongoDB change, then add the databases that waited for it again. */
+export async function acceptMongoOffer() {
+  const offer = mongoOffer;
+  if (!offer || mongoAccepting || sourceBusy) return;
+  mongoAccepting = true;
+  try {
+    await api.acceptMongoChange(offer.change.key);
+  } catch (cause) {
+    mongoAccepting = false;
+    sourceError = message(cause);
+    return;
+  }
+  mongoAccepting = false;
+  mongoOffer = null;
+  mongoAccepted = mongoAcceptedWords(offer.change);
+  await addSource(undefined, true);
+}
+
+/** Not now: the source stays closed and the change keeps waiting (the CLI lists it). */
+export function declineMongoOffer() {
+  mongoOffer = null;
 }
 /**
  * Connects one database of a saved connection to the open case (Add data > MongoDB on a case that already exists). It takes the same steps as
@@ -2102,6 +2140,9 @@ export const conn = {
   get busyDelete() { return busyDelete; }, set busyDelete(value) { busyDelete = value; },
   get sourceError() { return sourceError; }, set sourceError(value) { sourceError = value; },
   get sourceSuccess() { return sourceSuccess; }, set sourceSuccess(value) { sourceSuccess = value; },
+  get mongoOffer() { return mongoOffer; },
+  get mongoAccepting() { return mongoAccepting; },
+  get mongoAccepted() { return mongoAccepted; },
   get addLabel() { return addLabel; }, set addLabel(value) { addLabel = value; },
   get addUri() { return addUri; }, set addUri(value) { addUri = value; },
   get addUsername() { return addUsername; }, set addUsername(value) { addUsername = value; },

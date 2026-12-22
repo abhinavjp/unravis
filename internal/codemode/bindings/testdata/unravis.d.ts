@@ -1,4 +1,4 @@
-// schema_sha256: a42d06d9edc2ff6fc57369a810556384b45f0cd59cb9211eb6151b7e81d3ffee
+// schema_sha256: 340db12691f1368791230361706af1362d6755355260422cddc869c8599bcd91
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6674,6 +6674,7 @@ declare namespace unravis {
     database: string;
     id: string;
     label: string;
+    mongo?: SourceMongo;
     selectionKey?: string;
   };
   type SourceCoverageRow = {
@@ -6688,6 +6689,11 @@ declare namespace unravis {
   type SourceFieldPath = {
     path: string;
     types: string[] | null;
+  };
+  type SourceMongo = {
+    driver: string;
+    generation: string;
+    notice?: string;
   };
   type SourceResult = {
     error: string;

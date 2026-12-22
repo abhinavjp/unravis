@@ -96,6 +96,16 @@ type Source struct {
 	Label           string `json:"label"`
 	Database        string `json:"database"`
 	Collection      string `json:"collection"`
+	// Mongo is what this build read of the source's MongoDB when it opened (BL-AUD-061): the release line, the driver words and, when the
+	// version changed since Unravis last read the server but the driver stays the same, the plain notice. nil when not known.
+	Mongo *SourceMongo `json:"mongo,omitempty"`
+}
+
+// SourceMongo is the MongoDB version line of a source (BL-AUD-061).
+type SourceMongo struct {
+	Generation string `json:"generation"`
+	Driver     string `json:"driver"`
+	Notice     string `json:"notice,omitempty"`
 }
 
 type SourceInput struct {
@@ -152,6 +162,22 @@ type ConnectionError struct {
 	// Collections names the likely audit collections of the database when the one asked for does not exist (code collection_missing).
 	// Collection names are not secret; at most MaxCollectionHints are listed.
 	Collections []string `json:"collections,omitempty"`
+	// MongoChange is the held driver change of code mongo_driver_change (BL-AUD-061): the server's MongoDB changed so that it needs the
+	// other driver path, and the source was not opened until the person accepts. nil for every other code.
+	MongoChange *MongoChange `json:"mongoChange,omitempty"`
+}
+
+// MongoChange is a MongoDB server version change that waits for the person (BL-AUD-061). No field holds an address or a credential.
+type MongoChange struct {
+	// Key names the server for the accept (POST /api/mongo-versions/accept, unravis sources mongo-versions accept --key KEY).
+	Key string `json:"key"`
+	// Label is the connection label the person gave, or "connection" and its id; never a host.
+	Label string `json:"label"`
+	// From and To are the release lines, such as "3.4" and "4.4".
+	From string `json:"from"`
+	To   string `json:"to"`
+	// Driver is the words for the driver that reads To ("the main MongoDB driver").
+	Driver string `json:"driver"`
 }
 
 // MaxCollectionHints is how many collection names a collection_missing answer may list.

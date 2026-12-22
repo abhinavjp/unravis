@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <!--
-  STATUS: WAITING FOR APPROVAL. Not in docs/prototypes/registry.json, not reachable from the app, no product code uses it.
+  STATUS: APPROVED 22 Dec 2026 as drawn, with the hold on (Owner-Cite: cmsg_01DwkXosespyiK2P96Piv7XHASL5noKHKrfkpQJxG8RH96, Abhinav,
+  decision page R3, BL-AUD-061.offer). Built in the Connections drawer (states 1 to 3) and the Audit sources list (state 4); checked by
+  tools/e2e/specs/mongo-version-offer.spec.ts. Not in docs/prototypes/registry.json (a few lines on existing screens, no screen gate).
   Item: BL-AUD-061 (covering BL-1027, BL-1028). Owner words (cmsg_0154i2a1DFEjyop1DCimMhQMS3kYKdtcPmEQW8Jz5kJfw5):
   "We still need support of old Mongo servers because some servers still do have that."
 
@@ -10,16 +12,16 @@
     1. Check connection on a server this build cannot read: the Failed line names the MongoDB version (today it says the version is
        not supported, with no version).
     2. A source add held because the server's MongoDB changed so that it needs the other driver path: the offer, with Accept and Not now.
-       (Today the hold is off: store.WithMongoDriverHold; the source opens and the offer waits in the CLI list.)
+       (The hold is on in the app: store.WithMongoDriverHold.)
     3. After Accept: the source opens with the new path.
     4. A change that keeps the same driver path: a quiet notice, nothing to decide.
-  Every sentence in the panel is preview-only until approved.
+  The names in the panel are examples.
 -->
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MongoDB version offer - prototype (waiting for approval)</title>
+<title>MongoDB version offer - prototype (approved 22 Dec 2026)</title>
 <style>
 :root{color-scheme:light;--bg:#eef1ee;--bar:#dfe6e2;--surface:#fff;--text:#18211d;--muted:#4d5b55;--line:#b9c4be;
   --brand:#0f6b4f;--on-brand:#fff;--focus:#0b57d0;--warn-bg:#fff4dc;--warn-tx:#6b4200;--danger-bg:#fdeceb;--danger-tx:#9b1c1c;
@@ -52,7 +54,7 @@ h1{font-size:18px;margin:0 0 12px}
 </head>
 <body>
 <div class="bar" role="toolbar" aria-label="Prototype states">
-  <strong>Waiting for approval</strong>
+  <strong>Approved 22 Dec 2026</strong>
   <button class="pb" data-state="check" aria-pressed="true">1 Check connection</button>
   <button class="pb" data-state="offer" aria-pressed="false">2 Driver change held</button>
   <button class="pb" data-state="accepted" aria-pressed="false">3 After Accept</button>
