@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "49e66abadb194f19bb3020e31daf9500",
   "host": "9f484c6ac779",
   "pid": 13592,
   "requester": "rc-cadence",
   "started": "2026-12-22T22:19:21.6235039Z",
-  "heartbeat": "2026-12-22T22:59:19.6579048Z",
+  "heartbeat": "2026-12-22T23:02:14.4691415Z",
   "channel": "rc",
   "version": "0.1.0-rc.98",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "9151cad5c865ac6ed3171d3b44d2e77919ae86c9",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
     "version": "0.1.0-rc.98",
+    "outcome": "done",
     "requester": "rc-cadence",
-    "reason": "Preflight-Release.ps1 failed (exit 1). See table above.",
-    "at": "2026-12-22T16:50:20.4273085Z",
-    "outcome": "stopped"
+    "at": "2026-12-22T23:02:13.9792105Z",
+    "reason": ""
   }
 }
