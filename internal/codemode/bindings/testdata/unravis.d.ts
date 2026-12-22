@@ -1,4 +1,4 @@
-// schema_sha256: f0c9b6e96f8888e35528a9bb7649456b67c2c53fef4f021e9855198dc5954b39
+// schema_sha256: 900a26351339bc035a15a69e343c23160691801b0a3af02a13a208e54aa0842d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -7893,14 +7893,15 @@ declare namespace unravis {
    * stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule
    * (each type by its own rhythm: a hole is longer than twice the recorder interval for types written
    * every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the
-   * process list; events take the host gaps; sql has its own rule), so they agree with the Coverage
-   * window, except that here the stretches before the first and after the last record in the window
-   * count and no slow host sample is skipped. Use it before ops_blackbox to know what exists. Read-only:
-   * it reads the recording and case files of this PC and changes nothing. It starts the signed command
-   * line `unravis ops` and returns its answer, so the reader's caps, its audit line and its marking of
-   * text all apply. The answer holds numbers and fixed words only: no text of a case or a recording, no
-   * path, no address, no key. coverage partial means a cap cut the answer (narrow the window); busy
-   * means another read is running. At most one call at a time and twelve a minute.
+   * process list; events take the host gaps), with three differences: here the count starts at the
+   * recording's first sample, so minutes before the recording began are not counted (the Coverage window
+   * counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before
+   * ops_blackbox to know what exists. Read-only: it reads the recording and case files of this PC and
+   * changes nothing. It starts the signed command line `unravis ops` and returns its answer, so the
+   * reader's caps, its audit line and its marking of text all apply. The answer holds numbers and fixed
+   * words only: no text of a case or a recording, no path, no address, no key. coverage partial means a
+   * cap cut the answer (narrow the window); busy means another read is running. At most one call at a
+   * time and twelve a minute.
    */
   function ops_coverage(input: OpsCoverageInput): Promise<OpsCoverageOutput>;
   /**

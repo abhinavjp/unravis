@@ -24,7 +24,7 @@ var redisReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"redis-tls-untrusted": "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
 	"redis-tls-invalid":   "The certificate is expired or not valid yet. Nothing was saved.",
 	"redis-tls-refused":   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
-	"redis-ca-file":       "The CA file could not be read or is not a certificate. It must be a file on a local disk of this PC, not on a network drive, behind a link or in OneDrive: copy it to a local folder such as C:\\certs and give that path. Nothing was saved.",
+	"redis-ca-file":       "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this PC: not on a network drive, not itself a link, and not a OneDrive online-only file. Copy it to a local folder such as C:\\certs and give that path. Nothing was saved.",
 	"redis-ca-key":        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	"redis-tls-mode":      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
 	"redis-tls-save":      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",

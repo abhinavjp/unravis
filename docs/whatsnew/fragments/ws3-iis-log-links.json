@@ -4,10 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "The recorder no longer follows a linked folder to read a website's logs, so a link cannot lead it to other files. A site whose log folder is a link now shows Not readable: point IIS at the real folder to read it again."
+      "text": "The recorder no longer reads a website's logs through a log folder that is a link, so the link cannot point it at other files. A site whose log folder is a link now shows Not readable: point IIS at the real folder to read it again."
     }
-  ],
-  "changes": [
-    "A company certificate file for MongoDB or Redis must now be on a local disk of this PC; one on a network drive, behind a link or kept in OneDrive is refused."
   ]
 }
