@@ -13,7 +13,7 @@ import (
 // and the answer carries the offer to accept (BL-AUD-061, approved 22 Dec 2026 with the hold on). line is the source's version line for
 // the screens: the release line, the driver, and the notice of a change that keeps the same driver. A version memory that cannot be read
 // or written never blocks the source; it is logged.
-func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version string) (refusal error, line *audit.SourceMongo) {
+func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version string) (line *audit.SourceMongo, refusal error) {
 	wire := 0
 	if a, ok := shared.client.(*adaptiveMongoHandle); ok {
 		wire = int(a.serverWire())
@@ -27,16 +27,16 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 		line = &audit.SourceMongo{Generation: seen.Generation, Driver: driverShort(seen.DriverPath)}
 	}
 	if s.versions == nil {
-		return nil, line
+		return line, nil
 	}
 	hosts := hostsOf(uri)
 	if hosts == "" {
-		return nil, line
+		return line, nil
 	}
 	key, err := s.versions.KeyOf(hosts)
 	if err != nil {
 		slog.Warn("the MongoDB version memory could not be read; the source opens as usual", "error", err)
-		return nil, line
+		return line, nil
 	}
 	label := shared.versionLabel()
 	decision, err := s.versions.Observe(key, label, seen, s.holdDriverChange)
@@ -47,19 +47,19 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 		if c := decision.Change; c != nil && !c.NeedsAccept && line != nil {
 			line.Notice = "MongoDB on " + label + " changed from " + c.From.Generation + " to " + c.To.Generation + ". " + sameWayWords(c.To)
 		}
-		return nil, line
+		return line, nil
 	}
 	if !s.holdDriverChange {
 		// The change waits in the memory (the CLI and MCP list it with its offer); the source opens as it did before this build.
 		slog.Info("a MongoDB server now needs another driver path; the change waits for the person's accept", "server", decision.Key)
-		return nil, line
+		return line, nil
 	}
 	c := decision.Change
-	return &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change",
+	return nil, &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change",
 		Message: "MongoDB on " + label + " changed from " + c.From.Generation + " to " + c.To.Generation + ". Unravis read it with " + driverLong(c.From.DriverPath) +
 			". MongoDB " + c.To.Generation + " needs " + driverLong(c.To.DriverPath) + ". Unravis does not switch drivers without your decision, so the source was not opened.",
 		MongoChange: &audit.MongoChange{Key: decision.Key, Label: label, From: c.From.Generation, To: c.To.Generation, Driver: driverLong(c.To.DriverPath)},
-	}, nil
+	}
 }
 
 // driverLong and driverShort are the approved words for a driver path (mongo-version-offer prototype): "the main MongoDB driver" in a
