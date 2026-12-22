@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "ccafddfdca0bf0fc23df0970b983b3b2ea10b798db772d9e3c4da755b537db30",
-  "builtTreeHash": "725e0619412f77414fc50b032b38e4702ae416364ce11b27e955b997f8a50dd8",
-  "generatedAt": "2026-12-19T07:33:37.166Z",
+  "prototypeSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
+  "builtTreeHash": "6933ee11028536f4eac5020cab9439d1cf89a6e82caaa40d95f97f9679afa113",
+  "generatedAt": "2026-12-20T20:05:57.348Z",
   "gate": {
-    "states": 10792,
-    "pass": 10792,
+    "states": 10939,
+    "pass": 10939,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 234,
-    "verdictsStructural": 10558,
-    "verdictsTotal": 10792,
+    "verdictsMatches": 402,
+    "verdictsStructural": 10537,
+    "verdictsTotal": 10939,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -123,7 +123,7 @@
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 849
+      "states": 861
     },
     {
       "id": "LIM-4",
@@ -132,7 +132,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/hotfix-trust/gate7",
+  "reportDir": "D:/a/_temp/out/blackbox-status",
   "packets": {
     "count": 14,
     "withHubJob": 5,

@@ -17,17 +17,27 @@ package main
 //     changed, and no close_notify is written after the handshake.
 //   - TLS verification is skipped ONLY to read the certificate: a self-signed
 //     instance certificate cannot be verified before it is pinned. The bytes read
-//     are public. Because the address is this machine's loopback, a man in the
-//     middle needs code running on this PC already. The owner can compare the
-//     printed SHA-256 with the one SQL Server shows before pinning.
+//     are public. The address is this machine's loopback and the program that
+//     accepted the connection must be a Windows service or run under a service
+//     account (see below), so a man in the middle needs a service account or
+//     administrator rights on this PC. The owner can still
+//     compare the printed SHA-256 with the one SQL Server shows before pinning.
 //   - It writes one file, <SQL data folder>\server.der (any other folder is
 //     refused: the folder comes from the admin-locked install record), through a
 //     temporary file in that folder, and refuses to replace anything that is not
 //     a regular file.
-//   - Limit load, not duration (owner rule): there is no overall timeout and
-//     no read or write deadline. A slow server is waited for. Only the connect
-//     guard (sqlFetchDialGuard) can end the wait; after that the command is
-//     bounded by the process lifetime and the Salt wrapper's own limit.
+//   - Before the first byte (SWP-1129-3) it checks who accepted the connection:
+//     the program on the port must run under a service account or be an active
+//     Windows service (bbredis.ConnTrusted, the Redis and Mongo check). Any local
+//     user can open the port while SQL Server is stopped; such a program is sent
+//     nothing, and no certificate is read or saved.
+//     For a named instance, a forged SQL Browser answer (UDP 1434) can only
+//     name a port; the TCP connection to that port is then checked like any other.
+//   - Limit load, not duration (owner rule): there is no overall timeout. A slow
+//     server is waited for. The connect guard (sqlFetchDialGuard) bounds the
+//     connect; after it, only a peer that sends nothing at all for
+//     sqlFetchIdleGap ends the wait (every byte that arrives restarts the gap,
+//     so it is an idle limit, not a duration limit).
 
 import (
 	"bytes"
@@ -48,6 +58,7 @@ import (
 	"time"
 	"unicode"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/sealedfile"
 )
@@ -58,6 +69,11 @@ var (
 	sqlFetchDialGuard = 5 * time.Second
 	// sqlBrowserAddr is where a named instance's port is asked for: this PC, UDP 1434.
 	sqlBrowserAddr = "127.0.0.1:1434"
+	// sqlFetchIdleGap (SWP-1129-3) is the longest silence between two reads (or a write that cannot go out): a server that answers,
+	// however slowly, is waited for; one that has stopped sending anything is not.
+	sqlFetchIdleGap = time.Minute
+	// sqlFetchListenerCheck is the listener-owner check (bbredis.ConnTrusted). A variable so tests run without Windows.
+	sqlFetchListenerCheck = bbredis.ConnTrusted
 )
 
 const (
@@ -77,6 +93,8 @@ const (
 	reasonFetchProtocol = "fetch-protocol"
 	reasonFetchInstance = "fetch-instance"
 	reasonFetchSave     = "fetch-save"
+	// SWP-1129-3: the program on the port is not a Windows service or a program running under a service account.
+	reasonFetchNotTrusted = "fetch-not-trusted"
 )
 
 func init() {
@@ -86,6 +104,7 @@ func init() {
 	sqlReasonSentences[reasonFetchProtocol] = "The answer was not a SQL Server answer. Check probe.port."
 	sqlReasonSentences[reasonFetchInstance] = "The SQL Server Browser did not give a port for that instance. Check probe.instance, or set probe.port."
 	sqlReasonSentences[reasonFetchSave] = "The certificate could not be saved in the SQL data folder."
+	sqlReasonSentences[reasonFetchNotTrusted] = "The program on the local SQL Server port is not a Windows service or a program running under a service account, so nothing was sent to it and no certificate was saved. Check that the SQL Server service is running and that probe.port or probe.instance names it."
 }
 
 // fetchErr carries only a fixed reason; the underlying error is dropped at this boundary (C10).
@@ -237,11 +256,17 @@ func preLoginEncryption(r io.Reader) (byte, error) {
 // because the certificate is what is being read.
 func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error) {
 	d := net.Dialer{Timeout: sqlFetchDialGuard}
-	nc, err := d.DialContext(ctx, "tcp", addr)
+	raw, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
 	}
-	defer func() { _ = nc.Close() }() // the plain close: no TLS close alert is sent after the handshake
+	defer func() { _ = raw.Close() }() // the plain close: no TLS close alert is sent after the handshake
+	// The owner of the server end of this very connection, before PRELOGIN (SWP-1129-3).
+	_, ps, _ := net.SplitHostPort(addr)
+	if port, perr := strconv.Atoi(ps); perr != nil || sqlFetchListenerCheck(raw, port) != nil {
+		return nil, fetchErr(reasonFetchNotTrusted)
+	}
+	nc := idleConn{Conn: raw, gap: sqlFetchIdleGap}
 	if _, err := nc.Write(preLoginRequest(instance)); err != nil {
 		return nil, fetchErr(fetchReasonOf(err))
 	}
@@ -272,6 +297,27 @@ func fetchServerCert(ctx context.Context, addr, instance string) ([]byte, error)
 		return nil, fetchErr(reasonFetchTLS)
 	}
 	return append([]byte(nil), certs[0].Raw...), nil
+}
+
+// idleConn sets a fresh deadline of now+gap before every read and every write, so a peer that sends nothing for gap ends the wait,
+// while a slow one that keeps sending is waited for as long as it takes.
+type idleConn struct {
+	net.Conn
+	gap time.Duration
+}
+
+func (c idleConn) Read(p []byte) (int, error) {
+	if err := c.SetReadDeadline(time.Now().Add(c.gap)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Read(p)
+}
+
+func (c idleConn) Write(p []byte) (int, error) {
+	if err := c.SetWriteDeadline(time.Now().Add(c.gap)); err != nil {
+		return 0, err
+	}
+	return c.Conn.Write(p)
 }
 
 // browserPort asks the SQL Server Browser on this PC (UDP 1434) for the TCP port of a named instance. It is one datagram out and one

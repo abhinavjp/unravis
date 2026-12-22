@@ -5,6 +5,6 @@
     "skipped", "behindBytes"
   ],
   "flagKeys": ["flagReset", "flagRollover", "flagNoTimeTaken", "flagLayoutUnverified", "flagBehind", "flagUnreadable"],
-  "groupKeys": ["coverSec", "omitted"],
+  "groupKeys": ["coverSec", "omitted", "leftOutNotDaily", "leftOutOff", "leftOutCentral"],
   "firstNineExisting": ["requests", "status5xx", "p95Ms", "maxMs", "over1s", "over5s", "status4xx", "over30s", "p99Ms"]
 }

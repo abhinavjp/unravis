@@ -6,6 +6,7 @@ import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { FORM } from './copy/blackboxConnectionCopy';
 import { GUIDE as G } from './copy/blackboxGuideCopy';
 import { BBA_TEXT } from './copy/blackboxAreasCopy';
+import { sqlGrantForLogin, sqlScriptFor } from './blackboxSql';
 
 export type GuideId = 'sql' | 'redis' | 'mongo' | 'service';
 export type GuideKind = 'perm' | 'nologin' | 'auth' | 'rights' | 'stopped';
@@ -33,13 +34,18 @@ export function stillLead(before: string | undefined, now: string | undefined): 
   return before === now ? G.stillNotFixed : G.newProblem;
 }
 
-export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc, scripts?: HelpScripts, user = '', who: string = FORM.recorderLogin) {
+/**
+ * `sqlLogin` is the SQL login the recorder signs in with, when it is known (sqlSignInView's untrimmed `grantLogin`; never the Windows account). For a login that
+ * may not read (FID-24) the script then grants to that login, and the "give these same rights to that login" line goes, because it is true already.
+ */
+export function guideWords(id: GuideId, k: GuideKind, g: GuideState, pc: ThisPc, scripts?: HelpScripts, user = '', who: string = FORM.recorderLogin, sqlLogin?: string) {
   if (id === 'sql') {
-    const source = pc.sqlGrantScript || scripts?.sql || '';
-    const script = source.split(/\r?\n/).filter((line) => !/^-- SQL Server 2019 (or|and) older/.test(line)).join('\n');
-    const code = g.version === '2019' ? script.replaceAll('VIEW SERVER PERFORMANCE STATE', 'VIEW SERVER STATE') : script;
-    if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, small: code ? G.sqlOtherLogin : undefined, fold: true, open: g.copied === false };
-    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin(who) : G.sqlNoRead(who), instruction: G.sqlCopy, script: code, small: code ? G.sqlOtherLogin : undefined, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
+    const version = g.version === '2019' ? '2019' : '2022';
+    // The version is set on the template before the login goes in, so a login that holds the permission's name is never rewritten.
+    const named = k === 'perm' && scripts?.sqlLogin ? sqlGrantForLogin(sqlScriptFor(scripts.sqlLogin, version), sqlLogin) : undefined;
+    const code = named ?? sqlScriptFor(pc.sqlGrantScript || scripts?.sql || '', version);
+    if (g.step === 2) return { done: g.copied ? G.copied : '', undone: g.copied === false ? G.notCopied : '', title: G.admin, instruction: G.adminRuns, help: G.ssms, helpText: G.ssmsHelp, script: code, small: code && !named ? G.sqlOtherLogin : undefined, fold: true, open: g.copied === false };
+    return { count: G.stepOne, title: k === 'nologin' ? G.sqlCreate : T.grant, why: k === 'nologin' ? G.sqlNoLogin(who) : G.sqlNoRead(who), instruction: G.sqlCopy, script: code, small: code && !named ? G.sqlOtherLogin : undefined, fold: k === 'nologin', copyHint: G.sqlCopyHint, wrong: k === 'nologin' ? T.wholeHint.sql : undefined };
   }
   if (id === 'service') return { title: G.serviceTitle, why: G.serviceWhy, instruction: G.serviceHow, help: G.serviceHelp, helpText: G.serviceHelpText, script: G.serviceScript, copyHint: G.servicePaste };
   if (id === 'redis') return k === 'rights'

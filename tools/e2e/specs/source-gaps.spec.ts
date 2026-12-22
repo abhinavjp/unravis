@@ -74,6 +74,17 @@ test('SRCGAP-01: Edit labels saves the Environment, Portal and API of a file, an
   expect(tags).toHaveLength(1);
   expect(tags[0].env).toBe('UAT');
 
+  // Cancel closes the editor with the typed change dropped, sends nothing, and gives the focus back to the edit button.
+  const writes: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/cases\//.test(r.url())) writes.push(r.method() + ' ' + r.url()); });
+  await row.locator('[data-edit-open]').click();
+  await row.locator('[data-edit-env]').fill('Staging');
+  await row.locator('[data-edit-cancel]').click();
+  await expect(row.locator('[data-edit-env]')).toHaveCount(0);
+  await expect(row.locator('[data-edit-open]')).toBeFocused();
+  await expect(row.getByTestId('srclist-tags')).toHaveText('UAT · Admin · Orders');
+  expect(writes).toEqual([]);
+
   await page.reload();
   // A reload keeps the case open, so only the tab is chosen again.
   await expect(page.getByRole('heading', { name: 'QA Source Labels' })).toBeVisible();

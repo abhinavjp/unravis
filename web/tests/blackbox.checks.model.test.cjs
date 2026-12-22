@@ -62,7 +62,7 @@ test('BBCK-1 fixture: Redis slowArgs needs slowlog; Redis, MongoDB and Recorder 
   assert.deepEqual(items('redis').find((i) => i.id === 'slowArgs').needs, ['slowlog']);
   assert.deepEqual(ids('redis', (i) => i.kind !== 'always'), ['slowlog', 'latency', 'clients', 'slowArgs']);
   assert.deepEqual(ids('mongo', () => true), ['ops', 'slow']);
-  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'counters', 'paths']);
+  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths']);
   assert.deepEqual(catalog.areas.sql.startingPoints.map((s) => s.id), ['standard', 'everything', 'deep']);
 });
 
@@ -291,7 +291,7 @@ test('BBCK-1 Recorder saves the three switches, and a collector that is off as {
   assert.deepEqual(m.toRecorderSettings(catalog, 'recorder', rec('recommended')), { record: { processes: true, logsCatalogue: true, copyLogsOnSnapshot: false } });
   assert.deepEqual(m.toRecorderSettings(catalog, 'recorder', rec('light')), {
     record: { processes: false, logsCatalogue: false, copyLogsOnSnapshot: false },
-    collectors: { 'host.facts': { on: false }, 'paths.files': { on: false } }
+    collectors: { 'host.facts': { on: false }, 'paths.files': { on: false }, 'web.iislog': { on: false } }
   });
 });
 
@@ -363,7 +363,7 @@ test('BBCK-1 the SQL collector switched off in the saved settings reads as no Wi
 
 test('BBCK-1 the Recorder reads its three switches, a collector that is off, and extra counters', () => {
   const sel = m.fromRecorderSettings(catalog, 'recorder', { record: { processes: false, logsCatalogue: true, copyLogsOnSnapshot: true }, collectors: { 'paths.files': { on: false } }, counters: { extra: ['\\Memory\\Pool Nonpaged Bytes'] } });
-  assert.deepEqual(ticked(sel), ['copyLogsOnSnapshot', 'counters', 'facts', 'logsCatalogue']);
+  assert.deepEqual(ticked(sel), ['copyLogsOnSnapshot', 'counters', 'facts', 'iisLog', 'logsCatalogue']);
   assert.equal(m.describeSelection(catalog, 'recorder', sel).pick, 'custom');
 });
 

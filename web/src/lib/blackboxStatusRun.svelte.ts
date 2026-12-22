@@ -282,6 +282,9 @@ export function statusRun(host: StatusHost, session: SessionState) {
     }
   }
 
+  /** The SQL login the recorder signs in with, when known (never the Windows account), untrimmed: the grant of a "No access" card names it (FID-24). */
+  const sqlLoginNow = (): string | undefined => sqlSignInView(host.pc(), host.item().thisPc, session).grantLogin;
+
   /** Prototype `srvPerm`: a refused read on the card's SQL connection names the login, in the guide's "Still not fixed." and in the card's "Failed." */
   function permWhy(kind: WholeKind, o: { r: string; why: string; code?: string }): string {
     if (kind !== 'sql' || o.r !== 'noaccess' || o.code !== 'permission_missing') return o.why;
@@ -430,7 +433,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
         }
         case 'admin': case 'g-note': {
           const needs = host.cards().filter(needsYou).sort((a, b) => weight(b) - weight(a));
-          const note = noteFor(item.name, current ? [current] : needs, host.scripts());
+          const note = noteFor(item.name, current ? [current] : needs, host.scripts(), sqlLoginNow());
           const ok = await copyStatusText(note);
           if (mine !== epoch) break;
           state.note = note;
@@ -455,7 +458,7 @@ export function statusRun(host: StatusHost, session: SessionState) {
           editGuide('sql', { step: 2, still: '' }); state.message = undefined; state.copied = ''; host.focus('#g-h'); break;
         case 'g-copy': case 'copy-grant': {
           if (!guideId || !guideKind) break;
-          const words = guideWords(guideId, guideKind, guide(guideId), pc, host.scripts());
+          const words = guideWords(guideId, guideKind, guide(guideId), pc, host.scripts(), '', FORM.recorderLogin, sqlLoginNow());
           const ok = await copyStatusText(words.script ?? '');
           if (mine !== epoch) break;
           if (guideId === 'sql') editGuide('sql', { copied: ok });

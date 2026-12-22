@@ -1,6 +1,6 @@
 <script lang="ts">
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
-  import { fileFailureAction, leftOutCount, stopCopyStatus, type CopyStatus } from '../../lib/servers';
+  import { copyLooksRunning, fileFailureAction, leftOutCount, stopCopyStatus, type CopyStatus } from '../../lib/servers';
   import type { PullState, ServersFlow } from '../../lib/serversFlow.svelte';
   import { visiblePoll } from '../../lib/visibility';
   import StepHeading from './StepHeading.svelte';
@@ -9,6 +9,7 @@
   import CopySource from './CopySource.svelte';
   import CopyStatusTag from './CopyStatus.svelte';
   import CopiedFiles from './CopiedFiles.svelte';
+  import HelpTip from './HelpTip.svelte';
 
   let { flow }: { flow: ServersFlow } = $props();
   let now = $state(Date.now());
@@ -100,14 +101,18 @@
 <section class="sv-block" aria-labelledby="sv-pull-title">
   <StepHeading id="sv-pull-title" {title} purpose={T.copyPurpose} detail={machines.length > 1 ? T.copyMachines(machines.length) : machines[0] ?? ''} />
   {#if flow.note === 'attached'}<p class="sv-note">{T.pullAttached}</p>{/if}
-  <CopyProgress {flow} rate={automatic || age !== null && age >= 30 ? undefined : progress?.bytesPerSec} age={automatic ? null : age} />
+  <CopyProgress {flow} rate={automatic || age !== null && age >= 30 ? undefined : progress?.bytesPerSec} age={automatic ? null : age} running={copyLooksRunning(!!current, age)} />
   <div class="copy-notice" class:interrupted aria-live="polite">
     {#if automatic}<p class="sv-note">{T.copyAuto}</p>
     {:else}
       {#if dropped}<h4>{T.copyDroppedLink}</h4>{/if}
       <CopyStatusTag {status} count={status === 'doneLeftOut' ? omissions : failed.length} />
-      {#if notes[status]}<p class="sv-note">{notes[status]}</p>{/if}
-      {#if interrupted}
+      {#if status === 'slow'}
+        <div class="help-row"><p class="sv-note">{notes.slow}</p><HelpTip id="help-slow-link" label={T.copySlowHelpLabel} text={T.copySlowHelp} /></div>
+      {:else if notes[status]}<p class="sv-note">{notes[status]}</p>{/if}
+      <!-- Only after a dropped link: under "stuck" it would say Unravis starts again by itself right below "Press Resume the copy"
+           (the approved prototype's stuck note has no such line). -->
+      {#if dropped}
         <p class="sv-note">{T.copyAutoNote}</p>
       {/if}
       {#if pulls.some((p) => p.stopping)}<p class="sv-note">{T.pullStopping}</p>{/if}
@@ -134,6 +139,9 @@
     {#if flow.running && resumeKey}
       <button type="button" class="secondary-button stop" disabled={stopping} onclick={() => flow.stop()}>{T.pullStop}</button>
     {/if}
+    {#if status === 'stuck' && resumeKey}
+      <div class="help-row resume-help"><HelpTip id="help-resume" label={T.copyResumeHelpLabel} text={T.copyResumeHelp} /></div>
+    {/if}
     {#if canContinue && resumeKey}
       <button type="button" class="secondary-button" onclick={() => flow.goLand()}>{T.copyContinue}</button>
     {/if}
@@ -155,6 +163,8 @@
   .status-col { width: 30%; }
   .size-col { width: 18%; }
   .stop { color: var(--bad); border-color: var(--bad); }
+  .help-row { position: relative; min-height: 20px; padding-right: 28px; }
+  .resume-help { order: 2; min-width: 20px; max-width: 36ch; }
   .again-help { order: 1; flex-basis: 100%; text-align: end; }
   @media (max-width: 600px) {
     summary { min-height: 44px; align-content: center; }

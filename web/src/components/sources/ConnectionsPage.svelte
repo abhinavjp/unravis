@@ -169,15 +169,15 @@
   <h3 id="conn-head" tabindex="-1">{CONN_TEXT.heading}</h3>
 
   <KeeperCard primary={promoted} status={offerMove || kView !== 'migrate' ? keeper : null} onStatus={(next) => void keeperChanged(next)} onRetry={() => load()} onLater={() => { moveLater = true; }} />
-  {#if moveLater && kView === 'migrate'}<div class="actions" data-keeper-later><span class="hint">{KEEPER_TEXT.notNowNote}</span><button type="button" class="btn" onclick={() => { moveLater = false; }}>{KEEPER_TEXT.notNowUndo}</button></div>{/if}
+  {#if moveLater && kView === 'migrate'}<div class="actions" data-keeper-later><span class="hint">{KEEPER_TEXT.notNowNote}</span><button type="button" class="btn" data-keeper-show-move onclick={() => { moveLater = false; }}>{KEEPER_TEXT.notNowUndo}</button></div>{/if}
 
   {#if adding}
     <SqlConnectionForm initial={editing} onSaved={saved} onCancel={() => { adding = false; editing = null; }} />
   {:else}
     <div class="actions">
-      <button type="button" class={primary ? 'btn-primary' : 'btn'} disabled={full || readOnly} onclick={() => { editing = null; adding = true; notice = ''; }}>{CONN_TEXT.addSql}</button>
-      <button type="button" class="btn" disabled={readOnly || !onMongoAdd} onclick={() => { askedMongo = true; onMongoAdd?.(); }}>{CONN_TEXT.addMongo}</button>
-      <button type="button" class="btn" onclick={() => void load()}>{CONN_TEXT.refresh}</button>
+      <button type="button" class={primary ? 'btn-primary' : 'btn'} data-conn-add-sql disabled={full || readOnly} onclick={() => { editing = null; adding = true; notice = ''; }}>{CONN_TEXT.addSql}</button>
+      <button type="button" class="btn" data-conn-add-mongo disabled={readOnly || !onMongoAdd} onclick={() => { askedMongo = true; onMongoAdd?.(); }}>{CONN_TEXT.addMongo}</button>
+      <button type="button" class="btn" data-conn-refresh onclick={() => void load()}>{CONN_TEXT.refresh}</button>
       {#if askedMongo}<span class="hint" data-after-mongo>{CONN_TEXT.refreshAfterMongo}</span>{/if}
       <span class="hint" data-count>{connectionCountText(sql.length, CONNECTION_LIMIT, mongo.length)}</span>
     </div>
@@ -191,7 +191,7 @@
   {#if demo}
     <div class="empty" data-demo><p class="lead">{CONN_TEXT.demo}</p></div>
   {:else if loadFailed}
-    <div class="empty"><p class="say bad" role="alert">{CONN_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" onclick={() => void load()}>{CONN_TEXT.retry}</button></div></div>
+    <div class="empty"><p class="say bad" role="alert">{CONN_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" data-conn-retry onclick={() => void load()}>{CONN_TEXT.retry}</button></div></div>
   {:else if loaded && rows.length === 0 && !mongoDamaged}
     <div class="empty"><h4>{CONN_TEXT.noneHeading}</h4><p class="lead">{CONN_TEXT.noneBody}</p></div>
   {:else}
@@ -212,16 +212,16 @@
             {#if row.word === 'Works' && row.problem !== ''}<span class="hint">{row.problem}</span>{/if}
           </span>
           <StateSticker word={row.word} />
-          <button type="button" class="btn" disabled={testing !== '' || readOnly} aria-label="{CONN_TEXT.test}: {row.label}" onclick={() => void test(row)}>{testing === row.key ? CONN_TEXT.testing : CONN_TEXT.test}</button>
-          {#if row.kind === 'sql'}<button type="button" class="btn" disabled={readOnly} aria-label="{CONN_TEXT.edit}: {row.label}" onclick={() => edit(row)}>{CONN_TEXT.edit}</button>{/if}
+          <button type="button" class="btn" data-conn-test={row.key} disabled={testing !== '' || readOnly} aria-label="{CONN_TEXT.test}: {row.label}" onclick={() => void test(row)}>{testing === row.key ? CONN_TEXT.testing : CONN_TEXT.test}</button>
+          {#if row.kind === 'sql'}<button type="button" class="btn" data-conn-edit={row.key} disabled={readOnly} aria-label="{CONN_TEXT.edit}: {row.label}" onclick={() => edit(row)}>{CONN_TEXT.edit}</button>{/if}
           {#if asking === row.key}
             <!-- The question takes the focus on the safe answer ("Keep it", listed first) and Esc withdraws it, as the key keeper's question does. -->
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <span class="what" role="alertdialog" tabindex="-1" aria-label={CONN_TEXT.forgetAsk} onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void withdraw(row); } }}>
               <span class="hint">{CONN_TEXT.forgetAsk}</span>
               <span class="actions">
-                <button type="button" class="btn" use:focusNow onclick={() => void withdraw(row)}>{CONN_TEXT.forgetNo}</button>
-                <button type="button" class="btn" onclick={() => void forget(row)}>{CONN_TEXT.forgetYes}</button>
+                <button type="button" class="btn" data-forget-keep use:focusNow onclick={() => void withdraw(row)}>{CONN_TEXT.forgetNo}</button>
+                <button type="button" class="btn" data-forget-yes onclick={() => void forget(row)}>{CONN_TEXT.forgetYes}</button>
               </span>
             </span>
           {:else}

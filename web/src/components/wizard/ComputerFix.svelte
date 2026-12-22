@@ -44,7 +44,7 @@
   {/if}
   {#if nameBad !== ''}<p class="bad" role="alert">{nameBad}</p>{/if}
   {#if failure !== ''}<p class="bad" role="alert">{failure}</p>{/if}
-  <button type="button" class="primary-button" disabled={saving || disabled} aria-label={COMPUTER_FIX_TEXT.addLabel(serverName, fileName)} onclick={() => void add()}>
+  <button type="button" class="primary-button" data-computer-fix-add disabled={saving || disabled} aria-label={COMPUTER_FIX_TEXT.addLabel(serverName, fileName)} onclick={() => void add()}>
     {saving ? COMPUTER_FIX_TEXT.saving : COMPUTER_FIX_TEXT.add(serverName)}
   </button>
 </div>
