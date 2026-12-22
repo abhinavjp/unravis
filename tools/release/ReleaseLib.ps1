@@ -2552,17 +2552,19 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
     return $verdict
 }
 
-function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+# $ToolRoot (optional): where the CHECKER scripts come from when they differ from the tree being judged ($Root). The factory runs the gates
+# of a frozen release candidate with the current tooling (a repaired checker reaches an already frozen snapshot); $Root stays the content. Empty = $Root.
+function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Completeness check could not run: $refusal A release is refused when the check cannot run (fail closed)."; Questions = @() } }
-    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot })
 }
 
-function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') {
+function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
-    $script = Join-Path $Root 'tools/completeness/check.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
     $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source @($script, '--mode', 'release', '--json', '--run-tests', '--root', $Root) $Root
     $code = $r.ExitCode
@@ -2587,16 +2589,16 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
 # exist, carry a test with a BBMX-1 group id and pass through tools/completeness/check-click-matrix.mjs.
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
-function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Click matrix could not run: $refusal A release is refused when the click matrix cannot run (fail closed)." } }
-    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand $ToolRoot })
 }
-function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
+function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
-    $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check-click-matrix.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
     $r = Invoke-ReleaseCheckScript 'click matrix' $node.Source @($script, '--root', $Root, '--json') $Root
     $code = $r.ExitCode
@@ -2621,12 +2623,13 @@ function Get-BlackboxReliabilityVerdict(
     [string]$Repo = 'abhinavjp/unravis',
     [switch]$NoDispatch,
     [int]$WaitMinutes = 55,
-    [string]$NodeCommand = 'node'
+    [string]$NodeCommand = 'node',
+    [string]$ToolRoot = ''
 ) {
     $result = { param($ok, $code, $msg, $runId, $runUrl, $tree) [pscustomobject]@{ Ok = $ok; ExitCode = $code; Message = $msg; RunId = $runId; RunUrl = $runUrl; Tree = $tree } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 2 'Blackbox reliability check could not run: node is not installed or not on PATH. A release is refused when it cannot run (fail closed).' $null $null $null) }
-    $script = Join-Path $Root 'tools/release/check-blackbox-reliability.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/release/check-blackbox-reliability.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false 2 "Blackbox reliability check could not run: $script is missing. A release is refused when it cannot run (fail closed)." $null $null $null) }
     $cliArgs = @($script, '--sha', $Sha, '--ref', $Ref, '--repo', $Repo, '--wait-minutes', [string]$WaitMinutes, '--json')
     if ($NoDispatch) { $cliArgs += '--no-dispatch' }

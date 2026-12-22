@@ -23,6 +23,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { ATTEMPT_DELAYS, withWatchdogLock } from './episodes.mjs';
 
 // A packet's lock is held for one advance (milliseconds, or a few seconds while a job is launched). A pass or a completion event that
@@ -63,6 +64,23 @@ function runningAi(packetsDir, except) {
   }
   return used;
 }
+// Current tooling for a frozen packet (docs/factory/RECOVERY-AUDIT-2026-12-22.md F3). A packet's cwd is a frozen work tree, so a node script
+// named relative to it is the FROZEN commit's copy: a repair merged after the freeze never reached it. A packet that declares
+// tooling: 'runtime' still has the frozen tree as cwd (the content, and what the evidence binding reads), but its node scripts under
+// tools/release/ are run from this runner's own checkout (the factory runtime, which the watchdog keeps current). Only that one folder and
+// only .mjs files; the script name is checked against the same rules as before, the runtime must hold it, and nothing else about the
+// command changes.
+export const RUNTIME_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const RUNTIME_SCRIPT = /^tools\/release\/[A-Za-z0-9._-]+\.mjs$/u;
+export function runtimeCommand(packet, command, root = RUNTIME_ROOT) {
+  if (packet?.tooling !== 'runtime' || command?.[0] !== 'node') return { command };
+  const script = String(command[1] ?? '').replaceAll('\\', '/');
+  if (!RUNTIME_SCRIPT.test(script)) return { error: `tooling: runtime allows only tools/release/<name>.mjs scripts, not ${JSON.stringify(command[1])}` };
+  const file = path.join(root, ...script.split('/'));
+  if (!fs.existsSync(file)) return { error: `the factory runtime has no ${script} (${root}); the runtime checkout must be current` };
+  return { command: [command[0], file, ...command.slice(2)] };
+}
+
 const UNKNOWN_RESET_MS = 60 * 60_000;
 const HOUR = 60 * 60_000;
 
@@ -215,6 +233,7 @@ export function validatePacket(packet) {
   }
   if (!Array.isArray(packet?.steps) || !packet.steps.length) errors.push('steps must be a non-empty list');
   if (packet?.lane !== undefined && !LANES.has(packet.lane)) errors.push('lane must be product or enablement');
+  if (packet?.tooling !== undefined && packet.tooling !== 'runtime') errors.push("tooling must be 'runtime' when given");
   if (packet?.supersede !== undefined) {
     const sp = packet.supersede;
     if (!sp || typeof sp !== 'object' || !/^[a-z0-9-]{1,40}$/u.test(sp.group ?? '') || !(Number.isSafeInteger(sp.maxConsecutive) && sp.maxConsecutive >= 1 && sp.maxConsecutive <= 10)) {
@@ -239,12 +258,15 @@ export function validatePacket(packet) {
     }
     if (step?.mutates !== undefined && typeof step.mutates !== 'boolean') errors.push(`${at}.mutates must be true or false`);
     if (step?.refusalExitCodes !== undefined && (!Array.isArray(step.refusalExitCodes) || !step.refusalExitCodes.length || step.refusalExitCodes.length > 8
-        || !step.refusalExitCodes.every((c) => Number.isSafeInteger(c) && c >= 1 && c <= 255) || step.needs !== 'machine' || step.mutates !== true
+        || !step.refusalExitCodes.every((c) => Number.isSafeInteger(c) && c >= 1 && c <= 255) || step.needs !== 'machine'
         || (step.check?.exitCode ?? 0) !== 0)) {
-      errors.push(`${at}.refusalExitCodes must be 1 to 8 exit codes (1-255), on a machine step that has mutates: true`);
+      errors.push(`${at}.refusalExitCodes must be 1 to 8 exit codes (1-255), on a machine step`);
     }
     if (step?.refusalExitCodes !== undefined && !packet?.supersede) errors.push(`${at}.refusalExitCodes needs the packet's supersede: { group, maxConsecutive }`);
     if (step?.resume !== undefined && (step.resume !== true || step.needs !== 'ai' || step.mutates)) errors.push(`${at}.resume may only be true, on an ai step that is not mutates`);
+    if (packet?.tooling === 'runtime' && step?.needs === 'machine' && step.command !== undefined && step.command[0] === 'node' && !RUNTIME_SCRIPT.test(String(step.command[1] ?? '').replaceAll('\\', '/'))) {
+      errors.push(`${at}.command: with tooling 'runtime' a node step runs tools/release/<name>.mjs`);
+    }
     if (step?.poll !== undefined && (step.needs !== 'machine' || !isCommand(step.poll?.command) ||
         (step.poll.pendingExitCodes !== undefined && (!Array.isArray(step.poll.pendingExitCodes) || !step.poll.pendingExitCodes.every(Number.isSafeInteger))))) {
       errors.push(`${at}.poll needs a command and integer pendingExitCodes, on a machine step`);
@@ -393,7 +415,7 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
   delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
-  bootAt = Date.now() - os.uptime() * 1000 } = {}) {
+  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = RUNTIME_ROOT } = {}) {
   const rows = [];
   const actions = [];
   // Product packets first: they claim the AI worker slots before engineering-enablement ones. Within a lane, by id.
@@ -425,7 +447,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     }
     const run = async () => {
       const progress = readProgress(dir, packet);
-      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
+      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
       actions.push(...out.actions);
@@ -460,7 +482,7 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 }
 
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll,
-  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0 }) {
+  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot = RUNTIME_ROOT }) {
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
@@ -683,7 +705,10 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           const reason = done.status === 'timeout' ? `timed out after ${step.timeoutMinutes} minute(s)`
             : done.status === 'killed' ? done.error ?? 'killed'
               : missing.length ? `completion check failed: ${missing.join(', ')} missing` : `exit code ${done.exitCode} (wanted ${want})`;
-          if (done.status === 'failed' && step.mutates && step.needs === 'machine' && Array.isArray(step.refusalExitCodes) && step.refusalExitCodes.includes(done.exitCode) && !missing.length) {
+          // A step that changes nothing (a gates step) is retried first: a declared refusal supersedes the packet only on its LAST attempt, so a transient
+          // "the check could not run" (exit 7 also means that) gets the same bounded 5/15/45 minute retries as any other failure.
+          if (done.status === 'failed' && step.needs === 'machine' && Array.isArray(step.refusalExitCodes) && step.refusalExitCodes.includes(done.exitCode) && !missing.length
+              && (step.mutates || s.attempts >= (step.maxAttempts ?? 2))) {
             refuse(step, s, done);
           } else if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
           else if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
@@ -787,10 +812,11 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
       note(step.name, `waiting for the check of ${step.name}`);
       if (act) writeProgress(dir, progress);
-      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt });
+      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
     }
     let session = [];
     let command = null;
+    let launchError = null;
     // The slot is claimed under one lock shared by every pass (pulse, watchdog, completion events) and recounted from the files,
     // so two passes advancing different packets at the same moment cannot both take the last slot.
     if (step.needs === 'ai' && act) {
@@ -807,6 +833,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       actions.push({ packet: packet.id, step: step.name, result: `waiting for an AI worker slot (${slots.used} of ${slots.max} in use)` });
       return { rows, actions };
     } else prepareLaunch();
+    // The runtime tooling the packet names is missing: an ordinary failed attempt with that reason (bounded retries), never a run of another copy.
+    if (launchError) { if (act) writeProgress(dir, progress); return { rows, actions }; }
     if (!act) { actions.push({ packet: packet.id, step: step.name, result: `would start ${s.jobId}` }); return { rows, actions }; }
     try {
       await startJob({ jobsDir, id: s.jobId, command, cwd: packet.cwd, ...current, kind: `packet:${packet.id}:${step.name}`,
@@ -841,7 +869,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     // every Bash command); the deny list above still wins over any allow rule in the user's settings.
     const fixed = ai?.command?.[0] === 'claude' ? ['--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config'] : [];
     const named = step.needs === 'ai' ? [...ai.command, ...fixed, ...session, prompt.replace(/^[\s-]+/u, '')] : step.command;
-    command = named[0] === 'node' ? [process.execPath, ...named.slice(1)] : named;
+    const mapped = step.needs === 'ai' ? { command: named } : runtimeCommand(packet, named, runtimeRoot);
+    if (mapped.error) { launchError = mapped.error; s.attempts++; failOrHold(step, s, mapped.error); return true; }
+    command = mapped.command[0] === 'node' ? [process.execPath, ...mapped.command.slice(1)] : mapped.command;
     s.attempts++;
     s.runs = Math.max(s.runs ?? 0, s.attempts - 1 + (s.externalWaits ?? 0)) + 1;
     s.jobId = `${packet.id}.${step.name}.${s.runs}`;

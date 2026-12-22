@@ -12,7 +12,7 @@ import { planRoll, ensure, mergeGreen, parseArgs, retag, realDeps, ROLLING_POLIC
 import { checkReleaseScope, OWNER_DELEGATION_ID } from './check-release-scope.mjs';
 import { parseScopeItems } from './backlog-parser.mjs';
 import { check as requirementsCheck } from '../requirements/check.mjs';
-import { freeze, parseArgs as cadenceArgs, realDeps as cadenceDeps, stepPromote, stepRelease, stepSnapshot, stepVerify } from './rc-cadence.mjs';
+import { freeze, parseArgs as cadenceArgs, realDeps as cadenceDeps, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify } from './rc-cadence.mjs';
 
 const DATE = '2026-12-20';
 const BASE = [
@@ -341,6 +341,7 @@ test('e2e: after the roll the slot freezes develop and the packet steps publish 
     // Packet steps with real git in the frozen tree; Promote-Develop.ps1 and Release.ps1 are stubs that do what they would on GitHub.
     let releaseRuns = 0; let rstate = null;
     const pwsh = (script, args) => {
+      if (script.endsWith('Promote-Develop.ps1') && args.includes('-GatesOnly')) return { code: 0, out: '' }; // the gates change nothing
       if (script.endsWith('Promote-Develop.ps1')) { git(s.merger, 'fetch', '-q', 'origin'); git(s.merger, 'checkout', '-q', '-B', 'master', 'origin/master'); git(s.merger, 'merge', '-q', '--no-ff', '-m', 'promote', args[1]); git(s.merger, 'push', '-q', 'origin', 'master'); return { code: 0, out: '' }; }
       if (script.endsWith('Release.ps1')) {
         releaseRuns += 1;
@@ -351,9 +352,12 @@ test('e2e: after the roll the slot freezes develop and the packet steps publish 
       }
       throw new Error(script);
     };
-    const step = { ...cadenceDeps({ cwd: wt }), gh: fake.gh, pwsh, readState: () => rstate, log: () => {} };
+    const passes = {};
+    const step = { ...cadenceDeps({ cwd: wt }), gh: fake.gh, pwsh, readState: () => rstate, log: () => {}, readGatePass: (sha) => passes[sha] ?? null, writeGatePass: (r) => { passes[r.sha] = r; } };
     const o = (verb, extra = []) => cadenceArgs([verb, '--sha', G, ...extra, '--repo', 'acme/app']);
     assert.equal(stepSnapshot(cadenceArgs(['snapshot', '--sha', G]), step), 0);
+    assert.equal(stepPromote(o('promote'), step), 7, 'no promotion without a gate pass for exactly this commit');
+    assert.equal(stepGates(o('gates'), step), 0);
     assert.equal(stepPromote(o('promote'), step), 0);
     // A merge into develop after the freeze must not reach this rc.
     fs.writeFileSync(path.join(s.merger, 'later.txt'), 'x'); git(s.merger, 'checkout', '-q', '-B', 'develop', 'origin/develop'); git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', 'later'); git(s.merger, 'push', '-q', 'origin', 'develop');
