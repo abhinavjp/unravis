@@ -30,3 +30,5 @@ Four parts of the item, checked on develop (1821dcf3e):
    when it cannot find its own Windows process id.
 
 Owed before ticking: one prepush run on the owner's Windows PC with the watcher quiet.
+
+- Added internal/setup/notice_callback_test.go (all OSes): TestBL623CloseThreadWindowsMakesNoCallbackPerCall reads notice_windows.go and fails if closeThreadWindows calls NewCallback or no package-level callback exists. Fails on develop notice_windows.go. The Windows smoke check stays as a sibling.
