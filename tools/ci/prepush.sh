@@ -150,6 +150,32 @@ desktop_test_command() {
   printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "$helper" ci exclusive desktop-first-instance "${PP_LOCK_ARGS[@]}" --
 }
 
+# low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
+low() { if [ "$(type -t "$1")" = function ]; then "$@"; else nice -n 5 "$@"; fi; }
+
+# heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1240), so several pre-push runs on
+# this PC take turns. OUT is a file for the command's stdout and stderr, or - to leave them alone. Lock order: slot first, desktop lock
+# second; never call heavy from inside desk_lock. CI, scoped runs and other systems run the command directly.
+heavy() {
+  local what="$1" out="$2" on=1; shift 2
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) on=0 ;; esac
+  if [ -n "${CI:-}" ] || [ "$PP_SCOPE" = scoped ] || [ -n "${PREPUSH_HEAVY_SLOT_HELD:-}" ] || [ "${PREPUSH_HEAVY_SLOTS:-}" = 0 ] || [ ! -f tools/ci/heavy-slot.mjs ]; then on=0; fi
+  if [ "$on" = 1 ] && [ ! -x "$tmp/homestretch.exe" ]; then
+    CGO_ENABLED=0 go build -o "$tmp/homestretch.exe" ./cmd/homestretch >/dev/null 2>&1 || { warn "could not build the CI lock helper: $what runs without the PC-wide limit on heavy checks"; on=0; }
+  fi
+  if [ "$on" = 1 ]; then
+    local o=(); [ "$out" = - ] || o=(--out "$out")
+    node tools/ci/heavy-slot.mjs --hs "$tmp/homestretch.exe" --what "$what" "${o[@]+"${o[@]}"}" -- "$@"
+  elif [ "$out" = - ]; then "$@"
+  else "$@" >"$out" 2>&1; fi
+}
+PP_NO_SLOT=76 # heavy-slot.mjs: the wait for a slot ran out and the command was never started
+# heavy_failed CODE WHAT: a command run through heavy failed; a slot that never came free is told apart from a check that failed.
+heavy_failed() {
+  if [ "$1" = "$PP_NO_SLOT" ]; then fail "$2 did not run: no heavy-check slot came free on this PC in time (PREPUSH_HEAVY_WAIT_SECS). Run this again later"
+  else fail "$2"; fi
+}
+
 pp_begin 1
 if [ "$fetch" = 1 ]; then git fetch --no-tags --quiet origin "+refs/heads/develop:refs/remotes/origin/develop" || warn "could not fetch develop; judging against the copy you have"; fi
 if ! git rev-parse --verify --quiet "$base" >/dev/null; then fail "no $base to compare with (run: git fetch origin develop)"; pp_end; printf '\nprepush: cannot continue.\n'; finish; fi
@@ -280,7 +306,8 @@ node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
 memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
 if [ "$bad_t" = 0 ]; then
-  node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+  : >"$tmp/t.out"
+  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
 fi
 [ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end
@@ -289,16 +316,16 @@ fi
 if [ "$go_on" = "true" ]; then
   pp_begin 7
   # shellcheck disable=SC2086
-  go vet $packages || fail "go vet"
+  low go vet $packages || fail "go vet"
   # shellcheck disable=SC2086
-  GOOS=windows go vet $packages || fail "go vet GOOS=windows"
+  GOOS=windows low go vet $packages || fail "go vet GOOS=windows"
   # shellcheck disable=SC2086
-  GOOS=linux go vet $packages || fail "go vet GOOS=linux"
+  GOOS=linux low go vet $packages || fail "go vet GOOS=linux"
   pp_end
 
   if [ "$PP_SCOPE" = scoped ] && [ "$(getv sidecar)" != true ]; then pp_skip 8 "sidecar not selected by impact"; else
   pp_begin 8
-  CGO_ENABLED=0 go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
+  CGO_ENABLED=0 low go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
   if [ "$tests" = 1 ]; then
     watch_start
     CGO_ENABLED=0 desk_lock go test -count=1 -tags tauri_sidecar .; rc=$?
@@ -315,11 +342,12 @@ if [ "$go_on" = "true" ]; then
     [ -n "$watch_pid" ] || watch_start
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -json >"$tmp/go-test.json"
+      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -json >"$tmp/go-test.json"
       code=$?
     else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
+    elif [ "$code" = "$PP_NO_SLOT" ]; then heavy_failed "$code" "go test of the affected packages"
     elif [ ! -s "$tmp/go-test.json" ] || [ "$code" -gt 1 ]; then fail "go test did not run cleanly (exit $code)"
     else node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt || {
       fail "new Go test failures (compared with the baseline)"
@@ -340,7 +368,7 @@ if [ "$go_on" = "true" ]; then
   elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
@@ -358,8 +386,8 @@ elif [ ! -d web/node_modules ]; then
   pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
-  (cd web && npm run check) || fail "web: npm run check"
-  (cd web && npm test) || fail "web: npm test"
+  heavy "web: npm run check" - "$BASH" -c "cd web && npm run check" || heavy_failed "$?" "web: npm run check"
+  heavy "web: npm test" - "$BASH" -c "cd web && npm test" || heavy_failed "$?" "web: npm test"
   node tools/codemode/check-dts.mjs || fail "code mode declarations"
   echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
   pp_end

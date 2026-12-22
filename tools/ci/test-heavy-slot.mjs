@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// Tests of tools/ci/heavy-slot.mjs against the real `homestretch ci exclusive` lock, in a lock folder of its own.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { goFlags, NO_SLOT, wholeNumber } from './heavy-slot.mjs'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+const helper = path.join(here, 'heavy-slot.mjs')
+const dir = mkdtempSync(path.join(os.tmpdir(), 'heavy-slot-test-'))
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
+const hs = process.env.HEAVY_SLOT_TEST_BINARY || path.join(dir, process.platform === 'win32' ? 'homestretch.exe' : 'homestretch')
+if (!existsSync(hs)) execFileSync('go', ['build', '-o', hs, './cmd/homestretch'], { cwd: path.join(here, '..', '..'), env: { ...process.env, CGO_ENABLED: '0' } })
+
+let stateNo = 0
+const newState = () => path.join(dir, `state-${++stateNo}`)
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+async function until(check, what, ms = 30_000) {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (check()) return
+  assert.fail(`timed out waiting for ${what}`)
+}
+function start(state, script, env = {}, flags = []) {
+  const base = { ...process.env }
+  for (const k of Object.keys(base)) if (k.startsWith('PREPUSH_') || k === 'GOFLAGS') delete base[k]
+  const child = spawn(process.execPath, [helper, '--hs', hs, '--what', 'the test', ...flags, '--', process.execPath, '-e', script],
+    { env: { ...base, PREPUSH_LOCK_STATE_DIR: state, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const out = { child, stdout: '', stderr: '' }
+  child.stdout.on('data', (d) => { out.stdout += d })
+  child.stderr.on('data', (d) => { out.stderr += d })
+  out.done = new Promise((done) => child.on('close', (code) => done(code)))
+  return out
+}
+// holds writes `name` when it starts and ends when `stop` exists.
+const holds = (name, stop) => `const fs=require('fs');fs.writeFileSync(${JSON.stringify(name)},String(process.pid));setInterval(()=>{if(fs.existsSync(${JSON.stringify(stop)}))process.exit(0)},50)`
+
+test('two run at once, the third waits and runs when a slot comes free', async () => {
+  const state = newState()
+  const f = (n) => path.join(dir, `third-${n}`)
+  const a = start(state, holds(f('a'), f('stop-a')))
+  const b = start(state, holds(f('b'), f('stop-b')))
+  await until(() => existsSync(f('a')) && existsSync(f('b')), 'both slots to be taken')
+  const c = start(state, holds(f('c'), f('stop-c')))
+  await until(() => c.stderr.includes('waits for one of 2 heavy slots'), 'the third to say it waits')
+  assert.equal(existsSync(f('c')), false, 'the third must not start while both slots are held')
+  writeFileSync(f('stop-a'), '')
+  await until(() => existsSync(f('c')), 'the third to start')
+  writeFileSync(f('stop-b'), ''); writeFileSync(f('stop-c'), '')
+  assert.deepEqual(await Promise.all([a.done, b.done, c.done]), [0, 0, 0])
+})
+
+test('no slot in time: the command is not run and the exit code is not a pass', async () => {
+  const state = newState()
+  const f = (n) => path.join(dir, `limit-${n}`)
+  const env = { PREPUSH_HEAVY_SLOTS: '1', PREPUSH_HEAVY_WAIT_SECS: '2' }
+  const a = start(state, holds(f('a'), f('stop')), env)
+  await until(() => existsSync(f('a')), 'the slot to be taken')
+  const b = start(state, holds(f('b'), f('stop')), env)
+  assert.equal(await b.done, NO_SLOT)
+  assert.match(b.stderr, /was NOT run/)
+  assert.equal(existsSync(f('b')), false)
+  writeFileSync(f('stop'), '')
+  assert.equal(await a.done, 0)
+})
+
+test('the command own exit codes, 75 included, come back after one run', async () => {
+  const state = newState()
+  for (const code of [0, 3, 75, 76]) {
+    const log = path.join(dir, `code-${code}`)
+    const r = start(state, `require('fs').appendFileSync(${JSON.stringify(log)},'x');console.log('out');console.error('err');process.exit(${code})`)
+    assert.equal(await r.done, code)
+    assert.equal(readFileSync(log, 'utf8'), 'x', `exit ${code} must run once`)
+    assert.equal(r.stdout, 'out\n', 'stdout must be the command output only')
+    assert.match(r.stderr, /err/)
+  }
+})
+
+test('--out puts the command output in the file, with and without a slot', async () => {
+  for (const env of [{}, { PREPUSH_HEAVY_SLOTS: '0' }]) {
+    const file = path.join(dir, `out-${env.PREPUSH_HEAVY_SLOTS ?? 'slot'}`)
+    const r = start(newState(), "console.log('out');console.error('err');process.exit(3)", env, ['--out', file])
+    assert.equal(await r.done, 3)
+    assert.equal(readFileSync(file, 'utf8'), 'out\nerr\n')
+    assert.equal(r.stdout, '')
+  }
+})
+
+test('a killed holder frees its slot', async () => {
+  const state = newState()
+  const env = { PREPUSH_HEAVY_SLOTS: '1', PREPUSH_HEAVY_WAIT_SECS: '40' }
+  const f = (n) => path.join(dir, `kill-${n}`)
+  const a = start(state, holds(f('a'), f('stop')), env)
+  await until(() => existsSync(f('a')), 'the slot to be taken')
+  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(a.child.pid), '/T', '/F'], { stdio: 'ignore' })
+  else { process.kill(Number(readFileSync(f('a'), 'utf8')), 'SIGKILL'); a.child.kill('SIGKILL') }
+  const b = start(state, `require('fs').writeFileSync(${JSON.stringify(f('b'))},'')`, env)
+  assert.equal(await b.done, 0, b.stderr)
+  assert.equal(existsSync(f('b')), true)
+})
+
+test('a nested run and a switched-off limit take no slot', async () => {
+  const state = newState()
+  for (const env of [{ PREPUSH_HEAVY_SLOT_HELD: '1' }, { PREPUSH_HEAVY_SLOTS: '0' }]) {
+    const r = start(state, 'process.exit(4)', env)
+    assert.equal(await r.done, 4)
+    assert.equal(existsSync(state), false, 'no lock folder may be made')
+  }
+})
+
+test('settings: whole numbers only, and the caller own -p wins', () => {
+  assert.equal(wholeNumber('X', 2, {}), 2)
+  assert.throws(() => wholeNumber('X', 2, { X: 'two' }), /whole number/)
+  assert.equal(goFlags('', 2, 32), '-p=16')
+  assert.equal(goFlags('-mod=mod', 2, 32), '-mod=mod -p=16')
+  assert.equal(goFlags('-p=3', 2, 32), '-p=3')
+  assert.equal(goFlags('', 4, 4), '-p=2')
+})

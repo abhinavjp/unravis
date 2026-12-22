@@ -93,7 +93,7 @@ function checkNarrowLock(text) {
   const step9=text.slice(text.indexOf('pp_begin 9'),text.indexOf('pp_begin 10'));
   assert.match(step8,/desk_lock go test/);
   assert.doesNotMatch(step9,/desk_lock go test/);
-  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" node tools\/ci\/go-test-run.mjs/);
+  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools\/ci\/go-test-run.mjs/);
   assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 10m -json >"\$tmp\/go-test.json"/);
   assert.match(step9,/if \[ "\$code" = "\$PP_LOCK_BUSY" \]; then lock_failed/);
   assert.match(text,/printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "\$helper" ci exclusive desktop-first-instance "\$\{PP_LOCK_ARGS\[@\]\}" --/);
@@ -122,5 +122,28 @@ assert.deepEqual(commandWords(command.out.trim()).slice(1), ['ci','exclusive','d
 const failed = src.slice(src.indexOf('lock_failed() {'),src.indexOf('\n# Give the package runner'));
 r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of the affected packages'`);
 assert.match(r.out,/lock was not free in time/);
+
+// BL-1240: the heavy steps take a machine-wide slot, and a slot that never came free is a failure, not a pass.
+for (const step of [/heavy "tool tests" "\$tmp\/t\.out" node tools\/ci\/run-tool-tests\.mjs/, /heavy "web: npm run check" - /, /heavy "web: npm test" - /]) assert.match(src, step);
+assert.match(src, /elif \[ "\$code" = "\$PP_NO_SLOT" \]; then heavy_failed/);
+assert.match(read('heavy-slot.mjs'), /NO_SLOT = 76/);
+const heavy = src.slice(src.indexOf('heavy() {'), src.indexOf('\npp_begin 1'));
+const runHeavy = (setup, env) => bash(`
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; mkdir -p "$tmp/tools/ci"; cd "$tmp"; : > tools/ci/heavy-slot.mjs
+printf '#!/bin/sh\\nexit 0\\n' > "$tmp/homestretch.exe"; chmod +x "$tmp/homestretch.exe"
+fails=(); fail() { echo "FAIL $*"; }; warn() { echo "WARN $*"; }; PP_SCOPE=full; unset CI
+uname() { echo MINGW64_NT; }; node() { echo "slot"; return 76; }; go() { return 1; }
+${heavy}
+${setup}
+heavy "the check" - echo ran || heavy_failed "$?" "the check"
+`, env);
+const plain = { PREPUSH_HEAVY_SLOTS: '', PREPUSH_HEAVY_SLOT_HELD: '' };
+r = runHeavy('', plain);
+assert.match(r.out, /^slot\nFAIL the check did not run: no heavy-check slot/);
+for (const direct of ['CI=true', 'PP_SCOPE=scoped', 'PREPUSH_HEAVY_SLOT_HELD=1', 'PREPUSH_HEAVY_SLOTS=0', 'rm tools/ci/heavy-slot.mjs', 'uname() { echo Linux; }']) {
+  assert.equal(runHeavy(direct, plain).out, 'ran\n', `${direct} must run the command without a slot`);
+}
+r = runHeavy('rm "$tmp/homestretch.exe"', plain);
+assert.match(r.out, /^WARN could not build the CI lock helper[^\n]*\nran\n$/);
 
 console.log('prepush steps: ok');
