@@ -66,7 +66,14 @@ function calm(s) {
   p('backlog').data.mustBlocked = [];
   return s;
 }
+// The slot waits or skipped and product work is late: every gate passes, a next run is set, and nothing is "not scheduled".
+const overdue = (s) => { calm(s);
+  Object.assign(P(s)('rc').data, { slotCheck: { state: 'fail', detail: 'rcstall:age: product work has waited 51.4 h', outcome: 'skipped' }, slotRun: { outcome: 'skipped', at: s.generatedAt - 5 * MIN }, stalls: [{ id: 'rcstall:age' }] });
+  P(s)('watchdog').data.open = [{ id: 'rcstall:age', class: 'release-stalled', since: s.generatedAt - H, escalations: 0, attempts: 0, action: 'No action', evidence: 'late', executor: 'rc-slot' },
+    { id: 'task:watchdog-budget', class: 'resource-budget', since: s.generatedAt - H, escalations: 0, attempts: 0, action: 'Investigate the budget.', evidence: 'slow', executor: null }];
+  return s; };
 const STATES = {
+  overdue,
   today: (s) => s,
   normal: (s) => calm(s),
   blocked: (s) => { calm(s); const now = s.generatedAt;
@@ -348,6 +355,18 @@ test('the home page', { skip }, async (t) => {
     }
     const r = await page.evaluate(() => ({ xss: window.__xss, imgs: document.querySelectorAll('#app img, #drawer img').length }));
     assert.equal(r.xss, undefined); assert.equal(r.imgs, 0);
+    assert.deepEqual(errors, []);
+    await page.close();
+  });
+
+  await sub(t, 'a late release with a next slot says overdue and when it tries, never "not scheduled"; each action says who runs it', async () => {
+    const { page, errors } = await open('overdue');
+    const all = (await page.textContent('#app')).replace(/\s+/g, ' ');
+    assert.ok(!/Not scheduled|The next release is stuck/.test(all), all.slice(0, 400));
+    assert.match(await page.textContent('section.verdict'), /The release is overdue[\s\S]*last said skipped\. It tries again ~\d\d:\d\d/);
+    assert.match(all, /Next try ~\d\d:\d\d/);
+    assert.match(all, /rc slot tries ~\d\d:\d\d/);
+    assert.match(all, /no automatic start/i);
     assert.deepEqual(errors, []);
     await page.close();
   });

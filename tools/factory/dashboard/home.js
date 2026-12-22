@@ -82,15 +82,18 @@ function derive(s, lostMs) {
   const disagree = gh && loc && gh.ok !== loc.ok && gh.sha === loc.sha;
 
   // Release
+  // The slot's last outcome and open stall episodes: a late release, not a refused one.
+  const alert = executing || !live('rc') ? null : rc.slotCheck || null;
   const since = rc.latest?.sinceHours ?? null;
   let rel;
   if (!live('rc')) rel = {s:'unknown', word:'No reading'};
   else if (executing) rel = {s:'running', word:`Releasing ${String(executing.version || '').replace(/^0\.1\.0-/, '')}`};
   else if (ex) rel = {s:'failed', word:'Release run stopped'};
-  else if (rc.nextAt && !gateFail.length) rel = {s:'scheduled', word:`Next ~${hhmm(rc.nextAt)}`};
+  else if (rc.nextAt && !gateFail.length && alert?.state !== 'fail') rel = {s:'scheduled', word:`Next ~${hhmm(rc.nextAt)}`};
   else if (rc.heldBy === 'decision') rel = {s:'blocked', word:'Waits for you'};
+  else if (rc.nextAt) rel = {s:'blocked', word:`Next try ~${hhmm(rc.nextAt)}`};
   else rel = {s:'blocked', word:'Not scheduled'};
-  const relWhy = !live('rc') ? 'no release reading' : executing ? `at ${executing.stage || 'an unknown stage'}${executing.candidate ? `, candidate ${short(executing.candidate)}` : ''}` : ex ? `${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'shows no sign of life'} at ${ex.stage || 'an unknown stage'}` : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].name : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
+  const relWhy = !live('rc') ? 'no release reading' : executing ? `at ${executing.stage || 'an unknown stage'}${executing.candidate ? `, candidate ${short(executing.candidate)}` : ''}` : ex ? `${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'shows no sign of life'} at ${ex.stage || 'an unknown stage'}` : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].detail : alert?.state === 'fail' ? 'the release is overdue' : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
 
   // Needs you: open Unravis-family decision rounds (ranks 0-2: holding the release or blocking Unravis, Unravis, its factory).
   // Other projects' rounds and rounds with no recorded project (ranks 3-4) are listed apart, never counted as this page's own.
@@ -100,17 +103,18 @@ function derive(s, lostMs) {
   // For the factory: problems that are not owner decisions. "Started" only with evidence of an attempt. gate: holds the release or advisory.
   const fixes = [];
   const add = (o) => fixes.push({s:'todo', state:'Not started', ...o});
-  for (const g of gateFail) add({panel:'rc', sev:4, gate:'mandatory', title:(GATE_FIX[g.id] || ((x) => x.name))(g, rc), ev:`${g.detail} (gate: ${g.source})`, field:`rc.data.gates[${g.id}]`});
+  for (const g of gateFail) add({panel:'rc', sev:4, gate:'mandatory', title:(GATE_FIX[g.id] || ((x) => x.detail))(g, rc), ev:`${g.detail} (gate: ${g.source})`, field:`rc.data.gates[${g.id}]`});
   if (loc && !loc.ok) add({panel:'ci', sev:2, gate:'advisory', title:disagree ? `Checkers disagree: this PC failed ${loc.why || 'a check'}` : `Develop failed ${loc.why || 'a check'} on this PC`, ev:`Home Stretch ran ci.yml on ${loc.sha} at ${hhmm(loc.at)}: ${loc0.reason || loc.conclusion}. ${gh ? `GitHub ${gh.ok ? 'passed' : gh.conclusion} ${gh.sha}.` : 'GitHub: no reading.'} The release gates do not read this PC's result.`, field:'ci.data.develop[ci.yml]', ...(recheck ? {s:'running', state:'Develop check running'} : {})});
   const failingPrs = fresh(prs) === 'unknown' ? [] : (prs.data.rows || []).filter((r) => (r.failing || []).length);
   const reqFail = failingPrs.filter((r) => (r.required || []).some((c) => c.state === 'fail'));
   if (reqFail.length) add({panel:'prs', sev:3, gate:'mandatory', title:`${plural(reqFail.length, 'pull request')} into master ${reqFail.length === 1 ? 'fails' : 'fail'} a required check`, ev:reqFail.map((r) => `#${r.number}: ${r.required.filter((c) => c.state === 'fail').map((c) => c.name).join(', ')}`).join('; '), field:'prs.data.rows[].required'});
   const advPrs = failingPrs.filter((r) => !reqFail.includes(r));
   if (advPrs.length) add({panel:'prs', sev:2, gate:'advisory', title:`${plural(advPrs.length, 'pull request')} ${advPrs.length === 1 ? 'fails' : 'fail'} a check`, ev:advPrs.map((r) => `#${r.number}`).join(', '), field:'prs.data.rows[].failing'});
-  const WT = {'dependency-down':(e) => /homestretch/.test(e.id) ? 'Home Stretch app is not running' : /dashboard/.test(e.id) ? 'Watchdog cannot reach the Factory dashboard' : 'A dependency is down',
+  const WT = {'release-stalled':() => 'No release for too long', 'dependency-down':(e) => /homestretch/.test(e.id) ? 'Home Stretch app is not running' : /dashboard/.test(e.id) ? 'Watchdog cannot reach the Factory dashboard' : 'A dependency is down',
     'hash-drift':() => 'Installed watchdog tasks differ from the repo', 'resource-budget':() => 'A scheduled task went over its budget', 'app-down':() => 'Home Stretch is not answering'};
   const HS_FIX = 'Start it from the Home Stretch drawer: it asks first, then checks that it answers.';
-  if (live('watchdog')) for (const e of P('watchdog').data.open || []) add({panel:'watchdog', sev:1, manual:/no scheduled task starts it|^Review|^Investigate/i.test(e.action || ''), title:(WT[e.class] || (() => e.class))(e), ev:e.evidence, fix:e.id === 'dep:homestretch-app' ? HS_FIX : e.action, link:e.id === 'dep:homestretch-app' ? 'link:hs' : null, field:`watchdog.data.open[${e.id}]`, ...(e.attempts > 0 ? {s:'running', state:`Retrying (attempt ${e.attempts})`} : {})});
+  if (live('watchdog')) for (const e of P('watchdog').data.open || []) add({panel:'watchdog', sev:1, manual:!e.executor || (e.executor === 'rc-slot' && !rc.nextAt), title:(WT[e.class] || (() => e.class))(e), ev:e.evidence, fix:e.id === 'dep:homestretch-app' ? HS_FIX : e.action, link:e.id === 'dep:homestretch-app' ? 'link:hs' : null, field:`watchdog.data.open[${e.id}]`, ...(e.attempts > 0 ? {s:'running', state:`Retrying (attempt ${e.attempts})`} : e.executor === 'rc-slot' && rc.nextAt ? {s:'scheduled', state:`rc slot tries ~${hhmm(rc.nextAt)}`} : {})});
+  if (alert?.state === 'fail' && !(rc.stalls || []).length) add({panel:'rc', sev:4, title:'The last rc slot run failed', ev:alert.detail, field:'rc.data.slotCheck', ...(rc.nextAt ? {s:'scheduled', state:`rc slot tries ~${hhmm(rc.nextAt)}`} : {manual:true})});
   if (fresh(P('usage')) === 'unknown') add({panel:'usage', sev:1, title:'AI usage has no reading', ev:P('usage').reason, field:'usage.status'});
   if (live('conductor')) for (const h of P('conductor').data.health || []) add({panel:'conductor', sev:1, title:'Daily snapshot skipped', ev:h.reason, field:'conductor.data.health'});
   for (const b of pl.blocked || []) add({panel:'pipeline', sev:1, title:`${b.item} is blocked`, ev:plural(b.blockers, 'open blocker'), field:'pipeline.data.blocked'});
@@ -123,7 +127,7 @@ function derive(s, lostMs) {
   // runner (factory jobs, Home Stretch runs, watchdog retries). Neither is ever inferred from where work items stand.
   const jobs = live('work') ? (P('work').data.jobs || []) : null;
   const jobsRunning = jobs ? jobs.filter((j) => j.state === 'running').length : null;
-  const packetsOpen = live('work') ? (P('work').data.packets || []).length : null;
+  const packetsOpen = live('work') ? (P('work').data.packets || []).filter((p) => !p.ended).length : null;
   const sessions = live('processes') ? (P('processes').data.rows || []).filter((r) => r.role === 'claude: AI session').length : null;
   const wts = live('claims') ? (P('claims').data.worktrees || []) : null;
   const moved = wts ? wts.filter((w) => w.ageHours != null && w.ageHours < 2) : null;
@@ -156,10 +160,12 @@ function derive(s, lostMs) {
   if (lost) v = {s:'unknown', t:'The status server does not answer', l:`This page has had no new reading for ${Math.round(lostMs / 1000)} s. Nothing here is shown as healthy until it answers.`, src:'*', open:'list:sources'};
   else if (coreBlind.length) v = {s:'unknown', t:'Some readings are missing', l:`No current reading for ${coreBlind.map((id) => SHORTN[id]).join(', ')}. Nothing here is shown as healthy without one.`, src:coreBlind[0], open:'list:sources'};
   else if (ex && !executing) v = {s:'failed', t:'The release run stopped', l:`${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'holds its lock but shows no sign of life'} at ${ex.stage || 'an unknown stage'}.`, src:'release', open:'rc'};
-  else if (executing) v = {s:'running', t:`${executing.version} is being released`, l:`Stage ${executing.stage || 'unknown'}${executing.candidate ? `, frozen candidate ${short(executing.candidate)}` : ''}.${nextFail.length ? ` The next cut waits: ${nextFail.map((g) => GATE_WHY[g.id] || g.name).join(', ')}.` : ''}`, src:'release', open:'rc'};
+  else if (executing) v = {s:'running', t:`${executing.version} is being released`, l:`Stage ${executing.stage || 'unknown'}${executing.candidate ? `, frozen candidate ${short(executing.candidate)}` : ''}.${nextFail.length ? ` The next cut waits: ${nextFail.map((g) => GATE_WHY[g.id] || g.detail).join(', ')}.` : ''}`, src:'release', open:'rc'};
   else if (youRel) v = {s:'blocked', t:'The next release waits for you', l:`Your answer to “${youRel.title.replace(/[.?!]+$/, '')}” holds it.${check.s === 'verified' ? ' GitHub passed.' : ''}`, src:'decisions', open:`you:${youRel.i}`};
-  else if (gateFail.length) v = {s:'blocked', t:'The next release is stuck', l:`${cap(gateFail.slice(0, 2).map((g) => GATE_WHY[g.id] || g.name).join(', and '))}.${advTail}`, src:'rc', open:'rc'};
+  else if (gateFail.length) v = {s:'blocked', t:'The next release is stuck', l:`${cap(gateFail.slice(0, 2).map((g) => GATE_WHY[g.id] || g.detail).join(', and '))}.${advTail}`, src:'rc', open:'rc'};
+  else if (alert?.state === 'fail') v = {s:'failed', t:'The release is overdue', l:`The rc slot last said ${rc.slotRun?.outcome || 'nothing'}.${rc.nextAt ? ` It tries again ~${hhmm(rc.nextAt)}.` : ''}${advTail}`, src:'rc', open:'rc'};
   else if (check.s === 'running') v = {s:'running', t:'Recovering', l:'Develop is being re-checked.', src:'ci', open:'ci'};
+  else if (!gateUnknown.length && check.s !== 'unknown' && alert?.state === 'unknown') v = {s:'unknown', t:'Release gates not confirmed', l:'Open release stall episodes are not known.', src:'rc', open:'rc'};
   else if (gateUnknown.length || check.s === 'unknown') v = {s:'unknown', t:'Release gates not confirmed', l:gateUnknown.length ? `No reading for: ${gateUnknown.map((g) => g.name).join(', ')}.` : 'GitHub has not finished checking the newest develop commit.', src:'rc', open:'rc'};
   else v = {s:'verified', t:'On track', l:`Every release gate passes.${rc.nextAt ? ` Next release ~${hhmm(rc.nextAt)}.` : ''}${advTail}`, src:'rc', open:'rc'};
 
@@ -254,8 +260,8 @@ function lineBlock() {
 }
 function fixMeta(f, i) {
   const bits = [];
-  if (f.s === 'running') bits.push(claim('fix-s-' + i, f.state, f.panel, 'recorded attempt'));
-  else if (f.manual) bits.push(claim('fix-s-' + i, 'no automatic start', f.panel, 'watchdog action text'));
+  if (f.s === 'running' || f.s === 'scheduled') bits.push(claim('fix-s-' + i, f.state, f.panel, f.s === 'running' ? 'recorded attempt' : 'rc.data.nextAt'));
+  else if (f.manual) bits.push(claim('fix-s-' + i, 'no automatic start', f.panel, 'watchdog.data.open[].executor'));
   if (f.gate === 'mandatory') bits.push('<span class="tag gate">holds the release</span>');
   else if (f.gate === 'advisory') bits.push('<span class="tag">advisory</span>');
   return bits.join(' · ');
@@ -263,7 +269,7 @@ function fixMeta(f, i) {
 function factoryBlock() {
   const max = innerHeight < 720 ? 2 : 3, list = M.fixes.slice(0, max), rest = M.fixes.length - list.length;
   const manual = M.fixes.filter((f) => f.manual).length;
-  const note = !M.fixes.length ? '' : claim('fac-note', `${M.started ? `${M.started} in progress` : 'None started yet'}${manual ? `. ${manual} have no automatic start` : ''}`, 'watchdog', 'attempts + re-check runs + jobs; watchdog action text "no scheduled task starts it" / "Review and reinstall" / "Investigate"');
+  const note = !M.fixes.length ? '' : claim('fac-note', `${M.started ? `${M.started} in progress` : 'None started yet'}${manual ? `. ${manual} have no automatic start` : ''}`, 'watchdog', 'attempts + re-check runs + jobs; watchdog.data.open[].executor');
   return `<section class="card fac" aria-label="For the factory"><div class="hrow"><h2 class="h"><button type="button" class="hb" data-open="list:fixes">For the factory · ${claim('fac-n', String(M.fixes.length), 'watchdog', 'derived list')}<span class="chev" aria-hidden="true">›</span></button></h2><span class="note">${note}</span></div>
     ${M.fixes.length ? `<ul class="rows">${list.map((f, i) => `<li><button type="button" class="row" data-open="fix:${i}">${st(f.s, '')}<span class="t">${claim('fix-' + i, f.title, f.panel, f.field)}</span><span class="m">${fixMeta(f, i)}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>${rest > 0 ? `<button type="button" class="more" data-open="list:fixes">${claim('fac-more', `${rest} more`, 'watchdog', 'derived list')}</button>` : ''}`
     : `<div>${stc('verified', 'Nothing for the factory to fix.', 'fac-none', 'watchdog', 'data.open')}</div>`}</section>`;
@@ -474,7 +480,7 @@ function openDrawer(key, from, nested) {
     } else {
       const f = M.fixes[+key.slice(4)] || {title:'Gone', panel:'rc', s:'unknown', state:'No longer listed'}; const p = M.P(f.panel);
       title = f.title; state = pill(f.s, f.state);
-      body = `<dl class="kv"><dt>Evidence</dt><dd>${esc(f.ev || 'none recorded')}</dd>${f.fix ? `<dt>What fixes it</dt><dd>${esc(f.fix)}</dd>` : ''}<dt>Release</dt><dd>${f.gate === 'mandatory' ? 'Holds the release: a release gate refuses until this passes.' : f.gate === 'advisory' ? 'Advisory: no release script reads it.' : 'Not a release gate.'}</dd><dt>Started?</dt><dd>${f.s === 'running' ? esc(f.state) : 'No: no retry, re-check or job is recorded for it.'}${f.manual ? ' Nothing starts it automatically: a factory session has to.' : ''}</dd><dt>Read</dt><dd>${p.asOf ? `${hhmm(p.asOf)} (${ago(M.now - p.asOf)})` : 'no reading'}, from ${esc(PLAIN[f.panel])}</dd></dl>
+      body = `<dl class="kv"><dt>Evidence</dt><dd>${esc(f.ev || 'none recorded')}</dd>${f.fix ? `<dt>What fixes it</dt><dd>${esc(f.fix)}</dd>` : ''}<dt>Release</dt><dd>${f.gate === 'mandatory' ? 'Holds the release: a release gate refuses until this passes.' : f.gate === 'advisory' ? 'Advisory: no release script reads it.' : 'Not a release gate.'}</dd><dt>Started?</dt><dd>${f.s === 'running' || f.s === 'scheduled' ? esc(f.state) : 'No: no retry, re-check or job is recorded for it.'}${f.manual ? ' Nothing starts it automatically: a factory session has to.' : ''}</dd><dt>Read</dt><dd>${p.asOf ? `${hhmm(p.asOf)} (${ago(M.now - p.asOf)})` : 'no reading'}, from ${esc(PLAIN[f.panel])}</dd></dl>
         <div><button type="button" class="btn" data-open="${esc(f.link || f.panel)}">${f.link === 'link:hs' ? 'Open Home Stretch actions' : 'Open the full reading'}</button></div>`;
     }
   } else if (key.startsWith('stage:') || key === 'scope:blocked') {

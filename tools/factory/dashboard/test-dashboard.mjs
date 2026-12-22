@@ -174,7 +174,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.deepEqual(panel(snap, 'backlog').data.mustBlocked.map((i) => i.id), ['BL-3']);
   // Release gates: what refuses a release, each with its state and the script that reads it.
   const gates = Object.fromEntries(panel(snap, 'rc').data.gates.map((g) => [g.id, g]));
-  assert.deepEqual(Object.keys(gates), ['github-ci', 'slot-version', 'auto', 'slot', 'hold', 'slot-outcome', 'packet']);
+  assert.deepEqual(Object.keys(gates), ['github-ci', 'slot-version', 'auto', 'slot', 'hold', 'packet']);
   assert.equal(gates['github-ci'].state, 'pass'); assert.match(gates['github-ci'].source, /Invoke-RcSlot\.ps1 step 4/);
   assert.equal(gates.auto.state, 'fail'); assert.equal(gates.slot.state, 'fail', 'the rc slot task is Disabled'); assert.equal(gates.hold.state, 'pass'); assert.equal(gates.packet.state, 'pass');
   write(path.join(f.ctx.ciStore, 'holds.json'), { version: 1, holds: [{ id: 'h1', project: 'all', reason: 'freeze for the demo', start: iso(NOW - MIN), end: iso(NOW + 60 * MIN) },
@@ -186,20 +186,20 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   fs.rmSync(path.join(f.ctx.ciStore, 'holds.json'));
   // RECOVERY-AUDIT F10: the slot's own outcome and the watchdog's release-stalled episodes decide health before any "ready to cut" wording.
   const statusFile = path.join(f.ctx.rcslotDir, 'status.json'); const escFile = path.join(f.factoryDir, 'escalation.json');
-  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown', 'no status.json: unknown, not pass');
+  assert.equal(panel(await run(f.ctx), 'rc').data.slotCheck.state, 'unknown', 'no status.json: unknown, not pass');
   write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'failed', reason: 'promote refused: pre-flight check failed', repeats: 4, since: iso(NOW - 8 * 60 * MIN) });
   let failing = panel(await run(f.ctx), 'rc');
-  assert.equal(failing.data.gates.find((g) => g.id === 'slot-outcome').state, 'fail'); assert.match(failing.data.readiness, /not ready: rc slot last said failed 4 times/); assert.notEqual(failing.health, 'healthy');
+  assert.equal(failing.data.slotCheck.state, 'fail'); assert.match(failing.data.readiness, /not ready: rc slot last said failed 4 times/); assert.notEqual(failing.health, 'healthy');
   write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'skipped', reason: 'waiting' });
   write(escFile, { generatedAt: iso(NOW - 5 * MIN), unknown: [], deadRecords: 0, open: [{ id: 'rcstall:age', class: 'release-stalled', since: iso(NOW - 60 * MIN), evidence: ['cause class: recoverable', 'v0.1.0-rc.97 was cut 20 h ago'], suggestedAction: 'read rc-slot.log', escalations: 1, attempts: 0 }] });
   failing = panel(await run(f.ctx), 'rc');
-  assert.equal(failing.health, 'failed'); assert.match(failing.data.readiness, /^RELEASE STALLED \(1 watchdog episode\(s\): rcstall:age\)/); assert.equal(failing.data.gates.find((g) => g.id === 'slot-outcome').state, 'fail');
+  assert.equal(failing.health, 'failed'); assert.match(failing.data.readiness, /^RELEASE STALLED \(1 watchdog episode\(s\): rcstall:age\)/); assert.equal(failing.data.slotCheck.state, 'fail');
   write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'released', reason: 'rc cut' });
   write(escFile, { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 });
-  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'pass');
+  assert.equal(panel(await run(f.ctx), 'rc').data.slotCheck.state, 'pass');
   write(escFile, { generatedAt: iso(NOW - 45 * MIN), open: [], unknown: [], deadRecords: 0 });
-  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown', 'a stale escalation.json proves no episode is absent');
-  fs.rmSync(escFile); assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown');
+  assert.equal(panel(await run(f.ctx), 'rc').data.slotCheck.state, 'unknown', 'a stale escalation.json proves no episode is absent');
+  fs.rmSync(escFile); assert.equal(panel(await run(f.ctx), 'rc').data.slotCheck.state, 'unknown');
   write(escFile, { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 }); fs.rmSync(statusFile);
   const ci = panel(snap, 'ci').data;
   assert.equal(ci.slowestJobs.filter((j) => j.status === 'running').length, 1, 'only the job of a running request counts as running');
@@ -613,6 +613,48 @@ beat(); setInterval(beat, 250);`);
   for (const n of ['2026-12-20-factory-x.json']) fs.rmSync(path.join(f.roundsDir, n));
   const only = panel(await run(f.ctx), 'decisions');
   assert.equal(only.level, 'ok', 'other projects\' rounds alone never raise a warning here'); assert.equal(only.data.own, 0);
+}
+
+// a decision answered in a later round is closed; unsure, unoffered, other-project and older answers close nothing.
+{
+  const f = fixture();
+  for (const n of fs.readdirSync(f.roundsDir)) fs.unlinkSync(path.join(f.roundsDir, n));
+  const made = new Date(NOW - 24 * 60 * MIN);
+  const round = (name, ids) => {
+    const file = path.join(f.roundsDir, name);
+    write(file, { project: 'unravis', createdAt: made.toISOString(), title: name, decisions: ids.map((id) => ({ id, title: id, options: [{ id: 'yes' }] })) });
+    fs.utimesSync(file, made, made);
+  };
+  round('closed.json', ['a']); round('partly.json', ['a', 'b']); round('unsure.json', ['u']); round('unoffered.json', ['o']); round('stale.json', ['s']); round('other.json', ['p']);
+  const answers = (name, project, at, list) => write(path.join(f.roundsDir, name), { project, submittedAt: at, answers: list });
+  answers('later.answers.json', 'unravis', iso(NOW - MIN), [{ decisionId: 'a', selected: ['yes'] }, { decisionId: 'u', selected: ['yes'], unsure: true }, { decisionId: 'o', selected: ['gone'] }]);
+  answers('before.answers.json', 'unravis', iso(NOW - 48 * 60 * MIN), [{ decisionId: 's', selected: ['yes'] }]);
+  answers('elsewhere.answers.json', 'pms', iso(NOW - MIN), [{ decisionId: 'p', selected: ['yes'] }]);
+  const open = panel(await run(f.ctx), 'decisions').data.open;
+  assert.deepEqual(open.map((o) => o.round).sort(), ['other', 'partly', 'stale', 'unoffered', 'unsure']);
+  assert.deepEqual(open.find((o) => o.round === 'partly').asks, ['b']);
+}
+
+// a release stall is an alert beside the gates, not a refused gate; a stopped rc packet is not open work.
+{
+  const f = fixture();
+  write(path.join(f.ctx.rcslotDir, 'status.json'), { at: iso(NOW - 5 * MIN), outcome: 'skipped', reason: 'notes merged' });
+  write(path.join(f.factoryDir, 'escalation.json'), { generatedAt: iso(NOW - MIN), unknown: [], open: [
+    { id: 'rcstall:age', class: 'release-stalled', evidence: ['cause class: transient'], suggestedAction: 'No action' },
+    { id: 'task:watchdog-budget', class: 'resource-budget', suggestedAction: 'Investigate the scheduled task resource budget.' }] });
+  const dir = path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-9-abc');
+  write(path.join(dir, 'packet.json'), { title: 'rc 9', rcCadence: { version: '0.1.0-rc.9' }, steps: [{ name: 'promote', needs: 'machine' }] });
+  write(path.join(dir, 'progress.json'), { steps: { promote: { status: 'escalated', reason: 'exit 1' } } });
+  write(path.join(dir, 'stop'), {});
+  fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - MIN), new Date(NOW - MIN));
+  const snap = await run(f.ctx);
+  assert.ok(!panel(snap, 'rc').data.gates.some((g) => g.id === 'slot-outcome'));
+  assert.equal(panel(snap, 'rc').data.slotCheck.state, 'fail');
+  assert.deepEqual(panel(snap, 'watchdog').data.open.map((e) => e.executor), ['rc-slot', null]);
+  const packet = panel(snap, 'work').data.packets.find((p) => p.id === 'rc-0-1-0-rc-9-abc');
+  assert.deepEqual([packet.ended, packet.needs, packet.health], [true, null, 'blocked']);
+  fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - 48 * 60 * MIN), new Date(NOW - 48 * 60 * MIN));
+  assert.ok(!panel(await run(f.ctx), 'work').data.packets.some((p) => p.id === 'rc-0-1-0-rc-9-abc'));
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
