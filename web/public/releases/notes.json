@@ -73,6 +73,10 @@
         {
           "label": "Blackbox",
           "text": "In the charts' What happened view, a start after a clean stop is now called Clean stop and restart, and each restart mark starts with Restart at and its time."
+        },
+        {
+          "label": "Sources",
+          "text": "When a MongoDB server's version changes so that Unravis needs its other driver, adding a source from it stops and asks: Accept and open, or Not now. Unravis never switches drivers by itself."
         }
       ],
       "changes": [
@@ -223,7 +227,11 @@
         "factory: sync gates for bl-622",
         "Setup test: a replaced shared folder gets a new ID off Windows too",
         "Completeness: the real scan lists sibling Go specs, and an all-skipped sibling is neutral (BL-none: release gate fix)",
-        "factory: sync gates for bl-621"
+        "factory: sync gates for bl-621",
+        "Check connection and Add a source say which MongoDB version a server runs when Unravis cannot read it, and that nothing was changed on the server.",
+        "The Audit sources list shows each MongoDB source's version and driver, and a short note when the version changed but Unravis reads it the same way.",
+        "factory: sync gates for rv-dat-4",
+        "factory: sync gates for bl-623"
       ]
     },
     {
