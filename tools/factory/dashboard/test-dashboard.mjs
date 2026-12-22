@@ -653,6 +653,9 @@ beat(); setInterval(beat, 250);`);
   assert.deepEqual(panel(snap, 'watchdog').data.open.map((e) => e.executor), ['rc-slot', null]);
   const packet = panel(snap, 'work').data.packets.find((p) => p.id === 'rc-0-1-0-rc-9-abc');
   assert.deepEqual([packet.ended, packet.needs, packet.health], [true, null, 'blocked']);
+  write(path.join(f.factoryDir, 'escalation.json'), { generatedAt: iso(NOW - MIN), unknown: [], open: [{ id: 'rcstall:age', class: 'release-stalled', evidence: ['cause class: permanent'], suggestedAction: 'No action' }] });
+  assert.equal(panel(await run(f.ctx), 'watchdog').data.open[0].executor, null, 'a permanent stall has nobody acting on it');
+  assert.ok(!JSON.stringify(snap.releaseTruth.advisory ?? snap).includes('Packet rc-0-1-0-rc-9-abc'), 'an ended packet raises no warning');
   fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - 48 * 60 * MIN), new Date(NOW - 48 * 60 * MIN));
   assert.ok(!panel(await run(f.ctx), 'work').data.packets.some((p) => p.id === 'rc-0-1-0-rc-9-abc'));
 }

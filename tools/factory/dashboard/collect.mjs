@@ -1134,7 +1134,7 @@ export function createCollector(ctx) {
     for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`, h.kind);
     for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`, `#${r.number}`);
     for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`, t.name);
-    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
+    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (!x.ended && x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
     if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
     if (ok('ci') && byId.ci.data?.stuckRecords?.length) add('ci', 'warn', 'stale', `Home Stretch store: ${byId.ci.data.stuckRecords.length} job record(s) still say "running" but their request is not running (oldest ${byId.ci.data.stuckRecords[0].days} days): stuck records, not work`, 'stuck-records');
     // The watchdog's own episode for the app already says it is down: not listed twice.

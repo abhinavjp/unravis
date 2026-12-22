@@ -359,6 +359,29 @@ test('the home page', { skip }, async (t) => {
     await page.close();
   });
 
+  await sub(t, 'the schedule word follows only the slot reading; an unknown slot outcome is never "on track"', async () => {
+    const view = async (patch) => {
+      STATES.tmp = (s) => { overdue(s); patch(s, P(s)('rc').data); return s; };
+      const { page } = await open('tmp');
+      const out = { all: (await page.textContent('#app')).replace(/\s+/g, ' '), verdict: await page.textContent('section.verdict') };
+      await page.close();
+      delete STATES.tmp;
+      return out;
+    };
+    const gated = await view((s) => gate(s, 'github-ci', 'fail', 'failure on abc'));
+    assert.match(gated.all, /Next try ~\d\d:\d\d/);
+    assert.ok(!/Not scheduled/.test(gated.all));
+    const none = await view((s, rc) => { rc.nextAt = null; });
+    assert.match(none.all, /Not scheduled/);
+    assert.ok(!/rc slot tries/.test(none.all));
+    const unread = await view((s, rc) => { rc.nextAt = null; gate(s, 'slot', 'unknown', 'Get-ScheduledTask timed out'); });
+    assert.match(unread.all, /Schedule not confirmed/);
+    assert.ok(!/Not scheduled/.test(unread.all));
+    const unknown = await view((s, rc) => { rc.slotCheck = { state: 'unknown', detail: 'no status' }; rc.stalls = []; P(s)('watchdog').data.open = []; });
+    assert.ok(!/On track/.test(unknown.verdict), unknown.verdict);
+    assert.match(unknown.verdict, /Release gates not confirmed/);
+  });
+
   await sub(t, 'a late release with a next slot says overdue and when it tries, never "not scheduled"; each action says who runs it', async () => {
     const { page, errors } = await open('overdue');
     const all = (await page.textContent('#app')).replace(/\s+/g, ' ');

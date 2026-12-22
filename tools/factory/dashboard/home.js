@@ -82,6 +82,8 @@ function derive(s, lostMs) {
   const disagree = gh && loc && gh.ok !== loc.ok && gh.sha === loc.sha;
 
   // Release
+  // No next run is only "not scheduled" when the task was read; an unreadable task is unknown.
+  const slotUnread = gates.some((g) => g.id === 'slot' && g.state === 'unknown');
   // The slot's last outcome and open stall episodes: a late release, not a refused one.
   const alert = executing || !live('rc') ? null : rc.slotCheck || null;
   const since = rc.latest?.sinceHours ?? null;
@@ -92,8 +94,9 @@ function derive(s, lostMs) {
   else if (rc.nextAt && !gateFail.length && alert?.state !== 'fail') rel = {s:'scheduled', word:`Next ~${hhmm(rc.nextAt)}`};
   else if (rc.heldBy === 'decision') rel = {s:'blocked', word:'Waits for you'};
   else if (rc.nextAt) rel = {s:'blocked', word:`Next try ~${hhmm(rc.nextAt)}`};
+  else if (slotUnread) rel = {s:'unknown', word:'Schedule not confirmed'};
   else rel = {s:'blocked', word:'Not scheduled'};
-  const relWhy = !live('rc') ? 'no release reading' : executing ? `at ${executing.stage || 'an unknown stage'}${executing.candidate ? `, candidate ${short(executing.candidate)}` : ''}` : ex ? `${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'shows no sign of life'} at ${ex.stage || 'an unknown stage'}` : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].detail : alert?.state === 'fail' ? 'the release is overdue' : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : 'no release slot is set';
+  const relWhy = !live('rc') ? 'no release reading' : executing ? `at ${executing.stage || 'an unknown stage'}${executing.candidate ? `, candidate ${short(executing.candidate)}` : ''}` : ex ? `${ex.version} ${ex.state === 'interrupted' ? 'was interrupted' : 'shows no sign of life'} at ${ex.stage || 'an unknown stage'}` : gateFail.length ? GATE_WHY[gateFail[0].id] || gateFail[0].detail : alert?.state === 'fail' ? 'the release is overdue' : rc.nextAt ? (check.s === 'verified' ? 'if GitHub stays green' : 'if GitHub passes first') : slotUnread ? 'the slot task could not be read' : 'no release slot is set';
 
   // Needs you: open Unravis-family decision rounds (ranks 0-2: holding the release or blocking Unravis, Unravis, its factory).
   // Other projects' rounds and rounds with no recorded project (ranks 3-4) are listed apart, never counted as this page's own.
@@ -163,7 +166,7 @@ function derive(s, lostMs) {
   else if (executing) v = {s:'running', t:`${executing.version} is being released`, l:`Stage ${executing.stage || 'unknown'}${executing.candidate ? `, frozen candidate ${short(executing.candidate)}` : ''}.${nextFail.length ? ` The next cut waits: ${nextFail.map((g) => GATE_WHY[g.id] || g.detail).join(', ')}.` : ''}`, src:'release', open:'rc'};
   else if (youRel) v = {s:'blocked', t:'The next release waits for you', l:`Your answer to “${youRel.title.replace(/[.?!]+$/, '')}” holds it.${check.s === 'verified' ? ' GitHub passed.' : ''}`, src:'decisions', open:`you:${youRel.i}`};
   else if (gateFail.length) v = {s:'blocked', t:'The next release is stuck', l:`${cap(gateFail.slice(0, 2).map((g) => GATE_WHY[g.id] || g.detail).join(', and '))}.${advTail}`, src:'rc', open:'rc'};
-  else if (alert?.state === 'fail') v = {s:'failed', t:'The release is overdue', l:`The rc slot last said ${rc.slotRun?.outcome || 'nothing'}.${rc.nextAt ? ` It tries again ~${hhmm(rc.nextAt)}.` : ''}${advTail}`, src:'rc', open:'rc'};
+  else if (alert?.state === 'fail') v = {s:'failed', t:'The release is overdue', l:`${rc.slotRun?.outcome === 'running' ? 'The rc slot is running now.' : `The rc slot last said ${rc.slotRun?.outcome || 'nothing'}.`}${rc.nextAt ? ` ${rc.slotRun?.outcome === 'running' ? 'Next slot' : 'It tries again'} ~${hhmm(rc.nextAt)}.` : ''}${advTail}`, src:'rc', open:'rc'};
   else if (check.s === 'running') v = {s:'running', t:'Recovering', l:'Develop is being re-checked.', src:'ci', open:'ci'};
   else if (!gateUnknown.length && check.s !== 'unknown' && alert?.state === 'unknown') v = {s:'unknown', t:'Release gates not confirmed', l:'Open release stall episodes are not known.', src:'rc', open:'rc'};
   else if (gateUnknown.length || check.s === 'unknown') v = {s:'unknown', t:'Release gates not confirmed', l:gateUnknown.length ? `No reading for: ${gateUnknown.map((g) => g.name).join(', ')}.` : 'GitHub has not finished checking the newest develop commit.', src:'rc', open:'rc'};
