@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1008-service-state-recorder",
   "title": "Service state recorder (R1g)",
-  "stage": "prototype",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -41,29 +41,53 @@
       "updatedAt": "2026-12-08T11:50:40.382Z"
     },
     "prototype": {
-      "status": "active",
+      "status": "not-needed",
       "gates": [],
-      "updatedAt": "2026-12-08T11:50:40.382Z"
+      "updatedAt": "2026-12-22T21:54:23.575Z"
     },
     "clarify": {
-      "status": "pending",
+      "status": "not-needed",
       "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "updatedAt": "2026-12-22T21:54:23.639Z"
     },
     "spec": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1008-service-state-recorder/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-22T21:54:33.490Z",
+          "note": "spec.md groomed 2026-12-08; spec-complete was recorded pass then under the discover stage",
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-22T21:54:33.552Z"
     },
     "plan": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1008-service-state-recorder/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-22T21:54:33.614Z",
+          "note": "plan.md and packets groomed 2026-12-08; plan-complete was recorded pass then under the discover stage",
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-22T21:54:33.677Z"
     },
     "implement": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "updatedAt": "2026-12-22T21:54:33.677Z"
     },
     "review": {
       "status": "pending",
@@ -115,11 +139,53 @@
       "event": "advanced",
       "stage": "discover",
       "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-22T21:53:53.154Z",
+      "event": "linked",
+      "stage": "prototype",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p01\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
+    },
+    {
+      "at": "2026-12-22T21:54:23.575Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "The Service state lane prototype is shown in the BL-1011 round; backend packets (P-01 and the doors) do not depend on it and the UI packet waits for its approval."
+    },
+    {
+      "at": "2026-12-22T21:54:23.639Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "D-1 answered A (2026-12-08); D-2 to D-4 are open with the owner in decisions.md and are built to their recommended options; the merge gate OWNER BL-1008 D-2 to D-4 still holds."
+    },
+    {
+      "at": "2026-12-22T21:54:33.490Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass (hand-recorded)"
+    },
+    {
+      "at": "2026-12-22T21:54:33.552Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-22T21:54:33.614Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass (hand-recorded)"
+    },
+    {
+      "at": "2026-12-22T21:54:33.677Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1008-p01",
     "thread": null,
     "backlog": [
       "BL-1008"
