@@ -118,7 +118,7 @@ func bl1040PlainRedis(t *testing.T) int {
 func bl1040Permissive(t *testing.T) {
 	t.Helper()
 	old := TLSPeerCheck
-	TLSPeerCheck = func(net.Conn, int) error { return nil } // the fake is this test program, not an installed service
+	TLSPeerCheck = func(net.Conn, int, time.Time) error { return nil } // the fake is this test program, not an installed service
 	t.Cleanup(func() { TLSPeerCheck = old })
 }
 
@@ -522,7 +522,7 @@ func TestBL1040ListenerOwnerCheckFailsBeforeAnyTLSByte(t *testing.T) {
 	defer func() { TLSPeerCheck = old }()
 	var checkedPort int
 	var remote string
-	TLSPeerCheck = func(c net.Conn, p int) error {
+	TLSPeerCheck = func(c net.Conn, p int, _ time.Time) error {
 		checkedPort, remote = p, c.RemoteAddr().String()
 		return ErrUntrustedListener
 	}
@@ -569,7 +569,7 @@ func TestBL1040OwnerCheckRunsBeforeTheHandshakeWhenItPasses(t *testing.T) {
 	}()
 	old := TLSPeerCheck
 	defer func() { TLSPeerCheck = old }()
-	TLSPeerCheck = func(net.Conn, int) error { events <- "owner-check"; return nil }
+	TLSPeerCheck = func(net.Conn, int, time.Time) error { events <- "owner-check"; return nil }
 	c, err := DialTLS(ln.Addr().(*net.TCPAddr).Port, 3*time.Second, TLSSettings{Mode: TLSModeCustom, CACert: pki.caPEM, ServerName: "redis.example.test"})
 	if err != nil {
 		t.Fatal(err)

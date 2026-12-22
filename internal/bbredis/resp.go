@@ -68,6 +68,7 @@ type Client struct {
 	overall time.Time // when set, no command may run past it
 	bytes   int       // left for the answer being read
 	items   int
+	dialed  time.Time // when Dial or DialTLS started: the server end's owner must be older (SWP-1126-2)
 }
 
 // SetOverall sets one time by which every following command must be done (zero clears it). The recorder uses it to
@@ -91,18 +92,22 @@ func Dial(port int, timeout time.Duration) (*Client, error) {
 	if port < 1 || port > 65535 {
 		return nil, ErrNotLocal
 	}
+	start := time.Now()
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), timeout)
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(conn, timeout), nil
+	c := NewClient(conn, timeout)
+	c.dialed = start
+	return c, nil
 }
 
 // DialTLS connects to 127.0.0.1:port exactly as Dial does (the address is fixed, there is no host argument) and then speaks TLS
 // on that connection, with the setting's mode (see TLSSettings.ClientConfig). The ORDER is part of the contract:
 //
 //  1. the TCP connection to 127.0.0.1;
-//  2. the listener-owner check on that connection (TLSPeerCheck, ConnTrusted by default), BEFORE a single TLS byte is sent;
+//  2. the listener-owner check on that connection (TLSPeerCheck, ConnTrustedSince by default, bounded by the dial start),
+//     BEFORE a single TLS byte is sent;
 //  3. the handshake, which checks the certificate unless the mode is insecure.
 //
 // A password is sent only after DialTLS returned, so never before 2 and (outside insecure) never before the certificate was
@@ -127,7 +132,7 @@ func DialTLS(port int, timeout time.Duration, t TLSSettings) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if TLSPeerCheck(conn, port) != nil {
+	if TLSPeerCheck(conn, port, start) != nil {
 		_ = conn.Close() // nothing was sent: not a ClientHello, not a password
 		return nil, ErrUntrustedListener
 	}
@@ -138,7 +143,9 @@ func DialTLS(port int, timeout time.Duration, t TLSSettings) (*Client, error) {
 		return nil, ClassifyHandshake(err)
 	}
 	_ = conn.SetDeadline(time.Time{})
-	return NewClient(tc, timeout), nil
+	c := NewClient(tc, timeout)
+	c.dialed = start
+	return c, nil
 }
 
 // NewClient wraps an open connection (used by tests).
