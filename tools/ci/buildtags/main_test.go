@@ -1,3 +1,4 @@
+// Tests for SWP-1213-4: a shipped exe must not carry a test-only build tag (blackboxproof or any *proof tag).
 package main
 
 import (
