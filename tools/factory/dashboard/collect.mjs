@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HEARTBEAT_STALE, defaultReleaseData, lastSignOfLife, lockHeld } from '../watchdog/lib/release-resume.mjs';
+import { ATTEMPT_DELAYS } from '../watchdog/lib/episodes.mjs';
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
@@ -489,13 +490,23 @@ function release(ctx, shared = {}) {
   };
 }
 
+// Who acts on an open episode without a person. The rc slot: a release stall with a transient or recoverable cause, never a stuck
+// packet (an approval-dependent or permanent cause waits for a person). The watchdog: a recovery it says it runs, or has tried
+// fewer than its limit. Anything else has no executor.
+export function executorOf(e) {
+  const id = String(e.id);
+  if (id.startsWith('rcstall:')) return !id.startsWith('rcstall:packet:') && /^cause class: (transient|recoverable)$/u.test((e.evidence ?? [])[0] ?? '') ? 'rc-slot' : null;
+  const attempts = e.attempts ?? 0;
+  if (attempts >= ATTEMPT_DELAYS.length) return null;
+  return attempts > 0 || /^(the watchdog starts scheduled task|automatic resume)/iu.test(e.suggestedAction ?? '') ? 'watchdog' : null;
+}
 function watchdog(ctx) {
   const esc = readJson(path.join(ctx.factoryDir, 'escalation.json'));
   const asOf = ms(esc.generatedAt);
   if (asOf === null) throw new Error('escalation.json has no generatedAt');
   const open = (Array.isArray(esc.open) ? esc.open : []).map((e) => ({
     id: safe(e.id, 60), class: safe(e.class, 40), since: ms(e.since), escalations: e.escalations ?? 0, attempts: e.attempts ?? 0,
-    action: safe(e.suggestedAction, 140), evidence: safe((e.evidence ?? [])[0], 160),
+    action: safe(e.suggestedAction, 140), evidence: safe((e.evidence ?? [])[0], 160), executor: executorOf(e),
   }));
   const unknown = (Array.isArray(esc.unknown) ? esc.unknown : []).map((u) => safe(typeof u === 'string' ? u : (u.reason ?? u.id ?? 'unknown'), 100));
   let history = [];
@@ -621,11 +632,47 @@ export function decisionRank({ holdsRelease, blocksUnravis, project }) {
   return UNRAVIS_FAMILY[key];
 }
 export const OWN_RANK_MAX = 2;
+// The release warning. A run in progress is "held" only by a gate that fails; an open stall beside it is said as a stall.
+export function rcWarning(d) {
+  if (!d.executing) return `Release: ${d.auto.oldSlot ? d.auto.why : d.cadence ?? d.readiness}`;
+  const failing = (d.gates ?? []).filter((g) => g.state === 'fail').map((g) => g.name);
+  if (failing.length) return `Release: the next cut is held by ${failing.join('; ')} (the run in progress has its own pinned commit)`;
+  return `Release: ${d.readiness}${d.stalls?.length ? `; open release stall: ${d.stalls.map((x) => x.id).join(', ')}` : ''}`;
+}
+// A decision can be asked again, and answered, in a later round. It counts as answered for an older round only when an answers
+// file of the same project, submitted after that round was made or last written, selects an option the older round offers, under
+// the exact same decision id and the same question text, read from the round the answers file belongs to: ids get reused. "Unsure",
+// an empty selection, a question not shown or one whose text cannot be read answer nothing.
+const questionOf = (d) => typeof d?.question === 'string' ? d.question.replace(/\s+/gu, ' ').trim() : '';
+export function laterAnswers(dir) {
+  const out = [];
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.answers.json'))) {
+    try {
+      const v = readJson(path.join(dir, name)); const at = ms(v.submittedAt); const project = projectKey(v.project);
+      if (at === null || !project) continue;
+      const asked = new Map((readJson(path.join(dir, name.replace(/\.answers\.json$/u, '.json'))).decisions ?? []).map((d) => [d?.id, questionOf(d)]));
+      const notShown = new Set((Array.isArray(v.notShown) ? v.notShown : []).map((x) => x?.decisionId ?? x?.id ?? x));
+      for (const a of Array.isArray(v.answers) ? v.answers : []) {
+        if (a && !a.unsure && !notShown.has(a.decisionId) && Array.isArray(a.selected) && a.selected.length) out.push({ project, id: a.decisionId, question: asked.get(a.decisionId), selected: a.selected, at });
+      }
+    } catch { /* an unreadable answers file answers nothing */ }
+  }
+  return out;
+}
+export function remainingDecisions(round, file, answers) {
+  const list = Array.isArray(round.decisions) ? round.decisions : null;
+  if (!list) return null;
+  const project = projectKey(round.project);
+  const asked = Math.max(ms(round.createdAt) ?? 0, ms(round.updatedAt) ?? 0, mtime(file) ?? Infinity);
+  return list.filter((d) => !answers.some((a) => a.project === project && a.id === d?.id && a.question && a.question === questionOf(d) && a.at > asked
+    && a.selected.every((s) => (Array.isArray(d.options) ? d.options : []).some((o) => o?.id === s))));
+}
 function decisions(ctx) {
   const now = ctx.now();
   let names;
   try { names = fs.readdirSync(ctx.roundsDir); } catch (error) { throw new Error(`rounds folder cannot be read (${error.code ?? 'error'})`); }
   const set = new Set(names);
+  const answers = laterAnswers(ctx.roundsDir);
   const open = [];
   for (const name of names) {
     if (!name.endsWith('.json') || name.endsWith('.answers.json')) continue;
@@ -638,7 +685,8 @@ function decisions(ctx) {
       // Lifecycle: a withdrawn or superseded round waits for nobody.
       if (typeof round.status === 'string') status = round.status;
       if (status === 'withdrawn' || status === 'superseded') continue;
-      const list = Array.isArray(round.decisions) ? round.decisions : null;
+      const list = remainingDecisions(round, path.join(ctx.roundsDir, name), answers);
+      if (list && !list.length && round.decisions.length) continue;
       count = list ? list.length : null;
       asks = (list ?? []).slice(0, 8).map((d) => safe(d.title ?? d.question ?? d.id, 120));
       // Each question with its choices and the recommended ones, so the page can show what is asked before the round page opens.
@@ -788,6 +836,14 @@ function work(ctx) {
       continue;
     }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
+    // An rc packet the owner stopped is ended (activeRcPackets, tools/release/rc-cadence.mjs): shown for a day, never open work.
+    if (stopped && packet.rcCadence) {
+      const stoppedAt = mtime(path.join(dir, 'stop'));
+      if (stoppedAt !== null && now - stoppedAt > DAY) continue;
+      packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: at ? safe(at.name, 40) : null, done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+        status: 'stopped by the owner', needs: null, requires: [], reason: at?.reason ? safe(at.reason, 140) : null, health: 'blocked', ended: true });
+      continue;
+    }
     if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
     const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';
     const waitsOnPerson = at && at.needs !== 'machine' && at.status !== 'done';
@@ -797,10 +853,10 @@ function work(ctx) {
   }
   const running = jobs.filter((j) => j.state === 'running').length;
   const bad = [...jobs, ...packets].filter((x) => x.health === 'failed').length;
-  const held = [...jobs, ...packets].filter((x) => x.health === 'blocked' || x.health === 'stale').length;
+  const held = [...jobs, ...packets].filter((x) => !x.ended && (x.health === 'blocked' || x.health === 'stale')).length;
   return {
     asOf: now, level: bad ? 'bad' : held ? 'warn' : 'ok',
-    summary: `${running} job(s) running, ${jobs.length - running} finished in 24 h, ${packets.length} packet(s) open${held ? `, ${held} blocked or without heartbeat` : ''}${bad ? `, ${bad} failed` : ''}`,
+    summary: `${running} job(s) running, ${jobs.length - running} finished in 24 h, ${packets.filter((p) => !p.ended).length} packet(s) open${held ? `, ${held} blocked or without heartbeat` : ''}${bad ? `, ${bad} failed` : ''}`,
     data: { jobs: jobs.slice(0, 15), packets, abandoned },
   };
 }
@@ -937,9 +993,11 @@ async function rc(ctx) {
     { id: 'auto', scope: 'next', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
     { id: 'slot', scope: 'next', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
     { id: 'hold', scope: 'cut', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
-    { id: 'slot-outcome', scope: 'cut', name: 'The rc slot is not failing and no release-stalled episode is open', source: 'rcslot/status.json, factory/escalation.json (rcstall:*)', state: slotFailing || stalls.length ? 'fail' : !slotInfo || escStale ? 'unknown' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : escStale && slotInfo && !slotFailing ? `${slotNote}; watchdog escalation.json is missing or older than 30 min, so open episodes are not known` : slotNote },
     { id: 'packet', scope: 'cut', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
   ];
+  // Not a gate: no release script refuses on a stall episode or on the last slot's outcome, and the next slot still runs. Reported
+  // beside the gates so a late release never reads as "not scheduled" or as a refused one.
+  const slotCheck = { state: slotFailing || stalls.length ? 'fail' : !slotInfo || escStale ? 'unknown' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : escStale && slotInfo && !slotFailing ? `${slotNote}; watchdog escalation.json is missing or older than 30 min, so open episodes are not known` : slotNote };
   const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;
   const green = ciRun?.conclusion === 'success';
   let readiness; let health;
@@ -956,7 +1014,7 @@ async function rc(ctx) {
     asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: (cadence || oldSlot) && health === 'healthy' ? 'blocked' : health,
     summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
     data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, slotRun: slotInfo, slotAt, stalls, ahead, aheadError, developCi: ciRun, ciError,
-      auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence, gates, holds },
+      auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence, gates, slotCheck, holds },
   };
 }
 
@@ -1091,13 +1149,13 @@ export function createCollector(ctx) {
     for (const h of byId.conductor.data?.health ?? []) add('conductor', 'warn', 'blocked', `Conductor: ${h.reason}`, h.kind);
     for (const r of byId.prs.data?.rows ?? []) if (r.tally.fail) add('prs', 'warn', 'failed', `PR #${r.number} (${r.harness}) has failing check(s): ${r.failing.join(', ')}`, `#${r.number}`);
     for (const t of byId.tasks.data?.rows ?? []) if (t.health !== 'healthy') add('tasks', 'warn', t.health, `Task ${t.name}: ${t.meaning}`, t.name);
-    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
+    for (const x of [...(byId.work.data?.packets ?? []), ...(byId.work.data?.jobs ?? [])]) if (!x.ended && x.health !== 'healthy') add('work', 'warn', x.health, `${x.steps !== undefined ? 'Packet' : 'Job'} ${x.id}: ${x.status ?? x.state}${x.reason ? ` (${x.reason})` : ''}`, x.id);
     if (ok('ci')) for (const d of byId.ci.data?.develop ?? []) if (d.conclusion === 'failure') add('ci', 'warn', 'failed', `Home Stretch: develop ${d.workflow} failed on ${d.sha}: ${d.reason ?? ''}`);
     if (ok('ci') && byId.ci.data?.stuckRecords?.length) add('ci', 'warn', 'stale', `Home Stretch store: ${byId.ci.data.stuckRecords.length} job record(s) still say "running" but their request is not running (oldest ${byId.ci.data.stuckRecords[0].days} days): stuck records, not work`, 'stuck-records');
     // The watchdog's own episode for the app already says it is down: not listed twice.
     if (ok('homestretch') && byId.homestretch.health !== 'healthy' && !(byId.watchdog.data?.open ?? []).some((e) => e.id === 'dep:homestretch-app')) add('homestretch', 'warn', byId.homestretch.health, `Home Stretch app: ${byId.homestretch.summary}`);
     for (const i of staged.values()) if (i.blockers.length && !listed.has(i.item)) add('stages', 'warn', 'blocked', `Work item ${i.item} (${i.group}) is blocked: ${i.blockers.map((b) => b.text).join('; ')}`, i.item);
-    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, byId.rc.data.executing ? `Release: the next cut is held by ${(byId.rc.data.gates ?? []).filter((g) => g.state === 'fail').map((g) => g.name).join('; ') || 'an unknown gate'} (the run in progress has its own pinned commit)` : `Release: ${byId.rc.data.auto.oldSlot ? byId.rc.data.auto.why : byId.rc.data.cadence ?? byId.rc.data.readiness}`);
+    if (ok('rc') && byId.rc.health !== 'healthy') add('rc', 'warn', byId.rc.health, rcWarning(byId.rc.data));
     if (ok('backlog')) { const n = byId.backlog.data.tally.Must.blocked; if (n) add('backlog', 'warn', 'blocked', `${n} open Must item(s) say in their text that they are blocked, waiting or parked`); }
     const releaseTruth = releaseTruth0;
     const notOk = panels.filter((p) => p.status !== 'OK').length;
