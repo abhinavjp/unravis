@@ -25,8 +25,8 @@ type fakeWindowsService struct {
 func plantedService(name string, state uint8, pid uint32) fakeWindowsService {
 	return fakeWindowsService{
 		Name:        name,
-		BinaryPath:  `C:\Program Files\PLANTED_BINARY_PATH\svc.exe`,
-		CommandLine: `"C:\svc.exe" -k PLANTED_CMDLINE`,
+		BinaryPath:  `C:\Program Files\PLANTED_BINARY_PATH\svc.exe`, // winok: string data, not a path
+		CommandLine: `"C:\svc.exe" -k PLANTED_CMDLINE`,              // winok: string data, not a path
 		Account:     `NT AUTHORITY\PLANTED_ACCOUNT`,
 		SID:         "S-1-5-80-PLANTED_SID",
 		Display:     "PLANTED_DISPLAY Server",
@@ -68,8 +68,8 @@ func TestServicesPrivacySample(t *testing.T) {
 		// Names that carry a path, a command line, an account, a display name or a description are never written,
 		// whichever list they would land in.
 		readings = append(readings,
-			readingOf(t, plantedService(`C:\Program Files\PLANTED_BINARY_PATH\svc.exe`, ServiceRunning, 1), true),
-			serviceReading{Name: `"C:\svc.exe" -k PLANTED_CMDLINE`, Read: serviceReadUnreadable},
+			readingOf(t, plantedService(`C:\Program Files\PLANTED_BINARY_PATH\svc.exe`, ServiceRunning, 1), true), // winok: string data, not a path
+			serviceReading{Name: `"C:\svc.exe" -k PLANTED_CMDLINE`, Read: serviceReadUnreadable},                  // winok: string data, not a path
 			serviceReading{Name: `NT AUTHORITY\PLANTED_ACCOUNT`, OwnerAdded: true, Read: serviceReadAbsent},
 			readingOf(t, plantedService("PLANTED_DISPLAY Server", ServiceStopped, 0), false),
 		)

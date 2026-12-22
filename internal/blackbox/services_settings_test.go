@@ -55,7 +55,7 @@ func TestServicesSettingsValidate(t *testing.T) {
 		{"wildcard question mark", []string{"Svc?"}, "wildcard"},
 		{"wildcard bracket", []string{"Svc[12]"}, "wildcard"},
 		{"space", []string{"My Service"}, "letters"},
-		{"path", []string{`C:\Windows\svc.exe`}, "letters"},
+		{"path", []string{`C:\Windows\svc.exe`}, "letters"}, // winok: string data, not a path
 		{"slash", []string{"a/b"}, "letters"},
 		{"quote", []string{`a"b`}, "letters"},
 		{"control character", []string{"a\tb"}, "letters"},
@@ -114,7 +114,7 @@ func TestServicesSettingsBadBlockIsRefused(t *testing.T) {
 	}
 
 	cases := map[string]string{
-		"bad name":            `{"watch": ["C:\\Windows\\svc.exe"]}`,
+		"bad name":            `{"watch": ["C:\\Windows\\svc.exe"]}`, // winok: string data, not a path
 		"nine names":          `{"watch": ["A1","A2","A3","A4","A5","A6","A7","A8","A9"]}`,
 		"unknown key":         `{"watch": ["MyAppSvc"], "match": "My*"}`,
 		"wildcard":            `{"watch": ["MSSQL$*"]}`,

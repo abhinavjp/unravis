@@ -115,7 +115,7 @@ func TestServicesTrackerRestartRules(t *testing.T) {
 		{"stopping first then running", []step{{3, 7, 0, -1}, {4, 8, 1, 1}}},
 		{"start pending first then running", []step{{2, 0, 0, -1}, {4, 60, 0, 1}}},
 		{"running stopping running", []step{{4, 1, 0, -1}, {3, 1, 0, 1}, {4, 2, 1, 2}}},
-		{"running paused running", []step{{4, 1, 0, -1}, {6, 1, 0, 1}, {7, 1, 0, 2}, {5, 1, 0, 3}, {4, 1, 1, 4}}},
+		{"running paused running is no restart", []step{{4, 1, 0, -1}, {6, 1, 0, 1}, {7, 1, 0, 2}, {5, 1, 0, 3}, {4, 1, 0, 4}}},
 		{"two flaps", []step{{4, 1, 0, -1}, {1, 0, 0, 1}, {4, 2, 1, 2}, {1, 0, 1, 3}, {4, 3, 2, 4}}},
 		{"changedAt stays until the next change", []step{{4, 1, 0, -1}, {1, 0, 0, 1}, {1, 0, 0, 1}, {1, 0, 0, 1}, {2, 0, 1, 4}, {2, 0, 1, 4}}},
 		{"stopped stays stopped", []step{{1, 0, 0, -1}, {1, 0, 0, -1}}},
@@ -239,7 +239,7 @@ func TestServicesTrackerAbsentAndUnreadable(t *testing.T) {
 
 	t.Run("a name that fails the safe-name rule is never written", func(t *testing.T) {
 		g := newServiceTracker().round(svcRound(0), []serviceReading{
-			svcOK(`C:\Windows\svc.exe`, ServiceRunning, 1),
+			svcOK(`C:\Windows\svc.exe`, ServiceRunning, 1), // winok: string data, not a path
 			svcUnreadable("bad name"),
 			svcAbsent("bad/name", true),
 		}, nil)
@@ -358,9 +358,9 @@ func TestServicesTruncationKeepsOwnerAddedNames(t *testing.T) {
 		if !g.Truncated || len(g.LeftOut) != maxServiceLeftOut || slices.Contains(g.LeftOut, "My Service") {
 			t.Fatalf("block: truncated %v leftOut %v", g.Truncated, g.LeftOut)
 		}
-		// Only an unsafe name left out: counted in the flag, not named.
+		// Only an unsafe name handed in as left out: it was never a candidate, so it is neither named nor counted.
 		g = newServiceTracker().round(svcRound(0), []serviceReading{svcOK("WAS", 4, 1)}, []string{"My Service"})
-		if !g.Truncated || g.LeftOut != nil {
+		if g.Truncated || g.LeftOut != nil {
 			t.Fatalf("unsafe only: truncated %v leftOut %v", g.Truncated, g.LeftOut)
 		}
 	})
@@ -462,5 +462,98 @@ func TestBL1008ServicesBlockJSON(t *testing.T) {
 	}
 	if strings.Contains(string(b), "services") {
 		t.Errorf("sample without the group writes a services key: %s", b)
+	}
+}
+
+// TestBL1008ServicesUnsafeTargetNameNeverTruncates: a per-process target of kind service may hold a name the safe-name
+// rule refuses (Validate allows up to 128 characters with spaces for targets). No row could carry it, so it is not a
+// candidate for the 16 rows: it takes no slot, is not left out, and never makes the block say truncated when 16 or
+// fewer names matched.
+func TestBL1008ServicesUnsafeTargetNameNeverTruncates(t *testing.T) {
+	kept, leftOut := capWatched(nil, []string{"My Service", "AppSvc"}, []string{"WAS", "W3SVC"})
+	if !slices.Equal(kept, []string{"AppSvc", "W3SVC", "WAS"}) || leftOut != nil {
+		t.Fatalf("kept %v left out %v, want [AppSvc W3SVC WAS] and none", kept, leftOut)
+	}
+	g := newServiceTracker().round(svcRound(0), []serviceReading{svcOK("AppSvc", 4, 1), svcOK("W3SVC", 4, 2), svcOK("WAS", 4, 2)}, leftOut)
+	if g.Truncated || g.LeftOut != nil {
+		t.Fatalf("block says truncated with 3 of 16 rows used: %+v", g)
+	}
+	// An unsafe name handed to round as left out is still not counted.
+	if g = newServiceTracker().round(svcRound(0), []serviceReading{svcOK("WAS", 4, 1)}, []string{"My Service"}); g.Truncated || g.LeftOut != nil {
+		t.Fatalf("unsafe left-out name set truncated: %+v", g)
+	}
+
+	// With 16 safe names plus the unsafe one, the unsafe name takes no slot: exactly the 17th safe name is left out.
+	var defaults []string
+	for i := 0; i < 17; i++ {
+		defaults = append(defaults, fmt.Sprintf("MSSQL$I%02d", i))
+	}
+	kept, leftOut = capWatched(nil, []string{"My Service"}, defaults)
+	if len(kept) != maxServiceRows || !slices.Equal(leftOut, []string{"MSSQL$I16"}) {
+		t.Fatalf("kept %d left out %v, want 16 and [MSSQL$I16]", len(kept), leftOut)
+	}
+	if g = newServiceTracker().round(svcRound(0), []serviceReading{svcOK(kept[0], 4, 1)}, leftOut); !g.Truncated || !slices.Equal(g.LeftOut, leftOut) {
+		t.Fatalf("cap dropped a name but block says truncated %v leftOut %v", g.Truncated, g.LeftOut)
+	}
+}
+
+// TestBL1008ServicesPauseResumeIsNoRestart: pausing and resuming (running, pausing, paused, resuming, running with the
+// same process) is not "came up again" (REQ-007, REQ-021), while a stop or a first-seen stop followed by a start is.
+func TestBL1008ServicesPauseResumeIsNoRestart(t *testing.T) {
+	cases := []struct {
+		name     string
+		states   []uint8
+		pids     []uint32
+		restarts uint32
+	}{
+		{"pause then resume", []uint8{4, 6, 7, 5, 4}, []uint32{1, 1, 1, 1, 1}, 0},
+		{"pause and resume twice", []uint8{4, 7, 4, 6, 7, 5, 4}, []uint32{1, 1, 1, 1, 1, 1, 1}, 0},
+		{"first seen paused then resumed", []uint8{7, 5, 4}, []uint32{1, 1, 1}, 0},
+		{"paused then stopped then started", []uint8{4, 7, 3, 1, 2, 4}, []uint32{1, 1, 1, 0, 0, 2}, 1},
+		{"first seen stopped then starts", []uint8{1, 2, 4}, []uint32{0, 0, 5}, 1},
+		{"paused then gone then running", []uint8{4, 7, 0, 4}, []uint32{1, 1, 0, 2}, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tr := newServiceTracker()
+			var row ServiceRow
+			for i, s := range c.states {
+				r := svcOK("MSSQLSERVER", s, c.pids[i])
+				if s == ServiceNotInstalled {
+					r = svcAbsent("MSSQLSERVER", false)
+				}
+				row = svcRow(t, tr.round(svcRound(i), []serviceReading{r}, nil), "MSSQLSERVER")
+			}
+			if row.Restarts != c.restarts {
+				t.Fatalf("states %v: restarts %d, want %d", c.states, row.Restarts, c.restarts)
+			}
+		})
+	}
+}
+
+// TestBL1008ServicesAbsentOwnerNamesTakeNoRowSlot: only installed names and services seen earlier in this run go
+// through capWatched; owner-added names that are not installed are handed to round outside the cap, so 8 of them next
+// to 16 installed services take none of the 16 rows and do not make the block say truncated.
+func TestBL1008ServicesAbsentOwnerNamesTakeNoRowSlot(t *testing.T) {
+	var installed []string
+	for i := 0; i < maxServiceRows; i++ {
+		installed = append(installed, fmt.Sprintf("MSSQL$I%02d", i))
+	}
+	kept, leftOut := capWatched(nil, nil, installed)
+	if len(kept) != maxServiceRows || leftOut != nil {
+		t.Fatalf("kept %d left out %v, want 16 and none", len(kept), leftOut)
+	}
+	var readings []serviceReading
+	for _, n := range kept {
+		readings = append(readings, svcOK(n, ServiceRunning, 1))
+	}
+	var missing []string
+	for i := 0; i < maxServiceWatch; i++ {
+		missing = append(missing, fmt.Sprintf("OwnerMissing%d", i))
+		readings = append(readings, svcAbsent(missing[i], true))
+	}
+	g := newServiceTracker().round(svcRound(0), readings, leftOut)
+	if len(g.Items) != maxServiceRows || !slices.Equal(g.NotFound, missing) || g.Truncated || g.LeftOut != nil {
+		t.Fatalf("block: rows %d notFound %v truncated %v leftOut %v", len(g.Items), g.NotFound, g.Truncated, g.LeftOut)
 	}
 }

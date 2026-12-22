@@ -41,14 +41,14 @@
       "updatedAt": "2026-12-08T11:50:40.382Z"
     },
     "prototype": {
-      "status": "not-needed",
+      "status": "skipped",
       "gates": [],
-      "updatedAt": "2026-12-22T21:54:23.575Z"
+      "updatedAt": "2026-12-22T22:13:08.555Z"
     },
     "clarify": {
-      "status": "not-needed",
+      "status": "skipped",
       "gates": [],
-      "updatedAt": "2026-12-22T21:54:23.639Z"
+      "updatedAt": "2026-12-22T22:13:08.555Z"
     },
     "spec": {
       "status": "passed",
@@ -181,6 +181,18 @@
       "event": "advanced",
       "stage": "plan",
       "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-22T22:13:08.555Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "Recorded as skipped, not not-needed: REQ-019 needs a Service state lane prototype (BL-1011 round) before the UI packet; the backend packets do not wait for it. The factory CLI has no command for this (skip writes not-needed), so the status was set by hand."
+    },
+    {
+      "at": "2026-12-22T22:13:08.555Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Recorded as skipped, not not-needed: D-2 to D-4 are still open with the owner in decisions.md and are built to their recommended options; the merge gate OWNER BL-1008 D-2 to D-4 still holds. The factory CLI has no command for this (skip writes not-needed), so the status was set by hand."
     }
   ],
   "links": {

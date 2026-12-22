@@ -47,10 +47,9 @@ type ServicesGroup struct {
 	// NotFound names the owner-added services not found on this host in this run (at most 8). Default names that are not
 	// installed are not listed.
 	NotFound []string `json:"notFound,omitempty"`
-	// LeftOut names up to 16 services that matched but were not recorded because of the 16-row cap; a name that fails the
-	// safe-name rule is never named here, it only sets Truncated.
+	// LeftOut names up to 16 services that matched but were not recorded because of the 16-row cap.
 	LeftOut []string `json:"leftOut,omitempty"`
-	// Truncated says more services matched than one round records.
+	// Truncated says more services matched than one round records: it is set only when the 16-row cap dropped a name.
 	Truncated bool `json:"truncated,omitempty"`
 }
 
@@ -146,9 +145,16 @@ func defaultServiceWatch(name string) bool {
 }
 
 // capWatched picks the services one round records: the owner-added names first, then the per-process targets of kind
-// service, then the installed default names sorted by name; one entry per name ignoring case, at most 16. A name that
-// fails the safe-name rule is never kept, because no row could carry it: it goes to leftOut with the names beyond the
-// cap (the block names only the safe ones). leftOut is nil when nothing was left out.
+// service, then the installed default names sorted by name; one entry per name ignoring case, at most 16. leftOut holds
+// the names the 16-row cap dropped, and is nil when the cap dropped none.
+//
+// Only names installed on the host, plus services seen earlier in this run (now gone, state 0), go through the cap.
+// Owner-added names that are not installed are not passed here: the caller hands them to round as absent readings
+// outside the cap, so they take no row slot and never make the block say truncated (they are listed in NotFound).
+//
+// A name that fails the safe-name rule (a per-process target may hold one: targets allow up to 128 characters with
+// spaces) is not a candidate at all, because no row could carry it: it takes no slot and is not left out, so it can
+// never make the block say truncated.
 func capWatched(owner, targets, defaults []string) (kept, leftOut []string) {
 	sorted := slices.Clone(defaults)
 	slices.SortFunc(sorted, func(a, b string) int {
@@ -165,7 +171,10 @@ func capWatched(owner, targets, defaults []string) (kept, leftOut []string) {
 				continue
 			}
 			seen[key] = true
-			if !safeServiceName(name) || len(kept) >= maxServiceRows {
+			if !safeServiceName(name) {
+				continue
+			}
+			if len(kept) >= maxServiceRows {
 				leftOut = append(leftOut, name)
 				continue
 			}
@@ -206,7 +215,9 @@ type serviceSeen struct {
 	changedAt time.Time // zero until a change has been seen
 	// upFromStop: seen stopped or stopping; the next starting or running reading is a restart.
 	upFromStop bool
-	// upFromRun: seen running, then not running; the next running reading is a restart.
+	// upFromRun: seen up (running, or paused, pausing or resuming, which only follow running), then down (not installed,
+	// stopped, starting or stopping); the next running reading is a restart. Pausing and resuming alone never set it:
+	// a pause is not the service coming up again (REQ-007, REQ-021).
 	upFromRun bool
 }
 
@@ -220,8 +231,10 @@ func newServiceTracker() *serviceTracker {
 	return &serviceTracker{seen: map[string]*serviceSeen{}}
 }
 
-// round takes this round's readings (one per watched service, in the order capWatched kept them) and the names capWatched
-// left out, and returns the block for the sample, or nil when there is nothing to say.
+// round takes this round's readings (one per watched service, in the order capWatched kept them, then one absent reading
+// per owner-added name that is not installed, which were never part of the cap) and the names capWatched left out, and
+// returns the block for the sample, or nil when there is nothing to say. Truncated is set only for a left-out name the
+// cap dropped; a name that fails the safe-name rule is never a candidate, so it is ignored here too.
 func (t *serviceTracker) round(now time.Time, readings []serviceReading, leftOut []string) *ServicesGroup {
 	g := &ServicesGroup{}
 	for _, r := range readings {
@@ -245,8 +258,11 @@ func (t *serviceTracker) round(now time.Time, readings []serviceReading, leftOut
 		}
 	}
 	for _, name := range leftOut {
+		if !safeServiceName(name) {
+			continue
+		}
 		g.Truncated = true
-		if safeServiceName(name) && len(g.LeftOut) < maxServiceLeftOut {
+		if len(g.LeftOut) < maxServiceLeftOut {
 			g.LeftOut = append(g.LeftOut, name)
 		}
 	}
@@ -254,6 +270,11 @@ func (t *serviceTracker) round(now time.Time, readings []serviceReading, leftOut
 		return nil
 	}
 	return g
+}
+
+// serviceUp says whether a state is running or one of the pause states (5 to 7), which Windows reaches only from running.
+func serviceUp(state uint8) bool {
+	return state == ServiceRunning || (state >= ServiceContinuePending && state <= ServicePaused)
 }
 
 // observe applies one good reading (or a not-installed one for a service seen before) to what the run remembers and
@@ -274,7 +295,7 @@ func (t *serviceTracker) observe(key string, prev *serviceSeen, r serviceReading
 		case p == ServiceRunning && s == ServiceRunning && prev.pid != 0 && r.PID != 0 && prev.pid != r.PID:
 			prev.restarts++
 		}
-		if p == ServiceRunning && s != ServiceRunning {
+		if serviceUp(p) && !serviceUp(s) {
 			prev.upFromRun = true
 		}
 		if s != p {
