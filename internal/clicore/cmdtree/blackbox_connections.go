@@ -163,7 +163,7 @@ func (st *state) blackboxFixScriptCmd() *cobra.Command {
 			"The script is safe to run twice. It holds a placeholder or a prompt where a password goes, never a password: replace the placeholder with a password of your own, or type it when the tool asks. " +
 			"Nothing is run by this command and no server is read: it only prints text. The Open status ('unravis blackbox status') names the command for each card that has a fix. " +
 			"For sql, --why grant (the default) lets the recorder's login read the server, and --why stopped starts the recorder's own SQL service. " +
-			"When the recorder signs in with a saved SQL login (sqlSignIn sql in the this-PC block), add --login NAME with that login: the grant then names it, as a bracketed identifier, instead of the recorder's Windows login, and creates nothing. " +
+			"When the recorder signs in with a saved SQL login (unravis blackbox status says SQL Server sign-in: the SQL login NAME; sqlSignIn sql in the recorder block of -o json), add --login NAME with that login: the grant then names it, as a bracketed identifier, instead of the recorder's Windows login, and creates nothing. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and --why.\n\n" +
 			"Output: KIND and WHY (sql only), then STEPS, numbered, then SCRIPT, the text to run, line by line. With -o json it prints the same data as the MCP tool blackbox_get_fix_script (kind, why, steps, script); " +
 			"the script field is the exact text to save and run." +

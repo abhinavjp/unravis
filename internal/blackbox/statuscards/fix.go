@@ -2,6 +2,8 @@ package statuscards
 
 import (
 	"errors"
+	"strings"
+	"unicode"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -104,6 +106,29 @@ func FixFor(kind, why string) (Fix, error) {
 		}
 	}
 	return Fix{}, ErrUnknownFix
+}
+
+// loginArg is a SQL login as one argument of the command line: bare when it is plain letters, digits and _ . @ -, in double quotes when
+// it also has spaces, and the word NAME otherwise (a quote, a dollar, a percent or a control character would change the command; the login
+// itself is in the status answer's recorder block, sqlLogin).
+func loginArg(login string) string {
+	plain, spaced := true, false
+	for _, r := range login {
+		switch {
+		case r == ' ':
+			spaced = true
+		case r == '_' || r == '.' || r == '@' || r == '-' || r == '\\' || unicode.IsLetter(r) || unicode.IsDigit(r):
+		default:
+			plain = false
+		}
+	}
+	switch {
+	case !plain || strings.HasPrefix(login, "-") || strings.TrimSpace(login) != login:
+		return "NAME"
+	case spaced:
+		return `"` + login + `"`
+	}
+	return login
 }
 
 // fixCommand is the command line that prints the script of a card, for the card's own "fix" line.

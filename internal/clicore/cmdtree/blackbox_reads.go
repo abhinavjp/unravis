@@ -203,6 +203,8 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 				Bind        string `json:"bind"`
 				FolderName  string `json:"folderName"`
 				FolderDrive string `json:"folderDrive"`
+				SQLSignIn   string `json:"sqlSignIn"`
+				SQLLogin    string `json:"sqlLogin"`
 			} `json:"recorder"`
 		} `json:"items"`
 	}
@@ -261,6 +263,11 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 			}
 			if err := writeLine(w, bbRecorderLine(it.Name, r.ServiceName, r.Running, r.Port, r.Bind, r.FolderName, r.FolderDrive)); err != nil {
 				return err
+			}
+			if l := bbSQLSignInLine(r.SQLSignIn, r.SQLLogin); l != "" {
+				if err := writeLine(w, l); err != nil {
+					return err
+				}
 			}
 		}
 		if it.Headline == nil && len(it.Cards) == 0 {
@@ -929,4 +936,17 @@ func (st *state) addBlackboxReads(group *cobra.Command) {
 	for _, sp := range blackboxReadSpecs() {
 		group.AddCommand(sp.command(st))
 	}
+}
+
+// bbSQLSignInLine says how the recorder's SQL service signs in (FID-24), so the grant the SQL card's command prints is for the right login.
+func bbSQLSignInLine(signIn, login string) string {
+	switch {
+	case signIn == "sql" && login != "":
+		return "SQL Server sign-in: the SQL login " + clicore.Printable(login) + " (its grant: unravis blackbox fix-script sql --login NAME)."
+	case signIn == "sql":
+		return "SQL Server sign-in: a SQL login."
+	case signIn == "windows":
+		return "SQL Server sign-in: the recorder's Windows account."
+	}
+	return ""
 }

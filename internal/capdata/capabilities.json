@@ -1413,7 +1413,7 @@
             "name": "login",
             "type": "string",
             "required": false,
-            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
+            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of blackbox_get_status's recorder block when its sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
           },
           {
             "name": "why",

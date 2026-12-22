@@ -333,3 +333,26 @@ func TestCardOutputHasNoSecretFields(t *testing.T) {
 	}
 	walk(tree)
 }
+
+// FID-24 parity: when the recorder signs in to SQL Server with a SQL login, the No access card's command names that login, as the app's
+// grant does; with the recorder's Windows account it stays the plain command. A login that is not safe on a command line reads NAME.
+func TestFID24GrantCommandNamesTheSQLLogin(t *testing.T) {
+	for _, c := range []struct{ signIn, login, want string }{
+		{"sql", "blackbox_reader", "unravis blackbox fix-script sql --login blackbox_reader"},
+		{"sql", "audit reader", `unravis blackbox fix-script sql --login "audit reader"`},
+		{"sql", `x"; drop`, "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "$env:x", "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "-why", "unravis blackbox fix-script sql --login NAME"},
+		{"sql", "", "unravis blackbox fix-script sql"},
+		{"windows", `NT SERVICE\UnravisBlackboxSQL`, "unravis blackbox fix-script sql"},
+	} {
+		it, pc := runningPC()
+		f := *it.Facts
+		it.Facts = &f
+		it.Facts.SQL = &SQLFacts{State: "denied"}
+		pc.SQLShowGrant, pc.SQLSignIn, pc.SQLLogin = true, c.signIn, c.login
+		if got := find(t, Build(it, pc), "sql").Command; got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.signIn, c.login, got, c.want)
+		}
+	}
+}

@@ -36,3 +36,16 @@ func TestSourcesListShowsTheMongoLineAndNotice(t *testing.T) {
 		t.Errorf("a control character reached the terminal: %q", r.out)
 	}
 }
+
+// FID-24 parity: blackbox status says how the recorder signs in to SQL Server, and with a SQL login points to the grant that names it.
+func TestFID24StatusSaysTheSQLSignIn(t *testing.T) {
+	if got := bbSQLSignInLine("sql", "blackbox_reader"); got != "SQL Server sign-in: the SQL login blackbox_reader (its grant: unravis blackbox fix-script sql --login NAME)." {
+		t.Error(got)
+	}
+	if got := bbSQLSignInLine("windows", `NT SERVICE\UnravisBlackboxSQL`); got != "SQL Server sign-in: the recorder's Windows account." {
+		t.Error(got)
+	}
+	if bbSQLSignInLine("", "") != "" || bbSQLSignInLine("none", "") != "" || strings.Contains(bbSQLSignInLine("sql", "a\x1bb"), "\x1b") {
+		t.Error("an empty or unsafe sign-in")
+	}
+}

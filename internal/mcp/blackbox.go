@@ -338,6 +338,10 @@ type BlackboxRecorder struct {
 	Bind        string `json:"bind,omitempty"`
 	FolderName  string `json:"folderName,omitempty"`
 	FolderDrive string `json:"folderDrive,omitempty"`
+	// SQLSignIn is how the recorder's SQL service signs in (windows, sql or none) and SQLLogin the login it uses (FID-24): with sql, the
+	// grant of the SQL card names that login (unravis blackbox fix-script sql --login NAME, blackbox_get_fix_script with login).
+	SQLSignIn string `json:"sqlSignIn,omitempty"`
+	SQLLogin  string `json:"sqlLogin,omitempty"`
 }
 
 // bbRecorderOf builds the recorder facts of the item on this PC from the this-PC block; nil when no recorder is installed there.
@@ -346,6 +350,12 @@ func bbRecorderOf(pc statuscards.ThisPC) *BlackboxRecorder {
 		return nil
 	}
 	r := &BlackboxRecorder{ServiceName: blackbox.ServiceName, Running: pc.Running, Port: pc.Port, Bind: cleanText(pc.Bind)}
+	if s := pc.SQLSignIn; s == "windows" || s == "sql" || s == "none" { // a closed set; anything else says nothing
+		r.SQLSignIn = s
+		if s != "none" {
+			r.SQLLogin = cleanText(pc.SQLLogin)
+		}
+	}
 	if r.Port < 0 || r.Port > 65535 {
 		r.Port = 0
 	}
@@ -1253,7 +1263,7 @@ func blackboxTools() []map[string]any {
 		name, description string
 		schema            map[string]any
 	}{
-		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then, for the Blackbox on this PC while a recorder is installed, recorder {serviceName (the Windows service), running, port, bind (the address it listens on), folderName (the last folder name only), folderDrive (the drive letter)}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words (when more than one drive or path is watched, Disk space says Low on space or Could not read and names it, a share or folder by its last name only), each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
+		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then, for the Blackbox on this PC while a recorder is installed, recorder {serviceName (the Windows service), running, port, bind (the address it listens on), folderName (the last folder name only), folderDrive (the drive letter), sqlSignIn (how its SQL service signs in: windows, sql or none) and sqlLogin (the login it uses; with sql, give it to blackbox_get_fix_script as login)}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words (when more than one drive or path is watched, Disk space says Low on space or Could not read and names it, a share or folder by its last name only), each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
 		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
