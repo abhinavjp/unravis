@@ -277,16 +277,13 @@ func ReadSQLPublic(folder string, now time.Time) (SQLPublic, bool) {
 func ReadSQLStatusFacts(folder string, now time.Time) (SQLStatus, SQLFacts) {
 	p, ok := ReadSQLPublic(folder, now)
 	if !ok {
-		st := ReadSQLStatus(folder, now)
-		st.SettingsFallback = SQLSettingsFellBack(folder)
-		return st, SQLFacts{}
+		return ReadSQLStatus(folder, now), SQLFacts{}
 	}
 	st := SQLStatus{Enabled: p.State == "on" || p.State == "backing-off", State: p.State, LastOK: p.LastOK, Failures: p.Failures, Reason: p.Reason, Code: p.Code, FailedAt: p.FailedAt, Note: p.Note}
 	// BL-630: the crash report is never part of the v:1 sidecar (review round 3: every older reader refuses a key it does
 	// not know, so adding one would cost them the whole SQL status). It is read from the runner's own locked status.json,
 	// which only an elevated local reader can open; an unelevated reader sees no report.
 	st.CrashReport = ReadSQLStatus(folder, now).CrashReport
-	st.SettingsFallback = SQLSettingsFellBack(folder)
 	return st, SQLFacts{SignIn: p.SignIn, LoginSavedAt: p.LoginSavedAt}
 }
 

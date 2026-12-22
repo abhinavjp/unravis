@@ -17,7 +17,9 @@ import (
 
 // opsRunDoctor is the read-only doctor of this machine. A test replaces it.
 var opsRunDoctor = func() blackbox.DoctorReport {
-	return blackbox.RunDoctor(blackbox.NewOSDoctorEnv(""), time.Now())
+	env := blackbox.NewOSDoctorEnv("")
+	env.ProgramFolder = opsBlackboxProgramDir()
+	return blackbox.RunDoctor(env, time.Now())
 }
 
 const opsDoctorUnknownSay = "This check found a problem this reader cannot describe. Run unravis-blackbox doctor on the server to see it."
