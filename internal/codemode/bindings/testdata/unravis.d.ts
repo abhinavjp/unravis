@@ -1,4 +1,4 @@
-// schema_sha256: b2d1436e53a01fddb3adee66e65ff0b8795cbd8eb1a04e21d791082bd0b37578
+// schema_sha256: f638e9024d635233f71b6e12e5416ab2cdf58111de2372e8125209dd5e7a75af
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6959,7 +6959,7 @@ declare namespace unravis {
    * Cached, no query. List currently connected sources across connections/databases. Does not expose
    * credentials or modify connections.
    * Untrusted audit text at: sources[].label, sources[].connectionLabel, sources[].database,
-   * sources[].collection.
+   * sources[].collection, sources[].mongo.notice.
    */
   function audit_list_sources(input?: AuditListSourcesInput): Promise<AuditListSourcesOutput>;
   /**
@@ -7083,7 +7083,7 @@ declare namespace unravis {
    * saved).
    * Untrusted audit text at: items[].name, items[].facts.name, items[].facts.version,
    * items[].facts.state, items[].facts.sql.state, items[].cards[].sub, items[].cards[].note,
-   * items[].headline.sub, items[].recorder.bind, items[].recorder.folderName.
+   * items[].headline.sub, items[].recorder.bind, items[].recorder.folderName, items[].recorder.sqlLogin.
    */
   function blackbox_get_status(input?: BlackboxGetStatusInput): Promise<BlackboxGetStatusOutput>;
   /**
