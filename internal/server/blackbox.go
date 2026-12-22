@@ -158,6 +158,8 @@ type blackboxHub struct {
 	thisPCNames connectionTestLimiter
 	// setup is the app's own record of the set-up it did (nil when none is kept).
 	setup *bbSetupRecord
+	// factsCache keeps the facts route's answers for a minute per Blackbox and window (SWP-1213-3).
+	factsCache *bbFactsCache
 }
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
@@ -168,6 +170,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b.reveals.limit = 5
 	b.thisPCNames.limit = 120
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
+	b.factsCache = newBBFactsCache(b.now)
 	return b
 }
 

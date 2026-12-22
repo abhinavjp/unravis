@@ -28,3 +28,32 @@ Tests: `TestFactsReadDecodesOnlyTheHourlyLinesAndGivesTheSameAnswer` (same facts
 `TestFactsViewCountsChangesPastTheCapWithoutKeepingThem` (fails on the old code: cap 1396). Existing facts route tests pass.
 
 Contracts: no route, CLI verb, MCP tool or state format change; the answer is the same. No UI change.
+
+## Second branch: external3/swp-1213-3b (2026-12-22)
+
+Linked with `factory link swp-1213-3 --branch external3/swp-1213-3b --bl SWP-1213-3 --executor external-3` (`start` refused: state exists);
+the item was already at stage implement, so no `advance`.
+
+Found: no keyed cache existed in internal/server. The nearest patterns are `statusCache` (internal/blackbox/program_sqlstatus.go: one
+ask at a time, waiters share, errors never kept, single key, wall clock), the MCP list cache (internal/mcp, 30 s) and `ownNamesCache`
+(internal/server/blackbox.go). The facts cache follows statusCache's rules, keyed and bounded.
+
+1. Cache (`internal/server/blackbox_facts_cache.go`, `bbFactsCache`): key = Blackbox id, kind, canon, hasKey and the exact window
+   (UnixNano). 60 s from when the answer was made; at most 32 answers, expired ones then the least recently used dropped. One
+   computation per key on the caller's goroutine and context; others wait (and stop waiting when their own request ends); a failed or
+   unkept answer is removed and a waiter makes its own, so nobody gets another caller's error. Kept only when the read was full:
+   Limited, Capped, Dropped, Missing are read again; Torn/Corrupt/Newer describe the bytes on disk and are kept. Clock = hub `b.now`
+   (deps.Now). Sits at the route, so the page, CLI, MCP (blackbox_get_facts posts /facts) and Code mode all share it. The store lookup
+   (Store.Get) stays outside, so a removed Blackbox is not answered from the cache.
+2. Budget (`internal/blackbox/reader.go`): with ReadOptions.Groups, bytes are counted per line once its kind is known: decoded lines
+   spend maxReadTotalBytes (128 MB), checked lines spend `maxReadCheckBytes` (4 GiB, about a week at the "every program" level of
+   ~550 MB/day). Full reads still use budgetReader unchanged. A groups read may pass a budget by one line (maxLineBytes, 4 MB).
+3. MCP description and CLI long text say the answer is kept 60 s; Code mode typings and the MCP catalog digest regenerated with -update.
+
+Tests: internal/server/blackbox_facts_cache_test.go (TestSWP12133FactsCache*, TestSWP12133FactsRouteReadsOncePerWindowFor60s),
+internal/blackbox/reader_facts_budget_swp12133_test.go (TestSWP12133FactsReadIsNotCutBySkippedBytes: kept 16 of 168 before the fix).
+
+Open/unsure: a 7-day read of a real busy recorder (~3.9 GB of checked lines) must fit the 40 s read timeout; in memory the check runs
+at about 185 MB/s (~21 s), a slow share may time out, and a timeout is an error for the whole answer (unchanged behaviour). The MCP and
+CLI doors allow at most 24 hours and no web page calls /facts today, so a 7-day window comes only from a direct route call
+(the route allows bbMaxSpan, 7 days). Windows that end at "now" differ per call and so rarely hit the cache.

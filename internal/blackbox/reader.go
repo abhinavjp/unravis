@@ -93,6 +93,10 @@ var (
 	// maxReadTotalChecks bounds the lines ONE ReadSamplesWith call checks without decoding (ReadOptions.Groups): about 25 times a
 	// 7-day window at the shortest interval.
 	maxReadTotalChecks = 1000000
+	// maxReadCheckBytes bounds the input bytes of the lines ONE ReadSamplesWith call only checks (ReadOptions.Groups). Those lines do
+	// not spend maxReadTotalBytes (SWP-1213-3: a 7-day window of a busy recorder is far more than 128 MB, but its hourly facts are
+	// a few MB), so this is sized for a week of the largest recording a recorder writes (every program, about 550 MB a day).
+	maxReadCheckBytes int64 = 4 << 30
 )
 
 // Read admission (W12-04). A folder read runs its file-system calls on helper
@@ -155,6 +159,8 @@ type readBudget struct {
 	// checksLeft bounds the lines that are only checked, not decoded (ReadOptions.Groups): cheaper than a sample, so a larger budget,
 	// but a recording of millions of tiny lines still stops (Limited) instead of costing one parse each until the timeout.
 	checksLeft int
+	// checkBytesLeft bounds the input bytes of those checked lines; they do not spend bytesLeft (SWP-1213-3).
+	checkBytesLeft int64
 }
 
 // budgetReader counts input bytes against the budget and stops one byte past
@@ -945,7 +951,9 @@ type ReadOptions struct {
 	// Groups, when not empty, names the only sample groups the caller uses, by their JSON names ("facts", "paths"). A line that holds
 	// none of them is still checked (its version, its time, a torn or corrupt line are reported as for any read) and counted in
 	// ReadReport.Samples when it is inside the window, but it is not decoded into a Sample, not returned and does not spend the sample
-	// budget (SWP-1213-3: the hourly facts are about 168 lines in a 7-day window of about 40,000). The byte budget still applies.
+	// budget (SWP-1213-3: the hourly facts are about 168 lines in a 7-day window of about 40,000). The decoded lines spend the byte
+	// budget; the checked lines spend their own (maxReadTotalChecks lines, maxReadCheckBytes bytes), so a week of a busy recorder,
+	// far more than the 128 MB byte budget, still yields every hour's facts.
 	Groups []string
 }
 
@@ -1011,7 +1019,7 @@ func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time,
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
-	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks}
+	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks, checkBytesLeft: maxReadCheckBytes}
 	kept := 0
 	for i := len(names) - 1; i >= 0; i-- {
 		f := names[i]
@@ -1145,7 +1153,15 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		return st, err
 	}
 	defer rc.Close()
-	br := bufio.NewReaderSize(&budgetReader{r: rc, bud: bud}, 64<<10)
+	// A full read counts its input bytes as they come in (budgetReader). A read that decodes only some lines (markers) counts each
+	// line once it knows which kind it is: a decoded line spends the byte budget, a line that is only checked spends the check byte
+	// budget (SWP-1213-3), so the skipped samples of a long window cannot use up the budget meant for the lines it keeps. Such a
+	// read can go past a budget by at most one line (maxLineBytes) before it stops.
+	var in io.Reader = rc
+	if markers == nil {
+		in = &budgetReader{r: rc, bud: bud}
+	}
+	br := bufio.NewReaderSize(in, 64<<10)
 	pendingBad := false
 	lines := 0
 	var scratch []byte // one line buffer for the whole file (BL-AUD-075)
@@ -1162,11 +1178,25 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 		if cap(line) > cap(scratch) {
 			scratch = line
 		}
-		if len(bytes.TrimSpace(line)) > 0 && markers != nil && !holdsAny(line, markers) {
+		skip := markers != nil && len(bytes.TrimSpace(line)) > 0 && !holdsAny(line, markers)
+		if markers != nil && (len(line) > 0 || rerr == nil) {
+			n := int64(len(line)) + 1 // the line and its end
+			if skip {
+				bud.checkBytesLeft -= n
+			} else {
+				bud.bytesLeft -= n
+			}
+			if bud.checkBytesLeft < 0 || bud.bytesLeft < 0 {
+				st.limited = true
+				st.torn = pendingBad
+				return st, nil
+			}
+		}
+		if skip {
 			// A line the caller does not need: check it as any line is checked (torn, corrupt, newer), count it when it is inside
-			// the window, but decode only its version and time and keep nothing. Such a line spends the check budget, not the
-			// sample budget. Only v and t are checked, so a line whose other fields have the wrong type counts as good here
-			// where a full read would call it corrupt.
+			// the window, but decode only its version and time and keep nothing. Such a line spends the check budgets, not the
+			// sample or byte budget. Only v and t are checked, so a line whose other fields have the wrong type counts as good
+			// here where a full read would call it corrupt.
 			bud.checksLeft--
 			if bud.checksLeft < 0 {
 				st.limited = true
