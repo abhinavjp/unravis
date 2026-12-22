@@ -30,7 +30,7 @@ operation blackbox.inspect | Read a Blackbox recording folder or hourly file fro
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
 operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
-operation blackbox.series | Downsampled host measurements of one Blackbox for a window of at most 24 hours: 1 to 120 points (default 60...
+operation blackbox.series | Downsampled host measurements of one Blackbox for any window (past 24 hours, coveredFrom and next say which...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
 operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
 operation call.trace | Live query.
@@ -110,7 +110,7 @@ native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 native blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-native blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
+native blackbox.series | 7df03d3470c3f4e0e4d7ff35da1d06b21d83e5cf7607d587c12ad3753cafd240
 native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
@@ -194,7 +194,7 @@ schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-schema blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
+schema blackbox.series | 7df03d3470c3f4e0e4d7ff35da1d06b21d83e5cf7607d587c12ad3753cafd240
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda

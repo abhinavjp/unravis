@@ -22,10 +22,11 @@ import (
 // points (1 to 120, 60 unless set), the groups (1 to 4), the call limit (6 a minute, one at a time) and the allow-list of fields are the
 // ones of that code and are checked there, not here. Every flag-to-field name is data in these specs.
 const (
-	bbIDUsage    = "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
-	bbHostUsage  = "the host label of a saved Blackbox (its name, equal to the Salt minion id) instead of --id; give --id or --host, not both"
-	bbStartUsage = "start of the window (RFC 3339 with Z or an offset, for example 2026-12-01T08:00:00Z; a time with no zone is refused)"
-	bbEndUsage   = "end of the window (RFC 3339 with Z or an offset); the window is at most 24 hours"
+	bbIDUsage       = "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
+	bbHostUsage     = "the host label of a saved Blackbox (its name, equal to the Salt minion id) instead of --id; give --id or --host, not both"
+	bbStartUsage    = "start of the window (RFC 3339 with Z or an offset, for example 2026-12-01T08:00:00Z; a time with no zone is refused)"
+	bbRangeEndUsage = "end of the window (RFC 3339 with Z or an offset); any time after --start"
+	bbEndUsage      = "end of the window (RFC 3339 with Z or an offset); the window is at most 24 hours"
 	// bbStatusAreaUsage is the usage line of --area of the status verb (the words are statuscards.Areas).
 	bbStatusAreaUsage = "keep the card of one area only: recorder, sql, redis, mongo, disk, gaps, time or files; leave it out for every card"
 )
@@ -57,7 +58,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 	table: blackboxStatusTable}
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
-	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
+	long: "Reads the measurements of one Blackbox for any window (--start before --end; past 24 hours the answer may hold only the newest part and says which --end reads the rest), cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
 		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
@@ -75,7 +76,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Then one row per PROCESS with its PEAK CPU %. A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
 		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
-	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
+	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbRangeEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
 		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
@@ -428,6 +429,8 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		} `json:"processes"`
 		State     struct{ Label, State string } `json:"state"`
 		Truncated bool                          `json:"truncated"`
+		Warning   string                        `json:"warning"`
+		Next      *struct{ Start, End string }  `json:"next"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -438,6 +441,16 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 	}
 	if err := writeLine(w, head+"."); err != nil {
 		return err
+	}
+	if d.Warning != "" {
+		if err := writeLine(w, d.Warning); err != nil {
+			return err
+		}
+	}
+	if d.Next != nil {
+		if err := writeLine(w, "Older part not read yet (not a gap). Run again with --start "+d.Next.Start+" --end "+d.Next.End+"."); err != nil {
+			return err
+		}
 	}
 	if len(d.Lines) == 0 {
 		if err := writeLine(w, "No line matched the groups asked for in this window. A group the Blackbox does not record has no lines."); err != nil {

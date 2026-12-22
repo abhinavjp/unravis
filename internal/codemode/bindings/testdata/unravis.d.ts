@@ -1,4 +1,4 @@
-// schema_sha256: 340db12691f1368791230361706af1362d6755355260422cddc869c8599bcd91
+// schema_sha256: 1a20a49477a06b3e925e3b920cd6030f120ad82e8d1fc37bb1bea2ecaf475a2b
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2998,9 +2998,8 @@ declare namespace unravis {
   type BlackboxGetRecordOutputSuccess = BlackboxGetRecordOutputBase & Required<Pick<BlackboxGetRecordOutputBase, "area" | "basedOn" | "changes" | "counters" | "custom" | "note" | "processScope" | "selected" | "startingPoint" | "textSize">> & { error?: never };
   type BlackboxGetSeriesInput = {
     /**
-     * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
-     * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
-     * The window is half open, in UTC: the start is included and the end is not included.
+     * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is
+     * refused. Any window with end after start.
      * [format date-time]
      */
     end: string;
@@ -3082,9 +3081,8 @@ declare namespace unravis {
      */
     points?: number;
     /**
-     * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
-     * 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC.
-     * The window is half open, in UTC: the start is included and the end is not included.
+     * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is
+     * refused. Any window with end after start.
      * [format date-time]
      */
     start: string;
@@ -7044,18 +7042,20 @@ declare namespace unravis {
    */
   function blackbox_get_status(input?: BlackboxGetStatusInput): Promise<BlackboxGetStatusOutput>;
   /**
-   * Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at
-   * most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks
-   * for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds,
-   * intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in
-   * ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read,
-   * missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last}
-   * (image names seen starting since the previous process read, with the processes group; a process that
-   * starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state,
-   * truncated, read, note. A bucket with no reading is absent and listed in the line gaps (at most 20
-   * per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a
-   * record by its recordId; a point is cited as the line's recordId, @, and its time. All times in the
-   * answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * Live query. Downsampled host measurements of one Blackbox, named by id or host, for any window
+   * (start before end; past 24 hours the answer may cover only its newest part: then call again with
+   * next.start and next.end, and warning says when the window is older than the recording): 1 to 120
+   * points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at
+   * most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples,
+   * first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest,
+   * highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy,
+   * partial counts}, processes[], processStarts[] {name, samples, first, last} (image names seen
+   * starting since the previous process read, with the processes group; a process that starts and ends
+   * between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read,
+   * note. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
+   * zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its
+   * recordId; a point is cited as the line's recordId, @, and its time. All times in the answer are
+   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys

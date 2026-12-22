@@ -310,7 +310,6 @@ func TestBlackboxReadErrors(t *testing.T) {
 		{"unknown id", t0("blackbox", "status", "--id", "bb-ffffffffffffffffffffffff"), 5, "NOT_FOUND"},
 		{"end before start", t0("blackbox", "events", "--id", bbCLIID, "--start", bbEnd, "--end", bbStart), 2, "INVALID_ARGUMENT"},
 		{"window over 24 hours", t0("blackbox", "events", "--id", bbCLIID, "--start", "2026-12-01T00:00:00Z", "--end", "2026-12-02T00:00:01Z"), 2, "INVALID_ARGUMENT"},
-		{"series window over 24 hours", t0("blackbox", "series", "--id", bbCLIID, "--start", "2026-11-01T00:00:00Z", "--end", "2026-12-01T00:00:00Z", "--group", "host"), 2, "INVALID_ARGUMENT"},
 		{"unknown group", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "nope"), 2, "INVALID_ARGUMENT"},
 		{"five groups", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "host", "--group", "http", "--group", "iis", "--group", "tcp", "--group", "vm"), 2, "INVALID_ARGUMENT"},
 		{"points over 120", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "host", "--points", "121"), 2, "INVALID_ARGUMENT"},
