@@ -290,7 +290,7 @@ func (e *engine) prepare() {
 			e.recStart = r.Start.UTC()
 		}
 	}
-	// Housekeeping removals the manifest still remembers (its newest 200 events): "removed N file(s), oldest first: A to B".
+	// Housekeeping removals the manifest still remembers (its event list holds at most 200): "removed N file(s), oldest first: A to B".
 	for _, ev := range m.Events {
 		if ev.Kind != blackbox.EventHousekeeping {
 			continue
