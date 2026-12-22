@@ -246,11 +246,16 @@ func TestMachineInstallWritesTheRecordTheReaderTrusts(t *testing.T) {
 			t.Errorf("%s is not a string value: %v", name, err)
 		}
 	}
-	// A folder put back by someone else (new ID) is not trusted.
-	if err := os.RemoveAll(l.SharedRoot); err != nil {
+	// A folder put back by someone else (new ID) is not trusted. The old folder is moved aside, not deleted, until the new one exists:
+	// off Windows the folder ID is the inode, and a file system may give a deleted folder's inode to the next folder made.
+	aside := l.SharedRoot + "-old"
+	if err := os.Rename(l.SharedRoot, aside); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.f.Sec.MkdirSDDL(l.SharedRoot, SharedFolderSDDL()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(aside); err != nil {
 		t.Fatal(err)
 	}
 	_ = e.f.Sec.MkdirSDDL(l.SharedCases, SharedFolderSDDL())
