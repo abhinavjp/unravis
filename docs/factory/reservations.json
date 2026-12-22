@@ -186,6 +186,24 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-01"
+    },
+    {
+      "package": "h3-5-diag-resume",
+      "executor": "external-3",
+      "items": [
+        "BL-713"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-6-iis-folder-link",
+      "executor": "external-3",
+      "items": [
+        "SWP-1206-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }
