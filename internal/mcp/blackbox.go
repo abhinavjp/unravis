@@ -1096,10 +1096,13 @@ const bbPoolRunning = 3
 // bbPoolFailureFields are the APP_POOL_WAS totals whose step up inside the window is a failure.
 var bbPoolFailureFields = []string{"workerFailures", "workerStartupFailures", "workerPingFailures"}
 
-// bbPoolsNeedingAttentionFirst moves the http lines of pools that need attention ahead of the other pools, so the 40-line cap
-// keeps them (review R-05): a pool whose state code was anything but running at any point of the window, or whose failure
-// totals stepped up in it. The http group's own lines stay first, the pools keep name order within each rank, the lines of a
-// pool stay together, and every line of any other group keeps its place.
+// bbPoolsNeedingAttentionFirst reorders the per-pool http lines so the 40-line cap keeps what matters (review R-05, BL-1003
+// REQ-002). A pool needs attention when its state code was anything but running at any point of the window, or its failure
+// totals stepped up in it. The order is: every pool's queue size line, the pools that need attention first; then the other
+// lines of the pools that need attention; then the other pools' lines. Inside each part the lines keep the server's order
+// (field by field, pools in name order), so with the http group's three machine-wide lines the size of every pool survives for
+// up to 37 pools, and the lines of a pool that needs attention come right after the sizes. The http group's own lines stay
+// first and every line of any other group keeps its place.
 func bbPoolsNeedingAttentionFirst(lines []BlackboxLine) []BlackboxLine {
 	poolOf := func(key string) string {
 		rest, ok := strings.CutPrefix(key, "http.")
@@ -1143,24 +1146,32 @@ func bbPoolsNeedingAttentionFirst(lines []BlackboxLine) []BlackboxLine {
 	if len(attention) == 0 {
 		return lines
 	}
-	var first, rest []BlackboxLine
+	var sizesFirst, sizes, first, rest []BlackboxLine
 	start := -1 // where the pool lines begin, after the http group's own lines
 	for i, l := range lines {
-		if l.Group != "http" || poolOf(l.Key) == "" {
+		pool := poolOf(l.Key)
+		if l.Group != "http" || pool == "" {
 			continue
 		}
 		if start < 0 {
 			start = i
 		}
-		if attention[poolOf(l.Key)] {
+		switch size := strings.HasSuffix(l.Key, ".currentQueueSize"); {
+		case size && attention[pool]:
+			sizesFirst = append(sizesFirst, l)
+		case size:
+			sizes = append(sizes, l)
+		case attention[pool]:
 			first = append(first, l)
-		} else {
+		default:
 			rest = append(rest, l)
 		}
 	}
 	out := make([]BlackboxLine, 0, len(lines))
 	for i, l := range lines {
 		if i == start {
+			out = append(out, sizesFirst...)
+			out = append(out, sizes...)
 			out = append(out, first...)
 			out = append(out, rest...)
 		}

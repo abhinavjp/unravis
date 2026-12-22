@@ -1,0 +1,33 @@
+{
+  "_comment": "BL-1003 P-02: the http keys and labels of a three-pool recording with no site names recorded; one list for the server test, the MCP door test and the web card model.",
+  "totals": [
+    "http.applicationQueueRequests",
+    "http.blockedAsyncIORequests",
+    "http.blockedAsyncIORequestsPerSec"
+  ],
+  "fieldOrder": [
+    "currentQueueSize",
+    "maxQueueItemAge",
+    "rejectedRequests",
+    "arrivalRate"
+  ],
+  "pools": [
+    "DefaultAppPool",
+    "OrdersPool",
+    "api.example.com pool (blue)#2"
+  ],
+  "labels": {
+    "http.DefaultAppPool.currentQueueSize": "Requests waiting in the queue (CurrentQueueSize), pool DefaultAppPool. 0 means nothing was waiting.",
+    "http.OrdersPool.currentQueueSize": "Requests waiting in the queue (CurrentQueueSize), pool OrdersPool. 0 means nothing was waiting.",
+    "http.api.example.com pool (blue)#2.currentQueueSize": "Requests waiting in the queue (CurrentQueueSize), pool api.example.com pool (blue)#2. 0 means nothing was waiting.",
+    "http.DefaultAppPool.maxQueueItemAge": "Oldest waiting request (MaxQueueItemAge), pool DefaultAppPool. No value while nothing is waiting.",
+    "http.OrdersPool.maxQueueItemAge": "Oldest waiting request (MaxQueueItemAge), pool OrdersPool. No value while nothing is waiting.",
+    "http.api.example.com pool (blue)#2.maxQueueItemAge": "Oldest waiting request (MaxQueueItemAge), pool api.example.com pool (blue)#2. No value while nothing is waiting.",
+    "http.DefaultAppPool.rejectedRequests": "Requests turned away (RejectedRequests), pool DefaultAppPool",
+    "http.OrdersPool.rejectedRequests": "Requests turned away (RejectedRequests), pool OrdersPool",
+    "http.api.example.com pool (blue)#2.rejectedRequests": "Requests turned away (RejectedRequests), pool api.example.com pool (blue)#2",
+    "http.DefaultAppPool.arrivalRate": "New requests arriving (ArrivalRate), pool DefaultAppPool",
+    "http.OrdersPool.arrivalRate": "New requests arriving (ArrivalRate), pool OrdersPool",
+    "http.api.example.com pool (blue)#2.arrivalRate": "New requests arriving (ArrivalRate), pool api.example.com pool (blue)#2"
+  }
+}
