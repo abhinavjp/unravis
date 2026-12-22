@@ -65,8 +65,8 @@
       <textarea id="{uid}-refused-script" class="script" readonly rows={Math.min(8, section.script.split('\n').length)}>{section.script}</textarea>
     {/if}
     <div class="row">
-      {#if section.script}<button type="button" class="secondary-button" onclick={() => void copyScript(section.script)}>{T.copy}</button>{/if}
-      <button type="button" class="primary-button" disabled={busy !== ''} onclick={() => void checkAgain()}>{busy === 'check' ? T.checkingAgain : T.checkAgain}</button>
+      {#if section.script}<button type="button" class="secondary-button" data-sqlc-copy-refused onclick={() => void copyScript(section.script)}>{T.copy}</button>{/if}
+      <button type="button" class="primary-button" data-sqlc-check-again disabled={busy !== ''} onclick={() => void checkAgain()}>{busy === 'check' ? T.checkingAgain : T.checkAgain}</button>
       <span class="note" role="status">{copyNote}</span>
     </div>
   {/if}
@@ -75,7 +75,7 @@
 
   {#if section.canTurnOn}
     <div class="row">
-      <button type="button" class="primary-button" disabled={busy !== ''} onclick={() => void turnOn(false)}>{busy === 'on' ? T.turningOn : T.turnOnWindows}</button>
+      <button type="button" class="primary-button" data-sqlc-turn-on disabled={busy !== ''} onclick={() => void turnOn(false)}>{busy === 'on' ? T.turningOn : T.turnOnWindows}</button>
     </div>
     <p class="note">{T.oneApproval}</p>
     <p class="note">{T.startsStandard}</p>
@@ -86,8 +86,8 @@
     <label class="script-label" for="{uid}-grant">{T.scriptLabel}</label>
     <textarea id="{uid}-grant" class="script" readonly rows={Math.min(8, grant.split('\n').length)}>{grant}</textarea>
     <div class="row">
-      <button type="button" class="secondary-button" onclick={() => void copyScript(grant)}>{T.copy}</button>
-      <button type="button" class="primary-button" disabled={busy !== ''} onclick={() => void turnOn(true)}>{T.windowsRan}</button>
+      <button type="button" class="secondary-button" data-sqlc-copy-grant onclick={() => void copyScript(grant)}>{T.copy}</button>
+      <button type="button" class="primary-button" data-sqlc-ran-it disabled={busy !== ''} onclick={() => void turnOn(true)}>{T.windowsRan}</button>
       <span class="note" role="status">{copyNote}</span>
     </div>
     <p class="note">{T.windowsScriptIntro}</p>

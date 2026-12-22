@@ -261,6 +261,17 @@ func TestBBCK8CLIFixScript(t *testing.T) {
 	if bad := o.run("blackbox", "fix-script", "sql", "--why", bbc8TypedByUser); bad.code != 2 || strings.Contains(bad.out+bad.err, bbc8TypedByUser) {
 		t.Errorf("a wrong why: %+v", bad)
 	}
+	// FID-24: --login names the recorder's SQL login in the grant; a name that cannot be written safely is a usage error.
+	l := data(t, o.run("blackbox", "fix-script", "sql", "--login", "a]b", "-o", "json"))
+	if s, _ := l["script"].(string); strings.Count(s, "TO [a]]b];") != 2 || strings.Contains(s, "UnravisBlackboxSql") {
+		t.Errorf("login json: %v", l)
+	}
+	if bad := o.run("blackbox", "fix-script", "sql", "--login", "x]; DROP LOGIN sa; --"); bad.code != 2 || strings.Contains(bad.out+bad.err, "DROP LOGIN") {
+		t.Errorf("a hostile login: %+v", bad)
+	}
+	if bad := o.run("blackbox", "fix-script", "redis", "--login", "blackbox_reader"); bad.code != 2 {
+		t.Errorf("login on redis: %+v", bad)
+	}
 	if d.count() != 0 {
 		t.Errorf("fix-script reached the dashboard: %v", d.hits)
 	}

@@ -1,6 +1,6 @@
 import { extraCountersProblem, type Settings } from './blackbox';
 import { levelOf } from './blackboxLevels';
-import { RECORDER_COLLECTORS, type Selection } from './blackboxChecks';
+import { recorderCollectorsOf, type Catalog, type Selection } from './blackboxChecks';
 
 export const DEFAULT_LOG_FOLDER = 'C:\\inetpub\\logs\\LogFiles';
 export const captureLines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -13,10 +13,10 @@ export function captureProblem(selection: Selection, fields: RecorderFields): 'f
   return null;
 }
 
-export function settingsWithCapture(settings: Settings, selection: Selection, fields: RecorderFields): Settings {
+export function settingsWithCapture(catalog: Catalog, settings: Settings, selection: Selection, fields: RecorderFields): Settings {
   const { ticks } = selection;
   const collectors = { ...settings.collectors };
-  for (const [row, id] of Object.entries(RECORDER_COLLECTORS)) {
+  for (const [row, id] of Object.entries(recorderCollectorsOf(catalog))) {
     if (ticks[row]) delete collectors[id];
     else collectors[id] = { ...collectors[id], on: false };
   }

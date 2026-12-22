@@ -98,7 +98,7 @@
     <label for="{uid}-pass">{labels.password}</label>
     <div class="cred-row">
       <input id="{uid}-pass" type={shown ? 'text' : 'password'} bind:value={password} oninput={onpassword} placeholder={passwordPlaceholder} autocomplete="new-password" spellcheck="false" maxlength="500" onkeydown={onkey} />
-      {#if reveal}<button type="button" class="quiet-button" aria-pressed={shown} onclick={() => { shown = !shown; }}>{shown ? SOURCES_TEXT.mongoHidePassword : SOURCES_TEXT.mongoShowPassword}</button>{/if}
+      {#if reveal}<button type="button" class="quiet-button" data-reveal-password aria-pressed={shown} onclick={() => { shown = !shown; }}>{shown ? SOURCES_TEXT.mongoHidePassword : SOURCES_TEXT.mongoShowPassword}</button>{/if}
     </div>
   </div>
   {#if !moreOptions}{@render authField()}{/if}

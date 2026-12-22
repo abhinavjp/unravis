@@ -66,6 +66,9 @@ type Item struct {
 	Tag        string `json:"tag"`
 	// RecorderIDs are the recorder ids one tick stands for, when it is more than its own id.
 	RecorderIDs []string `json:"recorderIds,omitempty"`
+	// Collector is the recorder collector a Recorder row switches (for example "web.iislog"). Only Recorder rows carry one; an absent
+	// collector entry in the saved settings is on. Every door reads the row-to-collector map from here, never from its own list.
+	Collector string `json:"collector,omitempty"`
 }
 
 // StartingPoint is a named set of ticks (Standard, Everything, Deep, Recommended, Light).
@@ -240,6 +243,9 @@ func validateArea(name string, a AreaCatalog) error {
 		}
 		if i.Label == "" || i.Plain == "" {
 			return fmt.Errorf("%s: item %q has no label or no plain words", name, i.ID)
+		}
+		if i.Collector != "" && name != AreaRecorder {
+			return fmt.Errorf("%s: item %q names collector %q, but only Recorder rows switch a collector", name, i.ID, i.Collector)
 		}
 	}
 	for _, i := range a.Items {

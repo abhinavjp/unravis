@@ -523,7 +523,12 @@ func wireData(f runFlags, demoCfg demoSettings, getenv func(string) string) (dat
 		repo = audit.NewDemoWithPatterns(demoCfg.now)
 	} else {
 		saved = wireSaved(getenv, storageFor(getenv))
-		repo = saved.auditRepo(store.New(storeOptions(f)...))
+		storeOpts := storeOptions(f)
+		if book := openMongoVersions(getenv); book != nil {
+			storeOpts = append(storeOpts, store.WithMongoVersionBook(book))
+			serverOptions = append(serverOptions, server.WithMongoVersions(book))
+		}
+		repo = saved.auditRepo(store.New(storeOpts...))
 		serverOptions = append(serverOptions, saved.options...)
 		if links := openSourceLinks(getenv); links != nil {
 			serverOptions = append(serverOptions, server.WithSourceLinks(links))

@@ -1,0 +1,274 @@
+{
+  "schema": 1,
+  "item": "bbmx-2",
+  "title": "BBMX-2 shrink the button-coverage allow list",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:65a6c87"
+          ],
+          "rev": "65a6c8776cbbbfd92ce1d01ea66921602a752009",
+          "at": "2026-12-17T02:46:43.677Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:65a6c87"
+          ],
+          "rev": "65a6c8776cbbbfd92ce1d01ea66921602a752009",
+          "at": "2026-12-17T02:46:48.294Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0e2ac4c"
+          ],
+          "rev": "0e2ac4cf72d6bab7f296766bb97b5e84ac3782ee",
+          "at": "2026-12-17T03:00:35.696Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0e2ac4c"
+          ],
+          "rev": "0e2ac4cf72d6bab7f296766bb97b5e84ac3782ee",
+          "at": "2026-12-17T03:00:41.077Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ffdb952"
+          ],
+          "rev": "ffdb952528ca10d6f7c64847ab92e03bdfceb2ce",
+          "at": "2026-12-17T03:12:28.200Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ffdb952"
+          ],
+          "rev": "ffdb952528ca10d6f7c64847ab92e03bdfceb2ce",
+          "at": "2026-12-17T03:12:33.191Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:db23d2a"
+          ],
+          "rev": "db23d2a38e32d6edd0c56ffac329ef0a7d8b9052",
+          "at": "2026-12-17T04:31:34.111Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:db23d2a"
+          ],
+          "rev": "db23d2a38e32d6edd0c56ffac329ef0a7d8b9052",
+          "at": "2026-12-17T04:31:38.672Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:434943b"
+          ],
+          "rev": "434943b462d380d1b743c5195c8b85efed8e6a2d",
+          "at": "2026-12-17T05:51:09.937Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:434943b"
+          ],
+          "rev": "434943b462d380d1b743c5195c8b85efed8e6a2d",
+          "at": "2026-12-17T05:51:14.426Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T05:51:14.426Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-17T02:21:13.694Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BBMX-2 shrink the button-coverage allow list"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-17T02:21:13.694Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bbmx-2\",\"thread\":null,\"backlog\":[\"BBMX-2\"]}"
+    },
+    {
+      "at": "2026-12-17T02:46:43.677Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T02:46:48.294Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T03:00:35.696Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T03:00:41.077Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T03:12:28.200Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T03:12:33.191Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T04:31:34.111Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T04:31:38.672Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T05:51:09.937Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T05:51:14.426Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bbmx-2",
+    "thread": null,
+    "backlog": [
+      "BBMX-2"
+    ]
+  }
+}

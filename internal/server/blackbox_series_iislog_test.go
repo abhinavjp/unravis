@@ -353,3 +353,44 @@ func TestIISLogSeriesAdversarialRows(t *testing.T) {
 		t.Fatalf("label %+v", l)
 	}
 }
+
+// The group's own cap holds the worst case: 32 sites with every field and every flag, plus every group line (cover, omitted and
+// the three left-out counts). A cap that forgot a group line would truncate the answer and drop a left-out count.
+func TestIISLogSeriesCapHoldsEverySiteLineAndEveryGroupLine(t *testing.T) {
+	start := time.Date(2026, 12, 6, 6, 0, 0, 0, time.UTC)
+	win := bbWindow{Start: start, End: start.Add(2 * time.Minute)}
+	flags := []string{blackbox.IISLogFlagReset, blackbox.IISLogFlagRollover, blackbox.IISLogFlagNoTime, blackbox.IISLogFlagUnverified, blackbox.IISLogFlagBehind, blackbox.IISLogFlagUnreadable}
+	var sites []blackbox.IISLogSite
+	for id := 1; id <= 32; id++ {
+		sites = append(sites, blackbox.IISLogSite{
+			Name:         fmt.Sprintf("W3SVC%d", id),
+			IISLogCounts: &blackbox.IISLogCounts{Requests: 10, Status2xx: 1, Status3xx: 1, Status4xx: 1, Status5xx: 1, Status500: 1, Status502: 1, Status503: 1, Status504: 1},
+			IISLogTimes:  &blackbox.IISLogTimes{Timed: 10, Over1s: 1, Over5s: 1, Over30s: 1, P50Ms: 1, P95Ms: 2, P99Ms: 3, MaxMs: 4},
+			Skipped:      1, BehindBytes: 1, Flags: flags,
+		})
+	}
+	var with []blackbox.Sample
+	for i := 0; i < 4; i++ {
+		ts := start.Add(time.Duration(i) * 30 * time.Second)
+		with = append(with, iisLogSample(ts, i, &blackbox.IISLogGroup{CoverSec: 30, Omitted: 3, LeftOut: &blackbox.IISLogLeftOut{NotDaily: 1, Off: 1, Central: 1}, Sites: sites}))
+	}
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, with, blackbox.ReadReport{}, blackbox.StateInfo{}, win, 4)
+	n, have := 0, map[string]bool{}
+	for _, l := range ans.Lines {
+		if l.Group == "iisLog" {
+			n++
+			have[l.Key] = true
+		}
+	}
+	if ans.Truncated {
+		t.Errorf("the worst case truncated the answer (%d iisLog lines, cap %d)", n, bbIISLogMaxKeys)
+	}
+	for _, g := range bbIISLogGroupLines {
+		if !have["iisLog."+g.suffix] {
+			t.Errorf("group line iisLog.%s was lost", g.suffix)
+		}
+	}
+	if n != bbIISLogMaxKeys {
+		t.Errorf("%d iisLog lines, the cap is %d", n, bbIISLogMaxKeys)
+	}
+}

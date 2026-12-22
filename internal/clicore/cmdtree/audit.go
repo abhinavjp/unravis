@@ -410,7 +410,7 @@ func (st *state) sourcesCmd() *cobra.Command {
 	})
 	g.AddCommand(st.sourcesDetailCmds()...)
 	g.AddCommand(sourcesScanSpec.command(st))
-	g.AddCommand(st.importListCmd(), st.aiReadableCmd())
+	g.AddCommand(st.importListCmd(), st.aiReadableCmd(), st.mongoVersionsCmd())
 	return g
 }
 
