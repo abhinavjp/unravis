@@ -97,7 +97,12 @@ var stableTypes = map[string]map[string]any{
 		"kind": jsonType("string"), "target": jsonType("string"), "ok": jsonType("boolean"), "reasonCode": jsonType("string"), "plain": jsonType("string"), "nextStep": jsonType("object"),
 		"version": jsonType("string"), "tookMs": jsonType("integer"), "note": jsonType("string"),
 	},
-	"connections_list":        {"connections": jsonType("array"), "unreadable": jsonType("array"), "note": jsonType("string")},
+	"connections_list":             {"connections": jsonType("array"), "unreadable": jsonType("array"), "note": jsonType("string")},
+	"connections_get_grant_script": {"kind": jsonType("string"), "sqlVersion": jsonType("string"), "script": jsonType("string"), "note": jsonType("string")},
+	"connections_check_access": {
+		"ready": jsonType("boolean"), "verdict": jsonType("string"), "reached": jsonType("boolean"), "version": jsonType("string"), "checks": jsonType("array"),
+		"writableDatabases": jsonType("integer"), "writableNames": jsonType("array"), "script": jsonType("string"), "note": jsonType("string"),
+	},
 	"connections_forget":      {"kind": jsonType("string"), "found": jsonType("boolean"), "applied": jsonType("boolean"), "note": jsonType("string")},
 	"blackbox_get_fix_script": {"kind": jsonType("string"), "why": jsonType("string"), "steps": jsonType("array"), "script": jsonType("string"), "note": jsonType("string")},
 	"blackbox_doctor": {

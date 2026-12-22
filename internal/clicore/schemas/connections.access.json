@@ -1,0 +1,86 @@
+{
+  "operation": "connections.access",
+  "description": "The access check of the Connections drawer for a saved SQL Server connection, by name. The Unravis app signs in with the password it holds; none is sent or returned. Read statements only. It runs the tool connections_check_access of the MCP bridge: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "connection"
+    ],
+    "properties": {
+      "connection": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "the name of a saved SQL Server connection, as 'unravis connections list' shows it"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "ready",
+      "verdict",
+      "reached",
+      "version",
+      "checks",
+      "writableDatabases",
+      "writableNames",
+      "script",
+      "note"
+    ],
+    "properties": {
+      "ready": {
+        "type": "boolean"
+      },
+      "verdict": {
+        "type": "string"
+      },
+      "reached": {
+        "type": "boolean"
+      },
+      "version": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "array"
+      },
+      "writableDatabases": {
+        "type": "integer"
+      },
+      "writableNames": {
+        "type": "array"
+      },
+      "script": {
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections access \"Prod SQL\""
+    },
+    {
+      "command": "unravis connections access \"Prod SQL\" -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

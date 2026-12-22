@@ -196,6 +196,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"connections", "unreadable", "note"},
 		hint:      "ask for one kind with kind",
 	},
+	"connections_get_grant_script": {
+		stable: []string{"kind", "sqlVersion", "script", "note"},
+	},
+	"connections_check_access": {
+		untrusted: []string{"version", "writableNames[]", "script"},
+		stable:    []string{"ready", "verdict", "reached", "version", "checks", "writableDatabases", "writableNames", "script", "note"},
+	},
 	"connections_forget": {
 		stable: []string{"kind", "found", "applied", "note"},
 	},

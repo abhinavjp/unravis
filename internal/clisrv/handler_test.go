@@ -177,12 +177,14 @@ func TestBBCK8ConnectionOpsRunTheMCPTools(t *testing.T) {
 		{"blackbox.check.saved", `{"kind":"redis","connection":"cache one"}`},
 		{"connections.list", `{"kind":"mongo"}`},
 		{"connections.forget.plan", `{"kind":"sql","connection":"old"}`},
+		{"connections.grantscript", `{"kind":"mongo"}`},
+		{"connections.access", `{"connection":"old"}`},
 	} {
 		if r := op(t, h, tc.op, tc.args); !r.OK {
 			t.Fatalf("%s: %+v", tc.op, r)
 		}
 	}
-	if got := strings.Join(tools, ","); got != "blackbox_get_fix_script,blackbox_check_connection,connections_list,connections_forget" {
+	if got := strings.Join(tools, ","); got != "blackbox_get_fix_script,blackbox_check_connection,connections_list,connections_forget,connections_get_grant_script,connections_check_access" {
 		t.Errorf("tools %s", got)
 	}
 	if seen[1] != `{"kind":"redis","connection":"cache one"}` {

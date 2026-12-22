@@ -57,7 +57,9 @@ unravis code run | --allow-identifiers bool, --case string, --code string, --rea
 unravis code types | 
 unravis code | 
 unravis completion | 
+unravis connections access | 
 unravis connections forget | --yes bool
+unravis connections grant-script | --database string, --login string, --sql-version string
 unravis connections list | --kind string
 unravis connections save | 
 unravis connections | 

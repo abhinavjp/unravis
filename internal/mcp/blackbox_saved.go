@@ -12,8 +12,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
+	"api-audit-explorer/internal/dbhealth"
+	"api-audit-explorer/internal/sqlaccess"
 )
 
 // BBCK-8 and BBRS-3: four Blackbox tools that work with the connections the Unravis app has already saved, without ever taking, holding or
@@ -25,15 +28,29 @@ import (
 //   - connections_list lists the saved connections by kind, name, host, port and user. Nothing else of a saved connection is read.
 //   - connections_forget PLANS the forgetting of one saved connection and removes nothing: the saved connections are the person's own
 //     credentials, and forgetting one stays in the app window (BBM-1), the same as blackbox_set_record.
+//   - connections_get_grant_script (BL-1070) returns the read-only grant script of the Connections drawer, from the same dbhealth functions
+//     the screen's route (/api/grant-scripts) calls. It needs no network and takes no password.
+//   - connections_check_access (BL-1070) runs the drawer's access check with a saved SQL Server login: only the saved id is sent, and the
+//     app supplies the password it holds.
 //   - blackbox_get_fix_script returns the step list and the script of a card's fix, from the Go source the window's help is checked against.
 //     The script holds placeholders and prompts only. It needs no network.
 //
-// Saving a connection takes a password, so there is no tool for it: the command line says so and points to the window. All four go through
-// the Blackbox tools' own limits (one call at a time, six a minute, refused on a scoped bridge) and through an allow-list of four routes.
+// Saving a connection takes a password, so there is no tool for it: the command line says so and points to the window. All of them go through
+// the Blackbox tools' own limits (one call at a time, six a minute, refused on a scoped bridge) and through an allow-list of five routes.
 
 const (
 	bbcMaxConnections = 100 // saved connections returned per kind
 	bbcNameMax        = 120 // runes of a saved name the tools accept
+	bbcScriptNameMax  = 256 // bytes of a login or database name of a grant script, the screen route's limit
+)
+
+// The kinds of connections_get_grant_script: the two the Connections drawer offers a grant script for.
+var bbcGrantKinds = []string{statuscards.KindSQL, statuscards.KindMongo}
+
+const (
+	bbcMaxWritableNames = 10
+	bbcMaxAccessChecks  = 20
+	bbcScriptMax        = 16 << 10
 )
 
 type bbcOp int
@@ -43,6 +60,7 @@ const (
 	bbcListRedis
 	bbcListMongo
 	bbcCheckSaved
+	bbcAccessSQL
 )
 
 // bbcOps is the whole allow-list of these tools. The paths are written in two parts, like bbPath: internal/clicore/cmdtree scans this package
@@ -52,6 +70,7 @@ var bbcOps = map[bbcOp]struct{ method, path string }{
 	bbcListRedis:  {http.MethodGet, "/api" + "/redis-connections"},
 	bbcListMongo:  {http.MethodGet, "/api" + "/connections/recent"},
 	bbcCheckSaved: {http.MethodPost, "/api" + "/blackbox/check-saved"},
+	bbcAccessSQL:  {http.MethodPost, "/api" + "/sql-connections/access"},
 }
 
 var bbcListOf = map[string]bbcOp{statuscards.KindSQL: bbcListSQL, statuscards.KindRedis: bbcListRedis, statuscards.KindMongo: bbcListMongo}
@@ -72,6 +91,23 @@ func bbcFailure(status int, _ []byte) error {
 	return nil
 }
 
+// bbcAccessFailure is the failure of the access check route. Nothing the server wrote is repeated.
+func bbcAccessFailure(status int, body []byte) error {
+	switch status {
+	case http.StatusNotFound:
+		return coded(CodeNotFound, "That saved connection is no longer there. Use connections_list to see the saved names.")
+	case http.StatusBadRequest:
+		var refused struct {
+			Code string `json:"code"`
+		}
+		if json.Unmarshal(body, &refused) == nil && refused.Code == bbsql.CodeTrustNotThisPC {
+			return coded(CodeInvalidArguments, "That saved connection has \"Trust server certificate\" on for a server that is not this PC, so it is not checked. In the Unravis app, edit the connection, turn that off, and install the server's certificate (or the authority that issued it) on this PC.")
+		}
+		return coded(CodeInvalidArguments, "That saved connection cannot be checked as it is saved (for example it trusts the certificate of a server on another PC). Open it in the Unravis app and test it there.")
+	}
+	return bbcFailure(status, body)
+}
+
 // bbcSend is the one way these tools reach the dashboard. The caller holds the limiter slot and has passed the scope check.
 func (b *Bridge) bbcSend(ctx context.Context, op bbcOp, input, out any) error {
 	spec, ok := bbcOps[op]
@@ -85,7 +121,11 @@ func (b *Bridge) bbcSend(ctx context.Context, op bbcOp, input, out any) error {
 			return coded(CodeInternal, "invalid Blackbox request")
 		}
 	}
-	return b.sendWith(ctx, spec.method, spec.path, payload, out, bbcFailure)
+	failure := bbcFailure
+	if op == bbcAccessSQL {
+		failure = bbcAccessFailure
+	}
+	return b.sendWith(ctx, spec.method, spec.path, payload, out, failure)
 }
 
 // ---- what the tools return: MCP-owned structs, the allow-list ----
@@ -121,6 +161,19 @@ type bbcCheckBody struct {
 	Kind    string `json:"kind"`
 	SavedID string `json:"savedId,omitempty"`
 	ThisPC  bool   `json:"thisPc,omitempty"`
+}
+
+// bbcAccessBody is what is sent to the access check route: the id of a saved connection and nothing else.
+type bbcAccessBody struct {
+	SavedID string `json:"savedId"`
+}
+
+// BlackboxAccessCheck is one line of the access check. state is passed, failed, warning or skipped; label and detail are fixed sentences.
+type BlackboxAccessCheck struct {
+	ID     string `json:"id"`
+	State  string `json:"state"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
 }
 
 type bbcNextStep struct {
@@ -394,6 +447,96 @@ func (b *Bridge) blackboxGetFixScript(_ context.Context, raw json.RawMessage) (a
 	}, nil
 }
 
+func (b *Bridge) connectionsGetGrantScript(_ context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		Kind       string  `json:"kind"`
+		SQLVersion *string `json:"sqlVersion"`
+		Login      string  `json:"login"`
+		Database   string  `json:"database"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(bbcGrantKinds, args.Kind) {
+		return nil, coded(CodeInvalidArguments, "kind must be one of: "+strings.Join(bbcGrantKinds, ", "))
+	}
+	if len(args.Login) > bbcScriptNameMax || len(args.Database) > bbcScriptNameMax {
+		return nil, coded(CodeInvalidArguments, "login and database may each be at most 256 bytes")
+	}
+	version, script := "", ""
+	if args.Kind == statuscards.KindSQL {
+		era, ok := dbhealth.Era2022, true // the screen's default
+		if args.SQLVersion != nil {
+			era, ok = dbhealth.ParseEra(*args.SQLVersion)
+		}
+		if !ok {
+			return nil, coded(CodeInvalidArguments, "sqlVersion must be 2019 or 2022")
+		}
+		version, script = string(era), dbhealth.SQLGrantScript(era, args.Login, args.Database)
+	} else {
+		if args.SQLVersion != nil {
+			return nil, coded(CodeInvalidArguments, "sqlVersion is for SQL Server only")
+		}
+		script = dbhealth.MongoGrantScript(args.Login, args.Database)
+	}
+	release, err := b.bbAcquire(true)
+	if err != nil {
+		return nil, err
+	}
+	release()
+	return map[string]any{
+		"kind": args.Kind, "sqlVersion": version, "script": script,
+		"note": "The text the Connections drawer of the Unravis app shows, for a database administrator to run: nothing was run and no server was read. It holds no password. A login or database name that is left out, or cannot be written safely, is a placeholder to replace in the script.",
+	}, nil
+}
+
+func (b *Bridge) connectionsCheckAccess(ctx context.Context, raw json.RawMessage) (any, error) {
+	var args struct {
+		Connection string `json:"connection"`
+	}
+	if err := b.bbArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	name := strings.TrimSpace(args.Connection)
+	if err := bbcName(name); err != nil {
+		return nil, err
+	}
+	release, err := b.bbAcquire(true)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	e, err := b.bbcResolve(ctx, statuscards.KindSQL, name)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, coded(CodeNotFound, "No saved SQL Server connection has that name. Use connections_list to see the saved names.")
+	}
+	var in sqlaccess.Report
+	if err := b.bbcSend(ctx, bbcAccessSQL, bbcAccessBody{SavedID: e.id}, &in); err != nil {
+		return nil, err
+	}
+	checks := []BlackboxAccessCheck{}
+	for _, c := range capSlice(in.Checks, bbcMaxAccessChecks) {
+		checks = append(checks, BlackboxAccessCheck{ID: cleanText(c.ID), State: cleanText(c.State), Label: cleanText(c.Label), Detail: cleanText(c.Detail)})
+	}
+	writable := []string{}
+	for _, n := range capSlice(in.WritableNames, bbcMaxWritableNames) {
+		writable = append(writable, cleanText(n))
+	}
+	// The script keeps its line breaks: cleanText would fold it into its first comment line.
+	script := in.Script
+	if len(script) > bbcScriptMax {
+		return nil, coded(CodeInternal, "The access check answered with a script that is too long to return.")
+	}
+	return map[string]any{
+		"ready": in.Ready, "verdict": cleanText(in.Verdict), "reached": in.Reached, "version": cleanText(in.Version), "checks": checks,
+		"writableDatabases": in.WritableDatabases, "writableNames": writable, "script": script,
+		"note": "The access check of the Unravis app with a saved SQL Server connection: it signs in with the login the app holds for it (no password was sent here and none is returned), reads the login's rights and the activity views, and changes nothing. verdict is ready, needs-grant, too-many-rights or unreadable. script is empty unless a right is missing; it grants what the Blackbox needs and a person runs it.",
+	}, nil
+}
+
 // ---- catalog ----
 
 func connectionTools() []map[string]any {
@@ -428,6 +571,15 @@ func connectionTools() []map[string]any {
 			object(map[string]any{"kind": kind("One kind; leave out for all three")})},
 		{"connections_forget", "Live query. PLAN ONLY: says whether a saved connection of that kind has that name, and removes nothing. Forgetting a saved connection is done in the Unravis app. " + common,
 			object(map[string]any{"kind": kind("Which database"), "connection": name("The name of a saved connection, from connections_list")}, "kind", "connection")},
+		{"connections_get_grant_script", "Live query. The read-only grant script the Connections drawer of the Unravis app shows for SQL Server (kind sql) or MongoDB (kind mongo): text for a database administrator to run, never run by Unravis. This is the sign-in Unravis itself reads with; blackbox_get_fix_script is the different script for the Blackbox recorder's login. No server is read. " + common,
+			object(map[string]any{
+				"kind":       map[string]any{"type": "string", "enum": []any{statuscards.KindSQL, statuscards.KindMongo}, "description": "sql (SQL Server) or mongo (MongoDB)"},
+				"sqlVersion": map[string]any{"type": "string", "enum": []any{string(dbhealth.Era2019), string(dbhealth.Era2022)}, "description": "SQL Server only: 2022 (default, 2022 or later) or 2019 (2019 or earlier)"},
+				"login":      map[string]any{"type": "string", "maxLength": bbcScriptNameMax, "description": "The login name the script grants to; a placeholder when left out"},
+				"database":   map[string]any{"type": "string", "maxLength": bbcScriptNameMax, "description": "The application (SQL Server) or audit (MongoDB) database; a placeholder or default when left out"},
+			}, "kind")},
+		{"connections_check_access", "Live query. The access check of the Connections drawer for a saved SQL Server connection (by name, from connections_list): can this login be used to read the server, does it hold no more rights than needed, which databases can it change, and the grant to run for a missing right. It signs in with the password the Unravis app holds: do not send a password. Sends read statements only and changes nothing. " + common,
+			object(map[string]any{"connection": name("The name of a saved SQL Server connection, from connections_list")}, "connection")},
 	}
 	out := make([]map[string]any, 0, len(defs))
 	for _, d := range defs {

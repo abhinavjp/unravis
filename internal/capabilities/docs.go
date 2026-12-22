@@ -263,6 +263,20 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"passwords, connection strings and ids"},
 	},
+	"connections_get_grant_script": {
+		Summary: "Give the read-only grant script the Connections drawer shows for SQL Server or MongoDB, for a database administrator to run.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"kind":"sql","login":"audit_reader","database":"AppDb"}`,
+		Limits:  []string{"text only: nothing is run and no server is read", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords: none is accepted and the script holds none"},
+	},
+	"connections_check_access": {
+		Summary: "Check what a saved SQL Server login may read and change, by the connection's name, and give the grant for a missing right.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"connection":"Prod SQL"}`,
+		Limits:  []string{"a saved SQL Server connection only: MongoDB and Redis have no access check", "read statements only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords, connection strings, addresses and ids: none is accepted or returned"},
+	},
 	"connections_forget": {
 		Summary: "Say whether a saved connection of that kind has that name. It plans only and removes nothing: a saved connection is forgotten in the Blackbox page of the app.",
 		Needs:   []string{"app", "blackbox"},
@@ -748,6 +762,18 @@ var cmdDocs = map[string]cmdDoc{
 	"connections save": {
 		Example: "unravis connections save",
 		Refuses: []string{"always: a connection holds a password, so it is saved in the app, never by a command, a tool or a script"},
+	},
+	"connections grant-script": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis connections grant-script sql --login audit_reader --database AppDb",
+		Limits:  []string{"text only: nothing is run and no server is read", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords: none is accepted and the script holds none"},
+	},
+	"connections access": {
+		Needs:   []string{"blackbox"},
+		Example: `unravis connections access "Prod SQL" -o json`,
+		Limits:  []string{"a saved SQL Server connection only", "read statements only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"passwords, connection strings and ids"},
 	},
 	"connections forget": {
 		Needs:   []string{"blackbox"},

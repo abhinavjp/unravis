@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "headline": "Grant script and login check by command",
+  "highlights": [
+    {
+      "label": "Connections",
+      "text": "You can now get the database grant script and check a saved SQL Server sign-in without opening the app's forms, also from your AI tools. No password is typed."
+    }
+  ],
+  "changes": ["Commands for the grant script and the access check, with matching AI tools"]
+}

@@ -18,6 +18,8 @@ import (
 //	unravis connections list [--kind KIND]            the saved connections by name, host, port and user
 //	unravis connections save                          a documented refusal: a connection holds a password, which is typed in the window
 //	unravis connections forget KIND NAME [--yes]      says if a saved connection has that name; it removes nothing
+//	unravis connections grant-script KIND             the read-only grant script of the Connections drawer (BL-1070, text only)
+//	unravis connections access NAME                   the drawer's access check of a saved SQL Server connection (BL-1070)
 //
 // BBRS-3 decision: the command line, the AI tools and Code Mode NEVER take a password, in an argument, a file, the input or a prompt. A
 // saved connection is made, changed and removed in the Blackbox page of the Unravis app, where the password is typed into a field of the
@@ -395,6 +397,151 @@ func (st *state) connectionsForgetCmd() *cobra.Command {
 	return cmd
 }
 
+// ---- grant-script and access (BL-1070) ----
+
+var bbGrantOp = "connections.grantscript"
+
+func (st *state) connectionsGrantScriptCmd() *cobra.Command {
+	var login, database, sqlVersion string
+	cmd := &cobra.Command{
+		Use:   "grant-script KIND [--login NAME] [--database NAME] [--sql-version 2019|2022]",
+		Short: "The read-only grant script for the sign-in Unravis reads with (text only)",
+		Long: "Prints the grant script the Connections drawer of the Unravis app shows, for a database administrator to run. KIND is sql (SQL Server) or mongo (MongoDB). " +
+			"It is for the sign-in Unravis itself reads with. 'unravis blackbox fix-script' is the different script for the login of the Blackbox recorder, and 'unravis connections access' prints only the grants one saved login is missing. " +
+			"Nothing is run by this command and no server is read: it only prints text. It holds no password. A login or database name that is left out, or cannot be written safely, is a placeholder to replace before the script is run. " +
+			"For sql, --sql-version is 2022 (the default, SQL Server 2022 or later) or 2019 (2019 or earlier); it is not for mongo. " +
+			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and the options.\n\n" +
+			"Output: the script text only, line by line, so it can be saved to a file. With -o json it prints the same data as the MCP tool connections_get_grant_script (kind, sqlVersion, script, note)." +
+			bbcExits + "\n\nExamples:\n  unravis connections grant-script sql\n  unravis connections grant-script sql --sql-version 2019 --login audit_reader --database AppDb\n  unravis connections grant-script mongo --login auditReader --database Audit -o json",
+		Args:        cobra.MaximumNArgs(1),
+		Annotations: online(bbGrantOp, ""),
+		RunE: func(c *cobra.Command, args []string) error {
+			if st.opts.request != "" && len(args) > 0 {
+				return usage("--request cannot be combined with a kind.")
+			}
+			a, err := st.requestOr(c, []string{"login", "database", "sql-version"}, func() (json.RawMessage, error) {
+				if len(args) != 1 || (args[0] != statuscards.KindSQL && args[0] != statuscards.KindMongo) {
+					return nil, usage("connections grant-script needs the kind first: sql or mongo.")
+				}
+				body := map[string]any{"kind": args[0]}
+				for _, f := range [][3]string{{"login", "login", login}, {"database", "database", database}, {"sql-version", "sqlVersion", sqlVersion}} {
+					text, set, err := bbcFlagText(c, f[0], f[2])
+					if err != nil {
+						return nil, err
+					}
+					if set {
+						body[f[1]] = text
+					}
+				}
+				return json.Marshal(body)
+			})
+			if err != nil {
+				return err
+			}
+			return st.runOp(bbGrantOp, a, connectionsGrantTable)
+		},
+	}
+	cmd.Flags().StringVar(&login, "login", "", "the login name the script grants to (never a password)")
+	cmd.Flags().StringVar(&database, "database", "", "the application (sql) or audit (mongo) database")
+	cmd.Flags().StringVar(&sqlVersion, "sql-version", "", "sql only: 2022 (default) or 2019")
+	return cmd
+}
+
+func connectionsGrantTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		Script string `json:"script"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil || d.Script == "" {
+		return pretty(w, data)
+	}
+	return writeScript(w, d.Script)
+}
+
+// writeScript writes a script line by line, without a last empty line.
+func writeScript(w io.Writer, script string) error {
+	for _, line := range strings.Split(strings.TrimRight(strings.ReplaceAll(script, "\r\n", "\n"), "\n"), "\n") {
+		if err := writeLine(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var bbAccessOp = "connections.access"
+
+func (st *state) connectionsAccessCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "access NAME",
+		Short: "Check what a saved SQL Server login may read and change (a live check)",
+		Long: "Runs the access check of the Connections drawer with a saved SQL Server connection, by the name 'unravis connections list' shows. " +
+			"It says if Unravis can read the server with it, if the login holds more rights than it needs, which databases it can change, and prints the grant to run when a right is missing. " +
+			"The Unravis app signs in with the password it holds. " + bbcNoPassword + " It sends read statements only and changes nothing. It may take up to 90 seconds. " +
+			"MongoDB and Redis have no access check: use 'unravis blackbox check KIND --connection NAME'. " +
+			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the name.\n\n" +
+			"Output: RESULT (ready, needs-grant, too-many-rights or unreadable), VERSION of the server, one line for each check (state, label, detail), the number of databases the login can change with their names, " +
+			"and, when a right is missing, the script a person runs. A check that finds a problem is still a finished check (exit 0). " +
+			"With -o json it prints the same data as the MCP tool connections_check_access (ready, verdict, reached, version, checks[], writableDatabases, writableNames[], script, note)." +
+			bbcExits + "\n\nExamples:\n  unravis connections access \"Prod SQL\"\n  unravis connections access \"Prod SQL\" -o json",
+		Args:        cobra.MaximumNArgs(1),
+		Annotations: online(bbAccessOp, DefaultServersTimeout.String()),
+		RunE: func(c *cobra.Command, args []string) error {
+			if st.opts.request != "" && len(args) > 0 {
+				return usage("--request cannot be combined with a name.")
+			}
+			a, err := st.requestOr(c, nil, func() (json.RawMessage, error) {
+				if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
+					return nil, usage("connections access needs the name of a saved SQL Server connection.")
+				}
+				return json.Marshal(map[string]any{"connection": args[0]})
+			})
+			if err != nil {
+				return err
+			}
+			return st.runOp(bbAccessOp, a, connectionsAccessTable)
+		},
+	}
+}
+
+func connectionsAccessTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		Verdict string `json:"verdict"`
+		Version string `json:"version"`
+		Checks  []struct {
+			State  string `json:"state"`
+			Label  string `json:"label"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
+		WritableDatabases int      `json:"writableDatabases"`
+		WritableNames     []string `json:"writableNames"`
+		Script            string   `json:"script"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil || d.Verdict == "" {
+		return pretty(w, data)
+	}
+	lines := []string{"Result: " + d.Verdict}
+	if d.Version != "" {
+		lines = append(lines, "Version: "+d.Version)
+	}
+	for _, c := range d.Checks {
+		lines = append(lines, "  "+c.State+"  "+c.Label+": "+c.Detail)
+	}
+	if d.WritableDatabases > 0 {
+		lines = append(lines, "Databases it can change: "+itoa(d.WritableDatabases)+" ("+strings.Join(d.WritableNames, ", ")+")")
+	}
+	if d.Script != "" {
+		lines = append(lines, "", "Script:")
+	}
+	for _, l := range lines {
+		if err := writeLine(w, l); err != nil {
+			return err
+		}
+	}
+	if d.Script == "" {
+		return nil
+	}
+	return writeScript(w, d.Script)
+}
+
 // addBlackboxConnections adds 'blackbox check' and 'blackbox fix-script' to the blackbox group.
 func (st *state) addBlackboxConnections(group *cobra.Command) {
 	group.AddCommand(st.blackboxCheckCmd(), st.blackboxFixScriptCmd())
@@ -404,6 +551,6 @@ func (st *state) addBlackboxConnections(group *cobra.Command) {
 func (st *state) connectionsCmd() *cobra.Command {
 	g := &cobra.Command{Use: "connections", Short: "The saved database connections of the Blackbox (names only, never a password)", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return st.groupHelp(c) }}
-	g.AddCommand(connectionsListSpec.command(st), st.connectionsSaveCmd(), st.connectionsForgetCmd())
+	g.AddCommand(connectionsListSpec.command(st), st.connectionsSaveCmd(), st.connectionsForgetCmd(), st.connectionsGrantScriptCmd(), st.connectionsAccessCmd())
 	return g
 }

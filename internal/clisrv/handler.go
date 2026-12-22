@@ -56,6 +56,8 @@ var blackboxTools = map[string]string{
 	"blackbox.check.saved":    "blackbox_check_connection",
 	"connections.list":        "connections_list",
 	"connections.forget.plan": "connections_forget",
+	"connections.grantscript": "connections_get_grant_script",
+	"connections.access":      "connections_check_access",
 }
 
 // serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.
@@ -330,7 +332,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "connections.access" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if rollupDeadlineOps[req.Op] {

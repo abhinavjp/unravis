@@ -1,0 +1,84 @@
+{
+  "operation": "connections.grantscript",
+  "description": "The read-only grant script the Connections drawer of the Unravis app shows, for SQL Server or MongoDB. Text only: nothing is run and no server is read. It holds no password. It runs the tool connections_get_grant_script of the MCP bridge: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "kind"
+    ],
+    "properties": {
+      "kind": {
+        "enum": [
+          "sql",
+          "mongo"
+        ],
+        "description": "sql (SQL Server) or mongo (MongoDB)"
+      },
+      "sqlVersion": {
+        "enum": [
+          "2019",
+          "2022"
+        ],
+        "description": "sql only: 2022 (default) or 2019"
+      },
+      "login": {
+        "type": "string",
+        "maxLength": 256,
+        "description": "the login name the script grants to; a placeholder when left out"
+      },
+      "database": {
+        "type": "string",
+        "maxLength": 256,
+        "description": "the application or audit database; a placeholder or default when left out"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "kind",
+      "sqlVersion",
+      "script",
+      "note"
+    ],
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "sqlVersion": {
+        "type": "string"
+      },
+      "script": {
+        "type": "string"
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections grant-script sql --login audit_reader --database AppDb"
+    },
+    {
+      "command": "unravis connections grant-script mongo -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

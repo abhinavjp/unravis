@@ -46,7 +46,9 @@ operation cases.tracing | Live query.
 operation cases.verify | Live query.
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
+operation connections.access | The access check of the Connections drawer for a saved SQL Server connection, by name.
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
+operation connections.grantscript | The read-only grant script the Connections drawer of the Unravis app shows, for SQL Server or MongoDB.
 operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
 operation diag.bundle | The status page plus the newest scrubbed lines of every readable log on this PC, in one answer to hand to w...
 operation diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
@@ -118,7 +120,9 @@ native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+native connections.access | d592b7fd11b8f70342ad31f3b755defe462c20c652deffd1f4d91ce626339510
 native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+native connections.grantscript | 7828039f9e9e32e9c351447b43480af0b08512311dff81efee7a9a3108b4c5d1
 native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
@@ -210,7 +214,9 @@ schema cases.tracing | 69caac2fc222ac7d85a75002425c4a67022efa4db84d8dba204a4d315
 schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+schema connections.access | d592b7fd11b8f70342ad31f3b755defe462c20c652deffd1f4d91ce626339510
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+schema connections.grantscript | 7828039f9e9e32e9c351447b43480af0b08512311dff81efee7a9a3108b4c5d1
 schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
@@ -354,6 +360,8 @@ matrix blackbox.fixscript | gui=allow human=allow auto=deny mcp=deny sandbox=den
 matrix blackbox.check.saved | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.forget.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.grantscript | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.access | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.save | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -438,7 +446,9 @@ command cases.tracing | unravis cases tracing
 command cases.verify | unravis cases verify
 command code.run | unravis code run
 command code.types | unravis code types
+command connections.access | unravis connections access
 command connections.forget.plan | unravis connections forget
+command connections.grantscript | unravis connections grant-script
 command connections.list | unravis connections list
 command diag.bundle | unravis diag bundle
 command diag.status | unravis diag status

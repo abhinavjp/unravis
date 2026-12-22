@@ -26,6 +26,8 @@ const (
 	bbcPlantedMongo = "PLANTED-MONGO-PASSWORD-3"
 )
 
+const bbcAccessScript = "-- Run in SSMS as an admin.\nGRANT VIEW ANY DATABASE TO [ro];\n"
+
 type bbcFake struct {
 	t      *testing.T
 	srv    *httptest.Server
@@ -96,6 +98,9 @@ func (f *bbcFake) serve(w http.ResponseWriter, r *http.Request) {
 		if reply != nil {
 			out = reply
 		}
+	case "POST /api/sql-connections/access":
+		out = map[string]any{"reached": true, "version": "16.0", "ready": false, "verdict": "needs-grant", "writableDatabases": 0, "script": bbcAccessScript,
+			"checks": []any{map[string]any{"id": "connect", "state": "passed", "label": "Reach the server and sign in", "detail": "Connected."}}}
 	default:
 		w.WriteHeader(404)
 		return
@@ -377,6 +382,9 @@ var bbcToolArgs = map[string]string{
 	"connections_forget":        `{"kind":"sql","connection":"Prod SQL"}`,
 	"blackbox_get_fix_script":   `{"kind":"redis"}`,
 	"blackbox_doctor":           `{}`,
+
+	"connections_get_grant_script": `{"kind":"sql"}`,
+	"connections_check_access":     `{"connection":"Prod SQL"}`,
 }
 
 func TestBBCK8ScopedBridgeRefusesTheConnectionTools(t *testing.T) {
