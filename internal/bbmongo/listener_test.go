@@ -45,7 +45,7 @@ func countingServer(t *testing.T) (port int, received *atomic.Int64) {
 	return ln.Addr().(*net.TCPAddr).Port, received
 }
 
-func withListenerCheck(t *testing.T, f func(net.Conn, int) error) {
+func withListenerCheck(t *testing.T, f func(net.Conn, int, time.Time) error) {
 	t.Helper()
 	old := ListenerCheck
 	ListenerCheck = f
@@ -67,7 +67,7 @@ func runHello(t *testing.T, port int, mech string) error {
 
 func TestUntrustedListenerGetsNoBytesAndIsReported(t *testing.T) {
 	port, got := countingServer(t)
-	withListenerCheck(t, func(net.Conn, int) error { return errors.New("not a service") })
+	withListenerCheck(t, func(net.Conn, int, time.Time) error { return errors.New("not a service") })
 	err := runHello(t, port, "SCRAM-SHA-256")
 	if !IsUntrusted(err) {
 		t.Fatalf("err = %v, want an untrusted listener", err)
@@ -81,7 +81,7 @@ func TestUntrustedListenerGetsNoBytesAndIsReported(t *testing.T) {
 func TestTrustedListenerIsSentTheLogin(t *testing.T) {
 	port, got := countingServer(t)
 	var checkedPort int
-	withListenerCheck(t, func(_ net.Conn, p int) error { checkedPort = p; return nil })
+	withListenerCheck(t, func(_ net.Conn, p int, _ time.Time) error { checkedPort = p; return nil })
 	err := runHello(t, port, "SCRAM-SHA-256")
 	if IsUntrusted(err) {
 		t.Fatalf("a trusted listener was reported untrusted: %v", err)
@@ -99,11 +99,11 @@ func TestRefusalDoesNotColourALaterAuthError(t *testing.T) {
 	port, _ := countingServer(t)
 	d := newDialer()
 	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	withListenerCheck(t, func(net.Conn, int) error { return errors.New("not a service") })
+	withListenerCheck(t, func(net.Conn, int, time.Time) error { return errors.New("not a service") })
 	if _, err := d.DialContext(context.Background(), "tcp", addr); !IsUntrusted(err) || !d.untrusted.Load() {
 		t.Fatalf("refused dial: err=%v flag=%v", err, d.untrusted.Load())
 	}
-	ListenerCheck = func(net.Conn, int) error { return nil }
+	ListenerCheck = func(net.Conn, int, time.Time) error { return nil }
 	conn, err := d.DialContext(context.Background(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
@@ -140,7 +140,7 @@ func TestBL1040DriverDialerAllowsOnlyPinnedEndpoint(t *testing.T) {
 		"mixed.example.test": {"127.0.0.1", "203.0.113.9"},
 	}, nil)
 	checks := 0
-	withListenerCheck(t, func(net.Conn, int) error {
+	withListenerCheck(t, func(net.Conn, int, time.Time) error {
 		checks++
 		return ErrUntrustedListener
 	})
