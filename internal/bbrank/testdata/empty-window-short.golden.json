@@ -22,6 +22,7 @@
     "items": []
   },
   "unranked": [],
+  "unrankedOmitted": 0,
   "emptyReason": "window-too-short",
   "note": "This window is shorter than 20 minutes, so there is no quiet start to compare with. Choose a window of at least 20 minutes. This is the order in which figures changed, not proof of what started the problem."
 }

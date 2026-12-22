@@ -22,6 +22,7 @@
     "items": []
   },
   "unranked": [],
+  "unrankedOmitted": 0,
   "emptyReason": "nothing-changed",
   "note": "No figure moved far from its normal level in this window. If you expected a change, choose a window that includes it. This is the order in which figures changed, not proof of what started the problem."
 }

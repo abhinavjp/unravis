@@ -27,6 +27,7 @@
       "reason": "no-normal-level"
     }
   ],
+  "unrankedOmitted": 0,
   "emptyReason": "no-quiet-start",
   "note": "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running. This is the order in which figures changed, not proof of what started the problem."
 }

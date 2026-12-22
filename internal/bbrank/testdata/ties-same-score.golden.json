@@ -138,5 +138,6 @@
     ]
   },
   "unranked": [],
+  "unrankedOmitted": 0,
   "note": "3 figures moved far from their normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
 }

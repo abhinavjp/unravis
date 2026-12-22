@@ -40,3 +40,19 @@ Builder choices the spec leaves open:
 - REQ-001's check `grep "func rank\|func Rank"` also finds `internal/dbhealth/types.go:26 func rank` and
   `internal/audit/patterns_recurrence.go:89 func rankOnsetWindows`, which are not rankers of figures; `bbrank` has one
   `func Rank`.
+
+## Review findings (2026-12-22, workstream 3)
+
+Code:
+- Two bins of one minute can add up to infinity; such a merged minute is now dropped like a minute without readings,
+  and the median halves before adding (rank.go `minutes`, `median`). Test `TestBL1012MergedMinuteNotFinite`.
+- New empty reason `nothing-judged` when no figure reached the change test (every figure had too few minutes, or only
+  figures about the reading were given); before, the first said `nothing-changed` and the second `no-quiet-start`.
+  Test `TestBL1012NothingJudged`, goldens `empty-nothing-judged-few-minutes`, `empty-nothing-judged-reading-figures`.
+- A figure with no unit is named "(a number with no unit)" after its label (REQ-013). Test `TestBL1012UnitWithoutName`.
+- `unrankedOmitted` counts the unranked entries cut at 20 (in the style of a list's `omitted`); every golden gains it.
+
+Spec amended (minimal, decisions.md untouched), closing items 1, 2 and 4 above: REQ-013's closing sentence is the
+built wording; REQ-003 and REQ-006 name `no-normal-level` (REQ-003 also named `no-baseline`, so it was changed too);
+REQ-006, REQ-011 and REQ-019 name `unrankedOmitted`; REQ-019 now says nothing is ranked over the cap, as REQ-012 and
+REQ-018 do; REQ-012 and REQ-021 add `nothing-judged` and its sentence (six reasons).

@@ -47,8 +47,8 @@ func num(v float64) string {
 	return strconv.FormatFloat(round4(v), 'f', -1, 64)
 }
 
-// valueText names a value with its unit in plain words, for example "45.2%", "16 MiB" or "12 milliseconds". A count
-// carries no unit word; the sentence names it once after the label (unitNote).
+// valueText names a value with its unit in plain words, for example "45.2%", "16 MiB" or "12 milliseconds". A count,
+// and a figure with no unit, carry no unit word; the sentence names it once after the label (unitNote).
 func valueText(v float64, unit string) string {
 	switch unit {
 	case "pct":
@@ -72,10 +72,14 @@ func valueText(v float64, unit string) string {
 	}
 }
 
-// unitNote is put after the label when the values carry no unit word of their own.
+// unitNote is put after the label when the values carry no unit word of their own. A figure with no unit is named as
+// such rather than guessed to be a count (REQ-013: the unit is named).
 func unitNote(unit string) string {
-	if unit == "count" {
+	switch unit {
+	case "count":
 		return " (a count)"
+	case "":
+		return " (a number with no unit)"
 	}
 	return ""
 }

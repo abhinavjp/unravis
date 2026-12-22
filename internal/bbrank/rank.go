@@ -53,7 +53,7 @@ const (
 	DirDown = "down"
 )
 
-// Empty reasons (REQ-012) and unranked reasons (REQ-006). These codes are for programs; the note carries the plain
+// Empty reasons (REQ-012, a closed set of six) and unranked reasons (REQ-006). These codes are for programs; the note carries the plain
 // sentence.
 const (
 	ReasonWindowTooShort = "window-too-short"
@@ -61,9 +61,11 @@ const (
 	ReasonNoReadings     = "no-readings"
 	ReasonNothingChanged = "nothing-changed"
 	ReasonNoQuietStart   = "no-quiet-start"
+	// ReasonNothingJudged: no figure reached the change test (each had too few minutes, or describes the reading).
+	ReasonNothingJudged = "nothing-judged"
 
-	// ReasonNoBaseline is the spec's `no-baseline`, spelled with the answer's own words: the packet's word check
-	// (Eval 4) forbids "baseline" anywhere in an answer, codes included.
+	// ReasonNoBaseline is spelled with the answer's own words (REQ-003, REQ-006): the packet's word check (Eval 4)
+	// forbids "baseline" anywhere in an answer, codes included.
 	ReasonNoBaseline    = "no-normal-level"
 	ReasonTooFewMinutes = "too-few-minutes"
 	ReasonLowNormal     = "not-testable-low-normal"
@@ -146,8 +148,10 @@ type Ranked struct {
 	ChangedFirst List       `json:"changedFirst"`
 	ChangedMost  List       `json:"changedMost"`
 	Unranked     []Unranked `json:"unranked"`
-	EmptyReason  string     `json:"emptyReason,omitempty"`
-	Note         string     `json:"note"`
+	// UnrankedOmitted counts the unranked figures cut from Unranked by its cap of 20, as List.Omitted does for a list.
+	UnrankedOmitted int    `json:"unrankedOmitted"`
+	EmptyReason     string `json:"emptyReason,omitempty"`
+	Note            string `json:"note"`
 }
 
 // minuteAvg is one minute with readings, as a minute number from the window start and its average.
@@ -190,7 +194,7 @@ func Rank(in Input) Ranked {
 
 	r := ranker{n: n, quiet: quiet, from: from, seen: make([]bool, n), buf: nil, avgs: make([]float64, 0, quiet)}
 	var moved []Item
-	anyBaseline := false
+	anyBaseline, anyJudged, anyNoBaseline := false, false, false
 	for i := range in.Figures {
 		f := &in.Figures[i]
 		res := r.judge(f)
@@ -201,6 +205,9 @@ func Rank(in Input) Ranked {
 			moved = append(moved, *res.item)
 		}
 		anyBaseline = anyBaseline || res.hasNormal
+		// A figure is judged when it reached the change test: it had a normal level and enough minutes after it.
+		anyJudged = anyJudged || (res.hasNormal && res.reason != ReasonTooFewMinutes)
+		anyNoBaseline = anyNoBaseline || res.reason == ReasonNoBaseline
 	}
 	for _, s := range r.seen {
 		if !s {
@@ -209,6 +216,7 @@ func Rank(in Input) Ranked {
 	}
 	sort.SliceStable(out.Unranked, func(i, j int) bool { return out.Unranked[i].Key < out.Unranked[j].Key })
 	if len(out.Unranked) > unrankedCap {
+		out.UnrankedOmitted = len(out.Unranked) - unrankedCap
 		out.Unranked = out.Unranked[:unrankedCap]
 	}
 
@@ -217,10 +225,14 @@ func Rank(in Input) Ranked {
 		switch {
 		case out.Basis.MinutesWithoutReadings == n:
 			return empty(out, ReasonNoReadings)
-		case !anyBaseline:
+		case anyJudged:
+			return empty(out, ReasonNothingChanged)
+		case anyNoBaseline && !anyBaseline:
 			return empty(out, ReasonNoQuietStart)
 		default:
-			return empty(out, ReasonNothingChanged)
+			// Every figure had too few minutes after the quiet start, or describes the reading (REQ-006): none was
+			// tested, so "nothing changed" and "no quiet start" would both mislead.
+			return empty(out, ReasonNothingJudged)
 		}
 	}
 	out.ChangedFirst, out.ChangedMost = lists(moved, from.Format("2006-01-02") == to.Add(-time.Minute).Format("2006-01-02"))
@@ -344,7 +356,9 @@ func (r *ranker) minutes(f *Figure) []minuteAvg {
 	if !sort.SliceIsSorted(r.buf, func(i, j int) bool { return r.buf[i].m < r.buf[j].m }) {
 		sort.SliceStable(r.buf, func(i, j int) bool { return r.buf[i].m < r.buf[j].m })
 	}
-	// Merge two bins of the same minute into one.
+	// Merge two bins of the same minute into one. Two finite sums can add up to infinity; a merged minute whose sum or
+	// average is not finite is dropped like a minute without readings, so no number of the answer is infinite and the
+	// answer always marshals to JSON.
 	w := 0
 	for i := range r.buf {
 		if w > 0 && r.buf[w-1].m == r.buf[i].m {
@@ -355,7 +369,15 @@ func (r *ranker) minutes(f *Figure) []minuteAvg {
 		r.buf[w] = r.buf[i]
 		w++
 	}
-	r.buf = r.buf[:w]
+	k := 0
+	for _, x := range r.buf[:w] {
+		if a := x.avg(); math.IsNaN(x.sum) || math.IsInf(x.sum, 0) || math.IsNaN(a) || math.IsInf(a, 0) {
+			continue
+		}
+		r.buf[k] = x
+		k++
+	}
+	r.buf = r.buf[:k]
 	for _, x := range r.buf {
 		r.seen[x.m] = true
 	}
@@ -471,5 +493,6 @@ func median(v []float64) float64 {
 	if len(v)%2 == 1 {
 		return v[len(v)/2]
 	}
-	return (v[len(v)/2-1] + v[len(v)/2]) / 2
+	// Halve before adding, so two very large levels do not add up to infinity (the same result otherwise).
+	return v[len(v)/2-1]/2 + v[len(v)/2]/2
 }

@@ -9,9 +9,8 @@ import (
 // The plain words of the answer (spec REQ-013, REQ-020, REQ-021). They reach a first-time reader through the agent and
 // the CLI, so they use "normal level" and "quiet start of this window" and never claim a cause.
 
-// closingSentence ends every note. The spec's wording ("... not proof of what caused it.") holds the word "caused",
-// which the packet's own word check (Eval 4, TestBL1012Words) forbids in every answer; this wording keeps the meaning
-// without it. See .forge/bl-1012-ranked-answers/notes.md.
+// closingSentence ends every note (REQ-013). It holds no cause word, which the packet's word check (Eval 4,
+// TestBL1012Words) forbids in every answer.
 const closingSentence = "This is the order in which figures changed, not proof of what started the problem."
 
 // forbiddenWords never appear in a sentence of the answer: cause words, and the jargon of
@@ -28,6 +27,7 @@ var emptySentences = map[string]string{
 	ReasonNoReadings:     "No readings were recorded in this window. Choose a window in which the recorder was running.",
 	ReasonNothingChanged: "No figure moved far from its normal level in this window. If you expected a change, choose a window that includes it.",
 	ReasonNoQuietStart:   "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running.",
+	ReasonNothingJudged:  "No figure in this window could be judged: each had too few minutes with readings, or describes the recording rather than the server. Choose a window that is longer, or one in which the recorder was running throughout.",
 }
 
 // ruleSentence is basis.rule: how a figure is judged, in plain words.

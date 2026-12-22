@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -71,7 +72,7 @@ func TestBL1012Golden(t *testing.T) {
 				}
 				return
 			}
-			want, err := os.ReadFile(filepath.Clean(golden))
+			want, err := os.ReadFile(filepath.Clean(golden)) // winok: CRLF from a Windows checkout is turned into LF on the next line
 			if err != nil {
 				t.Fatalf("read %s: %v", golden, err)
 			}
@@ -298,8 +299,8 @@ func TestBL1012Rules(t *testing.T) {
 		for i := 0; i < 25; i++ {
 			figs = append(figs, series(fmt.Sprintf("host.f%02d", i), "pct", stepValues(15, 10, 10, 0, 0)))
 		}
-		if r := Rank(window(60, figs...)); len(r.Unranked) != 20 {
-			t.Errorf("unranked %d, want 20", len(r.Unranked))
+		if r := Rank(window(60, figs...)); len(r.Unranked) != 20 || r.UnrankedOmitted != 5 {
+			t.Errorf("unranked %d omitted %d, want 20 and 5", len(r.Unranked), r.UnrankedOmitted)
 		}
 	})
 	t.Run("no readings at all", func(t *testing.T) {
@@ -327,7 +328,7 @@ func TestBL1012Rules(t *testing.T) {
 			if err := json.Unmarshal(raw, &m); err != nil {
 				t.Fatalf("%s: %v", in, err)
 			}
-			for _, k := range []string{"basis", "lookedAt", "total", "changedFirst", "changedMost", "unranked", "note"} {
+			for _, k := range []string{"basis", "lookedAt", "total", "changedFirst", "changedMost", "unranked", "unrankedOmitted", "note"} {
 				if _, ok := m[k]; !ok {
 					t.Errorf("%s: no %q", in, k)
 				}
@@ -364,7 +365,7 @@ func TestBL1012Rules(t *testing.T) {
 // place words on the first entry of each list only, the unit named, UTC, and the note of REQ-020 with N from basis.
 func TestBL1012Words(t *testing.T) {
 	for _, code := range []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged,
-		ReasonNoQuietStart, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal} {
+		ReasonNoQuietStart, ReasonNothingJudged, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal} {
 		for _, w := range forbiddenWords {
 			if strings.Contains(code, strings.ReplaceAll(w, " ", "-")) {
 				t.Errorf("the code %q holds the forbidden word %q", code, w)
@@ -422,7 +423,7 @@ func TestBL1012Words(t *testing.T) {
 					t.Errorf("%s: no UTC time: %q", in, it.Says)
 				}
 				if w := map[string]string{"pct": "%", "bytes": "B", "bytesPerSec": "per second", "us": "microseconds", "ms": "milliseconds",
-					"sec": "seconds", "perSec": "per second", "count": "(a count)"}[it.Unit]; w != "" && !strings.Contains(it.Says, w) {
+					"sec": "seconds", "perSec": "per second", "count": "(a count)", "": "(a number with no unit)"}[it.Unit]; w != "" && !strings.Contains(it.Says, w) {
 					t.Errorf("%s: unit %s not named (%q): %q", in, it.Unit, w, it.Says)
 				}
 			}
@@ -430,9 +431,10 @@ func TestBL1012Words(t *testing.T) {
 	}
 }
 
-// TestBL1012EmptyReasonSentences checks the five fixed sentences of REQ-021: each names an action and holds no code word.
+// TestBL1012EmptyReasonSentences checks the six fixed sentences of REQ-021: each names an action and holds no code word.
 func TestBL1012EmptyReasonSentences(t *testing.T) {
-	reasons := []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged, ReasonNoQuietStart}
+	reasons := []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged, ReasonNoQuietStart,
+		ReasonNothingJudged}
 	if len(emptySentences) != len(reasons) {
 		t.Fatalf("want %d fixed sentences, have %d", len(reasons), len(emptySentences))
 	}
@@ -544,5 +546,69 @@ func BenchmarkBL1012Rank(b *testing.B) {
 	b.StopTimer()
 	if per := bytesPerRank(in, 1); per >= maxRankBytes {
 		b.Fatalf("Rank allocated %d B/op, limit %d", per, maxRankBytes)
+	}
+}
+
+// TestBL1012MergedMinuteNotFinite: two bins of one minute, each finite, can add up to infinity. Such a minute is
+// dropped, so no number of the answer is infinite and the answer still marshals to JSON.
+func TestBL1012MergedMinuteNotFinite(t *testing.T) {
+	f := series("host.queue", "count", stepValues(60, 10, 10, 0, 0))
+	for _, m := range []int{30, 31, 32} {
+		at := t0.Add(time.Duration(m) * time.Minute)
+		f.Minutes = append(f.Minutes,
+			Minute{T: at, Count: 1, Sum: math.MaxFloat64, Min: math.MaxFloat64, Max: math.MaxFloat64},
+			Minute{T: at, Count: 1, Sum: math.MaxFloat64, Min: math.MaxFloat64, Max: math.MaxFloat64})
+	}
+	r := Rank(window(60, f))
+	for _, l := range []List{r.ChangedFirst, r.ChangedMost} {
+		for _, it := range l.Items {
+			for _, v := range []float64{it.Normal, it.Peak, it.Change, it.Score} {
+				if math.IsInf(v, 0) || math.IsNaN(v) {
+					t.Errorf("number not finite in %+v", it)
+				}
+			}
+		}
+	}
+	if _, err := json.Marshal(r); err != nil {
+		t.Errorf("the answer does not marshal: %v", err)
+	}
+}
+
+// TestBL1012NothingJudged: when no figure reached the change test, the answer does not say that nothing changed (it
+// was never tested) nor that the quiet start was thin (it may not have been). It says nothing could be judged.
+func TestBL1012NothingJudged(t *testing.T) {
+	nan := math.NaN()
+	few := stepValues(60, 10, 10, 0, 0)
+	for m := 15; m < 58; m++ {
+		few[m] = nan
+	}
+	cases := map[string]Input{
+		"every figure has too few minutes": window(60, series("sql.waitMs", "ms", few), series("host.cpuPct", "pct", few)),
+		"only figures about the reading": window(60, series("iisLog.coverSec", "sec", stepValues(60, 15, 15, 0, 0)),
+			series("events.lost", "count", stepValues(60, 0, 0, 0, 0))),
+	}
+	for name, in := range cases {
+		t.Run(name, func(t *testing.T) {
+			if r := Rank(in); r.EmptyReason != ReasonNothingJudged || !strings.HasPrefix(r.Note, emptySentences[ReasonNothingJudged]) {
+				t.Errorf("got %q %q", r.EmptyReason, r.Note)
+			}
+		})
+	}
+	t.Run("a figure judged with no change is still nothing-changed", func(t *testing.T) {
+		in := window(60, series("sql.waitMs", "ms", few), series("host.cpuPct", "pct", stepValues(60, 10, 10, 0, 0)))
+		if r := Rank(in); r.EmptyReason != ReasonNothingChanged {
+			t.Errorf("got %q", r.EmptyReason)
+		}
+	})
+}
+
+// TestBL1012UnitWithoutName: a figure with no unit still has its unit named in the sentence (REQ-013).
+func TestBL1012UnitWithoutName(t *testing.T) {
+	r := Rank(window(60, series("host.queue", "", stepValues(60, 2, 30, 30, 60))))
+	if r.Total != 1 {
+		t.Fatalf("want one moved figure, got %d (%s)", r.Total, r.EmptyReason)
+	}
+	if s := r.ChangedFirst.Items[0].Says; !strings.Contains(s, "host.queue (a number with no unit) changed first: rose to 30 from") {
+		t.Errorf("unit not named: %q", s)
 	}
 }
