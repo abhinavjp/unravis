@@ -67,6 +67,7 @@ operation ops.case.show | Show one case by id: its state and whether it is locke
 operation ops.coverage | Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metri...
 operation ops.diag.bundle | The status page plus the newest scrubbed lines of every readable log on this server, the administrator-only...
 operation ops.diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
+operation ops.doctor | The Blackbox doctor of this server, run inside the reader: a verdict, each check with its fixed reason and ...
 operation ops.history | Say what this server's Blackbox recorded in a UTC window of at most 7 days, per collector, with a closed st...
 operation ops.live | One typed read of one saved MongoDB audit source that an administrator marked AI-readable, asked of the key...
 operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
@@ -141,6 +142,7 @@ native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 native ops.coverage | b4cc6c252b92822cc67fce525561a5c8a4a8711c1338d7344b5faa73c3529aed
 native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+native ops.doctor | fca5841629984ae7ddf8e4be2e85bceab3cb54f7deb9b5f3864c31101eb38592
 native ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
@@ -237,6 +239,7 @@ schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767ed
 schema ops.coverage | b4cc6c252b92822cc67fce525561a5c8a4a8711c1338d7344b5faa73c3529aed
 schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
+schema ops.doctor | fca5841629984ae7ddf8e4be2e85bceab3cb54f7deb9b5f3864c31101eb38592
 schema ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
@@ -341,6 +344,7 @@ matrix ops.logs.tail | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.logs.search | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.diag.status | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.diag.bundle | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.doctor | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix logs.list | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix logs.tail | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix logs.search | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -471,6 +475,7 @@ command ops.case.show | unravis ops case show
 command ops.coverage | unravis ops coverage
 command ops.diag.bundle | unravis ops diag bundle
 command ops.diag.status | unravis ops diag status
+command ops.doctor | unravis ops doctor
 command ops.history | unravis ops history
 command ops.live | unravis ops live
 command ops.logs.list | unravis ops logs list

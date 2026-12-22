@@ -6298,6 +6298,52 @@
         "example": "unravis ops diag status --json"
       },
       {
+        "path": "ops doctor",
+        "usage": "unravis ops doctor",
+        "summary": "Check what this server's Blackbox recorder needs: each check, why it is not ok and how to fix it (one JSON answer, read only)",
+        "readOnly": true,
+        "args": [
+          {
+            "name": "--max-bytes-out",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to print: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-bytes-read",
+            "type": "integer",
+            "required": false,
+            "description": "most bytes to read from disk: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-groups",
+            "type": "integer",
+            "required": false,
+            "description": "most groups to read: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-rows",
+            "type": "integer",
+            "required": false,
+            "description": "most rows to return: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--max-wall",
+            "type": "duration",
+            "required": false,
+            "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          }
+        ],
+        "example": "unravis ops doctor --json",
+        "limits": [
+          "through the ops reader: audit line, load guard, reader slots and its caps"
+        ],
+        "refuses": [
+          "any path or option of the recorder (the doctor runs inside the reader and takes none)",
+          "account names, ports, instance names and other facts about the server: only the doctor's fixed words are returned"
+        ]
+      },
+      {
         "path": "ops history",
         "usage": "unravis ops history",
         "summary": "Say what this server's Blackbox recorded in a UTC window of at most 7 days, per collector, and what it could not give, with a closed status word per stretch (one JSON answer, read only)",

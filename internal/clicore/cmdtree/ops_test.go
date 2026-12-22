@@ -227,7 +227,7 @@ func TestOpsVersionIsAnswered_NoWindow_NoSlot_NoAuditLine(t *testing.T) {
 		}
 	}
 	// The verbs are the ones registered in the group, sorted (the two test verbs are registered here).
-	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "diag", "history", "live", "logs", "probe", "probesummary", "version"}) {
+	if got := d["verbs"]; !reflect.DeepEqual(got, []any{"audit", "blackbox", "case", "coverage", "diag", "doctor", "history", "live", "logs", "probe", "probesummary", "version"}) {
 		t.Errorf("verbs %v", got)
 	}
 	meta := m["meta"].(map[string]any)

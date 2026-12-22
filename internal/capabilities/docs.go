@@ -571,6 +571,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
 		Refuses: []string{"a pattern or a regular expression", "any field of an audit line that is not on the allow-list of its log"},
 	},
+	"ops doctor": {
+		NoApp:   true,
+		Example: "unravis ops doctor --json",
+		Limits:  []string{"through the ops reader: audit line, load guard, reader slots and its caps"},
+		Refuses: []string{"any path or option of the recorder (the doctor runs inside the reader and takes none)", "account names, ports, instance names and other facts about the server: only the doctor's fixed words are returned"},
+	},
 	"ops diag status": {
 		NoApp:   true,
 		Example: "unravis ops diag status --json",
