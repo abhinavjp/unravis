@@ -28,6 +28,32 @@ The confined Windows spawner is BL-366 and BL-367. The CLI and MCP results below
 | BL-1062 (scratch case) | CLI, MCP | `sources`, `imports`, `environments`, `sampler` equal the app's routes; 266 imported rows equal the data lines of the real HTTPERR log; no user name, computer name or folder path in the answers. |
 | BL-1063 (part) | CLI, MCP | Empty health run list on both doors; idle file check, the same as the app's route. |
 
+## Audit source checks (second pass, VPN connected)
+
+The items left out of the first pass, run against the saved MongoDB audit source (live, about 870,000 documents) from a second isolated
+instance built from this branch. The saved SQL Server connection is a Blackbox recording connection, not an audit source, so none of these
+items reads it. Read only; the copied connection files were deleted afterwards. Comparison windows of 1045 and 1376 events.
+
+| Item | Doors passed | What was compared |
+| --- | --- | --- |
+| BL-1047 | CLI, MCP | Default sort equals `--sort impact` and differs from the count sort; same order on both doors and as ranked from the screen route (29 groups, 2 with a computable impact). |
+| BL-1050 | CLI, MCP | overview, rollups, loadWindows, requestVolume, warnings, quality and sources equal on both; values agree with `/api/analyze`. |
+| BL-1052 | CLI, MCP, screen route | One group with a correlation and one without: same figure and reading on all three. |
+| BL-1053 | CLI, MCP | `pending`, oldest first, pages of 3: 7 rows, ascending, unique, same ids; no API key: 1376 rows over 61 APIs; oldest without a state refused. |
+| BL-1054 | CLI, MCP, screen route (hourOfDay, size) | Rows equal, totals equal the recorded count, zone shift correct, unknown zone refused. |
+| BL-1058 | CLI, MCP | Operation filter: 144 of 166 rows, all matching, same rows on both. User filter: 5 rows, equal to the breakdown count; refused with identifiers off. Stall minutes equal a recount from the activity rows. |
+| BL-1075 (part) | CLI, MCP | At a 500 ms limit: 231 stalls (200 returned), 12 episodes, 1 volley, 6 findings, 7 onset minutes; equal apart from the hidden user labels on MCP; idle-gap bands equal. |
+
+Limits seen, not changed:
+
+- `audit_compare` halves its longest lists when the six added fields pass 48 KB (57 of 114 load windows, 100 of 228 volume points on a
+  19-hour window; the latest rows are the ones dropped). `answerCounts` declares the full counts.
+- Step change and suggested split day (BL-1075) are not run on a live source; they need a restored copy.
+- Daily figures over a wide window and `sources coverage` are refused on a live source.
+
+No defect was found in this pass. Code Mode is the only door missing for BL-1047, 1050, 1052 and 1058. BL-1053, 1054 and 1075 also have
+their panel help text open, and BL-1075 its step change.
+
 ## Defects found and fixed
 
 1. Redis slow commands on Garnet never appeared. Garnet stamps a SLOWLOG entry with seconds since the computer started, so every row fell
@@ -40,7 +66,6 @@ The confined Windows spawner is BL-366 and BL-367. The CLI and MCP results below
 | What | Reason |
 | --- | --- |
 | Code Mode, every item | No script runner (above). |
-| BL-1047, 1050, 1052, 1053, 1054, 1058, 1075 | The two saved audit sources are on a private network and did not answer a TCP connect (VPN off; not connected by this check). |
 | `mongo`, `mongoOps`, `mongoOperations` | The recorder sends the Mongo login only to a listener run by a trusted service account (`bbredis.ConnTrusted`). A portable `mongod` run by a user is refused (`not-trusted`), as designed. No service was installed. |
 | `latencySpikes` | This Garnet does not support LATENCY. |
 | `sqlLog` | No data: the SQL error log reader is off on this PC's recorder. |
