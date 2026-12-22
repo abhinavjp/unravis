@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "p6-absent-vs-failed",
+  "title": "BL-1230: recorder writes an absent list; history and coverage say not applicable, not collection_failed",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1230: recorder writes an absent list; history and coverage say not applicable, not collection_failed"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p6-absent-vs-failed\",\"thread\":null,\"backlog\":[\"BL-1230\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p6-absent-vs-failed",
+    "thread": null,
+    "backlog": [
+      "BL-1230"
+    ]
+  }
+}
