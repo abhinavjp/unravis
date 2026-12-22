@@ -165,3 +165,49 @@ func TestSWP12064OpenDirSharedRefusesAJunction(t *testing.T) {
 	}
 	_ = f.Close()
 }
+
+// SWP-1206-4: a log opened by a path that goes through a junction at its folder
+// is refused even though the file itself is a plain file: this closes the gap
+// between the round's folder check and the file open.
+func TestSWP12064OpenSharedRefusesAFileReachedThroughAFolderJunction(t *testing.T) {
+	base := t.TempDir()
+	elsewhere := filepath.Join(base, "elsewhere")
+	if err := os.Mkdir(elsewhere, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	putLog(t, elsewhere, dayOne, header+goodRow)
+	link := filepath.Join(base, "W3SVC1")
+	makeFolderLink(t, link, elsewhere)
+	if f, err := openShared(filepath.Join(link, dayOne)); err == nil {
+		_ = f.Close()
+		t.Fatal("a log was opened through a folder junction")
+	} else if !errors.Is(err, errFolderIsLink) {
+		t.Fatalf("err = %v, want the folder refused as a link", err)
+	}
+	f, err := openShared(filepath.Join(elsewhere, dayOne))
+	if err != nil {
+		t.Fatalf("the same log in its real folder: %v", err)
+	}
+	_ = f.Close()
+	// A short (8.3) folder name is the same folder: not refused.
+	if short, err := shortName(elsewhere); err == nil && short != elsewhere {
+		f, err := openShared(filepath.Join(short, dayOne))
+		if err != nil {
+			t.Fatalf("the log by the folder's short name %q: %v", short, err)
+		}
+		_ = f.Close()
+	}
+}
+
+func shortName(path string) (string, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	buf := make([]uint16, windows.MAX_PATH)
+	n, err := windows.GetShortPathName(p, &buf[0], uint32(len(buf)))
+	if err != nil {
+		return "", err
+	}
+	return windows.UTF16ToString(buf[:n]), nil
+}
