@@ -20,3 +20,12 @@ Not done, on purpose:
 - The footprint doc's "Known risk" bullet still says BL-812 "was left alone on purpose"; BL-812 is built now. That bullet is outside P-03's write scope (P-09 or a later footprint edit should update it).
 
 Eval conflict: Eval 3 needs the heading `## Grant check`, and Eval 5 (`grep -ciE '...|GRANT |...'`) matches that heading case-insensitively, so Eval 5 prints 1 (the heading only), never 0.
+
+## P-03 review fixes (2026-12-22)
+
+Checked against Microsoft Learn: `sys.dm_exec_procedure_stats` (updated 2026-11-09: `sql_handle` "can be used to correlate with queries in sys.dm_exec_query_stats that were executed from within this stored procedure"), `sys.dm_exec_query_stats` (2026-11-02, `plan_handle`), `sys.dm_exec_plan_attributes` (2026-07-20: `objectid`, `dbid`; for Adhoc/Prepared plans `objectid` is a hash of the batch text), `sys.dm_exec_cached_plans` (2026-09-21: `objtype`, permissions), MSSQLSERVER_916 (2023-02-28).
+
+- Design note: the "only link" and "no shared key" claims withdrawn; option D (plan handle and plan attributes join, `bb:qmodule`) added as a `###` subsection of option C, so Eval 2 still counts 7 `## ` headings. The C draft now groups by statement code, dbid and objectid (the MIN pairing and the DISTINCT count were wrong). `USE master;` added before `EXECUTE AS LOGIN`. The note now says B, C and D all write object names into the recording and need the owner's go.
+- Throwaway lint test (deleted, nothing committed): D draft accepted with its fragment, refused without (`_handle`); the `procedure_stats` variant the same; a `bb:qmodule` text selecting `qs.sql_handle` refused even with the fragment; one selecting `OBJECT_DEFINITION` accepted (F-03 still needed); corrected C accepted with fragment, refused without (`sql_text`).
+- decisions.md D-1: rows B and C no longer say a name cannot be matched / C is the only way; a Fact paragraph names both matching ways. Recommendation and Status unchanged. Not changed: row C still says "every 5 minutes" while the note's C draft runs hourly.
+- Packet Eval 5 split: `password|sysadmin|CREATE LOGIN` case-insensitive, `GRANT ` case-sensitive, so the required `## Grant check` heading no longer counts while a GRANT statement still does. Evals 1-6 pass. Eval 7 with `$BASE` = d0bb45c2 prints 108, all from the develop merge (d29732559); against the merge base with origin/develop only `.forge` files of this item differ besides the two docs.
