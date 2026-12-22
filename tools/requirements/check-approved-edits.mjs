@@ -27,7 +27,18 @@ function mergedBody(repo, sha) {
   const pulls = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8', windowsHide: true, timeout: 30000 }));
   return pulls.find(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'develop')?.body ?? '';
 }
-export function checkRelease({ base, head, repo, run = git, bodyOf = sha => mergedBody(repo, sha) }) {
+// The release runs on the promotion's merge commit on master. Its first-parent history holds only promotions, whose PR bodies
+// carry no citations, so read the develop commit it promoted (same tree) instead: that is where each change and its PR live.
+function promotedSource(repo, head, run) {
+  const sha = run('rev-parse', head).trim();
+  const pulls = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8', windowsHide: true, timeout: 30000 }));
+  if (!pulls.some(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'master')) return head;
+  const [, , second] = run('rev-list', '--parents', '-n', '1', sha).trim().split(' ');
+  return second && run('rev-parse', `${second}^{tree}`).trim() === run('rev-parse', `${sha}^{tree}`).trim() ? second : head;
+}
+export function checkRelease({ base, head: releaseHead, repo, run = git, bodyOf = sha => mergedBody(repo, sha), sourceOf = h => promotedSource(repo, h, run) }) {
+  let head = releaseHead;
+  try { head = sourceOf(releaseHead); } catch (e) { console.error(`could not tell whether ${releaseHead} is a promotion (${String(e.message).split('\n')[0]})`); }
   return approvedIn(run, base, head).filter(f => {
     try {
       const commits = run('log', '--first-parent', '--format=%H', `${base}..${head}`, '--', f).split('\n').filter(Boolean);

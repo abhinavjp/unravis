@@ -31,10 +31,14 @@ assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md', b
 assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated files pass');
 // Release range: every commit that changed the file must be cited by itself, in its added lines or in its own merged PR body.
 {
-  const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', bodyOf,
+  const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', bodyOf, sourceOf: h => h,
     run: (cmd, ...a) => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html\nREADME.md' : cmd === 'log' ? commits.join('\n') : added[a[3]] ?? '+changed') }).length;
   const cite = 'Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc';
   assert.equal(release(['c1'], () => cite), 0, 'cited merge passes');
+  const ranges = [];
+  checkRelease({ base: 'a', head: 'promoted', repo: 'o/r', sourceOf: () => 'develop-tip', bodyOf: () => cite,
+    run: (cmd, ...x) => { ranges.push(x.join(' ')); return cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : 'c1'; } });
+  assert.ok(ranges.filter(r => r.includes('a..')).every(r => r.includes('develop-tip')) && !ranges.some(r => r.includes('promoted')), 'a promotion is checked on the develop commit it promoted');
   assert.equal(release(['c1'], () => 'no cite'), 1, 'uncited merge fails');
   assert.equal(release(['c1', 'c2'], c => (c === 'c1' ? cite : '')), 1, 'one cited merge does not cover another');
   assert.equal(release(['c1'], () => ''), 1, 'direct push (no merged PR) fails');
