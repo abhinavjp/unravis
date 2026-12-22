@@ -152,11 +152,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). With sqlDmv, sqlDmv.health or sqlDmv.qhash it adds the top statements of the window (by hash, at most 20) and the deadlock numbers. A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines", "SQL statement text, object names"},
 	},
 	"blackbox_get_facts": {
 		Summary: "Latest server facts of one Blackbox in a window (boot time, pending reboot, services of the stack, certificate end dates, .NET, IIS, SQL and OS versions, time zone) and what changed between the hourly readings. Certificates are given by a short fingerprint and end date only, never the subject.",
@@ -187,11 +187,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a host with a limited source grant", "the route's full 200-line log and copy text, paths, host names, queries and read keys"},
 	},
 	"blackbox_get_events": {
-		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
+		Summary: "Read the event counts, crash dump names, gaps in the recording and markers (SQL Server deadlock markers included) of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
 	},
 	"blackbox_get_coverage": {
 		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
@@ -679,13 +679,13 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines", "SQL statement text, object names"},
 	},
 	"blackbox events": {
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
 	},
 	"blackbox diagnostics": {
 		Needs:   []string{"app", "blackbox"},

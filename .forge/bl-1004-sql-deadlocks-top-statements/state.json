@@ -67,12 +67,12 @@
       "gates": [
         {
           "name": "prepush",
-          "result": "fail",
+          "result": "pass",
           "evidence": [
-            "prepush:c313c70"
+            "prepush:2bdedb3"
           ],
-          "rev": "c313c70656d375fbab486643bdc5f21852b006ef",
-          "at": "2026-12-22T21:28:08.786Z",
+          "rev": "2bdedb36d6ec3e5a1b4b7f65220f5e5139a6a7dd",
+          "at": "2026-12-22T22:43:33.481Z",
           "note": "recorded by tools/ci/prepush.sh",
           "manual": false
         },
@@ -80,103 +80,15 @@
           "name": "packets-verified",
           "result": "pass",
           "evidence": [
-            "completeness:c313c70"
+            "completeness:2bdedb3"
           ],
-          "rev": "c313c70656d375fbab486643bdc5f21852b006ef",
-          "at": "2026-12-22T21:28:17.697Z",
-          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
-          "manual": false
-        },
-        {
-          "name": "prepush",
-          "result": "pass",
-          "evidence": [
-            "prepush:f25d4ed"
-          ],
-          "rev": "f25d4ed4162a958785370d7e2c1c00654f3b832b",
-          "at": "2026-12-22T21:36:16.556Z",
-          "note": "recorded by tools/ci/prepush.sh",
-          "manual": false
-        },
-        {
-          "name": "packets-verified",
-          "result": "pass",
-          "evidence": [
-            "completeness:f25d4ed"
-          ],
-          "rev": "f25d4ed4162a958785370d7e2c1c00654f3b832b",
-          "at": "2026-12-22T21:36:25.492Z",
-          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
-          "manual": false
-        },
-        {
-          "name": "prepush",
-          "result": "pass",
-          "evidence": [
-            "prepush:5ede5fe"
-          ],
-          "rev": "5ede5fe01485acfba4335b3986b9ae8c28306dfd",
-          "at": "2026-12-22T21:49:15.823Z",
-          "note": "recorded by tools/ci/prepush.sh",
-          "manual": false
-        },
-        {
-          "name": "packets-verified",
-          "result": "pass",
-          "evidence": [
-            "completeness:5ede5fe"
-          ],
-          "rev": "5ede5fe01485acfba4335b3986b9ae8c28306dfd",
-          "at": "2026-12-22T21:49:23.748Z",
-          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
-          "manual": false
-        },
-        {
-          "name": "prepush",
-          "result": "pass",
-          "evidence": [
-            "prepush:cb9d464"
-          ],
-          "rev": "cb9d464deca697faa2c624ea5318ba6b1077c0bc",
-          "at": "2026-12-22T22:05:43.394Z",
-          "note": "recorded by tools/ci/prepush.sh",
-          "manual": false
-        },
-        {
-          "name": "packets-verified",
-          "result": "pass",
-          "evidence": [
-            "completeness:cb9d464"
-          ],
-          "rev": "cb9d464deca697faa2c624ea5318ba6b1077c0bc",
-          "at": "2026-12-22T22:05:51.217Z",
-          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
-          "manual": false
-        },
-        {
-          "name": "prepush",
-          "result": "pass",
-          "evidence": [
-            "prepush:00b004c"
-          ],
-          "rev": "00b004c9aa37ba3b7aacf50e31450f009193de62",
-          "at": "2026-12-22T22:24:07.720Z",
-          "note": "recorded by tools/ci/prepush.sh",
-          "manual": false
-        },
-        {
-          "name": "packets-verified",
-          "result": "pass",
-          "evidence": [
-            "completeness:00b004c"
-          ],
-          "rev": "00b004c9aa37ba3b7aacf50e31450f009193de62",
-          "at": "2026-12-22T22:24:18.337Z",
+          "rev": "2bdedb36d6ec3e5a1b4b7f65220f5e5139a6a7dd",
+          "at": "2026-12-22T22:43:41.674Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
         }
       ],
-      "updatedAt": "2026-12-22T22:24:18.337Z"
+      "updatedAt": "2026-12-22T22:43:41.674Z"
     },
     "review": {
       "status": "pending",
@@ -272,61 +184,19 @@
       "detail": "Advanced to implement"
     },
     {
-      "at": "2026-12-22T21:28:08.786Z",
-      "event": "gate",
+      "at": "2026-12-22T21:14:08.534Z",
+      "event": "linked",
       "stage": "implement",
-      "detail": "prepush: fail"
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1004-p02\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
     },
     {
-      "at": "2026-12-22T21:28:17.697Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "packets-verified: pass"
-    },
-    {
-      "at": "2026-12-22T21:36:16.556Z",
+      "at": "2026-12-22T22:43:33.481Z",
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: pass"
     },
     {
-      "at": "2026-12-22T21:36:25.492Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "packets-verified: pass"
-    },
-    {
-      "at": "2026-12-22T21:49:15.823Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "prepush: pass"
-    },
-    {
-      "at": "2026-12-22T21:49:23.748Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "packets-verified: pass"
-    },
-    {
-      "at": "2026-12-22T22:05:43.394Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "prepush: pass"
-    },
-    {
-      "at": "2026-12-22T22:05:51.217Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "packets-verified: pass"
-    },
-    {
-      "at": "2026-12-22T22:24:07.720Z",
-      "event": "gate",
-      "stage": "implement",
-      "detail": "prepush: pass"
-    },
-    {
-      "at": "2026-12-22T22:24:18.337Z",
+      "at": "2026-12-22T22:43:41.674Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
@@ -334,7 +204,7 @@
   ],
   "links": {
     "pr": null,
-    "branch": "external3/bl-1004-p01",
+    "branch": "external3/bl-1004-p02",
     "thread": null,
     "backlog": [
       "BL-1004"
