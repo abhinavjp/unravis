@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -433,11 +432,6 @@ func (g *sqlHostGroup) availability() map[string]string {
 	return out
 }
 
-// unreadableLabels are the instance labels of availability(), sorted: the fixed words the sample's missing list carries.
-func (g *sqlHostGroup) unreadableLabels() []string {
-	return slices.Sorted(maps.Keys(g.availability()))
-}
-
 // build folds emitted path->value pairs into instances. Only paths the engine
 // emitted (valid, past any rate baseline) appear; a missing counter stays nil.
 func (g *sqlHostGroup) build(out map[string]float64) *SQLHostGroup {
@@ -463,7 +457,7 @@ func (g *sqlHostGroup) build(out map[string]float64) *SQLHostGroup {
 		labels = append(labels, label)
 	}
 	sort.Strings(labels)
-	group := &SQLHostGroup{Instances: make([]SQLHostInstance, 0, len(labels)), unreadable: g.unreadableLabels()}
+	group := &SQLHostGroup{Instances: make([]SQLHostInstance, 0, len(labels))}
 	for _, label := range labels {
 		group.Instances = append(group.Instances, *instances[label])
 	}
