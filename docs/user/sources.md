@@ -242,4 +242,6 @@ The last row of the tab says what the case holds today. Application logs add lin
 | Host map | `unravis hosts list` | `hosts_list` |
 | MongoDB version notice | `unravis sources mongo-versions list` | `audit_get_mongo_versions` |
 
-Connecting a source needs a password or a file you pick, so it is done in the app. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.
+A new connection with a password, or a file you pick, is made in the app. `unravis sources import-list` can save many sources that use connections already saved (a dry run unless `--yes`), and no AI tool can do that. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.
+
+Of the tools above, an AI host with limited access can use only `audit_list_sources`.

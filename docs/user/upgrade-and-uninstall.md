@@ -148,4 +148,4 @@ A key that is left out or set to `null` counts as `false` and keeps that data, a
 
 ## Command line and AI tools
 
-`unravis update status` and `unravis update check` say whether a newer version exists, as the AI tool `update_status` does. None of them downloads or installs anything. Upgrade and uninstall are done with the installer or the app.
+`unravis update status` and `unravis update check` say whether a newer version exists, as the AI tool `update_status` does (only for an AI tool you run yourself on this PC). None of them downloads or installs anything. Upgrade and uninstall are done with the installer or the app.

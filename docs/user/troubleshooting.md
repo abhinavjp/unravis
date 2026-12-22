@@ -81,4 +81,4 @@ On **Servers > Copy to your PC**, files come at the pace the server's connection
 
 ## Command line and AI tools
 
-Start with `unravis diag status` (AI tool `diag_status`): one page that says whether the app runs and what went wrong lately. `unravis diag bundle` (`diag_bundle`) puts the newest scrubbed log lines in one document. `unravis doctor` checks this PC.
+Start with `unravis diag status` (AI tool `diag_status`): one page that says whether the app runs and what went wrong lately. `unravis diag bundle` (`diag_bundle`) puts the newest scrubbed log lines in one document. `unravis doctor` checks the command line and whether it can reach the running app. `unravis blackbox doctor` checks what the recorder needs on this PC. An AI host with limited access cannot use these tools. They are for an AI tool you run yourself on this PC.

@@ -245,6 +245,6 @@ The first picture is the dialog when it opens. The second is the same dialog wit
 | Tracing paper and its lanes | `unravis cases lanes`, `unravis cases tracing`, `unravis cases timeline` | `cases_lanes`, `cases_timeline` |
 | Suspects | `unravis cases suspects` | `cases_timeline` |
 | Resource panel | `unravis cases resource` | `cases_resource` |
-| Health checks and file check | `unravis cases health`, `unravis cases verify` | `cases_health` |
+| Saved health results and file check state | `unravis cases health`, `unravis cases verify` | `cases_health` |
 
-These only read. Creating a case, adding files and changing theories are done in the app. The AI tools for cases are for an AI tool you run yourself on this PC. An AI host that was given limited access cannot use them.
+These only read. Creating a case, adding files, changing theories and running a check are done in the app. A command that reads one case takes its id from `unravis cases list`. The AI tools for cases are for an AI tool you run yourself on this PC. An AI host that was given limited access cannot use them.

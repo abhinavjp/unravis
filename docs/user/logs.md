@@ -47,4 +47,4 @@ case data.
 
 ## Command line and AI tools
 
-`unravis logs list`, `unravis logs tail` and `unravis logs search` read the logs, as the AI tools `logs_list`, `logs_tail` and `logs_search` do. Secrets are scrubbed, and the text is marked untrusted.
+`unravis logs list`, `unravis logs tail` and `unravis logs search` read the logs, as the AI tools `logs_list`, `logs_tail` and `logs_search` do. Secrets are scrubbed, and the text is marked untrusted. An AI host with limited access cannot use these tools. They are for an AI tool you run yourself on this PC.

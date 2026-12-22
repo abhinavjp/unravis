@@ -430,4 +430,4 @@ A wrong or missing key gets HTTP 401:
 | Checks and fix steps | `unravis blackbox doctor`, `unravis blackbox check`, `unravis blackbox fix-script` | `blackbox_doctor`, `blackbox_check_connection`, `blackbox_get_fix_script` |
 | What is recorded and disks | `unravis blackbox record get`, `unravis blackbox disks get` | `blackbox_get_record`, `blackbox_get_disks` |
 
-`unravis blackbox record set` and `unravis blackbox disks plan` only say what a change would do. Make the change in the app.
+`unravis blackbox record set` and `unravis blackbox disks plan` only say what a change would do. Make the change in the app. Add `--help` to a command to see what it needs. An AI host with limited access cannot use these tools. They are for an AI tool you run yourself on this PC.
