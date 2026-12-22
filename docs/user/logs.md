@@ -44,3 +44,7 @@ exact folder and a button that copies its path.
 Open **Help** in the app, find **Support logs**, and copy the folder path.
 Send the newest `unravis.log` to your contact; it contains no passwords or
 case data.
+
+## Command line and AI tools
+
+`unravis logs list`, `unravis logs tail` and `unravis logs search` read the logs, as the AI tools `logs_list`, `logs_tail` and `logs_search` do. Secrets are scrubbed, and the text is marked untrusted.

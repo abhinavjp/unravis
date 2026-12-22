@@ -231,3 +231,15 @@ The Combinations tab shows what each set of sources can answer, so you know what
 | + Blackbox (web server), and one on the SQL host | adds 9 and the host lane of 5, and SQL host counters | none from missing sources |
 
 The last row of the tab says what the case holds today. Application logs add lines to Step 5 only. A Query Store export is for SQL you cannot connect to. Neither is needed to start.
+
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The connected sources | `unravis sources list` | `audit_list_sources` |
+| Source detail and coverage | `unravis sources show`, `unravis sources coverage` | `audit_get_source_coverage` |
+| Find on this PC | `unravis sources scan` | `discover_scan` |
+| Host map | `unravis hosts list` | `hosts_list` |
+| MongoDB version notice | `unravis sources mongo-versions list` | `audit_get_mongo_versions` |
+
+Connecting a source needs a password or a file you pick, so it is done in the app. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.

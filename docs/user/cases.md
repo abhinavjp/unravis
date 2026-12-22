@@ -237,3 +237,14 @@ The first picture is the dialog when it opens. The second is the same dialog wit
 ![The case list with Erased lines, light](screenshots/P4/p4-erased-home-light.png)
 ![A legacy case that cannot be opened, light, narrow](screenshots/P4/p4-untrusted-home-light-narrow.png)
 
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The case list and one case | `unravis cases list`, `unravis cases show` | `cases_list`, `cases_show` |
+| Tracing paper and its lanes | `unravis cases lanes`, `unravis cases tracing`, `unravis cases timeline` | `cases_lanes`, `cases_timeline` |
+| Suspects | `unravis cases suspects` | `cases_timeline` |
+| Resource panel | `unravis cases resource` | `cases_resource` |
+| Health checks and file check | `unravis cases health`, `unravis cases verify` | `cases_health` |
+
+These only read. Creating a case, adding files and changing theories are done in the app. The AI tools for cases are for an AI tool you run yourself on this PC. An AI host that was given limited access cannot use them.

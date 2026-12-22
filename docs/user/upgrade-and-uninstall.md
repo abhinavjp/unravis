@@ -145,3 +145,7 @@ A silent uninstall without a config file keeps all data. To delete data, the con
 ```
 
 A key that is left out or set to `null` counts as `false` and keeps that data, and `"uninstall": null` is the same as no `uninstall` object. Write `true` and `false` without quotes: anything else, for example `"true"` in quotes, stops setup with a sentence that names the key. An `uninstall` object in a config file for an install is refused. The exit codes and the log are the same as for an install (see [Install](install.md)).
+
+## Command line and AI tools
+
+`unravis update status` and `unravis update check` say whether a newer version exists, as the AI tool `update_status` does. None of them downloads or installs anything. Upgrade and uninstall are done with the installer or the app.

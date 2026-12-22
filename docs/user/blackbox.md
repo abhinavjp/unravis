@@ -418,3 +418,16 @@ A wrong or missing key gets HTTP 401:
 ```json
 {"error":"the read key is missing or wrong","format":1,"time":"2026-10-27T20:38:08.6715332Z"}
 ```
+
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| Open status | `unravis blackbox status` | `blackbox_get_status` |
+| Charts and events | `unravis blackbox series`, `unravis blackbox events`, `unravis blackbox facts` | `blackbox_get_series`, `blackbox_get_events`, `blackbox_get_facts` |
+| Suspects and Diagnostics | `unravis blackbox suspects`, `unravis blackbox diagnostics` | `blackbox_get_suspects`, `blackbox_get_diagnostics` |
+| Coverage and history | `unravis blackbox coverage`, `unravis blackbox history` | `blackbox_get_coverage`, `blackbox_get_history` |
+| Checks and fix steps | `unravis blackbox doctor`, `unravis blackbox check`, `unravis blackbox fix-script` | `blackbox_doctor`, `blackbox_check_connection`, `blackbox_get_fix_script` |
+| What is recorded and disks | `unravis blackbox record get`, `unravis blackbox disks get` | `blackbox_get_record`, `blackbox_get_disks` |
+
+`unravis blackbox record set` and `unravis blackbox disks plan` only say what a change would do. Make the change in the app.

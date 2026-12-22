@@ -174,3 +174,7 @@ Every run writes a log to `%LOCALAPPDATA%\Unravis\setup-logs\setup-YYYYMMDD-HHMM
 | `--version` | Print the version and exit. |
 
 Running setup a second time while Unravis is installed does not install it twice. It offers to upgrade, or to repair when it is the same version.
+
+## Command line and AI tools
+
+The installer has no AI tool. After install, `unravis version` and `unravis doctor` check the result from a command prompt.
