@@ -132,7 +132,7 @@ export async function scan(options, dependencies = {}) {
         },
       }, { ...dependencies, execute: mode === 'release' || (mode === 'pr' && options.runTests), useCache: mode === 'agent' });
     }
-    return { ...analyze(input), factory: input.factory.sources, factoryDocs: input.factory.docs };
+    return { ...analyze(input), factory: input.factory.sources, factoryDocs: input.factory.docs, specRuns: input.verdicts?.evidence };
   } finally {
     repo.dispose();
   }
@@ -166,6 +166,16 @@ export async function runCli(args, { env = process.env, out = console.log } = {}
   if (options.json) {
     const { items, ...json } = result;
     out(JSON.stringify(json, null, 2));
-  } else if (result.questions.length) out(formatQuestions(result));
+  } else {
+    if (result.questions.length) out(formatQuestions(result));
+    for (const flaky of result.specRuns?.passedOnRetry ?? []) {
+      out('Flaky spec ' + flaky.id + ': passed on retry (first run ' + flaky.firstFailure + '). First failure tail:\n'
+        + flaky.tail.split('\n').map((line) => '  | ' + line).join('\n'));
+    }
+    if (result.specRuns?.environmentSuspected) {
+      const { failed, commonFirstLine } = result.specRuns.environmentSuspected;
+      out('Environment suspected: ' + failed + ' specs failed in one run, not retried. Common first line: ' + commonFirstLine);
+    }
+  }
   return result.questions.length ? 1 : 0;
 }

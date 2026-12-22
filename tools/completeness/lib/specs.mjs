@@ -75,7 +75,25 @@ export function specEnv(base) {
   return env;
 }
 
-export function runNamedSpec(plan, root) {
+const TAIL_LINES = 40;
+const TAIL_LINE_CHARS = 300;
+export const SYSTEMIC_FAILURES = 5;
+
+/** The last lines of untrusted tool output: control characters (ANSI escapes, NUL, CR) stripped, bounded in count and width. */
+export function tailOf(text, lines = TAIL_LINES) {
+  return String(text ?? '').replace(/\r\n?/g, '\n').replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').split('\n')
+    .map((line) => line.trimEnd().slice(0, TAIL_LINE_CHARS)).filter(Boolean).slice(-lines).join('\n');
+}
+
+function goOutput(stdout) {
+  return String(stdout ?? '').split(/\r?\n/).filter(Boolean).map((line) => {
+    try { return JSON.parse(line).Output ?? ''; } catch { return line; }
+  }).join('');
+}
+
+/** Like runNamedSpec but a failure also carries the tail of what the run printed: { verdict, tail }. */
+export function runNamedSpecDetailed(plan, root) {
   let cwd = root;
   let command = 'go';
   let args = plan.args;
@@ -86,7 +104,7 @@ export function runNamedSpec(plan, root) {
     try {
       playwright = require.resolve('@playwright/test/package.json');
     } catch (error) {
-      if (error.code === 'MODULE_NOT_FOUND') return 'runner unavailable (local Playwright is missing)';
+      if (error.code === 'MODULE_NOT_FOUND') return { verdict: 'runner unavailable (local Playwright is missing)' };
       throw error;
     }
     // Same Playwright runner and config as tools/e2e. Resolve the local binary without npm installing anything.
@@ -94,37 +112,76 @@ export function runNamedSpec(plan, root) {
     args = [join(dirname(playwright), JSON.parse(readFileSync(playwright, 'utf8')).bin.playwright), ...args];
   }
   const result = spawnSync(command, args, {
-    cwd, timeout: TIMEOUT, stdio: ['ignore', plan.kind === 'go' ? 'pipe' : 'ignore', 'ignore'],
+    cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true,
     env: specEnv(process.env),
   });
-  if (result.error?.code === 'ETIMEDOUT') return 'timed out after 90 seconds';
-  if (result.error) return 'runner unavailable (' + result.error.code + ')';
-  if (result.status !== 0) return 'failed';
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
+  const tail = () => tailOf(result.stderr) || tailOf(plan.kind === 'go' ? goOutput(result.stdout) : result.stdout);
+  if (result.status !== 0) return { verdict: 'failed', tail: tail() };
   if (plan.kind === 'go') {
-    const passed = new Set(result.stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
+    const passed = new Set(String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
       .filter((event) => event.Action === 'pass').map((event) => event.Test));
-    if (plan.names.some((name) => !passed.has(name))) return 'did not pass every named test';
+    if (plan.names.some((name) => !passed.has(name))) return { verdict: 'did not pass every named test', tail: tail() };
   }
-  return 'passed';
+  return { verdict: 'passed' };
 }
 
-export function testVerdicts(plans, repository, { execute, useCache, runner = runNamedSpec, file = cacheFile }) {
+export function runNamedSpec(plan, root) {
+  return runNamedSpecDetailed(plan, root).verdict;
+}
+
+const normalize = (run) => (typeof run === 'string' ? { verdict: run } : run);
+const retryable = (run) => run.verdict === 'failed' || run.verdict === 'did not pass every named test';
+const withTail = (run) => run.verdict + (run.tail ? '\n' + run.tail.split('\n').map((line) => '  | ' + line).join('\n') : '');
+
+function commonFirstLine(runs) {
+  const counts = new Map();
+  for (const run of runs) {
+    const line = (run.tail ?? '').split('\n')[0];
+    if (line) counts.set(line, (counts.get(line) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '(no output captured)';
+}
+
+export function testVerdicts(plans, repository, { execute, useCache, runner = runNamedSpecDetailed, file = cacheFile }) {
   if (!plans.length || (!execute && !useCache)) return new Map();
   const cache = readCache(file);
   const changes = changedDigest(repository.changedFiles(), (path) => repository.bytes(path));
   const updates = {};
   const verdicts = new Map();
+  const first = [];
   for (const [id, plan] of plans) {
     const key = testKey(plan, repository.bytes(plan.file), changes);
     let verdict = updates[key] ?? cache[key];
     if (execute && !verdict) {
-      verdict = runner(plan, repository.diskRoot());
+      const run = normalize(runner(plan, repository.diskRoot()));
+      verdict = run.verdict;
       // Only a pass is remembered: a failure or timeout may be the machine's (no demo app, a busy PC), so it is run again next time.
       if (verdict === 'passed') updates[key] = verdict;
+      else if (retryable(run)) { first.push({ id, plan, key, run }); continue; }
     }
     if (verdict) verdicts.set(id, verdict);
   }
+  // Evidence for the output and the JSON: which specs only passed on retry, and whether many failed together.
+  const evidence = { passedOnRetry: [], environmentSuspected: undefined };
+  const systemic = first.length > SYSTEMIC_FAILURES;
+  if (systemic) evidence.environmentSuspected = { failed: first.length, commonFirstLine: commonFirstLine(first.map((f) => f.run)) };
+  for (const { id, plan, key, run } of first) {
+    if (systemic) {
+      verdicts.set(id, 'failed; environment suspected (' + first.length + ' specs failed in this run, common first line: '
+        + evidence.environmentSuspected.commonFirstLine + ')\n' + withTail(run).split('\n').slice(1).join('\n'));
+      continue;
+    }
+    const retry = normalize(runner(plan, repository.diskRoot()));
+    if (retry.verdict === 'passed') {
+      updates[key] = 'passed';
+      verdicts.set(id, 'passed');
+      evidence.passedOnRetry.push({ id, firstFailure: run.verdict, tail: run.tail ?? '' });
+    } else verdicts.set(id, withTail(retry.tail ? retry : { ...retry, tail: run.tail }).replace(/\n$/, ''));
+  }
+  Object.defineProperty(verdicts, 'evidence', { value: evidence });
   if (Object.keys(updates).length) saveCache(updates, file);
   return verdicts;
 }
