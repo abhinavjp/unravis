@@ -464,9 +464,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
-  if (progress.completedAt) return { rows, actions: [{ packet: packet.id, result: 'complete' }] };
   // A superseded packet is final too: its refusal changed nothing, and a newer packet carries the work. Nothing runs here again.
   if (progress.supersededAt) return { rows, actions: [{ packet: packet.id, result: `superseded (${progress.superseded?.step ?? 'step'} refused)` }] };
+  if (progress.completedAt) return { rows, actions: [{ packet: packet.id, result: 'complete' }] };
   const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
   const note = (step, text) => progress.history.push({ at: new Date(now).toISOString(), step, text });
   const sameBinding = (evidence) => evidence && evidence.revision === current.revision && evidence.inputHash === current.inputHash;
@@ -524,6 +524,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     s.status = 'refused';
     s.reason = `${step.name} refused (exit ${done.exitCode}) before changing anything; superseded. Output tail (untrusted text): ${tail}`;
     progress.supersededAt = new Date(now).toISOString();
+    // Also finished for a reader that does not know supersededAt (an old installed Invoke-RcSlot.ps1 skips completed packets, so it cannot answer
+    // 'busy' for this one forever); everything that does know it checks supersededAt first and shows 'superseded', never 'complete'.
+    progress.completedAt = progress.supersededAt;
     progress.superseded = { by: 'factory', step: step.name, exitCode: done.exitCode, reason: `${step.name} exit ${done.exitCode} is a declared pre-change refusal`, tail, fingerprint, sha, group, consecutive: streak.same + 1 };
     note(step.name, `superseded by factory: ${step.name} exit ${done.exitCode} (declared refusal, no repository change); old sha ${sha ?? 'unknown'}; tail: ${tail}`);
     actions.push({ packet: packet.id, step: step.name, result: `superseded: ${step.name} refused (exit ${done.exitCode}); a newer packet can be frozen` });
@@ -977,7 +980,7 @@ export function workerState(stateDir, now = Date.now(), ai = null) {
     const job = s?.jobId ? jobStatus(jobsDir, s.jobId, now) : null;
     const recoveries = steps.flatMap((step) => (progress?.steps?.[step.name]?.recoveries ?? []).map((entry) => ({ step: step.name, ...entry })));
     workers.push({
-      packet: id, title: packet.title ?? id, lane: packet.lane ?? 'product', complete: Boolean(progress?.completedAt), completedAt: progress?.completedAt ?? null,
+      packet: id, title: packet.title ?? id, lane: packet.lane ?? 'product', complete: Boolean(progress?.completedAt) && !progress?.supersededAt, completedAt: progress?.supersededAt ? null : progress?.completedAt ?? null,
       stepsDone: steps.filter((step) => progress?.steps?.[step.name]?.status === 'done').length, steps: steps.length,
       step: at?.name ?? null, needs: at?.needs ?? null,
       actor: !at ? null : at.needs === 'machine' ? 'runner' : at.needs === 'owner' ? 'owner' : ai?.command?.length ? 'ai-worker' : 'person-or-thread',

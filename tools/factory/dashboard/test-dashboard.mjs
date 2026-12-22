@@ -174,7 +174,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.deepEqual(panel(snap, 'backlog').data.mustBlocked.map((i) => i.id), ['BL-3']);
   // Release gates: what refuses a release, each with its state and the script that reads it.
   const gates = Object.fromEntries(panel(snap, 'rc').data.gates.map((g) => [g.id, g]));
-  assert.deepEqual(Object.keys(gates), ['github-ci', 'auto', 'slot', 'hold', 'packet']);
+  assert.deepEqual(Object.keys(gates), ['github-ci', 'slot-version', 'auto', 'slot', 'hold', 'packet']);
   assert.equal(gates['github-ci'].state, 'pass'); assert.match(gates['github-ci'].source, /Invoke-RcSlot\.ps1 step 4/);
   assert.equal(gates.auto.state, 'fail'); assert.equal(gates.slot.state, 'fail', 'the rc slot task is Disabled'); assert.equal(gates.hold.state, 'pass'); assert.equal(gates.packet.state, 'pass');
   write(path.join(f.ctx.ciStore, 'holds.json'), { version: 1, holds: [{ id: 'h1', project: 'all', reason: 'freeze for the demo', start: iso(NOW - MIN), end: iso(NOW + 60 * MIN) },
@@ -509,6 +509,14 @@ beat(); setInterval(beat, 250);`);
   f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Ready', lastRun: iso(NOW - 60 * MIN), lastResult: 0, nextRun: iso(NOW + 30 * MIN) }];
   r4 = await run(f.ctx);
   assert.equal(panel(r4, 'rc').data.auto.enabled, true, 'an old slot acts whenever its task is enabled, file or not');
+  // A slot that reads rc-auto.json but not supersededAt would keep a refused packet open as 'busy': the page says reinstall.
+  write(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'), '# slot with rc-auto.json handling only');
+  let r5 = await run(f.ctx);
+  const gate = (r) => panel(r, 'rc').data.gates.find((g) => g.id === 'slot-version');
+  assert.equal(gate(r5).state, 'fail'); assert.match(gate(r5).detail, /reinstall needed/);
+  write(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'), '# slot with rc-auto.json and supersededAt handling');
+  r5 = await run(f.ctx);
+  assert.equal(gate(r5).state, 'pass');
   fs.rmSync(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'));
   // Backlog freshness is the last fetch of develop: an hour-old fetch is STALE.
   f.ctx.developFetchedAt = async () => NOW - 60 * MIN;

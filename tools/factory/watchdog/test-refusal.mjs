@@ -93,7 +93,9 @@ test('a declared refusal supersedes the packet once, runs nothing again, keeps o
   assert.deepEqual(jobsOf(s, 'rc-a.'), ['rc-a.promote.1'], 'not run again, not even the next step');
   const w = workerState(path.dirname(s.packetsDir)).workers.find((x) => x.packet === 'rc-a');
   assert.equal(w.status, 'superseded');
-  assert.equal(w.complete, false);
+  assert.equal(w.complete, false, 'superseded is not complete');
+  assert.ok(p.completedAt, 'but an old reader that skips completed packets does not see it as open');
+  assert.equal(w.completedAt, null);
   await assert.rejects(settleStep(s.packetsDir, 'rc-a', 'promote', 'retry', 'x'), /not escalated or blocked/u);
 });
 

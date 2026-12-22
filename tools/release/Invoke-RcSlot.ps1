@@ -430,6 +430,13 @@ function Invoke-SlotHandOff {
     }
     $cad = Join-Path $wt 'tools\release\rc-cadence.mjs'
     if (-not (Test-Path -LiteralPath $cad -PathType Leaf)) { return (New-SlotResult 'failed' "the snapshot $(Get-ShortSha $g) has no tools/release/rc-cadence.mjs (older than BL-1214)" '' $prev $g) }
+    # A commit whose packet the factory just superseded after a refused promote waits out its cooldown: say so now, without the expensive promote
+    # dry run (exit 7 can mean "the check could not run", so after the cooldown the same commit is tried again under a new packet id).
+    $rf2 = Invoke-RcNode @('tools/release/rc-cadence.mjs', 'refused', '--sha', $g, '--previous', $prev, '--state-dir', $Auto.FactoryStateDir) $wt
+    if ($rf2.Code -eq 1) {
+        $rj = $null; try { $rj = (@($rf2.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $rj = $null }
+        if ($rj -and $rj.refused) { return (New-SlotResult 'skipped' (Format-OneLine ([string]$rj.reason) 300) '' $prev $g) }
+    }
     if (-not $Ctx.ReleaseOnly) {
         $chk = Invoke-RcScript $wt (Join-Path $wt 'tools\release\Promote-Develop.ps1') @('-UpTo', $g, '-DryRun', '-Repo', $script:Cfg.Repo)
         Save-LastOutput 'promote check' $chk

@@ -580,7 +580,7 @@ try {
     function Reset-HandOff {
         param([switch]$Existing, [string]$Head = $sha, [string[]]$Dirty = @(), [switch]$NoCadence, [int]$DryCode = 0, [string[]]$FreezeLines = @('{"frozen":true,"packet":"rc-0-1-0-rc-97-aaaaaaa","version":"0.1.0-rc.97"}'), [int]$FreezeCode = 0)
         $wr = Join-Path (New-StateDir) 'wr'
-        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
+        $script:H = @{ RefusedCode = 0; RefusedLines = @('{"refused":false}'); RefusedCalls = 0; Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
         if ($Existing) { New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'; if (-not $NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' } }
         $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'x'; DryRun = $false }
         return [pscustomobject]@{ Enabled = $true; Mode = 'packet'; WorkRoot = $wr; FactoryStateDir = 'F' }
@@ -600,9 +600,13 @@ try {
         throw "unexpected git call: $j"
     }
     function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
-    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') if ($NodeArgs[1] -eq 'refused') { $script:H.RefusedCalls++; return [pscustomobject]@{ Code = $script:H.RefusedCode; Lines = @($script:H.RefusedLines) } }; $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
     $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
 
+    $auto = Reset-HandOff
+    $script:H.RefusedCode = 1; $script:H.RefusedLines = @('{"refused":true,"reason":"this commit was refused (promote exit 7); trying it again after later"}')
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'trying it again after' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node.Count -eq 0) 'hand-off: a commit in its refusal cooldown is skipped BEFORE the promote dry run, nothing frozen'
     $auto = Reset-HandOff
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'frozen' -and $r.Reason -match 'v0\.1\.0-rc\.97' -and $script:H.Added -eq 1) 'hand-off: new work tree at G, promote dry run, packet frozen'

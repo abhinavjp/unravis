@@ -280,7 +280,7 @@ test('freeze: the release reconciliation runs first, per packet, and a refusal o
 
 import { spawnSync, execFileSync } from 'node:child_process';
 import { advancePackets } from '../factory/watchdog/lib/packets.mjs';
-import { MAX_SUPERSEDED_REFUSALS, PROMOTE_PRE_MUTATION_EXITS } from './rc-cadence.mjs';
+import { MAX_SUPERSEDED_REFUSALS, PROMOTE_PRE_MUTATION_EXITS, main } from './rc-cadence.mjs';
 
 test('contract: Promote-Develop.ps1 raises a declared refusal code only above its PRE-MUTATION LINE', () => {
   const lines = fs.readFileSync(new URL('./Promote-Develop.ps1', import.meta.url), 'utf8').split('\n');
@@ -299,6 +299,11 @@ test('contract: Promote-Develop.ps1 raises a declared refusal code only above it
     // Stop-Here <message> <code> }  : the code is the last word before the closing brace (digits inside the message text do not count).
     for (const m of line.matchAll(/Stop-Here\b.*\s(\d+) \}\s*$/gu)) out.push(Number(m[1]));
     for (const m of line.matchAll(/\{ (\d+) \} else \{ (\d+) \}/gu)) out.push(Number(m[1]), Number(m[2]));
+    // Backstop forms, on the line with quoted text blanked (digits inside messages do not count): `Stop-Here ... 7`, `{ ... 7}`, `$c = 7`.
+    const bare = line.replace(/"[^"]*"/gu, '""').replace(/'[^']*'/gu, "''");
+    for (const m of bare.matchAll(/Stop-Here\b[^\n]*?\s(\d+)\s*(?:\)|$)/gu)) out.push(Number(m[1]));
+    for (const m of bare.matchAll(/\{[^{}]*\s(\d+)\s*\}/gu)) if (/\b(?:exit|Stop-Here|Code)\b/u.test(bare)) out.push(Number(m[1]));
+    for (const m of bare.matchAll(/\$(?:c|code|exitCode)\s*=\s*(\d+)\b/giu)) out.push(Number(m[1]));
     return out;
   };
   for (const code of PROMOTE_PRE_MUTATION_EXITS) {
@@ -378,7 +383,7 @@ test('scenario: promote exit 7 -> superseded -> the slot freezes a newer packet 
       assert.equal(await freezeAt(old), 1);
       const waiting = JSON.parse(logs.at(-1));
       assert.equal(waiting.waiting, true);
-      assert.match(waiting.reason, /waiting for a newer green develop commit/u);
+      assert.match(waiting.reason, /trying it again after .* or a newer green develop commit sooner/u);
       // 4. A newer commit is frozen; its tree has the fix (promote now exits 0).
       fs.writeFileSync(mode, '0');
       assert.equal(await freezeAt(fresh), 0);
@@ -423,4 +428,75 @@ test('three refused rc packets for the same reason in a row: the third is left f
     assert.equal(await freezeReal(parseArgs(['freeze', '--sha', 'd'.repeat(40), '--previous', 'v0.1.0-rc.97', '--work-tree', WT, '--state-dir', state, '--no-advance']), { log: (l) => logs.push(l), reconcile: fakeReconcile() }), 1);
     assert.match(JSON.parse(logs.at(-1)).reason, /is still open/u, 'no fourth packet while a person has not looked');
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+test('contract (backstop): Stop-Here turns 7 into 1 after the marker, and the sourced library cannot exit', () => {
+  const text = fs.readFileSync(new URL('./Promote-Develop.ps1', import.meta.url), 'utf8');
+  const lines = text.split('\n');
+  const marker = lines.findIndex((l) => l.startsWith('# --- PRE-MUTATION LINE'));
+  assert.equal(lines[marker + 1].trim(), '$script:PastPreMutation = $true', 'the flag is set right at the marker');
+  assert.equal(lines.filter((l) => l.includes('$script:PastPreMutation = $true')).length, 1);
+  const fn = lines.find((l) => l.startsWith('function Stop-Here'));
+  assert.match(fn, /\$script:PastPreMutation -and \$Code -eq 7\) \{ \$Code = 1 \}/u);
+  // ReleaseLib.ps1 is dot-sourced by the promotion: an exit there would end the process with a code of its own.
+  const lib = fs.readFileSync(new URL('./ReleaseLib.ps1', import.meta.url), 'utf8').split('\n').filter((l) => !l.trim().startsWith('#'));
+  const exits = lib.filter((l) => /(?:^|[;{(]\s*)exit\b/iu.test(l.replace(/"[^"]*"/gu, '""').replace(/'[^']*'/gu, "''")) || /\[Environment\]::Exit/iu.test(l));
+  assert.deepEqual(exits, [], 'ReleaseLib.ps1 has no exit statement');
+  if (hasPwsh) {
+    const run = (past) => spawnSync('pwsh', ['-NoProfile', '-Command', `$script:PastPreMutation = $${past}; ${fn}; Stop-Here 'x' 7`], { windowsHide: true }).status;
+    assert.equal(run('true'), 1, 'after the line a 7 becomes 1');
+    assert.equal(run('false'), 7, 'before the line 7 stays 7');
+  }
+});
+
+test('freeze: the same commit is tried again under a suffixed id after the cooldown, never before, and the earlier reconcile evidence is untouched', async () => {
+  const state = tmp(); const packetsDir = path.join(state, 'packets');
+  try {
+    const base = packetIdFor('0.1.0-rc.97', G);
+    const supersede = (id, at) => {
+      fs.mkdirSync(path.join(packetsDir, id), { recursive: true });
+      fs.writeFileSync(path.join(packetsDir, id, 'packet.json'), JSON.stringify(buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT, attempt: id === base ? 1 : Number(id.slice(-1)) })));
+      fs.writeFileSync(path.join(packetsDir, id, 'progress.json'), JSON.stringify({ schema: 1, id, history: [], steps: {}, completedAt: at, supersededAt: at,
+        superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'check could not run', fingerprint: 'f', sha: G } }));
+    };
+    const t0 = Date.parse('2026-12-22T00:00:00Z');
+    supersede(base, new Date(t0).toISOString());
+    const evidence = path.join(state, 'release-reconcile', base, 'report.md');
+    fs.mkdirSync(path.dirname(evidence), { recursive: true }); fs.writeFileSync(evidence, 'original evidence');
+    const calls = []; const logs = [];
+    const go = (nowMs) => freezeReal(parseArgs(['freeze', '--sha', G, '--previous', 'v0.1.0-rc.96', '--work-tree', WT, '--state-dir', state, '--no-advance']),
+      { log: (l) => logs.push(l), reconcile: fakeReconcile({ calls }), nowMs });
+    assert.equal(activeRcPackets(packetsDir).length, 0);
+    assert.equal(await go(t0 + 10 * 60_000), 1, 'inside the cooldown');
+    assert.equal(JSON.parse(logs.at(-1)).waiting, true);
+    assert.equal(calls.length, 0, 'the reconciliation did not even run');
+    assert.equal(fs.readFileSync(evidence, 'utf8'), 'original evidence');
+    assert.equal(await go(t0 + 61 * 60_000), 0, 'after the cooldown');
+    const second = JSON.parse(logs.at(-1)).packet;
+    assert.equal(second, base + '-r2');
+    assert.equal(fs.readFileSync(evidence, 'utf8'), 'original evidence', 'the first packet keeps its own evidence folder');
+    assert.ok(fs.existsSync(path.join(state, 'release-reconcile', second, 'snapshot.json')));
+    // The cheap pre-check the slot runs before its expensive dry run says the same.
+    const out = []; const d = { log: (l) => out.push(l) };
+    assert.equal(await main(['refused', '--sha', G, '--previous', 'v0.1.0-rc.96', '--state-dir', state], d), 0, 'the -r2 packet is open: not a refusal wait (freeze says still open)');
+    // A third and later tries stop at the bound of tries.
+    fs.rmSync(path.join(packetsDir, second), { recursive: true });
+    for (const n of [2, 3, 4, 5, 6]) supersede(base + '-r' + n, new Date(t0).toISOString());
+    assert.equal(await go(t0 + 999 * 60_000), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /tries are enough/u);
+    assert.equal(await main(['refused', '--sha', G, '--previous', 'v0.1.0-rc.96', '--state-dir', state], d), 1);
+    assert.equal(JSON.parse(out.at(-1)).refused, true);
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+test('an old installed slot cannot read a superseded packet as open: it is also completed, and every new reader shows superseded', () => {
+  const dir = tmp();
+  try {
+    const id = 'rc-0-1-0-rc-97-aaaaaaa';
+    fs.mkdirSync(path.join(dir, id), { recursive: true });
+    fs.writeFileSync(path.join(dir, id, 'packet.json'), JSON.stringify(buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT })));
+    fs.writeFileSync(path.join(dir, id, 'progress.json'), JSON.stringify({ schema: 1, id, history: [], steps: { snapshot: { status: 'done' }, promote: { status: 'refused' } },
+      completedAt: '2026-12-22T00:00:00Z', supersededAt: '2026-12-22T00:00:00Z', superseded: { step: 'promote', exitCode: 7 } }));
+    assert.deepEqual(activeRcPackets(dir), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

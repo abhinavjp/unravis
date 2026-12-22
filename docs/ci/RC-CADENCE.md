@@ -87,12 +87,20 @@ one-minute pulse. No AI is in this path.
   `refusalExitCodes: [7]` (`PROMOTE_PRE_MUTATION_EXITS` in `rc-cadence.mjs`): that exit is a clean refusal, not an unknown outcome. The packet is
   marked **superseded** (`progress.json` `supersededAt` and `superseded`: by `factory`, the exit code, a 600-character tail of the output stored
   as untrusted text, the old sha, the refusal fingerprint, and a history line), it is no longer open, and the next slot freezes a **new**
-  packet at the newest green develop commit (the old frozen tree is never re-run: it lacks whatever fixed the refusal). The same commit is never
-  frozen twice after a refusal (`freeze` answers `waiting`, the slot records `skipped`). After 3 refused packets in a row for the same
+  packet at the newest green develop commit (the old frozen tree is never re-run: it lacks whatever fixed the refusal). Exit 7 also means "the check could not
+  run" (node missing, GitHub unreadable, the reliability run timed out), so a refused commit is not shut out forever: inside a 60-minute cooldown
+  `freeze` answers `waiting` (and the slot's `rc-cadence.mjs refused` pre-check skips the expensive promote dry run, outcome `skipped`); after it
+  the same commit is frozen again under a suffixed id (`...-r2`, `-r3`, up to 6 tries; its release-reconcile folder is per id, so the earlier
+  evidence is kept). `Promote-Develop.ps1` itself turns any exit 7 raised after its PRE-MUTATION LINE into 1 (`$script:PastPreMutation`). After 3 refused packets in a row for the same
   refusal (the fingerprint ignores numbers and ids; any 6 refusals in a row also count) the third stays escalated: one stop for a person, no
   fourth packet. A timeout, a kill, a crash or any other exit code is NOT a refusal: the step is escalated as before, and running it again
   needs the owner's confirmation (`packet.mjs retry`, interactive console). An owner stop is untouched. `packet.mjs status`, the dashboard
-  packets panel and `workers.json` show such a packet as **superseded**, never as healthy or pending.
+  packets panel and `workers.json` show such a packet as **superseded**, never as healthy or pending. It is also written as completed (`completedAt` = `supersededAt`), so an
+  older installed slot, which does not know `supersededAt`, skips it instead of answering `busy` forever; everything new checks `supersededAt` first.
+- **Rollout (needed once, from a normal terminal):** the installed slot script is a copy. After this lands run `pwsh tools/release/Invoke-RcSlot.ps1 -Install`
+  (refreshes `%LOCALAPPDATA%\Unravis\rcslot\Invoke-RcSlot.ps1` and the 2-hourly task) and make sure the factory runtime has tracked develop. Until then the
+  dashboard release panel shows the gate "Installed slot script knows superseded rc packets" as failed ("reinstall needed"), and `packet.mjs status`
+  prints REINSTALL NEEDED when a superseded packet exists. A packet already escalated before this change stays escalated: `packet.mjs stop <id>` it so the slot can freeze a new one.
 - **One at a time, no endless retry:** an open rc packet makes every slot `busy`; an escalated one makes it `failed` ("needs a person at step
   ...") until a person settles it (`packet.mjs retry <id> <step>`, or `packet.mjs stop <id> --note "<why>"` to end it). The slot never freezes
   a newer commit over an unsettled packet. Later merges into develop are not in the frozen rc; the next slot after the packet completes picks them up.
