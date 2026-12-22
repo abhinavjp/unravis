@@ -26,7 +26,7 @@ The confined Windows spawner is BL-366 and BL-367. The CLI and MCP results below
 | BL-1074 (part) | CLI, MCP for the groups; values compared through the CLI | `redis` 16 lines and 406 points, `extraCounters` 2 lines and `volumes` 4 lines, each point equal to the raw samples. |
 | BL-1051 (part) | CLI, MCP | `slowCommands` against a direct `SLOWLOG GET`: all 12 KEYS commands, same durations, longest first, at most 50 rows, no argument or key text (the key prefix of the workload is in neither the recording nor the answers). |
 | BL-1062 (scratch case) | CLI, MCP | `sources`, `imports`, `environments`, `sampler` equal the app's routes; 266 imported rows equal the data lines of the real HTTPERR log; no user name, computer name or folder path in the answers. |
-| BL-1063 (part) | CLI, MCP | Empty health run list and idle file check, the same as the app. |
+| BL-1063 (part) | CLI, MCP | Empty health run list on both doors; idle file check, the same as the app's route. |
 
 ## Defects found and fixed
 
