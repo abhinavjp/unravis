@@ -1,6 +1,7 @@
 package setup
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -43,8 +44,12 @@ func KeeperFolderSDDL() string {
 const ProgramFolderSDDL = "O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;" + usersReadExecute + ";;;BU)"
 
 // sandboxAccess lets restricted app packages (S-1-15-2-2) read and run what is in the sandbox folder. The code-mode worker runs in a
-// less privileged app container, which can open no file without such an entry, its own program included.
+// less privileged app container, which can open no file without such an entry. Windows Server 2025 starts the worker without it too; it is
+// there for a Windows that opens the program again from inside the container.
 const sandboxAccess = "(A;OICI;" + usersReadExecute + ";;;S-1-15-2-2)"
+
+// errNoAccessList is a folder without permissions, on a drive that has none (exFAT): it is open to everybody and there is nothing to add to.
+var errNoAccessList = errors.New("the folder has no access list")
 
 // SandboxFolderSDDL is the access list of a folder with the sandbox entry added: nothing else in it changes, and a list that already has
 // the entry comes back as it is. The entry goes before the inherited ones, the order Windows wants. The owner is left out, so it is
@@ -52,20 +57,26 @@ const sandboxAccess = "(A;OICI;" + usersReadExecute + ";;;S-1-15-2-2)"
 func SandboxFolderSDDL(current string) (string, error) {
 	i := strings.Index(current, "D:")
 	if i < 0 {
-		return "", fmt.Errorf("the access list %q has no entries to add to", current)
+		return "", errNoAccessList
 	}
 	list := current[i:]
+	list = list[:nextSection(list)]
+	if strings.Contains(list, "NO_ACCESS_CONTROL") {
+		return "", errNoAccessList
+	}
 	if strings.Contains(list, sandboxAccess) {
 		return list, nil
 	}
-	at := len(list)
-	for j := 0; j < len(list); j++ {
-		if list[j] != '(' {
-			continue
-		}
-		if f := strings.Split(list[j:], ";"); len(f) > 1 && strings.Contains(f[1], "ID") {
-			at = j
-			break
+	at, depth := len(list), 0
+	for j := 0; j < len(list) && at == len(list); j++ {
+		switch list[j] {
+		case '(': // a conditional entry has brackets of its own
+			if f := strings.SplitN(list[j:], ";", 3); depth == 0 && len(f) == 3 && strings.Contains(f[1], "ID") {
+				at = j
+			}
+			depth++
+		case ')':
+			depth--
 		}
 	}
 	return list[:at] + sandboxAccess + list[at:], nil

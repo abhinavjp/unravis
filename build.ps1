@@ -209,6 +209,7 @@ try {
         $Name = Split-Path -Leaf $File
         Copy-Item -LiteralPath $Source -Destination (Join-Path $PayloadDir $Name) -Force
         $PayloadSha = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($Name -eq 'unravis-sandbox.exe' -and $PayloadSha -ne $SandboxSha) { throw 'The sandbox worker in the payload is not the one the app is pinned to.' }
         if ($Name -eq 'unravis-blackbox.exe' -and -not $Unpinned -and $PayloadSha -ne $HelperSha) { throw 'The helper in the payload is not the one the app is pinned to.' }
         $PayloadFiles += [ordered]@{
             name   = $Name
@@ -238,6 +239,10 @@ try {
         if ($Subsystem -ne 3) { throw "unravis-setup.exe: PE subsystem $Subsystem, expected 3" }
         $Subsystem = Get-PeSubsystem (Join-Path $UtilityRoot 'dist\unravis-lite.exe')
         if ($Subsystem -ne 3) { throw "unravis-lite.exe: PE subsystem $Subsystem, expected 3" }
+        if ($WithSandbox) {
+            $Subsystem = Get-PeSubsystem $SandboxExe
+            if ($Subsystem -ne 2) { throw "unravis-sandbox.exe: PE subsystem $Subsystem, expected 2" }
+        }
         foreach ($Name in @('homestretch.exe', 'hs.exe')) {
             $Subsystem = Get-PeSubsystem (Join-Path $UtilityRoot "dist\$Name")
             if ($Subsystem -ne 3) { throw "${Name}: PE subsystem $Subsystem, expected 3" }
