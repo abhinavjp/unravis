@@ -45,6 +45,17 @@
   Exit codes: 0 done or nothing to promote, 1 refused (any reason not listed), 5 a hold (freeze window) covers the project, 6 refused ONLY
   because there are no What's new notes for the next release and no -NoUserVisibleChange (state 'missing': nothing a person can see changed
   since the last release; the rc slot records that as skipped). Waiting note files and unreadable notes stay exit 1.
+  REFUSAL CONTRACT (read by the factory: tools/release/rc-cadence.mjs PROMOTE_PRE_MUTATION_EXITS, tested by test-rc-cadence.mjs):
+  exit 7 is raised ONLY by the three read-only gates (completeness check, click matrix, blackbox reliability), all above the line
+  "PRE-MUTATION LINE" below, before any branch, pull request, push or merge is made on GitHub (the reliability gate may dispatch a
+  verification workflow run for the commit; that is a CI run, not a repository change). So exit 7 means "refused, nothing changed", and
+  the factory may supersede the frozen packet and freeze a fresh one instead of waiting for a person. Nothing after that line may exit 7.
+  Stop-Here enforces this in the script itself: after the line it turns code 7 into 1.
+  Exit 7 also covers "the check could not run" (node missing, GitHub unreadable, the reliability run timed out): still before any change, so the
+  factory freezes a fresh packet, and may try the same commit again under a suffixed packet id, within the same bound.
+  Every other code is NOT such a promise: 1 is shared with failures after the pull request exists (build red, merge refused), 5 is also
+  raised before the merge once the pull request is open. A timeout, a kill or a crash is never a refusal. Adding a new pre-mutation
+  refusal means a new code, listed in rc-cadence.mjs and here, with the same test.
   Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
   created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
   on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
@@ -67,7 +78,10 @@ param(
 $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
-function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
+# $script:PastPreMutation is set at the PRE-MUTATION LINE below. From then on exit 7 (a declared refusal, see REFUSAL CONTRACT) is turned into 1, so the
+# promise holds even for a Stop-Here reached through a called function: the factory must never read a failure after the merge began as a refusal.
+$script:PastPreMutation = $false
+function Stop-Here([string]$msg, [int]$Code = 1) { if ($script:PastPreMutation -and $Code -eq 7) { $Code = 1 }; Write-Host $msg -ForegroundColor Red; exit $Code }
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
 $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
@@ -351,6 +365,8 @@ if ($bbmExit -eq 1) { Stop-Here "Promote refused: the blackbox collection matrix
 if ($bbmExit -ne 0) { Stop-Here "Promote stopped: the blackbox collection matrix check could not judge.`n$bbmOut" }
 Write-Host $bbmOut -ForegroundColor Gray
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
+# --- PRE-MUTATION LINE: everything above only reads. From here on GitHub is changed; no exit 7 may appear below (see REFUSAL CONTRACT). ---
+$script:PastPreMutation = $true
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
 $branch = "promote/$short"
