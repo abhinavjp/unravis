@@ -30,6 +30,14 @@
  "reads": [
   {
    "paths": [
+    "web/tests/fixtures/blackbox-range-parts.json"
+   ],
+   "dirs": [
+    "internal/server"
+   ]
+  },
+  {
+   "paths": [
     "tools/release/Preflight-Release.ps1"
    ],
    "dirs": [

@@ -78,7 +78,7 @@ func TestBlackboxSeriesPartsFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile("../../web/tests/fixtures/blackbox-range-parts.json", append(data, '\n'), 0o644); err != nil {
+		if err := os.WriteFile("../../web/tests/fixtures/blackbox-range-parts.json", append(data, '\n'), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

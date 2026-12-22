@@ -725,7 +725,7 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is refused. Any window with end after start."
           },
           {
             "name": "groups",
@@ -737,7 +737,7 @@
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is refused. Any window with end after start."
           },
           {
             "name": "host",
@@ -4576,7 +4576,7 @@
             "name": "--end",
             "type": "string",
             "required": true,
-            "description": "end of the window (RFC 3339 with Z or an offset); the window is at most 24 hours"
+            "description": "end of the window (RFC 3339 with Z or an offset); any time after --start"
           },
           {
             "name": "--group",
