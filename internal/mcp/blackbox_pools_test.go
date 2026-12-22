@@ -7,7 +7,8 @@ import (
 )
 
 // R-05: with 12 app pools at 10 lines each, the 40-line answer for the http group keeps the pool that stopped even though its
-// name sorts last, and the http group's own lines stay first.
+// name sorts last, and the http group's own lines stay first. This input is built pool by pool; the server's own field-by-field
+// order is tested over the real route in internal/server (TestBL1003MCPKeepsEveryPoolSize).
 func TestBBSeriesStoppedPoolSortingLastIsKept(t *testing.T) {
 	f := newBBFake(t)
 	fields := []string{"currentQueueSize", "maxQueueItemAge", "rejectedRequests", "arrivalRate", "poolState", "workerProcesses", "workerFailures", "workerStartupFailures", "poolRecycles", "workerPingFailures"}
@@ -52,8 +53,14 @@ func TestBBSeriesStoppedPoolSortingLastIsKept(t *testing.T) {
 	if stopped != len(fields) {
 		t.Errorf("the stopped pool has %d of %d lines in the answer: %v", stopped, len(fields), keys)
 	}
-	if keys[1] != "http.Pool11.currentQueueSize" || keys[11] != "http.Pool00.currentQueueSize" {
-		t.Errorf("want the stopped pool right after the group lines, then the others by name: %v", keys[:12])
+	// Every pool's size first, the stopped pool's first (BL-1003 REQ-002), then the rest of the stopped pool's lines.
+	want := []string{"http.Pool11.currentQueueSize"}
+	for p := 0; p < 11; p++ {
+		want = append(want, fmt.Sprintf("http.Pool%02d.currentQueueSize", p))
+	}
+	want = append(want, "http.Pool11.maxQueueItemAge")
+	if got := strings.Join(keys[1:14], ","); got != strings.Join(want, ",") {
+		t.Errorf("want every size (the stopped pool's first) right after the group lines, then the stopped pool's other lines: %v", keys[:14])
 	}
 }
 

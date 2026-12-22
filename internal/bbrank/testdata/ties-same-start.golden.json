@@ -1,0 +1,105 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 2,
+  "changedFirst": {
+    "shown": 2,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.cpuPct",
+        "group": "host",
+        "label": "Host CPU",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 100,
+        "change": 80,
+        "ratio": 5,
+        "score": 4,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.cpuPct",
+        "says": "Host CPU changed first: rose to 100% from a normal level of 20%, 5 times its normal level, from 02:30 UTC."
+      },
+      {
+        "firstRank": 2,
+        "mostRank": 2,
+        "key": "host.diskQueue",
+        "group": "host",
+        "label": "Disk queue length",
+        "unit": "count",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 2,
+        "peak": 8,
+        "change": 6,
+        "ratio": 4,
+        "score": 3,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.diskQueue",
+        "says": "Disk queue length (a count) also changed: rose to 8 from a normal level of 2, 4 times its normal level, from 02:30 UTC."
+      }
+    ]
+  },
+  "changedMost": {
+    "shown": 2,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.cpuPct",
+        "group": "host",
+        "label": "Host CPU",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 100,
+        "change": 80,
+        "ratio": 5,
+        "score": 4,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.cpuPct",
+        "says": "Host CPU changed most: rose to 100% from a normal level of 20%, 5 times its normal level, from 02:30 UTC."
+      },
+      {
+        "firstRank": 2,
+        "mostRank": 2,
+        "key": "host.diskQueue",
+        "group": "host",
+        "label": "Disk queue length",
+        "unit": "count",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 2,
+        "peak": 8,
+        "change": 6,
+        "ratio": 4,
+        "score": 3,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.diskQueue",
+        "says": "Disk queue length (a count) also changed: rose to 8 from a normal level of 2, 4 times its normal level, from 02:30 UTC."
+      }
+    ]
+  },
+  "unranked": [],
+  "unrankedOmitted": 0,
+  "note": "2 figures moved far from their normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
+}

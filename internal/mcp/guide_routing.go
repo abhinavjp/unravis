@@ -16,6 +16,7 @@ Read this guide (audit_get_guide) first, then audit_list_sources (what sources e
 - Why a log file or source was not read, and what is on this PC that Unravis could read (the Find on this PC scan, with the reason each place cannot be used): discover_scan.
 - What a word on screen or in an answer means (P95, Extra waiting and the rest): glossary_get.
 - Which hosts the app knows, with their role and time zone (the host map): hosts_list.
+- Which rights an audit source's database login needs, or has: connections_grant_script (the grant text the grant panel shows: SQL Server, MongoDB roles, the MongoDB profiler guide) and connections_check_access (the access check of a saved SQL Server connection, with the login the app saved; no password).
 - Which servers are saved, and what is in their log folders: servers_list, servers_browse, servers_plan (what a pull would copy); servers_check tests a server and checks the Servers audit log.
 - The same reads for a server where Unravis runs under Salt: ops_blackbox, ops_coverage, ops_case, ops_audit, ops_live (the signed one-shot reader; no app window needed).
 - Why Unravis itself misbehaves: logs_list, logs_tail, logs_search, diag_status, diag_bundle. Whether this Unravis is behind the newest release: update_status.

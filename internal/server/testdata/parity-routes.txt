@@ -152,7 +152,7 @@ GET /api/endpoint-daily	cli	audit.endpointdaily
 POST /api/export	ui-only	undecided, no plan item yet
 POST /api/export/confirm	ui-only	undecided, no plan item yet
 POST /api/export/preview	ui-only	undecided, no plan item yet
-GET /api/grant-scripts	ui-only	undecided, no plan item yet
+GET /api/grant-scripts	cli	connections.grantscript
 GET /api/hosts	cli	hosts.list
 PUT /api/hosts	planned	OPS-15
 GET /api/hourgrid	cli	audit.hourgrid
@@ -197,7 +197,7 @@ GET /api/sources/{id}/schema	cli	sources.show
 GET /api/sources/{id}/stats	cli	sources.show
 GET /api/sql-connections	cli	connections.list
 POST /api/sql-connections	ui-only	connection credential
-POST /api/sql-connections/access	ui-only	connection credential
+POST /api/sql-connections/access	cli	connections.access
 POST /api/sql-connections/test	ui-only	connection credential
 DELETE /api/sql-connections/{id}	ui-only	connection credential, forgetting is window only (the command line only plans it)
 GET /api/redis-connections	cli	connections.list
