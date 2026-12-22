@@ -383,8 +383,71 @@ func (s *Store) event(t time.Time, kind, detail string) {
 	}
 	s.m.Events = append(s.m.Events, Event{T: t.UTC(), Kind: kind, Detail: detail})
 	if len(s.m.Events) > maxEvents {
-		s.m.Events = s.m.Events[len(s.m.Events)-maxEvents:]
+		s.m.Events = trimEvents(s.m.Events, maxEvents)
 	}
+}
+
+// repeatEvents marks the events of the window that only repeat a condition that is still going on (BL-622): every
+// host-still-slow, collect-still-failing and write-still-failing event (raised at most every failureEventEvery, each
+// after its own first event: host-slow, collect-failed, write-failed), and every throttled marker after the oldest one
+// with the same detail (reason and group) still in the window (at most one every throttleMarkEvery per marker). A
+// throttled marker has no first event of its own, so the oldest marker of each detail is the only record of when that
+// hold-back began and is not a repeat. A condition that lasts for days raises far more repeats than the window holds.
+func repeatEvents(evs []Event) []bool {
+	rep := make([]bool, len(evs))
+	var seen map[string]bool
+	for i, e := range evs {
+		switch e.Kind {
+		case EventHostStillSlow, EventCollectStillFailing, EventWriteStillFailing:
+			rep[i] = true
+		case EventThrottled:
+			if seen[e.Detail] {
+				rep[i] = true
+			} else {
+				if seen == nil {
+					seen = make(map[string]bool)
+				}
+				seen[e.Detail] = true
+			}
+		}
+	}
+	return rep
+}
+
+// trimEvents cuts the window down to keep events, in order. The oldest repeat events (repeatEvents) go first, so a
+// condition that lasts for days cannot push the other events out of the window: the event before it, its first event
+// (host-slow, collect-failed, write-failed, or the oldest throttled marker of each detail), any other event raised
+// while it went on, and the event that closes it stay, while its newest repeats fill the rest (BL-622). Only when every
+// repeat has gone and the window is still too long do the oldest of the other events go.
+func trimEvents(evs []Event, keep int) []Event {
+	over := len(evs) - keep
+	if over <= 0 {
+		return evs
+	}
+	rep := repeatEvents(evs)
+	repeats := 0
+	for _, r := range rep {
+		if r {
+			repeats++
+		}
+	}
+	// Every repeat that has to go goes first; when there are too few, the oldest of the other events make up the rest.
+	dropRepeats := min(over, repeats)
+	dropOthers := over - dropRepeats
+	kept := evs[:0]
+	for i, e := range evs {
+		if rep[i] {
+			if dropRepeats > 0 {
+				dropRepeats--
+				continue
+			}
+		} else if dropOthers > 0 {
+			dropOthers--
+			continue
+		}
+		kept = append(kept, e)
+	}
+	return kept
 }
 
 // Event records something about the recording in the manifest.
