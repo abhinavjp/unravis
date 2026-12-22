@@ -39,7 +39,8 @@ func TestSQLGrantScriptOnARealSQLServer(t *testing.T) {
 	old := major != "" && major < "16" && len(major) == 2
 	t.Logf("SQL Server major version %s", major)
 
-	snapshot := `SET NOCOUNT ON; SELECT p.name + N'|' + sp.permission_name + N'|' + sp.state_desc FROM sys.server_permissions sp JOIN sys.server_principals p ON p.principal_id = sp.grantee_principal_id ORDER BY 1;`
+	// The catalog columns have different collations (Msg 451 on LocalDB 2019), so each part is read in one binary collation: names exactly.
+	snapshot := `SET NOCOUNT ON; SELECT p.name COLLATE Latin1_General_BIN2 + N'|' + sp.permission_name COLLATE Latin1_General_BIN2 + N'|' + sp.state_desc COLLATE Latin1_General_BIN2 FROM sys.server_permissions sp JOIN sys.server_principals p ON p.principal_id = sp.grantee_principal_id ORDER BY 1;`
 	for _, tc := range sqlLoginCases(t) {
 		if tc.Ident == nil {
 			continue
