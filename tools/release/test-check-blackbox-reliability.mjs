@@ -327,6 +327,15 @@ await test('a failed delete of the pinned branch does not change the verdict', a
   assert.equal(res.exitCode, 0, res.output.reason)
 })
 
+await test('a pinned run left by a timed out call is waited on, and its branch is deleted', async () => {
+  const left = makeRun({ id: 5005, head_branch: PIN, status: 'in_progress', conclusion: null })
+  const api = makeFakeApi({ runs: async ({ status }) => status === 'in_progress' ? [left] : [], run: async () => ({ ...left, status: 'completed', conclusion: 'success' }) })
+  const res = await check(api, opts())
+  assert.equal(res.exitCode, 0, res.output.reason)
+  assert.equal(api.calls.dispatch, 0)
+  assert.deepEqual(api.calls.unpinned, [PIN])
+})
+
 // 16. Dispatch failure exits 2.
 await test('dispatch failure exits 2', async () => {
   const api = makeFakeApi({

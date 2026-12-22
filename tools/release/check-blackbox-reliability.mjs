@@ -345,6 +345,7 @@ export async function check(api, opts = {}) {
       )
       if (hit) {
         targetRun = hit
+        if (hit.head_branch === pinnedBranch(sha)) pinned = hit.head_branch   // left by a call that timed out
         log(`waiting on existing ${status} run ${hit.id} for ${sha}`)
         break
       }
