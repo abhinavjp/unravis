@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<!--
+  STATUS: APPROVED 22 Dec 2026 with one change, now built (Owner-Cite: cmsg_01DwkXosespyiK2P96Piv7XHASL5noKHKrfkpQJxG8RH96, Abhinav,
+  decision page R3, BL-1057.tooltips: "APPROVE tooltips with one change: say that ID is what unravis audit compare prints"). The change
+  is in every marked sentence below. Not in docs/prototypes/registry.json (a tooltip-only change with no screen gate); the built
+  tooltips are checked by tools/e2e/specs/operation-table-twin.spec.ts.
+  Item: BL-1057 (gap audit GAP-20, "Done, beyond the standard list: Operation table tooltips name the twin").
+
+  What this is: a throwaway prototype of the Operation table (web/src/components/OperationTable.svelte) with each column header's
+  tooltip ending in one sentence that names its twin: the command line sort and the AI client tool that give the same list.
+  The command and the MCP tool are built (contract 19): unravis audit operations --result-id ID --sort events|traffic|p95|client|server|completion,
+  and audit_get_operations. Only the added last sentence of each tooltip is new; the rest of each tooltip is today's text.
+  How to look: hover or focus a column header (Tab works), or press "Show all tooltips" to see every tooltip under its header.
+  The rows are made up.
+-->
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Operation table tooltips name the twin - prototype (approved 22 Dec 2026)</title>
+<style>
+:root{color-scheme:light;--bg:#eef1ee;--bar:#dfe6e2;--surface:#fff;--text:#18211d;--muted:#4d5b55;--line:#b9c4be;--focus:#0b57d0;
+  --tip-bg:#18211d;--tip-tx:#fff;--new-bg:#fff4dc;--new-tx:#6b4200;--danger-tx:#9b1c1c}
+html[data-theme="dark"]{color-scheme:dark;--bg:#0d1210;--bar:#080c0a;--surface:#18201d;--text:#e7eee9;--muted:#aab8b1;--line:#4a5a53;
+  --focus:#8ab4ff;--tip-bg:#e7eee9;--tip-tx:#0d1210;--new-bg:#3a2d10;--new-tx:#ffd98a;--danger-tx:#ffb4ac}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.bar{background:var(--bar);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:12px;align-items:center;font-size:13px;flex-wrap:wrap}
+.bar strong{color:var(--danger-tx)}
+.pb{background:transparent;border:1px solid var(--muted);border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;color:inherit;min-height:28px}
+.pb[aria-pressed="true"]{font-weight:700}
+main{max-width:1100px;margin:20px auto;padding:0 16px}
+.toolbar{color:var(--muted);margin-bottom:8px}
+table{border-collapse:collapse;width:100%;background:var(--surface);border:1px solid var(--line)}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.sort{background:none;border:0;padding:0;font:inherit;font-weight:700;color:inherit;cursor:pointer;position:relative}
+.tip{display:none;position:absolute;left:0;top:calc(100% + 6px);z-index:2;width:280px;background:var(--tip-bg);color:var(--tip-tx);
+  border-radius:6px;padding:8px 10px;font-weight:400;font-size:13px;text-align:left;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.sort:hover .tip,.sort:focus-visible .tip{display:block}
+.tip mark{background:var(--new-bg);color:var(--new-tx);padding:0 2px;border-radius:3px}
+body.all .tip{display:block;position:static;width:auto;margin-top:6px}
+.legend{margin-top:12px;color:var(--muted);font-size:13px}
+.legend mark{background:var(--new-bg);color:var(--new-tx);padding:0 2px;border-radius:3px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>Approved 22 Dec 2026</strong>
+  <button class="pb" id="all" aria-pressed="false">Show all tooltips</button>
+  <button class="pb" id="theme" aria-pressed="false">Dark</button>
+</div>
+<main>
+  <div class="toolbar">One row per API action and request type, with sources merged. Changes are hidden (shown as —) unless the reference period has at least 20 usable timings for this API; the P95 change also needs 20 in the current period.</div>
+  <table>
+    <thead><tr>
+      <th>Operation</th>
+      <th>Request type</th>
+      <th><button class="sort" type="button">Events ↓<span class="tip" role="tooltip">Events of this operation and request type in the current period that match the filters, including incomplete and pending ones. Rows whose request type is unknown are not added to the Synchronous or Asynchronous operations; they appear as their own HTTP (polling type unknown) operations. <mark>Same list from a command line: unravis audit operations --result-id ID --sort events, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+      <th><button class="sort" type="button">Δ traffic<span class="tip" role="tooltip">Change in events per minute against the reference period. +25% means a quarter more traffic. <mark>Same list from a command line: unravis audit operations --result-id ID --sort traffic, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+      <th><button class="sort" type="button">Δ P95<span class="tip" role="tooltip">Change in the estimated P95 response time against the reference period, in milliseconds. <mark>Same list from a command line: unravis audit operations --result-id ID --sort p95, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+      <th><button class="sort" type="button">Δ 4xx<span class="tip" role="tooltip">Change in the 4xx share of events with a known result, in percentage points. <mark>Same list from a command line: unravis audit operations --result-id ID --sort client, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+      <th><button class="sort" type="button">Δ 5xx<span class="tip" role="tooltip">Change in the 5xx share (including failed Hangfire jobs) of events with a known result, in percentage points. <mark>Same list from a command line: unravis audit operations --result-id ID --sort server, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+      <th><button class="sort" type="button">Δ completion<span class="tip" role="tooltip">Change in the share of events that completed with a usable timing, in percentage points. <mark>Same list from a command line: unravis audit operations --result-id ID --sort completion, where ID is what unravis audit compare prints; for an AI client: audit_get_operations.</mark></span></button></th>
+    </tr></thead>
+    <tbody>
+      <tr><td>Orders.Create</td><td>Synchronous</td><td class="n">12,480</td><td class="n">+18%</td><td class="n">+240 ms</td><td class="n">+0.4 pts</td><td class="n">+2.1 pts</td><td class="n">−1.8 pts</td></tr>
+      <tr><td>Invoices.List</td><td>Synchronous</td><td class="n">8,902</td><td class="n">−3%</td><td class="n">+12 ms</td><td class="n">—</td><td class="n">+0.1 pts</td><td class="n">0.0 pts</td></tr>
+      <tr><td>Reports.Export</td><td>Asynchronous</td><td class="n">1,214</td><td class="n">+44%</td><td class="n">—</td><td class="n">+1.2 pts</td><td class="n">+6.5 pts</td><td class="n">−7.0 pts</td></tr>
+    </tbody>
+  </table>
+  <p class="legend">Marked like <mark>this</mark>: the one new sentence per tooltip. The rows are made up.</p>
+</main>
+<script>
+document.getElementById('all').addEventListener('click', (e) => {
+  const on = document.body.classList.toggle('all');
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+});
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  e.currentTarget.setAttribute('aria-pressed', String(dark));
+});
+</script>
+</body>
+</html>
