@@ -108,6 +108,8 @@ type opsResult struct {
 	BytesRead     int64
 	UntrustedText bool
 	Gaps          []string
+	// AuditNote is added to the arguments of the audit line: fixed words and counts only (statement text retrieval, BL-1211 H10).
+	AuditNote string
 	// Locked says the one thing the call asked about is sealed under a key the reader never has (ops case show). The data is still printed
 	// (it must say nothing but the id, the kind and locked true), the audit line is a refusal with the code CASE_LOCKED, and the call ends
 	// with the exit code of that code (4). A cap that cut the answer (exit 7) comes first.
@@ -531,6 +533,7 @@ func (k *opsCall) run(c *cobra.Command, f *opsFlags) error {
 	}
 	sid, parent := opsCaller()
 	k.edit(func(r *auditlog.Record) {
+		r.Args += res.AuditNote
 		r.Rows, r.BytesRead, r.BytesOut = rows, read, int64(len(payload.body))
 		r.Caps = capsOrEmpty(caps)
 		r.Outcome = auditlog.OK

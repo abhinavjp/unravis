@@ -168,7 +168,7 @@ Not tested anywhere I found: a time-boundary test at exactly `to`, an `ops black
 6. Windowed coverage judges 7 kinds; redis, mongo, facts, paths, extras, diskCpu not judged for a window.
 7. Boundary rule not stated on the MCP/CLI series, events, facts, suspects descriptions.
 8. UI misses Redis/Mongo row lists and SQL Everything-tier extras.
-9. qtext not served anywhere (decision D3 not built).
+9. qtext not served anywhere (decision D3 not built). Update 22 Dec: built as H10, off on every interface until reviewed (`docs/blackbox/STATEMENT-TEXT-PROTECTION.md`).
 10. 7-day default retention expires the example window today; no pin or export of a window.
 11. Manifest events keep 200 and gaps 1000, so "collector failed" evidence for old windows can be gone.
 12. Server read path decodes every group, keeps all samples in memory, and hits the 128 MiB or 100,000-sample bound at `all` scope or a short interval.
@@ -182,7 +182,7 @@ Rules fixed by the contract:
 - Length limit per page, not per query: any span up to the retention, delivered in pages by `cursor` (cursor = last `(t, server, collector, seq)`), each page bounded by rows and bytes.
 - `servers` is a list of ids or hosts; each is read independently and reported independently.
 - Coverage is returned for every requested collector on every requested server, even when empty, using one closed vocabulary.
-- Statement text is never in the response until decision D3 is built; then it needs `text:"qtext"` and a per-interface policy.
+- Statement text is not in the response while the H10 doors are off. When one is on, a request names `sqlDmv.qtext` and gets `untrustedStatementText` (`docs/blackbox/STATEMENT-TEXT-PROTECTION.md`).
 
 Request:
 ```
@@ -234,7 +234,7 @@ Example, the 11 Dec case (shape only; values illustrative, not from a live serve
 | H7 MCP and Code Mode | tool `blackbox_get_history`, outputSchema, typed binding, rate limit; scoped bridge refuses | H5 | new `internal/mcp/blackbox_history.go`; `mcp/tools.go` dispatch line; `mcp/outputschema.go`; `codemode/bindings` regenerate |
 | H8 `ops` verb for the RC Agent | `unravis ops history` on one server (uses H2 only, no server route); Salt module function | H2 | new `internal/clicore/cmdtree/ops_history.go`; `tools/salt/_modules/unravis.py` |
 | H9 UI | custom range (date and time fields in a chosen zone, UTC shown), investigation timeline, coverage strip per collector, Redis/Mongo rows, SQL extras; prototype first per project rule | H5 | `web/src/components/BlackboxHistory*.svelte`, `web/src/lib/blackboxHistory.ts` (no edits to `BlackboxCharts.svelte`) |
-| H10 qtext policy (D3) | first reconcile D3 (18 Dec, not in repo) with BL-1175 and BL-1066 (both forbid RC Agent, ops, MCP, Code Mode); write the decision into docs and mark those items superseded; then serve scrubbed text per interface; update every "never served" guard in the same change | H0 | `bbsql/readback.go`, `blackbox/sqlsamples.go`, `remote/pull/plan.go`, `mcp/ops.go`, `codemode/privacy/scrub.go` and their tests |
+| H10 qtext policy (D3) (built 22 Dec, every door off, review pending: `docs/blackbox/STATEMENT-TEXT-PROTECTION.md`) | first reconcile D3 (18 Dec, not in repo) with BL-1175 and BL-1066 (both forbid RC Agent, ops, MCP, Code Mode); write the decision into docs and mark those items superseded; then serve scrubbed text per interface; update every "never served" guard in the same change | H0 | `bbsql/readback.go`, `blackbox/sqlsamples.go`, `remote/pull/plan.go`, `mcp/ops.go`, `codemode/privacy/scrub.go` and their tests |
 | H11 Proof | fixture recordings (boundary, DST-free UTC day change, missing hour, expired hour, torn file, SQL off, restricted), access-control tests per door, perf test at `all` scope and 7 days, live read on a real server; label fixture and live separately | H2 to H8 | `internal/bbhistory/*_test.go`, `testdata/`, `docs/blackbox/LIVE-CHECK-*.md` |
 
 Order: H0 first; then H1, H2, H3 in parallel; then H4; then H5, H8 in parallel; then H6, H7, H9 in parallel; H10 on its own decision; H11 runs alongside each. Packets H6, H7, H8, H9 touch disjoint directories; the only shared lines are one route in `server/blackbox.go`, one dispatch case in `mcp/tools.go` and the generated binding, which should be done by their packet owners in the order H5 then H7.

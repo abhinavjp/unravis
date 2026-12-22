@@ -335,7 +335,7 @@ var toolShapes = map[string]shape{
 	"blackbox_get_history": {
 		rows:        "timeline",
 		cursorPaged: true,
-		untrusted:   []string{"servers[].host", "servers[].reason", "servers[].coverage[].spans[].reason", "servers[].read.torn[]", "servers[].read.dropped[]", "servers[].read.missing[]", "servers[].read.corrupt[]", "timeline[].server", "timeline[].run", "timeline[].recordId", "timeline[].values"},
+		untrusted:   []string{"servers[].host", "servers[].reason", "servers[].coverage[].spans[].reason", "servers[].read.torn[]", "servers[].read.dropped[]", "servers[].read.missing[]", "servers[].read.corrupt[]", "timeline[].server", "timeline[].run", "timeline[].recordId", "timeline[].values", "untrustedStatementText.items[].server", "untrustedStatementText.items[].qHash", "untrustedStatementText.items[].text"},
 		stable:      []string{"contract", "range", "servers", "timeline", "page", "complete", "timeZone", "note"},
 		hint:        "lower limit, or read the next page with page.nextCursor",
 	},

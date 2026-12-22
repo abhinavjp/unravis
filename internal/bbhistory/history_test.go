@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clioffline"
 )
@@ -187,8 +188,8 @@ func TestBL1211ContractWords(t *testing.T) {
 		}
 	})
 	fixture(t, "statement text hook is closed", func(t *testing.T) {
-		if statementTextServed() {
-			t.Fatal("BL-1175 and BL-1066 still forbid serving statement text")
+		if textServed(Options{}) || textServed(Options{TextDoors: bbtextgate.Doors, TextAudit: func(context.Context, TextAudit) error { return nil }}) {
+			t.Fatal("statement text is served by no door as shipped (BL-1211 H10)")
 		}
 	})
 	fixture(t, "request parsing is strict", func(t *testing.T) {

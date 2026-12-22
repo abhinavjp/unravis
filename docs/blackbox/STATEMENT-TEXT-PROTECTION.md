@@ -1,0 +1,69 @@
+# SQL statement text in historical retrieval: protection rules (BL-1211 H10)
+
+The decision is `DECISION-D3-statement-text.md`. This file holds the rules the code follows, the switch, what an independent security review must check, and where the review is recorded.
+
+**State: built, and OFF on every interface.** No review is recorded, so no interface returns statement text. Nothing here changes what is recorded.
+
+## The switch
+
+`internal/bbtextgate` holds one value per door. All are `false` in code.
+
+| Door | What it is | Needs enabled |
+|---|---|---|
+| `app` | `POST /api/blackbox/history` (and so a future screen) | `app` |
+| `cli` | `unravis blackbox history` | `app` and `cli` |
+| `mcp` | tool `blackbox_get_history` | `app` and `mcp` |
+| `codemode` | the same tool from a Code Mode script | `app` and `codemode` |
+| `ops` | `unravis ops history` (RC Agent, Salt `unravis.history`) | `ops` |
+
+No setting, environment variable, flag, request field or catalog tick enables a door. Enabling one is a source change to that table, made only after its review is recorded below. A request field (`textDoor`) can name the door that is asking; it only adds a condition and never removes one. A test fails if any non-test code calls `EnableForTest`, which also panics outside a test binary.
+
+While a door is off, a request that names `sqlDmv.qtext` is answered `restricted` (reason `statement-text-not-served`) and no `bb-sqlq` file is opened.
+
+## Rules when a door is on
+
+1. **Asked for by name.** Only a request whose `collectors` names `sqlDmv.qtext` gets text. A request for everything, or for `sqlDmv`, never does.
+2. **Local recording only.** Text is read from a recording folder on the PC that answers. A URL, a key, a network share path or any other source is answered `restricted` (`statement-text-local-only`). The recorder's HTTP interface and `/sql/files/` still do not serve the files.
+3. **Cleaned again on read** (`internal/blackbox/sqltext.go`), whatever the recorder did:
+   - `querytext.Scrub`, cut at 1000 characters: the whole statement is withheld when it has a credential word or a procedure call with bare-word arguments; comments are dropped; literals become `?`; bracketed identifiers that hold `@`, `\`, a quote or start with a digit are masked; `secretscrub.Mask`.
+   - then control, format and line separator characters become spaces, and e-mail addresses become `***`.
+4. **Strict input.** A line must be exactly what the recorder writes (version 1, kind `qtext`, known fields, at most 32 rows, hash `0x` and 16 hex digits). Anything else is counted in `badLines` and gives nothing. A line still being written is not decoded.
+5. **Size bounds.** 100 statements and 32 KiB of text per answer over all servers; the newest 31 days of the range; 256 KiB per line; 32 MiB read per server, inside the request's byte budget. `truncated` says something was left out.
+6. **Labelled data, never prose.** Text is only in `untrustedStatementText` (`untrustedData: true`, a fixed `note`, `items[]` of `server`, `qHash`, `text`, `seenAt`). MCP and Code Mode list those three strings as untrusted paths. No sentence of any door repeats a recorded string.
+7. **Audit before text.** The dashboard writes `blackbox statement text read` (request id, doors, server count, statement count, truncated, from, to); the ops reader adds `statementText=N truncated=...` to its audit line. Never text, a hash, a host name, a path or a key. If the line cannot be written the text is withheld (`withheld: "audit-failed"`; the ops reader returns nothing at all).
+8. **First page only.** A later page (`cursor`) carries no text.
+9. **Nowhere else.** No case file, export, snapshot, support bundle or pull holds or copies the text.
+
+## What the reviewer must check
+
+Code: `internal/bbtextgate`, `internal/blackbox/sqltext.go`, `internal/bbhistory/statementtext.go` (and `engine.go`, `multi.go`, `contract.go`), `internal/server/blackbox_history.go`, `internal/mcp/blackbox_history.go` with `bridge.go`, `internal/clicore/cmdtree/blackbox_history.go` and `ops_history.go`.
+
+1. **Off means off.** No path enables a door or reads a `bb-sqlq` file while off. Test: `TestBL1211StatementTextIsServedByNoDoorAsShipped`, `internal/bbtextgate` tests.
+2. **Door declaration.** `textDoor` is sent by the caller. The CLI, MCP and Code Mode bridges set their own. A process that can call the dashboard route directly (it needs the dashboard session) is the `app` door and needs only `app`: decide whether enabling `app` while `mcp` or `cli` stays off is acceptable, given that an agent on the same PC with the session could call the route.
+3. **Scrubbing.** Try to get a value through `querytext.Scrub`. Known limit: **identifiers are kept** (table, column, procedure and database names). A customer name in an identifier, or an identifier written as an instruction, reaches the reader. D3 asks to keep structure; ruling (b) of the BL-810-822 record calls names customer-identifying. Decide whether this is acceptable per door, above all `mcp` and `codemode`, where the text leaves the machine for the AI client.
+4. **Hash beside text.** Ruling Q9 and condition 5 of the BL-810-822 record say no hash is paired with text for MCP and Code Mode. D3 (later, owner) asks to keep fingerprints, and this build returns `qHash` with each text on every door. Accept or require removal.
+5. **Route strength (ruling (c), F-11).** The text goes only over the dashboard's own API (loopback, session) and the ops reader's standard output; never the recorder's plain-HTTP read key. Confirm, including the ops door over Salt.
+6. **Access.** Each door uses the interface's existing authorisation; no extra scope is added. Confirm limited-grant MCP bridges still refuse the tool.
+7. **Audit.** Fail-closed on a write error or a disabled log. The app log rotates: decide whether that retention is enough for an audit line.
+8. **Local folder test.** `LocalSQLText` refuses UNC paths; a mapped drive letter or a mounted folder that points to a share is not detected.
+9. **Containment.** The file opener takes only `bb-sqlq-<hour>` names inside the recording's `sql` folder; check links and reparse points against the Windows ACL handling of the other SQL files.
+10. **Outside this packet.** The record-side scrub, the `queryText` switch and its consent are unchanged (ruling (c) first four bullets).
+
+## Not built, not verified
+
+- No screen (H9 has no approved prototype), so the `app` door has no UI.
+- No text from a remote recorder (URL or key) or a share.
+- Verified with synthetic recordings only. Not run against a live SQL Server or a real `bb-sqlq` file.
+- The recorder writes one statement at most once in six hours, so a short range can show none although it ran.
+
+## Enabling a door
+
+Record the review here, then set that door to `true` in `internal/bbtextgate/gate.go`, update the two tests that assert the shipped state, and update the help and tool text that says statement text is not served.
+
+## Review record
+
+None. Every door is off.
+
+| Door | Reviewer | Date | Record | Enabled in |
+|---|---|---|---|---|
+| (none) | | | | |

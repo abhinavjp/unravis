@@ -5,6 +5,7 @@ import (
 	"os"
 	"time"
 
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/clisrv"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/version"
@@ -20,7 +21,7 @@ func newCLIHandler(dashboard http.Handler, token, owner string, stop func(), cod
 	if start, err := selfStart(); err == nil && !start.IsZero() {
 		gen = start.UTC().Format(time.RFC3339Nano) // the locator's startTime, so the command line can match the two
 	}
-	bridge := mcp.NewLocal(dashboard, token, mcp.WithIdentifiers(true))
+	bridge := mcp.NewLocal(dashboard, token, mcp.WithIdentifiers(true), mcp.WithTextDoor(bbtextgate.CLI))
 	return clisrv.Handler(clisrv.Deps{
 		Backend:      clisrv.MCPBackend(bridge),
 		Internal:     clisrv.NewInternalGET(dashboard, token),
