@@ -104,6 +104,130 @@ func (r *agentRig) get(id string) Request {
 	return got
 }
 
+// A live agent is in the list at every moment, also while it writes its next beat.
+func TestReadAgentsNeverMissesAnAgentThatIsWritingItsBeat(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(AgentsDir(dir), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	beat := func() error { return writeAtomic(heartbeatPath(dir, "a1"), Heartbeat{Name: "a1", Slots: 2}) }
+	if err := beat(); err != nil {
+		t.Fatal(err)
+	}
+	stop, stopped := make(chan struct{}), make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				stopped <- nil
+				return
+			default:
+			}
+			if err := beat(); err != nil {
+				stopped <- err
+				return
+			}
+		}
+	}()
+	missed := 0
+	for range 2000 {
+		if hbs, err := ReadAgents(dir); err != nil || len(hbs) != 1 {
+			missed++
+		}
+	}
+	close(stop)
+	if err := <-stopped; err != nil {
+		t.Fatalf("beat: %v", err)
+	}
+	if missed != 0 {
+		t.Fatalf("the agent was missing from %d of 2000 reads", missed)
+	}
+}
+
+// Claim writes the running file a second time. A request whose file is being replaced is still known.
+func TestGetWaitsForARequestThatIsBeingRewritten(t *testing.T) {
+	q, err := OpenQueue(filepath.Join(t.TempDir(), "queue"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := mustEnqueue(t, q, prReq(1, fmt.Sprintf("%040d", 1))).ID
+	tmp := q.path("running", "."+id+".json.0a1b2c3d")
+	tmp = strings.TrimSuffix(tmp, ".json") + ".tmp"
+	if err := os.Rename(q.path("queued", id), tmp); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := os.Chtimes(tmp, now, now); err != nil {
+		t.Fatal(err)
+	}
+	renamed := make(chan error, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		renamed <- retryFS(func() error { return os.Rename(tmp, q.path("running", id)) })
+	}()
+	r, err := q.Get(id)
+	if rerr := <-renamed; rerr != nil {
+		t.Fatal(rerr)
+	}
+	if err != nil || r.State != StateRunning {
+		t.Fatalf("got %+v, %v", r, err)
+	}
+}
+
+func TestJSONFileOf(t *testing.T) {
+	for in, want := range map[string]string{
+		"a1.json": "a1.json", ".a1.json.0a1b2c3d.tmp": "a1.json", ".pc.json.x.json.0a1b2c3d.tmp": "pc.json.x.json",
+		"a1.drain": "", ".a1.drain.0a1b2c3d.tmp": "", ".json": "", ".hidden.json": "", ".tmp": "", ".0a1b2c3d.tmp": "", "a1.json.tmp": "",
+	} {
+		if got := jsonFileOf(in); got != want {
+			t.Errorf("jsonFileOf(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The rename can take a while: the old file is gone and only the temp file is there. The reader waits for the beat.
+func TestReadAgentsWaitsForABeatThatIsBeingRenamed(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(AgentsDir(dir), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(AgentsDir(dir), ".a1.json.0a1b2c3d.tmp")
+	if err := os.WriteFile(tmp, []byte(`{"name":"a1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	renamed := make(chan error, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		renamed <- retryFS(func() error { return os.Rename(tmp, heartbeatPath(dir, "a1")) })
+	}()
+	hbs, err := ReadAgents(dir)
+	if rerr := <-renamed; rerr != nil {
+		t.Fatal(rerr)
+	}
+	if err != nil || len(hbs) != 1 {
+		t.Fatalf("got %+v, %v", hbs, err)
+	}
+}
+
+// A temp file left by an agent that crashed while writing is not an agent.
+func TestReadAgentsIgnoresALeftTempFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(AgentsDir(dir), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(AgentsDir(dir), ".a1.json.0a1b2c3d.tmp")
+	if err := os.WriteFile(tmp, []byte(`{"name":"a1"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(tmp, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if hbs, err := ReadAgents(dir); err != nil || len(hbs) != 0 {
+		t.Fatalf("got %+v, %v", hbs, err)
+	}
+}
+
 func TestAgentRunsRequestsAndRespectsSlots(t *testing.T) {
 	var cur, peak atomic.Int32
 	release := make(chan struct{})
@@ -135,10 +259,10 @@ func TestAgentRunsRequestsAndRespectsSlots(t *testing.T) {
 	if cur.Load() != 2 {
 		t.Fatalf("%d running with 2 slots", cur.Load())
 	}
-	hb, _ := ReadAgents(rig.dir)
-	if len(hb) != 1 || len(hb[0].Jobs) != 2 || hb[0].Slots != 2 || hb[0].State != "ready" {
-		t.Fatalf("heartbeat with two jobs: %+v", hb)
-	}
+	waitFor(t, "a heartbeat with two jobs", func() bool { // the beat follows the claim, later on a busy PC
+		hb, _ := ReadAgents(rig.dir)
+		return len(hb) == 1 && len(hb[0].Jobs) == 2 && hb[0].Slots == 2 && hb[0].State == "ready"
+	})
 	close(release)
 	waitFor(t, "all done", func() bool {
 		for _, id := range ids {

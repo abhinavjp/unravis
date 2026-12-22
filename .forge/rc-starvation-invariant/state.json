@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "item": "rc-starvation-invariant",
+  "title": "BL-1214: rc slot freezes a covered commit and carries notes to the freeze in one run",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5e1f09e"
+          ],
+          "rev": "5e1f09ee6626884424b8c0c0baf068129ce602a7",
+          "at": "2026-12-22T16:15:41.072Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5e1f09e"
+          ],
+          "rev": "5e1f09ee6626884424b8c0c0baf068129ce602a7",
+          "at": "2026-12-22T16:16:01.516Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f6dfaed"
+          ],
+          "rev": "f6dfaed170a6d7b3c26346cf483523298909d2ec",
+          "at": "2026-12-22T16:38:39.514Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f6dfaed"
+          ],
+          "rev": "f6dfaed170a6d7b3c26346cf483523298909d2ec",
+          "at": "2026-12-22T16:39:03.390Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T16:39:03.390Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T16:02:35.127Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1214: rc slot freezes a covered commit and carries notes to the freeze in one run"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T16:02:35.127Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/rc-starvation-invariant\",\"thread\":null,\"backlog\":[\"BL-1102\",\"BL-1214\"]}"
+    },
+    {
+      "at": "2026-12-22T16:15:41.072Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T16:16:01.516Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T16:38:39.514Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T16:39:03.390Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/rc-starvation-invariant",
+    "thread": null,
+    "backlog": [
+      "BL-1102",
+      "BL-1214"
+    ]
+  }
+}
