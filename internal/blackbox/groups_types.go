@@ -372,6 +372,9 @@ type SQLLogEvent struct {
 	Seconds  uint32    `json:"seconds,omitempty"`  // slowio: the limit the message names
 	Count    uint32    `json:"count"`
 	T        time.Time `json:"t"` // latest, UTC
+	// RepeatedHour marks a line stamped in the hour that happens twice at the end of daylight saving: T is
+	// resolved by log order (first or second pass), but the stamp alone cannot say which.
+	RepeatedHour bool `json:"repeatedHour,omitempty"`
 }
 
 // SQL system_health event kinds (a fixed enum).

@@ -1,0 +1,18 @@
+{
+  "verdict": "pass",
+  "independent": true,
+  "reviewer": "Claude Opus 5.5 security review subagent (did not author BL-1238)",
+  "reviewedAt": "2026-12-20",
+  "base": "f60b09194",
+  "scope": "Installer (accounts, logon rights, ACLs, deny entries, secret handling, password-logon task), launcher, probe, isolation status gate, replenish publish path (bundle copy, quarantine ref), per-actor levelTwo switches. Machine check: task runs as unravis-worker with password logon and limited level; full deny on profile, D:\\, LOCALAPPDATA\\Unravis; probe 73/73.",
+  "residual": [
+    "Deny entries are checked at the protected roots only; subfolders with broken inheritance rely on their own ACLs (AppData\\Local has none for the worker).",
+    "Probe results are worker-written; the owner-side static checks are the authority.",
+    "An interrupted install can leave a partial deny walk: run -Uninstall first."
+  ],
+  "hashes": {
+    "tools/factory/isolation": "ee20c1caf8de243e6e15a0f61aee9fdf4dd0ab8e",
+    "tools/factory/conduct/replenish.mjs": "fe81602e43987f8c905871bc9674ac78c9aaa2c4",
+    "tools/factory/conduct/conduct.mjs": "7675c762128a3c7c21ce0d6c8468a7d764780602"
+  }
+}

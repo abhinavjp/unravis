@@ -225,3 +225,43 @@ func TestAServerChangeAroundTheIncidentIsNamed(t *testing.T) {
 	}))
 	want(t, r, "serverChange", Named, "service-state W3SVC")
 }
+
+// BL-1178: a Redis stall and a SQL wait in one minute are both named and linked.
+func TestBL1178RedisStallAndSQLWaitInTheSameMinuteAreLinkedAndNameBoth(t *testing.T) {
+	in := input(nil)
+	for m := 30; m <= 60; m++ {
+		s := blackbox.SQLSample{T: at(m), Kind: "blocking"}
+		if m == 44 {
+			s.Blocking = bbsql.ChainDepth([]bbsql.Blocking{{SPID: 60, Blocker: 55, WaitMs: 40000}, {SPID: 70, Blocker: 60, WaitMs: 39000}})
+		}
+		in.SQL = append(in.SQL, s)
+	}
+	in.Rows = []RowEvent{{T: at(44).Add(20 * time.Second), Kind: "redisSlow", Key: "KEYS", Ms: 900}}
+	r := Run(in)
+	want(t, r, "redis", Named, "KEYS")
+	if s := suspect(t, r, "sqlBlocking"); s.Verdict != Named {
+		t.Fatalf("sqlBlocking: %s (%s)", s.Verdict, s.Why)
+	}
+	if len(r.Links) != 1 || r.Links[0].A != "redis" || r.Links[0].B != "sqlBlocking" || !r.Links[0].Minute.Equal(at(44)) {
+		t.Fatalf("links: %+v", r.Links)
+	}
+}
+
+func TestNoLinkAcrossDifferentMinutesAndRuledOutIsListed(t *testing.T) {
+	in := input(func(_ int, s *blackbox.Sample) { s.MemCommitPct = f(40) })
+	in.Rows = []RowEvent{{T: at(44), Kind: "redisSlow", Key: "KEYS", Ms: 900}, {T: at(50), Kind: "mongoOp", Key: "query COLLSCAN", Ms: 12000}}
+	r := Run(in)
+	if len(r.Links) != 0 {
+		t.Errorf("links: %+v", r.Links)
+	}
+	found := false
+	for _, id := range r.RuledOut {
+		found = found || id == "hostCpu"
+	}
+	if !found {
+		t.Errorf("ruledOut %v lacks hostCpu", r.RuledOut)
+	}
+	// An event exactly at the incident end belongs to the next window.
+	in.Rows = []RowEvent{{T: at(60), Kind: "redisSlow", Key: "KEYS", Ms: 900}}
+	want(t, Run(in), "redis", CannotTell, "")
+}

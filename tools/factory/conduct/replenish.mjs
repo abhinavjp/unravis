@@ -1,10 +1,12 @@
-// Product replenishment (BL-1236): when a durable AI worker slot is free, the scheduled conductor pass turns the next eligible backlog
-// row into a work packet for the headless workers in tools/factory/watchdog (lib/packets.mjs), and opens a pull request when one is done.
+// Product replenishment (BL-1236): when a worker slot is free, the scheduled conductor pass turns the next eligible backlog row into a
+// request for the isolated worker account (tools/factory/isolation, BL-1238), and opens a pull request when the work is done.
 //
 //   node tools/factory/conduct/replenish.mjs [--json] [--root <dir>]     dry run on the real backlog, branches and PRs: writes nothing
 //
 // Off by default. It acts only when continuity.json (the owner's worker switch, %LOCALAPPDATA%\Unravis\factory) holds
-// "replenish": { "enabled": true } and the conductor itself acts (autonomy level 2 or more, no PAUSE file). Nothing here merges.
+// "replenish": { "enabled": true } and the conductor itself acts (autonomy level 2 or more, no PAUSE file), and only while every
+// worker isolation check passes (isolation.mjs: account, task, deny entries, runtime, a fresh probe, an independent review). The
+// worker never runs as the owner: there is no fallback. Nothing here merges.
 //
 // - Order: buildQueue (tools/factory/queue.mjs) as it stands: starving Musts first, then what unblocks them, dependencies done,
 //   reservations excluded. This file does not re-rank; it only filters and fills slots.
@@ -12,15 +14,15 @@
 // - One claim per item: an existing packet, any local or origin branch or worktree naming the id, an open or merged PR naming it, or a
 //   branch named in the row's section header that exists (that section is another workstream's). Unknown branch or PR lists stop the pass.
 // - Capacity: replenished packets in flight <= maxActive (default 1); starts <= maxStartsPer5h (1) and maxStartsPerDay (2), counted from
-//   claims.jsonl. Usage: there is no supported deterministic reading of the local Claude plan's remaining usage (the hub's /api/usage
-//   covers hub lanes, and transcripts only record a rejection). So the configured budget always applies; a fresh hub reading at its
-//   reserve also stops, and so does any worker waiting on a usage limit or sign-in.
+//   claims.jsonl. Usage reserve (fail closed): a start needs a reading of the existing usage source (observe/usage.mjs, the hub's
+//   /api/usage) no older than 10 minutes with weekly use under usageReserve.weeklyPct (default 90) and 5-hour use under fiveHourPct (default 85)
+//   in continuity.json; no, stale or partial reading means no new packet. Any worker waiting on a usage limit or sign-in also stops.
 // - Product share: an enablement pick is allowed only while product stays at or above productShare (default 0.75, never below) of
 //   the worker effort of the last effortDays days (default 7), or when no product row is eligible. Effort is capacity, not code:
 //   wall time of every packet worker job by lane (job.json and done.json), with tokens from claude's result line where the log has one.
-// - Publishing (trusted code, not the worktree's): after the worker's step is done the diff is checked (no factory, CI, release, .github,
-//   .claude or sql paths, no secret patterns), tools/ci/prepush.sh runs as a durable job without credentials, then the runtime pushes
-//   the branch and opens a PR against develop. Never a merge.
+// - Publishing (trusted code, owner's repository): the worker's commits arrive as a bundle, are fetched into a quarantine ref and
+//   checked there (no factory, CI, release, .github, .claude or sql paths, no secret patterns); tools/ci/prepush.sh then runs as the
+//   worker at that head; the owner's runner pushes the quarantined head and opens a PR against develop. Never a merge.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,11 +33,15 @@ import { readReservations, reservedIds } from '../lib/reservations.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
-import { addPacket, AI_ENV_KEEP, listPackets, workerCwdProblem } from '../watchdog/lib/packets.mjs';
-import { jobStatus, readJson, startJob } from '../watchdog/lib/jobs.mjs';
+import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
+import { readJson } from '../watchdog/lib/jobs.mjs';
+import { plainFileBelow, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
+import { readCliUsage } from './cli-usage.mjs';
+import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
-export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7 };
+export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7, reserveWeeklyPct: 90, reserveFiveHourPct: 85 };
+export const USAGE_MAX_AGE_MS = 10 * 60_000;
 const PREFIX = 'rp-';
 // Needs the owner, a prototype or a new collector/agent (CLAUDE.md: deferred without the owner's go).
 const OWNER_GATE = /needs? (?:an? )?(?:owner(?:['’]s)? )?(?:decision|go|answer|approval)|owner (?:decision|go) (?:needed|first)|waits? for the owner|awaiting the owner|prototype first|design changes need a prototype|new (?:collector|agent)\b|\bnachi\b|\bdeferred\b|\bowner go\b|\bowner action\b|\b(?:the )?owner (?:runs|changes|enters|connects|checks|tests|tries|confirms)\b/iu;
@@ -64,12 +70,33 @@ export function readConfig(stateDir) {
   const r = file?.replenish;
   if (r?.enabled !== true) return { enabled: false, reason: 'replenish is not enabled in continuity.json' };
   const int = (v, lo, hi, d) => (Number.isSafeInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
+  const pct = (v, d) => (Number.isFinite(v) ? Math.min(d, Math.max(1, v)) : d); // configurable, never looser than the default
   const roots = file?.ai?.allowedRoots;
-  return { enabled: true, aiConfigured: Array.isArray(file?.ai?.command) && file.ai.command.length > 0,
+  return { enabled: true, aiConfigured: Array.isArray(file?.isolation?.claude) && file.isolation.claude.length > 0,
     worktreeRoot: Array.isArray(roots) && typeof roots[0] === 'string' && path.isAbsolute(roots[0]) ? roots[0] : null, allowedRoots: roots,
     maxActive: int(r.maxActive, 1, 4, DEFAULTS.maxActive), maxStartsPer5h: int(r.maxStartsPer5h, 1, 4, DEFAULTS.maxStartsPer5h),
     maxStartsPerDay: int(r.maxStartsPerDay, 1, 12, DEFAULTS.maxStartsPerDay), effortDays: int(r.effortDays, 1, 30, DEFAULTS.effortDays),
+    reserveWeeklyPct: pct(r.usageReserve?.weeklyPct, DEFAULTS.reserveWeeklyPct), reserveFiveHourPct: pct(r.usageReserve?.fiveHourPct, DEFAULTS.reserveFiveHourPct),
     productShare: Number.isFinite(r.productShare) ? Math.min(0.95, Math.max(DEFAULTS.productShare, r.productShare)) : DEFAULTS.productShare };
+}
+
+/**
+ * Pure usage-reserve guard (fail closed). `usage` is the existing observer envelope (observe/usage.mjs: { value: { pct5h, pct7d }, observedAt }).
+ * Returns null when a new packet may start, else the reason it may not: no reading, a stale reading (older than maxAgeMs), a missing window,
+ * or weekly / 5-hour use at or over its reserve (reserve = the highest use percent at which a start is still allowed).
+ */
+export function usageGate(usage, now, { weeklyPct = DEFAULTS.reserveWeeklyPct, fiveHourPct = DEFAULTS.reserveFiveHourPct, maxAgeMs = USAGE_MAX_AGE_MS } = {}) {
+  if (!usage || usage.unknown) return 'no usage reading: no new packet starts (fail closed)';
+  const v = usage.value ?? {};
+  const stamps = [usage.observedAt, v.sourceObservedAt].filter((t) => t != null).map((t) => Date.parse(t));
+  const oldest = stamps.length && stamps.every(Number.isFinite) ? Math.min(...stamps) : NaN;
+  if (!Number.isFinite(oldest) || oldest > now + 60_000) return 'usage reading has no valid time: no new packet starts (fail closed)';
+  if (now - oldest > maxAgeMs) return `usage reading is stale (${Math.round((now - oldest) / 60_000)} min old, max ${Math.round(maxAgeMs / 60_000)}): no new packet starts`;
+  const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100;
+  if (!ok(v.pct7d) || !ok(v.pct5h) || (v.unverified ?? []).length) return 'usage reading lacks a verified weekly or 5-hour figure: no new packet starts (fail closed)';
+  if (v.pct7d >= weeklyPct) return `weekly usage ${v.pct7d}% is at or over its ${weeklyPct}% reserve: no new packet starts`;
+  if (v.pct5h >= fiveHourPct) return `5-hour usage ${v.pct5h}% is at or over its ${fiveHourPct}% reserve: no new packet starts`;
+  return null;
 }
 
 /**
@@ -176,7 +203,10 @@ function readClaims(file) {
   } catch (error) { return error.code === 'ENOENT' ? [] : null; }
 }
 
-/** Our packets with their state: in flight until the PR is open or the publish stopped with a reason. */
+/**
+ * Our work with its state: in flight until the PR is open or the publish stopped with a reason. Replenished work runs as the
+ * isolated worker (<state>/replenish/<packet>.json, isolated: true); other packets in the watchdog's folder count for capacity only.
+ */
 function readPackets(stateDir, dir) {
   const packetsDir = path.join(stateDir, 'packets');
   const out = [];
@@ -185,14 +215,20 @@ function readPackets(stateDir, dir) {
     if (!packet) return null;
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
     const blockedForUsage = Object.values(progress?.steps ?? {}).some((s) => s?.status === 'blocked-external' && /usage|limit|sign.?in|auth/iu.test(s.reason ?? ''));
-    if (!id.startsWith(PREFIX)) { out.push({ id, lane: packet.lane ?? 'product', inFlight: false, blockedForUsage, ours: false }); continue; }
-    const publish = readJson(path.join(dir, `${id}.json`));
-    const escalated = Object.values(progress?.steps ?? {}).some((s) => s?.status === 'escalated');
-    out.push({ id, lane: packet.lane ?? 'product', item: packet.item, packet, progress, publish, ours: true, blockedForUsage,
-      inFlight: !escalated && !['pr', 'failed', 'no-change'].includes(publish?.stage) });
+    // A replenished packet from before isolation is never published by this runner: it ran as the owner.
+    out.push({ id, lane: packet.lane ?? 'product', item: packet.item, inFlight: false, blockedForUsage, ours: false });
+  }
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (error) { if (error.code !== 'ENOENT') return null; }
+  for (const name of names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.json'))) {
+    const entry = readJson(path.join(dir, name));
+    if (!entry?.isolated) continue;
+    out.push({ id: entry.id, lane: entry.lane, item: entry.item, ours: true, isolated: true, publish: entry, blockedForUsage: false,
+      inFlight: !FINAL.includes(entry.stage) });
   }
   return out;
 }
+const FINAL = ['pr', 'failed', 'no-change'];
 
 /** Tokens of claude's final result line (--output-format json or stream-json), or null when the log has none. */
 export function tokensOf(text) {
@@ -211,13 +247,37 @@ export function tokensOf(text) {
  * Worker effort by lane over the last `days`: every AI step job of every packet (product or enablement, replenished or not), wall time
  * from job.json/done.json, tokens where claude reported them. Unreadable job records make the result null (fail closed).
  */
-export function measureEffort(stateDir, now, days = DEFAULTS.effortDays) {
+export function measureEffort(stateDir, now, days = DEFAULTS.effortDays, iso = null) {
   const effort = { product: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 }, enablement: { ms: 0, tokens: 0, jobs: 0, tokensUnknown: 0 } };
+  const since = now - days * 24 * HOUR;
+  // false: unreadable times (the whole result becomes unknown).
+  const add = (laneName, start, end, logFile, base = null) => {
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return false;
+    if (end < since) return true;
+    const lane = effort[laneName === 'enablement' ? 'enablement' : 'product'];
+    lane.ms += Math.max(0, Math.min(end, now) - Math.max(start, since));
+    lane.jobs++;
+    let log = '';
+    if (base) log = readTail(base, logFile, 256 * 1024) ?? ''; // the worker's log: never through a link
+    else {
+      try {
+        const size = fs.statSync(logFile).size;
+        const fd = fs.openSync(logFile, 'r');
+        const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
+        fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+        fs.closeSync(fd);
+        log = buffer.toString('utf8');
+      } catch { /* no log: tokens unknown */ }
+    }
+    const tokens = tokensOf(log);
+    if (tokens === null) lane.tokensUnknown++;
+    else lane.tokens += tokens;
+    return true;
+  };
   const jobsDir = path.join(stateDir, 'jobs');
   const packetsDir = path.join(stateDir, 'packets');
-  let ids;
-  try { ids = fs.readdirSync(jobsDir); } catch (error) { return error.code === 'ENOENT' ? effort : null; }
-  const since = now - days * 24 * HOUR;
+  let ids = [];
+  try { ids = fs.readdirSync(jobsDir); } catch (error) { if (error.code !== 'ENOENT') return null; }
   for (const id of ids) {
     const record = readJson(path.join(jobsDir, id, 'job.json'));
     const match = /^packet:([a-z0-9-]+):([a-z0-9-]+)$/u.exec(record?.kind ?? '');
@@ -225,26 +285,24 @@ export function measureEffort(stateDir, now, days = DEFAULTS.effortDays) {
     const packet = readJson(path.join(packetsDir, match[1], 'packet.json'));
     if (packet?.steps?.find((step) => step.name === match[2])?.needs !== 'ai') continue;
     const done = readJson(path.join(jobsDir, id, 'done.json'));
-    const start = Date.parse(done?.startedAt ?? record.createdAt);
-    const end = done ? Date.parse(done.finishedAt) : now;
-    if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
-    if (end < since) continue;
-    const lane = effort[packet.lane === 'enablement' ? 'enablement' : 'product'];
-    lane.ms += Math.max(0, end - Math.max(start, since));
-    lane.jobs++;
-    let log = '';
-    try {
-      const file = path.join(jobsDir, id, 'log.txt');
-      const size = fs.statSync(file).size;
-      const fd = fs.openSync(file, 'r');
-      const buffer = Buffer.alloc(Math.min(size, 256 * 1024));
-      fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length);
-      fs.closeSync(fd);
-      log = buffer.toString('utf8');
-    } catch { /* no log: tokens unknown */ }
-    const tokens = tokensOf(log);
-    if (tokens === null) lane.tokensUnknown++;
-    else lane.tokens += tokens;
+    if (!add(packet.lane, Date.parse(done?.startedAt ?? record.createdAt), done ? Date.parse(done.finishedAt) : now, path.join(jobsDir, id, 'log.txt'))) return null;
+  }
+  // Isolated work: the lane is the owner's record; times come from the worker's job files, bounded by when the owner queued it.
+  if (iso) {
+    const dir = path.join(stateDir, 'replenish');
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch (error) { if (error.code !== 'ENOENT') return null; }
+    for (const name of names.filter((n) => n.startsWith(PREFIX) && n.endsWith('.json'))) {
+      const entry = readJson(path.join(dir, name));
+      if (!entry?.isolated || !entry.jobId) continue;
+      const jobDir = path.join(iso.root, 'outbox', 'jobs', entry.jobId);
+      const outbox = path.join(iso.root, 'outbox');
+      const job = readJsonBelow(outbox, path.join(jobDir, 'job.json'));
+      if (!job) continue;
+      const done = readJsonBelow(outbox, path.join(jobDir, 'done.json'));
+      const queued = Date.parse(entry.queuedAt ?? '') || 0;
+      if (!add(entry.lane, Math.max(Date.parse(job.startedAt), queued), done ? Date.parse(done.finishedAt) : now, path.join(jobDir, 'log.txt'), outbox)) return null;
+    }
   }
   return effort;
 }
@@ -256,54 +314,101 @@ const writeAtomic = (file, value) => {
   fs.renameSync(temp, file);
 };
 
+// The per-actor L2 switches live in lib/control.mjs (every L2 actor reads them); re-exported for the conductor and tests.
+export { levelTwoSwitches as readLevelTwo } from '../lib/control.mjs';
+
+/** The worker's request for one pick: the claude command the owner configured, checked, plus the runner's own deny list. */
+export function implementRequest(pick, ai, attempt = 1) {
+  const id = packetIdOf(pick.id);
+  const problem = !Array.isArray(ai?.command) || ai.command[0] !== 'claude' ? 'continuity.json isolation.claude must run claude by name'
+    : aiCommandProblem(ai.command, os.tmpdir());
+  if (problem) throw new Error(`ai.command refused: ${problem}`);
+  const prompt = packetFor(pick, '.').steps[0].prompt;
+  return { jobId: `${id}.implement.${attempt}`, kind: 'implement', id, item: pick.id, branch: branchOf(pick.id), bundle: `${id}.bundle`,
+    timeoutMinutes: 120,
+    claude: [...ai.command, '--disallowedTools', ...AI_DENIED_TOOLS, '--setting-sources', 'user', '--strict-mcp-config', prompt] };
+}
+
 /**
- * Advance one finished packet towards a PR. Stages in <state>/replenish/<packet>.json: prepush (job running) -> pr | failed | no-change.
- * Only the runtime's code runs with credentials (push, gh); the worktree's prepush runs without them.
+ * Advance one isolated entry towards a PR. Stages in <state>/replenish/<packet>.json:
+ *   implement (worker job) -> prepush (worker job at the head checked here) -> pr | failed | no-change.
+ * The worker's commits arrive as a bundle and are fetched into a quarantine ref of the owner's repository; the path and secret checks,
+ * the push and the PR run there, with the owner's credentials, and never inside a folder the worker can write.
  */
-export async function publishPacket(entry, { repo, stateDir, dir, run, now, start = startJob, status = jobStatus }) {
+const MAX_BUNDLE = 512 * 1024 * 1024;
+/** Copies a file from a worker-writable folder: a regular file, not a link, the same file when opened, at most MAX_BUNDLE bytes. */
+export function copyWorkerFile(source, target, base = null) {
+  if (base && !plainFileBelow(base, source)) throw new Error('not a plain file below the outbox');
+  const seen = fs.lstatSync(source, { bigint: true });
+  if (!seen.isFile() || seen.isSymbolicLink()) throw new Error('not a plain file');
+  if (seen.size > BigInt(MAX_BUNDLE)) throw new Error('too large');
+  const fd = fs.openSync(source, 'r');
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    if (!opened.isFile() || opened.ino !== seen.ino || opened.dev !== seen.dev) throw new Error('the file changed while it was opened');
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const out = fs.openSync(target, 'w');
+    try {
+      const buffer = Buffer.alloc(1024 * 1024);
+      let total = 0, n;
+      while ((n = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+        total += n;
+        if (total > MAX_BUNDLE) throw new Error('too large');
+        fs.writeSync(out, buffer, 0, n);
+      }
+    } finally { fs.closeSync(out); }
+  } finally { fs.closeSync(fd); }
+  return target;
+}
+
+export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState, stateDir = path.dirname(dir) }) {
   const file = path.join(dir, `${entry.id}.json`);
-  const save = (value) => { writeAtomic(file, { ...entry.publish, ...value, at: new Date(now).toISOString() }); return value.stage; };
-  const cwd = entry.packet.cwd;
-  const branch = branchOf(entry.item);
+  const current = entry.publish;
+  const save = (value) => { writeAtomic(file, { ...current, ...value, at: new Date(now).toISOString() }); return value.stage; };
   const fail = (reason) => save({ stage: 'failed', reason });
-  // The worktree is the worker's: its .git file could point at a git folder it wrote, whose config runs commands (core.fsmonitor on
-  // status, hooks). Before any other git call there, its git folder must be this repository's own worktree entry; fsmonitor stays off.
-  const common = git(run, repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])?.trim();
-  const gitDir = git(run, cwd, ['rev-parse', '--path-format=absolute', '--git-dir'])?.trim();
-  const real = (p) => { try { return fs.realpathSync.native(p); } catch { return null; } };
-  const entries = common && real(path.join(common, 'worktrees'));
-  const rel = entries && gitDir && real(gitDir) ? path.relative(entries, real(gitDir)) : null;
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || rel.includes(path.sep)) return fail('the worktree\'s git folder is not this repository\'s');
-  const wgit = (args) => git(run, cwd, ['-c', 'core.fsmonitor=false', ...args]);
-  const head = wgit(['rev-parse', 'HEAD'])?.trim();
-  const base = wgit(['merge-base', 'origin/develop', 'HEAD'])?.trim();
-  if (!head || !base) return fail('worktree unreadable');
-  if (wgit(['status', '--porcelain', '--untracked-files=all']) !== '') return fail('worktree has uncommitted changes');
-  if (!entry.publish?.stage) {
+  const branch = current.branch;
+  if (current.stage === 'implement') {
+    const job = state(iso, current.jobId, now);
+    if (['queued', 'running'].includes(job.state)) return 'implement';
+    if (job.state !== 'done') return fail(`implement ${job.state}`);
+    if (job.done.status === 'no-change') return save({ stage: 'no-change', reason: 'the worker committed nothing' });
+    if (job.done.status !== 'passed') return fail(`implement ${job.done.status}: ${job.done.reason ?? `exit ${job.done.code}`}`);
+    // The bundle sits in a folder the worker writes: copy it first, through one handle checked to be the plain file lstat saw
+    // (no link, no swap), into an owner-only temp folder; git only ever reads the copy.
+    let bundle;
+    try { bundle = copyWorkerFile(outboxFile(iso, current.jobId, 'work.bundle'), path.join(stateDir, 'quarantine', `${entry.id}.bundle`), path.join(iso.root, 'outbox')); }
+    catch (error) { return fail(`the worker's bundle was refused: ${error.message}`); }
+    const quarantine = `refs/factory/quarantine/${entry.id}`;
+    if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
+    if (git(run, repo, ['-c', 'fetch.fsckObjects=true', 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
+    const head = git(run, repo, ['rev-parse', '--verify', `${quarantine}^{commit}`])?.trim();
+    const base = head && git(run, repo, ['merge-base', 'origin/develop', head])?.trim();
+    if (!head || !base) return fail('the worker\'s commits are unreadable');
     if (head === base) return save({ stage: 'no-change', reason: 'the worker committed nothing' });
     // Every commit is pushed, not only the net diff: a path or secret added in one commit and removed in a later one still reaches
     // GitHub's history, so each commit's files and added lines are checked.
-    const listed = wgit(['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
+    const listed = git(run, repo, ['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
     const files = (listed ?? '').split('\0').map((f) => f.replace(/^\n+/u, '')).filter(Boolean);
     if (!files.length) return fail('diff unreadable');
     const denied = files.find((f) => DENIED_PATH.test(f));
     if (denied) return fail(`diff touches a denied path (${denied})`);
-    const patch = wgit(['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
+    const patch = git(run, repo, ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
     if (patch === null) return fail('diff unreadable');
     if (patch.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && secretPattern.test(line.slice(1)))) {
       return fail('diff adds a secret-like value');
     }
-    const jobId = `${entry.id}.prepush.${head.slice(0, 12)}`;
-    await start({ jobsDir: path.join(stateDir, 'jobs'), id: jobId, command: ['bash', 'tools/ci/prepush.sh'], cwd, revision: head,
-      kind: `replenish:${entry.id}:prepush`, timeoutMs: 90 * 60_000, inheritEnv: false, envKeep: AI_ENV_KEEP,
-      env: { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'credential.helper', GIT_CONFIG_VALUE_0: '' } });
-    return save({ stage: 'prepush', head, base, jobId });
+    if (job.done.head && job.done.head !== head) return fail('the bundle head differs from the worker\'s report');
+    const jobId = `${entry.id}.prepush.1`;
+    submit(iso, { jobId, kind: 'prepush', id: entry.id, branch, head });
+    return save({ stage: 'prepush', head, base, prepushJob: jobId });
   }
-  if (entry.publish.stage !== 'prepush') return entry.publish.stage;
-  if (head !== entry.publish.head) return fail('the branch moved after its checks');
-  const job = status(path.join(stateDir, 'jobs'), entry.publish.jobId, now);
-  if (job.state === 'running' || job.state === 'starting') return 'prepush';
-  if (job.state !== 'done' || job.done?.status !== 'passed') return fail(`prepush ${job.done?.status ?? job.state}`);
+  if (current.stage !== 'prepush') return current.stage;
+  const job = state(iso, current.prepushJob, now);
+  if (['queued', 'running'].includes(job.state)) return 'prepush';
+  // Worker-reported: a forged pass can only open a PR; GitHub CI and the owner's merge stay the gates.
+  if (job.state !== 'done' || job.done.status !== 'passed' || job.done.head !== current.head) return fail(`prepush ${job.done?.status ?? job.state}`);
+  const head = current.head;
+  if (git(run, repo, ['rev-parse', '--verify', `refs/factory/quarantine/${entry.id}`])?.trim() !== head) return fail('the quarantined head moved after its checks');
   const remote = git(run, repo, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]);
   if (remote === null) return 'prepush';
   if (remote.trim() && !remote.startsWith(`${head}\t`)) return fail('the remote branch differs');
@@ -314,20 +419,20 @@ export async function publishPacket(entry, { repo, stateDir, dir, run, now, star
   let url = prs.find((pr) => pr.headRefOid === head)?.url;
   if (!url) {
     if (prs.length) return fail('a PR for the branch has another head');
-    const body = [`Factory replenishment: ${entry.packet.title}`, '', `Backlog row ${entry.item}, worked by a headless factory worker (packet ${entry.id}).`,
-      `Checks: diff paths and secret patterns, then tools/ci/prepush.sh passed at ${head} (job ${entry.publish.jobId}).`,
+    const body = [`Factory replenishment: ${current.title}`, '', `Backlog row ${current.item}, worked by the isolated factory worker (packet ${entry.id}).`,
+      `Checks: diff paths and secret patterns, then tools/ci/prepush.sh as the worker at ${head} (job ${current.prepushJob}).`,
       'Not merged by the factory. Not ticked: the owner rule asks for the real data path.', '',
       '🤖 Generated with [Claude Code](https://claude.com/claude-code)'].join('\n');
-    const created = run('gh', ['pr', 'create', '--base', 'develop', '--head', branch, '--title', entry.packet.title, '--body', body], repo);
+    const created = run('gh', ['pr', 'create', '--base', 'develop', '--head', branch, '--title', current.title, '--body', body], repo);
     url = created?.status === 0 ? created.stdout.trim().split(/\s+/u).pop() : null;
     if (!url) return 'prepush';
   }
   return save({ stage: 'pr', url, head });
 }
 
-/** One replenish pass: publish finished packets, then fill free slots. act=false writes nothing. */
+/** One replenish pass: publish finished work, then fill free slots. act=false writes nothing. */
 export async function replenish({ root = process.cwd(), env = process.env, run = runGit, facts, act = false, now = Date.now(),
-  pulls: suppliedPulls, readUsageFacts, preview = false,
+  pulls: suppliedPulls, readUsageFacts, cliUsage = readCliUsage, preview = false, isolation = isolationStatus, submit = submitIsolated, jobState = isolatedJobState,
   addRun = (command, args, cwd) => runGit(command, args, cwd, 180_000) } = {}) {
   const stateDir = stateDirOf(env);
   const config = readConfig(stateDir);
@@ -338,10 +443,13 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const effective = config.enabled ? config : { ...DEFAULTS, enabled: false };
   const common = git(run, root, ['rev-parse', '--path-format=absolute', '--git-common-dir'])?.trim();
   const repo = common ? path.dirname(common) : null;
+  // Fail closed: nothing is published or started unless every isolation check passes (isolation.mjs).
+  const isolated = act && config.enabled ? isolation({ stateDir, repo: root, now, run }) : null;
+  report.isolation = isolated ? (isolated.problem ?? 'verified') : 'not checked';
   const packets = readPackets(stateDir, dir);
-  if (act && packets) {
-    for (const entry of packets.filter((p) => p.ours && p.progress?.completedAt && !['pr', 'failed', 'no-change'].includes(p.publish?.stage))) {
-      try { report.published.push({ id: entry.id, stage: await publishPacket(entry, { repo, stateDir, dir, run, now }) }); }
+  if (act && config.enabled && packets && !isolated.problem && repo) {
+    for (const entry of packets.filter((p) => p.isolated && !FINAL.includes(p.publish?.stage))) {
+      try { report.published.push({ id: entry.id, stage: await publishIsolated(entry, { repo, dir, run, now, iso: isolated.iso, submit, state: jobState }) }); }
       catch (error) { report.published.push({ id: entry.id, stage: 'error', reason: error.message }); }
     }
   }
@@ -362,53 +470,56 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   // observation only keeps recently merged PRs, which would let an older merged item be picked again.
   const pulls = suppliedPulls ?? readPulls(run, root);
   const pullsComplete = Array.isArray(pulls);
-  // The hub reading is not the local plan's, but a fresh one at its reserve still holds new work; a stale one is reported, not used.
-  let usageStop = null, usageNote = 'no supported local usage source; configured start budget applies';
-  const usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
-  if (usage && !usage.unknown) {
-    const decision = evaluateGuard({ request: { actionKey: 'replenish', kind: 'implement', context: { item: 'replenish' } }, usage,
-      running: [], starts: [], now: Date.parse(facts?.generatedAt ?? '') || now });
-    if (decision.reason === 'Usage proxy has reached the reserve') usageStop = 'hub usage reading is at its reserve';
-    else if (decision.reason === 'usage stale') usageNote = 'hub usage reading is stale (not used); configured start budget applies';
-  } else usageNote = 'hub usage unknown (not used); configured start budget applies';
+  // Usage reserve (fail closed): a fresh reading of the existing usage source (hub /api/usage via observe/usage.mjs) must show weekly and
+  // 5-hour use under the reserve in continuity.json; no, stale or partial reading means no new packet. The dry run still shows what it would pick.
+  let usage = readUsageFacts ? await readUsageFacts() : facts?.usage;
+  // A fresh hub reading at the reserve is a real stop; the worker-written CLI reading can never override it (it could be forged low).
+  const hubStop = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
+  if (hubStop && !/reserve/u.test(hubStop)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
+    const iso = isolated?.iso ?? readIsolation(stateDir);
+    const cli = iso ? await cliUsage({ stateDir, iso, now, probe: act && !!isolated && !isolated.problem && !!repo, waitMs: 40_000 }) : null;
+    if (cli) usage = cli;
+  }
+  const gate = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
+  const usageNote = gate ?? `usage reading fresh and under the reserve (weekly ${usage.value.pct7d}% < ${effective.reserveWeeklyPct}%, 5-hour ${usage.value.pct5h}% < ${effective.reserveFiveHourPct}%)`;
+  const usageStop = act ? gate : null;
+  report.usageGate = gate;
   const claims = readClaims(path.join(dir, 'claims.jsonl'));
-  const effort = measureEffort(stateDir, now, effective.effortDays);
+  const effort = measureEffort(stateDir, now, effective.effortDays, isolated?.iso ?? readIsolation(stateDir));
   const plan = planReplenish({ ready, refs, pulls, pullsComplete, packets: after, claims, effort, config: effective, now, usageStop });
   Object.assign(report, { stop: plan.stop, usage: usageNote, capacity: plan.capacity, share: plan.share,
     picks: plan.picks.map(({ id, lane, why }) => ({ id, lane, why })),
     eligible: plan.eligible ?? null,
     skipped: Object.fromEntries(Object.entries(plan.skipped).map(([k, v]) => [k, v.length])),
-    inFlight: (after ?? []).filter((p) => p.ours).map((p) => ({ id: p.id, lane: p.lane, stage: p.publish?.stage ?? (p.progress?.completedAt ? 'implemented' : 'working'),
+    inFlight: (after ?? []).filter((p) => p.ours).map((p) => ({ id: p.id, lane: p.lane, stage: p.publish?.stage ?? 'implement',
       ...(p.publish?.url ? { pr: p.publish.url } : {}), ...(p.publish?.reason ? { reason: p.publish.reason } : {}) })) });
   if (!act || !config.enabled) return report;
-  if (!config.aiConfigured || !config.worktreeRoot) { report.stop = 'continuity.json ai.command and ai.allowedRoots are needed'; return writeStatus(dir, report); }
+  if (isolated.problem) { report.stop = `worker isolation: ${isolated.problem}`; return writeStatus(dir, report); }
+  if (!config.aiConfigured) { report.stop = 'continuity.json isolation.claude is needed'; return writeStatus(dir, report); }
   if (!repo) { report.stop = 'main checkout unknown'; return writeStatus(dir, report); }
+  // Its own command key, not the watchdog's ai block: enabling replenishment never configures the owner-run packet worker.
+  let ai = null;
+  try { ai = { command: JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).isolation.claude }; } catch { /* checked below */ }
   report.started = [];
   for (const pick of plan.picks) {
     const id = packetIdOf(pick.id);
     const claimDir = path.join(dir, 'claims', id);
     try { fs.mkdirSync(claimDir, { recursive: true }); fs.mkdirSync(path.join(claimDir, 'owner')); } catch { continue; } // claimed already
-    const worktree = path.join(config.worktreeRoot, id);
-    // A full checkout takes about 10 s here: its own bound, longer than the conductor's 30 s per-command cap leaves under load.
-    if (git(addRun, repo, ['worktree', 'add', '-b', branchOf(pick.id), worktree, 'origin/develop']) === null) {
-      // A half-made add can leave the branch or folder behind; either would claim the item for good.
-      git(run, repo, ['worktree', 'remove', '--force', worktree]);
-      git(run, repo, ['worktree', 'prune']);
-      git(run, repo, ['branch', '-D', branchOf(pick.id)]);
-      fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
-      report.started.push({ id: pick.id, result: 'worktree could not be created' });
-      continue;
-    }
-    const problem = workerCwdProblem(worktree, config.allowedRoots);
+    const release = () => fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
     try {
-      if (problem) throw new Error(problem);
-      addPacket(path.join(stateDir, 'packets'), packetFor(pick, worktree));
-      fs.appendFileSync(path.join(dir, 'claims.jsonl'), `${JSON.stringify({ id: pick.id, packet: id, lane: pick.lane, branch: branchOf(pick.id), at: new Date(now).toISOString(), why: pick.why })}\n`);
-      report.started.push({ id: pick.id, lane: pick.lane, result: 'packet added' });
+      const request = implementRequest(pick, ai);
+      // The code crosses as a file: a bundle of origin/develop the worker fetches into its own clone.
+      if (git(addRun, root, ['bundle', 'create', inboxFile(isolated.iso, request.bundle), 'refs/remotes/origin/develop']) === null) {
+        throw new Error('the develop bundle could not be written');
+      }
+      writeAtomic(path.join(dir, `${id}.json`), { schema: 1, isolated: true, id, item: pick.id, lane: pick.lane, branch: request.branch,
+        title: `${pick.id}: ${titleOf(pick.body)}`, stage: 'implement', jobId: request.jobId, queuedAt: new Date(now).toISOString(), at: new Date(now).toISOString() });
+      submit(isolated.iso, request);
+      fs.appendFileSync(path.join(dir, 'claims.jsonl'), `${JSON.stringify({ id: pick.id, packet: id, lane: pick.lane, branch: request.branch, at: new Date(now).toISOString(), why: pick.why, isolated: true })}\n`);
+      report.started.push({ id: pick.id, lane: pick.lane, result: 'queued for the isolated worker' });
     } catch (error) {
-      git(run, repo, ['worktree', 'remove', '--force', worktree]);
-      git(run, repo, ['branch', '-D', branchOf(pick.id)]);
-      fs.rmSync(path.join(claimDir, 'owner'), { recursive: true, force: true });
+      fs.rmSync(path.join(dir, `${id}.json`), { force: true });
+      release();
       report.started.push({ id: pick.id, result: `not started: ${error.message}` });
     }
   }

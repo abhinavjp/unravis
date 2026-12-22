@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "p6-absent-vs-failed",
+  "title": "BL-1230: recorder writes an absent list; history and coverage say not applicable, not collection_failed",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:304d54c"
+          ],
+          "rev": "304d54cb343b828983fd6afb48bb95898ace9d2b",
+          "at": "2026-12-22T01:29:17.827Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:304d54c"
+          ],
+          "rev": "304d54cb343b828983fd6afb48bb95898ace9d2b",
+          "at": "2026-12-22T01:29:27.557Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T01:29:27.557Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T01:21:27.406Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1230: recorder writes an absent list; history and coverage say not applicable, not collection_failed"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T01:21:27.406Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p6-absent-vs-failed\",\"thread\":null,\"backlog\":[\"BL-1230\"]}"
+    },
+    {
+      "at": "2026-12-22T01:29:17.827Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T01:29:27.557Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p6-absent-vs-failed",
+    "thread": null,
+    "backlog": [
+      "BL-1230"
+    ]
+  }
+}

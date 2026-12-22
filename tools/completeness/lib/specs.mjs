@@ -66,6 +66,15 @@ export function saveCache(results, file = cacheFile) {
   }
 }
 
+// Offline (GOPROXY=off) but not GOTOOLCHAIN=local: go.mod can need a newer Go than the first go on PATH (rc.98 froze with
+// 1.27.4 on PATH and go.mod at 1.27.5, so all 37 named Go tests "failed" with "go.mod requires go >= 1.27.5"). 'auto' uses the
+// toolchain already in the module cache. GOSUMDB stays default: GOSUMDB=off makes go refuse to verify that toolchain.
+export function specEnv(base) {
+  const env = { ...base, GOPROXY: 'off', GOTOOLCHAIN: 'auto' };
+  delete env.GOSUMDB;
+  return env;
+}
+
 export function runNamedSpec(plan, root) {
   let cwd = root;
   let command = 'go';
@@ -87,7 +96,7 @@ export function runNamedSpec(plan, root) {
   const result = spawnSync(command, args, {
     cwd, timeout: TIMEOUT, stdio: ['ignore', plan.kind === 'go' ? 'pipe' : 'ignore', 'ignore'],
     encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true,
-    env: { ...process.env, GOPROXY: 'off', GOSUMDB: 'off', GOTOOLCHAIN: 'local' },
+    env: specEnv(process.env),
   });
   if (result.error?.code === 'ETIMEDOUT') return 'timed out after 90 seconds';
   if (result.error) return 'runner unavailable (' + result.error.code + ')';

@@ -107,6 +107,10 @@ type Sample struct {
 	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
+	// Absent names the groups that do not apply on this PC (no IIS, no VMware Tools): a fixed group name each, never free text. A group named
+	// here is not tried and failed, so history and coverage say "not applicable" for it and not collection_failed. A file written before
+	// this field existed has no list and is read as it always was (BL-1230).
+	Absent []string `json:"absent,omitempty"`
 }
 
 // MissingHostSlow and MissingHostBusy are the Missing words for a round whose host read
