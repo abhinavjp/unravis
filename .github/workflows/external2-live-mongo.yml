@@ -1,0 +1,43 @@
+name: External2 real MongoDB versions
+
+# Not for develop. A CI vehicle for external workstream 2 (BL-AUD-061): it starts the official MongoDB image of each release line on
+# this runner, with no data and no users, and runs internal/store's TestRealMongoServerVersions against them. Nothing outside the runner
+# is touched, and nothing is written anywhere but this job's log.
+on:
+  push:
+    branches: ['external2/live-mongo-versions']
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+      - name: Start one MongoDB server per release line
+        run: |
+          set -euo pipefail
+          for v in 3.4 4.2 4.4 6.0 7.0 8.0; do
+            port="270${v//./}"
+            docker run -d --name "mongo${v//./}" -p "127.0.0.1:${port}:27017" "mongo:${v}" > /dev/null
+          done
+          for v in 3.4 4.2 4.4 6.0 7.0 8.0; do
+            for i in $(seq 1 60); do
+              if docker exec "mongo${v//./}" sh -c 'command -v mongosh >/dev/null && mongosh --quiet --eval "db.runCommand({ping:1}).ok" || mongo --quiet --eval "db.runCommand({ping:1}).ok"' 2>/dev/null | grep -q 1; then break; fi
+              sleep 2
+            done
+            echo "MongoDB $v: $(docker exec "mongo${v//./}" sh -c 'command -v mongosh >/dev/null && mongosh --quiet --eval "db.version()" || mongo --quiet --eval "db.version()"')"
+          done
+      - name: Check each server with this build
+        env:
+          AUDIT_REAL_MONGO_SERVERS: '3.4=mongodb://127.0.0.1:27034,4.2=mongodb://127.0.0.1:27042,4.4=mongodb://127.0.0.1:27044,6.0=mongodb://127.0.0.1:27060,7.0=mongodb://127.0.0.1:27070,8.0=mongodb://127.0.0.1:27080'
+        run: go test ./internal/store -run 'TestRealMongoServerVersions' -count=1 -v
