@@ -175,6 +175,7 @@ node tools/ci/test-real-build-journeys.mjs
 @30 node tools/factory/watchdog/test-release-stall.mjs
 @60 node tools/factory/watchdog/test-continuity.mjs
 @15 node tools/factory/watchdog/test-resume.mjs
+@10 node tools/factory/watchdog/test-merge-when-green.mjs
 @12 node tools/factory/dashboard/test-dashboard.mjs
 @60 node tools/factory/dashboard/test-home.mjs
 @5 node --test tools/factory/dashboard/test-truth.mjs
