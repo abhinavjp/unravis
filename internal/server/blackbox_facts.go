@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"time"
 
+	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -43,12 +45,25 @@ func (h *handler) bbFacts(w http.ResponseWriter, r *http.Request, id string) {
 		bbStoreFailure(w, err)
 		return
 	}
-	// Only the hourly facts and paths lines are decoded: a 7-day window holds about 168 of them among about 40,000 samples (SWP-1213-3).
-	rd, samples, rep, err := b.readSamplesWith(r.Context(), e, blackbox.ReadOptions{Groups: blackbox.FactsReadGroups()}, win.engine())
+	// The answer is kept for a minute per Blackbox and exact window (SWP-1213-3); every door (the page, CLI, MCP and Code mode) calls
+	// this route, so all of them share it.
+	key := bbFactsKey{id: e.ID, kind: string(e.Kind), canon: e.Canon, hasKey: e.HasKey, start: win.Start.UnixNano(), end: win.End.UnixNano()}
+	ans, err := b.factsCache.get(r.Context(), key, func(ctx context.Context) (bbFactsAnswer, bool, error) {
+		return b.factsAnswer(ctx, e, win)
+	})
 	if err != nil {
 		st := blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})
 		failFromLook(w, bbLook{Err: err, State: st})
 		return
+	}
+	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// factsAnswer reads the window and builds the facts answer, and says whether it may be kept (bbFactsKeepable).
+func (b *blackboxHub) factsAnswer(ctx context.Context, e bbsaved.Entry, win bbWindow) (bbFactsAnswer, bool, error) {
+	rd, samples, rep, err := b.readSamplesWith(ctx, e, bbFactsReadOptions(), win.engine())
+	if err != nil {
+		return bbFactsAnswer{}, false, err
 	}
 	rp := rep
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
@@ -58,5 +73,16 @@ func (h *handler) bbFacts(w http.ResponseWriter, r *http.Request, id string) {
 	if ans.Missing {
 		ans.Notice = "No server facts were recorded in this window. The recorder reads them once an hour, so ask for at least two hours, or this recorder may not record them."
 	}
-	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+	return ans, bbFactsKeepable(rep), nil
+}
+
+// bbFactsStopBefore is how long before the read timeout (bbReadTimeout, 40 s) the facts read stops: the 32 s left are what the
+// reader's check byte budget is sized for, and the 8 s cover building the answer and the longest single wait on a share.
+const bbFactsStopBefore = 8 * time.Second
+
+// bbFactsReadOptions is how the facts route reads. Only the hourly facts and paths lines are decoded: a 7-day window holds about 168
+// of them among about 40,000 samples (SWP-1213-3). On a slow share the read stops before the read timeout and answers with the newest
+// hours it read (Limited, so the answer is not kept) instead of failing as a whole.
+func bbFactsReadOptions() blackbox.ReadOptions {
+	return blackbox.ReadOptions{Groups: blackbox.FactsReadGroups(), StopBefore: bbFactsStopBefore}
 }
