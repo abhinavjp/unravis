@@ -9,17 +9,19 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"api-audit-explorer/internal/bbredis"
 )
 
-// ErrUntrustedListener means whatever listens on the Mongo port is not a program an administrator installed or a
-// Windows service account. The login is then never sent: any user may open a port above 1024 on Windows.
+// ErrUntrustedListener means the process that accepted this connection to the Mongo port could not be confirmed as a
+// Windows service or a process running under a service account. The login is then never sent: any user may open a port
+// above 1024 on Windows.
 var ErrUntrustedListener = errors.New("bbmongo: the program on the Mongo port is not trusted")
 
 // ListenerCheck says whether the program that accepted conn to this PC's Mongo port may be given the login. It is a
-// variable so tests run without Windows; it is the same check the Redis collector uses.
-var ListenerCheck func(conn net.Conn, port int) error = bbredis.ConnTrusted
+// variable so tests run without Windows; it is the same check the Redis collector uses, bounded by the time the dial began.
+var ListenerCheck func(conn net.Conn, port int, dialStart time.Time) error = bbredis.ConnTrustedSince
 
 // IsUntrusted says whether err came from an untrusted listener.
 func IsUntrusted(err error) bool { return errors.Is(err, ErrUntrustedListener) }
@@ -70,6 +72,7 @@ func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Con
 			return c.refuse()
 		}
 	}
+	start := time.Now()
 	conn, err := c.dial(ctx, "tcp4", net.JoinHostPort(ip.String(), p))
 	if err != nil {
 		c.untrusted.Store(false)
@@ -78,7 +81,7 @@ func (c *ctxDialer) DialContext(ctx context.Context, _, address string) (net.Con
 	var port int
 	if localV4(ip, own) {
 		if port, err = strconv.Atoi(p); err == nil {
-			err = ListenerCheck(conn, port)
+			err = ListenerCheck(conn, port, start)
 		}
 	}
 	if err != nil {
