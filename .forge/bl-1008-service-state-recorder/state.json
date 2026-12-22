@@ -86,8 +86,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-22T21:54:33.677Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6d0bb09"
+          ],
+          "rev": "6d0bb09815542c8d011e2d7ce19027f5aa489f88",
+          "at": "2026-12-22T22:31:52.536Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6d0bb09"
+          ],
+          "rev": "6d0bb09815542c8d011e2d7ce19027f5aa489f88",
+          "at": "2026-12-22T22:32:00.297Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T22:32:00.297Z"
     },
     "review": {
       "status": "pending",
@@ -193,6 +216,18 @@
       "event": "skipped",
       "stage": "clarify",
       "detail": "Recorded as skipped, not not-needed: D-2 to D-4 are still open with the owner in decisions.md and are built to their recommended options; the merge gate OWNER BL-1008 D-2 to D-4 still holds. The factory CLI has no command for this (skip writes not-needed), so the status was set by hand."
+    },
+    {
+      "at": "2026-12-22T22:31:52.536Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T22:32:00.297Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
