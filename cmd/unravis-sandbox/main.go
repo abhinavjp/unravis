@@ -19,6 +19,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime/debug"
 
 	"api-audit-explorer/internal/codemode/wire"
 )
@@ -34,6 +35,11 @@ const (
 	exitInternal = 3
 
 	runtimeName = "wazero-interp"
+
+	// goMemoryLimit makes the garbage collector work harder before the process comes near the 128 MiB the sandbox lets it have
+	// (internal/codemode/winsandbox). At the limits of the broker the worker keeps about 67 MiB alive (40 for the module, 27 for the
+	// compiled engine), and a deep recursion adds about 24 MiB of stack.
+	goMemoryLimit = 96 << 20
 )
 
 // errProtocol is a frame or an answer the protocol does not allow. It ends the worker with exitProtocol and no done frame.
@@ -48,6 +54,7 @@ func violation(format string, args ...any) error {
 func main() {
 	// Nothing the worker or a library prints may reach the broker's pipe or anywhere else.
 	log.SetOutput(io.Discard)
+	debug.SetMemoryLimit(goMemoryLimit)
 	os.Exit(serve(os.Stdin, os.Stdout))
 }
 

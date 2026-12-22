@@ -28,8 +28,7 @@ import (
 )
 
 // These tests start real processes in the real sandbox. .github/workflows/code-sandbox.yml runs them on windows-2025 with
-// UNRAVIS_SANDBOX_TESTS=1, where a skip is a failure of the job; elsewhere they need the same variable, because they register the
-// AppContainer profile of the current user.
+// UNRAVIS_SANDBOX_TESTS=1, where a skip is a failure of the job.
 var hostileExe, workerExe string
 
 func TestMain(m *testing.M) {
@@ -280,10 +279,20 @@ func TestBadTokenIsRefusedBeforeItRuns(t *testing.T) {
 		"win32": func(c *confinement) { c.noWin32k = false },
 	} {
 		s.tamper = change
+		var kept windows.Handle
+		s.suspended = func(process windows.Handle) {
+			if err := windows.DuplicateHandle(windows.CurrentProcess(), process, windows.CurrentProcess(), &kept, 0, false, windows.DUPLICATE_SAME_ACCESS); err != nil {
+				t.Error(err)
+			}
+		}
 		w, err := s.Start(t.Context(), codemode.SpawnOptions{AllowDegraded: true})
 		if !errors.Is(err, ErrNotConfined) || w != nil {
 			t.Errorf("%s: got %v", name, err)
 		}
+		if ev, err := windows.WaitForSingleObject(kept, 10_000); err != nil || ev != windows.WAIT_OBJECT_0 {
+			t.Errorf("%s: the refused process is still there: %v", name, err)
+		}
+		_ = windows.CloseHandle(kept)
 	}
 }
 
@@ -320,21 +329,106 @@ func TestLessPrivilegedContainerIsReal(t *testing.T) {
 	}
 }
 
-func TestProfileAlreadyExists(t *testing.T) {
+// Two runs are two containers, neither worker can open the other, and nothing stays behind for a later run to find.
+func TestEachRunIsItsOwnContainer(t *testing.T) {
 	needSandbox(t)
-	a, err := containerSID()
+	s := spawnerFor(t, hostileExe)
+	var sids []string
+	s.suspended = func(process windows.Handle) {
+		var tok windows.Token
+		if err := windows.OpenProcessToken(process, windows.TOKEN_QUERY, &tok); err != nil {
+			t.Error(err)
+			return
+		}
+		defer tok.Close() //nolint:errcheck // test
+		buf, err := tokenInfo(tok, tokenAppContainerID)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		sids = append(sids, (*(**windows.SID)(unsafe.Pointer(&buf[0]))).String()) //nolint:gosec // the documented layout
+	}
+	a, b := start(t, s), start(t, s)
+	if len(sids) != 2 || sids[0] == sids[1] {
+		t.Fatalf("containers %v", sids)
+	}
+	pid, err := windows.GetProcessId(b.process)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.FreeSid(a) //nolint:errcheck // test
-	b, err := containerSID()
+	in := &session{t: t, in: a.Stdin(), out: bufio.NewReader(a.Stdout())}
+	if r := in.try("openprocess", strconv.Itoa(int(pid))); r.OK {
+		t.Error("one worker can open another")
+	} else {
+		t.Logf("the other worker: %s", r.Detail)
+	}
+	left, err := filepath.Glob(filepath.Join(os.Getenv("LOCALAPPDATA"), "Packages", strings.ToLower(containerPrefix)+"*"))
+	if err != nil || len(left) != 0 {
+		t.Errorf("folders left behind: %v %v", left, err)
+	}
+}
+
+// The network is closed by the missing capability and not only because the socket library cannot start in there: with the one capability
+// that lets the library read its settings, sockets work and the connection is still refused. The listener never sees anybody.
+func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
+	needSandbox(t)
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer windows.FreeSid(b) //nolint:errcheck // test
-	if !a.Equals(b) {
-		t.Fatalf("%s and %s", a, b)
+	defer tcp.Close() //nolint:errcheck // test
+	seen := make(chan struct{}, 8)
+	go func() {
+		for {
+			c, err := tcp.Accept()
+			if err != nil {
+				return
+			}
+			seen <- struct{}{}
+			_ = c.Close()
+		}
+	}()
+	if r := free(t).try("dial", tcp.Addr().String()); !r.OK {
+		t.Fatalf("the control: %+v", r)
 	}
+	<-seen
+	s := spawnerFor(t, hostileExe)
+	s.capabilities = capability(t, "registryRead")
+	if _, err := s.Start(t.Context(), codemode.SpawnOptions{}); !errors.Is(err, ErrNotConfined) {
+		t.Fatalf("a container with a capability was not refused: %v", err)
+	}
+	s.tamper = func(c *confinement) { c.capabilities = 0 }
+	p := start(t, s)
+	in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
+	r := in.try("dial", tcp.Addr().String())
+	t.Logf("with working sockets: %+v", r)
+	if r.OK {
+		t.Error("the listener was reached")
+	}
+	if strings.Contains(r.Detail, "WSAStartup") {
+		t.Error("the sockets do not work here either, so this proves nothing")
+	}
+	select {
+	case <-seen:
+		t.Error("the listener saw a connection")
+	default:
+	}
+}
+
+// capability is the SID of a named app capability, as a container gets it.
+func capability(t *testing.T, name string) []windows.SIDAndAttributes {
+	t.Helper()
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var groups, caps **windows.SID
+	var ng, nc uint32
+	derive := windows.NewLazySystemDLL("kernelbase.dll").NewProc("DeriveCapabilitySidsFromName")
+	if r, _, err := derive.Call(uintptr(unsafe.Pointer(n)), uintptr(unsafe.Pointer(&groups)), uintptr(unsafe.Pointer(&ng)), uintptr(unsafe.Pointer(&caps)), uintptr(unsafe.Pointer(&nc))); r == 0 || nc == 0 { //nolint:gosec // the documented call shape
+		t.Fatalf("capability %s: %v", name, err)
+	}
+	return []windows.SIDAndAttributes{{Sid: *caps, Attributes: windows.SE_GROUP_ENABLED}} // leaked: a test
 }
 
 func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
@@ -366,7 +460,7 @@ func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
 	}
 }
 
-// A folder without the access entry for restricted packages gives no working sandbox, and never an unconfined one.
+// A worker in a folder without the access entry for restricted packages either does not start or is as confined as any other.
 func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	needSandbox(t)
 	dir := t.TempDir()
@@ -378,14 +472,14 @@ func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	if err := os.WriteFile(exe, b, 0o700); err != nil { //nolint:gosec // G306: a program must be runnable
 		t.Fatal(err)
 	}
-	w, err := spawnerFor(t, exe).Start(t.Context(), codemode.SpawnOptions{})
-	if err != nil {
-		t.Logf("refused: %v", err)
-		return
+	p := start(t, spawnerFor(t, exe))
+	in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
+	if r := in.try("ping", ""); !r.OK {
+		t.Fatalf("%+v", r)
 	}
-	defer w.Kill()
-	_, err = bufio.NewReader(w.Stdout()).ReadByte()
-	t.Logf("started, first read: %v", err)
+	if r := in.try("read", exe); r.OK {
+		t.Error("the worker can read its own folder without the entry")
+	}
 }
 
 // The worker is born with the two pipes and NUL, and nothing else of this process: not even a handle that is inheritable. The look is
@@ -426,7 +520,7 @@ func TestWorkerHandleAudit(t *testing.T) {
 			kind, err := windows.GetFileType(h)
 			switch {
 			case err != nil:
-				t.Logf("not a file: type %d, access 0x%x", e.Type, e.Access)
+				t.Errorf("a handle that is no file: type %d, access 0x%x", e.Type, e.Access)
 			case kind == windows.FILE_TYPE_PIPE:
 				pipes++
 			case kind == windows.FILE_TYPE_CHAR:
@@ -576,7 +670,7 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := wire.Marshal(wire.Run{T: wire.TypeRun, JS: "(async()=>{return 1+1})()", Tools: []string{},
-		Limits: wire.Limits{MemPages: 1024, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: 1 << 20, LogBytes: 64 << 10, MaxCalls: 50, InFlight: 4},
+		Limits: wire.Limits{MemPages: 640, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: 1 << 20, LogBytes: 64 << 10, MaxCalls: 50, InFlight: 4},
 		Clock:  wire.Clock{Mode: "live", BaseMs: 1700000000000}, Seed: "00112233445566778899aabbccddeeff"})
 	if err != nil {
 		t.Fatal(err)

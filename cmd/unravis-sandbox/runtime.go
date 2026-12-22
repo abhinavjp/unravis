@@ -348,7 +348,9 @@ var _ io.Reader = zeroReader{}
 
 // newEngine compiles and starts the module with no capability beyond the imports above.
 func newEngine(ctx context.Context, h *host) (*engine, error) {
-	cfg := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(h.p.memPages).WithCloseOnContextDone(true)
+	// The whole memory of the module is taken at once. Growing it would copy it, and old and new together do not fit the memory the
+	// sandbox gives this process (128 MiB): the script would then die with the worker instead of with "oom".
+	cfg := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(h.p.memPages).WithMemoryCapacityFromMax(true).WithCloseOnContextDone(true)
 	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
 	e := &engine{rt: rt, h: h}
 

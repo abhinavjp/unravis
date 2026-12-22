@@ -16,6 +16,9 @@ const uiLimits = windows.JOB_OBJECT_UILIMIT_HANDLES | windows.JOB_OBJECT_UILIMIT
 	windows.JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS | windows.JOB_OBJECT_UILIMIT_DISPLAYSETTINGS | windows.JOB_OBJECT_UILIMIT_GLOBALATOMS |
 	windows.JOB_OBJECT_UILIMIT_DESKTOP | windows.JOB_OBJECT_UILIMIT_EXITWINDOWS
 
+const jobFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
+	windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY | windows.JOB_OBJECT_LIMIT_JOB_MEMORY | windows.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+
 // cpuRate is JOBOBJECT_CPU_RATE_CONTROL_INFORMATION with the CpuRate member of its union.
 type cpuRate struct {
 	ControlFlags uint32
@@ -40,8 +43,7 @@ func newJob() (windows.Handle, error) {
 		return 0, fmt.Errorf("%s: %w", what, err)
 	}
 	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	lim.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | windows.JOB_OBJECT_LIMIT_ACTIVE_PROCESS |
-		windows.JOB_OBJECT_LIMIT_PROCESS_MEMORY | windows.JOB_OBJECT_LIMIT_JOB_MEMORY | windows.JOB_OBJECT_LIMIT_DIE_ON_UNHANDLED_EXCEPTION
+	lim.BasicLimitInformation.LimitFlags = jobFlags
 	lim.BasicLimitInformation.ActiveProcessLimit = 1
 	lim.ProcessMemoryLimit = commitCap
 	lim.JobMemoryLimit = commitCap
@@ -59,7 +61,29 @@ func newJob() (windows.Handle, error) {
 	return job, nil
 }
 
+var (
+	procSetJob   = kernel32.NewProc("SetInformationJobObject")
+	procQueryJob = kernel32.NewProc("QueryInformationJobObject")
+)
+
+// setJob calls Windows with the pointer converted in the call itself, the only form in which Go keeps the struct where it is.
 func setJob(job windows.Handle, class uint32, info unsafe.Pointer, size uintptr) error {
-	_, err := windows.SetInformationJobObject(job, class, uintptr(info), uint32(size)) //nolint:gosec // size of a small struct
-	return err
+	if r, _, err := procSetJob.Call(uintptr(job), uintptr(class), uintptr(info), size); r == 0 {
+		return err
+	}
+	return nil
+}
+
+// readJob says whether the limits that newJob set are the limits the job has.
+func readJob(job windows.Handle) (limits, ui bool) {
+	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	if r, _, _ := procQueryJob.Call(uintptr(job), windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), unsafe.Sizeof(lim), 0); r != 0 { //nolint:gosec // the documented call shape
+		limits = lim.BasicLimitInformation.LimitFlags == jobFlags && lim.BasicLimitInformation.ActiveProcessLimit == 1 &&
+			lim.ProcessMemoryLimit == commitCap && lim.JobMemoryLimit == commitCap
+	}
+	var u windows.JOBOBJECT_BASIC_UI_RESTRICTIONS
+	if r, _, _ := procQueryJob.Call(uintptr(job), windows.JobObjectBasicUIRestrictions, uintptr(unsafe.Pointer(&u)), unsafe.Sizeof(u), 0); r != 0 { //nolint:gosec // the documented call shape
+		ui = u.UIRestrictionsClass == uiLimits
+	}
+	return limits, ui
 }

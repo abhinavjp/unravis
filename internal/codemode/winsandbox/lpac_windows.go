@@ -3,28 +3,29 @@
 package winsandbox
 
 import (
-	"errors"
+	"crypto/rand"
 	"fmt"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
 var (
-	userenv                       = windows.NewLazySystemDLL("userenv.dll")
-	procCreateAppContainerProfile = userenv.NewProc("CreateAppContainerProfile")
-	procDeriveAppContainerSid     = userenv.NewProc("DeriveAppContainerSidFromAppContainerName")
-	kernel32                      = windows.NewLazySystemDLL("kernel32.dll")
-	procGetMitigationPolicy       = kernel32.NewProc("GetProcessMitigationPolicy")
-	procIsProcessInJob            = kernel32.NewProc("IsProcessInJob")
-	procNtQueryInformationToken   = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationToken")
+	userenv                     = windows.NewLazySystemDLL("userenv.dll")
+	procDeriveAppContainerSid   = userenv.NewProc("DeriveAppContainerSidFromAppContainerName")
+	kernel32                    = windows.NewLazySystemDLL("kernel32.dll")
+	procGetMitigationPolicy     = kernel32.NewProc("GetProcessMitigationPolicy")
+	procIsProcessInJob          = kernel32.NewProc("IsProcessInJob")
+	procNtQueryInformationToken = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationToken")
 )
 
 const (
 	// minBuild is Windows 10 1809 and Server 2019 (spec D6).
 	minBuild = 17763
 
-	hresultAlreadyExists = 0x800700B7
+	// fsctlBuild is the first Windows that can switch file system controls off for a process.
+	fsctlBuild = 22000
 
 	// restrictedPackages is ALL RESTRICTED APPLICATION PACKAGES: the only group an LPAC process is in when files are checked.
 	restrictedPackages = "S-1-15-2-2"
@@ -36,32 +37,25 @@ const (
 	tokenIsLPAC         = 46
 )
 
-// containerSID makes sure the AppContainer profile exists and returns its SID. The caller frees it with windows.FreeSid.
+// containerSID makes the identity of the container of one run. Nothing is stored for it. The caller frees it with windows.FreeSid.
 func containerSID() (*windows.SID, error) {
-	name, err := windows.UTF16PtrFromString(ProfileName)
+	name, err := windows.UTF16PtrFromString(containerPrefix + rand.Text())
 	if err != nil {
 		return nil, err
 	}
-	title, err := windows.UTF16PtrFromString("Unravis code mode sandbox")
-	if err != nil {
-		return nil, err
-	}
-	if err := errors.Join(procCreateAppContainerProfile.Find(), procDeriveAppContainerSid.Find()); err != nil {
+	if err := procDeriveAppContainerSid.Find(); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
 	var sid *windows.SID
-	hr, _, _ := procCreateAppContainerProfile.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(title)), uintptr(unsafe.Pointer(title)), 0, 0, uintptr(unsafe.Pointer(&sid))) //nolint:gosec // the documented call shape
-	if uint32(hr) == hresultAlreadyExists {                                                                                                                                            //nolint:gosec // an HRESULT is 32 bits
-		hr, _, _ = procDeriveAppContainerSid.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&sid))) //nolint:gosec // the documented call shape
-	}
-	if uint32(hr) != 0 || sid == nil { //nolint:gosec // an HRESULT is 32 bits
-		return nil, fmt.Errorf("%w: app container profile: 0x%08x", ErrUnsupported, uint32(hr)) //nolint:gosec // an HRESULT is 32 bits
+	hr, _, _ := procDeriveAppContainerSid.Call(uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&sid))) //nolint:gosec // the documented call shape
+	if uint32(hr) != 0 || sid == nil {                                                                       //nolint:gosec // an HRESULT is 32 bits
+		return nil, fmt.Errorf("winsandbox: container identity: 0x%08x", uint32(hr)) //nolint:gosec // an HRESULT is 32 bits
 	}
 	return sid, nil
 }
 
 // readConfinement asks Windows what the suspended worker really is. An answer that cannot be read counts as a missing layer.
-func readConfinement(proc, job windows.Handle, sid *windows.SID) confinement {
+func readConfinement(proc, job, file windows.Handle, sid *windows.SID) confinement {
 	var c confinement
 	var tok windows.Token
 	if windows.OpenProcessToken(proc, windows.TOKEN_QUERY, &tok) == nil {
@@ -74,7 +68,7 @@ func readConfinement(proc, job windows.Handle, sid *windows.SID) confinement {
 		}
 		if buf, err := tokenInfo(tok, tokenAppContainerID); err == nil {
 			got := *(**windows.SID)(unsafe.Pointer(&buf[0])) //nolint:gosec // TOKEN_APPCONTAINER_INFORMATION is one pointer into buf
-			c.profileSID = got != nil && got.Equals(sid)
+			c.ownContainer = got != nil && got.Equals(sid)
 		}
 	} else {
 		c.capabilities = -1
@@ -83,6 +77,8 @@ func readConfinement(proc, job windows.Handle, sid *windows.SID) confinement {
 	if r, _, _ := procIsProcessInJob.Call(uintptr(proc), uintptr(job), uintptr(unsafe.Pointer(&in))); r != 0 { //nolint:gosec // the documented call shape
 		c.inJob = in != 0
 	}
+	c.jobLimits, c.jobUI = readJob(job)
+	c.image = sameImage(proc, file)
 	const ( // PROCESS_MITIGATION_POLICY
 		dynamicCode    = 2
 		strictHandles  = 3
@@ -93,14 +89,32 @@ func readConfinement(proc, job windows.Handle, sid *windows.SID) confinement {
 		childProcess   = 13
 	)
 	has := func(policy, bits uint32) bool { return mitigation(proc, policy)&bits == bits }
-	c.noDynamic = has(dynamicCode, 1)
+	// On, and neither a thread nor another process can take it off again.
+	c.noDynamic = mitigation(proc, dynamicCode)&(1|2|4) == 1
 	c.strictHandle = has(strictHandles, 1|2) // raise on an invalid handle, and that cannot be switched off
 	c.noWin32k = has(systemCalls, 1)
+	c.noFsctl = has(systemCalls, 4) || windows.RtlGetVersion().BuildNumber < fsctlBuild
 	c.noExtensions = has(extensionPoint, 1)
 	c.noFonts = has(fonts, 1)
 	c.imageLoad = has(imageLoad, 1|2|4)
 	c.noChildren = has(childProcess, 1)
 	return c
+}
+
+// sameImage says whether the program of the process is the open file. Nobody can rename or replace the file while it is open, so the same
+// device path is the same file, whatever a drive letter or a link on the way was changed to in between.
+func sameImage(proc, file windows.Handle) bool {
+	const nativeName, volumeNameNT = 1, 2
+	a, b := make([]uint16, windows.MAX_LONG_PATH), make([]uint16, windows.MAX_LONG_PATH)
+	size := uint32(len(a)) //nolint:gosec // 32768
+	if err := windows.QueryFullProcessImageName(proc, nativeName, &a[0], &size); err != nil || size == 0 {
+		return false
+	}
+	n, err := windows.GetFinalPathNameByHandle(file, &b[0], uint32(len(b)), volumeNameNT) //nolint:gosec // 32768
+	if err != nil || n == 0 || int(n) >= len(b) {
+		return false
+	}
+	return strings.EqualFold(windows.UTF16ToString(a), windows.UTF16ToString(b))
 }
 
 func mitigation(proc windows.Handle, policy uint32) uint32 {
@@ -164,7 +178,9 @@ func tokenInfo(tok windows.Token, class uint32) ([]byte, error) {
 }
 
 // GrantWorkerAccess lets restricted app packages read and run what is in dir (and nothing else changes in its access list). An LPAC
-// process can open no file without such an entry, its own program included. dir must hold the worker alone.
+// process can open no file without such an entry. Windows maps the program itself for the starter, so the worker may well start without
+// it, as confined as with it (TestFolderWithoutTheAccessEntry); the entry is what spec BL-368 asks for, for the Windows versions that
+// open the program again from the inside. dir must hold the worker alone.
 func GrantWorkerAccess(dir string) error {
 	sid, err := windows.StringToSid(restrictedPackages)
 	if err != nil {

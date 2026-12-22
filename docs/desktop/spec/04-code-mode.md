@@ -95,7 +95,7 @@ Per run a NEW `mcp.Bridge` is made (own `resultId` cache, own identifier switch)
 Frame: 4-byte little-endian length, then UTF-8 JSON. Max frame 1 MiB + 4 KiB. Any larger length, bad JSON or unknown `t`: the receiver ends the run (`bad_frame`). Worker stderr goes to NUL. One run per process.
 
 Worker to broker: `{"t":"hello","v":1,"runtime":"wazero-interp","mitigations":{"acg":true,"win32kOff":true,"childRestricted":true},"wasmSha256":"<hex>"}` sent before any user code (only then the self-report is trusted).
-Broker to worker: `{"t":"run","js":"...","tools":["audit_compare",...],"limits":{"memPages":1024,"heapBytes":33554432,"stackBytes":524288,"ticks":500000,"callBytes":1048576,"logBytes":65536,"maxCalls":50,"inFlight":4},"clock":{"mode":"live|frozen","baseMs":1790000000000},"seed":"<32 hex>"}`.
+Broker to worker: `{"t":"run","js":"...","tools":["audit_compare",...],"limits":{"memPages":640,"heapBytes":33554432,"stackBytes":524288,"ticks":500000,"callBytes":1048576,"logBytes":65536,"maxCalls":50,"inFlight":4},"clock":{"mode":"live|frozen","baseMs":1790000000000},"seed":"<32 hex>"}`.
 Worker to broker: `{"t":"call","id":1,"tool":"audit_compare","args":{...}}`.
 Broker to worker: `{"t":"ret","id":1,"ok":true,"result":{...}}` or `{"t":"ret","id":1,"ok":false,"error":{"code":"result_too_large","message":"..."}}`.
 Worker to broker, last frame: `{"t":"done","ok":true,"result":<json>,"logs":["..."],"logsTruncated":false,"ticks":1234,"heapPeak":1048576}` or `{"t":"done","ok":false,"error":{"code":"script_error|ticks|oom|stack|output_too_large","message":"...","stack":"..."}}`.

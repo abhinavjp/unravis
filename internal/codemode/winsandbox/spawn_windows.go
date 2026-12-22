@@ -44,8 +44,8 @@ const (
 	policySystem32First   = 1 << 60
 	mitigations           = policyHeapTerminate | policyBottomUpASLR | policyHighEntropyASLR | policyStrictHandles | policyNoWin32k |
 		policyNoExtensions | policyNoDynamicCode | policyNoFonts | policyNoRemoteImage | policyNoLowImage | policySystem32First
-	// PROCESS_CREATION_MITIGATION_POLICY2_FSCTL_SYSTEM_CALL_DISABLE_ALWAYS_ON. Windows 10 does not know it and refuses the whole list,
-	// so it is dropped there; the container already leaves the worker no file to send a control code to.
+	// PROCESS_CREATION_MITIGATION_POLICY2_FSCTL_SYSTEM_CALL_DISABLE_ALWAYS_ON. Windows before build 22000 does not know it and refuses the
+	// whole list, so it is left out there; the container already leaves the worker no file to send a control code to.
 	policy2NoFsctl = 1 << 56
 )
 
@@ -53,11 +53,14 @@ const (
 type testHooks struct {
 	// suspended looks at the worker before it runs.
 	suspended func(process windows.Handle)
+	// capabilities gives the container what the real one never has, to show what a missing one was holding back. The check before the
+	// start refuses it unless tamper lies about it.
+	capabilities []windows.SIDAndAttributes
 }
 
 type securityCapabilities struct {
 	AppContainerSid *windows.SID
-	Capabilities    uintptr
+	Capabilities    *windows.SIDAndAttributes
 	CapabilityCount uint32
 	Reserved        uint32
 }
@@ -122,15 +125,14 @@ func (s *Spawner) openWorker() (*os.File, string, error) {
 }
 
 // Start starts one confined worker for one run.
-func (s *Spawner) Start(ctx context.Context, opts codemode.SpawnOptions) (codemode.Worker, error) {
+// Every failure is a plain error (sandbox_unavailable). ErrDegradedRefused is not used: it tells the person that allowing less isolation
+// would help, and there is no less isolated way to start.
+func (s *Spawner) Start(ctx context.Context, _ codemode.SpawnOptions) (codemode.Worker, error) {
 	p, err := s.start(ctx)
-	if err == nil {
-		return p, nil
+	if err != nil {
+		return nil, err // never a typed nil inside the interface
 	}
-	if errors.Is(err, ErrUnsupported) && !opts.AllowDegraded {
-		return nil, errors.Join(codemode.ErrDegradedRefused, err)
-	}
-	return nil, err
+	return p, nil
 }
 
 func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
@@ -190,10 +192,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 		}
 	}
 
-	pi, err := create(path, handles, job, sid, true)
-	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-		pi, err = create(path, handles, job, sid, false)
-	}
+	pi, err := create(path, handles, job, sid, s.capabilities)
 	if err != nil {
 		return nil, fmt.Errorf("winsandbox: starting the worker: %w", err)
 	}
@@ -201,7 +200,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 	defer windows.CloseHandle(pi.Thread) //nolint:errcheck // only needed to resume
 
 	// The worker has not run one instruction yet. It runs only if Windows says that every layer is on.
-	got := readConfinement(pi.Process, job, sid)
+	got := readConfinement(pi.Process, job, windows.Handle(file.Fd()), sid)
 	if s.suspended != nil {
 		s.suspended(pi.Process)
 	}
@@ -218,7 +217,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 }
 
 // create makes the suspended process with every layer set at birth: it is never outside the job or the container, not even suspended.
-func create(path string, handles []windows.Handle, job windows.Handle, sid *windows.SID, noFsctl bool) (*windows.ProcessInformation, error) {
+func create(path string, handles []windows.Handle, job windows.Handle, sid *windows.SID, extra []windows.SIDAndAttributes) (*windows.ProcessInformation, error) {
 	attrs, err := windows.NewProcThreadAttributeList(6)
 	if err != nil {
 		return nil, err
@@ -227,13 +226,20 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	jobs := []windows.Handle{job}
 	policy := []uint64{mitigations, 0}
 	policySize := unsafe.Sizeof(policy[0])
-	if noFsctl {
+	if windows.RtlGetVersion().BuildNumber >= fsctlBuild {
 		policy[1] = policy2NoFsctl
 		policySize *= 2
 	}
 	child, packages := new(uint32), new(uint32)
 	*child, *packages = childProcessRestricted, allAppPackagesOptOut
 	caps := &securityCapabilities{AppContainerSid: sid}
+	if len(extra) > 0 { // tests only: see testHooks
+		caps.Capabilities, caps.CapabilityCount = &extra[0], uint32(len(extra)) //nolint:gosec // a few
+	}
+	private, err := privateObject()
+	if err != nil {
+		return nil, err
+	}
 	for _, a := range []struct {
 		id    uintptr
 		value unsafe.Pointer
@@ -278,15 +284,32 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	}
 	env = append(env, 0)
 	pi := new(windows.ProcessInformation)
-	err = windows.CreateProcess(app, cmd, nil, nil, true,
+	err = windows.CreateProcess(app, cmd, private, private, true,
 		windows.CREATE_SUSPENDED|windows.EXTENDED_STARTUPINFO_PRESENT|windows.DETACHED_PROCESS|windows.CREATE_UNICODE_ENVIRONMENT,
 		&env[0], dir, &si.StartupInfo, pi)
 	runtime.KeepAlive(handles)
 	runtime.KeepAlive(sid)
+	runtime.KeepAlive(extra)
 	if err != nil {
 		return nil, err
 	}
 	return pi, nil
+}
+
+// privateObject is the access list of the worker's process and thread: this user and the system, and no app container, so a worker cannot
+// open another one (or itself again, with more rights).
+func privateObject() (*windows.SecurityAttributes, error) {
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, err
+	}
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;;GA;;;SY)(A;;GA;;;" + user.User.Sid.String() + ")")
+	if err != nil {
+		return nil, err
+	}
+	sa := &windows.SecurityAttributes{SecurityDescriptor: sd}
+	sa.Length = uint32(unsafe.Sizeof(*sa)) //nolint:gosec // a small struct
+	return sa, nil
 }
 
 // proc is one worker process.
@@ -354,6 +377,11 @@ func (p *proc) ExitCode() int { return int(p.exitCode) }
 // abandon undoes a start that failed.
 func (p *proc) abandon() {
 	p.Kill()
+	p.mu.Lock()
+	if p.process != 0 {
+		_ = windows.TerminateProcess(p.process, 1) // also when it is not in the job, which may be why it was refused
+	}
+	p.mu.Unlock()
 	p.closeHandles()
 	if p.stdin != nil {
 		_ = p.stdin.Close()
