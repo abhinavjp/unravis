@@ -83,6 +83,9 @@ type Result struct {
 	// Notes are things a finished install wants the person to know (the AI reader record could not be written); they are also at the
 	// end of Message.
 	Notes []string `json:"notes,omitempty"`
+	// Busy says another setup held the one-setup-at-a-time lock: this run changed nothing and closed nothing, and the install is that
+	// other setup's to finish (BL-621).
+	Busy bool `json:"busy,omitempty"`
 }
 
 // Step is one action of a plan.
@@ -185,8 +188,14 @@ func (r *Runner) Execute(ctx context.Context, p *Plan) Result {
 		release, err := r.Sys.Lock()
 		if err != nil {
 			res.Outcome = OutcomePreflightFailed
-			res.Message = "Another Unravis setup is already running. Finish or close it, then try again."
 			r.logf("lock: FAILED: %v", err)
+			if errors.Is(err, ErrAlreadyRunning) {
+				res.Busy = true // only another setup holding the lock; any other lock error is this run's own failure (BL-621)
+				res.Message = "Another Unravis setup is already running. Finish or close it, then try again."
+				return res
+			}
+			res.Message = lockErrorDetail(err) + " Nothing was changed."
+			res.Fix = lockErrorFix
 			return res
 		}
 		defer release()
@@ -376,6 +385,14 @@ func plainError(err error) string {
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }
+
+// lockErrorDetail says the one-setup-at-a-time lock could not be taken for a reason other than another setup holding it.
+func lockErrorDetail(err error) string {
+	return "Setup could not check whether another Unravis setup is running: " + plainError(err)
+}
+
+// lockErrorFix is what to do when the setup lock could not be taken (lockErrorDetail).
+const lockErrorFix = "Restart the PC, then run setup again."
 
 // fixFor suggests what to do after a failure.
 func fixFor(err error) string {

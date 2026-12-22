@@ -39,14 +39,16 @@ export function specEvidence(item, read, files = []) {
   // GOOS/GOARCH proves nothing here, so another file for the same ID (e.g. _windows_test.go next to a !windows one) can.
   const folder = posix.dirname(file);
   const siblings = files.filter((other) => other !== file && posix.dirname(other) === folder && specKind(other) === 'go')
-    .map((other) => { const text = read(other); return text !== undefined && mentions(text, item.id) ? goPlan(other, item.id, text, true) : undefined; })
+    .map((other) => { const text = read(other); const plan = text !== undefined && mentions(text, item.id) ? goPlan(other, item.id, text, true) : undefined;
+      // The digest is part of testKey: an edited sibling must not reuse a cached pass.
+      return plan && { ...plan, digest: createHash('sha256').update(text).digest('hex') }; })
     .filter(Boolean).sort((a, b) => (a.file < b.file ? -1 : 1));
   return { file, kind, names: own.names, args: own.args, siblings };
 }
 
 export function testKey(plan, spec, changedDigest) {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify(['v2', plan.file, plan.args, plan.siblings ?? [], changedDigest]));
+  hash.update(JSON.stringify(['v3', plan.file, plan.args, plan.siblings ?? [], changedDigest]));
   return hash.update(spec).digest('hex');
 }
 
@@ -152,13 +154,17 @@ function runGoSpec(spec, root) {
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
   if (result.status !== 0) return { verdict: 'failed', tail: tail() };
-  const passed = new Set(String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
-    .filter((event) => event.Action === 'pass').map((event) => event.Test));
-  if (spec.names.some((name) => !passed.has(name))) return { verdict: 'did not pass every named test', tail: tail() };
+  const events = String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  const acted = (action) => new Set(events.filter((event) => event.Action === action).map((event) => event.Test));
+  const passed = acted('pass');
+  const skipped = acted('skip');
+  if (spec.names.some((name) => !passed.has(name))) {
+    return { verdict: 'did not pass every named test', tail: tail(), allSkipped: spec.names.every((name) => skipped.has(name)) };
+  }
   return { verdict: 'passed' };
 }
 
-/** Proven only if at least one spec applicable on this platform exists and every applicable spec passes with all its named tests run. */
+/** Proven only if at least one spec applicable on this platform passes with all its named tests run and no applicable spec fails. */
 function runGoSpecs(plan, root) {
   const all = [{ file: plan.file, names: plan.names, args: plan.args }, ...(plan.siblings ?? [])];
   const folder = posix.dirname(plan.file);
@@ -168,11 +174,17 @@ function runGoSpecs(plan, root) {
     return { verdict: 'no applicable spec on ' + goPlatform(root) + ' (every spec file naming this ID is excluded by its build constraints: '
       + all.map((spec) => spec.file).join(', ') + ')' };
   }
+  let proven = false;
+  let idle;
   for (const spec of runnable) {
-    const run = runGoSpec(spec, root);
-    if (run.verdict !== 'passed') return runnable.length > 1 ? { ...run, tail: spec.file + '\n' + (run.tail ?? '') } : run;
+    const { allSkipped, ...run } = runGoSpec(spec, root);
+    if (run.verdict === 'passed') { proven = true; continue; }
+    const failure = runnable.length > 1 ? { ...run, tail: spec.file + '\n' + (run.tail ?? '') } : run;
+    // A sibling whose named tests all skip (opt-in live tests) proves nothing, like an excluded file. The named spec may not.
+    if (allSkipped && spec.file !== plan.file) { idle ??= failure; continue; }
+    return failure;
   }
-  return { verdict: 'passed' };
+  return proven ? { verdict: 'passed' } : idle;
 }
 
 function goPlatform(root) {
