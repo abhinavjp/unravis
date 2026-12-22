@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "p6b-clr-not-applicable",
+  "title": "BL-1230: clr and aspnet name themselves absent when this PC has no IIS; real read failures stay missing",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1230: clr and aspnet name themselves absent when this PC has no IIS; real read failures stay missing"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p6b-clr-not-applicable\",\"thread\":null,\"backlog\":[\"BL-1230\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p6b-clr-not-applicable",
+    "thread": null,
+    "backlog": [
+      "BL-1230"
+    ]
+  }
+}
