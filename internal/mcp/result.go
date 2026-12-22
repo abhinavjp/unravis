@@ -202,6 +202,15 @@ var toolShapes = map[string]shape{
 	"blackbox_get_fix_script": {
 		stable: []string{"kind", "why", "steps", "script", "note"},
 	},
+	"connections_grant_script": {
+		stable: []string{"kind", "version", "script", "checks", "guide", "note"},
+	},
+	"connections_check_access": {
+		rows:      "checks",
+		untrusted: []string{"version"},
+		stable:    []string{"reached", "ready", "verdict", "version", "checks", "script", "writableDatabases", "note"},
+		hint:      "the access check has at most six checks already",
+	},
 	"blackbox_doctor": {
 		rows:      "checks",
 		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
@@ -364,7 +373,7 @@ var toolShapes = map[string]shape{
 	"blackbox_get_events": {
 		rows:      "markers",
 		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }

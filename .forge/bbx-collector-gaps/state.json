@@ -1,0 +1,230 @@
+{
+  "schema": 1,
+  "item": "bbx-collector-gaps",
+  "title": "Blackbox collector and doctor gaps",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:59453d9"
+          ],
+          "rev": "59453d9e9d0b65522b3709dba5854e370ebc12ff",
+          "at": "2026-12-22T19:32:41.823Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:59453d9"
+          ],
+          "rev": "59453d9e9d0b65522b3709dba5854e370ebc12ff",
+          "at": "2026-12-22T19:32:49.282Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:efcad8b"
+          ],
+          "rev": "efcad8b803c49c28cc5c5afd9a42c16e9745bf6c",
+          "at": "2026-12-22T19:43:19.131Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:efcad8b"
+          ],
+          "rev": "efcad8b803c49c28cc5c5afd9a42c16e9745bf6c",
+          "at": "2026-12-22T19:43:27.458Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:13856d4"
+          ],
+          "rev": "13856d4e5c2927e41938b0e609f0ef9fc62e5286",
+          "at": "2026-12-22T19:53:39.509Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:13856d4"
+          ],
+          "rev": "13856d4e5c2927e41938b0e609f0ef9fc62e5286",
+          "at": "2026-12-22T19:53:46.621Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".git/factory/gate-result.json"
+          ],
+          "rev": null,
+          "at": "2026-12-22T19:53:51.242Z",
+          "note": null,
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T19:53:51.242Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:14:14.572Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox collector and doctor gaps"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:14:14.572Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-7hqles\",\"thread\":null,\"backlog\":[\"BL-104\",\"BL-105\",\"BL-106\",\"BL-107\",\"BL-1100\",\"BL-1104\",\"BL-1108\",\"BL-117\"]}"
+    },
+    {
+      "at": "2026-12-22T19:32:41.823Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T19:32:49.282Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:43:19.131Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T19:43:27.458Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:53:39.509Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:53:46.621Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:53:51.242Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-7hqles",
+    "thread": null,
+    "backlog": [
+      "BL-104",
+      "BL-105",
+      "BL-106",
+      "BL-107",
+      "BL-1100",
+      "BL-1104",
+      "BL-1108",
+      "BL-117"
+    ]
+  }
+}
