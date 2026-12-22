@@ -122,7 +122,7 @@
   // One load per window: a long range is read part by part, newest first. A newer load stops the older one, whose late parts are
   // dropped. A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
   type Load = { key: string; plan: RangePlan; load: RangeLoad; onState: ((st: LoadState) => void) | null; keyed: boolean };
-  // Kept per window object, so Back shows a range again with its loaded parts and its stopped state.
+  // Kept per window object, so Back shows a long or stopped range again with its loaded parts. A finished one-read range is read again.
   const loads = new WeakMap<Win, Load>();
   let current: Load | null = null;
   // The answer on screen and the load it came from. The old answer stays until the first part of a new load arrives.
@@ -137,7 +137,7 @@
     const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, Number.isFinite(first) ? { oldestMs: first } : {});
     const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
     const had = loads.get(w);
-    if (had?.key === key) return had;
+    if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;
     const entry: Load = {
       key, plan, onState: null, keyed: false,
       load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
