@@ -5,3 +5,4 @@
 - Tests: `internal/blackbox/diag_resume_test.go` (4 tests); the first two were mutation-checked against the old code.
 - Review round 1: no high or medium; five lows. Fixed: tail reads the side copy, note waits for an open file, leftover side file dropped, Lstat through diagFS. Not tested: a stop while a resume is pending (hard to reach: the file must reach the cap while it cannot be opened).
 - Not proven: a live recorder with a held-open log on Windows.
+- Review round 2: no high or medium; lows fixed in 6496925cd: no note once the copy is back in place, the note never takes the file past its cap, tests for both and for the rotation after a failed put-back where rename cannot overwrite. Still not tested: a stop while a resume is pending.
