@@ -29,10 +29,15 @@ function mergedBody(repo, sha) {
 }
 // The release runs on the promotion's merge commit on master. Its first-parent history holds only promotions, whose PR bodies
 // carry no citations, so read the develop commit it promoted (same tree) instead: that is where each change and its PR live.
-function promotedSource(repo, head, run) {
+function commitPulls(repo, sha) {
+  for (let attempt = 1; ; attempt++) {
+    try { return JSON.parse(execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8', windowsHide: true, timeout: 30000 })); }
+    catch (e) { if (attempt === 3) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000 * attempt); }
+  }
+}
+export function promotedSource(repo, head, run = git, pullsOf = commitPulls) {
   const sha = run('rev-parse', head).trim();
-  const pulls = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8', windowsHide: true, timeout: 30000 }));
-  if (!pulls.some(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'master')) return head;
+  if (!pullsOf(repo, sha).some(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'master')) return head;
   const [, , second] = run('rev-list', '--parents', '-n', '1', sha).trim().split(' ');
   return second && run('rev-parse', `${second}^{tree}`).trim() === run('rev-parse', `${sha}^{tree}`).trim() ? second : head;
 }

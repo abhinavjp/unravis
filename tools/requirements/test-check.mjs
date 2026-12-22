@@ -25,10 +25,23 @@ assert.ok(gone.some(x => x.rule === 'S3' && x.id === 'rc.7' && /does not exist/.
 const s1Only = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: '/nonexistent', commits, requireArtifact: true, only: ['S1'] });
 assert.ok(!s1Only.some(x => x.id === 'rc.7' && /artifact/.test(x.msg)), 'a missing artifact is no problem when no selected check reads it');
 console.log('requirements check: ok');
-import { check as editCheck, checkRelease } from './check-approved-edits.mjs';
+import { check as editCheck, checkRelease, promotedSource } from './check-approved-edits.mjs';
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md\nsrc/x.go' , body: '' }).length, 1, 'contract edit with no cite fails');
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md', body: 'x\nOwner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc\n' }).length, 0, 'cited edit passes');
 assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated files pass');
+// A promotion merge on master is judged on the develop commit it promoted; anything else is judged as it stands.
+{
+  const run = tree => (cmd, ...x) => (cmd === 'rev-list' ? 'm p1 dev' : x[0] === 'm^{tree}' ? 't1' : x[0] === 'dev^{tree}' ? tree : 'm');
+  const pull = ref => () => [{ merged_at: 'x', merge_commit_sha: 'm', base: { ref } }];
+  assert.equal(promotedSource('o/r', 'm', run('t1'), pull('master')), 'dev');
+  assert.equal(promotedSource('o/r', 'm', run('t1'), pull('develop')), 'm');
+  assert.equal(promotedSource('o/r', 'm', run('t2'), pull('master')), 'm');
+  assert.throws(() => promotedSource('o/r', 'm', run('t1'), () => { throw new Error('503'); }));
+  const judged = sourceOf => checkRelease({ base: 'a', head: 'm', repo: 'o/r', sourceOf, bodyOf: () => '',
+    run: cmd => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : cmd === 'log' ? 'c1' : '+changed') }).length;
+  assert.equal(judged(() => { throw new Error('503'); }), 1, 'gh error: an uncited edit still fails');
+  assert.equal(judged(() => 'dev'), 1, 'a promotion containing an uncited edit still fails');
+}
 // Release range: every commit that changed the file must be cited by itself, in its added lines or in its own merged PR body.
 {
   const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', bodyOf, sourceOf: h => h,
@@ -38,6 +51,7 @@ assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated fil
   const ranges = [];
   checkRelease({ base: 'a', head: 'promoted', repo: 'o/r', sourceOf: () => 'develop-tip', bodyOf: () => cite,
     run: (cmd, ...x) => { ranges.push(x.join(' ')); return cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : 'c1'; } });
+  assert.ok(ranges.some(r => r.includes('a..')));
   assert.ok(ranges.filter(r => r.includes('a..')).every(r => r.includes('develop-tip')) && !ranges.some(r => r.includes('promoted')), 'a promotion is checked on the develop commit it promoted');
   assert.equal(release(['c1'], () => 'no cite'), 1, 'uncited merge fails');
   assert.equal(release(['c1', 'c2'], c => (c === 'c1' ? cite : '')), 1, 'one cited merge does not cover another');
