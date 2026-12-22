@@ -2,12 +2,12 @@
 // Tests of tools/ci/heavy-slot.mjs against the real `homestretch ci exclusive` lock, in a lock folder of its own.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { goFlags, NO_SLOT, wholeNumber } from './heavy-slot.mjs'
+import { CUT_OFF, goFlags, NO_SLOT, wholeNumber } from './heavy-slot.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const helper = path.join(here, 'heavy-slot.mjs')
@@ -99,6 +99,56 @@ test('a killed holder frees its slot', async () => {
   const b = start(state, `require('fs').writeFileSync(${JSON.stringify(f('b'))},'')`, env)
   assert.equal(await b.done, 0, b.stderr)
   assert.equal(existsSync(f('b')), true)
+})
+
+const killTree = (pid) => (process.platform === 'win32'
+  ? execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+  : process.kill(pid, 'SIGKILL'))
+
+test('a run stopped halfway is reported as cut off, not as a failed check', async () => {
+  const state = newState()
+  const f = (n) => path.join(dir, `cut-${n}`)
+  const a = start(state, holds(f('a'), f('stop')))
+  await until(() => existsSync(f('a')), 'the work to start')
+  killTree(Number(readFileSync(path.join(state, 'locks', 'prepush-heavy-1.lock'), 'utf8').split(' ')[0]))
+  assert.equal(await a.done, CUT_OFF, a.stderr)
+  assert.match(a.stderr, /was CUT OFF/)
+})
+
+test('a waiting run gives up when its caller is gone', async () => {
+  const state = newState()
+  const env = { PREPUSH_HEAVY_SLOTS: '1', PREPUSH_HEAVY_WAIT_SECS: '60' }
+  const f = (n) => path.join(dir, `caller-${n}`)
+  const a = start(state, holds(f('a'), f('stop')), env)
+  await until(() => existsSync(f('a')), 'the slot to be taken')
+  const caller = spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'], { stdio: 'ignore' })
+  const b = start(state, holds(f('b'), f('stop')), env, ['--caller', String(caller.pid)])
+  await until(() => b.stderr.includes('waits for one of'), 'the second to wait')
+  caller.kill('SIGKILL')
+  assert.equal(await b.done, NO_SLOT, b.stderr)
+  assert.match(b.stderr, /the run that asked for it .* is gone/)
+  writeFileSync(f('stop'), '')
+  assert.equal(await a.done, 0)
+  assert.equal(existsSync(f('b')), false)
+})
+
+test('a lock that names a live process it cannot belong to does not block the slot', { skip: process.platform !== 'win32' }, async () => {
+  const state = newState()
+  const folder = path.join(state, 'locks')
+  mkdirSync(folder, { recursive: true })
+  // This test process began long after the lock was taken, so its id is a reused one.
+  writeFileSync(path.join(folder, 'prepush-heavy-1.lock'), `${process.pid} ${Math.floor(Date.now() / 1000) - 7 * 3600}`)
+  const r = start(state, '', { PREPUSH_HEAVY_SLOTS: '1', PREPUSH_HEAVY_WAIT_SECS: '15' })
+  assert.equal(await r.done, 0, r.stderr)
+})
+
+test('a program left behind by the command does not hang the step', async () => {
+  const pidFile = path.join(dir, 'left-behind')
+  const script = `const c=require('child_process').spawn(process.execPath,['-e','setTimeout(()=>{},60000)'],{detached:true,stdio:['ignore','ignore','inherit']});require('fs').writeFileSync(${JSON.stringify(pidFile)},String(c.pid));c.unref()`
+  const r = start(newState(), script)
+  const code = await Promise.race([new Promise((done) => r.child.on('exit', done)), sleep(20_000).then(() => 'hung')])
+  try { process.kill(Number(readFileSync(pidFile, 'utf8'))) } catch { /* it ended */ }
+  assert.equal(code, 0)
 })
 
 test('a nested run and a switched-off limit take no slot', async () => {

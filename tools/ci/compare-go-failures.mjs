@@ -5,6 +5,8 @@
 // failing test (build failure, timeout), or a package whose test binary panicked (later tests never ran),
 // is "pkg.<package>". It may be listed in the baseline like any other entry, so a known-crashing package
 // is explicit; a package that starts crashing is new.
+// --packages-file <file>: every package listed there must have ended (pass, fail or skip), else the run was cut off and the result
+// is incomplete: "NOT FINISHED <package>", exit 1.
 // Exit 0: no failure outside the baseline. Exit 1: prints "NEW FAILURE <name>" per line.
 // A baseline line that now passes prints a ::notice:: and is NOT an error (trim by hand).
 // Known flaky tests live in docs/ci/flaky-tests.txt (see Quarantine below); each needs a BL-id and an end date.
@@ -32,12 +34,15 @@ if (!write && hostOS === 'win32' && baselineFile && !/\.windows\.txt$/.test(base
 const testOutput = new Map(); // "<package>.<Test>" -> its output chunks
 const failedTests = new Set(), passedTests = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
 const unexplainedFail = new Set();
+const ended = new Set(), running = new Set();
 for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
   let e; try { e = JSON.parse(line); } catch { continue; }
   if (!e.Package) continue;
   // Each part starts a new package invocation. An earlier part's known test failure
   // must not hide a later part's build failure or timeout (in either order).
+  if (e.Action === 'start') running.add(e.Package);
+  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { ended.add(e.Package); running.delete(e.Package); }
   if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
   if (e.Action === 'output' && e.Test) { const k = `${e.Package}.${e.Test}`; if (!testOutput.has(k)) testOutput.set(k, []); testOutput.get(k).push(e.Output || ''); }
   if (e.Action === 'output' && /^(panic:|FAIL\t.*\[build failed\])/.test(e.Output || '')) pkgPanic.add(e.Package);
@@ -51,6 +56,13 @@ for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
 }
 // Parent tests fail when a subtest fails; only a package fail with no failed test is a package-level problem.
 // A panic or timeout in a package (even with failed tests) is always package-level: tests after it never ran.
+if (opt('--packages-file')) {
+  const wanted = fs.readFileSync(opt('--packages-file'), 'utf8').split(/\s+/).filter(Boolean).map((p) => p.replace(/@\d+\/\d+$/, ''));
+  const has = (p) => (p.startsWith('./') ? [...ended].some((e) => e.endsWith(p.slice(1))) : ended.has(p));
+  const missing = new Set([...running, ...wanted.filter((p) => !p.includes('...') && !has(p))]);
+  for (const p of missing) console.log(`NOT FINISHED ${p}`);
+  if (missing.size) { console.log(`${missing.size} packages have no result: the test run was cut off, so nothing was compared`); process.exit(1); }
+}
 const pkgLevel = [...unexplainedFail].map((p) => `pkg.${p}`);
 const failures = [...failedTests, ...pkgLevel].sort();
 

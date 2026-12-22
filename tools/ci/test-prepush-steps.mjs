@@ -124,9 +124,10 @@ r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of t
 assert.match(r.out,/lock was not free in time/);
 
 // BL-1240: the heavy steps take a machine-wide slot, and a slot that never came free is a failure, not a pass.
-for (const step of [/heavy "tool tests" "\$tmp\/t\.out" node tools\/ci\/run-tool-tests\.mjs/, /heavy "web: npm run check" - /, /heavy "web: npm test" - /]) assert.match(src, step);
-assert.match(src, /elif \[ "\$code" = "\$PP_NO_SLOT" \]; then heavy_failed/);
-assert.match(read('heavy-slot.mjs'), /NO_SLOT = 76/);
+for (const step of [/heavy "tool tests" "\$tmp\/t\.out" node tools\/ci\/run-tool-tests\.mjs/, /heavy "web: npm run check and npm test" - /]) assert.match(src, step);
+assert.match(src, /elif \[ "\$code" = "\$PP_NO_SLOT" \] \|\| \[ "\$code" = "\$PP_CUT_OFF" \]; then heavy_failed/);
+assert.match(read('heavy-slot.mjs'), /NO_SLOT = 76[\s\S]*CUT_OFF = 77/);
+assert.match(src, /compare-go-failures\.mjs [^\n]*--packages-file "\$tmp\/test-packages\.txt"/);
 const heavy = src.slice(src.indexOf('heavy() {'), src.indexOf('\npp_begin 1'));
 const runHeavy = (setup, env) => bash(`
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; mkdir -p "$tmp/tools/ci"; cd "$tmp"; : > tools/ci/heavy-slot.mjs
@@ -140,6 +141,12 @@ heavy "the check" - echo ran || heavy_failed "$?" "the check"
 const plain = { PREPUSH_HEAVY_SLOTS: '', PREPUSH_HEAVY_SLOT_HELD: '' };
 r = runHeavy('', plain);
 assert.match(r.out, /^slot\nFAIL the check did not run: no heavy-check slot/);
+r = runHeavy('node() { echo "slot"; return 77; }', plain);
+assert.match(r.out, /^slot\nFAIL the check was cut off before it ended/);
+if (process.platform === 'win32') {
+  r = runHeavy('node() { echo "$*"; return 0; }', plain);
+  assert.match(r.out, / --caller [1-9]\d* -- echo ran\n$/, 'the helper must know which run it works for');
+}
 for (const direct of ['CI=true', 'PP_SCOPE=scoped', 'PREPUSH_HEAVY_SLOT_HELD=1', 'PREPUSH_HEAVY_SLOTS=0', 'rm tools/ci/heavy-slot.mjs', 'uname() { echo Linux; }']) {
   assert.equal(runHeavy(direct, plain).out, 'ran\n', `${direct} must run the command without a slot`);
 }

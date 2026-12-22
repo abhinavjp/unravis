@@ -81,6 +81,7 @@ func TestExclusiveMaxWaitGivesUpAndNamesTheHolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	lock := filepath.Join(locks, "res.lock")
+	t.Cleanup(localci.SetHolderStartForTest(now.Add(-time.Hour)))
 	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), now.Add(-5*time.Minute).Unix())), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -142,6 +143,7 @@ func TestExclusiveNoStealReportsAnOldLiveLockAndKeepsIt(t *testing.T) {
 	}
 	lock := filepath.Join(locks, "res.lock")
 	old := time.Now().Add(-72 * time.Hour).Unix()
+	t.Cleanup(localci.SetHolderStartForTest(time.Unix(old, 0)))
 	if err := os.WriteFile(lock, []byte(fmt.Sprintf("%d %d", os.Getpid(), old)), 0o600); err != nil {
 		t.Fatal(err)
 	}

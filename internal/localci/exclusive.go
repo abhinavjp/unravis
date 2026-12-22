@@ -127,12 +127,36 @@ func readHolder(path string) Holder {
 		return h
 	}
 	h.Known, h.PID, h.Since = true, pid, time.Unix(at, 0)
-	h.Alive = processAlive(pid)
+	h.Alive = holderAlive(pid, h.Since)
 	if h.Alive {
 		h.Name = processName(pid)
 	}
 	return h
 }
+
+// holderStarted is when a running process began, when the system tells it. A test seam.
+var holderStarted = processStartTime
+
+// SetHolderStartForTest makes every running process look as if it began at the given time, for a test that writes its own id into a lock
+// that is older than the test. It returns the undo.
+func SetHolderStartForTest(at time.Time) func() {
+	old := holderStarted
+	holderStarted = func(int) (time.Time, bool) { return at, true }
+	return func() { holderStarted = old }
+}
+
+// holderAlive reports whether the process that took a lock at since still runs. Windows gives the id of an ended process to a new one: a
+// process that began after the lock was taken is another program with a reused id, and the holder is gone.
+func holderAlive(pid int, since time.Time) bool {
+	if !processAlive(pid) {
+		return false
+	}
+	started, ok := holderStarted(pid)
+	return !ok || !started.After(since.Add(startSlack))
+}
+
+// startSlack allows for whole seconds in the lock file and a clock that was set while the holder started.
+const startSlack = 5 * time.Second
 
 // holderTreeAlive reports whether a lock holder's process, or a program it started after taking the lock, still runs. A test seam.
 var holderTreeAlive = processTreeAlive
@@ -371,7 +395,7 @@ func lockIsStale(content string, now time.Time) bool {
 	if now.Sub(time.Unix(at, 0)) > exclusiveMaxHold {
 		return true
 	}
-	return !processAlive(pid)
+	return !holderAlive(pid, time.Unix(at, 0))
 }
 
 // readLock reads a lock file (a path under the store).

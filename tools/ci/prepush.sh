@@ -164,15 +164,19 @@ heavy() {
     CGO_ENABLED=0 go build -o "$tmp/homestretch.exe" ./cmd/homestretch >/dev/null 2>&1 || { warn "could not build the CI lock helper: $what runs without the PC-wide limit on heavy checks"; on=0; }
   fi
   if [ "$on" = 1 ]; then
-    local o=(); [ "$out" = - ] || o=(--out "$out")
+    local o=() me; [ "$out" = - ] || o=(--out "$out")
+    # The Windows id of this shell: a queued check gives up when the run it belongs to was killed.
+    me="$(cat /proc/$$/winpid 2>/dev/null)"; case "$me" in ''|*[!0-9]*|0) ;; *) o+=(--caller "$me") ;; esac
     node tools/ci/heavy-slot.mjs --hs "$tmp/homestretch.exe" --what "$what" "${o[@]+"${o[@]}"}" -- "$@"
   elif [ "$out" = - ]; then "$@"
   else "$@" >"$out" 2>&1; fi
 }
 PP_NO_SLOT=76 # heavy-slot.mjs: the wait for a slot ran out and the command was never started
+PP_CUT_OFF=77 # heavy-slot.mjs: the command started and was stopped before it ended
 # heavy_failed CODE WHAT: a command run through heavy failed; a slot that never came free is told apart from a check that failed.
 heavy_failed() {
   if [ "$1" = "$PP_NO_SLOT" ]; then fail "$2 did not run: no heavy-check slot came free on this PC in time (PREPUSH_HEAVY_WAIT_SECS). Run this again later"
+  elif [ "$1" = "$PP_CUT_OFF" ]; then fail "$2 was cut off before it ended, so its result is incomplete. Run this again"
   else fail "$2"; fi
 }
 
@@ -347,9 +351,9 @@ if [ "$go_on" = "true" ]; then
     else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
-    elif [ "$code" = "$PP_NO_SLOT" ]; then heavy_failed "$code" "go test of the affected packages"
+    elif [ "$code" = "$PP_NO_SLOT" ] || [ "$code" = "$PP_CUT_OFF" ]; then heavy_failed "$code" "go test of the affected packages"
     elif [ ! -s "$tmp/go-test.json" ] || [ "$code" -gt 1 ]; then fail "go test did not run cleanly (exit $code)"
-    else node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt || {
+    else node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt --packages-file "$tmp/test-packages.txt" || {
       fail "new Go test failures (compared with the baseline)"
       echo "If a failure looks unrelated: run that test again twice on a clean develop. A test that fails there too is flaky (docs/ci/THREAD-GATE.md, flaky policy): do not 'fix' it in this change."
     }; fi
@@ -386,8 +390,8 @@ elif [ ! -d web/node_modules ]; then
   pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
-  heavy "web: npm run check" - "$BASH" -c "cd web && npm run check" || heavy_failed "$?" "web: npm run check"
-  heavy "web: npm test" - "$BASH" -c "cd web && npm test" || heavy_failed "$?" "web: npm test"
+  # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
+  heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
   node tools/codemode/check-dts.mjs || fail "code mode declarations"
   echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
   pp_end

@@ -1,6 +1,7 @@
 // Tests for compare-go-failures.mjs. Run: node tools/ci/test-compare.mjs
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
@@ -27,6 +28,25 @@ r = runExtra('linux');
 assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE p\/b\.TestBrandNew/);
 r = runExtra('win32');
 assert.equal(r.status, 0, r.stdout);
+// --packages-file: a package with no final result means the run was cut off, even when nothing that ran failed.
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'compare-cut-'));
+  const go = (events, packages) => {
+    fs.writeFileSync(path.join(dir, 'go.json'), events.map((e) => JSON.stringify(e)).join('\n'));
+    fs.writeFileSync(path.join(dir, 'packages.txt'), packages);
+    return spawnSync('node', [path.join(here, 'compare-go-failures.mjs'), '--json', path.join(dir, 'go.json'), '--baseline', fx('baseline.txt'), '--packages-file', path.join(dir, 'packages.txt')], { encoding: 'utf8' });
+  };
+  const done = [{ Action: 'start', Package: 'm/a' }, { Action: 'pass', Package: 'm/a' }];
+  try {
+    r = go([...done, { Action: 'skip', Package: 'm/b' }, { Action: 'fail', Package: 'm/c', Test: 'TestX' }, { Action: 'fail', Package: 'm/c' }], 'm/a@1/2\nm/a@2/2\n./b\n');
+    assert.equal(r.status, 1); assert.match(r.stdout, /NEW FAILURE m\/c\.TestX/); assert.doesNotMatch(r.stdout, /NOT FINISHED/);
+    assert.equal(go(done, 'm/a\n./...\n').status, 0);
+    r = go([...done, { Action: 'start', Package: 'm/b' }], 'm/a\nm/b\nm/never\n');
+    assert.equal(r.status, 1, r.stdout); assert.match(r.stdout, /NOT FINISHED m\/b\n/); assert.match(r.stdout, /NOT FINISHED m\/never\n/);
+    // a pattern names no packages, but one that started and never ended still shows
+    assert.equal(go([...done, { Action: 'start', Package: 'm/b' }], './...').status, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
 console.log('compare-go-failures: ok');
 // Quarantine: a listed failure is reported, not new; an expired, id-less or malformed line quarantines nothing.
 const runQ = (file, today = '2026-11-26') => spawnSync('node', [path.join(here, 'compare-go-failures.mjs'), '--json', fx('go-test-new-failure.json'), '--baseline', fx('baseline.txt'), '--quarantine', fx(file), '--today', today], { encoding: 'utf8' });
