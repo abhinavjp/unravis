@@ -1112,6 +1112,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+  "bb-charts-range.spec.ts": ["blackbox"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
