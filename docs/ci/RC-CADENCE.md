@@ -163,8 +163,13 @@ completeness, feature-group, What's new and drift gates (unchanged).
 - **Interruption:** the branch name is fixed per develop tip, so a run cut off after the push only opens the pull request next time; one cut
   off after the merge finds nothing left to roll. One roll pull request at a time.
 - **Release notes:** when `Promote-Develop.ps1 -DryRun` refuses because note files wait in `docs/whatsnew/fragments`, the hand-off runs the
-  existing `Prepare-WhatsNew.ps1 -Version <next>` (one pull request `whatsnew/<version>`), and a later slot merges it once its required checks
-  pass (`rc-roll.mjs merge-green`). No notes at all stays the "nothing a person can see changed" skip: the What's new gate is unchanged.
+  existing `Prepare-WhatsNew.ps1 -Version <next>` (one pull request `whatsnew/<version>`), merges it once its required checks pass
+  (`rc-roll.mjs merge-green`), waits for the green develop run and freezes, all in the same run (at most 150 minutes, 3 notes pull requests).
+  A run that hits a limit stops; the next one resumes from what is on GitHub.
+- **Which commit is frozen:** the newest green develop commit. If note files wait there, the slot takes the newest older green commit that is
+  covered: it holds the next version's notes, has no waiting note file, is not on master and had no packet yet. So a merge that lands after a
+  commit is covered goes to the next rc and cannot hold this one. If that older commit is refused, the same run goes on with the newest green
+  commit. Not covered by this rule: a note file that lands between preparing the notes and merging them, in every try, still delays the rc. No notes at all stays the "nothing a person can see changed" skip: the What's new gate is unchanged.
 - **Must-haves are not hidden:** the factory queue (`tools/factory/queue.mjs`, used by the starter) puts every eligible Must moved at least
   once first (most moves, then oldest first promised rc), then the ready items a moved Must waits for; the Factory backlog drill-down lists
   ageing and repeat deferrals. Progress is the ticked (verified) count, never moves or releases.
