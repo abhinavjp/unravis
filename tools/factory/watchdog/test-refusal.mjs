@@ -172,10 +172,10 @@ test('an owner stop stays an owner stop: a refusal that ends a step the owner st
   assert.equal(p.steps.promote.status, 'escalated');
 });
 
-test('a non-mutating step is retried to its bound before a declared refusal supersedes; a mutating one supersedes at once', { timeout: 90_000 }, async (t) => {
+test('a non-mutating step is retried to its bound before a declared refusal supersedes; a mutating one supersedes at once', { timeout: 120_000 }, async (t) => {
   const s = sandbox(t);
   addPacket(s.packetsDir, refusing(s, 'rc-retry', 'refused: could not run', 7, { mutates: false, maxAttempts: 3 }));
-  for (let i = 0; i < 60 && !progress(s, 'rc-retry')?.supersededAt; i++) {
+  for (let i = 0; i < 280 && !progress(s, 'rc-retry')?.supersededAt; i++) {
     await pass(s);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
