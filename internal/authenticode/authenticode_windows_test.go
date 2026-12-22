@@ -54,12 +54,21 @@ func TestOPSR4BI1aOneFlippedByteLosesTheSigner(t *testing.T) {
 		if err := os.WriteFile(copyPath, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		_, original, err := Inspect(src)
+		if err != nil || original == "" {
+			continue // not signed with an embedded signature on this PC (a catalog-signed program reads as unsigned)
+		}
 		_, signer, err := Inspect(copyPath)
-		if err != nil || signer == "" {
-			continue // not signed with an embedded signature on this PC
+		if err != nil {
+			t.Fatalf("the unchanged copy of %s: %v", src, err)
+		}
+		if signer != original {
+			t.Fatalf("the unchanged copy of %s has signer %q, the program %q", src, signer, original)
 		}
 		t.Logf("signed copy of %s: signer %s", src, signer)
-		data[len(data)/3] ^= 0xFF // inside the signed code, well before the certificate table at the end
+		// These programs are megabytes of code with the signature appended at the end (the certificate table is a few KB), so a byte a
+		// third of the way in is inside the hashed sections.
+		data[len(data)/3] ^= 0xFF
 		if err := os.WriteFile(copyPath, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -71,6 +80,9 @@ func TestOPSR4BI1aOneFlippedByteLosesTheSigner(t *testing.T) {
 			t.Fatalf("a changed copy of %s still has signer %s", src, changed)
 		}
 		return
+	}
+	if os.Getenv("CI") != "" {
+		t.Fatalf("no program with an embedded signature found among %v on the CI runner", signedPrograms())
 	}
 	t.Skipf("no program with an embedded signature found among %v", signedPrograms())
 }

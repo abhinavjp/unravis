@@ -64,7 +64,7 @@ type providerCertHeader struct {
 	cert *windows.CertContext
 }
 
-// authenticodeSigner verifies the file's signature offline (no revocation, no network) and returns the hex SHA-256 thumbprint of the leaf
+// signer verifies the file's signature offline (no revocation, no network) and returns the hex SHA-256 thumbprint of the leaf
 // certificate of the primary signer. An unsigned or invalid file gives "" and no error.
 func signer(f *os.File) (string, error) {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
@@ -100,11 +100,11 @@ func signer(f *os.File) (string, error) {
 	if state == 0 {
 		return "", fmt.Errorf("WinVerifyTrust returned no provider data")
 	}
-	signer, _, _ := providerSigner.Call(state, 0, 0, 0)
-	if signer == 0 {
+	primary, _, _ := providerSigner.Call(state, 0, 0, 0)
+	if primary == 0 {
 		return "", fmt.Errorf("WinVerifyTrust returned no primary signer")
 	}
-	leaf, _, _ := providerCert.Call(signer, 0)
+	leaf, _, _ := providerCert.Call(primary, 0)
 	if leaf == 0 {
 		return "", fmt.Errorf("WinVerifyTrust returned no leaf certificate")
 	}
