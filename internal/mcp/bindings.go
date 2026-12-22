@@ -5,6 +5,7 @@ import (
 	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
+	"api-audit-explorer/internal/blackboxwords"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -229,6 +230,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_history":
 		return map[string]any{"range": of(bbhistory.RangeOut{}), "servers": array(of(bbhistory.ServerResult{})), "timeline": array(of(bbhistory.Row{})), "page": of(bbhistory.PageOut{})}
+	case "blackbox_get_happened":
+		return map[string]any{"screen": of(blackboxwords.Text{})}
 	case "blackbox_get_suspects":
 		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":

@@ -25,6 +25,7 @@ operation blackbox.doctor | Read-only check of every dependency of the Blackbox 
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.facts | The newest server facts reading of one Blackbox in a window of at most 24 hours, and what changed between t...
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
+operation blackbox.happened | Gives the sentences of the Blackbox screen's What happened and Latest compared views for one Blackbox and w...
 operation blackbox.history | What one to 16 saved Blackboxes recorded in an absolute UTC range [start, end), per server and collector, w...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
@@ -105,6 +106,7 @@ native blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+native blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 native blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
@@ -189,6 +191,7 @@ schema blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+schema blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 schema blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
@@ -343,6 +346,7 @@ matrix blackbox.diagnostics | gui=allow human=allow auto=deny mcp=deny sandbox=d
 matrix blackbox.facts | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.happened | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -417,6 +421,7 @@ command blackbox.doctor | unravis blackbox doctor
 command blackbox.events | unravis blackbox events
 command blackbox.facts | unravis blackbox facts
 command blackbox.fixscript | unravis blackbox fix-script
+command blackbox.happened | unravis blackbox happened
 command blackbox.history | unravis blackbox history
 command blackbox.inspect | unravis blackbox inspect
 command blackbox.items | unravis blackbox items

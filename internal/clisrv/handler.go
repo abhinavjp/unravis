@@ -35,6 +35,8 @@ var blackboxTools = map[string]string{
 	"blackbox.facts": "blackbox_get_facts",
 	// blackbox.suspects: the recording lined up by time and key, each suspect named, ruled out or not tellable (BL-1178).
 	"blackbox.suspects": "blackbox_get_suspects",
+	// blackbox.happened: the words of the What happened and Latest compared views (BL-1067).
+	"blackbox.happened": "blackbox_get_happened",
 	// blackbox.history: what saved Blackboxes recorded in a UTC range, with the closed status words (BL-1211).
 	"blackbox.history": "blackbox_get_history",
 	// blackbox.diagnostics: why one recorder runs late, in the words of the Diagnostics screen (GAP-23).

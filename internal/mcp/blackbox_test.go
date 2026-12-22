@@ -264,6 +264,7 @@ func TestBBIDFuzzIsRefusedWithZeroRequests(t *testing.T) {
 			"blackbox_get_events":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 			"blackbox_get_facts":    bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 			"blackbox_get_suspects": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_happened": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 		} {
 			if _, err := b.call(context.Background(), name, args); err == nil {
 				t.Errorf("%s accepted id %q", name, id)
@@ -354,6 +355,7 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 			"blackbox_get_events":   bbEventsArgs(),
 			"blackbox_get_facts":    bbEventsArgs(),
 			"blackbox_get_suspects": bbEventsArgs(),
+			"blackbox_get_happened": bbEventsArgs(),
 			"blackbox_get_history":  bbHistoryArgs(nil),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
@@ -705,13 +707,13 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			t.Errorf("%s has no untrusted paths or stable fields", name)
 		}
 		for _, p := range toolShapes[name].untrusted {
-			// the status answer dropped its detail and dropped fields; the diagnostics answer is made of finding text and has no such drop
-			if name != "blackbox_get_diagnostics" && (strings.Contains(p, "detail") || strings.Contains(p, "dropped")) {
+			// the status answer dropped its detail and dropped fields; the diagnostics and happened answers are made of the screen's sentences and have no such drop
+			if name != "blackbox_get_diagnostics" && name != "blackbox_get_happened" && (strings.Contains(p, "detail") || strings.Contains(p, "dropped")) {
 				t.Errorf("%s names a dropped field %s", name, p)
 			}
 		}
 	}
-	if len(names) != 7 || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 8 || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

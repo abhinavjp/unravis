@@ -30,6 +30,7 @@ unravis blackbox doctor | --only string
 unravis blackbox events | --end string, --host string, --id string, --start string
 unravis blackbox facts | --end string, --host string, --id string, --start string
 unravis blackbox fix-script | --login string, --why string
+unravis blackbox happened | --from string, --host string, --id string, --to string
 unravis blackbox history | --collector stringArray, --cursor string, --from string, --limit int, --server stringArray, --to string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string

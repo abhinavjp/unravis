@@ -1,0 +1,148 @@
+{
+  "schema": 1,
+  "item": "bl1067-happened",
+  "title": "BL-1067: What happened and Latest compared in CLI, MCP and Code Mode",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b20b107"
+          ],
+          "rev": "b20b107095c42bbc3249343e71def6ceb0130a41",
+          "at": "2026-12-22T17:57:11.736Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b20b107"
+          ],
+          "rev": "b20b107095c42bbc3249343e71def6ceb0130a41",
+          "at": "2026-12-22T17:57:28.502Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T17:57:28.502Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    }
+  },
+  "handoff": {
+    "summary": "Owner: product thread cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1. Accept: CLI, MCP and Code Mode return the screen's sentences, golden test, real recording. Depends: GAP-36",
+    "next": "PR, CI, merge, live check",
+    "updatedAt": "2026-12-22T17:47:37.212Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1067: What happened and Latest compared in CLI, MCP and Code Mode"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1067-happened\",\"thread\":\"cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1\",\"backlog\":[\"BL-1067\"]}"
+    },
+    {
+      "at": "2026-12-22T17:47:37.212Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Owner: product thread cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1. Accept: CLI, MCP and Code Mode return the screen's sentences, golden test, real recording. Depends: GAP-36"
+    },
+    {
+      "at": "2026-12-22T17:57:11.736Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T17:57:28.502Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1067-happened",
+    "thread": "cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1",
+    "backlog": [
+      "BL-1067"
+    ]
+  }
+}
