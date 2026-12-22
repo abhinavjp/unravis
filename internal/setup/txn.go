@@ -309,11 +309,16 @@ func (t *Txn) SetStrings(root Root, key, name string, value []string) error {
 }
 
 // DeleteValue removes a registry value, journalling the old one so a rollback puts it back. A value that is not there is not an error.
+// A value of a type setup does not read (REG_BINARY, REG_EXPAND_SZ, REG_QWORD) is removed too; its journal line says it cannot be put
+// back, and a rollback leaves it removed (OPS-R4B-I1a).
 func (t *Txn) DeleteValue(root Root, key, name string) error {
 	u := Undo{Kind: UndoRegValue, Root: root, Key: key, Name: name, Note: fmt.Sprintf("registry value removed: restore %s\\%s\\%s", root, key, name)}
 	t.oldRegValue(&u)
 	if u.Old == nil && u.OldDWORD == nil && u.OldMulti == nil {
-		return nil
+		if _, err := t.sys.Reg.GetString(root, key, name); !errors.Is(err, ErrWrongType) {
+			return nil // not there (or not readable at all): nothing to remove
+		}
+		u.Note = fmt.Sprintf("registry value removed: %s\\%s\\%s has a type setup cannot read, so it cannot be put back", root, key, name)
 	}
 	if err := t.record(u); err != nil {
 		return err

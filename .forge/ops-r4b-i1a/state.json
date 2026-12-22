@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "ops-r4b-i1a",
+  "title": "Installer-pin review follow-ups: registry delete journal, one signer check",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T07:13:40.769Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Installer-pin review follow-ups: registry delete journal, one signer check"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T07:13:40.769Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/ops-r4b-i1a\",\"thread\":null,\"backlog\":[\"OPS-R4B-I1a\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/ops-r4b-i1a",
+    "thread": null,
+    "backlog": [
+      "OPS-R4B-I1a"
+    ]
+  }
+}
