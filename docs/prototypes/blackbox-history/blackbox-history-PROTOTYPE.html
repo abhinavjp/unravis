@@ -101,7 +101,7 @@ input[type=checkbox]{min-height:0;padding:0;margin:0}
 </style>
 </head>
 <body>
-<div class="proto"><label for="proto">Prototype. UK servers are made up.</label><select id="proto"></select></div>
+<div class="proto"><label for="proto">Prototype. Real: This PC, 22 Dec. Other data is made up.</label><select id="proto"></select></div>
 <header data-nav>
   <span class="brand">Unravis</span>
   <span class="muted">Blackbox / Look back</span>
@@ -192,7 +192,7 @@ function preset(name){
  if(name==='web server'){base.sel='web';base.view='redis';base.open='redis';base.table=true}
  if(name==='sql locked'){base.servers=[sqlServer()];base.sel='sql';base.view='sql';base.open='sql'}
  if(name==='everything recorded'){base.servers=[{id:'web',name:'UK-WEB-01',made:true,cov:madeUp()}];base.sel='web';base.table=true}
- if(name==='older than kept'){base.from=Date.parse('2026-12-12T20:00:00Z');base.to=Date.parse('2026-12-17T20:00:00Z');base.servers=[thisPc()]}
+ if(name==='older than kept'){base.from=Date.parse('2026-12-10T20:00:00Z');base.to=Date.parse('2026-12-17T20:00:00Z');base.servers=[thisPc()]}
  if(name==='not read yet'){base.from=Date.parse('2026-12-15T19:00:00Z');base.to=DAY_TO;base.servers=[{...thisPc(),cut:CUT}]}
  if(name==='not reachable'){base.servers=[thisPc(),{id:'sql',name:'UK-SQL-01',made:true,down:true}];base.sel='sql'}
  if(name==='too many reads')base.error='busy';
@@ -238,9 +238,10 @@ function coverage(){const srv=server(),bk=buckets(),z=S.zone;
  for(const g of gs){const open=S.open===g.key;
   const label=g.status==='data'&&g.someOff?'Recorded, some off':['failed','part','expired'].includes(g.status)?partly(g):ST[g.status][0];
   h+=`<button class="gname" data-group="${g.key}" aria-expanded="${open}"><span class="chev">&#9656;</span>${g.name}</button>${strip(g.cells,bk)}${chip(g.status,label)}${fixButton(srv,g)||'<span></span>'}`;
-  const same=g.rows.length>3&&g.rows.every(r=>r.policy||r.status===g.rows[0].status)&&!['data','quiet','part'].includes(g.status);
-  if(open&&same)h+=`<span class="sub">All ${g.rows.length} parts</span>${strip(g.cells,bk)}${chip(g.status)}<span></span>`;
-  if(open&&!same)for(const r of g.rows){h+=`${['data','part'].includes(r.status)?`<button class="link sub" data-part="${r.key}" aria-label="Read ${r.name}">${r.name}</button>`:`<span class="sub">${r.name}</span>`}${r.policy?'<span class="muted">Never shown, by rule.</span>':strip(r.cells,bk)}${r.policy?`<span class="st s-locked">${icon('locked')}<span>Hidden by rule</span></span><button class="link fix" data-why data-opens-dialog aria-haspopup="dialog">Why?</button>`:chip(r.status)+'<span></span>'}`}
+  const plain=g.rows.filter(r=>!r.policy),ruled=g.rows.filter(r=>r.policy);
+  const same=plain.length>3&&plain.every(r=>r.status===plain[0].status)&&!['data','quiet','part'].includes(g.status);
+  if(open&&same)h+=`<span class="sub">${ruled.length?'The other':'All'} ${plain.length} parts</span>${strip(g.cells,bk)}${chip(g.status)}<span></span>`;
+  if(open)for(const r of same?ruled:g.rows){h+=`${['data','part'].includes(r.status)?`<button class="link sub" data-part="${r.key}" aria-label="Read ${r.name}">${r.name}</button>`:`<span class="sub">${r.name}</span>`}${r.policy?'<span class="muted">Never shown, by rule.</span>':strip(r.cells,bk)}${r.policy?`<span class="st s-locked">${icon('locked')}<span>Hidden by rule</span></span><button class="link fix" data-why data-opens-dialog aria-haspopup="dialog">Why?</button>`:chip(r.status)+'<span></span>'}`}
  }
  return h+'</div></section>'}
 
@@ -259,7 +260,7 @@ function* stream(srv,from,to){const cov=srv.cov[viewOf()[1]]||[],ok=t=>['data','
   yield{t,s:srv.name,v:S.view==='part'?[(SAMPLE[S.part]||['Sample not in this prototype'])[i%2]]:S.view==='machine'?[18+i*7%23+'%','61%',(0.4+i%3/10).toFixed(1)+' ms',i%4]:S.view==='redis'?[41+i%5,'212 MB',880+i*13%90,i%2]:S.view==='mongo'?[118+i%4,240+i*11%60,0,i%3]:[6+i%3,i%4===0?1:0,(12+i*9%40)+' ms','Hidden']}}}
 const SAMPLE={procs:['w3wp.exe 14%, sqlservr.exe 9%','w3wp.exe 31%, sqlservr.exe 8%'],proc10:['w3wp.exe 12%, unravis.exe 0.2%','w3wp.exe 29%, unravis.exe 0.2%'],events:['No new Windows events','No new Windows events'],dumps:['No new crash dumps','No new crash dumps']};
 const partName=k=>GROUPS.map(g=>g[2][k]).find(Boolean);
-const viewOf=()=>S.view==='part'?[partName(S.part),S.part,['What was read']]:VIEWS[S.view];
+const viewOf=()=>S.view==='part'?[partName(S.part),S.part,['Made-up sample']]:VIEWS[S.view];
 function shownServers(){return S.servers.filter(x=>!x.down&&(S.only==='all'||x.id===S.only))}
 function rowsFor(from,to,n){const its=shownServers().map(s=>{const g=stream(s,from,to);return{g,h:g.next()}});const out=[];
  while(out.length<n){let best=null;for(const x of its)if(!x.h.done&&(!best||x.h.value.t<best.h.value.t))best=x;if(!best)break;out.push(best.h.value);best.h=best.g.next()}return out}

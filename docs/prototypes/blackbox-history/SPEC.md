@@ -11,7 +11,7 @@ Entry: a third button, "Look back", on each Blackbox card, beside "Open status" 
 ## Screen
 1. Range row: From, To, Time zone, Servers (1 to 16), Look back. Under it the same range in UTC, end not included. Typed values are kept until Look back; old results dim and say to press it.
 2. One button per server, with a one-phrase headline. A server that fails does not hide the others.
-3. "What was recorded": Windows machine, Web (IIS), SQL Server, Redis, MongoDB on one hour axis (days past 36 hours, weeks past 62 days). Problem groups first. Open a group for its parts.
+3. "What was recorded": Windows machine, Web (IIS), SQL Server, Redis, MongoDB on one hour axis (days past 36 hours, weeks past 62 days). Problem groups first. Open a group for its parts; a recorded part opens its readings. When every part has the same gap they show as one line. A part hidden by rule always has its own line.
 4. "Readings, oldest first": closed until asked, or until an hour is picked (axis or coverage block). One list for all servers, with a filter by server. Views: Machine, Redis, MongoDB, SQL.
 
 ## States
@@ -47,7 +47,7 @@ Entry: a third button, "Look back", on each Blackbox card, beside "Open status" 
 
 ## Simulated vs Verified
 - Real: This PC hour statuses for a 20 hour window and a 7 day window, and Processor, Memory used, Disk delay, Web queue readings (about 6 per hour), from a read-only `unravis ops history` read on 2026-12-22. Host name removed.
-- Made up: the hours before, after and between the two real windows (the day pattern repeated); readings for the four hours the day does not reach; UK-WEB-01 and UK-SQL-01; every Redis, MongoDB and SQL reading; the "before recording began" start time and the expired hours in "older than kept" (no expired stretch was in the real window).
+- Made up: every part reading (Process list, Windows events and so on, including process names); This PC readings shown under other dates are the 22 Dec ones repeated; the hours before, after and between the two real windows (the day pattern repeated); readings for the four hours the day does not reach; UK-WEB-01 and UK-SQL-01; every Redis, MongoDB and SQL reading; the "before recording began" start time and the expired hours in "older than kept" (no expired stretch was in the real window).
 - Not built: any call from this page to the recorder. Fix buttons explain where they would go.
 - Clock-change handling uses the browser's zone data; not checked against a zone database in the product.
 

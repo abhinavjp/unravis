@@ -2,7 +2,7 @@ Reviewer: polish and accessibility (fresh claude-sonnet-5-6)
 Date: 2026-12-22
 Findings: 10
 Status: all fixed
-html-sha256: 8f855619b7ce491298e303784c2f15d1315ee6dbe6112f3628f078c9bdfa2529
+html-sha256: 9f7eecaf1f9bcd85c3fbb96805377a8eff41c0f0f81090e34c7aa8a401c7efa5
 
 The reviewer saw an earlier HTML version (sha 2211da58...). Fixes were checked by script and screenshots, not by the reviewer again. No screen reader was run.
 

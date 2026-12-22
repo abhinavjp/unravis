@@ -1,7 +1,7 @@
 {
  "html": "blackbox-history-PROTOTYPE.html",
- "htmlSha256": "8f855619b7ce491298e303784c2f15d1315ee6dbe6112f3628f078c9bdfa2529",
- "generatedAt": "2026-12-22T17:36:29.401Z",
+ "htmlSha256": "9f7eecaf1f9bcd85c3fbb96805377a8eff41c0f0f81090e34c7aa8a401c7efa5",
+ "generatedAt": "2026-12-22T17:43:31.125Z",
  "tabOrder": [
   "select#proto \"resultsweb serversql lockedeverything re\"",
   "button#back \"Back to Blackbox\"",

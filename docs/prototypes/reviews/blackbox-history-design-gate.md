@@ -27,3 +27,9 @@ Not ticked, with the reason:
 - Every list item leads to its explanation: parts that were not recorded are plain text; their group carries the fix.
 - Plain words: "IIS", "Redis", "MongoDB", "UTC" are product and task names; reviewers did not all know them.
 - Every action clicked at 390: desktop only; 390 was only checked for overflow and layout.
+
+## Run 4 (after a last self-review)
+- Fixed: "Before recording began" never showed in the older-than-kept state; the collapsed SQL group dropped the "Hidden by rule" row; made-up part readings were not clearly labelled.
+- A script checked the SPEC acceptance states against the built HTML: all passed.
+- precheck: 0 FAIL, 14 WARN (same as run 3), 113 of 120 words. viewport-run: 96 results.
+- No fresh reviewer saw the fixes made after round 2.
