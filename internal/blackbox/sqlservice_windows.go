@@ -126,6 +126,12 @@ func lockSQLSettingsFile(path string) error {
 	if err := refuseSettingsFileChain(clean); err != nil {
 		return err
 	}
+	// A file with a second name (a hard link) is refused before any ACL write: the write would change what the other name reaches.
+	h, err := openSettingsFileNoFollow(clean)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
 	return lockAdminOnlyFile(clean)
 }
 
@@ -316,7 +322,7 @@ func verifySettingsFileResolved(path string) error {
 	if err != nil {
 		return err
 	}
-	defer windows.CloseHandle(h)
+	defer func() { _ = windows.CloseHandle(h) }()
 	// The owner holds implicit WRITE_DAC no matter what the DACL says, so an
 	// ordinary owner could re-grant themselves write at any time: refuse. Since
 	// R1-s2 the installer OWNS this file as Administrators in the same write that
@@ -874,7 +880,7 @@ func lockAndOwnSQLDir(path, sid string) error {
 // sqlLaunchGrants decides in pure Go: the installed program, the bound settings
 // file and the two folders that hold them — nothing above them, and never the
 // same entry twice (SEC-6).
-func grantSQLLaunchAccess(exePath, configPath, sid string) (err error) {
+func grantSQLLaunchAccess(exePath, configPath, sid string) error {
 	// SEC-1: re-prove the settings lock here, at the real ACL boundary, so the
 	// grant can never widen access on a user-writable config even if a caller
 	// skipped the entry proof. Unverifiable means refused.
@@ -885,6 +891,28 @@ func grantSQLLaunchAccess(exePath, configPath, sid string) (err error) {
 	if err != nil {
 		return err
 	}
+	return applySQLLaunchGrants(grants, sid)
+}
+
+// GrantSQLLastGoodRead gives the SQL service SID read on the last-known-good settings copy and nothing else (BL-1104). It re-proves the lock at
+// the ACL boundary, like the launch grant.
+func (OSEnv) GrantSQLLastGoodRead(path, sid string) error {
+	if !strings.EqualFold(filepath.Base(path), ConfigFileName+LastKnownGoodSuffix) || !filepath.IsAbs(path) || strings.TrimSpace(sid) == "" {
+		return errors.New("blackbox: not a last-known-good settings copy")
+	}
+	h, err := openSettingsFileNoFollow(path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	if _, err := inspectSQLSettings(path); err != nil {
+		return err
+	}
+	return applySQLLaunchGrants([]sqlLaunchGrant{{Path: filepath.Clean(path), ACE: sqlAllowACE(maskSQLSettings, sid)}}, sid)
+}
+
+// applySQLLaunchGrants writes the entries of a plan that are not there yet.
+func applySQLLaunchGrants(grants []sqlLaunchGrant, sid string) (err error) {
 	// PROVE FIRST, in the W7-03 order: every target's access list is read and the
 	// entries that are genuinely missing are worked out BEFORE a single write. A
 	// target whose list cannot be read therefore refuses the whole grant with
@@ -1007,6 +1035,7 @@ func (OSEnv) RevokeSQLLaunchAccess(exePath, configPath, sid string) error {
 		grants, err = sqlProgramLaunchGrants(exePath, sid)
 	} else {
 		grants, err = sqlLaunchGrants(exePath, configPath, sid)
+		grants = mergeLaunchGrants(grants, sqlLastGoodGrants(exePath, configPath, sid))
 	}
 	if err != nil {
 		return err
@@ -1034,6 +1063,11 @@ func (OSEnv) RevokeSQLLaunchGrants(grants []sqlLaunchGrant) error {
 // narrows access — it never widens it and never rewrites an entry that is not
 // ours — and the caller is told instead of being shown a clean removal.
 func revokeSQLLaunchGrants(grants []sqlLaunchGrant) error {
+	return revokeCopySeparately(grants, revokeSQLGrantPlan)
+}
+
+// revokeSQLGrantPlan is one prove-first revoke over the objects it is given.
+func revokeSQLGrantPlan(grants []sqlLaunchGrant) error {
 	// One rewrite per object, even when two planned entries sit on the same
 	// folder: the second removal is applied to the list the first one produced,
 	// never to a stale copy that would write the entry back.
