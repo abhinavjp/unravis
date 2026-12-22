@@ -177,6 +177,15 @@
       ],
       "reservedAt": "2026-12-20",
       "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h3-4-job-wait",
+      "executor": "external-3",
+      "items": [
+        "BL-1189"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-01"
     }
   ]
 }

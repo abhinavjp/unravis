@@ -169,7 +169,10 @@ func normFacts(t time.Time, f *FactsGroup) factsNorm {
 func BuildFactsView(samples []Sample) FactsView {
 	out := FactsView{Changes: []FactsChange{}}
 	var prev *factsNorm
+	// Only FactsMaxChanges changes are kept and the rest are counted, so a flapping service or certificate list cannot grow the answer
+	// with the window (SWP-1213-3).
 	var all []FactsChange
+	more := 0
 	for i := range samples {
 		if samples[i].Facts == nil {
 			continue
@@ -177,7 +180,13 @@ func BuildFactsView(samples []Sample) FactsView {
 		cur := normFacts(samples[i].T, samples[i].Facts)
 		out.Readings++
 		if prev != nil {
-			all = append(all, diffFacts(prev, &cur)...)
+			for _, ch := range diffFacts(prev, &cur) {
+				if len(all) < FactsMaxChanges {
+					all = append(all, ch)
+				} else {
+					more++
+				}
+			}
 		}
 		c := cur
 		prev = &c
@@ -209,10 +218,7 @@ func BuildFactsView(samples []Sample) FactsView {
 	})
 	l.Unread = append(l.Unread, prev.unread...)
 	out.Latest = l
-	if len(all) > FactsMaxChanges {
-		out.ChangesMore = len(all) - FactsMaxChanges
-		all = all[:FactsMaxChanges]
-	}
+	out.ChangesMore = more
 	if all != nil {
 		out.Changes = all
 	}

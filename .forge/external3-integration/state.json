@@ -1,0 +1,376 @@
+{
+  "schema": 1,
+  "item": "external3-integration",
+  "title": "factory: reserve SWP-1213-1 and SWP-1213-3 for external-3",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:37551fa"
+          ],
+          "rev": "37551fa00e05a81d44151424c936257a3b61d5b5",
+          "at": "2026-12-20T00:18:37.121Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:37551fa"
+          ],
+          "rev": "37551fa00e05a81d44151424c936257a3b61d5b5",
+          "at": "2026-12-20T00:18:44.330Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9913226"
+          ],
+          "rev": "991322602584dbe08a3d19e6cbf46b07dcd7edb9",
+          "at": "2026-12-20T00:27:40.446Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9913226"
+          ],
+          "rev": "991322602584dbe08a3d19e6cbf46b07dcd7edb9",
+          "at": "2026-12-20T00:27:46.963Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:75ea81a"
+          ],
+          "rev": "75ea81a6d4465d33d1283f7ccb8b1291512761e0",
+          "at": "2026-12-20T00:43:26.390Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:75ea81a"
+          ],
+          "rev": "75ea81a6d4465d33d1283f7ccb8b1291512761e0",
+          "at": "2026-12-20T00:43:33.215Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:cdba882"
+          ],
+          "rev": "cdba882c90e99c639802bff460757b9ac89b2b58",
+          "at": "2026-12-20T01:02:52.849Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cdba882"
+          ],
+          "rev": "cdba882c90e99c639802bff460757b9ac89b2b58",
+          "at": "2026-12-20T01:02:58.638Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5188657"
+          ],
+          "rev": "51886575534e0e6814c45af468daea36fd974617",
+          "at": "2026-12-20T01:25:37.198Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5188657"
+          ],
+          "rev": "51886575534e0e6814c45af468daea36fd974617",
+          "at": "2026-12-20T01:25:44.454Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9a13478"
+          ],
+          "rev": "9a1347813501ab89c973581bb49871a2b35f2783",
+          "at": "2026-12-20T01:36:17.542Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9a13478"
+          ],
+          "rev": "9a1347813501ab89c973581bb49871a2b35f2783",
+          "at": "2026-12-20T01:36:24.575Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:3b23717"
+          ],
+          "rev": "3b237179923d1cec1801414e3b195fb07d8b5e48",
+          "at": "2026-12-20T13:13:12.992Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3b23717"
+          ],
+          "rev": "3b237179923d1cec1801414e3b195fb07d8b5e48",
+          "at": "2026-12-20T13:13:19.488Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:74116c6"
+          ],
+          "rev": "74116c6512ca024d1aae077228ece97f682ab98c",
+          "at": "2026-12-22T05:20:35.990Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:74116c6"
+          ],
+          "rev": "74116c6512ca024d1aae077228ece97f682ab98c",
+          "at": "2026-12-22T05:20:44.446Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T05:20:44.446Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T00:09:03.871Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "factory: reserve SWP-1213-1 and SWP-1213-3 for external-3"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T00:09:03.871Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/integration\",\"thread\":null,\"backlog\":[\"BL-1022\"]}"
+    },
+    {
+      "at": "2026-12-20T00:18:37.121Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-20T00:18:44.330Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T00:27:40.446Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T00:27:46.963Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T00:43:26.390Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T00:43:33.215Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T01:02:52.849Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T01:02:58.638Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T01:25:37.198Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T01:25:44.454Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T01:36:17.542Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T01:36:24.575Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T13:13:12.992Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T13:13:19.488Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T05:20:35.990Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T05:20:44.446Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/integration",
+    "thread": null,
+    "backlog": [
+      "BL-1022"
+    ]
+  }
+}

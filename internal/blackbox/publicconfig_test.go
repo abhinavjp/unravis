@@ -28,6 +28,11 @@ func pointPublicDirAt(t *testing.T) string {
 	old := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = old })
+	trustPublicFolderForTest(t)
+	oldWrite := writePublicCopyFn
+	// These tests run without elevation; the copy owned by Administrators is tested in publicconfig_trust_windows_test.go.
+	writePublicCopyFn = func(p string, data []byte) error { return writeFileAtomic(p, data, 0o644) }
+	t.Cleanup(func() { writePublicCopyFn = oldWrite })
 	return dir
 }
 

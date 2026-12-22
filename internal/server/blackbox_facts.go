@@ -43,7 +43,8 @@ func (h *handler) bbFacts(w http.ResponseWriter, r *http.Request, id string) {
 		bbStoreFailure(w, err)
 		return
 	}
-	rd, samples, rep, err := b.readSamples(r.Context(), e, win.engine())
+	// Only the hourly facts and paths lines are decoded: a 7-day window holds about 168 of them among about 40,000 samples (SWP-1213-3).
+	rd, samples, rep, err := b.readSamplesWith(r.Context(), e, blackbox.ReadOptions{Groups: blackbox.FactsReadGroups()}, win.engine())
 	if err != nil {
 		st := blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})
 		failFromLook(w, bbLook{Err: err, State: st})
