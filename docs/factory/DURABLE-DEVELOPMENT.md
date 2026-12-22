@@ -102,6 +102,24 @@ owner stopped is never superseded; the output tail is fixed-length plain text ke
 other packets are not blocked by it. A new refusal code needs a new line in the contract and the test, not just in the packet.
 Tests: `node --test tools/factory/watchdog/test-refusal.mjs tools/release/test-rc-cadence.mjs`.
 
+## Merging a reviewed pull request with no session open
+
+`node tools/factory/watchdog/merge-when-green.mjs register --pr <n> --head <full sha> --reviewed-by "<who>" --review "<verdict and where it is>"`
+
+Register right after the review, then end the turn. The packet has two steps, run by the one-minute pulse task:
+
+1. `green` (reads only): waits up to 12 hours for the GitHub Actions check `fast-build` on that exact commit. `local/fast-build` does not count.
+   GitHub being down is a wait. A red check, a new commit, a conflict, a draft, requested changes, a fork or a base other than `develop` stops
+   and escalates (after one more look 5 minutes later).
+2. `merge` (`mutates`): reads everything again, then `gh pr merge --merge --match-head-commit <sha>`. A lost answer is settled by reading the
+   pull request, so a merge that landed is not sent twice. It never uses `--admin` or `--auto`.
+
+What it does not do: it does not decide what may merge, and it does not use or change the Level 3 merge engine (`tools/factory/merge/`,
+`autonomy.json`). Whoever registers has reviewed that commit and has the authority to merge it. A new commit needs a new review and a new
+registration. The packet runs its own copy of the script, so a queued merge does not change when `develop` does. If the merge process itself is
+killed, the step waits for a person, like every `mutates` step. The PC must be on with the owner signed in to Windows (the pulse task uses an
+interactive logon). Tests: `node --test tools/factory/watchdog/test-merge-when-green.mjs`.
+
 ## Not done / not proven
 
 - Live use: the scheduled `Unravis-FactoryPulse` runs the runtime checkout, which gets this code only after merge and sync; the live
