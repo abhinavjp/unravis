@@ -32,6 +32,7 @@ export const WEB_READS = [
   /^internal\/codemode\/bindings\/testdata\//,       // tools/codemode/check-dts.mjs compiles the committed unravis.d.ts and its sample scripts with the pinned TypeScript (BL-364)
   /^tools\/codemode\//,                                // check-dts.mjs itself (BL-364)
   /^tools\/uiaudit\/csp\//,                            // cspGate.test.cjs: the strict-CSP Playwright harness reads that policy
+  /^docs\/prototypes\/mongo-version-offer\//,          // mongo.version.offer.test.cjs: the offer's words are the approved prototype's (BL-AUD-061)
 ];
 
 /** True when this repo-relative path (any separator) can change the result of a web check. */
