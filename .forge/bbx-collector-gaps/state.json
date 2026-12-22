@@ -97,9 +97,20 @@
           "at": "2026-12-22T19:53:46.621Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".git/factory/gate-result.json"
+          ],
+          "rev": null,
+          "at": "2026-12-22T19:53:51.242Z",
+          "note": null,
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-22T19:53:46.621Z"
+      "updatedAt": "2026-12-22T19:53:51.242Z"
     },
     "review": {
       "status": "pending",
@@ -193,6 +204,12 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:53:51.242Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
     }
   ],
   "links": {
