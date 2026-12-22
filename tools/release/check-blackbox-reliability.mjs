@@ -331,6 +331,13 @@ export async function check(api, opts = {}) {
   // Look for an already queued or in-progress workflow_dispatch run on the same head_sha.
   let targetRun = null
   let pinned = null
+  // Every way out of the dispatch and the wait goes through this. A run gets its commit when it is dispatched, so a run that is still
+  // going does not need the branch, and a later call finds it by its commit.
+  const unpin = async () => {
+    if (!pinned) return
+    try { await api.unpin(pinned) } catch (err) { log(`could not delete ${pinned}: ${cleanText(err?.message)}`) }
+    pinned = null
+  }
   try {
     for (const status of ['queued', 'in_progress']) {
       const raw = await api.runs({ status, event: 'workflow_dispatch' })
@@ -354,56 +361,55 @@ export async function check(api, opts = {}) {
     return result(2, false, null, tree, `could not check in-flight runs: ${cleanText(err?.message)}`)
   }
 
-  if (!targetRun) {
-    const dispatchTimeMs = now()
-    const pin = pinnedBranch(sha)
-    log(`dispatching ${WORKFLOW_FILE} on ${pin} (candidate of ${ref})`)
-    try {
-      await api.pin(pin, sha)
-      pinned = pin
-      await api.dispatch(pin)
-    } catch (err) {
-      return result(2, false, null, tree, `failed to dispatch ${WORKFLOW_FILE} on ${pin}: ${cleanText(err?.message)}`)
-    }
-    while (!targetRun) {
-      let recent
-      try {
-        const raw = await api.runs({ event: 'workflow_dispatch', branch: pin })
-        recent = Array.isArray(raw) ? raw : raw?.workflow_runs
-        if (!Array.isArray(recent)) throw new CheckError('invalid run list after dispatch', 2)
-      } catch (err) {
-        return result(2, false, null, tree, `could not find dispatched run: ${cleanText(err?.message)}`)
-      }
-      targetRun = recent
-        .filter(r =>
-          validId(r?.id) &&
-          r.event === 'workflow_dispatch' &&
-          r.head_branch === pin &&
-          repoMatches(r, repo) &&
-          Number.isFinite(Date.parse(r.created_at)) &&
-          Date.parse(r.created_at) >= dispatchTimeMs - 5000,
-        )
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
-      if (!targetRun) {
-        if (now() >= deadlineMs) {
-          return result(2, false, null, tree, `timed out waiting for dispatched ${WORKFLOW_FILE} run on ${pin} to appear`)
-        }
-        await sleep(Math.min(pollMs, Math.max(0, deadlineMs - now())))
-      }
-    }
-    log(`found dispatched run ${targetRun.id} on ${pin}`)
-  }
-
   let finished
   try {
-    finished = await pollUntilComplete(api, targetRun.id, deadlineMs, now, sleep, pollMs)
-  } catch (err) {
-    return result(2, false, targetRun, tree, cleanText(err?.message) || `timed out waiting for run ${targetRun.id}`)
-  }
+    if (!targetRun) {
+      const dispatchTimeMs = now()
+      const pin = pinnedBranch(sha)
+      log(`dispatching ${WORKFLOW_FILE} on ${pin} (candidate of ${ref})`)
+      try {
+        await api.pin(pin, sha)
+        pinned = pin
+        await api.dispatch(pin)
+      } catch (err) {
+        return result(2, false, null, tree, `failed to dispatch ${WORKFLOW_FILE} on ${pin}: ${cleanText(err?.message)}`)
+      }
+      while (!targetRun) {
+        let recent
+        try {
+          const raw = await api.runs({ event: 'workflow_dispatch', branch: pin })
+          recent = Array.isArray(raw) ? raw : raw?.workflow_runs
+          if (!Array.isArray(recent)) throw new CheckError('invalid run list after dispatch', 2)
+        } catch (err) {
+          return result(2, false, null, tree, `could not find dispatched run: ${cleanText(err?.message)}`)
+        }
+        targetRun = recent
+          .filter(r =>
+            validId(r?.id) &&
+            r.event === 'workflow_dispatch' &&
+            r.head_branch === pin &&
+            repoMatches(r, repo) &&
+            Number.isFinite(Date.parse(r.created_at)) &&
+            Date.parse(r.created_at) >= dispatchTimeMs - 5000,
+          )
+          .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null
+        if (!targetRun) {
+          if (now() >= deadlineMs) {
+            return result(2, false, null, tree, `timed out waiting for dispatched ${WORKFLOW_FILE} run on ${pin} to appear`)
+          }
+          await sleep(Math.min(pollMs, Math.max(0, deadlineMs - now())))
+        }
+      }
+      log(`found dispatched run ${targetRun.id} on ${pin}`)
+    }
 
-  // The run is over, so nothing needs the branch. One left behind (a timeout, a failed delete) is harmless: it is used again as it is.
-  if (pinned) {
-    try { await api.unpin(pinned) } catch (err) { log(`could not delete ${pinned}: ${cleanText(err?.message)}`) }
+    try {
+      finished = await pollUntilComplete(api, targetRun.id, deadlineMs, now, sleep, pollMs)
+    } catch (err) {
+      return result(2, false, targetRun, tree, cleanText(err?.message) || `timed out waiting for run ${targetRun.id}`)
+    }
+  } finally {
+    await unpin()
   }
 
   const finalMeta = checkRunMetadata(finished, { repo, owner, nowMs: now() })
@@ -500,7 +506,10 @@ export function createGithubApi(repo = DEFAULT_REPO) {
     // Creates the branch at sha. One that exists is only read: anything but this exact commit is refused, never moved.
     pin: async (branch, sha) => {
       if (!isGitHash(sha) || branch !== pinnedBranch(sha)) throw new CheckError('invalid pinned branch', 2)
-      try { await runGh(['api', `repos/${repo}/git/refs`, '-f', `ref=refs/heads/${branch}`, '-f', `sha=${sha}`]) } catch { /* it may exist: read it */ }
+      try {
+        await runGh(['api', `repos/${repo}/git/refs`, '-f', `ref=refs/heads/${branch}`, '-f', `sha=${sha}`])
+        return   // made at sha; a second read that failed would leave it behind
+      } catch { /* it may exist: read it */ }
       const at = (await runGh(['api', `repos/${repo}/git/ref/heads/${branch}`, '--jq', '.object.sha'])).trim()
       if (at !== sha) throw new CheckError(`${branch} is not at ${sha}`, 2)
     },

@@ -346,6 +346,7 @@ await test('dispatch failure exits 2', async () => {
   assert.equal(res.exitCode, 2)
   assert.equal(res.output.verified, false)
   assert.match(res.output.reason, /failed to dispatch/i)
+  assert.deepEqual(api.calls.unpinned, [PIN])
 })
 
 // 17. Wait timeout exits 2.
@@ -365,7 +366,16 @@ await test('wait timeout exits 2', async () => {
   const res = await check(api, opts({ waitMinutes: 1 }))
   assert.equal(res.exitCode, 2)
   assert.match(res.output.reason, /timed out/i)
-  assert.deepEqual(api.calls.unpinned, [])   // the run may still need its branch
+  assert.deepEqual(api.calls.unpinned, [PIN])
+})
+await test('a dispatched run that never appears, or cannot be listed, leaves no branch', async () => {
+  for (const after of [async () => [], async () => { throw new Error('HTTP 502') }]) {
+    let dispatched = false
+    const api = makeFakeApi({ runs: async q => dispatched ? after(q) : [], dispatch: async () => { dispatched = true } })
+    const res = await check(api, opts({ waitMinutes: 1 }))
+    assert.equal(res.exitCode, 2)
+    assert.deepEqual(api.calls.unpinned, [PIN])
+  }
 })
 
 // 18. --no-dispatch prints would dispatch and exits 1.

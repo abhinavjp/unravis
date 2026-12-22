@@ -463,6 +463,9 @@ try {
     function Invoke-RcGh { param([string[]]$GhArgs) if (($GhArgs -join ' ') -like 'release list*') { return (Ok @($script:RelList)) }; throw 'unexpected gh' }
     $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = $wtDir; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'rc-slot'; DryRun = $false }
     $ctx = @{ Tag = 'v0.1.0-rc.66'; GSha = $sha }
+    # The drift gate is faked too: the real one reads the folder the test happens to be started from.
+    $script:Drift = Ok @('drift gate: no blocking strikes')
+    function Invoke-RcNative { param([string]$Exe, [string[]]$CmdArgs, [string]$Dir = '') if ($Exe -eq 'node' -and $CmdArgs[0] -eq 'tools/release/drift-gate.mjs' -and $Dir -eq 'R') { return $script:Drift }; throw "unexpected native call: $Exe $CmdArgs" }
     function Act { $script:Runs.Clear(); $script:Cleared = 0; return (Invoke-SlotAct $ctx) }
 
     $r = Act
@@ -492,6 +495,10 @@ try {
     $script:MasterHas = 0
     $r = Act
     Check ($r.Outcome -eq 'released' -and -not ($script:Runs | Where-Object { $_ -like 'Promote-Develop*' }) -and ($script:Runs | Where-Object { $_ -like 'Release.ps1 -Channel rc*' }) -and $script:Runs[0] -eq "wt $sha") 'act: release-only never runs Promote-Develop.ps1 and runs Release.ps1 from origin/master'
+    $script:Drift = Bad @('drift gate: 1 blocking strike')
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'drift gate refused the release' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'act: release-only is refused by the drift gate'
+    $script:Drift = Ok
     $script:MasterHas = 1
     Check ((Act).Outcome -eq 'failed' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'act: release-only still requires master to contain G'
     $script:MasterHas = 0
@@ -697,6 +704,8 @@ try {
     $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
     function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1"); Last = 'waiting' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = 0; Lines = @($script:H.MergeJson) } }
+    function Test-ChainOpen { return $true }
+    function Step-InFlight { param($c) return $null }
     $script:H.MergeJson = '{"state":"none"}'; $script:H.PrepCode = 0
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'whatsnew/0\.1\.0-rc\.97 opened' -and $script:H.Scripts[-1] -eq 'Prepare-WhatsNew.ps1 -Version 0.1.0-rc.97 -Repo o/r' -and -not ($script:H.Node -match 'freeze')) 'notes: waiting note files run Prepare-WhatsNew for the next version, no packet'
@@ -718,7 +727,7 @@ try {
         param([string[]]$Land = @())
         $d = New-StateDir; New-Item -ItemType Directory -Force -Path (Join-Path $d 'packets') | Out-Null
         @{ enabled = $true; autoRoll = $true; factoryStateDir = $d; workRoot = (Join-Path $d 'wr') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $d 'rc-auto.json')
-        $script:S = @{ Dir = $d; Now = [datetime]::new(2026, 12, 22); Commits = [System.Collections.Generic.List[object]]::new(); Land = $Land; Pr = $null; Frozen = @(); Prepares = 0; ScopeBad = @(); Rolls = 0; Checked = @() }
+        $script:S = @{ Dir = $d; Now = [datetime]::new(2026, 12, 22); Commits = [System.Collections.Generic.List[object]]::new(); Land = $Land; Pr = $null; Frozen = @(); Prepares = 0; Merges = 0; Promote = $false; StopAt = $null; ScopeBad = @(); Rolls = 0; Checked = @() }
     }
     # A merge into develop. Its run takes 10 minutes; a later push replaces the unfinished run of an ordinary commit, not of a notes merge (ci.yml).
     function Push-Sim {
@@ -729,6 +738,15 @@ try {
     }
     function Get-Sim { param([string]$Ref) if ($Ref -eq 'origin/develop') { return $script:S.Commits[-1] } return ($script:S.Commits | Where-Object { $_.Sha -eq $Ref -or $_.Sha.StartsWith($Ref) } | Select-Object -First 1) }
     function Invoke-Land { param([string]$Stage) if ($script:S.Land -contains "$Stage-once") { $script:S.Land = @($script:S.Land | Where-Object { $_ -ne "$Stage-once" }) + $Stage; Invoke-Land $Stage; $script:S.Land = @($script:S.Land | Where-Object { $_ -ne $Stage }); return }; if ($script:S.Land -contains $Stage) { $t = $script:S.Commits[-1]; Push-Sim -Frags (@($t.Frags) + "f$($t.N)-$Stage.json") -Notes $t.Notes } }
+    # What can change while a notes try runs: S.StopAt = '<prepare|merge>:<promote|off|time>'.
+    function Invoke-SimStop {
+        param([string]$After)
+        switch ($script:S.StopAt) {
+            "${After}:promote" { $script:S.Promote = $true }
+            "${After}:off" { Set-Content -LiteralPath (Join-Path $script:S.Dir 'rc-auto.json') -Value '{"enabled":false}' }
+            "${After}:time" { $script:S.Now = $script:S.Now.AddMinutes(200) }
+        }
+    }
     function Get-SlotNow { return $script:S.Now }
     function Wait-RcSeconds { param([int]$Seconds) $script:S.Now = $script:S.Now.AddSeconds($Seconds) }
     function Test-RcCommand { param([string]$Name) return $true }
@@ -738,7 +756,7 @@ try {
         $j = $GhArgs -join ' '
         if ($j -eq 'auth status') { return (Ok) }
         if ($j -like 'run list*') { return (Ok @(ConvertTo-Json -Compress -InputObject @($script:S.Commits | Where-Object { $_.GreenAt -le $script:S.Now } | ForEach-Object { @{ databaseId = $_.N; headSha = $_.Sha; conclusion = 'success' } }))) }
-        if ($j -like 'pr list*') { return (Ok @('[]')) }
+        if ($j -like 'pr list*') { return (Ok @($(if ($script:S.Promote) { '[{"headRefName":"promote/x","createdAt":"' + (Get-UtcStamp) + '"}]' } else { '[]' }))) }
         if ($j -like 'api *lock.json?ref=release-lock') { return (New-LockApi '{"state":"free"}') }
         throw "unexpected gh call: $j"
     }
@@ -764,6 +782,7 @@ try {
             Invoke-Land 'before-prepare'
             $script:S.Prepares++; $script:S.Pr = @{ Covers = @($script:S.Commits[-1].Frags) }
             Invoke-Land 'before-merge'
+            Invoke-SimStop 'prepare'
             return [pscustomobject]@{ Code = 0; Tail = @('ok'); Last = 'ok' }
         }
         $c = Get-Sim $ScriptArgs[1]; $script:S.Checked += $c.N
@@ -787,9 +806,10 @@ try {
         }
         if ($j -like '*rc-roll.mjs merge-green*') {
             if (-not $script:S.Pr) { return (Ok @('{"state":"none"}')) }
-            $script:S.Now = $script:S.Now.AddMinutes(10); $cov = $script:S.Pr.Covers; $script:S.Pr = $null
+            $script:S.Now = $script:S.Now.AddMinutes(10); $cov = $script:S.Pr.Covers; $script:S.Pr = $null; $script:S.Merges++
             Push-Sim -Frags @($script:S.Commits[-1].Frags | Where-Object { $_ -notin $cov }) -Notes $true -NotesMerge
             Invoke-Land 'after-merge'
+            Invoke-SimStop 'merge'
             return (Ok @('{"state":"merged","pr":5}'))
         }
         throw "unexpected node call: $j"
@@ -816,6 +836,16 @@ try {
     $script:S.Land = @(); $script:S.Now = $script:S.Now.AddMinutes(20)
     $st = Invoke-SimRun
     Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Prepares -eq 4) 'starvation: the next run resumes from there and freezes'
+
+    # Every notes step looks again first: a promotion that opened, the switch or the run's time limit stops the next merge and the next prepare.
+    foreach ($why in 'promote', 'off', 'time') {
+        New-Sim; Push-Sim -Frags @('a.json') -Notes $false -Green; $script:S.StopAt = "prepare:$why"
+        $st = Invoke-SimRun
+        Check ($st.outcome -eq 'skipped' -and $script:S.Prepares -eq 1 -and $script:S.Merges -eq 0 -and $script:S.Frozen.Count -eq 0) "notes: '$why' after Prepare-WhatsNew merges nothing"
+        New-Sim @('before-merge'); Push-Sim -Frags @('a.json') -Notes $false -Green; $script:S.StopAt = "merge:$why"
+        $st = Invoke-SimRun
+        Check ($st.outcome -eq 'skipped' -and $script:S.Prepares -eq 1 -and $script:S.Merges -eq 1 -and $script:S.Frozen.Count -eq 0) "notes: '$why' after a merge starts no further try"
+    }
 
     # An older covered commit is offered while newer ones hold note files, whatever keeps landing.
     New-Sim; Push-Sim -Frags @() -Notes $true -NotesMerge -Green; foreach ($i in 1..8) { Push-Sim -Frags @("n$i.json") -Notes $true -Green }

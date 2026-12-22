@@ -529,6 +529,15 @@ function Wait-CoveredGreen {
     return $false
 }
 
+# The run's own checks are old by the time a notes try starts (one wait is up to 45 minutes): may it still write or merge notes? $null = yes.
+function Get-NotesStop {
+    param([string]$Version, [string]$Prev, [string]$G)
+    if (-not (Test-ChainOpen)) { return (New-SlotResult 'skipped' "What's new notes for ${Version}: this run stopped before the next step (its time is over or automatic rc was switched off)" '' $Prev $G) }
+    $no = Step-InFlight @{ Tag = $Prev; GSha = $G }
+    if ($no) { return (New-SlotResult $no.Outcome "What's new notes for ${Version} wait: $($no.Reason)" '' $Prev $G) }
+    return $null
+}
+
 # Release notes through a pull request (rolling rc, no AI): note files wait in docs/whatsnew/fragments, so the existing
 # Prepare-WhatsNew.ps1 writes the version's entry and opens ONE pull request whatsnew/<version> into develop, and rc-roll.mjs merge-green
 # merges it once develop's required checks pass. A note file that landed meanwhile starts the next try at once. The What's new gate itself
@@ -539,6 +548,8 @@ function Invoke-NotesPr {
     if (-not $v) { return (New-SlotResult 'failed' "cannot work out the next rc version after $Prev" '' $Prev $G) }
     $tries = 0; $open = $false
     while ($true) {
+        $stop = Get-NotesStop $v $Prev $G
+        if ($stop) { return $stop }
         $tip = [string](@((Invoke-RcGit $script:Cfg.RepoFolder @('rev-parse', 'origin/develop')).Lines) | Select-Object -Last 1)
         $m = Invoke-RcNode @('tools/release/rc-roll.mjs', 'merge-green', '--head', "whatsnew/$v", '--repo', $script:Cfg.Repo, '--wait-minutes', '45') $Wt
         $j = $null
@@ -561,6 +572,8 @@ function Invoke-NotesPr {
             default { return (New-SlotResult 'failed' ("What's new notes pull request for ${v}: " + (Format-OneLine ([string]$j.reason) 240)) '' $Prev $G) }
         }
         if ($open) { return (New-SlotResult 'skipped' "What's new notes for ${v}: pull request whatsnew/$v opened by Prepare-WhatsNew.ps1; merged by a later slot once develop's required checks pass" '' $Prev $G) }
+        $stop = Get-NotesStop $v $Prev $G
+        if ($stop) { return $stop }
         $run = Invoke-RcScript $Wt (Join-Path $Wt 'tools\release\Prepare-WhatsNew.ps1') @('-Version', $v, '-Repo', $script:Cfg.Repo)
         Save-LastOutput 'prepare notes' $run
         if ($run.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'prepare notes' $run) '' $Prev $G) }

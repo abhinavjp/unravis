@@ -164,7 +164,7 @@ completeness, feature-group, What's new and drift gates (unchanged).
   off after the merge finds nothing left to roll. One roll pull request at a time.
 - **Release notes:** when `Promote-Develop.ps1 -DryRun` refuses because note files wait in `docs/whatsnew/fragments`, the hand-off runs the
   existing `Prepare-WhatsNew.ps1 -Version <next>` (one pull request `whatsnew/<version>`), merges it once its required checks pass
-  (`rc-roll.mjs merge-green`), waits for the green develop run and freezes, all in the same run (at most 150 minutes, 3 notes pull requests).
+  (`rc-roll.mjs merge-green`), waits for the green develop run and freezes, all in the same run (at most 150 minutes, 3 notes pull requests). Before each notes pull request and each merge it checks again for an open promotion, a held release lock, the switch and its time limit.
   A run that hits a limit stops; the next one resumes from what is on GitHub.
 - **Which commit is frozen:** the newest green develop commit. If note files wait there, the slot takes the newest older green commit that is
   covered: it holds the next version's notes, has no waiting note file, is not on master and had no packet yet. So a merge that lands after a
