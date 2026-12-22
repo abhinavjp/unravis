@@ -61,6 +61,10 @@ type shape struct {
 	hint string
 }
 
+// HasUntrustedText says a tool's answer holds strings that come from outside Unravis (audit data, a monitored host). The MCP
+// envelope lists their paths; the command line, which prints the bare data, marks its own meta from this.
+func HasUntrustedText(tool string) bool { return len(toolShapes[tool].untrusted) > 0 }
+
 var toolShapes = map[string]shape{
 	"audit_get_guide": {
 		stable: []string{"guide"},

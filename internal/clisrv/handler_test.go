@@ -417,6 +417,20 @@ func TestAnswerShapeAndMeta(t *testing.T) {
 	}
 }
 
+// The stdio MCP server wraps a result with an `untrusted` block; the command line prints the bare data, so meta carries the mark
+// for every tool whose answer holds text from outside Unravis.
+func TestToolAnswersWithOutsideTextAreMarkedUntrusted(t *testing.T) {
+	h := newHandler(echo())
+	for _, name := range []string{"audit.compare", "audit.patterns", "audit.activity", "audit.stallminutes"} {
+		if r := op(t, h, name, ""); !r.OK || r.Meta["untrustedText"] != true {
+			t.Errorf("%s: %s", name, r.Raw)
+		}
+	}
+	if r := op(t, h, "audit.guide", ""); !r.OK || r.Meta["untrustedText"] != nil {
+		t.Errorf("the guide is our own text: %s", r.Raw)
+	}
+}
+
 func TestTooLargeAnswerIsRefused(t *testing.T) {
 	h := newHandler(fakeBackend{func(context.Context, string, json.RawMessage) (any, *clicore.Error) {
 		return map[string]any{"x": strings.Repeat("a", MaxResponseBytes)}, nil

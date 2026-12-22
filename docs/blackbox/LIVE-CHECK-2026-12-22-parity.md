@@ -37,21 +37,25 @@ items reads it. Read only; the copied connection files were deleted afterwards. 
 | Item | Doors passed | What was compared |
 | --- | --- | --- |
 | BL-1047 | CLI, MCP | Default sort equals `--sort impact` and differs from the count sort; same order on both doors and as ranked from the screen route (29 groups, 2 with a computable impact). |
-| BL-1050 | CLI, MCP | overview, rollups, loadWindows, requestVolume, warnings, quality and sources equal on both; values agree with `/api/analyze`. |
+| BL-1050 | CLI, MCP | overview, rollups, loadWindows, requestVolume, warnings, quality and sources equal on both (`timings` differs in `readMs`); values agree with `/api/analyze`. |
 | BL-1052 | CLI, MCP, screen route | One group with a correlation and one without: same figure and reading on all three. |
 | BL-1053 | CLI, MCP | `pending`, oldest first, pages of 3: 7 rows, ascending, unique, same ids; no API key: 1376 rows over 61 APIs; oldest without a state refused. |
 | BL-1054 | CLI, MCP, screen route (hourOfDay, size) | Rows equal, totals equal the recorded count, zone shift correct, unknown zone refused. |
-| BL-1058 | CLI, MCP | Operation filter: 144 of 166 rows, all matching, same rows on both. User filter: 5 rows, equal to the breakdown count; refused with identifiers off. Stall minutes equal a recount from the activity rows. |
-| BL-1075 (part) | CLI, MCP | At a 500 ms limit: 231 stalls (200 returned), 12 episodes, 1 volley, 6 findings, 7 onset minutes; equal apart from the hidden user labels on MCP; idle-gap bands equal. |
+| BL-1058 | CLI, MCP | Operation filter: 144 of 166 rows, all matching, same rows on both. User filter: CLI only, 5 rows, equal to the breakdown count; MCP with identifiers on not run, refused with them off. Stall minutes by start and end equal a recount from the activity rows; `--around` compared between doors, not recounted. |
+| BL-1075 (part) | CLI, MCP | Stall limit lowered to 500 ms (default 45 s: 0 stalls, 1 finding): 231 stalls (200 returned), 12 episodes, 1 volley, 6 findings, 7 onset minutes; equal apart from the hidden user labels on MCP; idle-gap bands equal. |
 
 Limits seen, not changed:
 
 - `audit_compare` halves its longest lists when the six added fields pass 48 KB (57 of 114 load windows, 100 of 228 volume points on a
   19-hour window; the latest rows are the ones dropped). `answerCounts` declares the full counts.
 - Step change and suggested split day (BL-1075) are not run on a live source; they need a restored copy.
+- Idle gaps run on a live source for a window up to 24 hours (by design). The CLI flag help, the MCP description and the guide say
+  "not on a live source", which is inaccurate and not changed here.
 - Daily figures over a wide window and `sources coverage` are refused on a live source.
 
-No defect was found in this pass. Code Mode is the only door missing for BL-1047, 1050, 1052 and 1058. BL-1053, 1054 and 1075 also have
+One defect found and fixed: MCP marks audit answers as holding untrusted text, but the CLI printed the same data with no mark. The CLI
+now sets `meta.untrustedText` (unit test only, not re-run on the live source). Code Mode is the only door missing for BL-1047, 1050 and
+1052; BL-1058 also lacks the MCP user filter with identifiers on. BL-1053, 1054 and 1075 also have
 their panel help text open, and BL-1075 its step change.
 
 ## Defects found and fixed
@@ -70,7 +74,7 @@ their panel help text open, and BL-1075 its step change.
 | `latencySpikes` | This Garnet does not support LATENCY. |
 | `sqlLog` | No data: the SQL error log reader is off on this PC's recorder. |
 | A server recorder (BL-1055) | None was used. |
-| A saved health run with findings, and a running or passed file check (BL-1063) | No database was reachable; a file check needs an archived case. |
+| A saved health run with findings, and a running or passed file check (BL-1063) | No database was reachable in the first pass; a file check needs an archived case. |
 
 Left open and unchanged: the "Server facts" card, the chart picker names, the panel help lines, the row list on screen (BL-1120) and the
 privacy review of BL-1051.
