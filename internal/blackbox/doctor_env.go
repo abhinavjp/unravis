@@ -125,11 +125,11 @@ type DoctorEnv interface {
 type OSDoctorEnv struct {
 	// ProgramFolder, when set, is used in place of %ProgramFiles%\Unravis Blackbox, so a reader need not trust its environment.
 	ProgramFolder string
-	ConfigPath string
-	Svc        ServiceControl
-	DetailSvc  ServiceDetailReader
-	Disk       DiskSpace
-	Timeout    time.Duration
+	ConfigPath    string
+	Svc           ServiceControl
+	DetailSvc     ServiceDetailReader
+	Disk          DiskSpace
+	Timeout       time.Duration
 }
 
 const defaultDoctorCallTimeout = 2 * time.Second
