@@ -63,7 +63,7 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 | Verb | Source | Needs the backend running? | Needs a key? |
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
-| `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
+| `ops coverage` | the same files; field names of `blackbox_get_coverage` (BL-963); the gap counts use the Coverage window's per-type rule (BL-1187) | no | no |
 | `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database; `series`, `events` and recorded `audit` read the events table of a case that is at rest, read only (`docs/ops/OPS-READER-CASE-DB-DESIGN.md`) | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
 | `ops audit` (recorded) | the EVENTS of the readable cases of the shared install (never the history store: it holds saved connections; owner decision 2026-12-06) | no | same as case |
 | `ops audit --live` | a live source (MongoDB; SQL is not in R4) | no | **yes: the saved login. Section 6** |
