@@ -126,7 +126,7 @@ export function runNamedSpecDetailed(plan, root) {
     args = [join(dirname(playwright), JSON.parse(readFileSync(playwright, 'utf8')).bin.playwright), ...args];
   }
   if (plan.kind === 'go') return runGoSpecs(plan, root);
-  const result = spawnSync(command, args, spawnOptions(cwd));
+  const result = spawnSync(command, args, { ...spawnOptions(cwd), windowsHide: true });
   if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   if (result.status !== 0) return { verdict: 'failed', tail: tailOf(result.stderr) || tailOf(result.stdout) };
@@ -141,13 +141,13 @@ const spawnOptions = (cwd) => ({
 /** Test files of the folder's package that the Go toolchain compiles on this GOOS/GOARCH (build constraints applied). */
 function applicableFiles(folderArg, root) {
   const result = spawnSync('go', ['list', '-e', '-f', '{{range .TestGoFiles}}{{.}}\n{{end}}{{range .XTestGoFiles}}{{.}}\n{{end}}', folderArg],
-    spawnOptions(root));
+    { ...spawnOptions(root), windowsHide: true });
   if (result.error || result.status !== 0) return undefined; // unknown: run every candidate and let go test report the truth
   return new Set(String(result.stdout).split(/\r?\n/).filter(Boolean));
 }
 
 function runGoSpec(spec, root) {
-  const result = spawnSync('go', spec.args, spawnOptions(root));
+  const result = spawnSync('go', spec.args, { ...spawnOptions(root), windowsHide: true });
   if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
@@ -176,7 +176,7 @@ function runGoSpecs(plan, root) {
 }
 
 function goPlatform(root) {
-  const result = spawnSync('go', ['env', 'GOOS', 'GOARCH'], spawnOptions(root));
+  const result = spawnSync('go', ['env', 'GOOS', 'GOARCH'], { ...spawnOptions(root), windowsHide: true });
   return result.status === 0 ? String(result.stdout).trim().split(/\s+/).join('/') : process.platform;
 }
 

@@ -52,7 +52,6 @@ node tools/ci/no-real-dialogs.mjs
 node tools/security/check-action-pins.mjs
 @14 node tools/completeness/test-check.mjs
 node tools/completeness/test-report.mjs
-node tools/completeness/test-build-tags.mjs
 @12 serial node tools/completeness/hooks/test-hooks.mjs
 node tools/completeness/test-release-stage.mjs
 node tools/completeness/test-click-matrix.mjs
@@ -179,3 +178,4 @@ node tools/ci/test-real-build-journeys.mjs
 @60 node tools/factory/dashboard/test-home.mjs
 @5 node --test tools/factory/dashboard/test-truth.mjs
 node tools/factory/isolation/test-isolation.mjs
+node tools/completeness/test-build-tags.mjs
