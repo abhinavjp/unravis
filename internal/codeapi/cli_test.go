@@ -212,3 +212,33 @@ func TestCLILimitsAndTextsMatchTheBroker(t *testing.T) {
 		}
 	}
 }
+
+// Replay and verify reach the same broker and the same case: verify works with code mode off, a replay needs what a run needs.
+func TestCLIReplayAndVerifyThroughTheBroker(t *testing.T) {
+	r := newRig(t, rigOpts{spawner: &spawn{}})
+	id := r.newCase("From the console")
+	c := cliOf(t, r)
+	const unknown = "01a2a01f-f26d-7239-b9c4-ddfa983a85d2"
+	if _, err := c.Replay(context.Background(), "", unknown, false); refusalOf(t, err) != codemode.CodeModeOff {
+		t.Errorf("replay with code mode off: %v", err)
+	}
+	r.enable()
+	if _, err := c.Run(context.Background(), clisrv.CodeRunInput{Code: "1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Replay(context.Background(), id, unknown, false); refusalOf(t, err) != codemode.CodeReplayNotPossible {
+		t.Errorf("a run that is not there: %v", err)
+	}
+	// This rig has no worker, so the run never started its script.
+	if _, err := c.Replay(context.Background(), id, r.runsOf(id)[0].RunID, false); refusalOf(t, err) != codemode.CodeReplayNotPossible {
+		t.Errorf("a run that never ran: %v", err)
+	}
+	res, err := c.Verify(context.Background(), id)
+	if v, ok := res.(codemode.VerifyResult); err != nil || !ok || !v.OK || v.Runs != 1 || v.Head == "" {
+		t.Errorf("verify: %+v %v", res, err)
+	}
+	r.newCase("A second one")
+	if _, err := c.Verify(context.Background(), ""); refusalOf(t, err) != clicore.CodeModeManyCases {
+		t.Errorf("two open cases: %v", err)
+	}
+}

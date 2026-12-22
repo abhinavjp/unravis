@@ -146,7 +146,7 @@ func TestReplayHashOnlyNotReplayable(t *testing.T) {
 	id := e.run("return 1").RunID
 	_, err := e.replay(id)
 	wantRefusal(t, err, CodeReplayNotPossible)
-	if v, err := e.b.Verify(context.Background(), "", "cli"); err != nil || !v.OK || v.Runs != 1 || len(v.Head) != 64 {
+	if v, err := e.b.Verify(context.Background(), ""); err != nil || !v.OK || v.Runs != 1 || len(v.Head) != 64 {
 		t.Errorf("it can still be verified: %+v %v", v, err)
 	}
 }
@@ -188,7 +188,7 @@ func TestReplayTamperedRecord(t *testing.T) {
 		}
 	}
 	e.inner = &changedStore{CodeRunStore: e.cas, bad: true}
-	if v, err := e.b.Verify(context.Background(), "", "cli"); err != nil || v.OK || len(v.Problems) != 1 || v.Problems[0].N != 2 {
+	if v, err := e.b.Verify(context.Background(), ""); err != nil || v.OK || len(v.Problems) != 1 || v.Problems[0].N != 2 {
 		t.Errorf("%+v %v", v, err)
 	}
 }
@@ -218,12 +218,13 @@ func TestReplayRefusals(t *testing.T) {
 	e.b.cfg.Authorize = NewCLIGate(nil).Authorize
 	_, err = e.replay(id)
 	wantRefusal(t, err, CodeCLIClosed)
-	_, err = e.b.Verify(context.Background(), "", "cli")
-	wantRefusal(t, err, CodeCLIClosed)
 	e.b.cfg.Authorize = nil
 	e.set.Enabled = false
 	_, err = e.replay(id)
 	wantRefusal(t, err, CodeModeOff)
+	if v, err := e.b.Verify(context.Background(), ""); err != nil || !v.OK {
+		t.Errorf("checking the record needs no switch: %+v %v", v, err)
+	}
 }
 
 // A run ended from outside is not repeated, and closing the case ends a replay that is going.

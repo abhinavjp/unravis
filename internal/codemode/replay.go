@@ -73,39 +73,36 @@ type VerifyProblem struct {
 // ended by a clock, by a person or by a fault is not one of them.
 var replayable = []string{"", CodeScriptError, CodeTicks, CodeOOM, CodeStack, CodeOutputTooLarge}
 
-// openRecord does the checks a replay and a verify share, and finds the case.
-func (b *Broker) openRecord(ctx context.Context, caseID, surface string) (casestore.CodeRunStore, string, Settings, error) {
+// mayReplay is the switch and the permission of a run: a replay runs a script too.
+func (b *Broker) mayReplay(ctx context.Context, caseID, surface string) (Settings, error) {
 	var set Settings
 	if b.cfg.Settings != nil {
 		set = b.cfg.Settings()
 	}
 	if !set.Enabled {
-		return nil, "", set, refuse(CodeModeOff, plain[CodeModeOff])
+		return set, refuse(CodeModeOff, plain[CodeModeOff])
 	}
 	if surface != "cli" && surface != "ui" {
-		return nil, "", set, refuse(CodeBadRequest, "surface must be cli or ui")
+		return set, refuse(CodeBadRequest, "surface must be cli or ui")
 	}
 	if b.cfg.Authorize != nil {
 		if err := b.cfg.Authorize(ctx, RunRequest{CaseID: caseID, Surface: surface}); err != nil {
 			var ref *Refusal
 			if errors.As(err, &ref) {
-				return nil, "", set, ref
+				return set, ref
 			}
-			return nil, "", set, refuse(CodeDenied, plain[CodeDenied])
+			return set, refuse(CodeDenied, plain[CodeDenied])
 		}
 	}
-	store, id, err := b.cfg.Cases(ctx, caseID)
-	if err != nil || store == nil {
-		return nil, "", set, refuse(CodeNoCase, plain[CodeNoCase])
-	}
-	return store, id, set, nil
+	return set, nil
 }
 
-// Verify recomputes the hash chain of the code runs of a case from its rows.
-func (b *Broker) Verify(ctx context.Context, caseID, surface string) (VerifyResult, error) {
-	store, _, _, err := b.openRecord(ctx, caseID, surface)
-	if err != nil {
-		return VerifyResult{}, err
+// Verify recomputes the hash chain of the code runs of a case from its rows. It runs no script and answers with counts and hashes only, so
+// it works with code mode switched off: a record can be checked by somebody who does not want scripts to run.
+func (b *Broker) Verify(ctx context.Context, caseID string) (VerifyResult, error) {
+	store, _, err := b.cfg.Cases(ctx, caseID)
+	if err != nil || store == nil {
+		return VerifyResult{}, refuse(CodeNoCase, plain[CodeNoCase])
 	}
 	rep, err := store.VerifyCodeChain(ctx, nil)
 	if err != nil {
@@ -122,7 +119,7 @@ func (b *Broker) Verify(ctx context.Context, caseID, surface string) (VerifyResu
 // Replay runs a recorded run again. Everything that stops it from being compared is a Refusal: replay_not_possible (the record does not
 // hold what it takes), verify_failed (the record was changed) and replay_divergence (the script asked for something else than it did).
 func (b *Broker) Replay(ctx context.Context, req ReplayRequest) (ReplayResult, error) {
-	store, caseID, set, err := b.openRecord(ctx, req.CaseID, req.Surface)
+	set, err := b.mayReplay(ctx, req.CaseID, req.Surface)
 	if err != nil {
 		return ReplayResult{}, err
 	}
@@ -137,6 +134,10 @@ func (b *Broker) Replay(ctx context.Context, req ReplayRequest) (ReplayResult, e
 		defer func() { <-b.slots }()
 	default:
 		return ReplayResult{}, refuse(CodeBusy, plain[CodeBusy])
+	}
+	store, caseID, err := b.cfg.Cases(ctx, req.CaseID)
+	if err != nil || store == nil {
+		return ReplayResult{}, refuse(CodeNoCase, plain[CodeNoCase])
 	}
 	rec, calls, answers, err := b.readRecord(ctx, store, req)
 	if err != nil {

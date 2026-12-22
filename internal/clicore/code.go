@@ -58,6 +58,11 @@ var codeModeTexts = map[string]codeText{
 	"wall":    {CodeTimeout, "The script ran longer than its time limit.", "Make it faster, or raise --timeout-ms (at most 120000)."},
 	"run_cap": {CodeTimeout, "The run reached the longest time one run may take.", "Split the work into smaller runs."},
 
+	"replay_not_possible": {CodeInvalidArgument, "The run cannot be repeated from its record.",
+		"A run can be repeated when the script itself decided how it ended and the answers of its tools were kept. 'unravis code verify' still checks its record."},
+	"replay_divergence": {CodeIncomplete, "The script did not make the same tool calls as it did when it was recorded.", "Run 'unravis code verify' to check the record."},
+	"verify_failed":     {CodeIncomplete, "The record of the code runs in this case was changed after it was written.", "Run 'unravis code verify -o json' to see which check failed first."},
+
 	"cancelled": {CodeCanceled, "The run was cancelled.", ""},
 
 	"worker_crashed": {CodeInternal, "The safe runner stopped. The app is unaffected.", "Run the script again. If it keeps happening, run 'unravis doctor'."},

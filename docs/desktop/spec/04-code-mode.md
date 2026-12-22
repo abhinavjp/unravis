@@ -218,6 +218,7 @@ Order inside the area: BL-361 -> BL-360 -> BL-362 -> BL-364 -> BL-363 -> BL-365 
 - Replay feeds `ret` frames from blobs in `done_seq` order, frozen clock, same seed. `blob_state != kept` gives `replay_not_possible`. Verify output: first broken `n`, which check failed.
 - Tests: `TestReplaySameResultHash`, `TestReplayTamperedBlob` (`verify_failed`), `TestReplayChangedSource` (`replay_divergence` or `verify_failed`), `TestReplayChangedCallOrder`, `TestReplayMathRandomDateNow`, `TestReplayHashOnlyNotReplayable`, `TestReplayAllowRunRefusedWithoutFlag`.
 - Acceptance: groom 1 to 3. Live PC (nachi): replay a run made in BL-371 acceptance.
+- As built (2026-12-23, not ticked; `internal/codemode/replay.go`). A replay needs what a run needs (the switch, the command-line window); a verify runs no script and needs only the case. The answer is a comparison (`same`, both hashes, both statuses, `sameWorker`), never the result or the log. Only runs that the script itself ended can be repeated (ok, `script_error`, `ticks`, `oom`, `stack`, `output_too_large`). The clock stands still at the recorded start, so a script that measures time ends differently (`same` false, exit 0); `replay_divergence` and `verify_failed` exit 7. No HTTP route yet: they come with the inspector (BL-373).
 
 ### BL-366 Layer A (Job, handles, mitigations)
 - Files: `winsandbox/{spawn,job}_windows.go`; hostile fixtures in `cmd/unravis-sandbox/testworker/` (a second tiny exe built only for tests, tag `sandboxtest`, never shipped).

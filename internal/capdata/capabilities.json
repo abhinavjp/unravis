@@ -5288,6 +5288,43 @@
         "readOnly": true
       },
       {
+        "path": "code replay",
+        "usage": "unravis code replay RUN-ID",
+        "summary": "Run a recorded script again from its stored answers and compare the result",
+        "readOnly": true,
+        "needs": [
+          "app",
+          "case",
+          "code_mode_on",
+          "cli_window"
+        ],
+        "args": [
+          {
+            "name": "--allow-identifiers",
+            "type": "boolean",
+            "required": false,
+            "description": "needed for a run that was recorded with user identifiers shown (the operator has to allow this in the app first)"
+          },
+          {
+            "name": "--case",
+            "type": "string",
+            "required": false,
+            "description": "the id of the open case that holds the run (needed when more than one case is open)"
+          }
+        ],
+        "example": "unravis code replay <run-id> -o json",
+        "limits": [
+          "its own timeout is 2m30s (the global --timeout is 30s)",
+          "no tool runs: the answers are the ones stored with the run",
+          "only for a run that kept its answers and that the script itself ended",
+          "the clock stands still, so a script that measures time ends differently"
+        ],
+        "refuses": [
+          "the result, the log and the answers (it says only whether they are the same)",
+          "a run recorded with identifiers shown, unless --allow-identifiers is given and the operator allowed it"
+        ]
+      },
+      {
         "path": "code run",
         "usage": "unravis code run [FILE | -]",
         "summary": "Run one script in the app's code mode (needs code mode switched on in the app)",
@@ -5354,6 +5391,32 @@
         "example": "unravis code types",
         "limits": [
           "prints the declarations (unravis.d.ts), their hash and the limits of a run"
+        ]
+      },
+      {
+        "path": "code verify",
+        "usage": "unravis code verify",
+        "summary": "Check that the record of the code runs in a case was not changed",
+        "readOnly": true,
+        "needs": [
+          "app",
+          "case"
+        ],
+        "args": [
+          {
+            "name": "--case",
+            "type": "string",
+            "required": false,
+            "description": "the id of the open case to check (needed when more than one case is open)"
+          }
+        ],
+        "example": "unravis code verify -o json",
+        "limits": [
+          "runs no script and works with code mode switched off",
+          "rows cut off the end show only against a head you noted earlier"
+        ],
+        "refuses": [
+          "scripts, results and logs (counts, hashes and the names of failed checks only)"
         ]
       },
       {

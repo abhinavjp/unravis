@@ -871,9 +871,21 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"--timeout-ms from 1000 to 120000", "a script is at most 256 KiB", "see the codeMode part for the limits of a run"},
 		Refuses: []string{"a script that imports modules, or reaches the network, files or secrets", "user ids and addresses stay hidden unless --allow-identifiers is given and the operator allowed it"},
 	},
+	"code replay": {
+		Needs:   []string{"case", "code_mode_on", "cli_window"},
+		Example: "unravis code replay <run-id> -o json",
+		Limits:  []string{"no tool runs: the answers are the ones stored with the run", "only for a run that kept its answers and that the script itself ended", "the clock stands still, so a script that measures time ends differently"},
+		Refuses: []string{"the result, the log and the answers (it says only whether they are the same)", "a run recorded with identifiers shown, unless --allow-identifiers is given and the operator allowed it"},
+	},
 	"code types": {
 		Example: "unravis code types",
 		Limits:  []string{"prints the declarations (unravis.d.ts), their hash and the limits of a run"},
+	},
+	"code verify": {
+		Needs:   []string{"case"},
+		Example: "unravis code verify -o json",
+		Limits:  []string{"runs no script and works with code mode switched off", "rows cut off the end show only against a head you noted earlier"},
+		Refuses: []string{"scripts, results and logs (counts, hashes and the names of failed checks only)"},
 	},
 	"completion": {Example: "unravis completion powershell"},
 	"doctor":     {Example: "unravis doctor"},

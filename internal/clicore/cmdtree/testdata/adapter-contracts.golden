@@ -44,8 +44,10 @@ operation cases.suspects | Live query.
 operation cases.timeline | Live query.
 operation cases.tracing | Live query.
 operation cases.verify | Live query.
+operation code.replay | Run a recorded script again in the sandbox and say whether it ends the same way.
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
+operation code.verify | Check that the record of the code runs in a case was not changed: the hash chain is computed again from the...
 operation connections.access | The access check of a SAVED SQL Server connection, the same as Check access in the Unravis window (POST /ap...
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
 operation connections.grantscript | The grant script the Unravis window's grant panel shows for an audit source (GET /api/grant-scripts): the S...
@@ -120,8 +122,10 @@ native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde43
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
+native code.replay | 11d04047d07512856871fa1deae2f543a8ea6f4e856cee5c37deaf80530bb600
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+native code.verify | 0e4ccf3c28bc17c69fc20ee9fb1e26223cc741f3b5c3d78ed8d719ace357023b
 native connections.access | 10948af775968fc9886fe4553fc25678da6875059b1440ddf86852ce65a63c01
 native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 native connections.grantscript | 61a0edebeefce44102df4c69a0ced628d2a3fa89815eb59743fd3a1da902986a
@@ -216,8 +220,10 @@ schema cases.suspects | 97f36cc29db97b01d8222c59197519852fd4d1343323d19baf295c3e
 schema cases.timeline | d5bca57a6713d8a5e4ebf282a8bcab4ae41ea83044a891f885fb019e43acfd61
 schema cases.tracing | 69caac2fc222ac7d85a75002425c4a67022efa4db84d8dba204a4d315bd1431c
 schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
+schema code.replay | 11d04047d07512856871fa1deae2f543a8ea6f4e856cee5c37deaf80530bb600
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+schema code.verify | 0e4ccf3c28bc17c69fc20ee9fb1e26223cc741f3b5c3d78ed8d719ace357023b
 schema connections.access | 10948af775968fc9886fe4553fc25678da6875059b1440ddf86852ce65a63c01
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
 schema connections.grantscript | 61a0edebeefce44102df4c69a0ced628d2a3fa89815eb59743fd3a1da902986a
@@ -405,7 +411,8 @@ matrix blackbox.record.set | gui=allow human=deny auto=deny mcp=deny sandbox=den
 matrix blackbox.disks.set | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix code.run | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix code.types | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
-matrix code.replay | gui=deny human=deny auto=deny mcp=deny sandbox=deny tool=
+matrix code.replay | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix code.verify | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 command app.start | unravis app start
 command app.status | unravis app status
 command app.stop | unravis app stop
@@ -452,8 +459,10 @@ command cases.suspects | unravis cases suspects
 command cases.timeline | unravis cases timeline
 command cases.tracing | unravis cases tracing
 command cases.verify | unravis cases verify
+command code.replay | unravis code replay
 command code.run | unravis code run
 command code.types | unravis code types
+command code.verify | unravis code verify
 command connections.access | unravis connections access-check
 command connections.forget.plan | unravis connections forget
 command connections.grantscript | unravis connections grant-script
