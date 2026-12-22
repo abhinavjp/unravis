@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sync"
 	"unsafe"
@@ -53,8 +54,8 @@ const (
 type testHooks struct {
 	// suspended looks at the worker before it runs.
 	suspended func(process windows.Handle)
-	// ordinaryContainer makes a container that is not a less privileged one, where the socket library works. The check before the start
-	// refuses it unless tamper lies about it.
+	// ordinaryContainer makes a container that is not a less privileged one and that knows SystemRoot, which is what the socket library
+	// needs to work. The check before the start refuses it unless tamper lies about it.
 	ordinaryContainer bool
 }
 
@@ -283,6 +284,13 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	env, err := windows.UTF16FromString("LOCALAPPDATA=" + sys)
 	if err != nil {
 		return nil, err
+	}
+	if hooks.ordinaryContainer {
+		root, err := windows.UTF16FromString("SystemRoot=" + filepath.Dir(sys))
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, root...)
 	}
 	env = append(env, 0)
 	pi := new(windows.ProcessInformation)
