@@ -275,9 +275,10 @@ func TestAppNameAndEncrypt(t *testing.T) {
 	}
 }
 
-// SWP-1129-3 review (medium): the listener check reads the IPv4 table only, so "::1" over TCP could never pass it and always ended
-// as listener-not-trusted. It is refused before any connection with a reason that names the fix, with or without a login, and with
-// the lpc: hint too (connDSN drops the hint and dials TCP). "." and "localhost" stay accepted.
+// SWP-1129-3 review (medium): a typed "::1" is refused before any connection with a reason that names the fix, with or without a
+// login, and with the lpc: hint too (connDSN drops the hint and dials TCP). "." and "localhost" stay accepted. (It was added while
+// the listener check read the IPv4 table only; the check now reads both tables, and a connection over ::1 reached through
+// "localhost" is judged by the trust rule: TestSWP11262IPv6LoopbackConnectionIsJudgedByTheTrustRule.)
 func TestIPv6LoopbackRefusedWithItsOwnReason(t *testing.T) {
 	login := &Login{User: "bb", Password: "x"}
 	for _, s := range []string{"::1", "lpc:::1", `::1\inst`, " ::1 ", "0:0:0:0:0:0:0:1", "::0001", "::0:1"} {
