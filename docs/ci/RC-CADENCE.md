@@ -66,11 +66,12 @@ one-minute pulse. No AI is in this path.
   freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
   The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
 - **Current tooling, frozen content (audit F3).** The packet has `cwd` = the frozen tree (the evidence binding, what is promoted and released) and
-  `tooling: 'runtime'`: the runner (`packets.mjs`) runs each `node tools/release/<name>.mjs` step from its own checkout, the factory runtime the
-  watchdog keeps current, not from the frozen commit. A repair to the gate runner, `rc-cadence.mjs` or the completeness checkers merged after the
+  `tooling: 'runtime'`: the runner (`packets.mjs`) runs each `node tools/release/<name>.mjs` step from the factory runtime the
+  watchdog keeps current (`<state dir>/runtime`, found from the state folder; never from where the installed `packets.mjs` sits, and the same for the
+  watchdog pass, a freeze and a job supervisor), not from the frozen commit. `continuity.json` `retryDelayMinutes` (up to three numbers, default 5/15/45) tunes the retry waits for all of them. A repair to the gate runner, `rc-cadence.mjs` or the completeness checkers merged after the
   freeze therefore reaches a packet that is already frozen. Only `tools/release/*.mjs` is redirected; a missing script in the runtime is an ordinary
   failed attempt with that reason, never a run of another copy. `gates` runs the runtime's `Promote-Develop.ps1`, `ReleaseLib.ps1` and checkers with
-  `-TreeRoot` = the frozen tree as the content. `promote` and `release` still run the frozen tree's own `Promote-Develop.ps1` and `Release.ps1`
+  `-TreeRoot` = the frozen tree as the content (preflight and the drift gate read that tree through `-JudgedRoot`, because the runtime is a sparse checkout with no web, cmd or internal folders). The per-tree pass cache records the checker's identity (`HEAD:tools` of the checker checkout); a gates run reuses a pass only from the same checker, while the frozen promote accepts any recorded pass for its tree. If someone promotes the same commit by hand while the gates are backing off, the gates exit 1 (nothing to promote) until they escalate. `promote` and `release` still run the frozen tree's own `Promote-Develop.ps1` and `Release.ps1`
   (Release.ps1 refuses a script that differs from master's). Packets frozen before this change have no `tooling` and run as before; the slot's own
   `freeze` call still runs from the frozen tree.
 - **Steps** (all `node tools/release/rc-cadence.mjs <step>`, cwd the frozen tree, optional `--tree <dir>`; the packet allow-list is unchanged, and these wrappers are

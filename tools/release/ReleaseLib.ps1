@@ -2520,14 +2520,31 @@ function Get-CompletenessCacheHours {
 }
 
 # The same remembered-pass rule for any whole-tree check that is a pure function of the tree: $Run is the real check, $Name keeps the questions apart.
-function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run) {
+# Who judged a remembered pass: the git tree hash of the checkers' own folder (HEAD:tools) in the checkout they ran from. A pass is a function of the judged tree
+# AND the checker; the cache key is the tree only (the frozen promote must keep accepting a pass, so a repaired checker is never undone by running the old one
+# again). When the gates run with a checker checkout other than the judged tree ($ToolRoot), a pass is reused only if the SAME checker made it, so a tightened
+# checker is never answered from a pass an older or looser one recorded (for example the slot's dry run on the frozen tree).
+function Get-CheckerIdentity([string]$Dir) {
+    try {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git -or -not $Dir) { return $null }
+        $id = "$(& $git.Source -C $Dir rev-parse 'HEAD:tools' 2>$null)".Trim()
+        if ($LASTEXITCODE -eq 0 -and $id -match '^[0-9a-f]{40,64}$') { return $id }
+    } catch { }
+    return $null
+}
+function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run, [string]$ToolRoot = '') {
     $hours = Get-CompletenessCacheHours
+    $checkerDiffers = $false
+    if ($ToolRoot) { try { $checkerDiffers = ((Resolve-Path -LiteralPath $ToolRoot).Path.TrimEnd('\', '/') -ine (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\', '/')) } catch { $checkerDiffers = $true } }
+    $checkerId = Get-CheckerIdentity $(if ($ToolRoot) { $ToolRoot } else { $Root })
     $cache = $null
     if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root $Name }
     if ($cache -and (Test-Path -LiteralPath $cache.File -PathType Leaf)) {
         try {
             $records = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop)
             $hit = $records | Where-Object { $_.key -eq $cache.Key } | Select-Object -First 1
+            if ($hit -and $checkerDiffers -and (-not $checkerId -or $hit.checker -ne $checkerId)) { $hit = $null }
             if ($hit) {
                 $age = ([DateTime]::UtcNow - [DateTime]::Parse($hit.passedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours
                 if ($age -ge 0 -and $age -lt $hours) {
@@ -2543,7 +2560,7 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
             $kept = @()
             # A record that cannot be read is replaced, not kept: it must not stop later passes from being remembered.
             if (Test-Path -LiteralPath $cache.File -PathType Leaf) { try { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) } catch { $kept = @() } }
-            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; passedAt = [DateTime]::UtcNow.ToString('o') }
+            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; checker = $checkerId; passedAt = [DateTime]::UtcNow.ToString('o') }
             $tmp = $cache.File + '.tmp'
             Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject @($kept) -Compress) -Encoding utf8
             Move-Item -LiteralPath $tmp -Destination $cache.File -Force
@@ -2557,7 +2574,7 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
 function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Completeness check could not run: $refusal A release is refused when the check cannot run (fail closed)."; Questions = @() } }
-    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot })
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
 
 function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
@@ -2592,7 +2609,7 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', 
 function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Click matrix could not run: $refusal A release is refused when the click matrix cannot run (fail closed)." } }
-    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand $ToolRoot })
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
 function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }

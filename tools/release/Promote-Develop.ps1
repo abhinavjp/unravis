@@ -89,18 +89,22 @@ function Stop-Here([string]$msg, [int]$Code = 1) { if ($script:PastPreMutation -
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
 $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+# The tree being judged (see -TreeRoot): the checkers below are this checkout's, the files they read are the tree's.
+$toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$judgedRoot = if ($TreeRoot) { (Resolve-Path -LiteralPath $TreeRoot).Path } else { $toolRoot }
 if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
     $pfArgs = @{ Repo = $Repo }
     if ($UpTo) { $pfArgs.Ref = $UpTo }
+    if ($TreeRoot) { $pfArgs.JudgedRoot = $judgedRoot }
     if ($NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
     & $preflightScript @pfArgs
     if ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
 }
 # Refuse before any promotion action if drift is open or cannot be checked.
-$driftRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$driftRoot = $toolRoot
 if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) { Stop-Here 'Promote refused: node is required to check prototype drift.' }
 Push-Location $driftRoot
-try { & node tools/release/drift-gate.mjs; $driftExit = $LASTEXITCODE } finally { Pop-Location }
+try { & node tools/release/drift-gate.mjs $judgedRoot; $driftExit = $LASTEXITCODE } finally { Pop-Location }
 if ($driftExit -ne 0) { Stop-Here 'Promote refused: prototype drift gate failed. Resolve the strikes and their checks before promoting.' }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
@@ -243,8 +247,6 @@ Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
 # Completeness gate (tools/completeness/check.mjs --mode release, includes the feature-group check R6): before anything is created.
 # Nothing skips it (not -NoUserVisibleChange, not a dry run's silence): a dry run reports it and goes on. Exit 7.
-$toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$judgedRoot = if ($TreeRoot) { (Resolve-Path -LiteralPath $TreeRoot).Path } else { $toolRoot }
 $completeness = Get-CompletenessVerdict $judgedRoot 'node' $toolRoot
 if (-not $completeness.Ok) {
     if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }

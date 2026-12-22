@@ -396,7 +396,7 @@ const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide
 // (one code per run from gates.txt, the last repeats). A frozen work tree: a real git commit with the OLD tooling (rc-cadence.mjs that fails loudly,
 // so a step that ran the frozen copy would be seen) and a stand-in Promote-Develop.ps1 whose exit code the test chooses.
 function runtimeRoot(root, gatesFile) {
-  const dir = path.join(root, 'runtime');
+  const dir = path.join(root, 'state', 'runtime');
   fs.mkdirSync(path.join(dir, 'tools', 'release'), { recursive: true });
   // A job started by the factory does not inherit this process's environment on Windows (Win32_Process.Create), so the runtime copy keeps its gate passes in a folder of
   // this test instead of the real release data folder; the code under test is otherwise the real file.
@@ -437,8 +437,10 @@ function pipeline(root, gates, mode = '0') {
   const modeFile = path.join(root, 'mode.txt'); const gatesFile = path.join(root, 'gates.txt');
   fs.writeFileSync(modeFile, mode); fs.writeFileSync(gatesFile, gates);
   const runtime = runtimeRoot(root, gatesFile);
+  // The job supervisor and the freeze advance the packet too (advanceNow): they find the runtime in <state>/runtime and read the same retry waits, so they never race this test's own advance with other settings.
+  fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ retryDelayMinutes: [0, 0, 0] }));
   const logs = [];
-  const advance = (only) => advancePackets({ packetsDir, jobsDir, now: Date.now(), act: true, starts: new Map(), only, delays: [0, 0, 0], staleMs: 1500, startGraceMs: 20_000, runtimeRoot: runtime });
+  const advance = (only) => advancePackets({ packetsDir, jobsDir, now: Date.now(), act: true, starts: new Map(), only, delays: [0, 0, 0], staleMs: 1500, startGraceMs: 20_000 });
   const progressOf = (id) => JSON.parse(fs.readFileSync(path.join(packetsDir, id, 'progress.json'), 'utf8'));
   const settle = async (id, jobId) => {
     const file = path.join(jobsDir, jobId, 'done.json');

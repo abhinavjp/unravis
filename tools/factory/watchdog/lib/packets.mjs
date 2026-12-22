@@ -23,7 +23,6 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { ATTEMPT_DELAYS, withWatchdogLock } from './episodes.mjs';
 
 // A packet's lock is held for one advance (milliseconds, or a few seconds while a job is launched). A pass or a completion event that
@@ -67,12 +66,13 @@ function runningAi(packetsDir, except) {
 // Current tooling for a frozen packet (docs/factory/RECOVERY-AUDIT-2026-12-22.md F3). A packet's cwd is a frozen work tree, so a node script
 // named relative to it is the FROZEN commit's copy: a repair merged after the freeze never reached it. A packet that declares
 // tooling: 'runtime' still has the frozen tree as cwd (the content, and what the evidence binding reads), but its node scripts under
-// tools/release/ are run from this runner's own checkout (the factory runtime, which the watchdog keeps current). Only that one folder and
-// only .mjs files; the script name is checked against the same rules as before, the runtime must hold it, and nothing else about the
-// command changes.
-export const RUNTIME_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+// tools/release/ are run from the factory runtime checkout: <state dir>/runtime (the watchdog keeps it current), found from the state dir
+// every pass already works in. It is NOT derived from where this file sits: the scheduled tasks run an installed copy of this file whose
+// location says nothing about the runtime. Only that one folder and only .mjs files; the script name is checked against the same rules as
+// before, the runtime must hold it, and nothing else about the command changes. Callers may pass runtimeRoot (tests, a manual run).
+export const runtimeRootFor = (packetsDir) => path.join(path.dirname(path.resolve(packetsDir)), 'runtime');
 const RUNTIME_SCRIPT = /^tools\/release\/[A-Za-z0-9._-]+\.mjs$/u;
-export function runtimeCommand(packet, command, root = RUNTIME_ROOT) {
+export function runtimeCommand(packet, command, root) {
   if (packet?.tooling !== 'runtime' || command?.[0] !== 'node') return { command };
   const script = String(command[1] ?? '').replaceAll('\\', '/');
   if (!RUNTIME_SCRIPT.test(script)) return { error: `tooling: runtime allows only tools/release/<name>.mjs scripts, not ${JSON.stringify(command[1])}` };
@@ -415,9 +415,10 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
   delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
-  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = RUNTIME_ROOT } = {}) {
+  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null } = {}) {
   const rows = [];
   const actions = [];
+  runtimeRoot ??= runtimeRootFor(packetsDir);
   // Product packets first: they claim the AI worker slots before engineering-enablement ones. Within a lane, by id.
   const laneOf = (id) => readJson(path.join(packetsDir, id, 'packet.json'))?.lane ?? 'product';
   const ids = listPackets(packetsDir).map((id) => ({ id, lane: laneOf(id) }))
@@ -482,7 +483,7 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 }
 
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll,
-  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot = RUNTIME_ROOT }) {
+  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot }) {
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
@@ -983,7 +984,14 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   const starts = pids.length ? await processStarts(pids) : new Map();
   let ai = null;
   try { ai = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
-  const result = await advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only });
+  // continuity.json may tune the retry waits (minutes, at most three, 0 to 60 each; default 5/15/45): a step started by a job's supervisor or by a
+  // freeze must wait exactly as the watchdog's own pass does, so every caller reads the same file.
+  let delays;
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(stateDir, 'continuity.json'), 'utf8')).retryDelayMinutes;
+    if (Array.isArray(m) && m.length >= 1 && m.length <= 3 && m.every((x) => Number.isFinite(x) && x >= 0 && x <= 60)) delays = m.map((x) => x * 60_000);
+  } catch { /* defaults */ }
+  const result = await advancePackets({ packetsDir, jobsDir, now, act, starts, deps, ai, only, ...(delays ? { delays } : {}) });
   if (act) {
     try { writeWorkers(stateDir, workerState(stateDir, Date.now(), ai)); } catch { /* a view only; the next pass writes it again */ }
   }

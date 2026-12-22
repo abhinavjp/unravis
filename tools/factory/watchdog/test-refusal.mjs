@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { pidAlive, readJson } from './lib/jobs.mjs';
 import { addPacket, advancePackets, refusalFingerprint, refusalTail, settleStep, validatePacket, workerState } from './lib/packets.mjs';
 
@@ -215,4 +216,33 @@ test('tooling: runtime runs the script from the runtime checkout while the froze
   assert.equal(q.steps.run.status, 'escalated');
   assert.match(q.steps.run.reason, /factory runtime has no tools\/release\/absent\.mjs/u);
   assert.equal(jobsOf(s, 'frozen-missing').length, 0, 'nothing was started');
+});
+
+test('tooling: runtime is found from the state folder, not from where packets.mjs sits (the installed layout)', { timeout: 120_000 }, async (t) => {
+  const s = sandbox(t);
+  const state = path.join(s.dir, 'state');
+  // The installer copies tools/factory into <state>/watchdog, so packets.mjs lives at <state>/watchdog/watchdog/lib; the runtime is <state>/runtime.
+  const installed = path.join(state, 'watchdog');
+  fs.cpSync(path.resolve(import.meta.dirname, '..'), installed, { recursive: true, filter: (src) => !src.includes('node_modules') });
+  const runtime = path.join(state, 'runtime');
+  fs.mkdirSync(path.join(runtime, 'tools', 'release'), { recursive: true });
+  fs.mkdirSync(path.join(s.work, 'tools', 'release'), { recursive: true });
+  fs.writeFileSync(path.join(s.work, 'tools', 'release', 'step.mjs'), "console.log('FROZEN COPY'); process.exit(42);\n");
+  fs.writeFileSync(path.join(runtime, 'tools', 'release', 'step.mjs'), "console.log('RUNTIME COPY'); process.exit(0);\n");
+  const lib = await import(pathToFileURL(path.join(installed, 'watchdog', 'lib', 'packets.mjs')).href);
+  assert.ok(!path.join(installed, 'watchdog', 'lib').includes(`${path.sep}tools${path.sep}`), 'the test really runs the installed copy');
+  const packet = { schema: 1, id: 'installed-a', cwd: s.work, tooling: 'runtime', steps: [{ name: 'run', needs: 'machine', command: ['node', 'tools/release/step.mjs'], maxAttempts: 1 }] };
+  lib.addPacket(s.packetsDir, packet);
+  lib.addPacket(s.packetsDir, { ...packet, id: 'installed-b' });
+  // continuity.json tunes the retry waits for every caller of advanceNow (the job supervisor included).
+  fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ retryDelayMinutes: [0, 0, 0] }));
+  // 1. The watchdog's own call: advancePackets with no runtimeRoot.
+  await lib.advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now: Date.now(), act: true, starts: new Map(), only: 'installed-a', ...fast });
+  // 2. The call the job supervisor and the freeze make: advanceNow with only a state folder.
+  await lib.advanceNow({ stateDir: state, only: 'installed-b' });
+  for (const id of ['installed-a', 'installed-b']) {
+    const done = await doneOf(s, `${id}.run.1`);
+    assert.ok(done, `${id} started`);
+    assert.equal(done.exitCode, 0, `${id} ran the runtime copy, not the frozen one`);
+  }
 });
