@@ -590,7 +590,7 @@ try {
         $j = $GitArgs -join ' '
         if ($j -eq 'rev-parse HEAD') { return (Ok @($script:H.Head)) }
         if ($j -eq 'status --porcelain') { return (Ok $script:H.Dirty) }
-        if ($j -eq 'worktree prune' -or $j -eq 'fetch --tags --force origin' -or $j -like 'ls-tree --name-only origin/develop *') { return (Ok) }
+        if ($j -eq 'worktree prune' -or $j -eq 'fetch --tags --force origin' -or $j -eq 'rev-parse origin/develop' -or $j -like 'ls-tree --name-only origin/develop *') { return (Ok) }
         if ($j -like '-c core.longpaths=true worktree add --detach *') {
             $script:H.Added++; New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'
             if (-not $script:H.NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' }
@@ -728,7 +728,7 @@ try {
         $script:S.Commits.Add([pscustomobject]@{ N = $n; Sha = ('{0:d7}' -f $n) + ('0' * 33); Frags = @($Frags); Notes = $Notes; NotesMerge = [bool]$NotesMerge; GreenAt = $(if ($Green) { $script:S.Now } else { $script:S.Now.AddMinutes(10) }) })
     }
     function Get-Sim { param([string]$Ref) if ($Ref -eq 'origin/develop') { return $script:S.Commits[-1] } return ($script:S.Commits | Where-Object { $_.Sha -eq $Ref -or $_.Sha.StartsWith($Ref) } | Select-Object -First 1) }
-    function Invoke-Land { param([string]$Stage) if ($script:S.Land -contains $Stage) { $t = $script:S.Commits[-1]; Push-Sim -Frags (@($t.Frags) + "f$($t.N)-$Stage.json") -Notes $t.Notes } }
+    function Invoke-Land { param([string]$Stage) if ($script:S.Land -contains "$Stage-once") { $script:S.Land = @($script:S.Land | Where-Object { $_ -ne "$Stage-once" }) + $Stage; Invoke-Land $Stage; $script:S.Land = @($script:S.Land | Where-Object { $_ -ne $Stage }); return }; if ($script:S.Land -contains $Stage) { $t = $script:S.Commits[-1]; Push-Sim -Frags (@($t.Frags) + "f$($t.N)-$Stage.json") -Notes $t.Notes } }
     function Get-SlotNow { return $script:S.Now }
     function Wait-RcSeconds { param([int]$Seconds) $script:S.Now = $script:S.Now.AddSeconds($Seconds) }
     function Test-RcCommand { param([string]$Name) return $true }
@@ -749,7 +749,8 @@ try {
         if ($j -like 'merge-base --is-ancestor * origin/develop') { return (Ok) }
         if ($j -like 'merge-base --is-ancestor * origin/master') { return (Bad @() 1) }
         if ($j -like '*diff --name-only*') { return (Ok @('internal/x/a.go')) }
-        if ($j -like 'rev-list --first-parent *') { $l = @($script:S.Commits | ForEach-Object { $_.Sha }); [array]::Reverse($l); return (Ok $l) }
+        if ($j -eq 'rev-parse origin/develop') { return (Ok @($script:S.Commits[-1].Sha)) }
+        if ($j -like 'rev-list --first-parent *') { $from = if ($j -match '([0-9a-f]{40})\.\.origin/develop$') { (Get-Sim $Matches[1]).N } else { 0 }; $l = @($script:S.Commits | Where-Object { $_.N -gt $from } | ForEach-Object { $_.Sha }); [array]::Reverse($l); return (Ok $l) }
         if ($j -like 'ls-tree --name-only *') { return (Ok (@('docs/whatsnew/fragments/.gitkeep') + @((Get-Sim $GitArgs[2]).Frags | ForEach-Object { "docs/whatsnew/fragments/$_" }))) }
         if ($j -like 'show *:web/public/releases/notes.json') { $v = if ((Get-Sim ($GitArgs[1] -split ':')[0]).Notes) { '0.1.0-rc.97' } else { '0.1.0-rc.96' }; return (Ok @("{`"releases`":[{`"version`":`"$v`"}]}")) }
         if ($j -eq 'rev-parse HEAD') { return (Ok @((Get-Sim (Split-Path -Leaf $Dir)).Sha)) }
@@ -827,7 +828,11 @@ try {
     Check ($st.outcome -eq 'frozen' -and $script:S.Frozen[0].N -eq 4 -and (Test-SimFrozen) -and $script:S.Checked -notcontains 1 -and $script:S.Checked -notcontains 2) 'starvation: a commit that already had a packet is not offered again, nor anything older; the fix gets its notes and is frozen'
     New-Sim; Push-Sim -Frags @() -Notes $true -Green; Push-Sim -Frags @('b.json') -Notes $true -Green; $script:S.ScopeBad = @(1)
     $st = Invoke-SimRun
-    Check ($st.outcome -eq 'frozen' -and $script:S.Frozen[0].N -eq 3 -and $script:S.Rolls -eq 0) 'starvation: an older commit refused by scope starts no roll; the run goes on with the newest green commit'
+    Check ($st.outcome -eq 'frozen' -and $script:S.Frozen[0].N -eq 3 -and $script:S.Rolls -eq 0 -and $script:S.Prepares -eq 1) 'starvation: an older commit refused by scope starts no roll and is not offered again; the run goes on with the newest green commit and one notes pull request'
+    # An older covered commit whose run never went green is no reason to stop writing notes.
+    New-Sim @('before-merge-once'); Push-Sim -Frags @() -Notes $true; Push-Sim -Frags @('b.json') -Notes $true -Green
+    $st = Invoke-SimRun
+    Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Prepares -eq 2) 'starvation: a covered commit without a green run does not stop the second notes pull request in the same run'
     # Nothing waits for ever, and the switch still stops it.
     New-Sim; Push-Sim -Frags @('a.json') -Notes $false -Green; $t0 = $script:S.Now
     function Step-NotOnMaster { param($c) }
