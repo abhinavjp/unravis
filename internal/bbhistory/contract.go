@@ -62,7 +62,7 @@ const (
 	EvidencePolicy       = "policy"
 	EvidenceReader       = "reader"
 	// EvidenceInferred: no record proves it. Reserved for an hour older than the oldest kept file with no removal record (the
-	// manifest keeps its newest 200 events only). H1, the retention ledger, replaces it with proof.
+	// manifest's event list holds at most 200 events). H1, the retention ledger, replaces it with proof.
 	EvidenceInferred = "inferred"
 	// EvidenceLedger: the manifest's removed-hours ledger (H1) names the hour. This is proof.
 	EvidenceLedger = "ledger"

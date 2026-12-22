@@ -557,16 +557,16 @@ function Test-PreflightWhatsNew {
 }
 
 function Test-PreflightOwnerWords {
-    param([string]$RepoRoot, [string]$Sha, [string]$BaseRef, [string]$TargetVersion, [string]$BacklogFile, [int]$TimeoutSec)
+    param([string]$RepoRoot, [string]$Sha, [string]$BaseRef, [string]$TargetVersion, [string]$BacklogFile, [int]$TimeoutSec, [string]$RepoName)
     $problems = @()
 
     # S6: prototype/contract edits require cmsg_... / Owner-Cite
     $editScript = Join-Path $RepoRoot 'tools/requirements/check-approved-edits.mjs'
     if ((Test-Path -LiteralPath $editScript -PathType Leaf) -and $BaseRef) {
-        $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+        $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha, '--repo', $RepoName) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
         if ($r.ExitCode -ne 0) {
             $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
-            if ($out) { $problems += $out }
+            $problems += $(if ($out) { $out } else { "check-approved-edits exited $($r.ExitCode) with no output" })
         }
     }
 
@@ -742,7 +742,7 @@ try {
         (Invoke-PreflightGate 'Blackbox reliability' { Test-PreflightReliability $repoRoot $sha $refBranch $Repo } $CheckOverrides),
         (Invoke-PreflightGate 'Fidelity attestation' { Test-PreflightFidelity $repoRoot $sha $baseRef $Repo $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate "What's new" { Test-PreflightWhatsNew $waitingNotes ($notesText ?? '') $releaseTags $NoUserVisibleChange } $CheckOverrides),
-        (Invoke-PreflightGate 'Owner words' { Test-PreflightOwnerWords $repoRoot $sha $baseRef $targetVersion $backlogFile $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Owner words' { Test-PreflightOwnerWords $repoRoot $sha $baseRef $targetVersion $backlogFile $TimeoutSeconds $Repo } $CheckOverrides),
         (Invoke-PreflightGate 'Passphrase logging' { Test-PreflightPassphraseLogging } $CheckOverrides)
     )
 
