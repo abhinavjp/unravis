@@ -854,6 +854,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if p := run.CrashReport; p != nil {
 			text += fmt.Sprintf("\nPrevious SQL crashes: %d; newest UTC: %s.", p.Count, p.NewestUTC.UTC().Format(time.RFC3339))
 		}
+		if run.SettingsFallback {
+			text += "\nWarning: " + sqlSettingsFallbackLine
+		}
 		if w.Next != "" {
 			text += "\nNext: unravis-blackbox " + w.Next
 		}
@@ -1169,7 +1172,11 @@ var errSQLSettingsNotLocked = errors.New("The SQL service did not start: its set
 // path, the owner or list read, the read itself) never falls back, whatever its word: the one-handle proof was already running. That path is weaker than the handle proof (no link count, no final path, no share-deny-write during the read, an
 // unbounded read) and it re-opens the proof-to-read window; a person who controls a folder in the path can force "access" and so reach it.
 // It is allowed only where the verified read could not run at all. A missing by-path proof also refuses. Bytes that were proven but do not parse are a settings error and are returned as they are.
-func loadSQLSettings(path string, d deps, logf func(string, ...any)) (blackbox.Config, error) {
+//
+// BL-1104: when the live file was read but is not valid settings, the service starts on the last-known-good copy instead (fellBack). That
+// copy goes through the same verified one-handle read, never through the by-path fallback and never through LoadConfigWithFallback; if it
+// cannot be proven or parsed, the live file's error stands. A live file that is refused as not locked never reaches the copy.
+func loadSQLSettings(path string, d deps, logf func(string, ...any)) (cfg blackbox.Config, fellBack bool, err error) {
 	read := d.readSettings
 	if d.readSettingsWithWarnings != nil {
 		read = func(path string) ([]byte, error) {
@@ -1180,6 +1187,25 @@ func loadSQLSettings(path string, d deps, logf func(string, ...any)) (blackbox.C
 			})
 		}
 	}
+	cfg, err = loadLiveSQLSettings(read, path, d, logf)
+	if err == nil || errors.Is(err, errSQLSettingsNotLocked) {
+		return cfg, false, err
+	}
+	lkg, lerr := blackbox.ParseVerifiedSettings(read, path+blackbox.LastKnownGoodSuffix, nil)
+	if lerr != nil {
+		if logf != nil && errors.Is(lerr, blackbox.ErrSettingsNotProven) {
+			logf("sql: last-good-refused (%s, %s)", blackbox.RefusalWord(lerr), blackbox.RefusalStage(lerr))
+		}
+		return blackbox.Config{}, false, err
+	}
+	if logf != nil {
+		logf("sql: settings fallback: the settings file could not be read, so the SQL service started with the last settings that worked")
+	}
+	return lkg, true, nil
+}
+
+// loadLiveSQLSettings reads the live settings file: the verified read, or the temporary by-path fallback described above.
+func loadLiveSQLSettings(read func(string) ([]byte, error), path string, d deps, logf func(string, ...any)) (blackbox.Config, error) {
 	cfg, err := blackbox.ParseVerifiedSettings(read, path, nil)
 	if err == nil || !errors.Is(err, blackbox.ErrSettingsNotProven) {
 		return cfg, err
@@ -1209,9 +1235,12 @@ func loadSQLSettings(path string, d deps, logf func(string, ...any)) (blackbox.C
 // A clean stop publishes the off status (W8-04) so the host never keeps
 // advertising an old enabled:true record after the service ends.
 func runSQLService(ctx context.Context, p blackbox.Paths, d deps, logf func(string, ...any)) error {
-	cfg, err := loadSQLSettings(p.ConfigPath, d, logf)
+	cfg, fellBack, err := loadSQLSettings(p.ConfigPath, d, logf)
 	if err != nil {
 		return err
+	}
+	if perr := blackbox.PublishSQLSettingsFallback(cfg.Folder, fellBack); perr != nil && logf != nil {
+		logf("sql: settings-fallback-mark")
 	}
 	err = d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf})
 	if err == nil {
@@ -1258,11 +1287,14 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// sqlSettingsFallbackLine is the sql-status warning while the SQL service runs on the last-known-good settings (BL-1104).
+const sqlSettingsFallbackLine = "The SQL service started with the last settings that worked, because its settings file is damaged. Repair the file, then restart the SQL service."
+
 // sqlStatusObject is the "sql" object of `sql-status --json`: the words as they are, plus signIn and loginSavedAt when the recorder
 // wrote them (blackbox.CapSQLSignInFacts). Both are a closed-set word or a time; neither holds a name, server or password. The words
 // are marshalled first and the two keys added to that object, so the words keep whatever shape they have.
 func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
-	if f.SignIn == "" && w.Runner.CrashReport == nil {
+	if f.SignIn == "" && w.Runner.CrashReport == nil && !w.Runner.SettingsFallback {
 		return w
 	}
 	b, err := json.Marshal(w)
@@ -1272,6 +1304,9 @@ func sqlStatusObject(w blackbox.SQLWords, f blackbox.SQLFacts) any {
 	var obj map[string]any
 	if json.Unmarshal(b, &obj) != nil || obj == nil {
 		return w
+	}
+	if w.Runner.SettingsFallback {
+		obj["settingsFallback"] = "lkg"
 	}
 	if f.SignIn != "" {
 		obj["signIn"] = f.SignIn

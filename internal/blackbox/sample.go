@@ -107,6 +107,9 @@ type Sample struct {
 	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
+	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed
+	// word; their figures are left out, never written as 0. Absent when every selected target resolved.
+	TargetStates []TargetState `json:"targetStates,omitempty"`
 	// Absent names the groups that do not apply on this PC (no IIS, no VMware Tools): a fixed group name each, never free text. A group named
 	// here is not tried and failed, so history and coverage say "not applicable" for it and not collection_failed. A file written before
 	// this field existed has no list and is read as it always was (BL-1230).

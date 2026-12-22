@@ -366,6 +366,8 @@ func (e *OSDoctorEnv) SQLStatus(folder string, now time.Time) (SQLStatus, SQLFac
 				Reason:   pub.Reason,
 				Code:     pub.Code,
 				FailedAt: pub.FailedAt,
+
+				SettingsFallback: SQLSettingsFellBack(folder),
 			}
 			return sqlRes{st: st, facts: SQLFacts{SignIn: pub.SignIn, LoginSavedAt: pub.LoginSavedAt}, age: age, found: true}
 		}

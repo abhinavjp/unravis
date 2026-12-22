@@ -443,6 +443,11 @@ var doctorReasonRegistry = withNeedsAdmin([]DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox doctor (check again)"},
 	},
 	{
+		CheckID: CheckSQLReader, Reason: DoctorReasonSettingsFallback,
+		Say: "The SQL reader is running on the last settings that worked, because its settings file is damaged. Changes you save are not used until the file is repaired and the SQL reader is restarted.",
+		Fix: []string{"Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply"},
+	},
+	{
 		CheckID: CheckSQLReader, Reason: DoctorReasonTurnedOff,
 		Say: "The SQL reader turned itself off after repeated failures. Fix the cause, then run enable-sql.",
 		Fix: []string{"Run as administrator: unravis-blackbox enable-sql"},
@@ -1687,6 +1692,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 	w := DescribeSQL(sqlSvc, sqlErr, run)
 	switch w.State {
 	case SQLWordWorking:
+		if run.SettingsFallback {
+			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonSettingsFallback, map[string]any{"kind": "lkg"})
+		}
 		return DoctorCheck{
 			ID:    CheckSQLReader,
 			State: DoctorOK,
