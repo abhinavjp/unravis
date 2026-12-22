@@ -66,5 +66,5 @@ func TestLiveVerifyRedisRecording(t *testing.T) {
 	}
 	_ = r.stop("liveverify")
 	b, _ := json.Marshal(map[string]any{"samples": st.Manifest().SampleCount(), "dir": st.Dir()})
-	_ = os.WriteFile(out+".result.json", b, 0o600)
+	_ = os.WriteFile(out+".result.json", b, 0o600) //nolint:gosec // G703: opt-in live test; the path comes from the harness's own environment variable
 }
