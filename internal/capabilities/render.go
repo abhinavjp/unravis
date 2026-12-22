@@ -56,7 +56,7 @@ func LLMS(m Manifest) string {
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
 		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show and health tools (GAP-33) and the blackbox_get_ reads (GAP-17 added the facts read) within
 		// MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || t.Name == "update_status" || t.Name == "cases_list" || t.Name == "cases_show" || strings.HasPrefix(t.Name, "blackbox_get_") {
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_list" || t.Name == "cases_show" || strings.HasPrefix(t.Name, "blackbox_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -126,15 +126,13 @@ func LLMS(m Manifest) string {
 	line("")
 	line("## Code mode (%d functions)", len(m.CodeMode.Bindings))
 	line("%s", m.CodeMode.Summary)
-	line("- Declarations: %s. Run: %s", m.CodeMode.Types, m.CodeMode.Run)
+	line("- Declarations: %s. Run: %s. Example: %s", m.CodeMode.Types, m.CodeMode.Run, m.CodeMode.Example)
 	var names []string
 	for _, f := range m.CodeMode.Bindings {
 		names = append(names, f.Name)
 	}
 	line("- Functions: %s", strings.Join(names, ", "))
-	line("- Example: %s", m.CodeMode.Example)
-	line("- Needs: %s", needList(m.CodeMode.Needs))
-	line("- Limits: %s", strings.Join(m.CodeMode.Limits, "; "))
+	line("- Needs: %s. Limits: %s", needList(m.CodeMode.Needs), strings.Join(m.CodeMode.Limits, "; "))
 	line("- %s", m.CodeMode.Note)
 	return b.String()
 }

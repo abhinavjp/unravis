@@ -66,6 +66,7 @@ unravis diag bundle | --lines-per-log int, --max-bytes-out int64
 unravis diag status | 
 unravis diag | 
 unravis doctor | 
+unravis glossary | 
 unravis hosts list | 
 unravis hosts | 
 unravis logs list | --kind string

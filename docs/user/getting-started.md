@@ -65,3 +65,7 @@ Press Glossary in the header for plain-words meanings of the terms Unravis uses.
 ## Help inside Unravis
 
 The Glossary button in the header opens Help. Help holds the glossary and the same pages as this guide. Press Open the user guide in Help to read them. The pictures are left out in the app. Each picture shows a short line of text instead.
+
+## Command line and AI tools
+
+The words on the screens are in the Glossary. `unravis glossary p95` prints the same words, and an AI tool you run yourself on this PC reads them with `glossary_get`. `unravis app status` says whether the app runs, and `unravis version` says which version this is.

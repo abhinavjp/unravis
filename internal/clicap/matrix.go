@@ -62,6 +62,8 @@ var matrix = []Row{
 	{Op: "version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "schema", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "capabilities", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// GAP-50 (BL-1068): the built-in glossary, printed by the command line itself; an AI tool you run yourself reads it with glossary_get.
+	{Op: "glossary", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "sources.list", Tool: "audit_list_sources", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.guide", Tool: "audit_get_guide", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.compare", Tool: "audit_compare", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},

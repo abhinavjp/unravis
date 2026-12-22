@@ -407,6 +407,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesTimeline(ctx, raw)
 	case "cases_resource":
 		return b.casesResource(ctx, raw)
+	case "glossary_get":
+		return b.glossaryGet(raw)
 	case "hosts_list":
 		return b.hostsList(ctx, raw)
 	case "discover_scan":
