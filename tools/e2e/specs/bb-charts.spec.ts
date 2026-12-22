@@ -107,7 +107,16 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   expect(body.width).toBeGreaterThan(0);
   expect(body.points).toBeGreaterThan(0);
   expect(body.points).toBeLessThanOrEqual(body.width);
-  const read = await bodies.get(binary);
+  let read = await bodies.get(binary);
+  if (!read) {
+    // The chart cancels a read when a newer one starts, and Chrome then keeps no body for the cancelled answer, even one read as it arrived
+    // (null at 16db28a67, e2e run 50992332000). The server's frame is what this test checks, so the same read is asked again as it was sent.
+    const sent = binary.request();
+    const again = await page.request.fetch(binary.url(), { method: sent.method(), headers: sent.headers(), data: sent.postDataBuffer() ?? undefined });
+    expect(again.status(), 'the same read asked again').toBe(200);
+    expect(again.headers()['content-type']).toContain('application/vnd.unravis.series+f64');
+    read = await again.body();
+  }
   expect(read, 'the binary answer has a body').toBeTruthy();
   const frame = read as Buffer;
   // The frame starts with the magic "UBB1" and a u16 version, then the u32 header length (10 bytes in all).
