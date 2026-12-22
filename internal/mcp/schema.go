@@ -137,7 +137,7 @@ func tools() []map[string]any {
 // dispatcher's tool check and Code Mode use this list.
 func allTools() []map[string]any {
 	var out []map[string]any
-	for _, group := range [][]map[string]any{tools(), blackboxTools(), blackboxHistoryTools(), blackboxRecordTools(), blackboxDisksTools(), connectionTools(), serversTools(), casesTools(), sourceCoverageTools(),
+	for _, group := range [][]map[string]any{tools(), blackboxTools(), blackboxHistoryTools(), blackboxRecordTools(), blackboxDisksTools(), connectionTools(), grantTools(), serversTools(), casesTools(), sourceCoverageTools(),
 		patternsTools(), rollupDoorsTools(), operationsTools(), stallMinutesTools(), callTraceTools(), updateStatusTools(), mongoVersionsTools(), opsTools(), logsTools(), glossaryTools()} {
 		out = append(out, group...)
 	}

@@ -384,7 +384,8 @@ func (g *redisGroup) connect(deadline time.Time) string {
 			return g.hold(RedisPasswordNeeded)
 		}
 		// Loopback does not say who answers: any local user can open a port. The password is sent only when the
-		// program on the port is an installed one or a service account.
+		// process that owns the server end of THIS connection (its row in the TCP table, not whoever listens) is a
+		// Windows service or runs under a service account (SWP-1126-1 rule, SWP-1126-2 row).
 		if bbredis.ListenerCheck(c, g.cfg.RedisPort()) != nil {
 			return g.hold(RedisNotTrusted)
 		}

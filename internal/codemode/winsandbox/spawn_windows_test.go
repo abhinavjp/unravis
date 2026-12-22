@@ -245,6 +245,8 @@ func TestHostileProgramIsConfined(t *testing.T) {
 		{"pipe", pipeName},
 		{"spawn", cmdExe},
 		{"openprocess", strconv.Itoa(os.Getpid())},
+		{"openself", ""},
+		{"impersonate", secret},
 		{"rwx", ""},
 		{"window", ""},
 		{"clipboard", ""},
@@ -405,8 +407,8 @@ func TestOldContainersAreSwept(t *testing.T) {
 	}
 }
 
-// The network is closed by the missing network capabilities and not only because the socket library cannot start in there: in an ordinary
-// container with the same (no) capabilities sockets work, and the connection is still refused. The listener never sees anybody.
+// This PC's own ports are closed to a container and not only because the socket library cannot start in there: in an ordinary container
+// with the same (no) capabilities sockets work, and the connection still does not come through. The listener never sees anybody.
 func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
 	needSandbox(t)
 	tcp, err := net.Listen("tcp", "127.0.0.1:0")
@@ -450,6 +452,56 @@ func TestNetworkIsClosedEvenWithWorkingSockets(t *testing.T) {
 		t.Error("the listener saw a connection")
 	default:
 	}
+}
+
+// The internet is closed by the missing capability: from the same ordinary container, a server that this program reaches is reached with the
+// internet capability and not without it. So the capability count in the check before the start is what closes it.
+func TestInternetIsClosedByTheMissingCapability(t *testing.T) {
+	needSandbox(t)
+	ips, err := net.DefaultResolver.LookupIP(t.Context(), "ip4", "github.com")
+	if err != nil || len(ips) == 0 {
+		t.Fatalf("a server on the internet: %v", err)
+	}
+	server := net.JoinHostPort(ips[0].String(), "443")
+	if r := free(t).try("dial", server); !r.OK {
+		t.Fatalf("the control: %+v", r)
+	}
+	internet, err := windows.StringToSid("S-1-15-3-1") // internetClient
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, capability := range []*windows.SID{internet, nil} {
+		s := spawnerFor(t, hostileExe)
+		s.ordinaryContainer, s.capability = true, capability
+		if capability != nil {
+			s.tamper = func(c *confinement) { c.lpac = true }
+			if _, err := s.Start(t.Context(), codemode.SpawnOptions{}); !errors.Is(err, ErrNotConfined) {
+				t.Fatalf("a container with a capability was not refused: %v", err)
+			}
+		}
+		s.tamper = func(c *confinement) { c.lpac, c.capabilities = true, 0 }
+		p := start(t, s)
+		in := &session{t: t, in: p.Stdin(), out: bufio.NewReader(p.Stdout())}
+		r := in.try("dial", server)
+		t.Logf("internet capability %v: %+v", capability != nil, r)
+		if r.OK != (capability != nil) {
+			t.Errorf("internet capability %v: reached %v", capability != nil, r.OK)
+		}
+		if !r.OK && !strings.Contains(r.Detail, "connectex") {
+			t.Error("the program did not get as far as a connection, so this proves nothing")
+		}
+	}
+	if r := confinedDial(t, server); r.OK {
+		t.Error("the real sandbox reaches the internet")
+	} else {
+		t.Logf("the real sandbox: %+v", r)
+	}
+}
+
+func confinedDial(t *testing.T, addr string) reply {
+	t.Helper()
+	s, _ := confined(t)
+	return s.try("dial", addr)
 }
 
 func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
@@ -679,37 +731,53 @@ func TestNestedUnderOuterJob(t *testing.T) {
 // The real worker, built the way a release builds it, runs a script in the sandbox and answers. It also prints how much memory it took.
 func TestRealWorkerRunsAScript(t *testing.T) {
 	needSandbox(t)
-	p := start(t, spawnerFor(t, workerExe))
-	timer := time.AfterFunc(60*time.Second, p.Kill)
-	defer timer.Stop()
-	data, err := wire.ReadFrame(p.Stdout(), 0)
-	if err != nil {
-		t.Fatalf("no hello: %v", err)
+	// The same limits as a real run (workerLimits in internal/codemode/limits.go): these decide how much memory the worker needs.
+	limits := wire.Limits{MemPages: 640, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: codemode.MaxResultBytes, LogBytes: codemode.MaxLogBytes, MaxCalls: codemode.MaxCalls, InFlight: codemode.MaxInFlight}
+	for _, c := range []struct{ name, js, result string }{
+		{"small", "return 1+1", "2"},
+		{"memory bomb", "const a=[];for(;;)a.push(new Array(1000).fill(a.length))", ""},
+		{"deep recursion", "const f=n=>f(n+1)+1;return f(0)", ""},
+		{"large answer", "return 'x'.repeat(2000000)", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := start(t, spawnerFor(t, workerExe))
+			timer := time.AfterFunc(60*time.Second, func() { t.Error("the worker did not end by itself"); p.Kill() })
+			defer timer.Stop()
+			data, err := wire.ReadFrame(p.Stdout(), 0)
+			if err != nil {
+				t.Fatalf("no hello: %v", err)
+			}
+			var hello wire.Hello
+			if err := wire.Decode(data, &hello); err != nil {
+				t.Fatal(err)
+			}
+			b, err := wire.Marshal(wire.Run{T: wire.TypeRun, JS: "(async()=>{" + c.js + "})()", Tools: []string{}, Limits: limits,
+				Clock: wire.Clock{Mode: "live", BaseMs: 1700000000000}, Seed: "00112233445566778899aabbccddeeff"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := wire.WriteFrame(p.Stdin(), b); err != nil {
+				t.Fatal(err)
+			}
+			// A run that breaks a limit may end with an answer or only with an exit code.
+			data, readErr := wire.ReadFrame(p.Stdout(), 0)
+			err = p.Wait()
+			if c.result != "" {
+				var done wire.Done
+				if readErr != nil || err != nil || p.ExitCode() != 0 {
+					t.Fatalf("exit %d %v %v", p.ExitCode(), err, readErr)
+				}
+				if err := wire.Decode(data, &done); err != nil || !done.OK || string(done.Result) != c.result {
+					t.Fatalf("%s %v", data, err)
+				}
+			}
+			t.Logf("exit %d, %d byte answer, peak commit %d MiB of %d MiB", p.ExitCode(), len(data), p.PeakCommit()>>20, commitCap>>20)
+			// A memory bomb at these limits was measured at 186 MiB; the rest up to here is for the garbage collector's timing.
+			if p.PeakCommit() > commitCap/8*7 {
+				t.Error("too near the memory cap: a run would sooner or later die of it instead of ending with its code")
+			}
+		})
 	}
-	var hello wire.Hello
-	if err := wire.Decode(data, &hello); err != nil {
-		t.Fatal(err)
-	}
-	b, err := wire.Marshal(wire.Run{T: wire.TypeRun, JS: "(async()=>{return 1+1})()", Tools: []string{},
-		Limits: wire.Limits{MemPages: 640, HeapBytes: 32 << 20, StackBytes: 512 << 10, Ticks: 500000, CallBytes: 1 << 20, LogBytes: 64 << 10, MaxCalls: 50, InFlight: 4},
-		Clock:  wire.Clock{Mode: "live", BaseMs: 1700000000000}, Seed: "00112233445566778899aabbccddeeff"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := wire.WriteFrame(p.Stdin(), b); err != nil {
-		t.Fatal(err)
-	}
-	if data, err = wire.ReadFrame(p.Stdout(), 0); err != nil {
-		t.Fatalf("no answer: %v", err)
-	}
-	var done wire.Done
-	if err := wire.Decode(data, &done); err != nil || !done.OK || string(done.Result) != "2" {
-		t.Fatalf("%s %v", data, err)
-	}
-	if err := p.Wait(); err != nil || p.ExitCode() != 0 {
-		t.Fatalf("exit %d %v", p.ExitCode(), err)
-	}
-	t.Logf("peak commit %d MiB of %d MiB", p.PeakCommit()>>20, commitCap>>20)
 }
 
 func TestStartWithAnEndedContext(t *testing.T) {

@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -110,6 +112,18 @@ func try(c command) (string, error) {
 			return "", err
 		}
 		return "", syscall.CloseHandle(h)
+	case "openself":
+		return try(command{"openprocess", strconv.Itoa(os.Getpid())})
+	case "impersonate":
+		// The read end of a pipe is its server end, and a server may take on the identity of the program that wrote to it.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		advapi := syscall.NewLazyDLL("advapi32.dll")
+		if r, _, err := advapi.NewProc("ImpersonateNamedPipeClient").Call(os.Stdin.Fd()); r == 0 {
+			return "", fmt.Errorf("impersonate: %w", err)
+		}
+		defer advapi.NewProc("RevertToSelf").Call()
+		return try(command{"read", c.Arg})
 	case "rwx":
 		// Memory that can be written and run: what a code injection needs.
 		p, _, err := syscall.NewLazyDLL("kernel32.dll").NewProc("VirtualAlloc").Call(0, 4096, 0x3000, 0x40)

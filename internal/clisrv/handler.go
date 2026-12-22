@@ -56,6 +56,10 @@ var blackboxTools = map[string]string{
 	"blackbox.check.saved":    "blackbox_check_connection",
 	"connections.list":        "connections_list",
 	"connections.forget.plan": "connections_forget",
+	// BL-1070 (GAP-53): the grant panel's text (GET /api/grant-scripts) and the access check of a saved SQL Server connection
+	// (POST /api/sql-connections/access with the saved id only: the app signs in with the login it saved). No password goes either way.
+	"connections.grantscript": "connections_grant_script",
+	"connections.access":      "connections_check_access",
 }
 
 // serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.

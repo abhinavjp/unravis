@@ -37,7 +37,7 @@ Nothing. Decision D-1 is what the note informs; it does not need the answer. No 
 2. `grep -c '^## ' docs/blackbox/BL-1004-object-name-design.md` prints 7.
 3. `grep -c '^## Option B\|^## Option C\|^## Grant check\|^## Read-only check for the owner\|^## Footprint budget' docs/blackbox/BL-1004-object-name-design.md` prints 5.
 4. Both draft statements carry the pattern the lint demands: `grep -c 'unravis:bb:' docs/blackbox/BL-1004-object-name-design.md` is at least 2 and `grep -c 'TOP ' docs/blackbox/BL-1004-object-name-design.md` is at least 2.
-5. No secrets or grants to write: `grep -ciE 'password|sysadmin|GRANT |CREATE LOGIN' docs/blackbox/BL-1004-object-name-design.md` prints 0 (the Grant check section names rights in prose only; write "grant statement" never `GRANT `).
+5. No secrets or grants to write: `grep -ciE 'password|sysadmin|CREATE LOGIN' docs/blackbox/BL-1004-object-name-design.md` prints 0 and `grep -cE 'GRANT ' docs/blackbox/BL-1004-object-name-design.md` prints 0 (`GRANT ` is matched case-sensitively so that the required `## Grant check` heading of Eval 3 does not count, while a GRANT statement in the note still does; the Grant check section names rights in prose only; write "grant statement" never `GRANT `).
 6. `grep -c 'this is UNVERIFIED' docs/blackbox/BL-810-822-footprint.md` prints 0 and `grep -c 'learn.microsoft.com/en-us/sql/relational-databases/extended-events/use-the-system-health-session' docs/blackbox/BL-810-822-footprint.md` prints 1.
 7. Only the write scope changed: `git diff --name-only $BASE..HEAD | grep -vxF -e docs/blackbox/BL-1004-object-name-design.md -e docs/blackbox/BL-810-822-footprint.md | wc -l` prints 0.
 8. `node tools/completeness/check.mjs --mode pr --base $BASE --head HEAD` exits 0.

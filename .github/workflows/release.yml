@@ -296,6 +296,12 @@ jobs:
         shell: bash
         run: node tools/ci/check-no-e2e-switch.mjs dist
 
+      - name: No proof or test-only build tag in any shipped program (SWP-1213-4)
+        # `go version -m` of every .exe in dist (the same files the zips and the installer carry). Fails on blackboxproof (it skips the
+        # Windows permission prompt), on any other *proof tag and on any tag not in allowedTags (tools/ci/buildtags), e.g. a GOFLAGS=-tags=... left set in the shell.
+        shell: bash
+        run: go run ./tools/ci/buildtags dist
+
       - name: Collect the release assets and write SHA256SUMS.txt
         id: assets
         shell: pwsh
