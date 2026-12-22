@@ -95,6 +95,37 @@ func CheckFolder(name string, fs FolderSecurity) error {
 	return checkSecurity(name, fs, controlRights)
 }
 
+// Write rights that let someone put content of their own in place: in a folder add a file or a folder (FILE_ADD_FILE,
+// FILE_ADD_SUBDIRECTORY), in a file write or append data (the same bits), or write its extended attributes or attributes.
+const (
+	rightAddFile         = 0x00000002
+	rightAddSubdir       = 0x00000004
+	rightWriteEA         = 0x00000010
+	rightWriteAttributes = 0x00000100
+	readOnlyFolderRights = controlRights | rightAddFile | rightAddSubdir | rightGenericW
+	readOnlyFileRights   = controlRights | rightAddFile | rightAddSubdir | rightWriteEA | rightWriteAttributes | rightGenericW
+)
+
+// CheckReadOnlyFolder is CheckFolder for a folder whose files everyone else may only read (the Blackbox settings copy, SWP-1213-1):
+// besides the control rights, nobody but the administrators, the system and services may add a file or a folder in it. A folder that
+// keeps the inherited ProgramData access list (where Users may add files) fails.
+func CheckReadOnlyFolder(name string, fs FolderSecurity) error {
+	if fs.Reparse {
+		return fmt.Errorf("%s is a link to another place", name)
+	}
+	return checkSecurity(name, fs, readOnlyFolderRights)
+}
+
+// CheckReadOnlyFile is the same rule for one file in such a folder: owned by the administrators or the system, not a link, and nobody
+// else may write, append, change its attributes or permissions, take it over or delete it. Any reparse point is refused, also one that
+// only compresses or deduplicates the file: that fails closed (the reader then says the settings are unreadable).
+func CheckReadOnlyFile(name string, fs FolderSecurity) error {
+	if fs.Reparse {
+		return fmt.Errorf("%s is a link to another place", name)
+	}
+	return checkSecurity(name, fs, readOnlyFileRights)
+}
+
 // checkSecurity refuses an owner outside the administrators and the system, a missing access list, and any allow entry that hands
 // someone else one of the rights in mask.
 func checkSecurity(name string, fs FolderSecurity, mask uint32) error {

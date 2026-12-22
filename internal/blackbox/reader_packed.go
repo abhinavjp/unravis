@@ -32,7 +32,7 @@ func ReadPacked(ctx context.Context, src Source, m Manifest, from, to time.Time)
 	}
 	var first time.Time
 	n := 0
-	rep, err := readWindow(ctx, src, m, from, to,
+	rep, _, err := readWindow(ctx, src, m, from, to, nil,
 		func(s Sample, line []byte) {
 			if n == 0 || s.T.Before(first) {
 				first = s.T
