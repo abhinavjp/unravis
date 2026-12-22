@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -64,17 +66,43 @@ func newContainer() (string, *windows.SID, error) {
 	return name, sid, nil
 }
 
-// deleteContainer removes the profile of a container, its folder and all a worker left there. The worker must be gone.
+// deleteContainer removes the profile of a container, its folder and all a worker left there. The worker must be gone. Windows says to ask
+// again when it fails, because the profile may be half gone (a virus scanner that has a file open is enough); what is left after that is
+// for sweepContainers.
 func deleteContainer(name string) {
 	n, err := windows.UTF16PtrFromString(name)
 	if err != nil || procDeleteAppContainerProfile.Find() != nil {
 		return
 	}
-	_, _, _ = procDeleteAppContainerProfile.Call(uintptr(unsafe.Pointer(n))) //nolint:gosec // the documented call shape
+	for try := range 3 {
+		if try > 0 {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if hr, _, _ := procDeleteAppContainerProfile.Call(uintptr(unsafe.Pointer(n))); uint32(hr) == 0 { //nolint:gosec // the documented call shape; an HRESULT is 32 bits
+			return
+		}
+	}
 }
 
 // containerAge is older than any run can be, so a container of that age belongs to a program that was killed before it could clean up.
+// A PC that slept for that long in the middle of a run is the exception: another Unravis may then delete the folder of that run. The worker
+// keeps its token, so it stays as confined as before, and it does not use the folder.
 const containerAge = time.Hour
+
+var lastSweep struct {
+	sync.Mutex
+	at time.Time
+}
+
+// sweepNow sweeps at the first start and then at most once in every containerAge.
+func sweepNow() {
+	lastSweep.Lock()
+	defer lastSweep.Unlock()
+	if lastSweep.at.IsZero() || time.Since(lastSweep.at) > containerAge {
+		sweepContainers()
+		lastSweep.at = time.Now()
+	}
+}
 
 // sweepContainers removes the containers that a killed Unravis left behind.
 func sweepContainers() {
@@ -122,6 +150,7 @@ func readConfinement(proc, job, file windows.Handle, sid *windows.SID) confineme
 	c.jobLimits, c.jobUI = readJob(job)
 	c.image = sameImage(proc, file)
 	const ( // PROCESS_MITIGATION_POLICY
+		addresses      = 1
 		dynamicCode    = 2
 		strictHandles  = 3
 		systemCalls    = 4
@@ -133,6 +162,7 @@ func readConfinement(proc, job, file windows.Handle, sid *windows.SID) confineme
 	has := func(policy, bits uint32) bool { return mitigation(proc, policy)&bits == bits }
 	// On, and neither a thread nor another process can take it off again.
 	c.noDynamic = mitigation(proc, dynamicCode)&(1|2|4) == 1
+	c.aslr = has(addresses, 1|4)
 	c.strictHandle = has(strictHandles, 1|2) // raise on an invalid handle, and that cannot be switched off
 	c.noWin32k = has(systemCalls, 1)
 	c.noFsctl = has(systemCalls, 4) || windows.RtlGetVersion().BuildNumber < fsctlBuild
@@ -236,6 +266,9 @@ func GrantWorkerAccess(dir string) error {
 	if err != nil {
 		return fmt.Errorf("reading the access list of the sandbox folder: %w", err)
 	}
+	var pin runtime.Pinner // the entry holds the SID as a number, which does not keep it in place
+	pin.Pin(sid)
+	defer pin.Unpin()
 	acl, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
 		AccessPermissions: windows.GENERIC_READ | windows.GENERIC_EXECUTE,
 		AccessMode:        windows.GRANT_ACCESS,

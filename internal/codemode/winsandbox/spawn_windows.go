@@ -46,7 +46,8 @@ const (
 	mitigations           = policyHeapTerminate | policyBottomUpASLR | policyHighEntropyASLR | policyStrictHandles | policyNoWin32k |
 		policyNoExtensions | policyNoDynamicCode | policyNoFonts | policyNoRemoteImage | policyNoLowImage | policySystem32First
 	// PROCESS_CREATION_MITIGATION_POLICY2_FSCTL_SYSTEM_CALL_DISABLE_ALWAYS_ON. Windows before build 22000 does not know it and refuses the
-	// whole list, so it is left out there; the container already leaves the worker no file to send a control code to.
+	// whole list, so it is left out there. On those builds the worker can send control codes to what it holds: its two pipes, NUL and the
+	// files of its own container.
 	policy2NoFsctl = 1 << 56
 )
 
@@ -57,11 +58,13 @@ type testHooks struct {
 	// ordinaryContainer makes a container that is not a less privileged one and that knows SystemRoot, which is what the socket library
 	// needs to work. The check before the start refuses it unless tamper lies about it.
 	ordinaryContainer bool
+	// capability is the one capability SID the container gets. The check before the start refuses it unless tamper lies about it.
+	capability *windows.SID
 }
 
 type securityCapabilities struct {
 	AppContainerSid *windows.SID
-	Capabilities    uintptr
+	Capabilities    *windows.SIDAndAttributes
 	CapabilityCount uint32
 	Reserved        uint32
 }
@@ -95,8 +98,9 @@ func (s *Spawner) supported() error {
 	return nil
 }
 
-// openWorker opens the worker so that nobody can write, rename or delete it while the handle is open, checks its hash, and returns the
-// real path of exactly that file (links resolved), so what was checked is what is started.
+// openWorker opens the worker so that nobody can open it for writing, rename or delete it while the handle is open, checks its hash, and
+// returns the real path of exactly that file (links resolved), so what was checked is what is started. It does not stop a program that
+// mapped the file for writing before this: such a program can already write in the install folder, and so replace Unravis itself.
 func (s *Spawner) openWorker() (*os.File, string, error) {
 	name, err := windows.UTF16PtrFromString(s.exe)
 	if err != nil {
@@ -149,7 +153,7 @@ func (s *Spawner) start(ctx context.Context) (_ *proc, err error) {
 	}
 	defer file.Close() //nolint:errcheck // read only; held until the process exists
 
-	sweepOnce.Do(sweepContainers)
+	sweepNow()
 	container, sid, err := newContainer()
 	if err != nil {
 		return nil, err
@@ -239,6 +243,10 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	if hooks.ordinaryContainer {
 		*packages = 0
 	}
+	if hooks.capability != nil {
+		caps.Capabilities = &windows.SIDAndAttributes{Sid: hooks.capability, Attributes: windows.SE_GROUP_ENABLED}
+		caps.CapabilityCount = 1
+	}
 	private, err := privateObject()
 	if err != nil {
 		return nil, err
@@ -306,7 +314,7 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 }
 
 // privateObject is the access list of the worker's process and thread: this user and the system, and no app container, so a worker cannot
-// open another one (or itself again, with more rights).
+// open another one (or itself by its number).
 func privateObject() (*windows.SecurityAttributes, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
@@ -320,8 +328,6 @@ func privateObject() (*windows.SecurityAttributes, error) {
 	sa.Length = uint32(unsafe.Sizeof(*sa))
 	return sa, nil
 }
-
-var sweepOnce sync.Once
 
 // proc is one worker process.
 type proc struct {

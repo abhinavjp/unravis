@@ -3,7 +3,9 @@
 // AppContainer token with no capability, so the worker has no network, no files of the user and no other process to talk to.
 //
 // Everything fails closed. The worker file must have the SHA-256 this program was built with, the process is created suspended, its real
-// token, job and mitigation policies are read back from Windows, and it is resumed only when every one of them is what was asked for.
+// token, job and mitigation policies are read back from Windows, and it is resumed only when each is what was asked for. Two things that are
+// asked for are not read back: that a damaged heap ends the process (Windows has no question for it) and the list of inherited handles
+// (TestWorkerHandleAudit looks at it).
 // The worker's own words about itself are never used. There is no way in this package to start the worker with less than that: the
 // restricted-token fallback of the spec (setting allowDegraded) is not built, and a PC without the LPAC sandbox is refused.
 package winsandbox
@@ -81,6 +83,7 @@ type confinement struct {
 	noFsctl      bool // or a Windows that does not have this one (before build 22000)
 	noChildren   bool
 	noDynamic    bool // arbitrary code guard
+	aslr         bool // bottom-up and high-entropy addresses
 	strictHandle bool
 	noExtensions bool
 	noFonts      bool
@@ -97,7 +100,8 @@ func (c confinement) check() error {
 		{"app container", c.appContainer}, {"less privileged app container", c.lpac}, {"no capabilities", c.capabilities == 0},
 		{"own container", c.ownContainer}, {"the pinned file", c.image}, {"job", c.inJob}, {"job limits", c.jobLimits},
 		{"job ui limits", c.jobUI}, {"win32k off", c.noWin32k}, {"file system controls off", c.noFsctl}, {"no child processes", c.noChildren},
-		{"no dynamic code", c.noDynamic}, {"strict handles", c.strictHandle}, {"no extension points", c.noExtensions},
+		{"no dynamic code", c.noDynamic}, {"random addresses", c.aslr},
+		{"strict handles", c.strictHandle}, {"no extension points", c.noExtensions},
 		{"no fonts", c.noFonts}, {"image load", c.imageLoad},
 	} {
 		if !l.on {

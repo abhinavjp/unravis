@@ -231,11 +231,12 @@ Order inside the area: BL-361 -> BL-360 -> BL-362 -> BL-364 -> BL-363 -> BL-365 
 
 - As built (2026-12-22, BL-366 and BL-367, not ticked; code `internal/codemode/winsandbox`). Differences from 3.7 and D6, all on the strict side or forced by Windows:
   - The LPAC check reads the token attribute `WIN://NOALLAPPPKG`. The class `TokenIsLessPrivilegedAppContainer` answers false for a real LPAC token on Server 2025; a test with real files shows the attribute is right.
-  - Each run has its own container `Unravis.CodeSandbox.v1.<random>`, deleted when the worker is gone (leftovers of a killed app are swept after an hour), so a run can neither reach nor leave anything for another. BL-368 has no profile to delete at uninstall.
+  - Each run has its own container `Unravis.CodeSandbox.v1.<random>`, deleted when the worker is gone (leftovers of a killed app are swept by a later start, once they are an hour old), so a run can neither reach nor leave anything for another. BL-368 has no profile to delete at uninstall.
   - The process and thread carry an access list for the user and the system only.
   - The environment holds `LOCALAPPDATA` with a value that names no user: Windows starts no container without it.
-  - Job limits, UI limits, the program file and the FSCTL switch are read back too. The FSCTL switch exists from Windows build 22000; older builds run without that one.
+  - Job limits, UI limits, the program file, random addresses and the FSCTL switch are read back too. Ending on a damaged heap is asked for but cannot be read back. The FSCTL switch exists from Windows build 22000; older builds run without that one.
   - `memPages` is 640 (40 MiB), taken at once: the script's 32 MiB heap is unchanged. The commit cap of D1 is 256 MiB after measuring on Server 2025: a trivial script peaks at 119 MiB, and at 128 MiB deep recursion and large answers hung the worker instead of ending with their code.
+  - `cmd/audit-explorer/codemode.go` imports `winsandbox` to hand the spawner to the broker (section 4 says otherwise); `internal/codemode` cannot, because `winsandbox` imports it.
   - No restricted-token fallback: without LPAC every run is `sandbox_unavailable`.
 
 ### BL-368 Installer and ACL
