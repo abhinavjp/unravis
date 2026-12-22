@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/casestore"
@@ -549,16 +550,138 @@ func bbJoin(a, b string) string {
 	return a + "." + b
 }
 
-func bbQueueLabel(q blackbox.HTTPQueue) string {
-	base := "Requests waiting in queue (pool " + q.Pool
+// bbQueueSites is the sites part of a pool's queue size label (BL-1045): ", used by site X", ", used by sites A and B" or
+// ", used by sites A, B and 3 more". The charts screen reads it back from the end of the label (web/src/lib/blackboxHttpPools.ts).
+func bbQueueSites(q blackbox.HTTPQueue) string {
 	if q.SitesMore > 0 {
-		return base + ", used by sites " + strings.Join(q.Sites, ", ") + " and " + strconv.Itoa(q.SitesMore) + " more)"
+		return ", used by sites " + strings.Join(q.Sites, ", ") + " and " + strconv.Itoa(q.SitesMore) + " more"
 	}
 	if len(q.Sites) == 1 {
-		return base + ", used by site " + q.Sites[0] + ")"
+		return ", used by site " + q.Sites[0]
 	}
 	last := len(q.Sites) - 1
-	return base + ", used by sites " + strings.Join(q.Sites[:last], ", ") + " and " + q.Sites[last] + ")"
+	return ", used by sites " + strings.Join(q.Sites[:last], ", ") + " and " + q.Sites[last]
+}
+
+// bbHTTPQueueFields are the HTTP.sys queue counters of one app pool (BL-1003 P-02), in the order the answer gives them: each
+// pool's size first, so the doors' 40-line cut keeps the size of every pool for up to 37 pools. The name is plain words and
+// the Perfmon counter in brackets; the detail says what 0 or a missing value means. None carries the pipeline-mode note: Microsoft
+// documents the always-0 reading for the ASP.NET application queue only (BL-1003 D-2), and that line's label keeps it.
+var bbHTTPQueueFields = []struct{ field, name, detail string }{
+	{"currentQueueSize", "Requests waiting in the queue (CurrentQueueSize)", "0 means nothing was waiting."},
+	{"maxQueueItemAge", "Oldest waiting request (MaxQueueItemAge)", "No value while nothing is waiting."},
+	{"rejectedRequests", "Requests turned away (RejectedRequests)", ""},
+	{"arrivalRate", "New requests arriving (ArrivalRate)", ""},
+}
+
+// bbHTTPPoolKey splits a per-pool line http.<pool>.<field>. A pool name may hold dots, so the field is after the last dot.
+// ok is false for the group's machine-wide lines (http.<field>) and every other key.
+func bbHTTPPoolKey(key string) (pool, field string, ok bool) {
+	rest, isHTTP := strings.CutPrefix(key, "http.")
+	i := strings.LastIndex(rest, ".")
+	if !isHTTP || i <= 0 {
+		return "", "", false
+	}
+	return rest[:i], rest[i+1:], true
+}
+
+// bbHTTPFieldRank is the place of a per-pool field: the queue counters in bbHTTPQueueFields order, then every other field (the
+// pool manager's own counters, BL-1153).
+func bbHTTPFieldRank(field string) int {
+	for i, f := range bbHTTPQueueFields {
+		if f.field == field {
+			return i
+		}
+	}
+	return len(bbHTTPQueueFields)
+}
+
+// bbHTTPLess orders two http keys: the machine-wide lines first, then the per-pool lines field by field across all pools
+// (every size, every oldest age, every turned away, every arrival, then the pool manager's fields by name), pools in name order
+// inside each field (BL-1003 REQ-002).
+func bbHTTPLess(a, b string) bool {
+	_, aTotal := bbSeriesLabels[a]
+	_, bTotal := bbSeriesLabels[b]
+	if aTotal != bTotal {
+		return aTotal
+	}
+	ap, af, aPool := bbHTTPPoolKey(a)
+	bp, bf, bPool := bbHTTPPoolKey(b)
+	if aPool != bPool {
+		return bPool
+	}
+	if !aPool {
+		return a < b
+	}
+	if ra, rb := bbHTTPFieldRank(af), bbHTTPFieldRank(bf); ra != rb {
+		return ra < rb
+	}
+	if af != bf {
+		return af < bf
+	}
+	return ap < bp
+}
+
+// bbHTTPPoolNames gives each pool of the http keys the name its labels show: the recorded name without control characters,
+// invisible format characters (unicode.Cf: a zero-width space, a right-to-left override) and surrounding spaces (BL-1003
+// REQ-006); a name left blank is shown quoted with its characters escaped, so a pool named only of spaces reads "   ". Two pools whose shown names are equal ignoring letter case (two pools that differ
+// only by case are already one pool, review R-19; "Orders" and "orders " are two) would get equal labels, so the later one in
+// name order gets " (2)", the next " (3)" (REQ-020). The keys are not changed.
+func bbHTTPPoolNames(keys []string) map[string]string {
+	pools := map[string]bool{}
+	for _, k := range keys {
+		if p, _, ok := bbHTTPPoolKey(k); ok {
+			pools[p] = true
+		}
+	}
+	shown := make(map[string]string, len(pools))
+	taken := map[string]bool{}
+	for _, p := range slices.Sorted(maps.Keys(pools)) {
+		base := strings.TrimSpace(strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+				return -1
+			}
+			return r
+		}, p))
+		if base == "" {
+			base = strings.Trim(strconv.QuoteToASCII(p), `"`)
+			if strings.TrimSpace(base) == "" {
+				base = strconv.QuoteToASCII(p)
+			}
+		}
+		name := base
+		for n := 2; taken[strings.ToLower(name)]; n++ {
+			name = base + " (" + strconv.Itoa(n) + ")"
+		}
+		taken[strings.ToLower(name)] = true
+		shown[p] = name
+	}
+	return shown
+}
+
+// bbHTTPPoolLabel is the label of a per-pool http line: "<plain name> (<Perfmon name>), pool <pool>. <detail>" for a queue
+// counter, and the pool manager's own labels (bbSeriesFieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
+// When the recorder knows the sites of a pool, its size line keeps BL-1045's label exactly, "Requests waiting in queue (pool P,
+// used by site S)": the charts screen shows that label (an http label holding "(pool ") cut at 120 characters and reads the
+// sites back from its end, so a longer start would cut the site off. It is the one exception to BL-1003 REQ-005 (notes.md).
+// ok is false for a field with no label.
+func bbHTTPPoolLabel(field, pool string, sites *blackbox.HTTPQueue) (string, bool) {
+	if r := bbHTTPFieldRank(field); r < len(bbHTTPQueueFields) {
+		f := bbHTTPQueueFields[r]
+		if sites != nil && field == "currentQueueSize" {
+			return "Requests waiting in queue (pool " + pool + bbQueueSites(*sites) + ")", true
+		}
+		label := f.name + ", pool " + pool
+		if f.detail != "" {
+			label += ". " + f.detail
+		}
+		return label, true
+	}
+	g := bbSeriesFieldLabels["http"]
+	if l, ok := g.fields[field]; ok {
+		return l[0] + " (" + g.who + " " + pool + "): " + l[1], true
+	}
+	return "", false
 }
 
 // bbVolumesGroup is the group of the per-drive free space lines (volumes.<letter>.p and volumes.<letter>.f).
@@ -791,11 +914,13 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	var prev *blackbox.Sample
 	var times []time.Time
 	var hostBreaks []bbSeriesGap
-	var lastHost time.Time // the newest sample that read the host
-	hostRun := false       // samples whose host read was slow follow lastHost
+	var lastHost time.Time                // the newest sample that read the host
+	var deadlockCounter bbDeadlockCounter // BL-1004: the host's deadlock counter readings, for the deadlock-seen markers
+	hostRun := false                      // samples whose host read was slow follow lastHost
 	for sp := range each {
 		s := *sp
 		times = append(times, s.T)
+		deadlockCounter.observe(s.T, s.SQLHost)
 		if s.HostSkipped() {
 			hostRun = !lastHost.IsZero()
 		} else {
@@ -938,16 +1063,12 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	sort.Slice(keys, func(i, j int) bool {
 		a, b := keys[i], keys[j]
 		if strings.HasPrefix(a, "http.") && strings.HasPrefix(b, "http.") {
-			// Keep machine totals reachable even when per-pool lines fill the
-			// CLI and MCP response limit.
-			_, aTotal := bbSeriesLabels[a]
-			_, bTotal := bbSeriesLabels[b]
-			if aTotal != bTotal {
-				return aTotal
-			}
+			// Keep machine totals and every pool's size reachable even when per-pool lines fill the CLI and MCP response limit.
+			return bbHTTPLess(a, b)
 		}
 		return a < b
 	})
+	poolNames := bbHTTPPoolNames(keys)
 	lines := make([]bbSeriesLine, 0, len(keys))
 	for _, k := range keys {
 		label, ok := bbSeriesLabels[k]
@@ -956,8 +1077,14 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 			if l, ok := sqlLabels[k]; ok {
 				label = l
 			}
-			if q, ok := queueSites[k]; ok {
-				label = bbQueueLabel(q)
+			if pool, field, isPool := bbHTTPPoolKey(k); isPool {
+				var sites *blackbox.HTTPQueue
+				if q, ok := queueSites[k]; ok {
+					sites = &q
+				}
+				if l, ok := bbHTTPPoolLabel(field, poolNames[pool], sites); ok {
+					label = l
+				}
 			} else if v, ok := bbVolumeLabel(k); ok {
 				label = v
 			} else if w := blackbox.SQLLineLabel(k); w != "" { // the SQL extras say in plain words what each number is
@@ -1088,6 +1215,12 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		}
 		marks = append(marks, bbSeriesMarker{T: ev.T.UTC(), Kind: ev.Kind, Detail: ev.Detail})
 	}
+	// BL-1004: deadlock markers from the file times and the host counter, one per deadlock, then every marker in time order.
+	deadlocks := bbDeadlockMarks(sqlIn, &deadlockCounter, win, time.Duration(m.CadenceSeconds())*time.Second, bbSQLFileInstance(m.Probe))
+	marks = append(marks, deadlocks.marks...)
+	sort.SliceStable(marks, func(i, j int) bool { return marks[i].T.Before(marks[j].T) })
+	sqlPart := bbSQLSummary(sqlIn)
+	deadlocks.fill(sqlPart)
 
 	groups := make([]bbSeriesGroupCover, 0, len(bbSeriesGroups))
 	for _, g := range bbSeriesGroups {
@@ -1100,7 +1233,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
 		Samples: len(times), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
-		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: bbSQLSummary(sqlIn),
+		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: sqlPart,
 	}
 	if len(times) > 0 {
 		f, l := times[0].UTC(), times[len(times)-1].UTC()

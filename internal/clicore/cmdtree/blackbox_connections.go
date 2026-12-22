@@ -398,7 +398,7 @@ func (st *state) addBlackboxConnections(group *cobra.Command) {
 func (st *state) connectionsCmd() *cobra.Command {
 	g := &cobra.Command{Use: "connections", Short: "The saved database connections of the Blackbox (names only, never a password)", Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error { return st.groupHelp(c) }}
-	g.AddCommand(connectionsListSpec.command(st), st.connectionsSaveCmd(), st.connectionsForgetCmd())
+	g.AddCommand(connectionsListSpec.command(st), st.connectionsSaveCmd(), st.connectionsForgetCmd(), st.connectionsGrantScriptCmd(), st.connectionsAccessCheckCmd())
 	return g
 }
 

@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-18.1"
+_TABLE_REV = "2026-12-22.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -90,6 +90,8 @@ _READERS = {
         "optional": _LOG_OPTIONAL, "fixed": _LOG_OUT,
     },
     "diag_status": {"argv": ("ops", "diag", "status"), "fixed": _LOG_OUT},
+    # The Blackbox doctor (BL-1100): the reader runs it in its own process; it starts no other program.
+    "doctor": {"argv": ("ops", "doctor"), "fixed": _LOG_OUT},
     "diag_bundle": {
         "argv": ("ops", "diag", "bundle"),
         "params": {"lines_per_log": ("--lines-per-log", range(1, 201))},
@@ -1194,6 +1196,11 @@ def diag_status(**kwargs):
 @_endpoint
 def diag_bundle(lines_per_log=None, **kwargs):
     """Read the findings and the newest scrubbed lines of every readable log."""
+
+
+@_endpoint
+def doctor(**kwargs):
+    """Check what the Blackbox recorder on this server needs, and how to fix it."""
 
 
 @_endpoint
