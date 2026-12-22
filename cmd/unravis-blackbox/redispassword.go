@@ -79,7 +79,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisTLSUntrusted: "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
 	reasonRedisTLSInvalid:   "The certificate is expired or not valid yet. Nothing was saved.",
 	reasonRedisTLSRefused:   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
-	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. Nothing was saved.",
+	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this machine, not on a network drive, not itself a link and not a OneDrive online-only file. Copy it to a local folder and give that path. Nothing was saved.",
 	reasonRedisCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	reasonRedisTLSMode:      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
 	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
