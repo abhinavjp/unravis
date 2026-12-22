@@ -35,11 +35,13 @@ assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated fil
   const pull = ref => () => [{ merged_at: 'x', merge_commit_sha: 'm', base: { ref } }];
   assert.equal(promotedSource('o/r', 'm', run('t1'), pull('master')), 'dev');
   assert.equal(promotedSource('o/r', 'm', run('t1'), pull('develop')), 'm');
-  assert.equal(promotedSource('o/r', 'm', run('t2'), pull('master')), 'm');
+  assert.throws(() => promotedSource('o/r', 'm', run('t2'), pull('master')));
   assert.throws(() => promotedSource('o/r', 'm', run('t1'), () => { throw new Error('503'); }));
   const judged = sourceOf => checkRelease({ base: 'a', head: 'm', repo: 'o/r', sourceOf, bodyOf: () => '',
     run: cmd => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : cmd === 'log' ? 'c1' : '+changed') }).length;
-  assert.equal(judged(() => { throw new Error('503'); }), 1, 'gh error: an uncited edit still fails');
+  assert.equal(judged(() => { throw new Error('503'); }), 1, 'gh error: fails');
+  assert.equal(checkRelease({ base: 'a', head: 'm', repo: 'o/r', sourceOf: () => { throw new Error('503'); }, bodyOf: () => '',
+    run: cmd => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : cmd === 'log' ? 'c1' : '+cmsg_0154i2a1DFEjyop1DCimMhQMabc') }).length, 1, 'gh error: one inline cite in the squashed diff does not cover the file');
   assert.equal(judged(() => 'dev'), 1, 'a promotion containing an uncited edit still fails');
 }
 // Release range: every commit that changed the file must be cited by itself, in its added lines or in its own merged PR body.
