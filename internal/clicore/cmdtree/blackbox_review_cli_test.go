@@ -99,3 +99,28 @@ func TestBlackboxEventsTablePrintsTheRowLists(t *testing.T) {
 		}
 	}
 }
+
+// BL-1059: the events table prints the SQL error log rows (time, instance, kind, number, severity, count, repeated hour) and never a planted message.
+func TestBlackboxEventsTablePrintsTheErrorLog(t *testing.T) {
+	d := newBBDash()
+	d.serie["rows"] = map[string]any{
+		"errorLog": []any{
+			map[string]any{"t": "2026-12-01T10:05:00Z", "instance": "MSSQLSERVER", "kind": "error", "number": 823, "severity": 24, "state": 2, "count": 3, "message": "PLANTED-MSG"},
+			map[string]any{"t": "2026-12-01T10:06:00Z", "instance": "MSSQLSERVER", "kind": "message", "number": 17890, "count": 1, "meaning": "SQL Server memory paged out", "repeatedHour": true},
+		},
+		"counts": map[string]any{"errorLog": 2},
+	}
+	o := newBBOwner(t, d)
+	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"SQL Server error log events", "MSSQLSERVER", "823", "24", "memory paged out", "repeated hour"} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("missing %q:\n%s", want, r.out)
+		}
+	}
+	if strings.Contains(r.out, "PLANTED-MSG") {
+		t.Errorf("table holds the planted message:\n%s", r.out)
+	}
+}

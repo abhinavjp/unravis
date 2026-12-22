@@ -593,7 +593,8 @@ try {
     . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
-    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs') {
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/release') | Out-Null
+    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs', 'tools/release/backlog-parser.mjs') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
     }
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''

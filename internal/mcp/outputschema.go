@@ -114,7 +114,7 @@ var stableTypes = map[string]map[string]any{
 		"start": jsonType("string"), "end": jsonType("string"), "eventIds": jsonType("array"), "dumps": jsonType("array"), "gaps": jsonType("array"), "markers": jsonType("array"),
 		"hostBreaks": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
-		"slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
+		"errorLog": jsonType("array"), "slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
 	},
 	"blackbox_get_diagnostics": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
@@ -132,7 +132,7 @@ var stableTypes = map[string]map[string]any{
 	},
 	"blackbox_get_suspects": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
-		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "links": jsonType("array"), "ruledOut": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_list_items": {"areas": jsonType("array"), "note": jsonType("string")},
 	"blackbox_get_record": {

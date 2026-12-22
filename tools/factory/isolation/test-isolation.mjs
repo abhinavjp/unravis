@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, submit } from './isolation.mjs';
+import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
 import { launchOne, readSecrets, requestProblem, workerEnv } from './launcher.mjs';
 import { runChecks } from './probe.mjs';
 
@@ -102,7 +103,7 @@ test('probe result: needed fresh, for this account, every check passed and every
 
 test('independent review and runtime copy are bound to HEAD', () => {
   const tree = 'a'.repeat(40);
-  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40) };
+  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/cli-usage.mjs': 'u'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40) };
   const review = { verdict: 'pass', independent: true, reviewer: 'security reviewer', hashes };
   const fake = (files) => (cmd, args) => {
     const key = args.join(' ');
@@ -131,18 +132,23 @@ test('isolation status fails closed until every check passes', () => {
     fs.writeFileSync(path.join(wroot, 'runtime', 'worker.json'), JSON.stringify(w));
     const facts = () => ({ ...goodFacts(), execute: [w.node], arguments: [path.join(wroot, 'runtime', 'launcher.mjs')] });
     const tree = 't'.repeat(40);
+    let l2r = 'DISABLED';
     const run = (cmd, args) => {
+      if (cmd === 'fsutil') return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
       if (args[0] === 'hash-object') return { status: 0, stdout: `h-${path.basename(args.at(-1))}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
       if (args[0] === 'show') return { status: 0, stdout: JSON.stringify({ verdict: 'pass', independent: true, reviewer: 'r',
-        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree } }) };
+        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/cli-usage.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree } }) };
       return { status: 1, stdout: '' };
     };
     const status = () => isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts });
     assert.match(status().problem, /no probe result/u);
     fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), JSON.stringify(goodProbe()));
     assert.equal(status().problem, null);
+    l2r = 'ENABLED';
+    assert.match(status().problem, /local-to-remote .* enabled/u);
+    l2r = 'DISABLED';
     assert.match(isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts: () => null }).problem, /could not be read/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
@@ -191,4 +197,30 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
   assert.deepEqual(failing({ canCreate: (p) => p === 'C:\\tools' }), ['cannot plant in C:\\tools']);
   assert.deepEqual(failing({ canWrite: () => true }), ['cannot write C:\\Users\\Owner', 'cannot write D:\\secret', 'cannot plant in D:\\Scratch\\node', 'cannot plant in C:\\tools', 'cannot write inbox', 'cannot write runtime']);
   assert.deepEqual(failing({ cmd: () => `"x","S-1-5-21-owner"` }), ['runs as the worker account']);
+});
+
+const SAMPLE = (l2r) => `Local-to-local symbolic link evaluation is: ENABLED\r\nLocal-to-remote symbolic link evaluation is: ${l2r}\r\nRemote-to-local symbolic link evaluation is: DISABLED\r\nRemote-to-remote symbolic link evaluation is: DISABLED\r\n`;
+
+test('SymlinkEvaluation: real output parsed; enabled is a problem, disabled passes, garbled or unreadable fails closed', () => {
+  assert.deepEqual(parseSymlinkEvaluation(SAMPLE('ENABLED')), { l2l: true, l2r: true, r2l: false, r2r: false });
+  assert.deepEqual(parseSymlinkEvaluation(SAMPLE('DISABLED')), { l2l: true, l2r: false, r2l: false, r2r: false });
+  for (const bad of ['', null, 'garbage', 'Local-to-remote symbolic link evaluation is: ENABLED', SAMPLE('MAYBE'), `${SAMPLE('DISABLED')}extra line: ENABLED`,
+    SAMPLE('DISABLED').split('\r\n').reverse().join('\r\n'), 'Lokal-zu-lokal: ENABLED\nLokal-zu-remote: DISABLED\nA: DISABLED\nB: DISABLED']) {
+    assert.equal(parseSymlinkEvaluation(bad), null, String(bad));
+  }
+  const run = (text, status = 0) => () => ({ status, stdout: text });
+  assert.match(linkProblem(run(SAMPLE('ENABLED'))), /is enabled .*-HardenLinks/u);
+  assert.equal(linkProblem(run(SAMPLE('DISABLED'))), null);
+  assert.match(linkProblem(run('garbage')), /cannot be read/u);
+  assert.match(linkProblem(run(SAMPLE('DISABLED'), 5)), /cannot be read/u);
+  assert.match(linkProblem(() => { throw new Error('x'); }), /cannot be read/u);
+});
+
+test('status requires link hardening: a machine that passes everything else still fails while L2R is enabled', () => {
+  const calls = [];
+  const info = hardeningInfo((cmd) => { calls.push(cmd); return { status: 0, stdout: 'STATE : 4  RUNNING' }; });
+  assert.match(info[0], /WebClient service: running .*left alone/u);
+  assert.deepEqual(calls, ['sc.exe']); // informational: only a query, nothing changed
+  assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
+  assert.match(hardeningInfo(() => { throw new Error('x'); })[0], /unknown/u);
 });

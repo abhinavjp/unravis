@@ -178,7 +178,7 @@ func (s *Sink) label(cat string) (string, error) {
 
 func (s *Sink) inWindow(start, end time.Time) bool {
 	w := s.opts.Window
-	return (w.From.IsZero() || !end.Before(w.From)) && (w.To.IsZero() || !start.After(w.To))
+	return (w.From.IsZero() || !end.Before(w.From)) && !w.PastEnd(start)
 }
 
 func fmtNum(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

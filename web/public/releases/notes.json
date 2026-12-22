@@ -2,6 +2,46 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.98",
+      "date": "2026-12-21",
+      "headline": "Week charts now use far less memory",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "A week chart now runs up to the latest recording instead of stopping early."
+        },
+        {
+          "label": "Memory",
+          "text": "Opening a week chart no longer makes the app grab a large amount of memory at once, so the computer stays calmer while you look back."
+        }
+      ],
+      "changes": [
+        "BL-108, BL-121: CLI test that reads the disk and CPU figures back; Path and Test on the ticked lines",
+        "BL-121: named CLI test for held-back rates and uncapped gauges; one Test file per ticked line",
+        "factory: start product-musts-b",
+        "factory: sync gates for product-musts-b",
+        "factory: start bl-aud-075-stream",
+        "factory: sync gates for bl-aud-075-stream",
+        "fix(factory): worker task uses password logon; skip deny entries already in place",
+        "test: retry replenish temp clean-up (git can still be writing .git)",
+        "BL-1171: release pre-flight judges the whole Blackbox expectations tree",
+        "BL-1171: record path and test for the tick",
+        "BL-1171: name the Go test for the tick",
+        "BL-1171: test that the checks run in the fast gate and release",
+        "BL-1171: tie the new test to the files it reads",
+        "test: a failed temp clean-up no longer fails the replenish test",
+        "BL-none: stale-locator test uses a private instance name",
+        "Re-run checks after PR body fix",
+        "BL-1239: release self-test fixture copies backlog-parser.mjs, so develop push runs are green again",
+        "Roll rc.98 scope forward: 72 unfinished item(s) to rc.99",
+        "What's new note for the week chart and memory fix",
+        "BL-none: prototype pipeline step 14, an approved prototype is the versioned definitive UX spec",
+        "BL-1239: rc slot opens the What's new notes pull request even when the pre-flight table cuts the message, and names the failing check in a refusal",
+        "Prototype evidence gate: spec-check refuses stale baselines, empty backend traces and undeclared redesigns",
+        "BL-none: rc slot completeness refusal shows the checker's reason; R4 evidence note 21 Dec"
+      ]
+    },
+    {
       "version": "0.1.0-rc.97",
       "date": "2026-12-20",
       "headline": "Clearer answers about past recordings",

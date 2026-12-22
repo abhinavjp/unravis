@@ -7,7 +7,9 @@
     "dir": {"type": "string", "maxLength": 1024, "description": "Exactly a folder saved for this server for that kind (a folder inside one is not accepted for a plan)"},
     "machine": {"type": "string", "maxLength": 1024, "description": "The Salt machine (minion id) to read; needed only for a server that lists more than one"},
     "pattern": {"type": "string", "description": "File name patterns separated by |, for example u_ex*.log|*.txt; empty takes every file"},
-    "sinceHours": {"type": "integer", "minimum": 0, "maximum": 8784, "description": "Only files written in the last so many hours; 0 or left out means no limit"}}},
+    "sinceHours": {"type": "integer", "minimum": 0, "maximum": 8784, "description": "Only files written in the last so many hours; 0 or left out means no limit. Not with from and to"},
+    "from": {"type": "string", "maxLength": 40, "description": "Start of an absolute window: UTC RFC 3339 with its zone, included. Give with to, instead of sinceHours"},
+    "to": {"type": "string", "maxLength": 40, "description": "End of the window: UTC RFC 3339 with its zone, not included; after from, within 366 days, not in the future"}}},
   "output": {"type": "object", "required": ["id", "machine", "kind", "dir", "fits", "problem", "bytes", "fileCount", "files", "skippedCount", "skipped", "limits", "truncated", "note"], "properties": {
     "id": {"type": "string"}, "machine": {"type": "string"}, "kind": {"type": "string"}, "dir": {"type": "string"},
     "fits": {"type": "boolean"}, "problem": {"type": "string", "description": "Why it does not fit; empty when it fits"}, "bytes": {"type": "integer"}, "fileCount": {"type": "integer"},
@@ -15,7 +17,8 @@
     "skippedCount": {"type": "integer"},
     "skipped": {"type": "array", "items": {"type": "object", "required": ["name", "reason"], "properties": {"name": {"type": "string"}, "reason": {"type": "string"}}}},
     "limits": {"type": "object", "required": ["perFileBytes", "perJobBytes", "maxFiles"], "properties": {"perFileBytes": {"type": "integer"}, "perJobBytes": {"type": "integer"}, "maxFiles": {"type": "integer"}}},
-    "truncated": {"type": "boolean"}, "note": {"type": "string"}}},
+    "truncated": {"type": "boolean"}, "note": {"type": "string"},
+    "window": {"type": "object", "description": "Present for from and to: the window in UTC and the rule used to choose files", "properties": {"from": {"type": "string"}, "to": {"type": "string"}, "rule": {"type": "string"}}}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
   "examples": [{"command": "unravis servers plan --id srv-0123456789abcdef01234567 --kind iis --dir D:\\Logs\\IIS --since-hours 24"}, {"command": "unravis servers plan --id srv-0123456789abcdef01234567 --machine web-01 --kind blackbox --dir /var/log/blackbox -o json"}]
 }

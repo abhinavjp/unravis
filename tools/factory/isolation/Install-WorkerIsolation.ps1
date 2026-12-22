@@ -15,11 +15,14 @@
   6. Optionally stores the worker's OWN Claude credential (a dedicated API key, or a token) in home\claude.env, readable only by
      the worker. Typed hidden; never the owner's sign-in.
   7. Registers \Unravis\Unravis-Worker (principal: the worker, password logon, limited) and lets the owner start it.
+  8. Sets `fsutil behavior set SymlinkEvaluation L2R:0` (local links to remote paths are not followed), idempotent, before and after printed.
+     Revert: `fsutil behavior set SymlinkEvaluation L2R:1`. The WebClient service is not touched. Uninstall leaves the setting alone.
   It does not enable replenishment, raise the autonomy level or touch any other task.
 
 .EXAMPLE
   pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1                     # install
   pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1 -RefreshRuntime     # after a reviewed change to launcher/probe
+  pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1 -HardenLinks                # only the link setting (8.), also after -RefreshRuntime
   pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1 -Uninstall          # remove account, task, deny entries, folder
 #>
 [CmdletBinding()]
@@ -33,6 +36,7 @@ param(
   [string[]]$ExtraPath = @(),
   [ValidateSet('OAuthToken', 'ApiKey', 'None')][string]$Credential = 'OAuthToken',
   [switch]$RefreshRuntime,
+  [switch]$HardenLinks,
   [switch]$Uninstall
 )
 $ErrorActionPreference = 'Stop'
@@ -113,6 +117,21 @@ function Copy-Runtime {
   }
 }
 
+# A link the worker plants in a folder the owner reads must never make the owner's process connect to a remote host: Windows follows
+# local-to-remote links unless this is off. Idempotent; prints before and after; fails if it did not take. Only L2R is changed.
+function Set-LinkHardening {
+  $query = { (& fsutil.exe behavior query SymlinkEvaluation) -join ' ' }
+  $before = & $query
+  Write-Host "SymlinkEvaluation before: $before"
+  if ($before -match 'Local-to-remote symbolic link evaluation is: DISABLED') { Write-Host 'Local-to-remote link evaluation already disabled; nothing changed.'; return }
+  & fsutil.exe behavior set SymlinkEvaluation L2R:0 | Out-Null
+  if ($LASTEXITCODE) { throw 'fsutil behavior set SymlinkEvaluation L2R:0 failed' }
+  $after = & $query
+  Write-Host "SymlinkEvaluation after:  $after"
+  if ($after -notmatch 'Local-to-remote symbolic link evaluation is: DISABLED') { throw 'local-to-remote link evaluation is still enabled' }
+  Write-Host 'Disabled. To revert: fsutil behavior set SymlinkEvaluation L2R:1'
+}
+
 if ($Uninstall) {
   $sid = Get-WorkerSid
   Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
@@ -132,7 +151,10 @@ if ($Uninstall) {
   return
 }
 
+if ($HardenLinks) { Set-LinkHardening }
 if ($RefreshRuntime) { Copy-Runtime; Write-Host 'Runtime refreshed from HEAD. Run the probe again.'; return }
+if ($HardenLinks) { return }
+Set-LinkHardening
 
 # Tools the worker may run: not from the owner's profile (denied to it), except claude.exe, which is copied into runtime.
 $tool = { param($name) (Get-Command $name -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }

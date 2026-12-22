@@ -433,7 +433,8 @@ function Invoke-SlotHandOff {
         Save-LastOutput 'promote check' $chk
         if ($chk.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
         if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
-        if ($chk.Code -eq 1 -and $Auto.AutoRoll -and @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragments" }).Count) { return (Invoke-NotesPr $wt $prev $g) }
+        # The pre-flight prints this refusal inside a table whose cell is cut with '...' ("...docs/whatsnew/fragment..."), so match the part that always survives.
+        if ($chk.Code -eq 1 -and $Auto.AutoRoll -and @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragment" }).Count) { return (Invoke-NotesPr $wt $prev $g) }
         if ($chk.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'promote check' $chk) '' $prev $g) }
     }
     $fArgs = @('tools/release/rc-cadence.mjs', 'freeze', '--sha', $g, '--previous', $prev, '--work-tree', $wt, '--repo', $script:Cfg.Repo, '--state-dir', $Auto.FactoryStateDir)
@@ -676,6 +677,9 @@ function Save-LastOutput {
 function Get-RunFailure {
     param([string]$Name, $Run)
     $why = if ($Run.Last) { Format-OneLine $Run.Last 300 } else { "exit code $($Run.Code)" }
+    # A pre-flight table ends with "see table above": name the failing check rows instead, so the status says what failed.
+    $rows = @($Run.Tail | Where-Object { $_ -match '^\S.*\|\s*FAIL\s*\|' } | Select-Object -First 3)
+    if ($rows.Count) { $why = Format-OneLine (($rows | ForEach-Object { ($_ -replace '\s*\|\s*', ': ' -replace ': FAIL: ', ' failed: ') }) -join ' ; ') 300 }
     return "${Name}: $why"
 }
 

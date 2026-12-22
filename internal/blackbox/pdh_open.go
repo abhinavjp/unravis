@@ -52,3 +52,6 @@ func notApplicableReason(err error) string {
 	}
 	return ""
 }
+
+// iisAbsentFn says whether this PC positively has no IIS. A seam so tests need no registry; real recorders use the platform answer (BL-1230).
+var iisAbsentFn = platformIISAbsent

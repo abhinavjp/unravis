@@ -175,7 +175,7 @@
             "name": "query",
             "type": "object",
             "required": true,
-            "description": "The comparison to run: one to eight sources, the current period and the reference period, and optional filters."
+            "description": "The comparison to run: one to eight sources, the current period and the reference period and optional filters. bucketSeconds 0 picks the chart slot width from the window."
           },
           {
             "name": "query.baselineEnd",
@@ -191,7 +191,7 @@
           },
           {
             "name": "query.bucketSeconds",
-            "type": "integer 10-86400",
+            "type": "integer 0-86400",
             "required": true
           },
           {
@@ -330,6 +330,12 @@
             "description": "Optional record filter: only these client IP addresses. IP values are never returned unless audit_get_breakdown is called with includeIp true. Needs the operator switch --mcp-allow-identifiers; otherwise the call is refused"
           },
           {
+            "name": "last",
+            "type": "string",
+            "required": false,
+            "description": "A recent window by length, such as 30m, 4h or 2d (1 minute to 7 days): the current period is the last of that length ending now and the reference is the period of the same length just before it, chosen for you. With last, the query's start, end, baselineStart and baselineEnd are replaced (send the same placeholder times if your client requires them; the answer's window block shows the real ones). The window is half open, in UTC: the start is included and the end is not included."
+          },
+          {
             "name": "limit",
             "type": "integer 1-100",
             "required": false,
@@ -340,6 +346,12 @@
             "type": "enum impact|p95_delta_ms|p95_ratio|current_count",
             "required": false,
             "description": "Group ranking, highest first. Defaults to impact (Extra waiting): the change in mean duration times the current request count. Groups without a value sort last."
+          },
+          {
+            "name": "zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone name such as Europe/Paris. Only adds local times to the answer's window block; every bound stays the same UTC instant, and times you give are not read in it."
           }
         ],
         "example": {
@@ -713,7 +725,7 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "groups",
@@ -725,7 +737,7 @@
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -781,13 +793,13 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -833,13 +845,13 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -885,25 +897,25 @@
             "name": "end",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "start",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": true,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "compareEnd",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": false,
-            "description": "Comparison end of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Comparison end of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "compareStart",
             "type": "datetime (RFC3339, explicit Z or offset)",
             "required": false,
-            "description": "Comparison start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC."
+            "description": "Comparison start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or 2026-12-01T13:00:00+04:00 (converted to UTC). A time without a zone is refused, never read as UTC. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "host",
@@ -1577,6 +1589,12 @@
             "description": "What the pull is for; the folder must be saved under the matching kind: blackbox, iis, redis, sqlserver (saved as sql) or applog (saved as other)"
           },
           {
+            "name": "from",
+            "type": "string",
+            "required": false,
+            "description": "Start of an absolute window, UTC, RFC 3339 with its zone (like 2026-12-06T10:00:00Z); included. Give with to, instead of sinceHours. A time with no zone is refused"
+          },
+          {
             "name": "machine",
             "type": "string",
             "required": false,
@@ -1592,7 +1610,13 @@
             "name": "sinceHours",
             "type": "integer 0-8784",
             "required": false,
-            "description": "Only files written in the last so many hours; 0 or left out means no limit"
+            "description": "Only files written in the last so many hours; 0 or left out means no limit. Not with from and to"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": false,
+            "description": "End of an absolute window, UTC, RFC 3339 with its zone; not included; after from, at most 366 days after it, not in the future"
           }
         ],
         "example": {
@@ -1751,7 +1775,7 @@
             "name": "from",
             "type": "string",
             "required": false,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "sources",
@@ -1802,7 +1826,7 @@
             "name": "from",
             "type": "string",
             "required": false,
-            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days."
+            "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T06:00:00Z. Give both from and to, or neither (then the hour before now, as the screen does). At most 186 days. The window is half open, in UTC: the start is included and the end is not included."
           },
           {
             "name": "sources",
@@ -3200,7 +3224,7 @@
       },
       {
         "path": "audit compare",
-        "usage": "unravis audit compare --source ID --start T --end T --baseline-start T --baseline-end T",
+        "usage": "unravis audit compare --source ID [--last LENGTH | --start T --end T --baseline-start T --baseline-end T]",
         "summary": "Compare the timing of every API between a period and a baseline period",
         "readOnly": true,
         "needs": [
@@ -3209,34 +3233,10 @@
         ],
         "args": [
           {
-            "name": "--baseline-end",
-            "type": "string",
-            "required": true,
-            "description": "end of the baseline period (RFC 3339)"
-          },
-          {
-            "name": "--baseline-start",
-            "type": "string",
-            "required": true,
-            "description": "start of the baseline period (RFC 3339)"
-          },
-          {
-            "name": "--end",
-            "type": "string",
-            "required": true,
-            "description": "end of the period (RFC 3339)"
-          },
-          {
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
             "description": "source id (repeat for more, 1 to 8)"
-          },
-          {
-            "name": "--start",
-            "type": "string",
-            "required": true,
-            "description": "start of the period (RFC 3339)"
           },
           {
             "name": "--action",
@@ -3251,11 +3251,23 @@
             "description": "only this audit record id (24 hex characters)"
           },
           {
+            "name": "--baseline-end",
+            "type": "string",
+            "required": false,
+            "description": "end of the baseline period (RFC 3339)"
+          },
+          {
+            "name": "--baseline-start",
+            "type": "string",
+            "required": false,
+            "description": "start of the baseline period (RFC 3339)"
+          },
+          {
             "name": "--bucket-seconds",
             "type": "integer",
             "required": false,
             "default": "60",
-            "description": "width of a chart slot, 10 to 86400"
+            "description": "width of a chart slot, 10 to 86400; 0 chooses it from the window (the default with --last)"
           },
           {
             "name": "--completion",
@@ -3270,11 +3282,23 @@
             "description": "only this controller or job type"
           },
           {
+            "name": "--end",
+            "type": "string",
+            "required": false,
+            "description": "end of the period (RFC 3339)"
+          },
+          {
             "name": "--kind",
             "type": "string",
             "required": false,
             "default": "all",
             "description": "request kind: all, synchronous, asynchronous, hangfire, http, http_unknown"
+          },
+          {
+            "name": "--last",
+            "type": "string",
+            "required": false,
+            "description": "compare the last 30m, 4h or 2d (up to 7 days) with the same length just before it; replaces the start, end and baseline flags"
           },
           {
             "name": "--limit",
@@ -3311,6 +3335,12 @@
             "description": "group ranking: impact (extra waiting), p95_delta_ms, p95_ratio or current_count"
           },
           {
+            "name": "--start",
+            "type": "string",
+            "required": false,
+            "description": "start of the period (RFC 3339)"
+          },
+          {
             "name": "--status-code",
             "type": "string (repeat the option for more)",
             "required": false,
@@ -3345,6 +3375,12 @@
             "type": "string (repeat the option for more)",
             "required": false,
             "description": "only this IP address (repeat)"
+          },
+          {
+            "name": "--zone",
+            "type": "string",
+            "required": false,
+            "description": "IANA time zone such as Europe/Paris: adds local times to the answer's window block (UTC instants unchanged)"
           }
         ],
         "example": "unravis audit compare --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T12:00:00Z --baseline-start 2026-11-30T09:00:00Z --baseline-end 2026-11-30T12:00:00Z -o json",
@@ -5997,7 +6033,7 @@
       {
         "path": "ops history",
         "usage": "unravis ops history",
-        "summary": "Say what this server's Blackbox recorded in a UTC window, per collector, and what it could not give, with a closed status word per stretch (one JSON answer, read only)",
+        "summary": "Say what this server's Blackbox recorded in a UTC window of at most 7 days, per collector, and what it could not give, with a closed status word per stretch (one JSON answer, read only)",
         "readOnly": true,
         "args": [
           {
@@ -6558,6 +6594,12 @@
             "description": "what the pull is for: blackbox, iis, redis, sqlserver or applog; the folder must be saved under the matching kind (sqlserver is saved as sql, applog as other)"
           },
           {
+            "name": "--from",
+            "type": "string",
+            "required": false,
+            "description": "only files that can hold times from this one, UTC with its zone (like 2026-12-06T10:00:00Z), included; give with --to, not with --since-hours"
+          },
+          {
             "name": "--machine",
             "type": "string",
             "required": false,
@@ -6574,6 +6616,12 @@
             "type": "integer",
             "required": false,
             "description": "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": false,
+            "description": "end of the window, UTC with its zone, not included; after --from, within 366 days, not in the future"
           }
         ],
         "example": "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
@@ -6589,7 +6637,7 @@
       },
       {
         "path": "servers pull",
-        "usage": "unravis servers pull --id ID --kind KIND --dir PATH [--machine NAME] [--pattern P] [--since-hours N] [--resume JOB] [--fresh] [--wait] [--yes]",
+        "usage": "unravis servers pull --id ID --kind KIND --dir PATH [--machine NAME] [--pattern P] [--since-hours N | --from T --to T] [--resume JOB] [--fresh] [--wait] [--yes]",
         "summary": "Copy the files of a saved folder from a server to this PC (a dry run unless --yes)",
         "readOnly": false,
         "needs": [
@@ -6622,6 +6670,12 @@
             "description": "read every file again, ignoring copies from earlier pulls"
           },
           {
+            "name": "--from",
+            "type": "string",
+            "required": false,
+            "description": "only files that can hold times from this one, UTC with its zone (like 2026-12-06T10:00:00Z), included; give with --to, not with --since-hours"
+          },
+          {
             "name": "--machine",
             "type": "string",
             "required": false,
@@ -6644,6 +6698,12 @@
             "type": "integer",
             "required": false,
             "description": "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)"
+          },
+          {
+            "name": "--to",
+            "type": "string",
+            "required": false,
+            "description": "end of the window, UTC with its zone, not included; after --from, within 366 days, not in the future"
           },
           {
             "name": "--wait",

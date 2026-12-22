@@ -19,6 +19,8 @@
       "firstSeen": {"type": "string", "format": "date-time"}, "afterOnsetSeconds": {"type": "integer", "description": "firstSeen minus onset; negative means seen before the onset"},
       "evidence": {"type": "array", "items": {"type": "object", "properties": {"t": {"type": "string", "format": "date-time"}, "collection": {"type": "string"}, "key": {"type": "string"}, "say": {"type": "string"}}}},
       "collections": {"type": "array", "items": {"type": "string"}}}}},
+    "links": {"type": "array", "description": "Pairs of named suspects with a reading in the same minute of the window; timing only, never a proven cause", "items": {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "minute": {"type": "string", "format": "date-time"}, "say": {"type": "string"}}}},
+    "ruledOut": {"type": "array", "items": {"type": "string"}, "description": "Ids of the suspects ruled out"},
     "state": {"type": "object", "properties": {"state": {"type": "string"}, "label": {"type": "string"}}},
     "read": {"type": "object", "properties": {"files": {"type": "integer"}, "samples": {"type": "integer"}, "torn": {"type": "integer"}, "droppedCount": {"type": "integer"}, "missingCount": {"type": "integer"}}},
     "note": {"type": "string"}}},

@@ -13,6 +13,7 @@
 // Work crosses the boundary only as files: a bundle of origin/develop into the inbox, a bundle of the worker's commits out of the
 // outbox. The owner's runner never runs git inside a worker-writable folder and never starts a worker command itself.
 import fs from 'node:fs';
+import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,7 +23,7 @@ export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 // The review covers the boundary and its enforcement points: the isolation code, replenishment and the conductor's wiring.
-export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/conduct.mjs'];
+export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -41,6 +42,8 @@ export function readIsolation(stateDir) {
 }
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+// Files the worker wrote are read only through safe-read.mjs (no links, bounded, regular files).
+const outboxJson = (iso, file) => readJsonBelow(path.join(iso.root, 'outbox'), file);
 const out = (r) => (r && r.status === 0 && !r.error && typeof r.stdout === 'string' ? r.stdout : null);
 
 export function runCommand(command, args, cwd, input) {
@@ -144,6 +147,43 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
 }
 
 /**
+ * Pure: `fsutil behavior query SymlinkEvaluation` prints four lines in a fixed order (local-to-local, local-to-remote, remote-to-local,
+ * remote-to-remote), each ending ENABLED or DISABLED, e.g. "Local-to-remote symbolic link evaluation is: ENABLED". Returns
+ * { l2l, l2r, r2l, r2r } as booleans (true = enabled), or null for anything else (garbled, localised, wrong count): unknown is a problem.
+ */
+export function parseSymlinkEvaluation(text) {
+  const lines = String(text ?? '').split(/\r?\n/u).map((l) => l.trim()).filter(Boolean);
+  const states = lines.map((l) => /:\s*(ENABLED|DISABLED)\s*$/u.exec(l)?.[1]);
+  if (lines.length !== 4 || states.some((v) => !v)) return null;
+  const names = ['l2l', 'l2r', 'r2l', 'r2r'], words = [/local-to-local/iu, /local-to-remote/iu, /remote-to-local/iu, /remote-to-remote/iu];
+  if (lines.some((l, i) => !words[i].test(l))) return null;
+  return Object.fromEntries(names.map((n, i) => [n, states[i] === 'ENABLED']));
+}
+
+/**
+ * Required check: while Windows evaluates local links that point at remote paths, a link the worker plants in a folder the owner reads
+ * (outbox) makes the owner's process connect to that host with the owner's credential. Disabled (L2R:0) closes that for every owner-side
+ * read of worker files that remains (job records, effort times, the bundle copy: best-effort path checks cannot be made race-free).
+ * Fix: the installer's -HardenLinks (admin). Unreadable is a problem too.
+ */
+export function linkProblem(run = runCommand) {
+  let parsed = null;
+  try { parsed = parseSymlinkEvaluation(out(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
+  if (!parsed) return 'local-to-remote symbolic link evaluation cannot be read (fsutil behavior query SymlinkEvaluation)';
+  return parsed.l2r ? 'local-to-remote symbolic link evaluation is enabled (run the installer with -HardenLinks, elevated)' : null;
+}
+
+/** Informational only (never a problem, never changes a setting): the WebClient service, the other half of that network path. */
+export function hardeningInfo(run = runCommand) {
+  let web = 'unknown';
+  try {
+    const q = (out(run('sc.exe', ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
+    if (/RUNNING/u.test(q)) web = 'running'; else if (/STOPPED/u.test(q)) web = 'stopped'; else if (/1060/u.test(q)) web = 'not installed';
+  } catch { /* informational */ }
+  return [`WebClient service: ${web} (left alone: it may serve other things)`];
+}
+
+/**
  * Every check; problem is the first one or null. Seams: run (git), facts (static facts reader).
  * Returns { problem, problems, iso, worker }.
  */
@@ -159,11 +199,13 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
     ...staticProblems(facts(worker, run), worker, runtimeDir),
     ...runtimeProblems(runtimeDir, repo, run),
   ];
-  const probe = probeProblem(readJson(path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
+  const probe = probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
   if (probe) problems.push(probe);
+  const links = linkProblem(run);
+  if (links) problems.push(links);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
-  return { problem: problems[0] ?? null, problems, iso, worker };
+  return { problem: problems[0] ?? null, problems, iso, worker, info: hardeningInfo(run) };
 }
 
 /** Queue a request for the worker and wake its task. Requests are owner-written; the worker can read, not change, them. */
@@ -181,15 +223,15 @@ export function submit(iso, request, { run = runCommand } = {}) {
 /** A worker job as the owner sees it: missing | running | stale | done. Worker-written: data, never a pid to act on. */
 export function jobState(iso, jobId, now = Date.now(), { staleMs = 120_000, startGraceMs = 15 * 60_000 } = {}) {
   const dir = path.join(iso.root, 'outbox', 'jobs', jobId);
-  const done = readJson(path.join(dir, 'done.json'));
+  const done = outboxJson(iso, path.join(dir, 'done.json'));
   if (done) return { state: 'done', done };
-  const job = readJson(path.join(dir, 'job.json'));
+  const job = outboxJson(iso, path.join(dir, 'job.json'));
   if (!job) {
     let queued = null;
     try { queued = fs.statSync(path.join(iso.root, 'inbox', `${jobId}.json`)).mtimeMs; } catch { /* none */ }
     return { state: queued !== null && now - queued > startGraceMs ? 'stale' : queued === null ? 'missing' : 'queued' };
   }
-  const beat = Date.parse(readJson(path.join(dir, 'heartbeat.json'))?.at ?? job.startedAt ?? '');
+  const beat = Date.parse(outboxJson(iso, path.join(dir, 'heartbeat.json'))?.at ?? job.startedAt ?? '');
   return { state: Number.isFinite(beat) && now - beat <= staleMs ? 'running' : 'stale' };
 }
 
@@ -207,14 +249,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     console.log(submit(iso, { jobId, kind: 'probe' }).woke ? `queued ${jobId}` : `queued ${jobId}; the task did not wake (it repeats every 5 minutes)`);
     for (let i = 0; i < 120; i++) {
       const s = jobState(iso, jobId);
-      if (s.state === 'done') { console.log(fs.readFileSync(outboxFile(iso, jobId, 'log.txt'), 'utf8')); process.exit(s.done.status === 'passed' ? 0 : 1); }
+      if (s.state === 'done') { console.log(readTail(path.join(iso.root, 'outbox'), outboxFile(iso, jobId, 'log.txt')) ?? ''); process.exit(s.done.status === 'passed' ? 0 : 1); }
       await new Promise((r) => setTimeout(r, 5000));
     }
     console.error('the probe did not finish in 10 minutes'); process.exit(1);
   } else if (command === 'status') {
     const s = isolationStatus({ stateDir, repo });
-    if (rest.includes('--json')) console.log(JSON.stringify({ problem: s.problem, problems: s.problems }, null, 2));
+    if (rest.includes('--json')) console.log(JSON.stringify({ problem: s.problem, problems: s.problems, info: s.info }, null, 2));
     else console.log(s.problem ? `NOT ISOLATED: unattended product work stays off\n- ${[s.problem, ...s.problems.slice(1)].join('\n- ')}` : 'isolated: every check passed');
+    for (const line of s.info ?? []) console.log(`info: ${line}`);
     process.exitCode = s.problem ? 1 : 0;
   } else { console.error('Usage: isolation.mjs status [--json] | probe'); process.exitCode = 2; }
 }

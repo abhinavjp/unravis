@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Not installed no longer looks like a failure",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "When a part of the server does not exist on that PC, such as IIS on a PC without it, the history now says it does not apply here instead of saying the recording failed. Older recordings read the same as before."
+    }
+  ]
+}

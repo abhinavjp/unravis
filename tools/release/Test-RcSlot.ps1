@@ -489,6 +489,9 @@ try {
     $script:Promote = Bad @($waiting) 1
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match '^promote: 2 What''s new note file\(s\) are still waiting' -and -not ($script:Runs | Where-Object { $_ -like 'Release.ps1*' })) 'waiting notes refusal stays failed'
+    $script:Promote = Bad @("Release scope         | OK     | fine | ", "Fidelity attestation | FAIL   | screen x has no fresh attestation | node y", "Promote refused: pre-flight check failed (see table above).") 1
+    $r = Act
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'Fidelity attestation failed: screen x has no fresh attestation' -and $r.Reason -notmatch 'see table above') 'a refusal names the failing check row, not just see table above'
     foreach ($code in 2, 5, 127, -1) {
         $script:Promote = Bad @('promote said: other refusal') $code
         $r = Act
@@ -663,7 +666,7 @@ try {
     Same (Get-NextRcVersion 'v0.1.0') '0.1.1-rc.1' 'notes: next rc after a stable'
     $auto = Reset-HandOff -DryCode 1
     $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
-    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("3 What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json). Run tools\release\Prepare-WhatsNew.ps1"); Last = 'waiting' } }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1"); Last = 'waiting' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = 0; Lines = @($script:H.MergeJson) } }
     $script:H.MergeJson = '{"state":"none"}'; $script:H.PrepCode = 0
     $r = Invoke-SlotHandOff $hctx $auto

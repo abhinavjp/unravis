@@ -43,20 +43,25 @@ type HostHint struct {
 // Window restricts events to a UTC range. The zero value means no restriction.
 type Window struct{ From, To time.Time } // UTC
 
-// Contains reports whether t lies in the window (inclusive); an unset bound is open.
+// Contains reports whether t lies in the window: From is included, To is not ([From, To), the one rule of every door); an unset bound
+// is open.
 func (w Window) Contains(t time.Time) bool {
-	return (w.From.IsZero() || !t.Before(w.From)) && (w.To.IsZero() || !t.After(w.To))
+	return (w.From.IsZero() || !t.Before(w.From)) && !w.PastEnd(t)
 }
+
+// PastEnd reports whether an event starting at t begins at or after the end of the window (To is not included). An unset To is never
+// passed. Importers that check the end by themselves use this one helper.
+func (w Window) PastEnd(t time.Time) bool { return !w.To.IsZero() && !t.Before(w.To) }
 
 // GapOutsideWindow is the known gap of an import that dropped events outside
 // its Window.
 const GapOutsideWindow = "events outside the chosen time window were not imported"
 
-// Overlaps reports whether an event spanning [start, end] touches the window
-// (inclusive); an unset bound is open. It is the rule importers use to honour
+// Overlaps reports whether an event spanning [start, end] touches the window [From, To): it ends at or after From and starts before To;
+// an unset bound is open. It is the rule importers use to honour
 // Options.Window.
 func (w Window) Overlaps(start, end time.Time) bool {
-	return (w.From.IsZero() || !end.Before(w.From)) && (w.To.IsZero() || !start.After(w.To))
+	return (w.From.IsZero() || !end.Before(w.From)) && !w.PastEnd(start)
 }
 
 // Options carry everything an importer may know besides the file bytes.
