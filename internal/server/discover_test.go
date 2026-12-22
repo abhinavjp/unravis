@@ -375,7 +375,7 @@ func (f *discFix) getScan(id string) scanDTO {
 
 func (f *discFix) waitScan(id string) scanDTO {
 	f.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := jobWaitDeadline(f.t) // BL-1189: slow under load is not stuck
 	for time.Now().Before(deadline) {
 		if sc := f.getScan(id); sc.State != scanRunning {
 			return sc
@@ -455,7 +455,7 @@ func (f *discFix) importJobs(caseID, scan string, ids []string, from, to time.Ti
 
 func (f *discFix) settle(caseID, job string) importJobDTO {
 	f.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := jobWaitDeadline(f.t) // BL-1189: slow under load is not stuck
 	for time.Now().Before(deadline) {
 		res := f.req(http.MethodGet, jobPath(caseID, job), "")
 		if res.Code != http.StatusOK {
