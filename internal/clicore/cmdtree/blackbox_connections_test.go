@@ -180,7 +180,7 @@ func TestBBCK8CLIConnectionsListNamesAnUnreadableStore(t *testing.T) {
 func TestBBCK8CLICheckUsesSavedConnectionsOnly(t *testing.T) {
 	o, d := newBBC8Owner(t)
 	r := o.run("blackbox", "check", "redis", "--connection", "cache")
-	if r.code != 0 || !strings.Contains(r.out, "Result: OK") || !strings.Contains(r.out, "a saved connection") || !strings.Contains(r.out, "Version: 16.0") {
+	if r.code != 0 || !strings.Contains(r.out, "Result: Works") || !strings.Contains(r.out, "a saved connection") || !strings.Contains(r.out, "Version: 16.0") {
 		t.Fatalf("%+v", r)
 	}
 	if got := d.body("POST /api/blackbox/check-saved"); got != `{"kind":"redis","savedId":"red-1"}` {
@@ -205,7 +205,7 @@ func TestBBCK8CLICheckFailureAndMissingName(t *testing.T) {
 	d.reply = map[string]any{"ok": false, "kind": "sql", "reasonCode": "login_failed", "plain": "The sign-in was refused.", "nextStep": map[string]any{"label": "Check the user name", "action": "edit"}, "tookMs": 12}
 	d.mu.Unlock()
 	r := o.run("blackbox", "check", "sql", "--connection", "prod sql")
-	if r.code != 0 || !strings.Contains(r.out, "Not OK (login_failed)") || !strings.Contains(r.out, "The sign-in was refused.") || !strings.Contains(r.out, "Next step: Check the user name") {
+	if r.code != 0 || !strings.Contains(r.out, "Result: Failed (login_failed)") || !strings.Contains(r.out, "The sign-in was refused.") || !strings.Contains(r.out, "Next step: Check the user name") {
 		t.Errorf("%+v", r)
 	}
 	missing := o.run("blackbox", "check", "sql", "--connection", "no such name", "-o", "json")
@@ -402,5 +402,25 @@ func TestBBCK8CLIStatusShowsTheCards(t *testing.T) {
 	}
 	if bad := o.run("blackbox", "status", "--area", "nope"); bad.code != 2 {
 		t.Errorf("a wrong area: %+v", bad)
+	}
+}
+
+// BL-1217: the check table says the app's badge words: Works, Login refused, Cannot reach, or Failed for a reason with no word of its own.
+func TestBL1217CheckWordsMatchTheApp(t *testing.T) {
+	for _, c := range []struct {
+		ok     bool
+		reason string
+		want   string
+	}{{true, "", "Works"}, {false, "login_refused", "Login refused (login_refused)"}, {false, "cannot_reach", "Cannot reach (cannot_reach)"}, {false, "timeout", "Failed (timeout)"}, {false, "", "Failed"}, {false, "not_set_up", "Not set up"}} {
+		if got := checkResultWord(c.ok, c.reason); got != c.want {
+			t.Errorf("%v %q: %q, want %q", c.ok, c.reason, got, c.want)
+		}
+	}
+	o, d := newBBC8Owner(t)
+	d.mu.Lock()
+	d.reply = map[string]any{"ok": false, "kind": "sql", "reasonCode": "login_refused", "plain": "The sign-in was refused.", "tookMs": 12}
+	d.mu.Unlock()
+	if r := o.run("blackbox", "check", "sql", "--connection", "prod sql"); r.code != 0 || !strings.Contains(r.out, "Login refused (login_refused)") {
+		t.Errorf("%+v", r)
 	}
 }
