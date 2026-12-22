@@ -1,0 +1,32 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 15,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 0,
+  "changedFirst": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "changedMost": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "unranked": [
+    {
+      "key": "host.cpuPct",
+      "reason": "no-normal-level"
+    }
+  ],
+  "emptyReason": "no-quiet-start",
+  "note": "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running. This is the order in which figures changed, not proof of what started the problem."
+}

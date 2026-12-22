@@ -1,0 +1,64 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 1,
+  "changedFirst": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.otherPct",
+        "group": "host",
+        "label": "Other percent",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 1,
+        "peak": 12,
+        "change": 11,
+        "score": 1.1,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.otherPct",
+        "says": "Other percent changed first: rose to 12% from a normal level of 1%, from 02:30 UTC."
+      }
+    ]
+  },
+  "changedMost": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.otherPct",
+        "group": "host",
+        "label": "Other percent",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 1,
+        "peak": 12,
+        "change": 11,
+        "score": 1.1,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.otherPct",
+        "says": "Other percent changed most: rose to 12% from a normal level of 1%, from 02:30 UTC."
+      }
+    ]
+  },
+  "unranked": [],
+  "note": "1 figure moved far from its normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
+}

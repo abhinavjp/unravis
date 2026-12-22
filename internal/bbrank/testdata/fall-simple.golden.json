@@ -1,0 +1,66 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 1,
+  "changedFirst": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.memAvailBytes",
+        "group": "host",
+        "label": "Free memory",
+        "unit": "bytes",
+        "direction": "down",
+        "at": "2026-01-05T02:35:00Z",
+        "peakAt": "2026-01-05T02:35:00Z",
+        "normal": 4295000000,
+        "peak": 1074000000,
+        "change": -3221000000,
+        "ratio": 0.25,
+        "score": 0.75,
+        "movedMinutes": 25,
+        "recordId": "bb-test:line:host.memAvailBytes",
+        "says": "Free memory changed first: fell to 1 GiB from a normal level of 4 GiB, 25% of its normal level, from 02:35 UTC."
+      }
+    ]
+  },
+  "changedMost": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.memAvailBytes",
+        "group": "host",
+        "label": "Free memory",
+        "unit": "bytes",
+        "direction": "down",
+        "at": "2026-01-05T02:35:00Z",
+        "peakAt": "2026-01-05T02:35:00Z",
+        "normal": 4295000000,
+        "peak": 1074000000,
+        "change": -3221000000,
+        "ratio": 0.25,
+        "score": 0.75,
+        "movedMinutes": 25,
+        "recordId": "bb-test:line:host.memAvailBytes",
+        "says": "Free memory changed most: fell to 1 GiB from a normal level of 4 GiB, 25% of its normal level, from 02:35 UTC."
+      }
+    ]
+  },
+  "unranked": [],
+  "note": "1 figure moved far from its normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
+}

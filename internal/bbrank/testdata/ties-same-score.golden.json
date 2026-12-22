@@ -1,0 +1,142 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 3,
+  "changedFirst": {
+    "shown": 3,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.c",
+        "group": "host",
+        "label": "Figure C",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:25:00Z",
+        "peakAt": "2026-01-05T02:25:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 35,
+        "recordId": "bb-test:line:host.c",
+        "says": "Figure C changed first: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:25 UTC."
+      },
+      {
+        "firstRank": 2,
+        "mostRank": 2,
+        "key": "host.a",
+        "group": "host",
+        "label": "Figure A",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.a",
+        "says": "Figure A also changed: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:30 UTC."
+      },
+      {
+        "firstRank": 3,
+        "mostRank": 3,
+        "key": "host.b",
+        "group": "host",
+        "label": "Figure B",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.b",
+        "says": "Figure B also changed: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:30 UTC."
+      }
+    ]
+  },
+  "changedMost": {
+    "shown": 3,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "host.c",
+        "group": "host",
+        "label": "Figure C",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:25:00Z",
+        "peakAt": "2026-01-05T02:25:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 35,
+        "recordId": "bb-test:line:host.c",
+        "says": "Figure C changed most: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:25 UTC."
+      },
+      {
+        "firstRank": 2,
+        "mostRank": 2,
+        "key": "host.a",
+        "group": "host",
+        "label": "Figure A",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.a",
+        "says": "Figure A also changed: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:30 UTC."
+      },
+      {
+        "firstRank": 3,
+        "mostRank": 3,
+        "key": "host.b",
+        "group": "host",
+        "label": "Figure B",
+        "unit": "pct",
+        "direction": "up",
+        "at": "2026-01-05T02:30:00Z",
+        "peakAt": "2026-01-05T02:30:00Z",
+        "normal": 20,
+        "peak": 60,
+        "change": 40,
+        "ratio": 3,
+        "score": 2,
+        "movedMinutes": 30,
+        "recordId": "bb-test:line:host.b",
+        "says": "Figure B also changed: rose to 60% from a normal level of 20%, 3 times its normal level, from 02:30 UTC."
+      }
+    ]
+  },
+  "unranked": [],
+  "note": "3 figures moved far from their normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
+}

@@ -1,0 +1,27 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:10:00Z",
+    "afterFrom": "2026-01-05T02:10:00Z",
+    "afterTo": "2026-01-05T02:15:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host"
+  ],
+  "total": 0,
+  "changedFirst": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "changedMost": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "unranked": [],
+  "emptyReason": "window-too-short",
+  "note": "This window is shorter than 20 minutes, so there is no quiet start to compare with. Choose a window of at least 20 minutes. This is the order in which figures changed, not proof of what started the problem."
+}
