@@ -99,8 +99,6 @@ type CPUSplit struct {
 }
 
 type SQLHostGroup struct {
-	unreadable []string // instances that could not be read; goes to Sample.Missing, not into the group
-
 	Instances []SQLHostInstance `json:"instances,omitempty"`
 }
 

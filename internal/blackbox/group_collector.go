@@ -409,12 +409,6 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 	}
 	w.produced = true
 	applyGroup(s, name, out.v)
-	if sh, ok := out.v.(*SQLHostGroup); ok {
-		// An instance that could not be read while another could: named by its label, never the provider's text.
-		for _, inst := range sh.unreadable {
-			s.Missing = append(s.Missing, name+":"+inst)
-		}
-	}
 	if name == "events" && s.Events != nil && s.Events.Truncated {
 		c.mark(throttleReadCap, name)
 	}

@@ -13,7 +13,6 @@
       "groups",
       "processes",
       "processStarts",
-      "targetStates",
       "gaps",
       "state",
       "truncated",
@@ -128,9 +127,6 @@
     },
     "state": {
       "type": "object"
-    },
-    "targetStates": {
-      "type": "array"
     },
     "timeZone": {
       "type": "string"

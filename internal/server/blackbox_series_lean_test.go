@@ -14,7 +14,7 @@ import (
 // the build reads them from the typed sample instead; this test holds both.
 func TestBBSeriesLeanRoundTripKeepsEveryReading(t *testing.T) {
 	typ := reflect.TypeOf(blackbox.Sample{})
-	for _, field := range []string{"Procs", "Logs", "ProcStartNames", "Missing", "TargetStates"} {
+	for _, field := range []string{"Procs", "Logs", "ProcStartNames", "Missing"} {
 		f, ok := typ.FieldByName(field)
 		if !ok {
 			t.Fatalf("Sample has no field %s", field)

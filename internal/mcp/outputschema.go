@@ -109,7 +109,7 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
-		"processStarts": jsonType("array"), "targetStates": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
+		"processStarts": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
 	},
 	"blackbox_get_coverage": {

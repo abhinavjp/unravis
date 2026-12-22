@@ -8,23 +8,22 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// BL-1045 builds the queue label from the recording and falls back to the field label when no sites were recorded.
+// BL-1045 builds the queue label from the recording and preserves the old fallback when no sites were recorded.
 func TestBL1045QueueSeriesLabels(t *testing.T) {
 	const key = "http.OrdersPool.currentQueueSize"
 	start := time.Unix(1000, 0).UTC()
-	const plain = "Requests waiting in queue (pool OrdersPool): (CurrentQueueSize)"
 	win := bbWindow{Start: start, End: start.Add(time.Minute)}
 	for _, tc := range []struct {
 		name     string
 		metadata string
 		want     string
 	}{
-		{"no known sites", `,"sites":[],"sitesMore":0`, plain},
+		{"no known sites", `,"sites":[],"sitesMore":0`, key},
 		{"one site", `,"sites":["Shop (W3SVC2)"]`, "Requests waiting in queue (pool OrdersPool, used by site Shop (W3SVC2))"},
 		{"two sites", `,"sites":["A (W3SVC1)","B (W3SVC2)"]`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1) and B (W3SVC2))"},
 		{"four sites", `,"sites":["A (W3SVC1)","B (W3SVC2)","W3SVC3"],"sitesMore":1`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2), W3SVC3 and 1 more)"},
 		{"overflow wording", `,"sites":["A (W3SVC1)","B (W3SVC2)"],"sitesMore":3`, "Requests waiting in queue (pool OrdersPool, used by sites A (W3SVC1), B (W3SVC2) and 3 more)"},
-		{"old reading", "", plain},
+		{"old reading", "", key},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sample blackbox.Sample
@@ -42,7 +41,7 @@ func TestBL1045QueueSeriesLabels(t *testing.T) {
 				t.Errorf("queue series = %+v, want label %q and value 3", line, tc.want)
 			}
 			const ageKey = "http.OrdersPool.maxQueueItemAge"
-			if age := lineOf(ans, ageKey); age == nil || age.Label != "Oldest waiting request (pool OrdersPool): (MaxQueueItemAge)" {
+			if age := lineOf(ans, ageKey); age == nil || age.Label != ageKey {
 				t.Errorf("unexpected queue age line %+v", age)
 			}
 		})

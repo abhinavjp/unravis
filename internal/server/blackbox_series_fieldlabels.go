@@ -2,7 +2,7 @@ package server
 
 import "strings"
 
-// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>, iis.<pool>.<field>,
+// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>,
 // sqlHost.<instance>.<field>), so they are not charted under the raw key (review R-06). The line's label is the short text,
 // the pool or instance in brackets, then the detail: a chart that cuts a long title keeps the name. An http label holds
 // "(pool ", which is what the charts screen already takes as the server's own title for an http line.
@@ -14,10 +14,6 @@ var bbSeriesFieldLabels = map[string]struct {
 	// 37 since then, not 37 now; a step up is a new event. The state is a code, not a count. The code table is commonly
 	// published but not documented by Microsoft: UNVERIFIED on a live server.
 	"http": {who: "pool", fields: map[string][2]string{
-		"currentQueueSize":      {"Requests waiting in queue", "(CurrentQueueSize)"},
-		"maxQueueItemAge":       {"Oldest waiting request", "(MaxQueueItemAge)"},
-		"rejectedRequests":      {"Requests turned away", "(RejectedRequests)"},
-		"arrivalRate":           {"Requests arriving", "per second (ArrivalRate)"},
 		"poolState":             {"App pool state code", "a code, not a count: 1 uninitialized, 2 initialized, 3 running, 4 disabling, 5 disabled (stopped), 6 shutdown pending, 7 delete pending; the table is unverified (Current Application Pool State)"},
 		"workerProcesses":       {"Worker processes running", "how many worker processes the pool has now (Current Worker Processes)"},
 		"workerFailures":        {"Worker process failures", "total since the pool manager started, so a step up is a new failure (Total Worker Process Failures)"},
@@ -25,27 +21,8 @@ var bbSeriesFieldLabels = map[string]struct {
 		"poolRecycles":          {"Pool recycles", "total since the pool manager started, so a step up is a recycle (Total Application Pool Recycles)"},
 		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
 	}},
-	// IIS worker processes of a pool; with several workers requests and threads are summed and the ping is the slowest.
-	"iis": {who: "pool", fields: map[string][2]string{
-		"activeRequests": {"Requests running", "(Active Requests)"},
-		"activeThreads":  {"Threads busy", "(Active Threads Count)"},
-		"pingLatencyMs":  {"Health ping time", "(Health Ping Reply Latency)"},
-	}},
 	// SQL Server counters read with no SQL login (PK-COUNTERS C22, BL-1154).
 	"sqlHost": {who: "instance", fields: map[string][2]string{
-		"batchRequestsPerSec":     {"Batches", "(Batch Requests/sec)"},
-		"userConnections":         {"Connections", "(User Connections)"},
-		"lockWaitsPerSec":         {"Lock waits", "(Lock Waits/sec)"},
-		"processesBlocked":        {"Blocked sessions", "(Processes blocked)"},
-		"memoryGrantsPending":     {"Waiting for query memory", "(Memory Grants Pending)"},
-		"pageLifeExpectancy":      {"Page life expectancy", "(Buffer Manager: Page life expectancy)"},
-		"freeListStallsPerSec":    {"Free list stalls", "(Free list stalls/sec)"},
-		"compilationsPerSec":      {"Compilations", "(SQL Compilations/sec)"},
-		"reCompilationsPerSec":    {"Recompilations", "(SQL Re-Compilations/sec)"},
-		"deadlocksPerSec":         {"Deadlocks", "(Number of Deadlocks/sec)"},
-		"lockWaitTimeMs":          {"Lock wait time", "(Lock Wait Time (ms))"},
-		"logFlushWaitTimeMs":      {"Log flush wait time", "(Log Flush Wait Time)"},
-		"forwardedRecordsPerSec":  {"Forwarded records", "(Forwarded Records/sec)"},
 		"attentionsPerSec":        {"SQL attentions per second", "requests the client cancelled or that timed out (SQL Statistics: SQL Attention rate)"},
 		"loginsPerSec":            {"SQL logins per second", "new connections logging in (General Statistics: Logins/sec)"},
 		"logoutsPerSec":           {"SQL logouts per second", "(General Statistics: Logouts/sec)"},

@@ -20,8 +20,9 @@ export const HTTP_MACHINE: PoolField[] = [
   { f: 'blockedAsyncIORequestsPerSec', title: 'New requests held by limits', counter: 'Total Blocked Async I/O Requests', sub: '', zeroMsg: 'Nothing held' }
 ];
 const POOL_FIELDS = new Set(HTTP_FIELDS.map((x) => x.f));
-/** ArrivalRate is a per-second rate. The series answer now says "perSec"; a server from before that says "count", which is read as
- * the same. Any other unit the server sends is kept as it is. */
+/** ArrivalRate is a per-second rate (the recorder reads it as a PDH rate, the counter is "rate at which requests arrive"), but the
+ * series answer gives it "count" because the key does not say so (the server's unit waits on BL-1003 P-03's live read). The card
+ * says "requests/sec" for it; a unit the server sends other than "count" is kept as it is. */
 export const poolFieldUnit = (f: string, unit: string): string => (f === 'arrivalRate' && unit === 'count' ? 'perSec' : unit);
 const MACHINE_FIELDS = new Set(HTTP_MACHINE.map((x) => x.f));
 /** The prototype draws the busiest 5 at first and up to 6 at a time. */

@@ -31,9 +31,7 @@ const (
 	bbSeriesMaxDumps      = 50
 	// bbSeriesMaxProcStarts bounds the names of started processes the answer lists (research C20).
 	bbSeriesMaxProcStarts = 20
-	// bbSeriesMaxUnread bounds the parts named as unread per group.
-	bbSeriesMaxUnread = 16
-	bbSeriesMaxKeys   = 400
+	bbSeriesMaxKeys       = 400
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
@@ -137,19 +135,6 @@ type bbSeriesGroupCover struct {
 	// Partial counts samples whose reading covered only part of what it sums
 	// (a flag in bbPartialFlags was set: some network adapters unreadable or over the cap; BL-138).
 	Partial int `json:"partial"`
-	// Unread names the parts of the group that could not be read while the rest were (a SQL Server instance).
-	Unread []string `json:"unread,omitempty"`
-}
-
-// bbSeriesTargetState is one selected app pool or service that had no single live process in some samples of the window:
-// the recorder's fixed word, in how many samples, and the first and last of those times.
-type bbSeriesTargetState struct {
-	Kind    string    `json:"kind"`
-	Name    string    `json:"name"`
-	State   string    `json:"state"`
-	Samples int       `json:"samples"`
-	First   time.Time `json:"first"`
-	Last    time.Time `json:"last"`
 }
 
 // bbSeriesProcStart is one image name of a started process over the window: in how many samples it was named as started
@@ -246,8 +231,6 @@ type bbSeriesAnswer struct {
 	Processes       []bbSeriesProc       `json:"processes"`
 	// ProcessStarts are the image names the recorder saw start in the window (Sample.ProcStartNames), most often first.
 	ProcessStarts []bbSeriesProcStart `json:"processStarts,omitempty"`
-	// TargetStates are the selected targets with no figures in part of the window (Sample.TargetStates).
-	TargetStates []bbSeriesTargetState `json:"targetStates,omitempty"`
 	// EventIDs has one row per channel, event id and level, with no provider (the web table keys on those three). EventProviders has the
 	// same counts split by the recorder's provider code, for the CLI and MCP readers.
 	EventIDs       []bbSeriesEventID `json:"eventIds"`
@@ -393,7 +376,7 @@ var bbTCPStateNames = map[int]string{1: "closed", 2: "listen", 3: "syn-sent", 4:
 
 // bbSeriesSkip are fields that are not measurements: identities, flags and the
 // parts that have their own place in the answer.
-var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": true, "procs": true, "logs": true, "missing": true, "targetStates": true, "events": true, "dumps": true, "pid": true, "startTicks": true, "start": true, "channel": true, "eventId": true, "level": true,
+var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": true, "procs": true, "logs": true, "missing": true, "events": true, "dumps": true, "pid": true, "startTicks": true, "start": true, "channel": true, "eventId": true, "level": true,
 	// Counts of what a sum covered, not measurements (BL-146).
 	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
 	// IIS site names and overflow count are queue label metadata (BL-1045).
@@ -413,9 +396,6 @@ func (b *bbBuckets) walkEntity(prefix string, t time.Time, v any, entity bool) {
 	case float64:
 		b.addTier(prefix, bbKeyTier(prefix, entity), t, x)
 	case map[string]any:
-		if prefix == "iis" {
-			x = bbSumIISWorkers(x)
-		}
 		if prefix == "http" {
 			if b.poolSpell == nil {
 				b.poolSpell = map[string]string{}
@@ -536,50 +516,6 @@ func bbFoldHTTPPoolNames(x map[string]any, spell map[string]string) map[string]a
 	return y
 }
 
-// bbSumIISWorkers gives one iis row per pool in one sample: with several workers (web garden, overlapped recycle) the
-// running requests and busy threads are summed and the ping time is the slowest, never an average. The input is not
-// changed.
-func bbSumIISWorkers(x map[string]any) map[string]any {
-	rows, _ := x["workers"].([]any)
-	byPool := map[string]map[string]any{}
-	var out []any
-	for _, r := range rows {
-		o, ok := r.(map[string]any)
-		if !ok {
-			continue
-		}
-		name, _ := o["pool"].(string)
-		into, seen := byPool[strings.ToLower(name)]
-		if !seen {
-			into = maps.Clone(o)
-			byPool[strings.ToLower(name)] = into
-			out = append(out, into)
-			continue
-		}
-		for _, f := range []string{"activeRequests", "activeThreads", "pingLatencyMs"} {
-			v, ok := o[f].(float64)
-			if !ok {
-				continue
-			}
-			was, had := into[f].(float64)
-			switch {
-			case !had:
-				into[f] = v
-			case f == "pingLatencyMs":
-				into[f] = max(was, v)
-			default:
-				into[f] = was + v
-			}
-		}
-	}
-	if len(out) == len(rows) {
-		return x
-	}
-	y := maps.Clone(x)
-	y["workers"] = out
-	return y
-}
-
 // bbPartialFlags are the flags that say a sum covered only some of what it adds up. Other "truncated" flags
 // (delayed events, a long dump list) do not make a total low, so they are not listed.
 var bbPartialFlags = map[string]bool{"outboundQueuePartial": true, "discardedPartial": true, "outErrorsPartial": true}
@@ -656,8 +592,6 @@ func bbSeriesUnit(key string) string {
 	l := strings.ToLower(last)
 	// Fields whose name does not say their unit (BL-146).
 	switch last {
-	case "arrivalRate": // a PDH per-second rate whose name does not say so
-		return "perSec"
 	case "pctTimeInGC":
 		return "pct"
 	case "maxQueueItemAge":
@@ -853,7 +787,6 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	ids := map[bbEventKey]uint32{}
 	dumps := map[string]bbSeriesDump{}
 	starts := map[string]*bbSeriesProcStart{}
-	targetStates := map[blackbox.TargetState]*bbSeriesTargetState{}
 	sqlLabels := map[string]string{} // the plain label of each sqlLog row line (blackbox_series_sqllog.go)
 	var prev *blackbox.Sample
 	var times []time.Time
@@ -877,7 +810,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		// round trip: the process rows alone were most of a week chart's 1.4 GB
 		// of allocations and its CPU (BL-AUD-075). The answer is the same.
 		lean := s
-		lean.Procs, lean.Logs, lean.ProcStartNames, lean.Missing, lean.TargetStates = nil, nil, nil, nil, nil
+		lean.Procs, lean.Logs, lean.ProcStartNames, lean.Missing = nil, nil, nil, nil
 		raw, err := json.Marshal(lean)
 		if err != nil {
 			continue
@@ -898,13 +831,6 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 			name, why, _ := strings.Cut(miss, ":")
 			c := cover[strings.TrimSpace(name)]
 			if c == nil {
-				continue
-			}
-			// "group:part" (no space) names one unreadable part; "group: word" says why the whole group was not read.
-			if part := why; part != "" && !strings.HasPrefix(part, " ") {
-				if !slices.Contains(c.Unread, part) && len(c.Unread) < bbSeriesMaxUnread {
-					c.Unread = append(c.Unread, part)
-				}
 				continue
 			}
 			switch strings.TrimSpace(why) {
@@ -973,18 +899,6 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 				}
 				dumps[d.Name] = bbSeriesDump{Name: d.Name, Size: d.Size, MTime: d.MTime.UTC(), Target: d.Target}
 			}
-		}
-		for _, t := range s.TargetStates {
-			ts := targetStates[t]
-			if ts == nil {
-				if len(targetStates) >= bbSeriesMaxKeys {
-					continue
-				}
-				ts = &bbSeriesTargetState{Kind: t.Kind, Name: t.Name, State: t.State, First: s.T.UTC()}
-				targetStates[t] = ts
-			}
-			ts.Samples++
-			ts.Last = s.T.UTC()
 		}
 		for _, nm := range s.ProcStartNames {
 			ps, ok := starts[nm]
@@ -1119,21 +1033,6 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		startList = startList[:bbSeriesMaxProcStarts]
 	}
 
-	var stateList []bbSeriesTargetState
-	for _, ts := range targetStates {
-		stateList = append(stateList, *ts)
-	}
-	sort.Slice(stateList, func(i, j int) bool {
-		a, b := stateList[i], stateList[j]
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		return a.State < b.State
-	})
-
 	// Two lists from one count (R-01). eventProviders keeps the provider split for the CLI and MCP readers. eventIds merges the providers
 	// back to one row per channel, event id and level, because the web "What happened" table keys its rows on exactly those three
 	// (web/src/lib/blackboxHappened.ts) and two rows with one key break its keyed list: an older line without a provider and a newer one
@@ -1200,7 +1099,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	rep, state := read()
 	ans := bbSeriesAnswer{
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
-		Samples: len(times), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, TargetStates: stateList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
+		Samples: len(times), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
 		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: bbSQLSummary(sqlIn),
 	}
 	if len(times) > 0 {

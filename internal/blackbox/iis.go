@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"errors"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -60,7 +59,6 @@ type iisGroup struct {
 	engine   *Engine
 	counters []iisCounter
 	targets  func() []ResolvedTarget
-	garden   func() []string // configured pools with several workers (ambiguous for every other group)
 	changed  func() bool
 	cores    int
 	owned    bool // factory created the source: Close owns it
@@ -84,7 +82,7 @@ func newIISGroup(d GroupDeps) (Group, error) {
 		}
 		src, owned = p, true
 	}
-	g := &iisGroup{src: src, targets: d.Targets, garden: d.AmbiguousPools, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
+	g := &iisGroup{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
 	g.rebuild(iisPathsOf(src))
 	return g, nil
 }
@@ -175,15 +173,7 @@ func (g *iisGroup) Collect(now time.Time, _ float64) (any, error) {
 		captured = g.targets()
 	}
 	selected := selectedPoolsFrom(captured)
-	// The pools whose workers are kept: each resolved one, and each configured one with more than one worker.
-	var pools []string
-	for _, t := range selected {
-		pools = append(pools, t.Pool)
-	}
-	if g.garden != nil {
-		pools = append(pools, g.garden()...)
-	}
-	if len(pools) == 0 {
+	if len(selected) == 0 {
 		return nil, nil // nothing selected: nothing sampled, never a zero row
 	}
 	if g.changed != nil && g.changed() {
@@ -225,13 +215,17 @@ func (g *iisGroup) Collect(now time.Time, _ float64) (any, error) {
 		if !ok {
 			return false // worker creation unreadable: identity unconfirmed
 		}
+		poolSelected := false
 		var self *ResolvedTarget
 		for i := range selected {
-			if strings.EqualFold(selected[i].Pool, pool) && selected[i].PID == pid {
-				self = &selected[i]
+			if strings.EqualFold(selected[i].Pool, pool) {
+				poolSelected = true
+				if selected[i].PID == pid {
+					self = &selected[i]
+				}
 			}
 		}
-		if !slices.ContainsFunc(pools, func(p string) bool { return strings.EqualFold(p, pool) }) {
+		if !poolSelected {
 			return false // unselected pool: omit, never a zero row
 		}
 		if self != nil {
