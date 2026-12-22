@@ -787,7 +787,7 @@ func TestBL1040RedisWordTablesAreIdentical(t *testing.T) {
 		"redis-tls-name":      "The certificate does not match the name you typed. Type the server name that is on its certificate (not localhost). Nothing was saved.",
 		"redis-tls-untrusted": "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
 		"redis-tls-refused":   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
-		"redis-ca-file":       "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this PC: not on a network drive, not itself a link, and not a OneDrive online-only file. Copy it to a local folder such as C:\\certs and give that path. Nothing was saved.",
+		"redis-ca-file":       "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this machine, not on a network drive, not itself a link and not a OneDrive online-only file. Copy it to a local folder and give that path. Nothing was saved.",
 		"redis-ca-key":        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	}
 	for reason, sentence := range want {

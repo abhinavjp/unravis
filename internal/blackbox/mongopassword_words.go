@@ -27,7 +27,7 @@ var mongoReasonWords = map[string]string{ //nolint:gosec // sentences for the ow
 	"mongo-remote-insecure-warning":  bbmongo.RemoteInsecureWarning,
 	"mongo-remote-verified-warning":  bbmongo.RemoteVerifiedWarning,
 	"mongo-tls-refused":              "Mongo did not accept an encrypted connection. Set Encryption to Off if this Mongo does not use TLS. Nothing was saved.",
-	"mongo-ca-file":                  "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this PC: not on a network drive, not itself a link, and not a OneDrive online-only file. Copy it to a local folder such as C:\\certs and give that path. Nothing was saved.",
+	"mongo-ca-file":                  "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this machine, not on a network drive, not itself a link and not a OneDrive online-only file. Copy it to a local folder and give that path. Nothing was saved.",
 	"mongo-ca-key":                   "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	"mongo-tls-mode":                 "The encryption setting is not valid. Use off, system, custom (with a CA file) or insecure. Nothing was saved.",
 	"mongo-no-auth-needed":           "This Mongo does not ask for a login. Nothing was saved and nothing was sent.",
