@@ -110,6 +110,13 @@ var heldReasons = map[string]heldReason{
 	"failing":       {willRetryChip, "The recorder skipped this reading after three failures. It tries again by itself. " + mainReadings + " Nothing for you to do now."},
 }
 
+// The status chips (statusChips in blackboxHappened.ts).
+var (
+	chipSaved  = Chip{"Saved copy", "This Blackbox is not recording right now. You are looking at what it saved earlier."}
+	chipLate   = Chip{"Running late", "The recorder is taking samples later than planned right now. A busy PC makes it slow down on purpose to stay light."}
+	chipPartly = Chip{"Partly ready", "Some recording files or some counters could not be read in this range. Charts show what was read."}
+)
+
 var chipOrder = []string{ownLimitChip, ownMemoryChip, stillRunningChip, willRetryChip}
 
 var levelNames = map[string]string{"1": "Critical", "2": "Error", "3": "Warning", "4": "Information"}

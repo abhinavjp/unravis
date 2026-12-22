@@ -7,8 +7,9 @@
 import { BBC_TEXT as T } from '../../src/lib/copy/blackboxChartsCopy';
 import { chartTime } from '../../src/lib/chartTime';
 import { zoneLabel } from '../../src/lib/time';
+import { shownTime } from '../../src/lib/blackbox';
 import { isIisLogLine } from '../../src/lib/blackboxIisLog';
-import { andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, type HappenedItem } from '../../src/lib/blackboxHappened';
+import { andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips, type HappenedItem } from '../../src/lib/blackboxHappened';
 import { POSITION_WORDS, compareLatest, type Compared } from '../../src/lib/blackboxCompare';
 import { defaultSelection, formatValue, lineTitle, seriesUnit, type SeriesAnswer, type SeriesUnit } from '../../src/lib/blackboxSeries';
 
@@ -30,7 +31,7 @@ const slackFor = (bucketSeconds: number): number => Math.max(60_000, bucketSecon
 const ZONE = 'UTC';
 
 /** Both views as text, in the order the screen shows them, with times in UTC. Latest compared covers the counters picked on first open. */
-export function happenedText(a: SeriesAnswer, firstSample: string | null | undefined) {
+export function happenedText(a: SeriesAnswer, firstSample: string | null | undefined, lastSample: string | null | undefined) {
   const when = (ms: number) => chartTime(ms, ZONE, { seconds: false });
   const clock = (ms: number) => chartTime(ms, ZONE, { seconds: false, zone: false, date: false });
   const happened = happenedItems(a);
@@ -42,6 +43,8 @@ export function happenedText(a: SeriesAnswer, firstSample: string | null | undef
   const byKey = new Map(a.lines.map((l) => [l.key, l]));
   const picked = defaultSelection(a.lines).map((k) => byKey.get(k)!).filter((l) => !isIisLogLine(l)).slice(0, MAX_LINES);
   return {
+    recordedSpan: firstSample && lastSample ? T.recordedSpan(shownTime(firstSample, ZONE), shownTime(lastSample, ZONE)) : '',
+    chips: statusChips(a).map((c) => ({ text: c.text, hint: c.hint })),
     noSamples: a.samples === 0 ? T.noSamples : '',
     verdict: verdict.ok ? T.verdictOk : verdict.problem,
     verdictScope: verdict.ok || verdict.problem ? T.verdictScope : '',
@@ -69,6 +72,7 @@ export function happenedText(a: SeriesAnswer, firstSample: string | null | undef
     events: rows.rows.map((r) => ({ log: r.log, level: r.level, eventId: r.eventId, count: r.count, meaning: r.meaning })),
     eventsEmpty: rows.rows.length ? '' : T.happenedEmpty,
     eventsMore: rows.more ? T.happenedMore(rows.more) : '',
+    drawnMore: dots.more ? T.drawnMore(dots.more) : '',
     eventTimes: dots.dots.map((e) => when(e.t) + ' · ' + T.eventTimeRow(levelWord(e.level), e.count)),
     health: healthRows(a).map((h) => ({ label: h.label, value: h.value })),
     latest: {

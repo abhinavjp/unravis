@@ -56,22 +56,24 @@ func (b *Bridge) blackboxHappened(ctx context.Context, raw json.RawMessage) (any
 		}
 	}
 	// The screen takes the recording's interval and first sample from the list; an unreachable Blackbox has neither.
-	var first *time.Time
+	var first, last *time.Time
 	interval := 0
 	if item != nil && item.Facts != nil {
-		first = item.Facts.FirstSample
+		first, last = item.Facts.FirstSample, item.Facts.LastSample
 		if interval = item.Facts.EffectiveIntervalSeconds; interval == 0 {
 			interval = item.Facts.IntervalSeconds
 		}
 	}
 	var in blackboxwords.Answer
+	request := blackboxwords.AlignedRequest(start, end, float64(interval))
+	request.ViewLines = true
 	// When the list was read for this call it has already taken the call of the minute.
-	if err := b.bbRequestCounted(ctx, listed, opSeries, target.ID, blackboxwords.AlignedRequest(start, end, float64(interval)), &in); err != nil {
+	if err := b.bbRequestCounted(ctx, listed, opSeries, target.ID, request, &in); err != nil {
 		return nil, err
 	}
 	res := map[string]any{
 		"id": target.ID, "start": in.Start, "end": in.End, "timeZone": "UTC",
-		"screen": blackboxwords.Say(in, first), "note": bbHappenedNote,
+		"screen": blackboxwords.Say(in, first, last), "note": bbHappenedNote,
 	}
 	if item != nil {
 		if name := cleanText(item.Name); name != "" {

@@ -58,7 +58,15 @@ func blackboxHappenedTable(w io.Writer, data json.RawMessage) error {
 		}
 		return clicore.WriteTable(w, header, rows)
 	}
-	if err := lines(bbHeadName(d.HostName)+"Window "+d.Start.String()+" to "+d.End.String()+" (UTC).", s.NoSamples, strings.TrimSpace(s.Verdict+" "+s.VerdictScope), s.RangeBefore); err != nil {
+	if err := lines(bbHeadName(d.HostName)+"Window "+d.Start.String()+" to "+d.End.String()+" (UTC).", s.RecordedSpan); err != nil {
+		return err
+	}
+	for _, chip := range s.Chips {
+		if err := lines(chip.Text + ". " + chip.Hint); err != nil {
+			return err
+		}
+	}
+	if err := lines(s.NoSamples, strings.TrimSpace(s.Verdict+" "+s.VerdictScope), s.RangeBefore); err != nil {
 		return err
 	}
 	if err := lines(s.About...); err != nil {
@@ -84,6 +92,9 @@ func blackboxHappenedTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	if err := lines(s.Empty, s.More, s.NamesNote); err != nil {
+		return err
+	}
+	if err := lines(s.DrawnMore); err != nil {
 		return err
 	}
 	var events [][]string

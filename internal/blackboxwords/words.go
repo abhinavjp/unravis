@@ -10,6 +10,7 @@ package blackboxwords
 
 import (
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,24 @@ type Request struct {
 	Points int       `json:"points"`
 	Width  int       `json:"width"`
 	Shape  string    `json:"shape"`
+	// ViewLines asks the app for only the lines the two views read (NeededLines), so a long answer stays inside the reply limit.
+	// The screen never sets it: it reads the whole answer in a smaller binary form.
+	ViewLines bool `json:"viewLines,omitempty"`
+}
+
+// NeededLines says which of an answer's line keys the two views read: the counters picked on first open (else the first line) and
+// the Windows event count lines.
+func NeededLines(keys []string) []bool {
+	keep, picked := make([]bool, len(keys)), false
+	for i, k := range keys {
+		usual := slices.Contains(defaultKeys, k)
+		picked = picked || usual
+		keep[i] = usual || levelKeyRe.MatchString(k)
+	}
+	if !picked && len(keys) > 0 {
+		keep[0] = true
+	}
+	return keep
 }
 
 // AlignedRequest is the view's request for a range: whole buckets of the recording interval, ending on a bucket edge
@@ -116,6 +135,8 @@ type Marker struct {
 
 // Text is both views as text, in the order the screen shows them. An empty string or list means the screen shows nothing there.
 type Text struct {
+	RecordedSpan   string   `json:"recordedSpan"`
+	Chips          []Chip   `json:"chips"`
 	NoSamples      string   `json:"noSamples"`
 	Verdict        string   `json:"verdict"`
 	VerdictScope   string   `json:"verdictScope"`
@@ -132,9 +153,16 @@ type Text struct {
 	Events         []Event  `json:"events"`
 	EventsEmpty    string   `json:"eventsEmpty"`
 	EventsMore     string   `json:"eventsMore"`
+	DrawnMore      string   `json:"drawnMore"`
 	EventTimes     []string `json:"eventTimes"`
 	Health         []Health `json:"health"`
 	Latest         Latest   `json:"latest"`
+}
+
+// Chip is one of the status chips at the top of both views, with its hint.
+type Chip struct {
+	Text string `json:"text"`
+	Hint string `json:"hint"`
 }
 
 // Item is one row of the recorder's notes, newest first.
@@ -186,6 +214,9 @@ func stampMs(s string) (int64, bool) {
 	return t.UnixMilli(), true
 }
 
+// shownTime is the header's form of a time (shownTime in web/src/lib/blackbox.ts).
+func shownTime(t time.Time) string { return t.UTC().Format("2006-01-02 15:04") + " UTC" }
+
 func when(ms int64) string  { return time.UnixMilli(ms).UTC().Format("2 Jan 15:04") + " UTC" }
 func clock(ms int64) string { return time.UnixMilli(ms).UTC().Format("15:04") }
 
@@ -202,9 +233,10 @@ func (r row) last() int64 {
 	return r.t
 }
 
-// Say composes both views from a series answer. firstSample is the first reading of the whole recording, from the Blackbox list.
-func Say(a Answer, firstSample *time.Time) Text {
-	out := Text{About: []string{textShows + " · " + textShowsText}, HeldSplit: []string{}, NormalGaps: []string{}, Items: []Item{},
+// Say composes both views from a series answer. firstSample and lastSample are the first and last reading of the whole recording,
+// from the Blackbox list.
+func Say(a Answer, firstSample, lastSample *time.Time) Text {
+	out := Text{Chips: statusChips(a), About: []string{textShows + " · " + textShowsText}, HeldSplit: []string{}, NormalGaps: []string{}, Items: []Item{},
 		Events: []Event{}, EventTimes: []string{}}
 	if a.Samples == 0 {
 		out.NoSamples = textNoSamples
@@ -216,6 +248,10 @@ func Say(a Answer, firstSample *time.Time) Text {
 	}
 	if firstSample != nil {
 		out.RangeBefore = "Nothing is recorded before " + clock(firstSample.UnixMilli()) + " UTC, so earlier hours, such as overnight, cannot be checked here."
+	}
+
+	if firstSample != nil && lastSample != nil {
+		out.RecordedSpan = "Recorded from " + shownTime(*firstSample) + " to " + shownTime(*lastSample) + "."
 	}
 
 	lo, loOk := stampMs(a.Start)
@@ -263,7 +299,10 @@ func Say(a Answer, firstSample *time.Time) Text {
 	}
 	out.NormalGaps, out.NormalGapsMore = byDesign(noted)
 
-	dots := eventDots(a.Lines)
+	dots, undrawn := eventDots(a.Lines)
+	if undrawn > 0 {
+		out.DrawnMore = strconv.Itoa(undrawn) + " more are not drawn."
+	}
 	slack := int64(math.Max(60_000, a.BucketSeconds*1000))
 	for i, r := range all {
 		if i == maxListed {
@@ -582,19 +621,23 @@ func dumpRows(a Answer, inRange func(row) bool) []row {
 	return out
 }
 
-func statusNotOk(a Answer) bool {
-	if a.State != nil && (a.State.State == "stopped" || a.State.State == "running-late") {
-		return true
+// statusChips come from this answer only: the recorder's state, and what could not be read in this range.
+func statusChips(a Answer) []Chip {
+	chips := []Chip{}
+	if a.State != nil && a.State.State == "stopped" {
+		chips = append(chips, chipSaved)
 	}
-	if len(a.Read.Dropped)+len(a.Read.Missing) > 0 || a.Truncated {
-		return true
+	if a.State != nil && a.State.State == "running-late" {
+		chips = append(chips, chipLate)
 	}
+	partly := len(a.Read.Dropped)+len(a.Read.Missing) > 0 || a.Truncated
 	for _, g := range a.Groups {
-		if a.Samples > 0 && g.Read == 0 && (g.Slow > 0 || g.Busy > 0 || g.Missing > 0) {
-			return true
-		}
+		partly = partly || (a.Samples > 0 && g.Read == 0 && (g.Slow > 0 || g.Busy > 0 || g.Missing > 0))
 	}
-	return false
+	if partly {
+		chips = append(chips, chipPartly)
+	}
+	return chips
 }
 
 func stateWords(a Answer) string {
@@ -609,7 +652,7 @@ func verdict(a Answer) (bool, string) {
 	if a.State == nil {
 		return false, ""
 	}
-	if a.State.State == "running" && !statusNotOk(a) {
+	if a.State.State == "running" && len(statusChips(a)) == 0 {
 		return true, ""
 	}
 	return false, stateWords(a)
@@ -645,8 +688,8 @@ type dot struct {
 	count float64 // a bucket's average, so it can be a fraction, as on the screen
 }
 
-// eventDots are the times Windows wrote events at each level, newest kept when capped, oldest first.
-func eventDots(lines []Line) []dot {
+// eventDots are the times Windows wrote events at each level, newest kept when capped, oldest first, and how many were left out.
+func eventDots(lines []Line) ([]dot, int) {
 	var all []dot
 	for _, l := range lines {
 		m := levelKeyRe.FindStringSubmatch(l.Key)
@@ -666,11 +709,10 @@ func eventDots(lines []Line) []dot {
 		}
 		return all[i].t > all[j].t
 	})
-	if len(all) > maxEventDots {
-		all = all[:maxEventDots]
-	}
+	more := max(0, len(all)-maxEventDots)
+	all = all[:len(all)-more]
 	sort.SliceStable(all, func(i, j int) bool { return all[i].t < all[j].t })
-	return all
+	return all, more
 }
 
 func levelWord(l int) string {

@@ -14,7 +14,7 @@ const { happenedText } = loadTypeScript('tests/helpers/blackboxHappenedText.ts')
 test('the screen sentences match the golden file', () => {
   const file = JSON.parse(fs.readFileSync(golden, 'utf8'));
   for (const c of file.cases) {
-    const got = happenedText(readSeriesAnswer(c.answer), c.firstSample);
+    const got = happenedText(readSeriesAnswer(c.answer), c.firstSample, c.lastSample);
     if (process.env.UPDATE_GOLDEN) c.want = got;
     else assert.deepEqual(got, c.want, c.name);
   }
@@ -29,6 +29,10 @@ test('the screen sentences match the golden file', () => {
 
 // The helper repeats these lines of the component. Change one there and this fails: change the helper and the Go package too.
 const PINNED = [
+  "{[facts?.firstSample && facts?.lastSample ? T.recordedSpan(shownTime(facts.firstSample, timeZone.zone), shownTime(facts.lastSample, timeZone.zone)) : '',",
+  "const chips = $derived(statusChips(answer));",
+  "{#each chips as c (c.id)}<li><span class=\"bbc-chip {c.id}\" title={c.hint}>{c.text}<span class=\"bbc-sr\">. {c.hint}</span></span></li>{/each}",
+  "{#if evDots.more}<p class=\"bbc-note\">{T.drawnMore(evDots.more)}</p>{/if}",
   "return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES)",
   "const MAX_LINES = 24;",
   "keys = defaultSelection(a.lines)",

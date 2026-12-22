@@ -1,4 +1,4 @@
-// schema_sha256: 59c06256c5af386afb3af031d38aac1bee74e49ae2a712f0a3481f077e7758aa
+// schema_sha256: 2ab5ba5be9350535bce1b0e5f85cf24bc0cd3a67649a9374b3f34491100d4016
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -4657,6 +4657,10 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type CasesTimelineOutputSuccess = CasesTimelineOutputBase & Required<Pick<CasesTimelineOutputBase, "asOf" | "bars" | "counts" | "id" | "lanes" | "note" | "ranking" | "rows" | "sourceNotes" | "sources" | "suspects" | "timeline" | "truncated" | "view" | "warnings" | "window" | "zoom">> & { error?: never };
+  type Chip = {
+    hint: string;
+    text: string;
+  };
   type Comparison = {
     action: string;
     controller: string;
@@ -7007,6 +7011,8 @@ declare namespace unravis {
   };
   type Text = {
     about: string[] | null;
+    chips: Chip[] | null;
+    drawnMore: string;
     empty: string;
     eventTimes: string[] | null;
     events: Event[] | null;
@@ -7023,6 +7029,7 @@ declare namespace unravis {
     normalGaps: string[] | null;
     normalGapsMore: string;
     rangeBefore: string;
+    recordedSpan: string;
     verdict: string;
     verdictScope: string;
   };

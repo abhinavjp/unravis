@@ -23,6 +23,7 @@ func TestSentencesEqualTheScreens(t *testing.T) {
 		Cases []struct {
 			Name        string          `json:"name"`
 			FirstSample string          `json:"firstSample"`
+			LastSample  string          `json:"lastSample"`
 			Answer      Answer          `json:"answer"`
 			Want        json.RawMessage `json:"want"`
 		} `json:"cases"`
@@ -40,15 +41,17 @@ func TestSentencesEqualTheScreens(t *testing.T) {
 		}
 	}
 	for _, c := range file.Cases {
-		var first *time.Time
-		if at, err := time.Parse(time.RFC3339Nano, c.FirstSample); err == nil {
-			first = &at
+		stamp := func(s string) *time.Time {
+			if at, err := time.Parse(time.RFC3339Nano, s); err == nil {
+				return &at
+			}
+			return nil
 		}
 		var want, got any
 		if err := json.Unmarshal(c.Want, &want); err != nil {
 			t.Fatal(err)
 		}
-		said, _ := json.Marshal(Say(c.Answer, first))
+		said, _ := json.Marshal(Say(c.Answer, stamp(c.FirstSample), stamp(c.LastSample)))
 		if err := json.Unmarshal(said, &got); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +96,7 @@ func TestRecordedTextIsNotRepeated(t *testing.T) {
 		"dumps":[{"name":"C:\\planted\\a\udb40\udc41.dmp","target":"D:\\planted\\w.exe","size":1,"mtime":"2026-01-02T10:04:00Z"}]}`), &a); err != nil { // winok: planted text inside JSON, never opened as a path
 		t.Fatal(err)
 	}
-	out, _ := json.Marshal(Say(a, nil))
+	out, _ := json.Marshal(Say(a, nil, nil))
 	if strings.Contains(string(out), "planted") || strings.ContainsRune(string(out), 0xE0041) {
 		t.Fatalf("recorded text got through: %s", out)
 	}
