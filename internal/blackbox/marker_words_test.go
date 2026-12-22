@@ -27,9 +27,9 @@ func TestMarkerWords(t *testing.T) {
 		{"scheduled", "SECRET:60", ""},
 		{"scheduled", "facts:999999", ""},
 		{"scheduled", "facts:0", ""},
-		{"collect-recovered", "rounds=1 seconds=2 C:\\secret", ""},
+		{"collect-recovered", "rounds=1 seconds=2 SECRET", ""},
 		{"collect-still-failing", "password=hunter2", ""},
-		{"file-missing", `C:\secret\file`, ""},
+		{"file-missing", `SECRET\file`, ""},
 		{"unknown-kind", "after-stop", ""},
 		{"resumed", "", ""},
 	} {
