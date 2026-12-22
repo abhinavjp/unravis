@@ -139,6 +139,8 @@ These pictures show the same panel with each version chosen (2019 and 2022). Typ
 ![The grant script for SQL Server 2022 or later, dark](screenshots/P7/p7-grant-script-2022-dark.png)
 ![The grant script for SQL Server 2022 or later, light](screenshots/P7/p7-grant-script-2022-light.png)
 
+The same scripts are available without the window. `unravis connections grant-script sql` prints the SQL Server script (add `--sql-version 2019` for 2019 or earlier, and `--login` and `--database` to fill in the names); `mongo` and `mongo-profiler` print the MongoDB roles script and the profiler guide. `unravis connections access-check NAME` runs Check access on a saved SQL Server connection and says which rights the login has and which it is missing. It signs in with the login the app saved, so you never type a password there. An AI client has the same two as the MCP tools `connections_grant_script` and `connections_check_access`, and Code mode as `unravis.connections_grant_script` and `unravis.connections_check_access`.
+
 ### Read MongoDB
 
 Read MongoDB reads the MongoDB server itself, not the audit logs. The user needs the clusterMonitor role on admin and the read role on the audit database. The panel shows the script for the owner to run in mongosh.
@@ -244,3 +246,17 @@ The last row of the tab says what the case holds today. Application logs add lin
 - **In your timeline.** Recordings are saved in the Blackbox view, where a case can use them as a source, and the copied logs are listed with a button to save each file.
 
 From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`) but cannot start a copy.
+
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The connected sources | `unravis sources list` | `audit_list_sources` |
+| Source detail and coverage | `unravis sources show`, `unravis sources coverage` | `audit_get_source_coverage` |
+| Find on this PC | `unravis sources scan` | `discover_scan` |
+| Host map | `unravis hosts list` | `hosts_list` |
+| MongoDB version notice | `unravis sources mongo-versions list` | `audit_get_mongo_versions` |
+
+A new connection with a password, or a file you pick, is made in the app. `unravis sources import-list` can save many sources that use connections already saved (a dry run unless `--yes`), and no AI tool can do that. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.
+
+Of the tools above, an AI host with limited access can use only `audit_list_sources`.

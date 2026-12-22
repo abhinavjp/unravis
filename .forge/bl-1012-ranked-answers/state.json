@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1012-ranked-answers",
   "title": "Ranked answers: what changed first and most (R2)",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:18:31.556Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,35 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T12:00:41.968Z"
+      "updatedAt": "2026-12-22T19:05:08.369Z"
     },
     "implement": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T12:00:41.968Z"
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0100726"
+          ],
+          "rev": "01007261f956abdfe7fb0e6d7110020f4b882ad2",
+          "at": "2026-12-22T20:01:37.282Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0100726"
+          ],
+          "rev": "01007261f956abdfe7fb0e6d7110020f4b882ad2",
+          "at": "2026-12-22T20:01:45.069Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T20:01:45.069Z"
     },
     "review": {
       "status": "pending",
@@ -147,11 +170,35 @@
       "event": "reopened",
       "stage": "plan",
       "detail": "R1 triage (ADV-26): preparation is finished before implementation (owner order 8 Dec). Spec and plan gate records kept; implement is pending, not active; the open owner decisions are the Status lines in decisions.md. Before: implement/discover:passed,prototype:not-needed,clarify:not-needed,spec:passed,plan:passed,implement:active,review:pending,merge:pending"
+    },
+    {
+      "at": "2026-12-22T19:05:08.276Z",
+      "event": "linked",
+      "stage": "plan",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1012-p01\",\"thread\":null,\"backlog\":[\"BL-1012\"]}"
+    },
+    {
+      "at": "2026-12-22T19:05:08.369Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-22T20:01:37.282Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T20:01:45.069Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1012-p01",
     "thread": null,
     "backlog": [
       "BL-1012"

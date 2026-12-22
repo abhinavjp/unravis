@@ -58,7 +58,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
-		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU. The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
+		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
 		"Counts are per reading, covering the seconds the iisLog.coverSec line gives, and nothing about a single request is ever recorded. " +
@@ -72,12 +72,17 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Output: a header with the Blackbox name, the window (UTC), the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
 		"the MIN, AVG, MAX and LAST value over the window, MISSING STRETCHES (how many stretches have no reading) and the RECORD ID to cite that line. " +
 		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) and PARTIAL (read in part). " +
-		"Then one row per PROCESS with its PEAK CPU %. A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
-		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds)." +
+		"Then one row per PROCESS with its PEAK CPU %. " +
+		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
+		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . " +
+		"A line under it says when no statement was heavy (SQL Server was read), when statements are not recorded for the range, or when some readings were cut so the totals are lower than the real ones. " +
+		"Then the Deadlocks: line: how many deadlock markers have an exact time (kind deadlock) and how many SQL Server counted in a reading (kind deadlock-seen, time approximate), or that there was no deadlock, that no deadlock was counted while only SQL Server's counter is read (so exact times are not recorded), or that deadlocks are not recorded; when the app kept only the newest 50 markers it says Showing the newest 50 of N deadlocks, N being every marker of the window. 'unravis blackbox events' lists the markers. " +
+		"A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
+		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
-		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
+		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
 var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T --end T [--id ID | --host NAME]", short: "Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read)",
@@ -87,6 +92,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the fixed sentence on what the recorder noted or else the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
+		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -137,6 +143,8 @@ var (
 	bbErrorLogHeader = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
 	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
 	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
+	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
+	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
 )
 
 func blackboxReadSpecs() []readSpec {
@@ -435,6 +443,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		} `json:"processes"`
 		State     struct{ Label, State string } `json:"state"`
 		Truncated bool                          `json:"truncated"`
+		SQL       *bbSeriesSQL                  `json:"sql"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -519,10 +528,113 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			return err
 		}
 	}
+	if d.SQL != nil {
+		if err := bbSQLTopAndDeadlocks(w, d.SQL); err != nil {
+			return err
+		}
+	}
 	if d.Truncated {
 		return writeLine(w, "\nThe answer was cut at its limit (40 lines). Ask for fewer groups to see the rest.")
 	}
 	return nil
+}
+
+// bbSeriesSQL is the sql object of blackbox_get_series (BL-1004): the server's top statements and deadlock numbers, printed as they
+// come; nothing is ranked, summed or counted here.
+type bbSeriesSQL struct {
+	TopStatements []struct {
+		Rank      int    `json:"rank"`
+		QHash     string `json:"qHash"`
+		CPUUs     uint64 `json:"cpuUs"`
+		ElapsedUs uint64 `json:"elapsedUs"`
+		Reads     uint64 `json:"reads"`
+		Execs     uint64 `json:"execs"`
+		Plans     []struct {
+			QPlanHash string `json:"qPlanHash"`
+		} `json:"plans"`
+		PlansMore  int     `json:"plansMore"`
+		PlanSeen   bool    `json:"planSeen"`
+		PlanSeenAt bbStamp `json:"planSeenAt"`
+	} `json:"topStatements"`
+	TopStatementsState  string `json:"topStatementsState"`
+	DeadlocksState      string `json:"deadlocksState"`
+	DeadlocksCut        int    `json:"deadlocksCut"`
+	DeadlocksTotal      int    `json:"deadlocksTotal"`
+	DeadlockMarkers     int    `json:"deadlockMarkers"`
+	DeadlockSeenMarkers int    `json:"deadlockSeenMarkers"`
+	DroppedRows         int    `json:"droppedRows"`
+}
+
+// The sentences of the states (spec REQ-043, the words the web panel uses).
+var (
+	bbTopStateWords = map[string]string{
+		"none":         "No statement was heavy in this range. SQL Server was read.",
+		"not-recorded": "SQL statements are not recorded for this range. 'unravis blackbox status --area sql' says why (for example the Deep setting is off, or the SQL reader is not running).",
+		"cut":          "Some readings were cut, so these totals are lower than the real ones.",
+	}
+	// counter-only: the server says it only when no deadlock was found (internal/server/blackbox_sqldeadlocks.go).
+	bbDeadlockStateWords = map[string]string{
+		"none":         "No deadlock in this range. SQL Server was read.",
+		"counter-only": "No deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded.",
+		"not-recorded": "Deadlocks are not recorded for this range.",
+	}
+)
+
+// bbMs prints microseconds as milliseconds, at most two decimals.
+func bbMs(us uint64) string { return num2(float64(us) / 1000) }
+
+// bbSQLTopAndDeadlocks prints the Top statements table and the Deadlocks: line of the series answer. A deadlock state this version
+// does not know (the MCP door blanks it) with no marker and nothing cut prints no Deadlocks: line, never a bare one.
+func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
+	if err := writeLine(w, "\nTop statements (the statements that used the most SQL Server time in this range, CPU time in this range first):"); err != nil {
+		return err
+	}
+	if len(s.TopStatements) > 0 {
+		rows := make([][]string, len(s.TopStatements))
+		for i, r := range s.TopStatements {
+			plans := itoa(len(r.Plans) + r.PlansMore)
+			if len(r.Plans) > 0 {
+				plans += " (" + r.Plans[0].QPlanHash + ")"
+			}
+			newPlan := "-"
+			if r.PlanSeen {
+				newPlan = strings.TrimSpace("yes " + r.PlanSeenAt.String())
+			}
+			rows[i] = []string{itoa(r.Rank), r.QHash, bbMs(r.CPUUs), bbMs(r.ElapsedUs), strconv.FormatUint(r.Reads, 10), strconv.FormatUint(r.Execs, 10), plans, newPlan}
+		}
+		if err := clicore.WriteTable(w, bbTopHeader, rows); err != nil {
+			return err
+		}
+	}
+	var notes []string
+	if say := bbTopStateWords[s.TopStatementsState]; say != "" {
+		notes = append(notes, say)
+	}
+	if s.DroppedRows > 0 {
+		notes = append(notes, itoa(s.DroppedRows)+" rows were left out because a statement or plan code was not in the shape SQL Server gives it.")
+	}
+	notes = append(notes, "Statement text is never shown; procedure and function names are not recorded yet.")
+	if err := writeLine(w, strings.Join(notes, " ")); err != nil {
+		return err
+	}
+	line := "\nDeadlocks:"
+	bare := len(line)
+	if s.DeadlockMarkers+s.DeadlockSeenMarkers > 0 {
+		line += " " + itoa(s.DeadlockMarkers) + " with an exact time, " + itoa(s.DeadlockSeenMarkers) + " counted by SQL Server in a reading (time approximate)."
+	}
+	if say := bbDeadlockStateWords[s.DeadlocksState]; say != "" {
+		line += " " + say
+	}
+	if s.DeadlocksCut > 0 {
+		line += fmt.Sprintf(" Showing the newest %d of %d deadlocks.", s.DeadlocksTotal-s.DeadlocksCut, s.DeadlocksTotal)
+	}
+	if len(line) == bare {
+		return nil
+	}
+	if s.DeadlockMarkers+s.DeadlockSeenMarkers > 0 {
+		line += " 'unravis blackbox events' lists them."
+	}
+	return writeLine(w, line)
 }
 
 func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
@@ -613,9 +725,10 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			LatencySpikes   int `json:"latencySpikes"`
 			MongoOperations int `json:"mongoOperations"`
 		} `json:"rowCounts"`
-		RowsTruncated bool                          `json:"rowsTruncated"`
-		State         struct{ Label, State string } `json:"state"`
-		HostName      string                        `json:"hostName"`
+		RowsTruncated    bool                          `json:"rowsTruncated"`
+		MarkersTruncated bool                          `json:"markersTruncated"`
+		State            struct{ Label, State string } `json:"state"`
+		HostName         string                        `json:"hostName"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.EventIDs == nil {
 		return pretty(w, data)
@@ -713,6 +826,11 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			if err := section(s.title, h, rows); err != nil {
 				return err
 			}
+		}
+	}
+	if d.MarkersTruncated {
+		if err := writeLine(w, "\nThe markers were cut at 100: the deadlock markers were kept first, newest first, then the others."); err != nil {
+			return err
 		}
 	}
 	if err := writeLine(w, "\n"+blackbox.EventsStorageResetNote()); err != nil {
@@ -1001,6 +1119,10 @@ func bbMarkerMeaning(kind, restart, held, group string, every int) string {
 			title += " (" + chip + ")"
 		}
 		return title
+	case "deadlock": // BL-1004: the words of the web marker (spec REQ-040)
+		return "A deadlock happened here: SQL Server stopped one of two sessions that were waiting on each other."
+	case "deadlock-seen":
+		return "SQL Server counted a deadlock in this reading (time is approximate)."
 	case "scheduled":
 		if group != "" && every > 0 {
 			return group + " is read less often, by design (every " + itoa(every) + " s)"

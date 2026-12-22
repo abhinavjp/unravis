@@ -1,0 +1,38 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 43,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "host",
+    "sql"
+  ],
+  "total": 0,
+  "changedFirst": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "changedMost": {
+    "shown": 0,
+    "omitted": 0,
+    "items": []
+  },
+  "unranked": [
+    {
+      "key": "host.cpuPct",
+      "reason": "too-few-minutes"
+    },
+    {
+      "key": "sql.waitMs",
+      "reason": "too-few-minutes"
+    }
+  ],
+  "unrankedOmitted": 0,
+  "emptyReason": "nothing-judged",
+  "note": "No figure in this window could be judged: each had too few minutes with readings, or describes the recording rather than the server. Choose a window that is longer, or one in which the recorder was running throughout. This is the order in which figures changed, not proof of what started the problem."
+}

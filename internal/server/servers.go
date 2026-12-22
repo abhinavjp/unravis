@@ -509,6 +509,7 @@ func (h *handler) srvSaveKey(r *http.Request, name, host, addr, key string) (str
 		return "", err
 	}
 	if errors.Is(err, bbsaved.ErrDuplicate) {
+		h.bb.factsCache.forget(e.ID) // the answers read with the old key (SWP-1213-3)
 		if serr := h.bb.deps.Store.SetKey(e.ID, key); serr != nil {
 			return "", serr
 		}
