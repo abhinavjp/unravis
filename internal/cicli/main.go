@@ -674,5 +674,8 @@ func printSummary(w io.Writer, res *localci.RunResult) {
 			}
 		}
 	}
+	if note := res.PendingNote(); note != "" {
+		_, _ = fmt.Fprintf(w, "\n%s\n", note)
+	}
 	_, _ = fmt.Fprintf(w, "\nresult: %s\n", res.Conclusion)
 }
