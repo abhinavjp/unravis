@@ -156,7 +156,7 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 		}
 		return audit.Source{}, sourceAddFailure(validated.Database, validated.Collection, err)
 	}
-	refusal, mongoLine := s.observeMongoVersion(validated.URI, shared, version)
+	mongoLine, refusal := s.observeMongoVersion(validated.URI, shared, version)
 	if refusal != nil {
 		if newShared {
 			closeClientWithTimeout(shared.client)
