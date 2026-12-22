@@ -112,7 +112,8 @@ func classify(f Facts, wire int) Facts {
 		if mongo34Readable {
 			f.Note += " It reads 3.4 on its own path."
 		}
-		f.Warning = "This server runs MongoDB " + g + ", older than the MongoDB 4.4 that this Unravis build's driver needs, so Unravis cannot read it. Nothing was changed on the server."
+		// The approved words (mongo-version-offer prototype, state 1; owner answer BL-AUD-061.offer, 22 Dec 2026).
+		f.Warning = "This server runs MongoDB " + g + ". Unravis reads MongoDB 4.4 or newer, so it cannot read this server. Nothing was changed on the server."
 	}
 	return f
 }

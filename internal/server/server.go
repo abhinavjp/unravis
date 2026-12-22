@@ -522,11 +522,12 @@ func writeConnectionError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	writeJSON(w, http.StatusBadRequest, struct {
-		Error       string   `json:"error"`
-		Code        string   `json:"code"`
-		Stage       string   `json:"stage"`
-		Collections []string `json:"collections,omitempty"`
-	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections}, 4096)
+		Error       string             `json:"error"`
+		Code        string             `json:"code"`
+		Stage       string             `json:"stage"`
+		Collections []string           `json:"collections,omitempty"`
+		MongoChange *audit.MongoChange `json:"mongoChange,omitempty"`
+	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections, MongoChange: connectionError.MongoChange}, 4096)
 	return true
 }
 

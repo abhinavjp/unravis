@@ -156,7 +156,8 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 		}
 		return audit.Source{}, sourceAddFailure(validated.Database, validated.Collection, err)
 	}
-	if refusal := s.observeMongoVersion(validated.URI, shared, version); refusal != nil {
+	mongoLine, refusal := s.observeMongoVersion(validated.URI, shared, version)
+	if refusal != nil {
 		if newShared {
 			closeClientWithTimeout(shared.client)
 		}
@@ -181,7 +182,7 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 		}
 	}
 	p := &profile{
-		source: audit.Source{SelectionKey: sourceSelectionKey(validated), ID: id, Label: validated.Label, Database: validated.Database, Collection: validated.Collection, ConnectionID: shared.publicID, ConnectionLabel: shared.label},
+		source: audit.Source{SelectionKey: sourceSelectionKey(validated), ID: id, Label: validated.Label, Database: validated.Database, Collection: validated.Collection, ConnectionID: shared.publicID, ConnectionLabel: shared.label, Mongo: mongoLine},
 		uri:    validated.URI, identity: identity, connectionKey: connectionKey,
 		shared: shared, version: version, indexWarning: warning,
 	}

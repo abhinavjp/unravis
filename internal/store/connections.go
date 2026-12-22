@@ -71,7 +71,7 @@ func (s *Store) TestConnection(ctx context.Context, input audit.ConnectionInput)
 	if err := tester.Ping(ctx); err != nil {
 		if facts := unreadableServer(ctx, client, err); facts != nil {
 			s.rememberUnreadable(uri, "", *facts)
-			return audit.ConnectionResult{}, &audit.ConnectionError{Stage: "connection", Code: "unsupported_version", Message: unsupportedVersionSentence}
+			return audit.ConnectionResult{}, &audit.ConnectionError{Stage: "connection", Code: "unsupported_version", Message: facts.Warning}
 		}
 		return audit.ConnectionResult{}, connectionTestFailure(ctx, "connection", err)
 	}

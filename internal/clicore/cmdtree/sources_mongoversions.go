@@ -25,9 +25,9 @@ var mongoVersionsSpec = readSpec{op: "sources.mongoversions", use: "list",
 		"the driver path that reads it (modern: MongoDB 4.4 and later; mongo-3.4: the kept 3.4 path; none: this build cannot read it), when it was seen, " +
 		"and a version change seen since. The version is checked when a source opens: at start-up (so after an install or an update, the saved sources reopen) " +
 		"and at every connect, read-only (the handshake and buildInfo); nothing is changed on any server. " +
-		"A change marked 'accept' means the server now needs another driver path. This build does not hold the source for your decision yet: it still opens " +
-		"as before, read with the path its new version needs, and the change waits here until you run 'unravis sources mongo-versions accept --key KEY' " +
-		"(keeping the source closed until then comes with the offer screen, which is not built yet). A change marked 'notice' (7.0 to 8.0, same driver, " +
+		"A change marked 'accept' means the server now needs another driver path. Unravis does not switch drivers without your decision: the source " +
+		"stays closed until you accept the change, here with 'unravis sources mongo-versions accept --key KEY' or with Accept and open on the screen, and " +
+		"then opens with the path its new version needs. A change marked 'notice' (7.0 to 8.0, same driver, " +
 		"or a server this build cannot read) opened as usual; accept acknowledges it. Takes no arguments.\n\n" +
 		"Output: a table with KEY (a keyed hash of the address with a secret this install keeps, never the address), LABEL (the connection label you gave, or 'connection' and its id; never the host), " +
 		"MONGODB (the generation), DRIVER, SEEN (UTC) and CHANGE; " +

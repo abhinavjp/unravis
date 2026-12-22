@@ -280,6 +280,10 @@ input, textarea { caret-color: var(--accent); }
 .source-failure strong { color: var(--warn); }
 .source-failure span { overflow-wrap: anywhere; }
 .inline-error { margin: 7px 0; padding: 8px 10px; color: var(--text); border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 10%, var(--surface)); font-size: 13px; overflow-wrap: anywhere; }
+.mongo-offer { margin: 7px 0; padding: 10px 12px; color: var(--text); border: 1px solid var(--warn); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); font-size: 13px; overflow-wrap: anywhere; }
+.mongo-offer p { margin: 0 0 8px; }
+.source-mongo-notice { margin: 2px 0 8px; padding: 6px 10px; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--accent, var(--text)) 8%, var(--surface)); font-size: 12px; overflow-wrap: anywhere; }
+.mongo-offer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .error-stage { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px solid currentColor; border-radius: var(--radius-sm); font-size: 11px; font-weight: 600; line-height: 1.4; vertical-align: 1px; }
 .notice { padding: 9px 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: 13px; }
 .notice button { margin-left: 8px; }

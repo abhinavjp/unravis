@@ -21,10 +21,17 @@ func (e *unsupportedServerError) Is(target error) bool { return target == errUns
 
 func unsupportedServer(f mongoversion.Facts) error { return &unsupportedServerError{facts: f} }
 
-// unsupportedVersionSentence is the answer the screens already show for a server this build cannot read. The plain per-version words
-// (facts.Warning) go to the version memory, which the CLI and MCP list, not to the screens: new words there wait for an approved
-// prototype (BL-AUD-061).
-const unsupportedVersionSentence = "This MongoDB server version is not supported. Unravis reads MongoDB 3.4 and 4.4 or newer."
+// unsupportedVersionSentence is the answer for a server this build cannot read when its version is not known. When it is known, the
+// screens show the server's own words (facts.Warning), as the approved mongo-version-offer prototype draws them (BL-AUD-061).
+const unsupportedVersionSentence = "This MongoDB server version is not supported. Unravis reads MongoDB 4.4 or newer. Nothing was changed on the server."
+
+// unsupportedVersionMessage is what the screens say for a refused version: the server's own words when the probe knew them.
+func unsupportedVersionMessage(cause error) string {
+	if facts, ok := unsupportedFactsOf(cause); ok {
+		return facts.Warning
+	}
+	return unsupportedVersionSentence
+}
 
 // unsupportedFactsOf is what the failed probe knew of the server, when it was a version refusal that knew it.
 func unsupportedFactsOf(cause error) (mongoversion.Facts, bool) {
@@ -110,7 +117,7 @@ func sourceAddFailure(database, collection string, cause error) error {
 			Message: fmt.Sprintf("The account is not allowed to read the collection %s in the database %s.", collection, database),
 		}
 	case errors.Is(cause, errUnsupportedMongoVersion):
-		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: unsupportedVersionSentence}
+		return &audit.ConnectionError{Stage: "source", Code: "unsupported_version", Message: unsupportedVersionMessage(cause)}
 	}
 	var classified *audit.ConnectionError
 	if errors.As(categorizeConnectionError("source", cause), &classified) {

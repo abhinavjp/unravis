@@ -15,16 +15,16 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// BL-1027: a server this build cannot read is named plainly. Check connection answers with the code and the sentence the screens already
-// show (unsupported_version, instead of "could not be reached"); the plain words of which MongoDB it runs and why go to the version
-// memory, which `unravis sources mongo-versions list` shows. No command reaches a 3.4 server and nothing on it is changed.
+// BL-1027, BL-AUD-061: a server this build cannot read is named plainly. Check connection answers with the code unsupported_version
+// (instead of "could not be reached") and the server's own words, as the approved mongo-version-offer prototype draws them; the same words
+// go to the version memory, which `unravis sources mongo-versions list` shows. No command reaches a 3.4 server and nothing on it is changed.
 func TestCheckConnectionNamesAnUnreadableOldMongoPlainly(t *testing.T) {
 	cases := []struct {
 		wire int32
 		want string
 	}{
 		{5, "This server runs MongoDB 3.4."},
-		{8, "This server runs MongoDB 4.2, older than the MongoDB 4.4"},
+		{8, "This server runs MongoDB 4.2. Unravis reads MongoDB 4.4 or newer, so it cannot read this server. Nothing was changed on the server."},
 	}
 	for _, c := range cases {
 		fake := startFakeOldMongo(t, c.wire)
@@ -33,8 +33,8 @@ func TestCheckConnectionNamesAnUnreadableOldMongoPlainly(t *testing.T) {
 		_, err := New(WithMongoVersionBook(book)).TestConnection(ctx, audit.ConnectionInput{URI: fake.uri()})
 		cancel()
 		var ce *audit.ConnectionError
-		if !errors.As(err, &ce) || ce.Code != "unsupported_version" || ce.Message != unsupportedVersionSentence {
-			t.Fatalf("check of a wire %d server = %#v; want code unsupported_version with the screens' sentence", c.wire, err)
+		if !errors.As(err, &ce) || ce.Code != "unsupported_version" || !strings.HasPrefix(ce.Message, c.want) || !strings.HasSuffix(ce.Message, "Nothing was changed on the server.") {
+			t.Fatalf("check of a wire %d server = %#v; want code unsupported_version with the server's own words", c.wire, err)
 		}
 		list, err := book.List()
 		if err != nil || len(list) != 1 || !strings.HasPrefix(list[0].Current.Warning, c.want) || list[0].Current.Readable {
@@ -108,8 +108,12 @@ func TestAddSourceHoldsADriverPathChangeUntilAccepted(t *testing.T) {
 	next = upgraded
 	_, err = s.AddSource(context.Background(), input("mongodb://old-mongo:27017", "payroll", "ApiAuditLog"))
 	var ce *audit.ConnectionError
-	if !errors.As(err, &ce) || ce.Code != "mongo_driver_change" || !strings.Contains(ce.Message, "from MongoDB 3.4 to 4.4") {
-		t.Fatalf("add after the server moved to 4.4 = %v; want the mongo_driver_change offer", err)
+	if !errors.As(err, &ce) || ce.Code != "mongo_driver_change" || !strings.Contains(ce.Message, "changed from 3.4 to 4.4.") ||
+		!strings.HasSuffix(ce.Message, "Unravis read it with its MongoDB 3.4 path. MongoDB 4.4 needs the main MongoDB driver. Unravis does not switch drivers without your decision, so the source was not opened.") {
+		t.Fatalf("add after the server moved to 4.4 = %v; want the mongo_driver_change offer in the approved words", err)
+	}
+	if mc := ce.MongoChange; mc == nil || !mongoversion.ValidKey(mc.Key) || mc.From != "3.4" || mc.To != "4.4" || mc.Driver != "the main MongoDB driver" || strings.Contains(mc.Label, "old-mongo") {
+		t.Fatalf("the offer the screen needs = %+v; want the key, 3.4 to 4.4, the driver words and no host", ce.MongoChange)
 	}
 	if !upgraded.closed {
 		t.Fatal("the refused add left its new client open")
@@ -202,5 +206,37 @@ func TestVersionMemoryNamesAHostOnlyConnectionWithoutItsHost(t *testing.T) {
 	}
 	if list, _ := named.List(); len(list) != 1 || list[0].Label != "Payroll live" {
 		t.Fatalf("memory = %+v; want the label the person gave", list)
+	}
+}
+
+// BL-AUD-061 state 4: a version change that keeps the same driver opens the source as usual, and the source's line carries the notice.
+func TestAddSourceSameDriverChangeCarriesTheNotice(t *testing.T) {
+	book := testVersionBook(t)
+	next := &versionedClient{version: "6.0.20"}
+	s := newStore(func(context.Context, string, *tls.Config) (clientHandle, error) { return next, nil })
+	s.versions, s.holdDriverChange = book, true
+	in := input("mongodb://orders:27017", "orders", "ApiAuditLog")
+	in.ConnectionLabel = "Orders Mongo"
+	first, err := s.AddSource(context.Background(), in)
+	if err != nil {
+		t.Fatalf("first add on 6.0: %v", err)
+	}
+	if first.Mongo == nil || first.Mongo.Generation != "6.0" || first.Mongo.Driver != "main driver" || first.Mongo.Notice != "" {
+		t.Fatalf("first source line = %+v; want 6.0, main driver, no notice", first.Mongo)
+	}
+	if err := s.DeleteSource(context.Background(), first.ID); err != nil {
+		t.Fatal(err)
+	}
+	next = &versionedClient{version: "7.0.14"}
+	again, err := s.AddSource(context.Background(), in)
+	if err != nil {
+		t.Fatalf("add after the server moved to 7.0: %v", err)
+	}
+	if again.Mongo == nil || again.Mongo.Generation != "7.0" || again.Mongo.Notice != "MongoDB on Orders Mongo changed from 6.0 to 7.0. Unravis reads it the same way as before." {
+		t.Fatalf("source line after 6.0 to 7.0 = %+v; want the approved notice", again.Mongo)
+	}
+	listed, _ := s.Sources(context.Background())
+	if len(listed) != 1 || listed[0].Mongo == nil || listed[0].Mongo.Notice != again.Mongo.Notice {
+		t.Fatalf("the sources list lost the notice: %+v", listed)
 	}
 }

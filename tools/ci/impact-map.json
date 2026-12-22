@@ -1041,6 +1041,12 @@
    "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
+   "operation-table-twin.spec.ts": [
+    "analysis"
+   ],
+   "mongo-version-offer.spec.ts": [
+    "sources"
+   ],
    "servers-skip-copied.spec.ts": [
    "servers"
   ],

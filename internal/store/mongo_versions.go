@@ -10,15 +10,10 @@ import (
 
 // observeMongoVersion records the generation and driver path a source was just opened with (BL-1027) and returns the refusal when the
 // server's MongoDB changed so that it needs another driver path: Unravis never switches by itself (BL-1028), the source is not opened,
-// and the answer carries the offer to accept. A version memory that cannot be read or written never blocks the source; it is logged.
-func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version string) error {
-	if s.versions == nil {
-		return nil
-	}
-	hosts := hostsOf(uri)
-	if hosts == "" {
-		return nil
-	}
+// and the answer carries the offer to accept (BL-AUD-061, approved 22 Dec 2026 with the hold on). line is the source's version line for
+// the screens: the release line, the driver, and the notice of a change that keeps the same driver. A version memory that cannot be read
+// or written never blocks the source; it is logged.
+func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version string) (line *audit.SourceMongo, refusal error) {
 	wire := 0
 	if a, ok := shared.client.(*adaptiveMongoHandle); ok {
 		wire = int(a.serverWire())
@@ -28,25 +23,69 @@ func (s *Store) observeMongoVersion(uri string, shared *sharedClient, version st
 		// The source was just opened and probed on the 3.4 path, so this build read the server with it.
 		seen.DriverPath, seen.Readable, seen.Warning = mongoversion.PathMongo34, true, ""
 	}
+	if seen.Generation != "unknown" {
+		line = &audit.SourceMongo{Generation: seen.Generation, Driver: driverShort(seen.DriverPath)}
+	}
+	if s.versions == nil {
+		return line, nil
+	}
+	hosts := hostsOf(uri)
+	if hosts == "" {
+		return line, nil
+	}
 	key, err := s.versions.KeyOf(hosts)
 	if err != nil {
 		slog.Warn("the MongoDB version memory could not be read; the source opens as usual", "error", err)
-		return nil
+		return line, nil
 	}
-	decision, err := s.versions.Observe(key, shared.versionLabel(), seen, s.holdDriverChange)
+	label := shared.versionLabel()
+	decision, err := s.versions.Observe(key, label, seen, s.holdDriverChange)
 	if err != nil {
 		slog.Warn("the MongoDB version memory could not be updated; the source opens as usual", "error", err)
 	}
 	if decision.Open {
-		return nil
+		if c := decision.Change; c != nil && !c.NeedsAccept && line != nil {
+			line.Notice = "MongoDB on " + label + " changed from " + c.From.Generation + " to " + c.To.Generation + ". " + sameWayWords(c.To)
+		}
+		return line, nil
 	}
 	if !s.holdDriverChange {
-		// The change waits in the memory (the CLI and MCP list it with its offer); the source opens as it did before this build. Holding
-		// it closed shows the person a new refusal on the screens, which waits for the approved offer screen (BL-AUD-061).
+		// The change waits in the memory (the CLI and MCP list it with its offer); the source opens as it did before this build.
 		slog.Info("a MongoDB server now needs another driver path; the change waits for the person's accept", "server", decision.Key)
-		return nil
+		return line, nil
 	}
-	return &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change", Message: "The source was not opened. " + decision.Change.Offer}
+	c := decision.Change
+	return nil, &audit.ConnectionError{Stage: "source", Code: "mongo_driver_change",
+		Message: "MongoDB on " + label + " changed from " + c.From.Generation + " to " + c.To.Generation + ". Unravis read it with " + driverLong(c.From.DriverPath) +
+			". MongoDB " + c.To.Generation + " needs " + driverLong(c.To.DriverPath) + ". Unravis does not switch drivers without your decision, so the source was not opened.",
+		MongoChange: &audit.MongoChange{Key: decision.Key, Label: label, From: c.From.Generation, To: c.To.Generation, Driver: driverLong(c.To.DriverPath)},
+	}
+}
+
+// driverLong and driverShort are the approved words for a driver path (mongo-version-offer prototype): "the main MongoDB driver" in a
+// sentence, "main driver" on a source's line.
+func driverLong(path string) string {
+	if path == mongoversion.PathMongo34 {
+		return "its MongoDB 3.4 path"
+	}
+	return "the main MongoDB driver"
+}
+
+func driverShort(path string) string {
+	switch path {
+	case mongoversion.PathMongo34:
+		return "MongoDB 3.4 path"
+	case mongoversion.PathNone:
+		return "not readable"
+	}
+	return "main driver"
+}
+
+func sameWayWords(f mongoversion.Facts) string {
+	if !f.Readable {
+		return "This Unravis build cannot read it."
+	}
+	return "Unravis reads it the same way as before."
 }
 
 // rememberUnreadable records a server this build cannot read, with the plain words of why, so `unravis sources mongo-versions list`

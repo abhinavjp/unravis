@@ -23,8 +23,8 @@ func WithMongoVersionBook(book *mongoversion.Book) Option {
 }
 
 // WithMongoDriverHold keeps a source closed when its server's MongoDB changed so that it needs another driver path, until the person
-// accepts the change (BL-1028: never a silent switch). Off by default: the refusal is new words on the screens, which wait for the
-// approved offer screen (BL-AUD-061); until then the change waits in the version memory and the source opens as before.
+// accepts the change (BL-1028: never a silent switch). The app turns it on with its version memory (the offer screen was approved
+// with the hold on, BL-AUD-061, 22 Dec 2026); a store without it opens the source and the change only waits in the memory.
 func WithMongoDriverHold() Option {
 	return func(s *Store) { s.holdDriverChange = true }
 }
