@@ -258,7 +258,7 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 		return nil, err
 	}
 	si := &windows.StartupInfoEx{ProcThreadAttributeList: attrs.List()}
-	si.Cb = uint32(unsafe.Sizeof(*si)) //nolint:gosec // a small struct
+	si.Cb = uint32(unsafe.Sizeof(*si))
 	si.Flags = windows.STARTF_USESTDHANDLES
 	si.StdInput, si.StdOutput, si.StdErr = handles[0], handles[1], handles[2]
 	// Nothing of the user's environment reaches the worker. Windows refuses to start an app container without LOCALAPPDATA (it points it

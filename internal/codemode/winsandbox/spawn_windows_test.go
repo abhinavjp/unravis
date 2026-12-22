@@ -53,7 +53,7 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 		args := append(append([]string{"build"}, flags...), "-o", exe, pkg)
-		if out, err := exec.Command("go", args...).CombinedOutput(); err != nil {
+		if out, err := exec.Command("go", args...).CombinedOutput(); err != nil { //nolint:gosec // G204: fixed go build arguments
 			fmt.Fprintf(os.Stderr, "build %s: %v\n%s", pkg, err, out)
 			os.Exit(1)
 		}
@@ -75,7 +75,7 @@ func needSandbox(t *testing.T) {
 
 func hashFile(t *testing.T, path string) string {
 	t.Helper()
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: a file this test built
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestHostileProgramIsConfined(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tcp.Close()
+	defer tcp.Close() //nolint:errcheck // test
 	go func() {
 		for {
 			c, err := tcp.Accept()
@@ -196,7 +196,7 @@ func TestHostileProgramIsConfined(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer udp.Close()
+	defer udp.Close() //nolint:errcheck // test
 	go func() {
 		buf := make([]byte, 16)
 		for {
@@ -287,6 +287,39 @@ func TestBadTokenIsRefusedBeforeItRuns(t *testing.T) {
 	}
 }
 
+// A file that every app package may read, but restricted ones may not, is closed to the worker: the token is a less privileged one in
+// what it can do, not only in what it says. The same file with the entry for restricted packages opens, so the first refusal is the
+// container's doing.
+func TestLessPrivilegedContainerIsReal(t *testing.T) {
+	needSandbox(t)
+	s, p := confined(t)
+	var tok windows.Token
+	if err := windows.OpenProcessToken(p.process, windows.TOKEN_QUERY, &tok); err != nil {
+		t.Fatal(err)
+	}
+	defer tok.Close() //nolint:errcheck // test
+	t.Logf("information class: %v, security attribute: %v", tokenFlag(tok, tokenIsLPAC), noAllAppPackages(tok))
+	if noAllAppPackages(windows.GetCurrentProcessToken()) {
+		t.Error("a normal token is taken for a less privileged one")
+	}
+	for _, c := range []struct {
+		group string
+		open  bool
+	}{{"S-1-15-2-1", false}, {restrictedPackages, true}} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "file")
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("icacls", file, "/grant", "*"+c.group+":(RX)").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed arguments
+			t.Fatalf("icacls: %v %s", err, out)
+		}
+		if r := s.try("read", file); r.OK != c.open {
+			t.Errorf("a file for %s: %+v, want open %v", c.group, r, c.open)
+		}
+	}
+}
+
 func TestProfileAlreadyExists(t *testing.T) {
 	needSandbox(t)
 	a, err := containerSID()
@@ -322,8 +355,8 @@ func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	if w, err := os.OpenFile(workerExe, os.O_WRONLY, 0); err == nil {
+	defer f.Close()                                                   //nolint:errcheck // read only
+	if w, err := os.OpenFile(workerExe, os.O_WRONLY, 0); err == nil { //nolint:gosec // G304: a file this test built
 		_ = w.Close()
 		t.Error("the worker can be changed between the check and the start")
 	}
@@ -337,12 +370,12 @@ func TestWorkerFileIsPinnedAndLocked(t *testing.T) {
 func TestFolderWithoutTheAccessEntry(t *testing.T) {
 	needSandbox(t)
 	dir := t.TempDir()
-	b, err := os.ReadFile(hostileExe)
+	b, err := os.ReadFile(hostileExe) //nolint:gosec // G304: a file this test built
 	if err != nil {
 		t.Fatal(err)
 	}
 	exe := filepath.Join(dir, WorkerExeName)
-	if err := os.WriteFile(exe, b, 0o700); err != nil {
+	if err := os.WriteFile(exe, b, 0o700); err != nil { //nolint:gosec // G306: a program must be runnable
 		t.Fatal(err)
 	}
 	w, err := spawnerFor(t, exe).Start(t.Context(), codemode.SpawnOptions{})
@@ -373,7 +406,7 @@ func TestWorkerHandleAudit(t *testing.T) {
 	const processHandleInformation = 51
 	buf := make([]byte, 256<<10)
 	var n uint32
-	if err := windows.NtQueryInformationProcess(p.process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &n); err != nil {
+	if err := windows.NtQueryInformationProcess(p.process, processHandleInformation, unsafe.Pointer(&buf[0]), uint32(len(buf)), &n); err != nil { //nolint:gosec // the documented call shape
 		t.Fatal(err)
 	}
 	type entry struct {
@@ -381,8 +414,8 @@ func TestWorkerHandleAudit(t *testing.T) {
 		HandleCount, PointerCount  uintptr
 		Access, Type, Attr, unused uint32
 	}
-	count := *(*uintptr)(unsafe.Pointer(&buf[0]))
-	entries := unsafe.Slice((*entry)(unsafe.Pointer(&buf[2*unsafe.Sizeof(count)])), count)
+	count := *(*uintptr)(unsafe.Pointer(&buf[0]))                                          //nolint:gosec // the documented layout
+	entries := unsafe.Slice((*entry)(unsafe.Pointer(&buf[2*unsafe.Sizeof(count)])), count) //nolint:gosec // the documented layout
 	pipes, char := 0, 0
 	for _, e := range entries {
 		var h windows.Handle
@@ -398,7 +431,7 @@ func TestWorkerHandleAudit(t *testing.T) {
 			char++
 		case kind == windows.FILE_TYPE_DISK:
 			w := make([]uint16, 1024)
-			_, _ = windows.GetFinalPathNameByHandle(h, &w[0], uint32(len(w)), 0)
+			_, _ = windows.GetFinalPathNameByHandle(h, &w[0], uint32(len(w)), 0) //nolint:gosec // 1024
 			file := windows.UTF16ToString(w)
 			t.Logf("file handle: %s", file)
 			if !strings.Contains(strings.ToLower(file), `\windows\system32`) {
@@ -448,7 +481,7 @@ func TestKillBrokerKillsWorker(t *testing.T) {
 		time.Sleep(time.Minute)
 		return
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestKillBrokerKillsWorker$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestKillBrokerKillsWorker$") //nolint:gosec // G204: this test binary
 	cmd.Env = append(os.Environ(), "UNRAVIS_SANDBOX_MIDDLE=1")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -498,16 +531,16 @@ func TestNestedUnderOuterJob(t *testing.T) {
 	defer windows.CloseHandle(outer) //nolint:errcheck // test
 	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 	lim.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-	if err := setJob(outer, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&lim), unsafe.Sizeof(lim)); err != nil {
+	if err := setJob(outer, windows.JobObjectExtendedLimitInformation, unsafe.Pointer(&lim), unsafe.Sizeof(lim)); err != nil { //nolint:gosec // the documented call shape
 		t.Fatal(err)
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestNestedUnderOuterJob$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestNestedUnderOuterJob$") //nolint:gosec // G204: this test binary
 	cmd.Env = append(os.Environ(), "UNRAVIS_SANDBOX_NESTED=1")
 	cmd.SysProcAttr = &windows.SysProcAttr{CreationFlags: windows.CREATE_SUSPENDED}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	h, err := windows.OpenProcess(windows.PROCESS_ALL_ACCESS, false, uint32(cmd.Process.Pid))
+	h, err := windows.OpenProcess(windows.PROCESS_ALL_ACCESS, false, uint32(cmd.Process.Pid)) //nolint:gosec // a process id is 32 bits
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -555,7 +588,7 @@ func TestRealWorkerRunsAScript(t *testing.T) {
 		t.Fatalf("%s %v", data, err)
 	}
 	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	if err := windows.QueryInformationJobObject(p.job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), uint32(unsafe.Sizeof(lim)), nil); err == nil {
+	if err := windows.QueryInformationJobObject(p.job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), uint32(unsafe.Sizeof(lim)), nil); err == nil { //nolint:gosec // the documented call shape
 		t.Logf("peak commit %d KiB of %d KiB", lim.PeakProcessMemoryUsed>>10, lim.ProcessMemoryLimit>>10)
 	}
 	if err := p.Wait(); err != nil || p.ExitCode() != 0 {

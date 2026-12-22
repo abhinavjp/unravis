@@ -17,6 +17,7 @@ var (
 	kernel32                      = windows.NewLazySystemDLL("kernel32.dll")
 	procGetMitigationPolicy       = kernel32.NewProc("GetProcessMitigationPolicy")
 	procIsProcessInJob            = kernel32.NewProc("IsProcessInJob")
+	procNtQueryInformationToken   = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationToken")
 )
 
 const (
@@ -31,6 +32,7 @@ const (
 	tokenCapabilities   = 30
 	tokenAppContainerID = 31
 	tokenIsAppContainer = 29
+	tokenSecurityAttrs  = 39
 	tokenIsLPAC         = 46
 )
 
@@ -65,7 +67,7 @@ func readConfinement(proc, job windows.Handle, sid *windows.SID) confinement {
 	if windows.OpenProcessToken(proc, windows.TOKEN_QUERY, &tok) == nil {
 		defer tok.Close() //nolint:errcheck // a query handle
 		c.appContainer = tokenFlag(tok, tokenIsAppContainer)
-		c.lpac = tokenFlag(tok, tokenIsLPAC)
+		c.lpac = tokenFlag(tok, tokenIsLPAC) || noAllAppPackages(tok)
 		c.capabilities = -1 // not read: not zero, so the check refuses
 		if buf, err := tokenInfo(tok, tokenCapabilities); err == nil {
 			c.capabilities = int((*windows.Tokengroups)(unsafe.Pointer(&buf[0])).GroupCount) //nolint:gosec // the documented layout
@@ -107,6 +109,43 @@ func mitigation(proc windows.Handle, policy uint32) uint32 {
 		return 0
 	}
 	return flags
+}
+
+// noAllAppPackages reads the mark that makes a token an LPAC token: the security attribute WIN://NOALLAPPPKG, which the access check
+// itself looks at to leave out ALL APPLICATION PACKAGES. The information class TokenIsLessPrivilegedAppContainer answers false or not at
+// all for such a token on Windows builds in use (Server 2025 among them), so it cannot be the only question.
+// TestLessPrivilegedContainerIsReal shows with a real file that the mark means what it says.
+func noAllAppPackages(tok windows.Token) bool {
+	type attribute struct { // TOKEN_SECURITY_ATTRIBUTE_V1
+		Name       windows.NTUnicodeString
+		ValueType  uint16
+		Reserved   uint16
+		Flags      uint32
+		ValueCount uint32
+		Values     *uint64
+	}
+	type information struct { // TOKEN_SECURITY_ATTRIBUTES_INFORMATION
+		Version    uint16
+		Reserved   uint16
+		Count      uint32
+		Attributes *attribute
+	}
+	const typeInt64, typeUint64 = 1, 2
+	buf := make([]uint64, 1024)
+	var n uint32
+	if st, _, _ := procNtQueryInformationToken.Call(uintptr(tok), tokenSecurityAttrs, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)*8), uintptr(unsafe.Pointer(&n))); st != 0 { //nolint:gosec // the documented call shape
+		return false
+	}
+	info := (*information)(unsafe.Pointer(&buf[0])) //nolint:gosec // the documented layout; the pointers in it point into buf
+	if info.Count == 0 || info.Attributes == nil {
+		return false
+	}
+	for _, a := range unsafe.Slice(info.Attributes, info.Count) {
+		if a.Name.String() == "WIN://NOALLAPPPKG" && (a.ValueType == typeInt64 || a.ValueType == typeUint64) && a.ValueCount > 0 && a.Values != nil {
+			return *a.Values != 0
+		}
+	}
+	return false
 }
 
 func tokenFlag(tok windows.Token, class uint32) bool {

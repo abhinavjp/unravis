@@ -36,10 +36,10 @@ func TestCodeModeRunsAScriptInTheSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	exe := filepath.Join(dir, winsandbox.WorkerExeName)
-	if out, err := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -H=windowsgui", "-o", exe, "../unravis-sandbox").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-trimpath", "-ldflags", "-s -w -H=windowsgui", "-o", exe, "../unravis-sandbox").CombinedOutput(); err != nil { //nolint:gosec // G204: fixed go build arguments
 		t.Fatalf("build: %v\n%s", err, out)
 	}
-	b, err := os.ReadFile(exe)
+	b, err := os.ReadFile(exe) //nolint:gosec // G304: a file this test built
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestCodeModeRunsAScriptInTheSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer c.Close() //nolint:errcheck // test
 	runs := c.(casestore.CodeRunStore)
 	list, err := runs.ListRuns(context.Background(), casestore.RunQuery{Limit: 10})
 	if err != nil || len(list) != 3 {
