@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1003-iis-queue-chart",
   "title": "IIS request queue per app pool chart group",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:17:36.537Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,12 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T11:17:36.666Z"
+      "updatedAt": "2026-12-22T20:05:57.532Z"
     },
     "implement": {
-      "status": "pending",
+      "status": "active",
       "gates": [],
-      "updatedAt": "2026-12-08T10:57:09.345Z"
+      "updatedAt": "2026-12-22T20:05:57.532Z"
     },
     "review": {
       "status": "pending",
@@ -135,6 +135,12 @@
       "event": "linked",
       "stage": "plan",
       "detail": "{\"pr\":null,\"branch\":\"external3/bl-1003-p02\",\"thread\":null,\"backlog\":[\"BL-1003\"]}"
+    },
+    {
+      "at": "2026-12-22T20:05:57.532Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
     }
   ],
   "links": {
