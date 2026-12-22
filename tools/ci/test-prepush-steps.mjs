@@ -140,7 +140,7 @@ heavy "the check" - echo ran || heavy_failed "$?" "the check"
 `, env);
 const plain = { PREPUSH_HEAVY_SLOTS: '', PREPUSH_HEAVY_SLOT_HELD: '' };
 r = runHeavy('', plain);
-assert.match(r.out, /^slot\nFAIL the check did not run: no heavy-check slot/);
+assert.match(r.out, /^slot\nFAIL the check did not run: it got no heavy-check slot/);
 r = runHeavy('node() { echo "slot"; return 77; }', plain);
 assert.match(r.out, /^slot\nFAIL the check was cut off before it ended/);
 if (process.platform === 'win32') {

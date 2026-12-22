@@ -61,3 +61,44 @@ func TestExclusiveManyWaitersOnOneDeadLock(t *testing.T) {
 		}
 	}
 }
+
+// Many waiters on one dead lock without any forced order: none may be told that the lock is stale, because the one that replaced it is alive.
+func TestExclusiveWaitersNeverCallAReplacedLockStale(t *testing.T) {
+	const waiters = 16
+	for round := range 60 {
+		path := filepath.Join(t.TempDir(), "res.lock")
+		if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", 0x7FFFFFF0, time.Now().Unix())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var all sync.WaitGroup
+		for range waiters {
+			all.Go(func() {
+				o := ExclusiveOptions{KeepStale: true, Poll: time.Millisecond, MaxWait: 30 * time.Second}
+				release, err := lockFileOpts(context.Background(), "res", path, o, &waitReporter{o: o, start: time.Now()})
+				if err != nil {
+					t.Errorf("round %d: %v", round, err)
+					return
+				}
+				release()
+			})
+		}
+		all.Wait()
+	}
+}
+
+// A lock file that was replaced after it was judged stays, however often the removal is tried.
+func TestRemoveLockLeavesAReplacedFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "res.lock")
+	if err := os.WriteFile(path, []byte("2 200"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if removeLock(path, "1 100") {
+		t.Fatal("a file with another holder was reported as removed")
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != "2 200" { //nolint:gosec // a test file
+		t.Fatalf("the new holder's file changed: %q, %v", b, err)
+	}
+	if !removeLock(path, "2 200") {
+		t.Fatal("the judged file was not removed")
+	}
+}

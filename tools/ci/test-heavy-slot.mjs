@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Tests of tools/ci/heavy-slot.mjs against the real `homestretch ci exclusive` lock, in a lock folder of its own.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -187,4 +187,11 @@ test('settings: whole numbers only, and the caller own -p wins', () => {
   assert.equal(goFlags('-mod=mod', 2, 32), '-mod=mod -p=16')
   assert.equal(goFlags('-p=3', 2, 32), '-p=3')
   assert.equal(goFlags('', 4, 4), '-p=2')
+})
+
+test('a slot command that cannot be started means NOT run, not a failed check', () => {
+  const env = { ...process.env, PREPUSH_LOCK_STATE_DIR: newState(), PREPUSH_HEAVY_SLOTS: '1' }
+  const r = spawnSync(process.execPath, [helper, '--hs', path.join(dir, 'no-such-program.exe'), '--what', 'the test', '--', process.execPath, '-e', ''], { env, encoding: 'utf8' })
+  assert.equal(r.status, NO_SLOT)
+  assert.match(r.stderr, /the test was NOT run: the slot command could not be started/)
 })

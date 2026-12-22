@@ -175,7 +175,7 @@ PP_NO_SLOT=76 # heavy-slot.mjs: the wait for a slot ran out and the command was 
 PP_CUT_OFF=77 # heavy-slot.mjs: the command started and was stopped before it ended
 # heavy_failed CODE WHAT: a command run through heavy failed; a slot that never came free is told apart from a check that failed.
 heavy_failed() {
-  if [ "$1" = "$PP_NO_SLOT" ]; then fail "$2 did not run: no heavy-check slot came free on this PC in time (PREPUSH_HEAVY_WAIT_SECS). Run this again later"
+  if [ "$1" = "$PP_NO_SLOT" ]; then fail "$2 did not run: it got no heavy-check slot on this PC (the line above says why). Run this again later"
   elif [ "$1" = "$PP_CUT_OFF" ]; then fail "$2 was cut off before it ended, so its result is incomplete. Run this again"
   else fail "$2"; fi
 }

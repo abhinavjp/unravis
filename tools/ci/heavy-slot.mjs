@@ -106,7 +106,11 @@ async function outer(hs, what, caller, out, command) {
             held = []
             process.stderr.write(chunk)
           },
+        }).catch((err) => {
+          console.error(`heavy-slot: ${what} was NOT run: the slot command could not be started (${err.message}).`)
+          return null
         })
+        if (code === null) return NO_SLOT
         const started = existsSync(marker)
         if (started || code !== LOCK_BUSY) {
           for (const c of held) process.stderr.write(c)
