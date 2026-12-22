@@ -25,8 +25,22 @@ assert.ok(gone.some(x => x.rule === 'S3' && x.id === 'rc.7' && /does not exist/.
 const s1Only = check({ rc: 7, exe: join(dir, 'missing.exe'), scopePath: 'tools/requirements/fixtures/rc-scope.json', backlogPath: 'tools/requirements/fixtures/BACKLOG.md', screensPath: '/nonexistent', commits, requireArtifact: true, only: ['S1'] });
 assert.ok(!s1Only.some(x => x.id === 'rc.7' && /artifact/.test(x.msg)), 'a missing artifact is no problem when no selected check reads it');
 console.log('requirements check: ok');
-import { check as editCheck } from './check-approved-edits.mjs';
+import { check as editCheck, checkRelease } from './check-approved-edits.mjs';
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md\nsrc/x.go' , body: '' }).length, 1, 'contract edit with no cite fails');
 assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md', body: 'x\nOwner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc\n' }).length, 0, 'cited edit passes');
 assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated files pass');
+// Release range: every commit that changed the file must be cited by itself, in its added lines or in its own merged PR body.
+{
+  const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', bodyOf,
+    run: (cmd, ...a) => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html\nREADME.md' : cmd === 'log' ? commits.join('\n') : added[a[3]] ?? '+changed') }).length;
+  const cite = 'Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc';
+  assert.equal(release(['c1'], () => cite), 0, 'cited merge passes');
+  assert.equal(release(['c1'], () => 'no cite'), 1, 'uncited merge fails');
+  assert.equal(release(['c1', 'c2'], c => (c === 'c1' ? cite : '')), 1, 'one cited merge does not cover another');
+  assert.equal(release(['c1'], () => ''), 1, 'direct push (no merged PR) fails');
+  assert.equal(release(['c1'], () => '', { c1: '+<!-- cmsg_0154i2a1DFEjyop1DCimMhQMabc -->' }), 0, 'cite in the added lines passes');
+  assert.equal(release(['c1', 'c2'], () => '', { c1: '+cmsg_0154i2a1DFEjyop1DCimMhQMabc' }), 1, 'an in-text cite in one commit does not cover a later uncited one');
+  assert.equal(release(['c1'], () => { throw new Error('gh failed'); }), 1, 'failed lookup fails');
+  assert.equal(release([], () => cite), 1, 'no commit found fails');
+}
 console.log('approved-edit check: ok');
