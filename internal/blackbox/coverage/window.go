@@ -41,7 +41,10 @@ type WindowInput struct {
 	// Removed is the ledger of hours housekeeping removed. They only choose the reason word of a missing stretch; they never change a state.
 	SampleTimes []int64
 	Failed      map[string][]int64
-	Removed     []Span
+	// Absent holds, per kind, the times of samples whose absent list names that kind's group: the recorder said it does not apply on this PC.
+	// A file written before the list existed gives none, so its stretches are judged as they always were.
+	Absent  map[string][]int64
+	Removed []Span
 }
 
 // Reasons a stretch or a kind has no record, in the closed words of history.v1.
@@ -50,6 +53,8 @@ const (
 	ReasonExpired          = "expired"
 	ReasonCollectorOff     = "collector_off"
 	ReasonCollectionFailed = "collection_failed"
+	// ReasonNotApplicable: the recorder said this kind does not apply on this PC (for example no IIS). Not a failure and not lost data.
+	ReasonNotApplicable = "not_applicable"
 )
 
 // WindowKind is the answer for one kind of data in one window.
@@ -272,10 +277,11 @@ func annotate(k *WindowKind, in WindowInput, fromMs, toMs int64) {
 	}
 	samples := sortedIn(in.SampleTimes, fromMs, toMs)
 	failed := sortedIn(in.Failed[k.Type], fromMs, toMs)
+	absent := sortedIn(in.Absent[k.Type], fromMs, toMs)
 	same := ""
 	for i := range k.Missing {
 		m := &k.Missing[i]
-		m.Why = reasonOf(*m, in, samples, failed)
+		m.Why = reasonOf(*m, in, samples, failed, absent)
 		if i == 0 {
 			same = m.Why
 		} else if m.Why != same {
@@ -285,7 +291,7 @@ func annotate(k *WindowKind, in WindowInput, fromMs, toMs int64) {
 	k.Reason = same
 }
 
-func reasonOf(m Span, in WindowInput, samples, failed []int64) string {
+func reasonOf(m Span, in WindowInput, samples, failed, absent []int64) string {
 	from, to := m.From, m.To
 	if in.Earliest != nil {
 		if !to.After(*in.Earliest) {
@@ -305,6 +311,9 @@ func reasonOf(m Span, in WindowInput, samples, failed []int64) string {
 	}
 	fm, tm := from.UnixMilli(), to.UnixMilli()
 	if !anyIn(failed, fm, tm) {
+		if anyIn(absent, fm, tm) {
+			return ReasonNotApplicable // the recorder said it does not apply here: never a failure
+		}
 		if anyIn(samples, fm, tm) {
 			return ReasonCollectorOff
 		}

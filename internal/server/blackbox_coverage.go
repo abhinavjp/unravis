@@ -91,7 +91,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		res := coverage.JudgeWindow(coverage.WindowInput{
 			From: s.From, To: s.To, Now: now, Earliest: earliest, IntervalSeconds: rd.Manifest.CadenceSeconds(),
 			Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
-			SampleTimes: times.Samples, Failed: times.Failed, Removed: bbRemovedSpans(rd.Manifest),
+			SampleTimes: times.Samples, Failed: times.Failed, Absent: times.Absent, Removed: bbRemovedSpans(rd.Manifest),
 		})
 		if i == 0 {
 			ans.Investigation = &res
@@ -114,6 +114,8 @@ type bbCoverageRecorded struct {
 	Kinds   map[string][]int64
 	Samples []int64
 	Failed  map[string][]int64
+	// Absent is, per kind, the times of samples whose absent list names its group (not applicable on this PC).
+	Absent map[string][]int64
 }
 
 // bbRemovedSpans is the manifest's ledger of removed hours as coverage spans.
@@ -127,7 +129,7 @@ func bbRemovedSpans(m blackbox.Manifest) []coverage.Span {
 
 func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manifest, from, to time.Time) (rec bbCoverageRecorded, truncated bool, unread map[string]bool) {
 	times, unread := map[string][]int64{}, map[string]bool{}
-	rec.Kinds, rec.Failed = times, map[string][]int64{}
+	rec.Kinds, rec.Failed, rec.Absent = times, map[string][]int64{}, map[string][]int64{}
 	rec.Samples = []int64{}
 	add := func(kind string, t time.Time) { times[kind] = append(times[kind], t.UnixMilli()) }
 	for start := from; start.Before(to); start = start.Add(bbCoverageChunk) {
@@ -144,6 +146,11 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 			for _, w := range s.Missing {
 				if kind, ok := coverage.MissingKind(w); ok {
 					rec.Failed[kind] = append(rec.Failed[kind], s.T.UnixMilli())
+				}
+			}
+			for _, w := range s.Absent {
+				if kind, ok := coverage.AbsentKind(w); ok {
+					rec.Absent[kind] = append(rec.Absent[kind], s.T.UnixMilli())
 				}
 			}
 			if s.Redis != nil {

@@ -201,3 +201,40 @@ func TestH3WindowReasonDoesNotChangeStates(t *testing.T) {
 		}
 	}
 }
+
+// BL-1230: an absent list in the samples makes the missing stretch "not applicable"; old recordings (no list) are judged as before.
+func TestBL1230WindowNotApplicableReason(t *testing.T) {
+	earliest := winAt(-7200)
+	samples := winRun(0, 7200, 15)
+	for _, typ := range newWindowKinds {
+		base := func(mod func(*WindowInput)) WindowInput {
+			w := WindowInput{From: winAt(0), To: winAt(7200), Now: winAt(100000), IntervalSeconds: 15, Earliest: &earliest, SampleTimes: samples,
+				Times: map[string][]int64{TypeHost: samples}}
+			mod(&w)
+			return w
+		}
+		k := kindOf(t, JudgeWindow(base(func(w *WindowInput) { w.Absent = map[string][]int64{typ: samples[10:12]} })), typ)
+		if k.State != WindowNotRecorded || k.Reason != ReasonNotApplicable || k.Missing[0].Why != ReasonNotApplicable {
+			t.Fatalf("%s absent: %+v", typ, k)
+		}
+		// A real failure in the same stretch still wins.
+		k = kindOf(t, JudgeWindow(base(func(w *WindowInput) {
+			w.Absent = map[string][]int64{typ: samples[10:12]}
+			w.Failed = map[string][]int64{typ: samples[20:22]}
+		})), typ)
+		if k.Reason != ReasonCollectionFailed {
+			t.Fatalf("%s failed beats absent: %+v", typ, k)
+		}
+		// Old recording: no list at all, same answer as before.
+		k = kindOf(t, JudgeWindow(base(func(w *WindowInput) {})), typ)
+		if k.Reason != ReasonCollectorOff {
+			t.Fatalf("%s old: %+v", typ, k)
+		}
+	}
+	if kind, ok := AbsentKind("iisLog"); !ok || kind != TypeIISLog {
+		t.Fatalf("AbsentKind iisLog = %q %v", kind, ok)
+	}
+	if _, ok := AbsentKind("not a group"); ok {
+		t.Fatal("an unknown word must name no kind")
+	}
+}

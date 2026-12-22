@@ -43,6 +43,10 @@ const (
 	StatusRestricted = "restricted"
 )
 
+// ReasonNotApplicable is the fixed reason of a collector_off span whose samples said the collector does not apply on this PC (the recorder's
+// absent list, BL-1230): not installed here, not a failure.
+const ReasonNotApplicable = "not-applicable"
+
 // Statuses lists the closed vocabulary.
 func Statuses() []string {
 	return []string{StatusData, StatusNoEvents, StatusNeverRecorded, StatusCollectorOff, StatusCollectionFailed, StatusExpired, StatusRestricted}
