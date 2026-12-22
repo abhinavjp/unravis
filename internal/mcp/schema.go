@@ -138,7 +138,7 @@ func tools() []map[string]any {
 func allTools() []map[string]any {
 	var out []map[string]any
 	for _, group := range [][]map[string]any{tools(), blackboxTools(), blackboxHistoryTools(), blackboxRecordTools(), blackboxDisksTools(), connectionTools(), grantTools(), serversTools(), casesTools(), sourceCoverageTools(),
-		patternsTools(), rollupDoorsTools(), operationsTools(), stallMinutesTools(), callTraceTools(), updateStatusTools(), mongoVersionsTools(), opsTools(), logsTools()} {
+		patternsTools(), rollupDoorsTools(), operationsTools(), stallMinutesTools(), callTraceTools(), updateStatusTools(), mongoVersionsTools(), opsTools(), logsTools(), glossaryTools()} {
 		out = append(out, group...)
 	}
 	return out

@@ -368,6 +368,12 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one scan at a time and 3 in ten minutes (a scan reads file metadata)", "at most 200 findings and 100 gaps", "waits at most 60 seconds, then cancels the scan and says the lists hold only what was found by then (no findings: the scan did not finish)"},
 		Refuses: []string{"full folder paths and machine names (a scan answer holds folder, file and site names only), importing what a scan found, scanning another computer, a scan while one runs in the app window"},
 	},
+	"glossary_get": {
+		Summary: "Explain the words on screen and in answers, from the glossary of the Help drawer: each term with its definition and what it does not mean.",
+		Example: `{"term":"p95"}`,
+		Limits:  []string{"read-only; built into the program"},
+		Refuses: []string{"adding or changing terms"},
+	},
 	"hosts_list": {
 		Summary: "List the host map (hosts.json) as the Host map screen shows it: each host's label, role (iis, sql, mongo, app), time zone, logical cores and runtime, and how many aliases it has. A wrong time zone or a missing alias is the usual reason two sources do not line up. Read only: the map is edited on the screen.",
 		Needs:   []string{"app", "cases"},
@@ -987,7 +993,8 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"a dry run is the default and exits 6 when it would save: add --yes to save", "at most 100 entries and 256 KiB a file, JSON only", "at most 64 saved source links and 40 saved connections; 8 sources open at once", "one bad entry never stops the others (exit 7)", "the same name and collection again says already-saved"},
 		Refuses: []string{"a password, secret, token, key or address anywhere in the file: the whole file is refused and the value is never printed", "a connection that is not saved in the app"},
 	},
-	"version": {Example: "unravis version"},
+	"glossary": {Example: "unravis glossary p95", NoApp: true},
+	"version":  {Example: "unravis version"},
 }
 
 // The text of the parts that are not a list of entries.

@@ -330,6 +330,16 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "cloud-parity-1",
+      "executor": "cloud-parity",
+      "items": [
+        "BL-1068",
+        "BL-1072"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }

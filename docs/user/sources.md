@@ -246,3 +246,17 @@ The last row of the tab says what the case holds today. Application logs add lin
 - **In your timeline.** Recordings are saved in the Blackbox view, where a case can use them as a source, and the copied logs are listed with a button to save each file.
 
 From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`) but cannot start a copy.
+
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The connected sources | `unravis sources list` | `audit_list_sources` |
+| Source detail and coverage | `unravis sources show`, `unravis sources coverage` | `audit_get_source_coverage` |
+| Find on this PC | `unravis sources scan` | `discover_scan` |
+| Host map | `unravis hosts list` | `hosts_list` |
+| MongoDB version notice | `unravis sources mongo-versions list` | `audit_get_mongo_versions` |
+
+A new connection with a password, or a file you pick, is made in the app. `unravis sources import-list` can save many sources that use connections already saved (a dry run unless `--yes`), and no AI tool can do that. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.
+
+Of the tools above, an AI host with limited access can use only `audit_list_sources`.
