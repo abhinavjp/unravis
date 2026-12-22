@@ -71,7 +71,7 @@ type Updater struct {
 	resultDir   string // where the setup program leaves the result of an unattended update
 	inst        installState
 	clock       func() time.Time // nil: the real clock; a test sets it to move time without sleeping
-	setupAlive  func() bool      // nil in production: the time limit alone decides (see expireStaleLaunch)
+	setupAlive  func() bool      // a setup program this app started still runs (update.SetupRunning); nil: the time limit alone decides
 	saveMu      sync.Mutex       // one settings save at a time
 	rnd         *rand.Rand
 }
@@ -82,6 +82,8 @@ func NewUpdater(dir string, keys []update.Key) *Updater {
 		dir:  dir,
 		wake: make(chan struct{}, 1),
 		rnd:  rand.New(rand.NewSource(time.Now().UnixNano())),
+		// A launch is not given up on while the setup program it started still runs, however long it takes (BL-621, expireStaleLaunch).
+		setupAlive: update.SetupRunning,
 	}
 	if v, err := update.ParseVersion(version.Version); err == nil {
 		u.channel = update.ChannelOf(v)
