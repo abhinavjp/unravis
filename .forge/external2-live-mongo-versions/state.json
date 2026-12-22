@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-22T09:48:26.967Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:72af0d5"
+          ],
+          "rev": "72af0d55709a179800bcff67431c2e0e71569939",
+          "at": "2026-12-22T10:17:27.230Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:72af0d5"
+          ],
+          "rev": "72af0d55709a179800bcff67431c2e0e71569939",
+          "at": "2026-12-22T10:17:35.559Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T10:17:35.559Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"external2/live-mongo-versions\",\"thread\":null,\"backlog\":[\"BL-1239\"]}"
+    },
+    {
+      "at": "2026-12-22T10:17:27.230Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T10:17:35.559Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
