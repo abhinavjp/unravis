@@ -85,9 +85,12 @@ test('BL-AUD-061 states 2 and 3: a held driver change offers Accept and open and
 
 test('BL-AUD-061 state 4: a source whose MongoDB changed with the same driver shows its line and the quiet notice', async ({ page, allow }) => {
   allow(/50\d/, 'the page is told it is not the demo');
+  // The demo's own sources stay, so the analysis the page runs on them still works; one source with the version line is added to the list.
   await page.route(/\/api\/sources(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    await route.fulfill({ json: [{ id: 'src-7', label: 'Orders Mongo / orders', database: 'orders', collection: 'ApiAuditLog', connectionLabel: 'Orders Mongo', connectionId: 'c7', mongo: { generation: '7.0', driver: 'main driver', notice: NOTICE } }] });
+    const res = await route.fetch();
+    const real = (await res.json()) as unknown[];
+    await route.fulfill({ response: res, json: [...real, { id: 'src-7', label: 'Orders Mongo / orders', database: 'orders', collection: 'ApiAuditLog', connectionLabel: 'Orders Mongo', connectionId: 'c7', mongo: { generation: '7.0', driver: 'main driver', notice: NOTICE } }] });
   });
   await page.route('**/api/info', async (route) => {
     const res = await route.fetch();
