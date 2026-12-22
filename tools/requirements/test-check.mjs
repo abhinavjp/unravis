@@ -31,15 +31,15 @@ assert.equal(editCheck({ diff: 'docs/prototypes/contracts/blackbox-status.md', b
 assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated files pass');
 // Release range: every commit that changed the file must be cited by itself, in its added lines or in its own merged PR body.
 {
-  const problems = ['web/prototype/x-PROTOTYPE.html: approved contract/prototype changed'];
-  const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', problems, bodyOf,
-    run: (cmd, ...a) => (cmd === 'log' ? commits.join('\n') : added[a[3]] ?? '+changed') }).length;
+  const release = (commits, bodyOf, added = {}) => checkRelease({ base: 'a', head: 'b', bodyOf,
+    run: (cmd, ...a) => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html\nREADME.md' : cmd === 'log' ? commits.join('\n') : added[a[3]] ?? '+changed') }).length;
   const cite = 'Owner-Cite: cmsg_0154i2a1DFEjyop1DCimMhQMabc';
   assert.equal(release(['c1'], () => cite), 0, 'cited merge passes');
   assert.equal(release(['c1'], () => 'no cite'), 1, 'uncited merge fails');
   assert.equal(release(['c1', 'c2'], c => (c === 'c1' ? cite : '')), 1, 'one cited merge does not cover another');
   assert.equal(release(['c1'], () => ''), 1, 'direct push (no merged PR) fails');
   assert.equal(release(['c1'], () => '', { c1: '+<!-- cmsg_0154i2a1DFEjyop1DCimMhQMabc -->' }), 0, 'cite in the added lines passes');
+  assert.equal(release(['c1', 'c2'], () => '', { c1: '+cmsg_0154i2a1DFEjyop1DCimMhQMabc' }), 1, 'an in-text cite in one commit does not cover a later uncited one');
   assert.equal(release(['c1'], () => { throw new Error('gh failed'); }), 1, 'failed lookup fails');
   assert.equal(release([], () => cite), 1, 'no commit found fails');
 }

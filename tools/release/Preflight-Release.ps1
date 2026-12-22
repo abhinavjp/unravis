@@ -566,7 +566,7 @@ function Test-PreflightOwnerWords {
         $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha, '--repo', $RepoName) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
         if ($r.ExitCode -ne 0) {
             $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
-            if ($out) { $problems += $out }
+            $problems += $(if ($out) { $out } else { "check-approved-edits exited $($r.ExitCode) with no output" })
         }
     }
 
