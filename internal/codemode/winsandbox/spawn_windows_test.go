@@ -173,6 +173,7 @@ func free(t *testing.T) *session {
 // Every attempt works outside the sandbox and fails inside it.
 func TestHostileProgramIsConfined(t *testing.T) {
 	needSandbox(t)
+	t.Setenv("UNRAVIS_SANDBOX_CANARY", "test-value-of-the-parent")
 	secret := filepath.Join(t.TempDir(), "session.json")
 	if err := os.WriteFile(secret, []byte(`{"token":"test"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -222,8 +223,18 @@ func TestHostileProgramIsConfined(t *testing.T) {
 	if r := in.try("ping", ""); !r.OK {
 		t.Fatalf("the sandboxed program does not run at all: %+v", r)
 	}
-	if r := in.try("env", ""); r.Detail != "0" {
-		t.Errorf("the worker sees %s environment variables", r.Detail)
+	// Only the names Windows itself sets for an app container, and nothing that was put in this process.
+	env := in.try("env", "").Detail
+	t.Logf("environment inside:\n%s", env)
+	if strings.Contains(env, "test-value-of-the-parent") {
+		t.Error("the worker sees the environment of the program that started it")
+	}
+	for _, line := range strings.Split(env, "\n") {
+		switch name, _, _ := strings.Cut(line, "="); strings.ToUpper(name) {
+		case "", "LOCALAPPDATA", "TEMP", "TMP", "SYSTEMROOT":
+		default:
+			t.Errorf("the worker sees %s", name)
+		}
 	}
 	for _, c := range []struct{ do, arg string }{
 		{"read", secret},

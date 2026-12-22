@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -49,7 +50,7 @@ func try(c command) (string, error) {
 	case "ping":
 		return "pong", nil
 	case "env":
-		return fmt.Sprint(len(os.Environ())), nil
+		return strings.Join(os.Environ(), "\n"), nil
 	case "read":
 		b, err := os.ReadFile(c.Arg)
 		return fmt.Sprint(len(b)), err

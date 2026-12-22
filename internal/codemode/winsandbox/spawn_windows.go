@@ -261,7 +261,13 @@ func create(path string, handles []windows.Handle, job windows.Handle, sid *wind
 	si.Cb = uint32(unsafe.Sizeof(*si)) //nolint:gosec // a small struct
 	si.Flags = windows.STARTF_USESTDHANDLES
 	si.StdInput, si.StdOutput, si.StdErr = handles[0], handles[1], handles[2]
-	env := []uint16{0, 0} // an empty environment: nothing of the user's reaches the worker
+	// Nothing of the user's environment reaches the worker. Windows refuses to start an app container without LOCALAPPDATA (it points it
+	// at the folder of the container), so that one name is there, with a value that says nothing about the user.
+	env, err := windows.UTF16FromString("LOCALAPPDATA=" + sys)
+	if err != nil {
+		return nil, err
+	}
+	env = append(env, 0)
 	pi := new(windows.ProcessInformation)
 	err = windows.CreateProcess(app, cmd, nil, nil, true,
 		windows.CREATE_SUSPENDED|windows.EXTENDED_STARTUPINFO_PRESENT|windows.DETACHED_PROCESS|windows.CREATE_UNICODE_ENVIRONMENT,
