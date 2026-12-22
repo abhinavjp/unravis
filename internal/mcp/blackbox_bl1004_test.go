@@ -66,7 +66,7 @@ func TestBL1004EventsKeepDeadlockMarkersUnderTheCap(t *testing.T) {
 // same file is read by the server, MCP and CLI tests, so the three doors are compared with one set of numbers (P-02 Eval 6).
 func bl1004Golden(t *testing.T) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "server", "testdata", "bl1004-series.golden.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "server", "testdata", "bl1004-series.golden.json")) // winok: parsed as JSON
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,9 +183,23 @@ func TestBL1004MCPEventsListsDeadlockMarkers(t *testing.T) {
 			t.Errorf("blackbox_get_events description lacks %q", want)
 		}
 	}
-	for _, want := range []string{"topStatements", "topStatementsState", "deadlocksState", "deadlocksCut", "deadlocksTotal", "deadlock-seen", "A new plan was seen", "never the statement text"} {
+	for _, want := range []string{"topStatements", "topStatementsState", "deadlocksState", "deadlocksCut", "deadlocksTotal", "deadlock-seen", "A new plan was seen", "never the statement text",
+		"no deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded"} {
 		if !strings.Contains(series, want) {
 			t.Errorf("blackbox_get_series description lacks %q", want)
+		}
+	}
+	// counter-only is set only when no deadlock was found (internal/server/blackbox_sqldeadlocks.go): no text may read as if one happened.
+	if strings.Contains(series, "counter-only (only SQL Server's deadlock counter was read, so the times are those of the readings)") {
+		t.Errorf("blackbox_get_series describes counter-only as if deadlocks were counted")
+	}
+	// Code mode: sql is typed field by field (unravis.d.ts), not an open object.
+	for _, tool := range BindingTools() {
+		if tool.Name != "blackbox_get_series" {
+			continue
+		}
+		if raw := bl1004JSON(t, tool.Output); !strings.Contains(raw, "topStatementsState") || !strings.Contains(raw, "deadlockSeenMarkers") {
+			t.Errorf("the Code mode output schema of blackbox_get_series does not type sql: %.300s", raw)
 		}
 	}
 }
@@ -207,6 +221,7 @@ func TestBL1004MCPDropsMalformedRows(t *testing.T) {
 	for i := 5; i <= 25; i++ {
 		rows = append(rows, row(i, good, good))
 	}
+	rows = append(rows, row(26, good, "")) // an empty plan hash: the server never sends one
 	many := make([]any, 0, 11)
 	for i := 0; i < 11; i++ {
 		many = append(many, map[string]any{"qPlanHash": good, "firstSeen": "2026-12-01T10:05:00Z"})
@@ -223,8 +238,8 @@ func TestBL1004MCPDropsMalformedRows(t *testing.T) {
 			t.Errorf("the answer carries %q: %s", bad, raw)
 		}
 	}
-	if sql["droppedRows"] != float64(3) {
-		t.Errorf("droppedRows = %v, want 3", sql["droppedRows"])
+	if sql["droppedRows"] != float64(4) {
+		t.Errorf("droppedRows = %v, want 4", sql["droppedRows"])
 	}
 	ts := sql["topStatements"].([]any)
 	if len(ts) != 20 {

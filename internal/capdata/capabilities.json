@@ -743,7 +743,7 @@
       },
       {
         "name": "blackbox_get_series",
-        "summary": "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
+        "summary": "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). With sqlDmv, sqlDmv.health or sqlDmv.qhash it adds the top statements of the window (by hash, at most 20) and the deadlock numbers. A stretch with no reading is a gap with a recordId, never zero.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -805,13 +805,14 @@
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [
-          "read keys, folders, network addresses and recorder log lines"
+          "read keys, folders, network addresses and recorder log lines",
+          "SQL statement text, object names"
         ],
         "codeMode": "unravis.blackbox_get_series"
       },
       {
         "name": "blackbox_get_events",
-        "summary": "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
+        "summary": "Read the event counts, crash dump names, gaps in the recording and markers (SQL Server deadlock markers included) of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -857,7 +858,8 @@
         ],
         "refuses": [
           "dump contents, read keys, folders and network addresses",
-          "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"
+          "Redis command arguments and keys, MongoDB namespaces, queries and client addresses",
+          "SQL statement text, object names"
         ],
         "codeMode": "unravis.blackbox_get_events"
       },
@@ -4348,7 +4350,8 @@
         ],
         "refuses": [
           "dump contents, read keys, folders and network addresses",
-          "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"
+          "Redis command arguments and keys, MongoDB namespaces, queries and client addresses",
+          "SQL statement text, object names"
         ]
       },
       {
@@ -4703,7 +4706,7 @@
             "name": "--group",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the TOP STATEMENTS table and the DEADLOCKS line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes"
+            "description": "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes"
           },
           {
             "name": "--start",
@@ -4740,7 +4743,8 @@
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [
-          "read keys, folders, network addresses and recorder log lines"
+          "read keys, folders, network addresses and recorder log lines",
+          "SQL statement text, object names"
         ]
       },
       {

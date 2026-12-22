@@ -1,4 +1,4 @@
-// schema_sha256: 880e00a45d35dc953ee043845e94e616e910b39819bf7a5f02b9e56cc0cbc49a
+// schema_sha256: 8b91669550b1b2b3035340769b2c1e4e247ddec5550801b7767dfb2c88a06a4c
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3164,6 +3164,7 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
+    sql?: BlackboxSeriesSQL;
     start?: string;
     state?: BlackboxState;
     timeZone?: string;
@@ -3685,6 +3686,16 @@ declare namespace unravis {
     lastOK?: string;
     state: string;
   };
+  type BlackboxSeriesSQL = {
+    deadlockMarkers: number;
+    deadlockSeenMarkers: number;
+    deadlocksCut: number;
+    deadlocksState: string;
+    deadlocksTotal: number;
+    droppedRows?: number;
+    topStatements: BlackboxTopStatement[] | null;
+    topStatementsState: string;
+  };
   type BlackboxSetRecordInput = {
     /**
      * The area to plan a change for
@@ -3840,6 +3851,28 @@ declare namespace unravis {
      * [format date-time]
      */
     t: string;
+  };
+  type BlackboxTopPlan = {
+    /**
+     * [format date-time]
+     */
+    firstSeen: string;
+    qPlanHash: string;
+  };
+  type BlackboxTopStatement = {
+    cpuUs: number;
+    elapsedUs: number;
+    execs: number;
+    planSeen: boolean;
+    /**
+     * [format date-time]
+     */
+    planSeenAt?: string;
+    plans: BlackboxTopPlan[] | null;
+    plansMore?: number;
+    qHash: string;
+    rank: number;
+    reads: number;
   };
   type BlackboxUpdate = {
     /**
@@ -7183,19 +7216,19 @@ declare namespace unravis {
    * none (SQL Server was read and no statement was heavy: a real zero), not-recorded (no statement
    * reading in the window: the Deep setting is off, the SQL reader is not running or the window is
    * older) or cut (a reading was cut or the read stopped early, so the totals are lower than the real
-   * ones). deadlocksState is rows, none (read, no deadlock), counter-only (only SQL Server's deadlock
-   * counter was read, so the times are those of the readings) or not-recorded. The deadlock markers are
-   * listed by blackbox_get_events (kind deadlock: an exact deadlock time; kind deadlock-seen: a reading
-   * in which SQL Server counted a deadlock, time approximate). deadlocksTotal is how many deadlock and
-   * deadlock-seen markers the window held and deadlocksCut how many of the oldest the app left out (it
-   * keeps the newest 50), so when deadlocksCut is above 0 say Showing the newest deadlocksTotal minus
-   * deadlocksCut of deadlocksTotal deadlocks, from these two numbers, never by counting markers;
-   * deadlockMarkers and deadlockSeenMarkers count each kind in the app's answer. droppedRows counts rows
-   * left out because a hash was not 0x and 16 hex digits. A bucket with no reading is absent and listed
-   * in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself
-   * reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @,
-   * and its time. All times in the answer are RFC3339 UTC (end in Z), and every time you give must carry
-   * a zone. Example:
+   * ones). deadlocksState is rows, none (read, no deadlock), counter-only (no deadlock counted in this
+   * range; only SQL Server's counter is read on this setting, so exact times are not recorded) or
+   * not-recorded. The deadlock markers are listed by blackbox_get_events (kind deadlock: an exact
+   * deadlock time; kind deadlock-seen: a reading in which SQL Server counted a deadlock, time
+   * approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the window held and
+   * deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so when deadlocksCut
+   * is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks,
+   * from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count
+   * each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex
+   * digits. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
+   * zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its
+   * recordId; a point is cited as the line's recordId, @, and its time. All times in the answer are
+   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys

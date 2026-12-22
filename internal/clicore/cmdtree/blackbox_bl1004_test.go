@@ -3,6 +3,7 @@ package cmdtree
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -18,7 +19,7 @@ import (
 
 func bl1004CLIGolden(t *testing.T) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("..", "..", "server", "testdata", "bl1004-series.golden.json"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "server", "testdata", "bl1004-series.golden.json")) // winok: parsed as JSON
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +116,25 @@ func TestBL1004CLISeriesPrintsServerNumbers(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"New plan seen", "DEADLOCKS", "deadlock-seen", "Showing the newest"} {
+	// The help names the two parts by the words the output prints (Top statements, Deadlocks:).
+	group := ""
+	for _, f := range blackboxSeriesSpec.flags {
+		if f.name == "group" {
+			group = f.usage
+		}
+	}
+	for _, want := range []string{"New plan seen", "Top statements table", "Deadlocks: line", "deadlock-seen", "Showing the newest"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("the series --help lacks %q", want)
 		}
+	}
+	for _, text := range []string{long, group} {
+		if strings.Contains(text, "TOP STATEMENTS") || strings.Contains(text, "DEADLOCKS") {
+			t.Errorf("the series help names a part by a word the output does not print: %q", text)
+		}
+	}
+	if !strings.Contains(group, "Top statements table and the Deadlocks: line") {
+		t.Errorf("the --group usage does not name the Top statements table and the Deadlocks: line: %q", group)
 	}
 }
 
@@ -138,6 +154,19 @@ func TestBL1004CLIEventsPrintsDeadlockMarkers(t *testing.T) {
 	}
 	if n := strings.Count(r.out, exact); n != 2 {
 		t.Errorf("%d exact deadlock rows, want 2:\n%s", n, r.out)
+	}
+	// More than 100 markers: the MCP tool keeps the deadlock markers first and the CLI says the list was cut.
+	many := make([]any, 0, 102)
+	for i := 0; i < 101; i++ {
+		many = append(many, map[string]any{"t": fmt.Sprintf("2026-12-01T10:%02d:%02dZ", i/60, i%60), "kind": "throttled", "detail": "own-cpu:clr"})
+	}
+	many = append(many, map[string]any{"t": "2026-12-01T10:59:00Z", "kind": "deadlock"})
+	r = newBBOwner(t, bl1004Dash(map[string]any{"markers": many})).run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 || !strings.Contains(r.out, "The markers were cut at 100: the deadlock markers were kept first, newest first, then the others.") || !strings.Contains(r.out, exact) {
+		t.Errorf("more than 100 markers: the cut line or the kept deadlock is missing:\n%s", r.out)
+	}
+	if r := newBBOwner(t, bl1004Dash(map[string]any{"markers": g["markers"]})).run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd); strings.Contains(r.out, "The markers were cut") {
+		t.Errorf("nothing was cut, yet events says so:\n%s", r.out)
 	}
 	long := blackboxEventsSpec.command(&state{}).Long
 	for _, want := range []string{"deadlock-seen", "deadlock (an exact", "newest 50"} {
@@ -166,5 +195,23 @@ func TestBL1004CLIDeadlocksCutSentence(t *testing.T) {
 	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "sqlDmv.health")
 	if r.code != 0 || strings.Contains(r.out, "Showing the newest") || !strings.Contains(r.out, "No deadlock in this range. SQL Server was read.") {
 		t.Errorf("an answer with nothing cut and no deadlock:\n%s", r.out)
+	}
+	// counter-only: the server says it only when no deadlock was found and only the counter is read (blackbox_sqldeadlocks.go), so the
+	// line must not read as if deadlocks happened.
+	sql["deadlocksState"] = "counter-only"
+	o = newBBOwner(t, bl1004Dash(map[string]any{"sql": sql, "markers": []any{}}))
+	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "sqlDmv.health")
+	if want := "Deadlocks: No deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded."; r.code != 0 || !strings.Contains(r.out, want) {
+		t.Errorf("counter-only: want %q:\n%s", want, r.out)
+	}
+	if strings.Contains(r.out, "Counted by SQL Server") {
+		t.Errorf("counter-only reads as if deadlocks were counted:\n%s", r.out)
+	}
+	// A state this version does not know (the MCP door blanks it) prints no Deadlocks line rather than a bare "Deadlocks:".
+	sql["deadlocksState"] = "a-later-word"
+	o = newBBOwner(t, bl1004Dash(map[string]any{"sql": sql, "markers": []any{}}))
+	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "sqlDmv.health")
+	if r.code != 0 || strings.Contains(r.out, "Deadlocks:") {
+		t.Errorf("an unknown deadlock state prints a Deadlocks line:\n%s", r.out)
 	}
 }

@@ -29,7 +29,7 @@
         "planSeen": {"type": "boolean", "description": "A new plan was seen: a plan hash appeared after another one of the same statement (not proof that the plan changed)"},
         "planSeenAt": {"type": "string", "format": "date-time"}}}},
       "topStatementsState": {"enum": ["rows", "none", "not-recorded", "cut", ""], "description": "none: SQL Server was read and no statement was heavy; not-recorded: no statement reading in the window; cut: a reading was cut, so totals are low; empty: a word this version does not know"},
-      "deadlocksState": {"enum": ["rows", "none", "counter-only", "not-recorded", ""], "description": "counter-only: only SQL Server's deadlock counter was read, so the times are those of the readings"},
+      "deadlocksState": {"enum": ["rows", "none", "counter-only", "not-recorded", ""], "description": "counter-only: no deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded."},
       "deadlocksCut": {"type": "integer", "description": "the oldest deadlock and deadlock-seen markers the app left out (it keeps the newest 50)"},
       "deadlocksTotal": {"type": "integer", "description": "every deadlock and deadlock-seen marker of the window; with deadlocksCut above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks"},
       "deadlockMarkers": {"type": "integer", "description": "markers of kind deadlock (an exact time) in the app's answer"},
