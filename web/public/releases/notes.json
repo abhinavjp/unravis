@@ -37,6 +37,42 @@
         {
           "label": "Blackbox",
           "text": "You can now list the SQL Server error log events of a time window one by one: when, which error number, how severe and how many times. The message text is never shown."
+        },
+        {
+          "label": "Blackbox charts",
+          "text": "You can now see, for each website on a server, how many requests came in, how many failed and how slow they were. The charts give each website its own card, busiest first, with a plain sentence about failures and slow requests, and say how many websites could not be read and why."
+        },
+        {
+          "label": "Blackbox charts",
+          "text": "You can now see which app pool on a web server kept requests waiting or turned them away, and when. The charts draw the busiest pools on small strips with one plain sentence on top, and fold the lines that stayed at 0."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox panel now says in plain words what a recorder is, says when this computer has none, and explains a database that is not set up yet."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a recorder that signs in with a SQL login has no access, the script on the No access card now grants the read rights to that SQL login instead of the recorder's Windows account, so an administrator can run it as it is. The fix-script command and the MCP tool give the same script for a SQL login."
+        },
+        {
+          "label": "MongoDB",
+          "text": "You now see that a MongoDB server's version is not supported, instead of a message that it could not be reached. Unravis also remembers each server's MongoDB version, and when it changes so that another driver is needed, the change waits for your decision in the command line list."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a MongoDB user can do more than read, the Connect pop-up now says so plainly and asks the recorder to have its own read-only user."
+        },
+        {
+          "label": "Servers",
+          "text": "While a copy from a server runs, you see when the time is still being estimated, and a ? on a slow or stuck copy says that files already copied are kept."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Before it sends anything, the recorder now checks that the program answering on this computer's SQL port is a Windows service or runs under a service account, the same check it already makes for Redis and MongoDB. Any other program, for example one started while SQL Server was stopped, is sent no password and no certificate is saved from it. A SQL Server that answers only on the IPv6 loopback address (::1), runs in a container or was started by hand is refused the same way."
+        },
+        {
+          "label": "Blackbox",
+          "text": "In the charts' What happened view, a start after a clean stop is now called Clean stop and restart, and each restart mark starts with Restart at and its time."
         }
       ],
       "changes": [
@@ -109,7 +145,85 @@
         "factory: start p6b-clr-not-applicable",
         "factory: sync gates for p6b-clr-not-applicable",
         "docs: factory recovery audit 22 Dec (BL-none: read-only audit)",
-        "Completeness R4: keep failed spec output, retry a failed spec once, flag systemic failures"
+        "Completeness R4: keep failed spec output, retry a failed spec once, flag systemic failures",
+        "What to record has a new row, IIS request logs (numbers only), on by default; it keeps counts and times, never addresses, page names or user names.",
+        "A recorder set to Light before this update also reads the IIS request logs now, because the new row is on unless it is switched off; untick IIS request logs (numbers only) in What to record to keep it off.",
+        "When all three databases pass, the summary says: All three work. Nothing to fix.",
+        "New commands: unravis sources mongo-versions list and unravis sources mongo-versions accept --key KEY.",
+        "New read-only MCP tool audit_get_mongo_versions (contract 27).",
+        "The start screen card for a new case is now called Start with your logs.",
+        "In the Blackbox tutorial, Skip tour now explains that Esc closes the tour and keeps it for later.",
+        "A reading the recorder held back now shows as Held back: and the reading's name, or as Reading held back when this copy of Unravis cannot tell which one.",
+        "The Windows events hint now says to look up event IDs in Event Viewer.",
+        "The table under the timeline is called Recording health, and the network lines are called Network data in and Network data out.",
+        "External workstream 2: progress board",
+        "factory: sync gates for bl-aud-083",
+        "factory: sync gates for swp-1129-3",
+        "factory: sync gates for bl-aud-078",
+        "factory: sync gates for bl-aud-061",
+        "factory: sync gates for bl-aud-076",
+        "factory: sync gates for bl-830",
+        "factory: sync gates for bl-aud-081",
+        "factory: sync gates for bl-aud-077",
+        "factory: sync gates for bl-1057",
+        "factory: sync gates for bl-aud-084",
+        "factory: sync gates for bl-aud-080",
+        "factory: start external2-bl-700-standalone",
+        "factory: sync gates for external2-bl-700-standalone",
+        "factory: sync gates for fid-24",
+        "factory: start external2-integration",
+        "factory: start reach-8",
+        "factory: sync gates for external2-integration",
+        "factory: start bl-aud-086",
+        "factory: sync gates for bl-aud-086",
+        "factory: sync gates for reach-8",
+        "factory: start bbmx-2",
+        "factory: sync gates for bbmx-2",
+        "external2: progress board for 17 Dec (integrated items, Blackbox screen stack)",
+        "external2: progress board after the whole-diff review fixes",
+        "PROGRESS: status gate result, the two groups that are ours and how they were fixed",
+        "external2: attest blackbox-status from the Windows LF capture",
+        "external2: record the owner's PR 1156 decisions and open the four follow-ups",
+        "Status gate: attestation from review run 50519002898 (built 64347238, 10,939 states)",
+        "PROGRESS: status gate result, second owner round, develop merges",
+        "RESCASE-05: read each chart answer's body as it arrives",
+        "blackbox-status: attestation from Windows capture 50650299567 (10,939 PASS, reviewed in the same job); progress board for 19 to 20 Dec",
+        "e2e: read the charts binary body as it arrives; BBMX-2be waits for the narrow header before opening Blackbox",
+        "Live verification environment: findings, plan, state vocabulary draft, and a Redis harness (BL-none: verification infrastructure)",
+        "rc self-recovery: a promote refused before any change (exit 7) supersedes its packet instead of waiting for a person",
+        "rc self-recovery review fixes: script-enforced boundary, rollout safety, same-commit retry with cooldown",
+        "factory: sync gates for bl-1189",
+        "e2e: BBMX-2x saves the computer list again when the page's own save made it stale; RESCASE-05 waits for the chart's last read",
+        "factory: sync gates for bl-713",
+        "e2e: RESCASE-05 reads the binary answer again when Chrome has dropped its body",
+        "factory: sync gates for swp-1206-4",
+        "e2e: open the computer list only after the run ends (BBMX-2x), and ask a cancelled chart read again (bb-charts)",
+        "factory: reserve OPS-R4B-I1a for external-3",
+        "OPS-R4B-I1a: a registry value of an unreadable type is removed honestly; one copy of the signer check",
+        "OPS-R4B-I1a review: one read per delete, the fake says not found, stronger signer test",
+        "factory: sync gates for ops-r4b-i1a",
+        "Factory: release-stalled detector and event-driven rc slot start in the watchdog pass; dashboard reads the slot outcome",
+        "live-verify: hide child windows, drop tainted-path write (BL-none: lint fix for #1278)",
+        "rc: run the heavy gates in a retryable gates step before promote; run orchestration from current tooling",
+        "Release stall review fixes: stopped packet is not a global stop, hard git timeout, content-based progress, age from product work, 60 min supersede cooldown, drop notes trigger, designed skip exempt, fetch failure unknown, fresh escalation for the dashboard gate",
+        "test: give the retry-then-refuse test room under load",
+        "Release stall: kill the git process tree before the wrapper, merge-date for product age, keep an open age episode while the slot runs",
+        "OPS-R4B-I1a: test that a value setup cannot read is reported, not skipped",
+        "rc gates: runtime root from the state folder, judged root for preflight and drift, checker identity in the pass cache, race-free tests",
+        "R4 completeness: a spec file excluded by build constraints is not applicable here, not a failure",
+        "external3: progress board after the 22 Dec merges",
+        "Register test-build-tags in the tool test list",
+        "Installer: pass the rc slot folder through a variable so the installer-argument tests can read it",
+        "Hide console windows of the spec runner's go calls; append the new tool test to the manifest",
+        "OPS-R4B-I1a: L3 and L5 closed by the owner (22 Dec)",
+        "Release gate: honour Owner-Cite in merged PR bodies, per commit",
+        "Release gate: per-commit rule for every approved file in the range; a silent failure fails (review findings)",
+        "Release gate: comment states what the lookup proves",
+        "factory: sync gates for bl-1187",
+        "factory: sync gates for bl-622",
+        "Setup test: a replaced shared folder gets a new ID off Windows too",
+        "Completeness: the real scan lists sibling Go specs, and an all-skipped sibling is neutral (BL-none: release gate fix)",
+        "factory: sync gates for bl-621"
       ]
     },
     {
