@@ -344,7 +344,7 @@ if [ "$go_on" = "true" ]; then
     # compare-go-failures.mjs picks docs/desktop/baseline-go-tests.windows.txt on a Windows host by itself.
     # shellcheck disable=SC2086
     [ -n "$watch_pid" ] || watch_start
-    # 30m, the floor the CI runner uses on this PC too (localTimeoutFloor in internal/localci/run.go): internal/localci alone needs
+    # 30m, the floor go-test-run.mjs uses on the CI runner of this PC too: internal/localci alone needs
     # almost 7 minutes on a PC that other sessions use, and a package that reaches the limit fails with no failing test.
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"

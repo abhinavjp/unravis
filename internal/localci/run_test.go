@@ -288,7 +288,7 @@ func TestLocalDeadline(t *testing.T) {
 		minutes int
 		want    time.Duration
 	}{
-		{5, 30 * time.Minute},
+		{5, 45 * time.Minute},
 		{12, 48 * time.Minute},
 		{14, 56 * time.Minute},
 		{20, 80 * time.Minute},
@@ -306,7 +306,7 @@ func TestLocalDeadlineDescription(t *testing.T) {
 		kind    string
 		want    string
 	}{
-		{5, "job", "30 minutes (job limit: 4 x the workflow's 5 minute limit, with a 30 minute floor)"},
+		{5, "job", "45 minutes (job limit: 4 x the workflow's 5 minute limit, with a 45 minute floor)"},
 		{12, "step", "48 minutes (step limit: 4 x the workflow's 12 minute limit)"},
 		{0, "job", "360 minutes (default job limit)"},
 	} {
