@@ -1057,7 +1057,7 @@ func bbRangeFields(out map[string]any, in *bbSeriesIn) {
 			if in.KeepDays > 0 {
 				warning += " Older recordings are deleted after " + strconv.Itoa(in.KeepDays) + " days."
 			}
-			out["warning"] = warning
+			out["warning"] = warning + " Figures are for the saved part only."
 		}
 	}
 	if in.CoveredFrom == nil {
@@ -1067,7 +1067,7 @@ func bbRangeFields(out map[string]any, in *bbSeriesIn) {
 	out["coveredFrom"] = covered
 	if covered.After(in.Start) && covered.Before(in.End) {
 		out["next"] = map[string]any{"start": in.Start.UTC().Format(time.RFC3339Nano), "end": covered.Format(time.RFC3339Nano),
-			"why": "The part before coveredFrom was not read yet. It is not a gap. Call again with this start and end."}
+			"why": "The part before coveredFrom was not read yet. It is not a gap, and the figures here are for the loaded part only. Call again with this start and end."}
 	}
 }
 

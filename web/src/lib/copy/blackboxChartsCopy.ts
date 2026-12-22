@@ -56,6 +56,7 @@ export const BBC_TEXT = {
   loadRest: 'Load the rest',
   stopLoading: 'Stop loading',
   loadedPartOnly: ', loaded part only',
+  savedPartOnly: ', saved part only',
   kindSaved: 'Recorded',
   coverageTo: 'to',
   coverageLabel: (parts: string) => `Coverage of this range: ${parts}.`,

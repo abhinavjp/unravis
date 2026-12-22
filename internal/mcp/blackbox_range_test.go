@@ -33,3 +33,11 @@ func TestBlackboxSeriesSaysWhatWasNotRead(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestBBParseRangeRefusesAFutureStart(t *testing.T) {
+	start := time.Now().Add(time.Hour).UTC()
+	_, _, err := bbParseRange(start.Format(time.RFC3339), start.Add(time.Hour).Format(time.RFC3339))
+	if err == nil {
+		t.Fatal("a start in the future was accepted")
+	}
+}

@@ -134,7 +134,7 @@
   function startLoad(w: Win, width: number): Load {
     const maxPoints = Math.max(1, Math.min(POINTS, width));
     const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
-    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, { ...(Number.isFinite(first) ? { oldestMs: first } : {}), newestMs: Date.now() });
+    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, { ...(Number.isFinite(first) ? { oldestMs: first } : {}), newestMs: Math.max(Date.now(), Date.parse(facts?.lastSample ?? '') || 0) });
     const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
     const had = loads.get(w);
     if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;
@@ -382,7 +382,7 @@
   }
   const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds) : { rows: [], more: 0 });
   const evDots = $derived(answer && view === 'happened' ? eventDots(answer.lines) : { dots: [], more: 0 });
-  const health = $derived(answer && view === 'happened' ? healthRows(answer) : []);
+  const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
   const lineByKey = $derived(new Map((answer?.lines ?? []).map((l) => [l.key, l])));
   const compared = $derived(view === 'latest' ? drawn.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);

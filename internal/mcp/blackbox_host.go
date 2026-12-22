@@ -52,6 +52,9 @@ func bbParseRange(start, end string) (time.Time, time.Time, error) {
 	if !e.After(s) || s.Year() < 1970 || e.Year() > 9999 {
 		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start and end are required RFC3339 times, from 1970 on, with end after start")
 	}
+	if s.After(time.Now()) {
+		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start is in the future: nothing is recorded there yet")
+	}
 	return s, e, nil
 }
 
