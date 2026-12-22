@@ -60,7 +60,7 @@ func bl1187Record(t *testing.T, sh bl1187Shape) string {
 		if sh.events && off%(5*time.Minute) == 0 {
 			s.Events = &blackbox.EventsGroup{Events: []blackbox.EventEntry{{Channel: 1, EventID: 7, Level: 2, Count: 1, T: at.Add(-5 * time.Second)}}}
 		}
-		if off%time.Minute == 0 && !(sh.redisHole && between(at, 10*time.Minute, 18*time.Minute)) {
+		if off%time.Minute == 0 && (!sh.redisHole || !between(at, 10*time.Minute, 18*time.Minute)) {
 			s.Redis = &blackbox.RedisGroup{}
 		}
 		if off%(45*time.Second) == 0 {
