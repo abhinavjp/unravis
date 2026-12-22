@@ -3,6 +3,7 @@ package blackboxwords
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,21 @@ func TestSentencesEqualTheScreens(t *testing.T) {
 		var want, got any
 		if err := json.Unmarshal(c.Want, &want); err != nil {
 			t.Fatal(err)
+		}
+		// The command reads only NeededLines of an answer: every sentence must be the same without the others.
+		cut := c.Answer
+		keys := make([]string, len(cut.Lines))
+		for i, l := range cut.Lines {
+			keys[i] = l.Key
+		}
+		cut.Lines = nil
+		for i, keep := range NeededLines(keys) {
+			if keep {
+				cut.Lines = append(cut.Lines, c.Answer.Lines[i])
+			}
+		}
+		if !reflect.DeepEqual(Say(cut, stamp(c.FirstSample), stamp(c.LastSample)), Say(c.Answer, stamp(c.FirstSample), stamp(c.LastSample))) {
+			t.Errorf("%s: the cut answer says something else", c.Name)
 		}
 		said, _ := json.Marshal(Say(c.Answer, stamp(c.FirstSample), stamp(c.LastSample)))
 		if err := json.Unmarshal(said, &got); err != nil {

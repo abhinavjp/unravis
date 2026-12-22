@@ -3,6 +3,7 @@ package cmdtree
 import (
 	"encoding/json"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,9 +95,6 @@ func blackboxHappenedTable(w io.Writer, data json.RawMessage) error {
 	if err := lines(s.Empty, s.More, s.NamesNote); err != nil {
 		return err
 	}
-	if err := lines(s.DrawnMore); err != nil {
-		return err
-	}
 	var events [][]string
 	for _, e := range s.Events {
 		events = append(events, []string{e.Log, e.Level, strconv.FormatInt(e.EventID, 10), strconv.FormatInt(e.Count, 10), e.Meaning})
@@ -107,7 +105,7 @@ func blackboxHappenedTable(w io.Writer, data json.RawMessage) error {
 	if err := lines(s.EventsEmpty, s.EventsMore); err != nil {
 		return err
 	}
-	if err := lines(s.EventTimes...); err != nil {
+	if err := lines(append(slices.Clone(s.EventTimes), s.DrawnMore)...); err != nil {
 		return err
 	}
 	for _, h := range s.Health {

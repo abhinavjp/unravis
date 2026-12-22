@@ -98,6 +98,7 @@ func (f *bbFake) item0() map[string]any {
 		"stateReason": "",
 		"facts": map[string]any{
 			"name": "Recorder A", "host": "SRV01", "version": "1.4.2", "intervalSeconds": 10, "state": "running", "files": 3, "samples": 900, "gaps": 1,
+			"firstSample": "2026-11-27T00:00:00Z", "lastSample": "2026-12-01T11:58:00Z",
 			"maxGB": 5.0, "keepDays": 7, "freePercent": 41.5, "bytes": 123456,
 			"sql":    map[string]any{"enabled": true, "state": "ok", "failures": 0},
 			"update": map[string]any{"mode": "auto", "state": "idle", "latest": "9.9.9", "result": `C:\ProgramData\Rec\update.log`, "checked": "2026-11-30T00:00:00Z"}, // winok: planted text compared as a string, never opened as a path

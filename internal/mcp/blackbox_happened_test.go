@@ -18,7 +18,8 @@ func TestBlackboxHappenedReadsTheScreensWords(t *testing.T) {
 	var res struct {
 		HostName string `json:"hostName"`
 		Screen   struct {
-			Items []struct {
+			RecordedSpan string `json:"recordedSpan"`
+			Items        []struct {
 				Title string `json:"title"`
 			} `json:"items"`
 		} `json:"screen"`
@@ -26,7 +27,7 @@ func TestBlackboxHappenedReadsTheScreensWords(t *testing.T) {
 	if err := json.Unmarshal(raw, &res); err != nil {
 		t.Fatal(err)
 	}
-	if res.HostName != "Recorder A" || len(res.Screen.Items) == 0 {
+	if res.HostName != "Recorder A" || len(res.Screen.Items) == 0 || res.Screen.RecordedSpan != "Recorded from 2026-11-27 00:00 UTC to 2026-12-01 11:58 UTC." {
 		t.Errorf("answer: %s", raw)
 	}
 	// Planted in a note's detail and in the names of unread files. The state sentence is the app's own and is on the screen, so it stays.
@@ -39,7 +40,7 @@ func TestBlackboxHappenedReadsTheScreensWords(t *testing.T) {
 	if err := json.Unmarshal([]byte(f.bodies["POST /api/blackbox/"+bbTestID+"/series"]), &sent); err != nil {
 		t.Fatal(err)
 	}
-	if sent["shape"] != "m4" || sent["width"] != float64(600) {
+	if sent["shape"] != "m4" || sent["width"] != float64(600) || sent["viewLines"] != true {
 		t.Errorf("series body: %v", sent)
 	}
 	if _, err := f.bridge().call(context.Background(), "blackbox_get_happened", bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T00:00:00Z", "end": "2026-12-08T00:00:01Z"})); err == nil {

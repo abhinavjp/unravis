@@ -74,7 +74,7 @@ func newBBDash() *bbDash {
 		"id": bbCLIID, "name": "Recorder A", "kind": "url", "location": "http://10.1.2.3:7788", "thisPc": true, "hasKey": true, "addedAt": "2026-11-01T08:00:00Z",
 		"state": map[string]any{"state": "running", "label": "Running", "detail": "key ubk-PLANTEDSECRET"}, "stateReason": "",
 		"facts": map[string]any{"name": "Recorder A", "host": "SRV01", "version": "1.4.2", "intervalSeconds": 10, "state": "running", "files": 3, "samples": 900, "gaps": 1,
-			"lastSample": "2026-12-01T10:59:50Z", "freePercent": 41.5, "bytes": 123456},
+			"firstSample": "2026-11-27T00:00:00Z", "lastSample": "2026-12-01T10:59:50Z", "freePercent": 41.5, "bytes": 123456},
 	}}
 	d.serie = map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,

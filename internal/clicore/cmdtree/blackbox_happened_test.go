@@ -9,6 +9,7 @@ import (
 // blackbox_reads_test.go, by id and by name. The sentences themselves are held to the screen's in internal/blackboxwords.
 func TestBL1067BlackboxHappenedByIDAndHost(t *testing.T) {
 	d := newBBDash()
+	d.serie["truncated"] = true
 	o := newBBOwner(t, d)
 	for _, target := range [][]string{{"--id", bbCLIID}, {"--host", "Recorder A"}} {
 		args := append([]string{"blackbox", "happened", "--from", bbStart, "--to", bbEnd}, target...)
@@ -16,7 +17,7 @@ func TestBL1067BlackboxHappenedByIDAndHost(t *testing.T) {
 		if r.code != 0 {
 			t.Fatalf("%v: %+v", target, r)
 		}
-		for _, want := range []string{"Blackbox Recorder A.", "(UTC)", "TIME", "WHAT", "COUNTER", "COMPARED"} {
+		for _, want := range []string{"Blackbox Recorder A.", "(UTC)", "Recorded from 2026-11-27 00:00 UTC to 2026-12-01 10:59 UTC.", "Partly ready. Some recording files", "TIME", "WHAT", "COUNTER", "COMPARED"} {
 			if !strings.Contains(r.out, want) {
 				t.Errorf("%v: the output lacks %q:\n%s", target, want, r.out)
 			}
