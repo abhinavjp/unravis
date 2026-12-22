@@ -309,11 +309,27 @@ func (t *Txn) SetStrings(root Root, key, name string, value []string) error {
 }
 
 // DeleteValue removes a registry value, journalling the old one so a rollback puts it back. A value that is not there is not an error.
+// A value of a type setup does not read (REG_BINARY, REG_EXPAND_SZ, REG_QWORD) is removed too; its journal line says it cannot be put
+// back, and a rollback leaves it removed (OPS-R4B-I1a).
 func (t *Txn) DeleteValue(root Root, key, name string) error {
 	u := Undo{Kind: UndoRegValue, Root: root, Key: key, Name: name, Note: fmt.Sprintf("registry value removed: restore %s\\%s\\%s", root, key, name)}
-	t.oldRegValue(&u)
-	if u.Old == nil && u.OldDWORD == nil && u.OldMulti == nil {
-		return nil
+	// Read the value once, in order, from the same answers: a string, a number, a list, or a type setup does not read.
+	old, err := t.sys.Reg.GetString(root, key, name)
+	switch {
+	case err == nil:
+		u.Old = &old
+	case errors.Is(err, ErrNotFound):
+		return nil // not there: nothing to remove
+	case !errors.Is(err, ErrWrongType):
+		return err // it could not be read at all (access denied): say so, remove nothing
+	default:
+		if d, derr := t.sys.Reg.GetDWORD(root, key, name); derr == nil {
+			u.OldDWORD = &d
+		} else if m, merr := t.sys.Reg.GetStrings(root, key, name); merr == nil {
+			u.OldMulti = &m
+		} else {
+			u.Note = fmt.Sprintf("registry value removed: %s\\%s\\%s has a type setup cannot read, so it cannot be put back", root, key, name)
+		}
 	}
 	if err := t.record(u); err != nil {
 		return err

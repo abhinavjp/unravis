@@ -6,7 +6,7 @@ export const problemClasses = new Set([
   // BL-1212: dependency probes, work packets and durable jobs.
   'dependency-down', 'packet-escalated',
   // Installed watchdog files differ from the runtime (develop): a repair episode (Unravis-WatchdogRefresh), not only a report.
-  'hash-drift', 'packet-waiting-ai', 'packet-waiting-owner', 'packet-blocked', 'job-interrupted',
+  'hash-drift', 'release-stalled', 'packet-waiting-ai', 'packet-waiting-owner', 'packet-blocked', 'job-interrupted',
 ]);
 export const iso = (time) => new Date(time).toISOString();
 

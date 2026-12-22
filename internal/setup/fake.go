@@ -207,6 +207,8 @@ type fakeValue struct {
 	// Multi marks a REG_MULTI_SZ value; M holds its strings.
 	Multi bool
 	M     []string
+	// Other marks a value of a type setup does not read (REG_BINARY, REG_EXPAND_SZ, REG_QWORD).
+	Other bool
 }
 
 type fakeKey struct {
@@ -243,7 +245,7 @@ func (r *FakeRegistry) GetString(root Root, key, name string) (string, error) {
 	if !ok {
 		return "", ErrNotFound
 	}
-	if v.DWORD || v.Multi {
+	if v.DWORD || v.Multi || v.Other {
 		return "", ErrWrongType
 	}
 	return v.S, nil
@@ -312,9 +314,14 @@ func (r *FakeRegistry) SetDWORD(root Root, key, name string, value uint32) error
 func (r *FakeRegistry) DeleteValue(root Root, key, name string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if k := r.key(root, key); k != nil {
-		delete(k.values, strings.ToLower(name))
+	k := r.key(root, key)
+	if k == nil {
+		return ErrNotFound // as the real registry says for a missing key or value
 	}
+	if _, ok := k.values[strings.ToLower(name)]; !ok {
+		return ErrNotFound
+	}
+	delete(k.values, strings.ToLower(name))
 	return nil
 }
 
@@ -367,6 +374,15 @@ func (r *FakeRegistry) KeySecurity(root Root, key string) (datadir.FolderSecurit
 	return ParseSDDL(k.sddl)
 }
 
+// SetOtherType puts a value of a type setup does not read at name, as a REG_BINARY would be. The key must exist.
+func (r *FakeRegistry) SetOtherType(root Root, key, name string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if k := r.key(root, key); k != nil {
+		k.values[strings.ToLower(name)] = fakeValue{Other: true}
+	}
+}
+
 // SetKeySDDL changes a key's owner and access list (tests: someone loosened the record).
 func (r *FakeRegistry) SetKeySDDL(root Root, key, sddl string) {
 	r.mu.Lock()
@@ -386,6 +402,10 @@ func (r *FakeRegistry) Snapshot() string {
 		for n, v := range k.values {
 			if v.Multi {
 				lines = append(lines, fmt.Sprintf("%s\\%s=%q/multi", p, n, v.M))
+				continue
+			}
+			if v.Other {
+				lines = append(lines, fmt.Sprintf("%s\\%s=/other", p, n))
 				continue
 			}
 			lines = append(lines, fmt.Sprintf("%s\\%s=%q/%d/%t", p, n, v.S, v.D, v.DWORD))

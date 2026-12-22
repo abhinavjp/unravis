@@ -9,7 +9,19 @@ import { escapeRegExp, mentions, specKind } from './backlog.mjs';
 export const cacheFile = join(tmpdir(), 'unravis-completeness-cache.json');
 const TIMEOUT = 90_000;
 
-export function specEvidence(item, read) {
+// annotated: also accept a Test function whose own doc comment (the // lines directly above it) names the ID.
+function goPlan(file, id, content, annotated = false) {
+  const nameId = new RegExp(escapeRegExp(id.replaceAll('-', '')) + '(?!\\d)', 'i');
+  const names = [...content.replaceAll('\r\n', '\n').matchAll(/^((?:\/\/.*\n)*)func\s+(Test[\p{L}\p{N}_]*)\s*\(\s*\w+\s+\*testing\.T\s*\)/gmu)]
+    .filter((match) => nameId.test(match[2]) || (annotated && mentions(match[1], id)))
+    .map((match) => match[2]).sort();
+  if (!names.length) return undefined;
+  const folder = posix.dirname(file);
+  return { file, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
+    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+}
+
+export function specEvidence(item, read, files = []) {
   const file = item.fields.Test;
   const kind = specKind(file);
   const content = kind ? read(file) : undefined;
@@ -20,19 +32,21 @@ export function specEvidence(item, read) {
     return { file, kind, args: ['test', '--config', 'playwright.config.ts', '(?:^|[/\\\\])'
       + escapeRegExp(file.slice('tools/e2e/'.length)).replaceAll('/', '[/\\\\]') + '$', '--grep', grep] };
   }
-  const nameId = new RegExp(escapeRegExp(item.id.replaceAll('-', '')) + '(?!\\d)', 'i');
-  const names = [...content.matchAll(/^func\s+(Test[\p{L}\p{N}_]*)\s*\(\s*\w+\s+\*testing\.T\s*\)/gmu)]
-    .map((match) => match[1]).filter((name) => nameId.test(name)).sort();
+  const own = goPlan(file, item.id, content);
   // A comment can contain the literal ID, but Go also needs a runnable test name for the ID.
-  if (!names.length) return { problem: file + ' must have a Go Test function named for ' + item.id };
+  if (!own) return { problem: file + ' must have a Go Test function named for ' + item.id };
+  // Other test files of the same package that also prove the ID. A file whose build constraints exclude it on this
+  // GOOS/GOARCH proves nothing here, so another file for the same ID (e.g. _windows_test.go next to a !windows one) can.
   const folder = posix.dirname(file);
-  return { file, kind, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
-    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+  const siblings = files.filter((other) => other !== file && posix.dirname(other) === folder && specKind(other) === 'go')
+    .map((other) => { const text = read(other); return text !== undefined && mentions(text, item.id) ? goPlan(other, item.id, text, true) : undefined; })
+    .filter(Boolean).sort((a, b) => (a.file < b.file ? -1 : 1));
+  return { file, kind, names: own.names, args: own.args, siblings };
 }
 
 export function testKey(plan, spec, changedDigest) {
   const hash = createHash('sha256');
-  hash.update(JSON.stringify(['v1', plan.file, plan.args, changedDigest]));
+  hash.update(JSON.stringify(['v2', plan.file, plan.args, plan.siblings ?? [], changedDigest]));
   return hash.update(spec).digest('hex');
 }
 
@@ -111,21 +125,59 @@ export function runNamedSpecDetailed(plan, root) {
     command = process.execPath;
     args = [join(dirname(playwright), JSON.parse(readFileSync(playwright, 'utf8')).bin.playwright), ...args];
   }
-  const result = spawnSync(command, args, {
-    cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
-    encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true,
-    env: specEnv(process.env),
-  });
+  if (plan.kind === 'go') return runGoSpecs(plan, root);
+  const result = spawnSync(command, args, { ...spawnOptions(cwd), windowsHide: true });
   if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
-  const tail = () => tailOf(result.stderr) || tailOf(plan.kind === 'go' ? goOutput(result.stdout) : result.stdout);
+  if (result.status !== 0) return { verdict: 'failed', tail: tailOf(result.stderr) || tailOf(result.stdout) };
+  return { verdict: 'passed' };
+}
+
+const spawnOptions = (cwd) => ({
+  cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
+  encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: specEnv(process.env),
+});
+
+/** Test files of the folder's package that the Go toolchain compiles on this GOOS/GOARCH (build constraints applied). */
+function applicableFiles(folderArg, root) {
+  const result = spawnSync('go', ['list', '-e', '-f', '{{range .TestGoFiles}}{{.}}\n{{end}}{{range .XTestGoFiles}}{{.}}\n{{end}}', folderArg],
+    { ...spawnOptions(root), windowsHide: true });
+  if (result.error || result.status !== 0) return undefined; // unknown: run every candidate and let go test report the truth
+  return new Set(String(result.stdout).split(/\r?\n/).filter(Boolean));
+}
+
+function runGoSpec(spec, root) {
+  const result = spawnSync('go', spec.args, { ...spawnOptions(root), windowsHide: true });
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
+  const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
   if (result.status !== 0) return { verdict: 'failed', tail: tail() };
-  if (plan.kind === 'go') {
-    const passed = new Set(String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
-      .filter((event) => event.Action === 'pass').map((event) => event.Test));
-    if (plan.names.some((name) => !passed.has(name))) return { verdict: 'did not pass every named test', tail: tail() };
+  const passed = new Set(String(result.stdout).split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line))
+    .filter((event) => event.Action === 'pass').map((event) => event.Test));
+  if (spec.names.some((name) => !passed.has(name))) return { verdict: 'did not pass every named test', tail: tail() };
+  return { verdict: 'passed' };
+}
+
+/** Proven only if at least one spec applicable on this platform exists and every applicable spec passes with all its named tests run. */
+function runGoSpecs(plan, root) {
+  const all = [{ file: plan.file, names: plan.names, args: plan.args }, ...(plan.siblings ?? [])];
+  const folder = posix.dirname(plan.file);
+  const applicable = applicableFiles(folder === '.' ? '.' : './' + folder, root);
+  const runnable = applicable ? all.filter((spec) => applicable.has(posix.basename(spec.file))) : all;
+  if (!runnable.length) {
+    return { verdict: 'no applicable spec on ' + goPlatform(root) + ' (every spec file naming this ID is excluded by its build constraints: '
+      + all.map((spec) => spec.file).join(', ') + ')' };
+  }
+  for (const spec of runnable) {
+    const run = runGoSpec(spec, root);
+    if (run.verdict !== 'passed') return runnable.length > 1 ? { ...run, tail: spec.file + '\n' + (run.tail ?? '') } : run;
   }
   return { verdict: 'passed' };
+}
+
+function goPlatform(root) {
+  const result = spawnSync('go', ['env', 'GOOS', 'GOARCH'], { ...spawnOptions(root), windowsHide: true });
+  return result.status === 0 ? String(result.stdout).trim().split(/\s+/).join('/') : process.platform;
 }
 
 export function runNamedSpec(plan, root) {

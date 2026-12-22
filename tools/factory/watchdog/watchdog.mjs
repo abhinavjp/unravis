@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FactoryError } from '../lib/cli-util.mjs';
-import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor, REFRESH_TASK } from './lib/actions.mjs';
+import { BlockedAction, executeAction, HOUSEKEEPING, recoveryFor, REFRESH_TASK, startTask } from './lib/actions.mjs';
 import { classifyHub, classifySession, classifyTasks, iso } from './lib/classify.mjs';
 import { ATTEMPT_DELAYS, atomicWrite, escalation, readState, updateEpisodes, withWatchdogLock, writeLog } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
@@ -12,6 +12,7 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
+import { detectReleaseStall, gitFacts, planSlotStart, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import {
@@ -19,7 +20,7 @@ import {
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
 
-async function observe(paths, now, probes) {
+async function observe(paths, now, probes, known = {}) {
   const { sessions, invalid } = readRegistry(paths.claudeHome);
   const desktop = readDesktop(paths.desktopRoot, now);
   const buckets = taskBuckets(paths.tempRoot);
@@ -106,16 +107,36 @@ async function observe(paths, now, probes) {
       suggestedAction: `job ${id} stopped without a result; see ${path.join(jobsDir, id, 'log.txt')} and start it again under a new id`,
     });
   }
+  // Release stalled (age, repeated slot failure, packet without progress): deterministic facts from the slot's own files and git.
+  let rcTask;
+  if (paths.rcslotDir) {
+    const slotTask = (tasks ?? []).find((t) => t?.name === RC_SLOT_TASK);
+    rcTask = tasks === null ? undefined : (slotTask?.state ?? null);
+    const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
+    try {
+      const stall = await detectReleaseStall({
+        rcslotDir: paths.rcslotDir, packetsDir, jobsDir, ciStore: paths.ciStore, now,
+        facts: probes.rcFacts ?? null, slotRunning: slotRunning(), known,
+      });
+      for (const row of stall.rows) rows.set(row.id, row);
+      unknown.push(...stall.unknown);
+      if (stall.unknown.length) unknownKinds.add('rcstall');
+    } catch {
+      unknown.push('unknown: release stall check failed');
+      unknownKinds.add('rcstall');
+    }
+  }
   for (const row of classifyTasks((tasks ?? []).filter((task) => names.includes(task?.name)), now, probes.housekeeping)) {
     rows.set(row.id, row);
   }
   return {
     rows: [...rows.values()].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)),
-    packetActions: packets.actions, dependencies: deps.results,
+    packetActions: packets.actions, dependencies: deps.results, rcTask,
     hub: { status: hub.status, total: hub.total ?? null }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
   };
 }
 
+const startTaskName = (name) => `Start-ScheduledTask -TaskName ${name}`;
 const writeJson = (file, value) => atomicWrite(file, JSON.stringify(value) + '\n');
 
 // The manifest is produced only by the installer. An ordinary repository
@@ -201,6 +222,8 @@ export async function runWatchdog(paths, options = {}) {
   const generatedAt = iso(now);
   const base = { schema: 1, host: paths.hostDomain, generatedAt };
   const probes = { lookupWindows, checkHub, housekeeping: HOUSEKEEPING, ...options };
+  // ONE facts reader per pass: git and gh are asked once, by the detector and the trigger alike.
+  if (!probes.rcFacts && paths.rcslotDir && paths.releaseRepo) probes.rcFacts = gitFacts({ repo: paths.releaseRepo });
   // A manual dry-run never touches the state or escalation view of the scheduled --act run.
   const suffix = paths.act ? '' : '.dryrun';
   const stateFile = path.join(paths.stateDir, `watchdog${suffix}.json`);
@@ -214,7 +237,7 @@ export async function runWatchdog(paths, options = {}) {
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
-    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies } = await observe(paths, now, probes);
+    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes, old.subjects);
     // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
     // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
     const checked = installCheck(manifestFile, runtimeDir);
@@ -267,6 +290,28 @@ export async function runWatchdog(paths, options = {}) {
       }
       entry.lastAttemptResult = `${name} ${result}`;
       actions.push({ command: name, result });
+    }
+    // Event-driven slot start: the same scheduled task, the same gates; only the 2 h wait is skipped when something changed.
+    if (paths.rcslotDir) {
+      try {
+        const triggerFile = path.join(paths.stateDir, 'rc-trigger.json');
+        const trigger = readTriggerState(triggerFile);
+        const plan = await planSlotStart({
+          rcslotDir: paths.rcslotDir, packetsDir: path.join(paths.stateDir, 'packets'), jobsDir: path.join(paths.stateDir, 'jobs'),
+          ciStore: paths.ciStore, now, taskState: rcTask, lockHeld: (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir),
+          facts: probes.rcFacts ?? null, trigger,
+        });
+        const command = startTaskName(RC_SLOT_TASK);
+        if (plan.start && !paths.act) actions.push({ command, result: `would run (${plan.reason})` });
+        else if (plan.start) {
+          // Recorded before the start, so a crash after it still counts against the bounds.
+          await writeJson(triggerFile, recordStart(trigger, now, plan, 'starting'));
+          let result = 'ran';
+          try { await executeAction(startTask(RC_SLOT_TASK), options.execute, options.allow); } catch (error) { result = error instanceof BlockedAction ? 'blocked by allowlist' : 'failed'; }
+          await writeJson(triggerFile, recordStart(trigger, now, plan, result));
+          actions.push({ command, result: `${result} (${plan.reason}: ${plan.key})` });
+        }
+      } catch { unknown.push('unknown: rc slot trigger check failed'); }
     }
     const reportFile = path.join(paths.stateDir, `escalation${suffix}.json`);
     let previous = [];

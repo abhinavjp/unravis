@@ -204,6 +204,15 @@
       ],
       "reservedAt": "2026-12-22",
       "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-7-installer-pin-followups",
+      "executor": "external-3",
+      "items": [
+        "OPS-R4B-I1a"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }

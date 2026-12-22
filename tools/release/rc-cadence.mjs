@@ -3,12 +3,19 @@
 //
 //   node tools/release/rc-cadence.mjs plan     --sha <G> --previous <tag> [--release-only] [--work-tree <dir>] [--repo o/n]
 //   node tools/release/rc-cadence.mjs freeze   --sha <G> --previous <tag> [--release-only] --work-tree <dir> [--repo o/n] [--state-dir <dir>] [--no-advance]
+//   node tools/release/rc-cadence.mjs refused  --sha <G> --previous <tag> [--state-dir <dir>]   exit 1 while G is in its cooldown after a refused promote
 //   node tools/release/rc-cadence.mjs active   [--state-dir <dir>]                  rc packets still open (exit 0 none, 1 some)
 // Packet steps (run by the packet, in the frozen work tree; cwd is that tree):
 //   node tools/release/rc-cadence.mjs snapshot --sha <G>                             the tree is exactly G, nothing changed
-//   node tools/release/rc-cadence.mjs promote  --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G>
+//   node tools/release/rc-cadence.mjs gates    --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G> -GatesOnly: every mandatory gate, changes nothing,
+//                                                                                    so the factory retries it (3 tries, 5/15/45 min); a pass is recorded for G and its tree
+//   node tools/release/rc-cadence.mjs promote  --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G>; refuses (exit 7, nothing changed) without a pass for exactly G
 //   node tools/release/rc-cadence.mjs release  --sha <G> --version <V> [--repo o/n]  Release.ps1 -Channel rc -Version <V> -Yes
 //   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
+// Every step also takes --tree <dir> (the frozen work tree; default: the current folder, which is what the packet's cwd is). The packet declares
+// tooling: 'runtime', so the factory runs THIS script from its own current checkout while the frozen tree is only the content: gates and
+// promote's pass check run the current gate runner, and a repair merged after the freeze reaches a frozen packet. Release.ps1 and the
+// tree being promoted stay the frozen ones (Release.ps1 refuses a script that differs from master's).
 //
 // Why node wrappers and not pwsh in the packet allow-list: the allow-list stays as it is (node scripts inside the packet folder), and
 // the only PowerShell these steps can start is the two repository scripts below with the arguments built here. Never passed:
@@ -32,6 +39,20 @@ const PERSON_STATES = new Set(['stopped', 'withdrawn', 'withdraw-pending']);
 const self = fileURLToPath(import.meta.url);
 const SCRIPT = 'tools/release/rc-cadence.mjs';
 const RELEASE_SCRIPTS = ['tools/release/Release.ps1', 'tools/release/ReleaseLib.ps1', 'tools/release/ProtonPass.ps1'];
+
+/**
+ * Exit codes of Promote-Develop.ps1 that are guaranteed to happen BEFORE any repository change (see its REFUSAL CONTRACT): 7 = the
+ * completeness, click-matrix or blackbox-reliability gate refused. Not 1 (also raised after the pull request exists), not 5 (also raised
+ * before the merge), not 6 (the slot's "nothing new"). test-rc-cadence.mjs fails if the script can raise one of these after its
+ * PRE-MUTATION LINE.
+ */
+export const PROMOTE_PRE_MUTATION_EXITS = Object.freeze([7]);
+/** A gate pass is used for a promotion at most this long after it was recorded (the same ceiling as the completeness cache's UNRAVIS_COMPLETENESS_CACHE_HOURS, 24). */
+export const GATE_PASS_MAX_AGE_MS = 24 * 60 * 60_000;
+/** promote's refusal when there is no matching gate pass: a pre-change refusal (PROMOTE_PRE_MUTATION_EXITS), so the packet is superseded and refrozen with fresh gates. */
+export const NO_GATE_PASS_EXIT = 7;
+/** Consecutive refused rc packets for one refusal before the factory stops superseding and asks a person (once). */
+export const MAX_SUPERSEDED_REFUSALS = 3;
 
 export class Usage extends Error {}
 
@@ -57,14 +78,17 @@ export function tagNewer(a, b) {
 }
 
 /** One packet id per (version, snapshot): a second freeze of the same pair is refused by addPacket (packets are written once). */
-export const packetIdFor = (version, sha) => `rc-${version.replace(/[^0-9a-z]+/gu, '-')}-${sha.slice(0, 7)}`;
+export const packetIdFor = (version, sha, attempt = 1) => `rc-${version.replace(/[^0-9a-z]+/gu, '-')}-${sha.slice(0, 7)}${attempt > 1 ? `-r${attempt}` : ''}`;
+/** A commit whose packet was refused is tried again under a suffixed id only after this long: exit 7 can also mean "the check could not run". */
+export const REFUSAL_COOLDOWN_MS = 60 * 60_000;
+const MAX_SAME_SHA_ATTEMPTS = 6;
 
 /**
  * The packet that carries one frozen rc. cwd is a detached work tree at exactly G that nothing writes to, so the evidence binding
  * (HEAD plus uncommitted changes) stays the same through every step and nothing is reopened. Promote merges G on GitHub; later
  * merges into develop are not part of it and wait for the next slot.
  */
-export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo = DEFAULT_REPO, now = new Date() }) {
+export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo = DEFAULT_REPO, now = new Date(), attempt = 1 }) {
   if (!SHA.test(sha ?? '')) throw new Usage('--sha must be a full 40-character commit id');
   if (!REPO.test(repo ?? '')) throw new Usage('--repo must be owner/name');
   if (typeof workTree !== 'string' || !path.isAbsolute(workTree)) throw new Usage('--work-tree must be an absolute folder');
@@ -73,14 +97,19 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   const steps = [
     { name: 'snapshot', needs: 'machine', command: node('snapshot', '--sha', sha), maxAttempts: 2, timeoutMinutes: 5 },
   ];
-  // Merges into master: never run twice by the factory (mutates). A refusal or a cut-off waits for a person.
-  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240 });
+  // The costly mandatory gates (completeness with its tests, click matrix, blackbox reliability) run here FIRST, in a step that changes nothing:
+  // a transient failure is an ordinary bounded retry (3 tries, 5/15/45 minutes), not a supersede or a person. Exit 7 is retried too (it also
+  // means "the check could not run") and only the LAST try supersedes the packet. promote below still runs every gate and also demands this pass.
+  if (!releaseOnly) steps.push({ name: 'gates', needs: 'machine', command: node('gates', '--sha', sha, '--repo', repo), maxAttempts: 3, timeoutMinutes: 150, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
+  // Merges into master: never run twice by the factory (mutates). A cut-off or an unknown end waits for a person. A pre-mutation refusal (exit 7,
+  // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
+  if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
   // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
   steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
   return {
-    schema: 1, id: packetIdFor(version, sha), title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, inputs: [], steps,
+    schema: 1, id: packetIdFor(version, sha, attempt), supersede: { group: 'rc-cadence', maxConsecutive: MAX_SUPERSEDED_REFUSALS }, title: `rc ${version} from develop ${sha.slice(0, 7)} (frozen)`, cwd: workTree, tooling: 'runtime', inputs: [], steps,
     rcCadence: { version, tag: `v${version}`, sha, previous, releaseOnly: Boolean(releaseOnly), repo, frozenAt: now.toISOString() },
   };
 }
@@ -97,6 +126,8 @@ export function activeRcPackets(packetsDir, read = readJson) {
     if (fs.existsSync(path.join(dir, 'stop'))) continue;
     const progress = read(path.join(dir, 'progress.json'));
     if (progress?.completedAt) continue;
+    // Superseded by the factory after a declared pre-change refusal: finished, a newer packet carries the work.
+    if (progress?.supersededAt) continue;
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
@@ -119,12 +150,14 @@ export function releaseDataDir(env = process.env) {
 
 const FLAGS = {
   plan: { values: ['--sha', '--previous', '--work-tree', '--repo'], switches: ['--release-only', '--json'] },
+  refused: { values: ['--sha', '--previous', '--state-dir'], switches: [] },
   freeze: { values: ['--sha', '--previous', '--work-tree', '--repo', '--state-dir'], switches: ['--release-only', '--no-advance'] },
   active: { values: ['--state-dir'], switches: ['--json'] },
-  snapshot: { values: ['--sha'], switches: [] },
-  promote: { values: ['--sha', '--repo'], switches: [] },
-  release: { values: ['--sha', '--version', '--repo'], switches: [] },
-  verify: { values: ['--sha', '--version', '--previous', '--repo'], switches: [] },
+  snapshot: { values: ['--sha', '--tree'], switches: [] },
+  gates: { values: ['--sha', '--repo', '--tree'], switches: [] },
+  promote: { values: ['--sha', '--repo', '--tree'], switches: [] },
+  release: { values: ['--sha', '--version', '--repo', '--tree'], switches: [] },
+  verify: { values: ['--sha', '--version', '--previous', '--repo', '--tree'], switches: [] },
 };
 
 export function parseArgs(argv) {
@@ -146,13 +179,29 @@ export function parseArgs(argv) {
   opts.repo = repo;
   if (spec.values.includes('--sha') && !SHA.test(opts['--sha'] ?? '')) throw new Usage('--sha must be a full 40-character lowercase commit id');
   if (spec.values.includes('--version') && verb !== 'plan' && !RC_VERSION.test(opts['--version'] ?? '')) throw new Usage('--version must be X.Y.Z-rc.N');
-  if (['plan', 'freeze', 'verify'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
+  if (opts['--tree'] !== undefined && (!path.isAbsolute(opts['--tree']) || !fs.existsSync(opts['--tree']))) throw new Usage('--tree must be an existing absolute folder');
+  if (['plan', 'freeze', 'verify', 'refused'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
   return opts;
 }
 
 // ---- the outside world (replaced in tests) ----------------------------------------------------------------------------------
 
+/** A gate pass is one small file per frozen commit: <release data>/rc-gates/<sha>.json. Another commit's pass is another file, so it is never read for this one. */
+export function gatePassFile(sha, env = process.env) { return path.join(releaseDataDir(env), 'rc-gates', `${sha}.json`); }
+
+/** Why a recorded gate pass may not be used for promoting `sha` (null = it may). Bound to the commit, its tree, the repository and its age. */
+export function gatePassProblem(record, { sha, tree, repo, nowMs = Date.now() }) {
+  if (!record || typeof record !== 'object') return `no gate pass is recorded for ${sha.slice(0, 7)}; the gates step has not passed for this exact commit`;
+  if (record.schema !== 1 || record.sha !== sha) return `the recorded gate pass is for ${String(record.sha ?? 'another commit').slice(0, 7)}, not ${sha.slice(0, 7)}`;
+  if (!tree || record.tree !== tree) return `the recorded gate pass is for tree ${String(record.tree ?? '').slice(0, 7)}, the frozen tree is ${String(tree ?? 'unreadable').slice(0, 7)}`;
+  if (record.repo !== repo) return `the recorded gate pass is for ${record.repo}, not ${repo}`;
+  const age = nowMs - Date.parse(record.passedAt);
+  if (!Number.isFinite(age) || age < -60_000 || age > GATE_PASS_MAX_AGE_MS) return `the recorded gate pass (${record.passedAt}) is older than 24 hours or unreadable`;
+  return null;
+}
+
 export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
+  const toolingRoot = path.resolve(path.dirname(self), '..', '..');
   const quiet = { cwd, encoding: 'utf8', windowsHide: true, timeout: 120_000, maxBuffer: 16 << 20, env: { ...env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } };
   const run = (exe, args, options = quiet) => {
     // hidden-windows: allow every options object passed here sets windowsHide: true (quiet above, and the pwsh call below)
@@ -163,8 +212,19 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
     git: (args) => run('git', ['--no-optional-locks', ...args]),
     gh: (args) => run('gh', args),
     // The release scripts print to the job log (inherit) and decide their own waits; the packet step's timeout bounds them.
-    pwsh: (script, args) => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(cwd, script), ...args],
+    // from 'tree' (default): the frozen work tree's own script (Release.ps1, promote). from 'tooling': this checkout's script (the gate runner).
+    pwsh: (script, args, from = 'tree') => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
       { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env }),
+    cwd, toolingRoot,
+    toolingRevision: () => run('git', ['--no-optional-locks', '-C', toolingRoot, 'rev-parse', 'HEAD']).out || null,
+    readGatePass: (sha) => readJson(gatePassFile(sha, env)),
+    writeGatePass: (record) => {
+      const file = gatePassFile(record.sha, env);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(record, null, 2)}\n`);
+      fs.renameSync(`${file}.tmp`, file);
+    },
+    now: () => Date.now(),
     readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
     log: (line) => process.stdout.write(`${line}\n`),
   };
@@ -191,10 +251,44 @@ export function stepSnapshot(opts, deps) {
   return 0;
 }
 
+/**
+ * The mandatory gates, before the step that changes anything. Promote-Develop.ps1 -GatesOnly runs the same checks as a real promotion, with the
+ * same strictness (a refusal is a real exit 7, not the dry run's "would stop"), from the CURRENT tooling against the frozen tree, and creates
+ * nothing. A pass is recorded for this exact commit and tree; a failure records nothing. Safe to run again, so the factory retries it.
+ */
+export function stepGates(opts, deps) {
+  const sha = opts['--sha'];
+  const why = headIs(deps, sha);
+  if (why) { deps.log(why); return 1; }
+  const before = deps.git(['rev-parse', 'HEAD^{tree}']);
+  if (before.code !== 0 || !SHA.test(before.out)) { deps.log('git could not read the tree of the frozen work tree'); return 1; }
+  const dirty = deps.git(['status', '--porcelain', '--untracked-files=all']);
+  if (dirty.code !== 0 || dirty.out) { deps.log('the frozen work tree is not clean (or git status failed); the gates judge exactly the snapshot'); return 1; }
+  deps.log(`gates: Promote-Develop.ps1 -UpTo ${sha} -GatesOnly (current tooling${deps.toolingRoot ? ` ${deps.toolingRoot}` : ''}, frozen tree${deps.cwd ? ` ${deps.cwd}` : ''}); nothing is created`);
+  const args = ['-UpTo', sha, '-GatesOnly', '-CiWaitMinutes', '60', '-Repo', opts.repo];
+  if (deps.cwd) args.push('-TreeRoot', deps.cwd);
+  const code = deps.pwsh('tools/release/Promote-Develop.ps1', args, 'tooling').code;
+  if (code !== 0) return code;
+  // The tree must be the same after the run (a gate that wrote into it would make the pass describe something else).
+  const after = deps.git(['rev-parse', 'HEAD^{tree}']);
+  const still = deps.git(['status', '--porcelain', '--untracked-files=all']);
+  if (after.code !== 0 || after.out !== before.out || still.code !== 0 || still.out) { deps.log('the frozen work tree changed while the gates ran; the pass is not recorded'); return 1; }
+  const record = { schema: 1, sha, tree: before.out, repo: opts.repo, passedAt: new Date(deps.now?.() ?? Date.now()).toISOString(), tooling: deps.toolingRevision?.() ?? null };
+  deps.writeGatePass(record);
+  deps.log(JSON.stringify({ gatesPassed: sha, tree: before.out, repo: opts.repo, tooling: record.tooling }));
+  return 0;
+}
+
 export function stepPromote(opts, deps) {
   const sha = opts['--sha'];
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
+  // No promotion without a pass for exactly this commit and tree (the gates step records it). A missing, stale or other-commit pass is a refusal
+  // BEFORE any change (exit 7): the packet is superseded and a fresh one runs the gates. Promote-Develop.ps1 below still runs every gate itself
+  // (a pass on the same tree is remembered by its own cache, not skipped), so this is an addition to the gates, never a replacement.
+  const tree = deps.git(['rev-parse', 'HEAD^{tree}']);
+  const problem = gatePassProblem(deps.readGatePass?.(sha) ?? null, { sha, tree: tree.code === 0 ? tree.out : null, repo: opts.repo, nowMs: deps.now?.() ?? Date.now() });
+  if (problem) { deps.log(`promote refused: ${problem}`); return NO_GATE_PASS_EXIT; }
   deps.log(`promote: Promote-Develop.ps1 -UpTo ${sha} (frozen snapshot)`);
   return deps.pwsh('tools/release/Promote-Develop.ps1', ['-UpTo', sha, '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;
 }
@@ -289,11 +383,36 @@ async function runReconcile(argv, log) {
   return main(argv, { log });
 }
 
-export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile } = {}) {
+/**
+ * Earlier packets for the same commit. Superseded ones (refused before any change) allow another try under a suffixed id (-r2, -r3, ...) after the
+ * cooldown (exit 7 may mean the check could not run); the per-packet bound in packets.mjs (3 same refusals) still ends the loop. Anything else at
+ * this id (a completed or escalated packet) is not touched: addPacket then refuses a duplicate as before.
+ */
+export function sameShaAttempts(packetsDir, baseId, nowMs = Date.now()) {
+  let n = 0; let latest = 0; let last = null;
+  for (let attempt = 1; attempt <= MAX_SAME_SHA_ATTEMPTS + 1; attempt++) {
+    const id = attempt === 1 ? baseId : `${baseId}-r${attempt}`;
+    if (!fs.existsSync(path.join(packetsDir, id))) break;
+    const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    if (!progress?.supersededAt) return { next: attempt, waiting: false, exhausted: false };
+    n = attempt; last = progress; latest = Math.max(latest, Date.parse(progress.supersededAt) || 0);
+  }
+  if (!n) return { next: 1, waiting: false, exhausted: false };
+  const what = `refused (${last.superseded?.step ?? 'promote'} exit ${last.superseded?.exitCode ?? '?'}) and superseded at ${last.supersededAt}: ${String(last.superseded?.tail ?? '').slice(-160)}`;
+  if (n >= MAX_SAME_SHA_ATTEMPTS) return { next: n + 1, waiting: false, exhausted: true, reason: `this commit was ${what}; ${n} tries are enough: waiting for a newer green develop commit` };
+  if (nowMs - latest < REFUSAL_COOLDOWN_MS) return { next: n + 1, waiting: true, exhausted: false, reason: `this commit was ${what}; trying it again after ${new Date(latest + REFUSAL_COOLDOWN_MS).toISOString()}, or a newer green develop commit sooner` };
+  return { next: n + 1, waiting: false, exhausted: false };
+}
+
+export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultStateDir(), advance = !opts['--no-advance'], log = (l) => process.stdout.write(`${l}\n`), reconcile = runReconcile, nowMs = Date.now() } = {}) {
   const packetsDir = path.join(stateDir, 'packets');
   const open = activeRcPackets(packetsDir);
   if (open.length) { log(JSON.stringify({ frozen: false, reason: `rc packet ${open[0].id} is still open (${open[0].step}: ${open[0].status})`, open })); return 1; }
-  const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  // Checked BEFORE the reconciliation, so a superseded packet's release-reconcile evidence (one folder per packet id) is never overwritten and nothing is fetched for nothing.
+  const baseline = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo });
+  const tries = sameShaAttempts(packetsDir, baseline.id, nowMs);
+  if (tries.waiting || tries.exhausted) { log(JSON.stringify({ frozen: false, waiting: true, reason: tries.reason })); return 1; }
+  const packet = tries.next === 1 ? baseline : buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']), workTree: opts['--work-tree'], repo: opts.repo, attempt: tries.next });
   const out = path.join(stateDir, 'release-reconcile', packet.id);
   const refused = await reconcileFreeze({ sha: packet.rcCadence.sha, previous: packet.rcCadence.previous, repo: packet.rcCadence.repo, out }, reconcile);
   if (refused) { log(JSON.stringify({ frozen: false, reason: refused })); return 1; }
@@ -312,7 +431,7 @@ export async function freeze(opts, { stateDir = opts['--state-dir'] ?? defaultSt
 export async function main(argv = process.argv.slice(2), deps = null) {
   let opts;
   try { opts = parseArgs(argv); } catch (error) { if (error instanceof Usage) { process.stderr.write(`rc-cadence: ${error.message}\n`); return 2; } throw error; }
-  const d = deps ?? realDeps();
+  const d = deps ?? realDeps({ cwd: opts['--tree'] ?? process.cwd() });
   switch (opts.verb) {
     case 'plan': {
       const packet = buildPacket({ sha: opts['--sha'], previous: opts['--previous'], releaseOnly: Boolean(opts['--release-only']),
@@ -325,12 +444,20 @@ export async function main(argv = process.argv.slice(2), deps = null) {
       return 0;
     }
     case 'freeze': return freeze(opts);
+    case 'refused': {
+      // Cheap pre-check for the slot (before the expensive promote dry run): is this commit inside its cooldown after a refusal?
+      const id = packetIdFor(nextRcVersion(opts['--previous']), opts['--sha']);
+      const tries = sameShaAttempts(path.join(opts['--state-dir'] ?? defaultStateDir(), 'packets'), id);
+      d.log(JSON.stringify({ refused: Boolean(tries.waiting || tries.exhausted), reason: tries.reason ?? null }));
+      return tries.waiting || tries.exhausted ? 1 : 0;
+    }
     case 'active': {
       const open = activeRcPackets(path.join(opts['--state-dir'] ?? defaultStateDir(), 'packets'));
       d.log(opts['--json'] ? JSON.stringify(open) : open.length ? open.map((o) => `${o.id} ${o.step} ${o.status}${o.needsPerson ? ' (needs a person)' : ''}`).join('\n') : 'no open rc packet');
       return open.length ? 1 : 0;
     }
     case 'snapshot': return stepSnapshot(opts, d);
+    case 'gates': return stepGates(opts, d);
     case 'promote': return stepPromote(opts, d);
     case 'release': return stepRelease(opts, d);
     case 'verify': return stepVerify(opts, d);

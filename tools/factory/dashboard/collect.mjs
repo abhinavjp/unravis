@@ -778,6 +778,15 @@ function work(ctx) {
     const progress = readOpt(path.join(dir, 'progress.json'));
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, needs: s.needs, requires: s.requires ?? [], ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stopped = fs.existsSync(path.join(dir, 'stop'));
+    // Superseded by a declared pre-change refusal (BL-none, rc self-recovery): it is not "open" and not healthy; it shows what was refused until
+    // a day has passed (a newer packet carries the work, or the bound escalated it and then it is a failed packet, not this).
+    if (progress?.supersededAt) {
+      if (now - ms(progress.supersededAt) > DAY) continue;
+      const sp = progress.superseded ?? {};
+      packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: safe(sp.step ?? 'promote', 40), done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
+        status: 'superseded', needs: null, requires: [], reason: safe(`${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
+      continue;
+    }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;
     if (!at && progress?.completedAt && now - ms(progress.completedAt) > DAY) continue;
     const status = stopped ? 'stopped by the owner' : at ? safe(at.status, 30) : 'complete';
@@ -881,6 +890,7 @@ async function rc(ctx) {
   let auto; let why;
   // The installed slot script is a copy; one from before BL-1214 never reads rc-auto.json and acts whenever its task runs.
   let installed = null; try { installed = fs.readFileSync(path.join(ctx.rcslotDir, 'Invoke-RcSlot.ps1'), 'utf8'); } catch { /* not installed */ }
+  const noSupersede = installed !== null && installed.includes('rc-auto.json') && !installed.includes('supersededAt');
   const oldSlot = installed !== null && !installed.includes('rc-auto.json');
   if (oldSlot) { auto = null; why = 'the installed slot script predates rc-auto.json, so the switch is not read: reinstall it (Invoke-RcSlot.ps1 -Install) before enabling the task'; }
   else if (!fs.existsSync(file)) { auto = false; why = 'rc-auto.json does not exist'; }
@@ -910,19 +920,32 @@ async function rc(ctx) {
     holds = list.filter((h) => ['unravis', 'all'].includes(String(h.project).toLowerCase()) && !h.liftedAt && ms(h.start) !== null && ms(h.start) <= now && (ms(h.end) === null || ms(h.end) > now))
       .map((h) => ({ id: safe(h.id, 40), project: safe(h.project, 20), reason: safe(h.reason, 120), end: ms(h.end) }));
   } catch (error) { holdsError = safe(error.message, 100); }
+  // BL-none (RECOVERY-AUDIT F10): the slot's own outcome and the watchdog's release-stalled episodes decide health before any "ready" wording.
+  const slotRun = readOpt(path.join(ctx.rcslotDir, 'status.json'));
+  const slotInfo = slotRun ? { outcome: safe(slotRun.outcome, 20), at: safe(slotRun.at, 30), reason: safe(slotRun.reason, 240), repeats: Number(slotRun.repeats) || 1, since: slotRun.since ? safe(slotRun.since, 30) : null } : null;
+  const slotAt = slotInfo ? ms(slotInfo.at) : null;
+  const slotFailing = Boolean(slotInfo && slotInfo.outcome === 'failed');
+  const esc = readOpt(path.join(ctx.factoryDir, 'escalation.json'));
+  const escAt = esc ? ms(esc.generatedAt) : null; const escStale = escAt === null || now - escAt > 30 * 60_000; // the episodes are only as fresh as the watchdog's last pass
+  const stalls = (Array.isArray(esc?.open) ? esc.open : []).filter((e) => String(e.id).startsWith('rcstall:')).map((e) => ({ id: safe(e.id, 60), since: ms(e.since), cause: safe((e.evidence ?? [])[0], 60), evidence: safe((e.evidence ?? [])[1], 200), action: safe(e.suggestedAction, 200) }));
+  const slotNote = slotInfo ? `rc slot last said ${slotInfo.outcome}${slotInfo.repeats > 1 ? ` ${slotInfo.repeats} times unchanged since ${slotInfo.since}` : ''}: ${slotInfo.reason}` : 'rc slot status.json missing';
   // The mandatory release gates: what really refuses a release (Invoke-RcSlot.ps1, Promote-Develop.ps1, Release.ps1). Everything else
   // the page shows about checks (Home Stretch's own develop runs, pull request checks into develop) is advisory: it holds no release.
   const gates = [
     { id: 'github-ci', scope: 'cut', name: 'GitHub ci.yml passed on develop', source: 'Invoke-RcSlot.ps1 step 4, Release.ps1 Wait-CiGreen', state: ciRun ? (ciRun.conclusion === 'success' ? 'pass' : 'fail') : 'unknown', detail: ciRun ? `${ciRun.conclusion} on ${ciRun.sha}` : (ciError ?? 'no finished run found') },
+    { id: 'slot-version', scope: 'cut', name: 'Installed slot script knows superseded rc packets', source: 'Invoke-RcSlot.ps1 copy in rcslot', state: noSupersede ? 'fail' : 'pass', detail: noSupersede ? 'reinstall needed: the installed slot script treats a packet refused by promote as open (the slot stays busy); run Invoke-RcSlot.ps1 -Install from a normal terminal' : 'current' },
     { id: 'auto', scope: 'next', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
     { id: 'slot', scope: 'next', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
     { id: 'hold', scope: 'cut', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
+    { id: 'slot-outcome', scope: 'cut', name: 'The rc slot is not failing and no release-stalled episode is open', source: 'rcslot/status.json, factory/escalation.json (rcstall:*)', state: slotFailing || stalls.length ? 'fail' : !slotInfo || escStale ? 'unknown' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : escStale && slotInfo && !slotFailing ? `${slotNote}; watchdog escalation.json is missing or older than 30 min, so open episodes are not known` : slotNote },
     { id: 'packet', scope: 'cut', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
   ];
   const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;
   const green = ciRun?.conclusion === 'success';
   let readiness; let health;
-  if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
+  if (stalls.length) { readiness = `RELEASE STALLED (${stalls.length} watchdog episode(s): ${stalls.map((x) => x.id).join(', ')}); ${slotNote}`; health = 'failed'; }
+  else if (slotFailing) { readiness = `not ready: ${slotNote}`; health = 'failed'; }
+  else if (open.some((p) => p.needsPerson)) { readiness = 'an rc packet is escalated and needs a person'; health = 'failed'; }
   else if (open.length) { readiness = `rc packet ${open[0].id} in progress (step ${open[0].step}, ${open[0].status})`; health = 'healthy'; }
   else if (ahead === 0) { readiness = `nothing new: develop is not ahead of ${tag}`; health = 'healthy'; }
   else if (ciRun && !green) { readiness = `not ready: newest finished develop push run of GitHub Actions ci.yml is ${ciRun.conclusion} (${ciRun.sha})`; health = 'blocked'; }
@@ -932,7 +955,7 @@ async function rc(ctx) {
   return {
     asOf: now, level: health === 'failed' ? 'bad' : health === 'healthy' && !cadence ? 'ok' : 'warn', health: (cadence || oldSlot) && health === 'healthy' ? 'blocked' : health,
     summary: `latest ${tag} (${sinceHours} h ago); ${readiness}; next: ${auto ? (nextAt ? 'slot at ' + new Date(nextAt).toISOString().slice(11, 16) + ' UTC' : 'not scheduled') : 'automatic release OFF'}`,
-    data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, ahead, aheadError, developCi: ciRun, ciError,
+    data: { latest: { tag, publishedAt: ms(latest.publishedAt), prerelease: !!latest.isPrerelease, sinceHours }, slotRun: slotInfo, slotAt, stalls, ahead, aheadError, developCi: ciRun, ciError,
       auto: { enabled: auto, why, oldSlot, file: 'LOCALAPPDATA/Unravis/rcslot/rc-auto.json' }, slotTask: task, taskError, openPackets: open, readiness, next, nextAt, cadence, gates, holds },
   };
 }

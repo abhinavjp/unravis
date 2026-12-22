@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  activeRcPackets, buildPacket, freeze as freezeReal, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
+  activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
+  GATE_PASS_MAX_AGE_MS,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -20,7 +21,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 function world(over = {}) {
   const w = {
     head: G, dirty: '', release: { tagName: 'v0.1.0-rc.97', isDraft: false, publishedAt: '2026-12-19T12:00:00Z', url: 'https://x/r' }, releaseCode: 0,
-    contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
+    gatePass: 'ok', contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
   };
   const calls = []; const logs = [];
   const deps = {
@@ -45,7 +46,10 @@ function world(over = {}) {
       if (args[0] === 'release' && args[1] === 'view') return { code: w.releaseCode, out: w.releaseCode === 0 ? JSON.stringify(w.release) : '' };
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
-    pwsh: (script, args) => { calls.push(['pwsh', script, ...args]); return { code: w.pwshCode, out: '' }; },
+    pwsh: (script, args, from = 'tree') => { calls.push(['pwsh', script, ...args]); (w.froms ??= []).push(from); return { code: w.pwshCode, out: '' }; },
+    cwd: WT, toolingRoot: path.resolve(os.tmpdir(), 'rc-tooling'), now: () => Date.parse('2026-12-22T10:00:00Z'), toolingRevision: () => 'e'.repeat(40),
+    readGatePass: (sha) => (w.gatePass === 'ok' ? { schema: 1, sha, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' } : w.gatePass),
+    writeGatePass: (rec) => { (w.written ??= []).push(rec); },
     readState: () => w.state,
     log: (line) => logs.push(line),
   };
@@ -66,12 +70,18 @@ test('versions: next rc, stable restart, ordering', () => {
 test('packet: valid under the BL-1212 rules, every command passes the unchanged allow-list, promote never re-runs by itself', () => {
   const p = buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT });
   assert.deepEqual(validatePacket(p), []);
-  assert.deepEqual(p.steps.map((s) => s.name), ['snapshot', 'promote', 'release', 'verify']);
+  assert.deepEqual(p.steps.map((s) => s.name), ['snapshot', 'gates', 'promote', 'release', 'verify']);
+  assert.equal(p.tooling, 'runtime', 'the packet runs the factory runtime\'s current tooling on the frozen tree');
   for (const s of p.steps) assert.equal(commandProblem(s.command, p.cwd), null, s.name);
   for (const s of p.steps) assert.deepEqual(s.command.slice(0, 2), ['node', 'tools/release/rc-cadence.mjs']);
   assert.equal(p.steps.find((s) => s.name === 'promote').mutates, true);
   assert.equal(p.steps.find((s) => s.name === 'promote').maxAttempts, 1);
-  assert.ok(p.steps.every((s) => (s.maxAttempts ?? 1) <= 2), 'bounded retries');
+  assert.ok(p.steps.every((s) => (s.maxAttempts ?? 1) <= 3), 'bounded retries');
+  const g = p.steps.find((s) => s.name === 'gates');
+  assert.equal(g.mutates, undefined, 'the gates step changes nothing, so the factory may retry it');
+  assert.equal(g.maxAttempts, 3);
+  assert.deepEqual(g.refusalExitCodes, [7]);
+  assert.ok(p.steps.findIndex((x) => x.name === 'gates') < p.steps.findIndex((x) => x.name === 'promote'), 'gates run before promote');
   assert.equal(p.rcCadence.version, '0.1.0-rc.97');
   assert.equal(p.id, 'rc-0-1-0-rc-97-aaaaaaa');
   const ro = buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT, releaseOnly: true });
@@ -129,8 +139,57 @@ test('promote: only Promote-Develop.ps1 -UpTo G with fixed arguments, from the f
   assert.equal(stepPromote({ '--sha': G, repo: 'o/r' }, t.deps), 1);
   assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), 'no promotion from a moved tree');
   t = world({ pwshCode: 7 });
-  assert.equal(stepPromote({ '--sha': G, repo: 'o/r' }, t.deps), 7, 'a refusal is passed through (the packet escalates)');
+  assert.equal(stepPromote({ '--sha': G, repo: 'o/r' }, t.deps), 7, 'a refusal is passed through (the packet is superseded)');
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-CiWaitMinutes', '60', '-Repo', 'o/r']);
+  assert.deepEqual(t.w.froms, ['tree'], 'the mutating promotion runs the frozen tree\'s own script');
+});
+
+test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', () => {
+  let t = world({ head: NEXT });
+  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), 'no gates against a moved tree');
+  t = world({ dirty: ' M a.go' });
+  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  t = world();
+  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-GatesOnly', '-CiWaitMinutes', '60', '-Repo', 'o/r', '-TreeRoot', WT]);
+  assert.deepEqual(t.w.froms, ['tooling'], 'the gate runner is the current tooling, the tree is only the content');
+  assert.equal(t.w.written.length, 1);
+  assert.deepEqual({ ...t.w.written[0], passedAt: undefined }, { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'o/r', passedAt: undefined, tooling: 'e'.repeat(40) });
+  for (const code of [7, 1, 2]) {
+    t = world({ pwshCode: code });
+    assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), code, `exit ${code} is passed through`);
+    assert.equal(t.w.written, undefined, `exit ${code}: no pass recorded`);
+  }
+  assert.ok(!/-NoUserVisibleChange|-DryRun|-SkipNotesCheck|-NoMerge/u.test(JSON.stringify(t.calls)), 'no way to loosen a gate');
+});
+
+test('promote refuses (exit 7, nothing changed) without a gate pass for exactly this commit, tree, repository and age', () => {
+  const o = { '--sha': G, repo: 'o/r' };
+  const cases = {
+    'no pass at all': null,
+    'a pass for another commit': { schema: 1, sha: NEXT, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' },
+    'a pass for another tree': { schema: 1, sha: G, tree: '1'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' },
+    'a pass for another repository': { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'x/y', passedAt: '2026-12-22T09:00:00Z' },
+    'a stale pass': { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-20T09:00:00Z' },
+    'an unreadable time': { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'o/r', passedAt: 'yesterday' },
+  };
+  for (const [name, gatePass] of Object.entries(cases)) {
+    const t = world({ gatePass });
+    assert.equal(stepPromote(o, t.deps), 7, name);
+    assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), `${name}: Promote-Develop.ps1 is not started`);
+    assert.match(t.logs.join('\n'), /promote refused/u, name);
+  }
+  const ok = world();
+  assert.equal(stepPromote(o, ok.deps), 0);
+  assert.ok(ok.calls.some((c) => c[0] === 'pwsh'), 'a matching pass lets the promotion (with every gate again) run');
+  assert.ok(GATE_PASS_MAX_AGE_MS <= 24 * 60 * 60_000);
+  const dir = tmp();
+  try {
+    const env = { UNRAVIS_RELEASE_DATA: dir };
+    assert.notEqual(gatePassFile(G, env), gatePassFile(NEXT, env), 'one file per commit: another commit\'s pass is never read for this one');
+    assert.equal(gatePassProblem({ schema: 1, sha: NEXT, tree: 'f'.repeat(40), repo: 'o/r', passedAt: new Date().toISOString() }, { sha: G, tree: 'f'.repeat(40), repo: 'o/r' }) !== null, true);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('release: only Release.ps1\'s done state skips it; stopped/withdrawn is a person\'s; a later promotion on master is refused', () => {
@@ -274,4 +333,345 @@ test('freeze: the release reconciliation runs first, per packet, and a refusal o
     assert.equal(calls[0][5], path.join(state, 'release-reconcile', 'rc-0-1-0-rc-97-aaaaaaa'), 'one folder per packet');
     assert.equal(await reconcileFreeze({ sha: G, previous: 'v0.1.0-rc.95', repo: 'a/b', out: path.join(state, 'release-reconcile', 'rc-0-1-0-rc-97-aaaaaaa') }, async () => 0), 'release reconciliation counted from v0.1.0-rc.96, not v0.1.0-rc.95');
   } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+// ---- pre-change refusal recovery (rc.98: promote exit 7 left the packet for a person for hours) -----------------------------------
+
+import { spawnSync, execFileSync } from 'node:child_process';
+import { advancePackets } from '../factory/watchdog/lib/packets.mjs';
+import { MAX_SUPERSEDED_REFUSALS, PROMOTE_PRE_MUTATION_EXITS, main } from './rc-cadence.mjs';
+
+test('contract: Promote-Develop.ps1 raises a declared refusal code only above its PRE-MUTATION LINE', () => {
+  const lines = fs.readFileSync(new URL('./Promote-Develop.ps1', import.meta.url), 'utf8').split('\n');
+  const marker = lines.findIndex((l) => l.startsWith('# --- PRE-MUTATION LINE'));
+  assert.ok(marker > 0, 'the script marks where it starts changing GitHub');
+  // The marker sits right after the dry-run exit and before the first thing that creates anything (the promote branch).
+  const create = lines.findIndex((l) => /^\$branch = "promote\//u.test(l));
+  assert.ok(marker < create && lines.slice(marker, create).some((l) => /^\s*#/u.test(l)));
+  assert.ok(lines.slice(0, marker).some((l) => /^if \(\$DryRun\) \{ Write-Host 'Dry run: nothing created\.'; exit 0 \}/u.test(l)));
+  const mutating = lines.findIndex((l) => /(?:pr create|gh api "repos\/\$Repo\/merges"|pr merge|git\/refs)/u.test(l) && !l.trim().startsWith('#'));
+  assert.ok(mutating > marker, 'nothing that creates or merges is above the marker');
+  const codeIn = (line) => {
+    if (line.trim().startsWith('#')) return [];
+    const out = [];
+    for (const m of line.matchAll(/\bexit\s+(\d+)\b/gu)) out.push(Number(m[1]));
+    // Stop-Here <message> <code> }  : the code is the last word before the closing brace (digits inside the message text do not count).
+    for (const m of line.matchAll(/Stop-Here\b.*\s(\d+) \}\s*$/gu)) out.push(Number(m[1]));
+    for (const m of line.matchAll(/\{ (\d+) \} else \{ (\d+) \}/gu)) out.push(Number(m[1]), Number(m[2]));
+    // Backstop forms, on the line with quoted text blanked (digits inside messages do not count): `Stop-Here ... 7`, `{ ... 7}`, `$c = 7`.
+    const bare = line.replace(/"[^"]*"/gu, '""').replace(/'[^']*'/gu, "''");
+    for (const m of bare.matchAll(/Stop-Here\b[^\n]*?\s(\d+)\s*(?:\)|$)/gu)) out.push(Number(m[1]));
+    for (const m of bare.matchAll(/\{[^{}]*\s(\d+)\s*\}/gu)) if (/\b(?:exit|Stop-Here|Code)\b/u.test(bare)) out.push(Number(m[1]));
+    for (const m of bare.matchAll(/\$(?:c|code|exitCode)\s*=\s*(\d+)\b/giu)) out.push(Number(m[1]));
+    return out;
+  };
+  for (const code of PROMOTE_PRE_MUTATION_EXITS) {
+    const above = lines.slice(0, marker).filter((l) => codeIn(l).includes(code));
+    const below = lines.slice(marker).filter((l) => codeIn(l).includes(code));
+    assert.ok(above.length >= 3, `exit ${code} is raised by the pre-change gates (${above.length} places)`);
+    assert.deepEqual(below, [], `exit ${code} must not be raised after the PRE-MUTATION LINE`);
+    assert.match(lines.join('\n'), new RegExp(`REFUSAL CONTRACT[\\s\\S]{0,900}exit ${code}`, 'u'));
+  }
+  const after = new Set(lines.slice(marker).flatMap(codeIn));
+  assert.deepEqual([...after].filter((c) => ![0, 1, 5].includes(c)), [], 'after the line the script exits only 0, 1 or 5; a new code needs this test and the contract updated');
+  assert.ok(!PROMOTE_PRE_MUTATION_EXITS.includes(1) && !PROMOTE_PRE_MUTATION_EXITS.includes(5), '1 and 5 are shared with post-change failures');
+});
+
+test('plan: the promote step declares exit 7 as its refusal and the packet may supersede, nothing else changes', () => {
+  const packet = buildPacket({ sha: G, previous: 'v0.1.0-rc.97', workTree: WT });
+  const promote = packet.steps.find((s) => s.name === 'promote');
+  assert.deepEqual(promote.refusalExitCodes, [7]);
+  assert.equal(promote.mutates, true);
+  assert.equal(promote.maxAttempts, 1);
+  assert.deepEqual(packet.supersede, { group: 'rc-cadence', maxConsecutive: MAX_SUPERSEDED_REFUSALS });
+  assert.deepEqual(validatePacket(packet), []);
+  assert.deepEqual(packet.steps.filter((s) => s.refusalExitCodes).map((s) => s.name), ['gates', 'promote'], 'release and verify are not refusals');
+  assert.equal(buildPacket({ sha: G, previous: 'v0.1.0-rc.97', workTree: WT, releaseOnly: true }).steps.some((s) => s.refusalExitCodes), false);
+});
+
+const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
+
+// The factory runtime (the current tooling): a real copy of rc-cadence.mjs and a stand-in Promote-Develop.ps1 whose -GatesOnly exit codes the test scripts
+// (one code per run from gates.txt, the last repeats). A frozen work tree: a real git commit with the OLD tooling (rc-cadence.mjs that fails loudly,
+// so a step that ran the frozen copy would be seen) and a stand-in Promote-Develop.ps1 whose exit code the test chooses.
+function runtimeRoot(root, gatesFile) {
+  const dir = path.join(root, 'state', 'runtime');
+  fs.mkdirSync(path.join(dir, 'tools', 'release'), { recursive: true });
+  // A job started by the factory does not inherit this process's environment on Windows (Win32_Process.Create), so the runtime copy keeps its gate passes in a folder of
+  // this test instead of the real release data folder; the code under test is otherwise the real file.
+  const src = fs.readFileSync(new URL('./rc-cadence.mjs', import.meta.url), 'utf8');
+  const hook = 'export function releaseDataDir(env = process.env) {';
+  assert.ok(src.includes(hook));
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'rc-cadence.mjs'), src.replace(hook, `${hook} return ${JSON.stringify(path.join(root, 'release-data'))};`));
+  const g = gatesFile.replace(/\\/gu, '/');
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
+    'param([string]$UpTo, [switch]$GatesOnly, [string]$TreeRoot, [int]$CiWaitMinutes, [string]$Repo)',
+    "if (-not $GatesOnly) { Write-Host 'the runtime copy must only be used for the gates'; exit 99 }",
+    `$plan = @((Get-Content -LiteralPath '${g}' -Raw).Trim() -split ',')`,
+    `$count = 0; if (Test-Path '${g}.count') { $count = [int](Get-Content -LiteralPath '${g}.count' -Raw) }`,
+    `Set-Content -LiteralPath '${g}.count' -Value ($count + 1)`,
+    "$code = [int]$plan[[Math]::Min($count, $plan.Count - 1)]",
+    "Write-Host \"gates run $($count + 1) on tree $TreeRoot at $($UpTo.Substring(0,7)) exit $code\"",
+    "if ($code -eq 7) { Write-Host 'Promote refused: completeness check failed (2 questions)' }",
+    'exit $code', ''].join('\n'));
+  return dir;
+}
+function frozenTree(root, name, modeFile) {
+  const dir = path.join(root, name);
+  fs.mkdirSync(path.join(dir, 'tools', 'release'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'rc-cadence.mjs'), "console.log('FROZEN OLD TOOLING RAN'); process.exit(42);\n");
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
+    'param([string]$UpTo, [int]$CiWaitMinutes, [string]$Repo)',
+    `$mode = (Get-Content -LiteralPath '${modeFile.replace(/\\/gu, '/')}' -Raw).Trim()`,
+    "if ($mode -eq '7') { Write-Host \"Promote refused: completeness check failed at $($UpTo.Substring(0,7)) (2 questions)\"; exit 7 }",
+    "Write-Host 'Promoted'; exit 0", ''].join('\n'));
+  sh(dir, 'init', '-q'); sh(dir, 'config', 'user.email', 't@example.com'); sh(dir, 'config', 'user.name', 't');
+  sh(dir, 'add', '-A'); sh(dir, 'commit', '-q', '-m', `frozen ${name}`);
+  return { dir, sha: sh(dir, 'rev-parse', 'HEAD') };
+}
+
+// The real packet machinery (freeze, job runner, backoff, supersede) with stand-in PowerShell scripts: nothing is released, no repository is changed.
+function pipeline(root, gates, mode = '0') {
+  const state = path.join(root, 'state'); const packetsDir = path.join(state, 'packets'); const jobsDir = path.join(state, 'jobs');
+  const modeFile = path.join(root, 'mode.txt'); const gatesFile = path.join(root, 'gates.txt');
+  fs.writeFileSync(modeFile, mode); fs.writeFileSync(gatesFile, gates);
+  const runtime = runtimeRoot(root, gatesFile);
+  // The job supervisor and the freeze advance the packet too (advanceNow): they find the runtime in <state>/runtime and read the same retry waits, so they never race this test's own advance with other settings.
+  fs.writeFileSync(path.join(state, 'continuity.json'), JSON.stringify({ retryDelayMinutes: [0, 0, 0] }));
+  const logs = [];
+  const advance = (only) => advancePackets({ packetsDir, jobsDir, now: Date.now(), act: true, starts: new Map(), only, delays: [0, 0, 0], staleMs: 1500, startGraceMs: 20_000 });
+  const progressOf = (id) => JSON.parse(fs.readFileSync(path.join(packetsDir, id, 'progress.json'), 'utf8'));
+  const settle = async (id, jobId) => {
+    const file = path.join(jobsDir, jobId, 'done.json');
+    for (let i = 0; i < 400 && !fs.existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(fs.existsSync(file), `${jobId} finished`);
+    return advance(id);
+  };
+  const freezeAt = (tree, previous = 'v0.1.0-rc.97') => freezeReal(parseArgs(['freeze', '--sha', tree.sha, '--previous', previous, '--work-tree', tree.dir, '--state-dir', state, '--no-advance']),
+    { log: (l) => logs.push(l), reconcile: fakeReconcile() });
+  const jobsOf = (prefix) => (fs.existsSync(jobsDir) ? fs.readdirSync(jobsDir).filter((j) => j.startsWith(prefix)) : []);
+  const logOf = (jobId) => { try { return fs.readFileSync(path.join(jobsDir, jobId, 'log.txt'), 'utf8'); } catch { return ''; } };
+  return { state, packetsDir, jobsDir, modeFile, gatesFile, runtime, logs, advance, progressOf, settle, freezeAt, jobsOf, logOf };
+}
+const dataEnv = (root) => ({ UNRAVIS_RELEASE_DATA: path.join(root, 'release-data') });
+const cleanup = async (root) => { await new Promise((r) => setTimeout(r, 500)); try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); } catch { /* a temp folder left behind is harmless */ } };
+// Runs a frozen packet through snapshot and `gates` attempts until the gates step stops retrying (done, refused, or escalated).
+async function runGates(h, id, limit = 5) {
+  await h.advance(id); await h.settle(id, `${id}.snapshot.1`);
+  for (let n = 1; n <= limit; n++) {
+    if (!h.jobsOf(`${id}.gates.${n}`).length) break;
+    await h.settle(id, `${id}.gates.${n}`);
+    const st = h.progressOf(id).steps.gates.status;
+    if (st === 'done' || st === 'refused' || st === 'escalated') break;
+    await h.advance(id);
+  }
+  return h.progressOf(id);
+}
+
+test('scenario: the gates refuse 3 times (exit 7) -> retried, then superseded before any promote -> a newer commit passes the gates, promote runs once, release proceeds',
+  { skip: !hasPwsh && 'pwsh is not available', timeout: 240_000 }, async () => {
+    const root = tmp();
+    const h = pipeline(root, '7');
+    try {
+      const old = frozenTree(root, 'old', h.modeFile);
+      const fresh = frozenTree(root, 'fresh', h.modeFile);
+      assert.equal(await h.freezeAt(old), 0);
+      const oldId = JSON.parse(h.logs.at(-1)).packet;
+      let p = await runGates(h, oldId);
+      assert.equal(h.jobsOf(`${oldId}.gates`).length, 3, 'the gates were retried to the bound (3 tries) before giving up');
+      assert.match(h.logOf(`${oldId}.gates.1`), /gates run 1 on tree .*old/u, 'the CURRENT tooling ran the gates, with the frozen tree as the content');
+      assert.doesNotMatch(h.logOf(`${oldId}.snapshot.1`), /FROZEN OLD TOOLING/u, 'no step ran the frozen commit\'s own rc-cadence.mjs');
+      assert.equal(p.steps.gates.status, 'refused');
+      assert.equal(p.superseded.step, 'gates');
+      assert.equal(p.superseded.sha, old.sha);
+      assert.match(p.superseded.tail, /completeness check failed/u);
+      assert.equal(h.jobsOf(`${oldId}.promote`).length, 0, 'promote never started');
+      assert.equal(activeRcPackets(h.packetsDir).length, 0, 'the refused packet no longer blocks the slot');
+      // Same commit again: not frozen (cooldown), said as waiting.
+      assert.equal(await h.freezeAt(old), 1);
+      assert.equal(JSON.parse(h.logs.at(-1)).waiting, true);
+      // A newer commit: the gates now pass on the first try, a pass is recorded for it, promote runs once, release starts.
+      fs.writeFileSync(h.gatesFile, '0'); fs.rmSync(`${h.gatesFile}.count`);
+      assert.equal(await h.freezeAt(fresh), 0);
+      const freshId = JSON.parse(h.logs.at(-1)).packet;
+      p = await runGates(h, freshId);
+      assert.equal(p.steps.gates.status, 'done');
+      assert.ok(fs.existsSync(gatePassFile(fresh.sha, dataEnv(root))), 'a pass bound to this commit was recorded');
+      assert.equal(JSON.parse(fs.readFileSync(gatePassFile(fresh.sha, dataEnv(root)), 'utf8')).tree, sh(fresh.dir, 'rev-parse', 'HEAD^{tree}'));
+      assert.equal(fs.existsSync(gatePassFile(old.sha, dataEnv(root))), false, 'the refused commit has no pass');
+      await h.advance(freshId); await h.settle(freshId, `${freshId}.promote.1`);
+      p = h.progressOf(freshId);
+      assert.equal(p.steps.promote.status, 'done', 'promote passed in the new packet');
+      assert.equal(h.jobsOf(`${freshId}.promote`).length, 1, 'promote ran exactly once');
+      await h.advance(freshId);
+      p = h.progressOf(freshId);
+      assert.ok(p.steps.release.jobId, 'the release step was started in the new packet');
+      const rel = path.join(h.jobsDir, p.steps.release.jobId, 'done.json');
+      for (let i = 0; i < 300 && !fs.existsSync(rel); i++) await new Promise((r) => setTimeout(r, 100));
+    } finally { await cleanup(root); }
+  });
+
+test('scenario: the gates fail transiently twice (exit 1) then pass -> three gate runs, exactly one promote, nothing superseded or escalated',
+  { skip: !hasPwsh && 'pwsh is not available', timeout: 240_000 }, async () => {
+    const root = tmp();
+    const h = pipeline(root, '1,1,0');
+    try {
+      const tree = frozenTree(root, 'one', h.modeFile);
+      assert.equal(await h.freezeAt(tree), 0);
+      const id = JSON.parse(h.logs.at(-1)).packet;
+      const p = await runGates(h, id);
+      assert.equal(p.steps.gates.status, 'done');
+      assert.equal(p.steps.gates.attempts, 3);
+      assert.equal(p.supersededAt, undefined);
+      assert.ok(Date.parse(p.steps.gates.evidence.finishedAt) <= Date.parse(h.progressOf(id).steps.promote.startedAt ?? new Date(Date.now() + 1e6)), 'promote starts only after the third gates run passed');
+      await h.advance(id); await h.settle(id, `${id}.promote.1`);
+      assert.equal(h.progressOf(id).steps.promote.status, 'done');
+      assert.equal(h.jobsOf(`${id}.promote`).length, 1, 'exactly one promote');
+      await h.advance(id);
+      const rel = path.join(h.jobsDir, h.progressOf(id).steps.release.jobId, 'done.json');
+      for (let i = 0; i < 300 && !fs.existsSync(rel); i++) await new Promise((r) => setTimeout(r, 100));
+    } finally { await cleanup(root); }
+  });
+
+test('scenario: the gates fail all three tries with an ordinary failure (exit 1) -> escalated once for a person, promote never started',
+  { skip: !hasPwsh && 'pwsh is not available', timeout: 240_000 }, async () => {
+    const root = tmp();
+    const h = pipeline(root, '1');
+    try {
+      const tree = frozenTree(root, 'two', h.modeFile);
+      assert.equal(await h.freezeAt(tree), 0);
+      const id = JSON.parse(h.logs.at(-1)).packet;
+      const p = await runGates(h, id);
+      assert.equal(p.steps.gates.status, 'escalated');
+      assert.equal(p.steps.gates.attempts, 3);
+      assert.match(p.steps.gates.reason, /failed 3 time/u);
+      assert.equal(p.supersededAt, undefined, 'not a declared refusal: a person looks');
+      assert.equal(h.jobsOf(`${id}.promote`).length, 0, 'promote never started');
+      await h.advance(id); await h.advance(id);
+      assert.equal(h.jobsOf(`${id}.gates`).length, 3, 'no fourth try by itself');
+      assert.equal(activeRcPackets(h.packetsDir).filter((o) => o.needsPerson).length, 1);
+    } finally { await cleanup(root); }
+  });
+
+test('scenario: promote reached with no matching gate pass (the record is for another commit) is refused with exit 7 and superseded, and never runs',
+  { skip: !hasPwsh && 'pwsh is not available', timeout: 240_000 }, async () => {
+    const root = tmp();
+    const h = pipeline(root, '1');
+    try {
+      const tree = frozenTree(root, 'three', h.modeFile);
+      assert.equal(await h.freezeAt(tree), 0);
+      const id = JSON.parse(h.logs.at(-1)).packet;
+      await h.advance(id); await h.settle(id, `${id}.snapshot.1`);
+      for (let i = 0; i < 300 && !fs.existsSync(path.join(h.jobsDir, `${id}.gates.1`, 'done.json')); i++) await new Promise((r) => setTimeout(r, 100));
+      // Something old is on disk: a pass for another commit. The gates step is marked done by hand (as if its record had been lost).
+      const file = gatePassFile('a'.repeat(40), dataEnv(root));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ schema: 1, sha: 'a'.repeat(40), tree: 'f'.repeat(40), repo: 'abhinavjp/unravis', passedAt: new Date().toISOString() }));
+      const progressFile = path.join(h.packetsDir, id, 'progress.json');
+      const prog = h.progressOf(id);
+      prog.steps.gates = { ...prog.steps.snapshot, jobId: 'by-hand', evidence: { ...prog.steps.snapshot.evidence, jobId: 'by-hand' } };
+      fs.writeFileSync(progressFile, JSON.stringify(prog));
+      await h.advance(id); await h.settle(id, `${id}.promote.1`);
+      const p = h.progressOf(id);
+      assert.equal(p.steps.promote.status, 'refused');
+      assert.match(p.steps.promote.refusal.tail, /promote refused: no gate pass is recorded for/u);
+      assert.doesNotMatch(h.logOf(`${id}.promote.1`), /Promoted/u, 'Promote-Develop.ps1 never ran');
+      assert.equal(activeRcPackets(h.packetsDir).length, 0, 'superseded, so the slot freezes a fresh packet that runs the gates');
+    } finally { await cleanup(root); }
+  });
+
+test('three refused rc packets for the same reason in a row: the third is left for a person, and the slot then stops freezing', async () => {
+  const state = tmp(); const packetsDir = path.join(state, 'packets');
+  try {
+    const mk = (n, status) => {
+      const sha = String(n).repeat(40);
+      const packet = buildPacket({ sha, previous: 'v0.1.0-rc.97', workTree: WT });
+      fs.mkdirSync(path.join(packetsDir, packet.id), { recursive: true });
+      fs.writeFileSync(path.join(packetsDir, packet.id, 'packet.json'), JSON.stringify(packet));
+      const progress = { schema: 1, id: packet.id, history: [], steps: { snapshot: { status: 'done' }, promote: { status, reason: 'x' } } };
+      if (status === 'refused') { progress.supersededAt = new Date(Date.now() - (4 - n) * 60_000).toISOString(); progress.superseded = { by: 'factory', step: 'promote', exitCode: 7, fingerprint: 'f', sha, tail: 't' }; }
+      fs.writeFileSync(path.join(packetsDir, packet.id, 'progress.json'), JSON.stringify(progress));
+      return packet.id;
+    };
+    mk(1, 'refused'); mk(2, 'refused');
+    assert.equal(activeRcPackets(packetsDir).length, 0);
+    const third = mk(3, 'escalated');
+    const open = activeRcPackets(packetsDir);
+    assert.deepEqual(open.map((o) => [o.id, o.needsPerson]), [[third, true]]);
+    const logs = [];
+    assert.equal(await freezeReal(parseArgs(['freeze', '--sha', 'd'.repeat(40), '--previous', 'v0.1.0-rc.97', '--work-tree', WT, '--state-dir', state, '--no-advance']), { log: (l) => logs.push(l), reconcile: fakeReconcile() }), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /is still open/u, 'no fourth packet while a person has not looked');
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+test('contract (backstop): Stop-Here turns 7 into 1 after the marker, and the sourced library cannot exit', () => {
+  const text = fs.readFileSync(new URL('./Promote-Develop.ps1', import.meta.url), 'utf8');
+  const lines = text.split('\n');
+  const marker = lines.findIndex((l) => l.startsWith('# --- PRE-MUTATION LINE'));
+  assert.equal(lines[marker + 1].trim(), '$script:PastPreMutation = $true', 'the flag is set right at the marker');
+  assert.equal(lines.filter((l) => l.includes('$script:PastPreMutation = $true')).length, 1);
+  const fn = lines.find((l) => l.startsWith('function Stop-Here'));
+  assert.match(fn, /\$script:PastPreMutation -and \$Code -eq 7\) \{ \$Code = 1 \}/u);
+  // ReleaseLib.ps1 is dot-sourced by the promotion: an exit there would end the process with a code of its own.
+  const lib = fs.readFileSync(new URL('./ReleaseLib.ps1', import.meta.url), 'utf8').split('\n').filter((l) => !l.trim().startsWith('#'));
+  const exits = lib.filter((l) => /(?:^|[;{(]\s*)exit\b/iu.test(l.replace(/"[^"]*"/gu, '""').replace(/'[^']*'/gu, "''")) || /\[Environment\]::Exit/iu.test(l));
+  assert.deepEqual(exits, [], 'ReleaseLib.ps1 has no exit statement');
+  if (hasPwsh) {
+    const run = (past) => spawnSync('pwsh', ['-NoProfile', '-Command', `$script:PastPreMutation = $${past}; ${fn}; Stop-Here 'x' 7`], { windowsHide: true }).status;
+    assert.equal(run('true'), 1, 'after the line a 7 becomes 1');
+    assert.equal(run('false'), 7, 'before the line 7 stays 7');
+  }
+});
+
+test('freeze: the same commit is tried again under a suffixed id after the cooldown, never before, and the earlier reconcile evidence is untouched', async () => {
+  const state = tmp(); const packetsDir = path.join(state, 'packets');
+  try {
+    const base = packetIdFor('0.1.0-rc.97', G);
+    const supersede = (id, at) => {
+      fs.mkdirSync(path.join(packetsDir, id), { recursive: true });
+      fs.writeFileSync(path.join(packetsDir, id, 'packet.json'), JSON.stringify(buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT, attempt: id === base ? 1 : Number(id.slice(-1)) })));
+      fs.writeFileSync(path.join(packetsDir, id, 'progress.json'), JSON.stringify({ schema: 1, id, history: [], steps: {}, completedAt: at, supersededAt: at,
+        superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'check could not run', fingerprint: 'f', sha: G } }));
+    };
+    const t0 = Date.parse('2026-12-22T00:00:00Z');
+    supersede(base, new Date(t0).toISOString());
+    const evidence = path.join(state, 'release-reconcile', base, 'report.md');
+    fs.mkdirSync(path.dirname(evidence), { recursive: true }); fs.writeFileSync(evidence, 'original evidence');
+    const calls = []; const logs = [];
+    const go = (nowMs) => freezeReal(parseArgs(['freeze', '--sha', G, '--previous', 'v0.1.0-rc.96', '--work-tree', WT, '--state-dir', state, '--no-advance']),
+      { log: (l) => logs.push(l), reconcile: fakeReconcile({ calls }), nowMs });
+    assert.equal(activeRcPackets(packetsDir).length, 0);
+    assert.equal(await go(t0 + 10 * 60_000), 1, 'inside the cooldown');
+    assert.equal(JSON.parse(logs.at(-1)).waiting, true);
+    assert.equal(calls.length, 0, 'the reconciliation did not even run');
+    assert.equal(fs.readFileSync(evidence, 'utf8'), 'original evidence');
+    assert.equal(await go(t0 + 61 * 60_000), 0, 'after the cooldown');
+    const second = JSON.parse(logs.at(-1)).packet;
+    assert.equal(second, base + '-r2');
+    assert.equal(fs.readFileSync(evidence, 'utf8'), 'original evidence', 'the first packet keeps its own evidence folder');
+    assert.ok(fs.existsSync(path.join(state, 'release-reconcile', second, 'snapshot.json')));
+    // The cheap pre-check the slot runs before its expensive dry run says the same.
+    const out = []; const d = { log: (l) => out.push(l) };
+    assert.equal(await main(['refused', '--sha', G, '--previous', 'v0.1.0-rc.96', '--state-dir', state], d), 0, 'the -r2 packet is open: not a refusal wait (freeze says still open)');
+    // A third and later tries stop at the bound of tries.
+    fs.rmSync(path.join(packetsDir, second), { recursive: true });
+    for (const n of [2, 3, 4, 5, 6]) supersede(base + '-r' + n, new Date(t0).toISOString());
+    assert.equal(await go(t0 + 999 * 60_000), 1);
+    assert.match(JSON.parse(logs.at(-1)).reason, /tries are enough/u);
+    assert.equal(await main(['refused', '--sha', G, '--previous', 'v0.1.0-rc.96', '--state-dir', state], d), 1);
+    assert.equal(JSON.parse(out.at(-1)).refused, true);
+  } finally { fs.rmSync(state, { recursive: true, force: true }); }
+});
+
+test('an old installed slot cannot read a superseded packet as open: it is also completed, and every new reader shows superseded', () => {
+  const dir = tmp();
+  try {
+    const id = 'rc-0-1-0-rc-97-aaaaaaa';
+    fs.mkdirSync(path.join(dir, id), { recursive: true });
+    fs.writeFileSync(path.join(dir, id, 'packet.json'), JSON.stringify(buildPacket({ sha: G, previous: 'v0.1.0-rc.96', workTree: WT })));
+    fs.writeFileSync(path.join(dir, id, 'progress.json'), JSON.stringify({ schema: 1, id, history: [], steps: { snapshot: { status: 'done' }, promote: { status: 'refused' } },
+      completedAt: '2026-12-22T00:00:00Z', supersededAt: '2026-12-22T00:00:00Z', superseded: { step: 'promote', exitCode: 7 } }));
+    assert.deepEqual(activeRcPackets(dir), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

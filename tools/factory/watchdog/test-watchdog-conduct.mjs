@@ -37,7 +37,7 @@ function argumentsFor(dir) {
   return taskArguments({
     script: path.join(dir, 'watchdog.mjs'), node: process.execPath, depsList: 'docker,homestretch-agent,homestretch-app,factory-dashboard',
     sweepScript: path.join(dir, 'sweep.mjs'), conductScript: path.join(dir, 'conduct.mjs'),
-    reportScript: path.join(dir, 'report.mjs'), repo: dir, runtime: dir, refreshCommand: 'exit 0',
+    reportScript: path.join(dir, 'report.mjs'), repo: dir, runtime: dir, refreshCommand: 'exit 0', rcslotDir: path.join(dir, 'rcslot'),
   });
 }
 
@@ -178,7 +178,7 @@ function runWrapped(t, codes) {
 test('task-action-includes-conduct', (t) => {
   const dir = fixture(t);
   const args = argumentsFor(dir);
-  assert.deepEqual(args, [path.join(dir, 'watchdog.mjs'), '--act', '--deps', 'docker,homestretch-agent,homestretch-app,factory-dashboard', '--release-repo', dir, '--then', process.execPath,
+  assert.deepEqual(args, [path.join(dir, 'watchdog.mjs'), '--act', '--deps', 'docker,homestretch-agent,homestretch-app,factory-dashboard', '--release-repo', dir, '--rcslot-dir', path.join(dir, 'rcslot'), '--then', process.execPath,
     path.join(dir, 'sweep.mjs'), '--root', dir, '--git-ref', 'origin/develop',
     '--then', 'powershell.exe', '-NoProfile', '-NonInteractive', '-Command', 'exit 0',
     '--then', process.execPath, path.join(dir, 'conduct.mjs'), '--scheduled', '--root', dir,
@@ -196,7 +196,7 @@ test('task-action-includes-conduct', (t) => {
       node: rest[0], depsList: 'docker,homestretch-agent,homestretch-app,factory-dashboard', sweepScript: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'sweep', 'sweep.mjs'),
       conductScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'conduct.mjs'),
       reportScript: path.join(action.runtime, 'tools', 'factory', 'conduct', 'hourly-report.mjs'), repo: action.dir,
-      runtime: action.runtime, refreshCommand,
+      runtime: action.runtime, refreshCommand, rcslotDir: path.join(action.dir, 'local', 'Unravis', 'rcslot'),
     }));
     // A restart or a log-in must not wait for the next ten-minute mark, and a cut-off release has a task of its own with no trigger.
     assert.deepEqual(action.triggers, [false, true]);

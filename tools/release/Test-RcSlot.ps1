@@ -124,6 +124,16 @@ try {
     New-RcPacket $pk 'rc-0-1-0-rc-97-ccccccc' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'done' }; release = @{ status = 'escalated'; reason = "step release failed 2 time(s); last: exit code 1`nsecond line" } }
     $r = Cadence-Refusal
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'needs a person at step release' -and $r.Reason -notmatch "`n" -and $r.Reason -match 'packet.mjs status') 'cadence: an escalated rc packet stops the slot as failed (no retry, no newer packet) and names the command'
+    # A packet the factory superseded after a declared pre-change refusal (packets.mjs refuse) is finished: it must not block, nor ask for a person.
+    $fs2 = New-StateDir; $pk2 = Join-Path $fs2 'packets'
+    New-RcPacket $pk2 'rc-0-1-0-rc-98-ddddddd' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'refused'; reason = 'promote refused (exit 7)' } }
+    $sp = Join-Path $pk2 'rc-0-1-0-rc-98-ddddddd\progress.json'
+    $g2 = Get-Content -LiteralPath $sp -Raw | ConvertFrom-Json -AsHashtable; $g2.supersededAt = '2026-12-21T22:00:00Z'; $g2.superseded = @{ by = 'factory'; step = 'promote'; exitCode = 7 }
+    $g2 | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $sp -Encoding utf8
+    $script:Cfg = @{ FactoryStateDir = $fs2 }
+    Check ($null -eq (Step-Cadence @{}) -and @(Get-OpenRcPackets $pk2).Count -eq 0) 'cadence: a superseded rc packet is not open and does not need a person (the slot can freeze a newer one)'
+    New-RcPacket $pk2 'rc-0-1-0-rc-98-eeeeeee' @{ snapshot = @{ status = 'done' }; promote = @{ status = 'escalated'; reason = 'refused 3 times' } }
+    Check ((Step-Cadence @{}).Outcome -eq 'failed') 'cadence: the packet that reached the bound still needs a person'
     $script:Cfg = @{}; Check ($null -eq (Step-Cadence @{})) 'cadence: no factory state configured (tests, old callers) skips the check'
 
     # The act phase follows rc-auto.json when no Act is injected: OFF never promotes or releases, ON hands off to the packet.
@@ -295,6 +305,21 @@ try {
     Add-SlotLog -Dir $ld -Outcome 'failed' -Reason "two`nlines  token=abc123SECRET and ghp_0123456789abcdefABCDEF0123"
     $last = (Get-Content -LiteralPath (Join-Path $ld 'rc-slot.log') -Tail 1)
     Check ($last -notmatch 'abc123SECRET' -and $last -notmatch 'ghp_0123' -and $last -match 'token=\*\*\*') 'log: a token-like value is masked and a newline cannot split the line'
+
+    # The same failed outcome every slot is ONE log line that counts up, and status.json keeps the first time (no spam, still truthful).
+    $rd = New-StateDir
+    $rc = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = $rd; Requester = 'rc-slot'; DryRun = $false }
+    $stuckStep = { param($c) $c.Tag = 'v0.1.0-rc.97'; $c.GSha = $sha; return (New-Refusal 'failed' 'rc packet rc-x needs a person at step promote: refused') }
+    foreach ($i in 1..3) { $null = & { Invoke-SlotRun -Cfg $rc -Steps @($stuckStep) -Act { throw 'no' } -AfterRelease { } } 6>&1 }
+    $rl = @(Get-Content -LiteralPath (Join-Path $rd 'rc-slot.log'))
+    Check ($rl.Count -eq 1 -and $rl[0] -match 'failed unchanged since \d{4}-.*, 3 slots \(stuck [^)]+\): rc packet rc-x needs a person') 'repeats: three identical failed slots are one log line that says unchanged since, N slots and the stuck time'
+    $rs = Get-Content -LiteralPath (Join-Path $rd 'status.json') -Raw | ConvertFrom-Json
+    $rsRaw = Get-Content -LiteralPath (Join-Path $rd 'status.json') -Raw
+    Check ($rs.outcome -eq 'failed' -and $rs.repeats -eq 3 -and $rsRaw -match '"since":\s*"\d{4}-' -and $rs.stuck) 'repeats: status.json stays failed and carries since, repeats and stuck'
+    $other = { param($c) $c.Tag = 'v0.1.0-rc.97'; $c.GSha = $sha; return (New-Refusal 'failed' 'a different reason') }
+    $null = & { Invoke-SlotRun -Cfg $rc -Steps @($other) -Act { throw 'no' } -AfterRelease { } } 6>&1
+    $rl = @(Get-Content -LiteralPath (Join-Path $rd 'rc-slot.log')); $rs = Get-Content -LiteralPath (Join-Path $rd 'status.json') -Raw | ConvertFrom-Json
+    Check ($rl.Count -eq 2 -and $rl[1] -notmatch 'unchanged' -and -not $rs.PSObject.Properties['repeats']) 'repeats: a different reason starts a new streak with a normal line'
 
     function Read-Status { param([string]$Dir) return (Get-Content -LiteralPath (Join-Path $Dir 'status.json') -Raw | ConvertFrom-Json) }
     $names = 'at,outcome,reason,rc,previous,gSha,carries'
@@ -555,7 +580,7 @@ try {
     function Reset-HandOff {
         param([switch]$Existing, [string]$Head = $sha, [string[]]$Dirty = @(), [switch]$NoCadence, [int]$DryCode = 0, [string[]]$FreezeLines = @('{"frozen":true,"packet":"rc-0-1-0-rc-97-aaaaaaa","version":"0.1.0-rc.97"}'), [int]$FreezeCode = 0)
         $wr = Join-Path (New-StateDir) 'wr'
-        $script:H = @{ Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
+        $script:H = @{ RefusedCode = 0; RefusedLines = @('{"refused":false}'); RefusedCalls = 0; Wr = $wr; Wt = (Join-Path $wr 'aaaaaaa'); Head = $Head; Dirty = $Dirty; NoCadence = [bool]$NoCadence; DryCode = $DryCode; FreezeLines = $FreezeLines; FreezeCode = $FreezeCode; Scripts = [System.Collections.Generic.List[string]]::new(); Node = [System.Collections.Generic.List[string]]::new(); Added = 0; Unsparse = 0 }
         if ($Existing) { New-Item -ItemType Directory -Force -Path $script:H.Wt | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt '.git') -Value 'gitdir: x'; if (-not $NoCadence) { New-Item -ItemType Directory -Force -Path (Join-Path $script:H.Wt 'tools\release') | Out-Null; Set-Content -LiteralPath (Join-Path $script:H.Wt 'tools\release\rc-cadence.mjs') -Value '//' } }
         $script:Cfg = @{ Repo = 'o/r'; RepoFolder = 'R'; WorkTree = 'W'; NodeDir = 'N'; StateDir = (New-StateDir); Requester = 'x'; DryRun = $false }
         return [pscustomobject]@{ Enabled = $true; Mode = 'packet'; WorkRoot = $wr; FactoryStateDir = 'F' }
@@ -575,9 +600,13 @@ try {
         throw "unexpected git call: $j"
     }
     function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
-    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') if ($NodeArgs[1] -eq 'refused') { $script:H.RefusedCalls++; return [pscustomobject]@{ Code = $script:H.RefusedCode; Lines = @($script:H.RefusedLines) } }; $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
     $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
 
+    $auto = Reset-HandOff
+    $script:H.RefusedCode = 1; $script:H.RefusedLines = @('{"refused":true,"reason":"this commit was refused (promote exit 7); trying it again after later"}')
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'trying it again after' -and $script:H.Scripts.Count -eq 0 -and $script:H.Node.Count -eq 0) 'hand-off: a commit in its refusal cooldown is skipped BEFORE the promote dry run, nothing frozen'
     $auto = Reset-HandOff
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'frozen' -and $r.Reason -match 'v0\.1\.0-rc\.97' -and $script:H.Added -eq 1) 'hand-off: new work tree at G, promote dry run, packet frozen'

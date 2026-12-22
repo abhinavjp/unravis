@@ -65,11 +65,31 @@ one-minute pulse. No AI is in this path.
   that path in `rcCadence.reconcile`. The repository folder may be the factory runtime (`%LOCALAPPDATA%\Unravis\factory\runtime`, which tracks develop). It is a sparse checkout, so every work tree the slot adds has its sparse checkout turned off. If GitHub cannot be read, or the reconciliation froze another commit or counted from another tag, the
   freeze is refused and no packet is written. Then it writes packet `rc-<version>-<g7>` and starts its first step. Outcome `frozen`.
   The version is pinned (`v0.1.0-rc.96` -> `0.1.0-rc.97`; after a stable `vX.Y.Z` -> `X.Y.(Z+1)-rc.1`).
-- **Steps** (all `node tools/release/rc-cadence.mjs <step>` in the frozen tree; the packet allow-list is unchanged, and these wrappers are
-  the only way a packet reaches the two release scripts, with fixed arguments):
+- **Current tooling, frozen content (audit F3).** The packet has `cwd` = the frozen tree (the evidence binding, what is promoted and released) and
+  `tooling: 'runtime'`: the runner (`packets.mjs`) runs each `node tools/release/<name>.mjs` step from the factory runtime the
+  watchdog keeps current (`<state dir>/runtime`, found from the state folder; never from where the installed `packets.mjs` sits, and the same for the
+  watchdog pass, a freeze and a job supervisor), not from the frozen commit. `continuity.json` `retryDelayMinutes` (up to three numbers, default 5/15/45) tunes the retry waits for all of them. A repair to the gate runner, `rc-cadence.mjs` or the completeness checkers merged after the
+  freeze therefore reaches a packet that is already frozen. Only `tools/release/*.mjs` is redirected; a missing script in the runtime is an ordinary
+  failed attempt with that reason, never a run of another copy. `gates` runs the runtime's `Promote-Develop.ps1`, `ReleaseLib.ps1` and checkers with
+  `-TreeRoot` = the frozen tree as the content (preflight and the drift gate read that tree through `-JudgedRoot`, because the runtime is a sparse checkout with no web, cmd or internal folders). The per-tree pass cache records the checker's identity (`HEAD:tools` of the checker checkout); a gates run reuses a pass only from the same checker, while the frozen promote accepts any recorded pass for its tree. If someone promotes the same commit by hand while the gates are backing off, the gates exit 1 (nothing to promote) until they escalate. `promote` and `release` still run the frozen tree's own `Promote-Develop.ps1` and `Release.ps1`
+  (Release.ps1 refuses a script that differs from master's). Packets frozen before this change have no `tooling` and run as before; the slot's own
+  `freeze` call still runs from the frozen tree.
+- **Steps** (all `node tools/release/rc-cadence.mjs <step>`, cwd the frozen tree, optional `--tree <dir>`; the packet allow-list is unchanged, and these wrappers are
+  the only way a packet reaches the release scripts, with fixed arguments):
   1. `snapshot`: the tree is exactly G and clean.
-  2. `promote` (changes the repository: one attempt, never re-run by itself): `Promote-Develop.ps1 -UpTo G -CiWaitMinutes 60`.
-  3. `release`: skipped only when Release.ps1's own `state.json` says this version is `done` (a public GitHub release is not enough: a run
+  2. `gates` (changes nothing, so the factory retries it: 3 tries, 5/15/45 minute backoff; rc.98 follow-up, 22 Dec 2026, audit F5):
+     `Promote-Develop.ps1 -UpTo G -GatesOnly -CiWaitMinutes 60 -TreeRoot <frozen tree>`. The same mandatory gates a promotion runs (holds, notes,
+     completeness with its tests, click matrix, blackbox reliability, feature groups, release scope, requirements, collection matrix) with the same
+     strictness, but real refusals (exit 7), and it stops before anything is created. The heavy checks (about 30 minutes for completeness, up to 55
+     for the reliability dispatch) therefore fail in a step that can simply run again, not inside the step that changes the repository. A pass is
+     written to `<release data>/rc-gates/<G>.json` (sha, tree, repository, time, tooling revision) only on exit 0, and the existing per-tree
+     cache (`unravis-completeness-pass.json`) remembers the expensive passes. Exit 7 is retried like any failure (it also means "the check could not
+     run"); only the LAST failed try with exit 7 supersedes the packet (as below), any other failure on the last try escalates once for a person.
+  3. `promote` (changes the repository: one attempt, never re-run by itself): first it demands a gate pass for exactly this commit, this tree,
+     this repository and at most 24 hours old; without one it exits 7 before any change (superseded, a fresh packet runs the gates). Then
+     `Promote-Develop.ps1 -UpTo G -CiWaitMinutes 60` from the frozen tree, which runs every gate again (a pass on the same tree is remembered,
+     not skipped). Nothing promotes without a pass bound to that sha, and the gates themselves are unchanged.
+  4. `release`: skipped only when Release.ps1's own `state.json` says this version is `done` (a public GitHub release is not enough: a run
      cut off after Publish has not moved the feed or verified, and Verify is what withdraws a bad rc); a `stopped`, `withdrawn` or
      `withdraw-pending` state for this version exits 9 (a person decides). Before starting: master must contain G and hold the same
      `Release.ps1`, `ReleaseLib.ps1`, `ProtonPass.ps1` as G (the bootstrap needs that), and while the tag does not exist yet develop's first
@@ -77,16 +97,37 @@ one-minute pulse. No AI is in this path.
      these: exit 1 for a person. Then `Release.ps1 -Channel rc -Version <version> -Yes -Requester rc-cadence -WaitMinutes 30 -CiWaitMinutes 60`.
      Two attempts at most: a cut-off run is continued once by Release.ps1's own resume, under its own locks (the BL-1207 watchdog resume
      uses the same locks, so the two never run at once). A promotion that lands between this check and the tag is caught by `verify`.
-  4. `verify`: `v<version>` is public, newer than the previous release, contains G, and does NOT contain develop's first merge after G
+  5. `verify`: `v<version>` is public, newer than the previous release, contains G, and does NOT contain develop's first merge after G
      (printed as evidence: `developMovedPastSnapshot`, `laterMergesInRc: false`).
 - **Never passed:** `-NoUserVisibleChange`, `-Again`, `-From`, `-LastGreen`, `-KeyFile`, `-KeyDir`, `-PassphraseFromProtonPass`, `-SkipVerify`.
   No passphrase or key is read by this code; Release.ps1 fetches its own.
+- **A refused promote recovers by itself, a bounded number of times (rc.98, 21 Dec 2026).** `Promote-Develop.ps1` exit 7 (the completeness
+  check, the click matrix or the blackbox reliability run refused) is raised before it makes any branch, pull request or merge (its header
+  states this as the REFUSAL CONTRACT; `test-rc-cadence.mjs` fails if a later path could raise 7). The promote step therefore declares
+  `refusalExitCodes: [7]` (`PROMOTE_PRE_MUTATION_EXITS` in `rc-cadence.mjs`): that exit is a clean refusal, not an unknown outcome. The packet is
+  marked **superseded** (`progress.json` `supersededAt` and `superseded`: by `factory`, the exit code, a 600-character tail of the output stored
+  as untrusted text, the old sha, the refusal fingerprint, and a history line), it is no longer open, and the next slot freezes a **new**
+  packet at the newest green develop commit (the old frozen tree is never re-run: it lacks whatever fixed the refusal). Exit 7 also means "the check could not
+  run" (node missing, GitHub unreadable, the reliability run timed out), so a refused commit is not shut out forever: inside a 60-minute cooldown
+  `freeze` answers `waiting` (and the slot's `rc-cadence.mjs refused` pre-check skips the expensive promote dry run, outcome `skipped`); after it
+  the same commit is frozen again under a suffixed id (`...-r2`, `-r3`, up to 6 tries; its release-reconcile folder is per id, so the earlier
+  evidence is kept). `Promote-Develop.ps1` itself turns any exit 7 raised after its PRE-MUTATION LINE into 1 (`$script:PastPreMutation`). After 3 refused packets in a row for the same
+  refusal (the fingerprint ignores numbers and ids; any 6 refusals in a row also count) the third stays escalated: one stop for a person, no
+  fourth packet. A timeout, a kill, a crash or any other exit code is NOT a refusal: the step is escalated as before, and running it again
+  needs the owner's confirmation (`packet.mjs retry`, interactive console). An owner stop is untouched. `packet.mjs status`, the dashboard
+  packets panel and `workers.json` show such a packet as **superseded**, never as healthy or pending. It is also written as completed (`completedAt` = `supersededAt`), so an
+  older installed slot, which does not know `supersededAt`, skips it instead of answering `busy` forever; everything new checks `supersededAt` first.
+- **Rollout (needed once, from a normal terminal):** the installed slot script is a copy. After this lands run `pwsh tools/release/Invoke-RcSlot.ps1 -Install`
+  (refreshes `%LOCALAPPDATA%\Unravis\rcslot\Invoke-RcSlot.ps1` and the 2-hourly task) and make sure the factory runtime has tracked develop. Until then the
+  dashboard release panel shows the gate "Installed slot script knows superseded rc packets" as failed ("reinstall needed"), and `packet.mjs status`
+  prints REINSTALL NEEDED when a superseded packet exists. A packet already escalated before this change stays escalated: `packet.mjs stop <id>` it so the slot can freeze a new one.
 - **One at a time, no endless retry:** an open rc packet makes every slot `busy`; an escalated one makes it `failed` ("needs a person at step
   ...") until a person settles it (`packet.mjs retry <id> <step>`, or `packet.mjs stop <id> --note "<why>"` to end it). The slot never freezes
   a newer commit over an unsettled packet. Later merges into develop are not in the frozen rc; the next slot after the packet completes picks them up.
 - **Stops for a person:** a designated blocker (`Blocker: true`), an item whose rc tag the roll cannot edit, a roll pull request a person
-  closed, a red required check on a roll or notes pull request, Owner-ack for a blocker; the completeness check (exit 7) and any other promote
-  refusal; a release that stopped itself. Unfinished non-blocker items and a missing rc-scope entry no longer stop it: see "Rolling scope"
+  closed, a red required check on a roll or notes pull request, Owner-ack for a blocker; a promote refused 3 times in a row for the same
+  reason (see above; one refusal alone is recovered by a new packet), any promote end other than a declared refusal (a timeout, a kill, exit 1
+  or 5, ...); a release that stopped itself. Unfinished non-blocker items and a missing rc-scope entry no longer stop it: see "Rolling scope"
   below. This code never writes an Owner-ack, an approvedRef or a drop.
 - **Turn on:** from a normal terminal (not the Claude app): `pwsh tools/release/Invoke-RcSlot.ps1 -Install` (refreshes the installed copy and
   the 2-hourly task), write `rc-auto.json` as above, then `Enable-ScheduledTask -TaskName 'Unravis rc slot'`. The factory pulse
@@ -143,6 +184,7 @@ completeness, feature-group, What's new and drift gates (unchanged).
 | GitHub Actions or runner outage | Check githubstatus. If runs are queued or failing for GitHub's own reason, skip the slot, retry at the next slot. A job gets one re-run at most; a repeat failure is a real failure. |
 | Flaky or Windows-only test | One re-run only. If it fails again, it is a defect: fix the test or the code (timing waits, platform file modes), record it in `docs/BACKLOG.md`. Never mark it skipped to get green. |
 | Promotion conflict or unresolved review conversations on master | Master needs every review conversation resolved. Fix the valid findings (Codex threads), answer the invalid ones with what you traced, resolve them. Never admin-merge. A merge conflict: the script merges master into the promote branch; if it still conflicts, fix by hand on `promote/<sha7>`, never force-push, never squash a `promote/*` pull request. |
+| The slot reports the same `failed` or `skipped` outcome every 2 hours | One log line, not one per slot: `<time> failed unchanged since <first time>, N slots (stuck 5h 10m): <reason>`, and `status.json` keeps `since`, `repeats` and `stuck`. A different reason starts a new line. The count says time is passing with no progress: look at the packet (`packet.mjs status`). |
 | No changes since the last rc | Skip silently. |
 | Changes since the last rc, but none a person can see (no What's new notes) | The script slot records `skipped` (see "Nothing a person can see changed" above): no failure, no release. If a person later decides a release is wanted anyway, run `Promote-Develop.ps1 -NoUserVisibleChange '<what changed and why nobody sees it>'` by hand. |
 | Bad rc (found after publishing) | Pause or withdraw it with the control file (`tools/release/Set-Control.ps1`, see `docs/auto-updater/CONTROL.md`): withdrawn versions are never offered, a paused channel offers nothing. A machine that already installed it stays on it until the next rc, so fix forward and cut the next rc at once (outside the 2-hour grid if the bug is serious). Do not delete tags or releases by hand. |

@@ -485,6 +485,25 @@ try {
     Assert-That 'click matrix cache: the same tree is checked once' ($m1.Ok -and $m2.Ok -and $m2.Cached -eq $true -and (& $ccRuns) -eq ($before + 1) -and $m2.Message -match '^Click matrix: passed earlier') $m2.Message
     $c1 = Get-CompletenessVerdict $ccRepo
     Assert-That 'click matrix cache: its pass does not stand in for the completeness check' ($c1.Ok -and -not $c1.Cached) $c1.Message
+    # Checker identity: a pass made by another checker is not reused when the gates run with a checker checkout of their own (ToolRoot), but the frozen promote still accepts it.
+    $ccTool = Join-Path $ccRoot 'tool'
+    New-Item -ItemType Directory -Force -Path (Join-Path $ccTool 'tools/completeness') | Out-Null
+    $ccToolGit = { param([string[]]$a) & git -C $ccTool -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=false -c core.autocrlf=false @a 2>&1 | Out-Null }
+    $ccToolWrite = { param($code) Set-Content -LiteralPath (Join-Path $ccTool 'tools/completeness/check.mjs') -Encoding utf8 -Value "import fs from 'node:fs';fs.appendFileSync(process.env.CC_SELFTEST_COUNT,'t');process.stdout.write(JSON.stringify({questions:$(if ($code -eq 1) { '[{id:"R1",question:"tight",close:"c"}]' } else { '[]' })}));process.exit($code);" }
+    & $ccToolGit @('init', '-q', '-b', 'main'); & $ccToolWrite 0; & $ccToolGit @('add', '-A'); & $ccToolGit @('commit', '-q', '-m', 'tool one')
+    Set-Content -LiteralPath (Join-Path $ccRepo 'note.txt') -Value 'identity'; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'identity tree')
+    $before = & $ccRuns
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'checker identity: the frozen tree''s own checker runs and its pass is remembered' ($v.Ok -and (& $ccRuns) -eq ($before + 1) -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: another checker does not take over the first one''s pass' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: the same checker reuses its own pass' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and $v.Cached -eq $true) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'checker identity: the frozen promote still accepts a pass another checker made (a repaired checker is not undone)' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and $v.Cached -eq $true) $v.Message
+    & $ccToolWrite 1; & $ccToolGit @('add', '-A'); & $ccToolGit @('commit', '-q', '-m', 'tightened')
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: a tightened checker is not answered from the pass a looser one recorded' (-not $v.Ok -and (& $ccRuns) -eq ($before + 3)) $v.Message
     $nodeGit = Join-Path $ccRoot 'not-a-repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $nodeGit 'tools/completeness') | Out-Null
     Copy-Item (Join-Path $ccRepo 'tools/completeness/check.mjs') (Join-Path $nodeGit 'tools/completeness/check.mjs')
@@ -694,6 +713,22 @@ try {
     Assert-That 'preflight: the static completeness gate judges the Ref and passes a clean one' ($ok.Status -eq 'OK') "$($ok.Status) $($ok.Detail)"
     Assert-That 'preflight: a static completeness question fails the gate with its text' ($bad.Status -eq 'FAIL' -and $bad.Detail -match 'Why is BL-9 in the notes') "$($bad.Status) $($bad.Detail)"
 
+    # A frozen tree judged by the runtime's checkers: the runtime is a sparse checkout (tools, docs), so markers and drift must read the JUDGED tree, never the runtime.
+    $judged = Join-Path $rpRoot 'judged'; $tool = Join-Path $rpRoot 'toolsparse'
+    New-Item -ItemType Directory -Force -Path (Join-Path $judged 'internal/x'), (Join-Path $judged 'docs/prototypes/drift'), (Join-Path $tool 'tools/release') | Out-Null
+    Set-Content -LiteralPath (Join-Path $judged 'internal/x/x.go') -Value 'package x // Marker sentence for rc 93'
+    $pfScope = Join-Path $rpRoot 'pf-scope.json'
+    Set-Content -LiteralPath $pfScope -Value '{"rc.93":{"items":[{"id":"BL-1","title":"t","markers":["Marker sentence for rc 93"]}]}}'
+    & git -C $judged init -q; & git -C $judged add -A
+    Copy-Item -Recurse -LiteralPath (Join-Path $PSScriptRoot '../requirements') -Destination (Join-Path $tool 'tools/requirements')
+    Copy-Item -Path (Join-Path $PSScriptRoot '*.mjs') -Destination (Join-Path $tool 'tools/release')
+    & git -C $tool init -q
+    $mk = Test-PreflightMarkersInSources $tool '0.1.0-rc.93' $pfScope 60
+    $mkJudged = Test-PreflightMarkersInSources $tool '0.1.0-rc.93' $pfScope 60 $judged
+    Assert-That 'preflight: markers are read from the judged tree, not the sparse runtime' ($mk.Status -eq 'FAIL' -and $mkJudged.Status -eq 'OK') "runtime-only: $($mk.Status) $($mk.Detail); judged: $($mkJudged.Status) $($mkJudged.Detail)"
+    $dr = Test-PreflightDrift $tool 60 $judged
+    Assert-That 'preflight: the drift gate reads the judged tree' ($dr.Status -eq 'OK') "$($dr.Status) $($dr.Detail)"
+    foreach ($f in 'Preflight-Release.ps1', 'Promote-Develop.ps1') { $t = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $f); Assert-That "preflight: $f judges the tree it was given" ($t -match 'JudgedRoot|judgedRoot') }
     $repo = Join-Path $rpRoot 'repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $repo 'cmd/audit-explorer'), (Join-Path $repo 'web/dist') | Out-Null
     Set-Content -LiteralPath (Join-Path $repo 'cmd/audit-explorer/main.go') -Value 'package main'

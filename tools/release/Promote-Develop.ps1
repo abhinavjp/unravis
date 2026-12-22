@@ -22,6 +22,8 @@
 
 .PARAMETER UpTo       Promote develop up to this commit (full or short sha). Default: the tip of develop.
 .PARAMETER DryRun     Do steps 0 to 3 and print the plan. Creates nothing.
+.PARAMETER GatesOnly  Run every read-only check a real promotion runs (holds, notes, completeness, click matrix, blackbox reliability, feature groups, release scope, requirements, collection matrix) with REAL refusals (exit 7 for the three heavy gates, never the dry run's "would stop"), dispatching the reliability run when it is missing, then stop before anything is created (exit 0). Creates nothing, so the factory may retry it. The factory's `gates` step (tools/release/rc-cadence.mjs) runs this before the mutating `promote`; promote still runs every gate again (a pass on the same tree is remembered, not skipped).
+.PARAMETER TreeRoot   The folder that holds the tree being judged (a frozen release candidate), when it is not the checkout this script runs from. The completeness, click-matrix and reliability CHECKERS come from this script's own checkout (the current tooling); only their content comes from -TreeRoot.
 .PARAMETER NoMerge    Open the pull request and stop (the check runs; merge it yourself or run again).
 .PARAMETER WaitMinutes  The lock is held with merges on hold: wait this long (checks every 30 s) instead of refusing. Default 0.
 .PARAMETER CiWaitMinutes  How long to wait for `build`. Default 45.
@@ -45,6 +47,17 @@
   Exit codes: 0 done or nothing to promote, 1 refused (any reason not listed), 5 a hold (freeze window) covers the project, 6 refused ONLY
   because there are no What's new notes for the next release and no -NoUserVisibleChange (state 'missing': nothing a person can see changed
   since the last release; the rc slot records that as skipped). Waiting note files and unreadable notes stay exit 1.
+  REFUSAL CONTRACT (read by the factory: tools/release/rc-cadence.mjs PROMOTE_PRE_MUTATION_EXITS, tested by test-rc-cadence.mjs):
+  exit 7 is raised ONLY by the three read-only gates (completeness check, click matrix, blackbox reliability), all above the line
+  "PRE-MUTATION LINE" below, before any branch, pull request, push or merge is made on GitHub (the reliability gate may dispatch a
+  verification workflow run for the commit; that is a CI run, not a repository change). So exit 7 means "refused, nothing changed", and
+  the factory may supersede the frozen packet and freeze a fresh one instead of waiting for a person. Nothing after that line may exit 7.
+  Stop-Here enforces this in the script itself: after the line it turns code 7 into 1.
+  Exit 7 also covers "the check could not run" (node missing, GitHub unreadable, the reliability run timed out): still before any change, so the
+  factory freezes a fresh packet, and may try the same commit again under a suffixed packet id, within the same bound.
+  Every other code is NOT such a promise: 1 is shared with failures after the pull request exists (build red, merge refused), 5 is also
+  raised before the merge once the pull request is open. A timeout, a kill or a crash is never a refusal. Adding a new pre-mutation
+  refusal means a new code, listed in rc-cadence.mjs and here, with the same test.
   Completeness check (docs/ci/COMPLETENESS-GATES.md): node tools/completeness/check.mjs --mode release --run-tests runs before anything is
   created; it fails closed (no node, or the checker cannot run, refuses). -NoUserVisibleChange does not skip it; -DryRun reports it and goes
   on. Exit 7 = refused ONLY by the completeness check (the questions are printed); the rc slot records that as a stop, not a skip.
@@ -54,6 +67,8 @@
 param(
     [string]$UpTo = '',
     [switch]$DryRun,
+    [switch]$GatesOnly,
+    [string]$TreeRoot = '',
     [switch]$NoMerge,
     [switch]$SkipNotesCheck,
     [string]$NoUserVisibleChange = '',
@@ -67,22 +82,29 @@ param(
 $ErrorActionPreference = 'Stop'
 # The Node version CI builds the web files with (ci.yml, release.yml, fast-gate.yml: node-version). tools/ci/test-promote-dist.mjs checks they agree.
 $DistNodeVersion = '22.23.5'
-function Stop-Here([string]$msg, [int]$Code = 1) { Write-Host $msg -ForegroundColor Red; exit $Code }
+# $script:PastPreMutation is set at the PRE-MUTATION LINE below. From then on exit 7 (a declared refusal, see REFUSAL CONTRACT) is turned into 1, so the
+# promise holds even for a Stop-Here reached through a called function: the factory must never read a failure after the merge began as a refusal.
+$script:PastPreMutation = $false
+function Stop-Here([string]$msg, [int]$Code = 1) { if ($script:PastPreMutation -and $Code -eq 7) { $Code = 1 }; Write-Host $msg -ForegroundColor Red; exit $Code }
 if ($SkipNotesCheck) { Stop-Here "-SkipNotesCheck is retired: it is how rc.70 to rc.74 were promoted and released without What's new notes. Write the notes (tools\release\Prepare-WhatsNew.ps1, merge its pull request, promote again). If nothing a person can see changes in this promotion, say so on purpose: -NoUserVisibleChange 'what changed and why nobody sees it'." }
 # One-pass pre-flight (Q19): run all release-readiness checks together before any other gate.
 $preflightScript = Join-Path $PSScriptRoot 'Preflight-Release.ps1'
+# The tree being judged (see -TreeRoot): the checkers below are this checkout's, the files they read are the tree's.
+$toolRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$judgedRoot = if ($TreeRoot) { (Resolve-Path -LiteralPath $TreeRoot).Path } else { $toolRoot }
 if (Test-Path -LiteralPath $preflightScript -PathType Leaf) {
     $pfArgs = @{ Repo = $Repo }
     if ($UpTo) { $pfArgs.Ref = $UpTo }
+    if ($TreeRoot) { $pfArgs.JudgedRoot = $judgedRoot }
     if ($NoUserVisibleChange) { $pfArgs.NoUserVisibleChange = $NoUserVisibleChange }
     & $preflightScript @pfArgs
     if ($LASTEXITCODE -ne 0) { Stop-Here 'Promote refused: pre-flight check failed (see table above).' 1 }
 }
 # Refuse before any promotion action if drift is open or cannot be checked.
-$driftRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$driftRoot = $toolRoot
 if (-not (Get-Command node -CommandType Application -ErrorAction SilentlyContinue)) { Stop-Here 'Promote refused: node is required to check prototype drift.' }
 Push-Location $driftRoot
-try { & node tools/release/drift-gate.mjs; $driftExit = $LASTEXITCODE } finally { Pop-Location }
+try { & node tools/release/drift-gate.mjs $judgedRoot; $driftExit = $LASTEXITCODE } finally { Pop-Location }
 if ($driftExit -ne 0) { Stop-Here 'Promote refused: prototype drift gate failed. Resolve the strikes and their checks before promoting.' }
 # Not named Gh: PowerShell finds commands case-insensitively, so a function Gh made "& gh" call itself (call depth overflow).
 function Invoke-Gh { $out = & gh @args 2>&1; if ($LASTEXITCODE -ne 0) { throw "gh $($args -join ' ') failed: $($out | Out-String)" }; ($out | Out-String).Trim() }
@@ -161,7 +183,11 @@ $short = $sha.Substring(0, 7)
 
 # --- 3. is there anything to promote? --------------------------------------------------------------------------------
 $cmp = Invoke-Gh api "repos/$Repo/compare/${master}...${sha}" --jq '{ahead: .ahead_by, behind: .behind_by}' | ConvertFrom-Json
-if ($cmp.ahead -eq 0) { Write-Host "Nothing to promote: master already contains $short."; exit 0 }
+if ($cmp.ahead -eq 0) {
+    # -GatesOnly must never report "gates passed" for a commit it did not judge: nothing to promote is not a pass (the factory records a pass only on exit 0).
+    if ($GatesOnly) { Stop-Here "Gates not run: master already contains $short, so there is nothing to promote." 1 }
+    Write-Host "Nothing to promote: master already contains $short."; exit 0
+}
 # Invoke-Gh returns ONE string; a command that prints several lines must be split, or a loop over it runs once on "a`nb".
 function Split-Lines([string]$Text) { return @($Text -split "\r?\n" | Where-Object { $_ }) }
 $lines = Split-Lines (Invoke-Gh api "repos/$Repo/compare/${master}...${sha}" --paginate --jq '.commits[] | "- " + (.commit.message | split("\n")[0]) + " (" + .sha[0:7] + ")"')
@@ -221,21 +247,21 @@ Write-Host $notesVerdict.Message -ForegroundColor $(if ($notesVerdict.State -eq 
 $notesLine = if ($notesVerdict.State -eq 'declared') { "What's new: none for this promotion. Declared as no user-visible change: $(Get-NoUserVisibleChangeReason $NoUserVisibleChange)" } else { '' }
 # Completeness gate (tools/completeness/check.mjs --mode release, includes the feature-group check R6): before anything is created.
 # Nothing skips it (not -NoUserVisibleChange, not a dry run's silence): a dry run reports it and goes on. Exit 7.
-$completeness = Get-CompletenessVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$completeness = Get-CompletenessVerdict $judgedRoot 'node' $toolRoot
 if (-not $completeness.Ok) {
     if ($DryRun) { Write-Host "$($completeness.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $completeness.Message 7 }
 } else { Write-Host $completeness.Message -ForegroundColor Gray }
 # Click matrix (BBMX-1, docs/ci/THREAD-GATE.md "Every button is clicked"): all three Blackbox click-matrix specs must exist and pass.
 # Same exit 7 and dry-run rule as the completeness check, so the rc slot stops on it too. Nothing skips it.
-$clickMatrix = Get-ClickMatrixVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+$clickMatrix = Get-ClickMatrixVerdict $judgedRoot 'node' $toolRoot
 if (-not $clickMatrix.Ok) {
     if ($DryRun) { Write-Host "$($clickMatrix.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $clickMatrix.Message 7 }
 } else { Write-Host $clickMatrix.Message -ForegroundColor Gray }
 # Blackbox clean-VM reliability harness (BL-1102): prove a successful workflow_dispatch run for the exact tree at $sha.
 # Same exit 7 and dry-run rule as the click matrix. In -DryRun, never dispatch (reports "would dispatch").
-$bbReliability = Get-BlackboxReliabilityVerdict (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path $sha 'develop' $Repo -NoDispatch:$DryRun
+$bbReliability = Get-BlackboxReliabilityVerdict $judgedRoot $sha 'develop' $Repo -NoDispatch:$DryRun -ToolRoot $toolRoot
 if (-not $bbReliability.Ok) {
     if ($DryRun) { Write-Host "$($bbReliability.Message)`n(Dry run: this would stop a real promotion with exit 7.)" -ForegroundColor Yellow }
     else { Stop-Here $bbReliability.Message 7 }
@@ -351,6 +377,9 @@ if ($bbmExit -eq 1) { Stop-Here "Promote refused: the blackbox collection matrix
 if ($bbmExit -ne 0) { Stop-Here "Promote stopped: the blackbox collection matrix check could not judge.`n$bbmOut" }
 Write-Host $bbmOut -ForegroundColor Gray
 if ($DryRun) { Write-Host 'Dry run: nothing created.'; exit 0 }
+if ($GatesOnly) { Write-Host "GATES-PASSED ${sha}: every read-only gate passed for this commit; nothing created (-GatesOnly)."; exit 0 }
+# --- PRE-MUTATION LINE: everything above only reads. From here on GitHub is changed; no exit 7 may appear below (see REFUSAL CONTRACT). ---
+$script:PastPreMutation = $true
 
 # --- 4. branch, bring master in, pull request ------------------------------------------------------------------------
 $branch = "promote/$short"

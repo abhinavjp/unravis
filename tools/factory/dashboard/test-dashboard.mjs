@@ -174,7 +174,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   assert.deepEqual(panel(snap, 'backlog').data.mustBlocked.map((i) => i.id), ['BL-3']);
   // Release gates: what refuses a release, each with its state and the script that reads it.
   const gates = Object.fromEntries(panel(snap, 'rc').data.gates.map((g) => [g.id, g]));
-  assert.deepEqual(Object.keys(gates), ['github-ci', 'auto', 'slot', 'hold', 'packet']);
+  assert.deepEqual(Object.keys(gates), ['github-ci', 'slot-version', 'auto', 'slot', 'hold', 'slot-outcome', 'packet']);
   assert.equal(gates['github-ci'].state, 'pass'); assert.match(gates['github-ci'].source, /Invoke-RcSlot\.ps1 step 4/);
   assert.equal(gates.auto.state, 'fail'); assert.equal(gates.slot.state, 'fail', 'the rc slot task is Disabled'); assert.equal(gates.hold.state, 'pass'); assert.equal(gates.packet.state, 'pass');
   write(path.join(f.ctx.ciStore, 'holds.json'), { version: 1, holds: [{ id: 'h1', project: 'all', reason: 'freeze for the demo', start: iso(NOW - MIN), end: iso(NOW + 60 * MIN) },
@@ -184,6 +184,23 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   write(path.join(f.ctx.ciStore, 'holds.json'), '{broken');
   assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'hold').state, 'unknown', 'an unreadable holds file proves nothing');
   fs.rmSync(path.join(f.ctx.ciStore, 'holds.json'));
+  // RECOVERY-AUDIT F10: the slot's own outcome and the watchdog's release-stalled episodes decide health before any "ready to cut" wording.
+  const statusFile = path.join(f.ctx.rcslotDir, 'status.json'); const escFile = path.join(f.factoryDir, 'escalation.json');
+  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown', 'no status.json: unknown, not pass');
+  write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'failed', reason: 'promote refused: pre-flight check failed', repeats: 4, since: iso(NOW - 8 * 60 * MIN) });
+  let failing = panel(await run(f.ctx), 'rc');
+  assert.equal(failing.data.gates.find((g) => g.id === 'slot-outcome').state, 'fail'); assert.match(failing.data.readiness, /not ready: rc slot last said failed 4 times/); assert.notEqual(failing.health, 'healthy');
+  write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'skipped', reason: 'waiting' });
+  write(escFile, { generatedAt: iso(NOW - 5 * MIN), unknown: [], deadRecords: 0, open: [{ id: 'rcstall:age', class: 'release-stalled', since: iso(NOW - 60 * MIN), evidence: ['cause class: recoverable', 'v0.1.0-rc.97 was cut 20 h ago'], suggestedAction: 'read rc-slot.log', escalations: 1, attempts: 0 }] });
+  failing = panel(await run(f.ctx), 'rc');
+  assert.equal(failing.health, 'failed'); assert.match(failing.data.readiness, /^RELEASE STALLED \(1 watchdog episode\(s\): rcstall:age\)/); assert.equal(failing.data.gates.find((g) => g.id === 'slot-outcome').state, 'fail');
+  write(statusFile, { at: iso(NOW - 30 * MIN), outcome: 'released', reason: 'rc cut' });
+  write(escFile, { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 });
+  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'pass');
+  write(escFile, { generatedAt: iso(NOW - 45 * MIN), open: [], unknown: [], deadRecords: 0 });
+  assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown', 'a stale escalation.json proves no episode is absent');
+  fs.rmSync(escFile); assert.equal(panel(await run(f.ctx), 'rc').data.gates.find((g) => g.id === 'slot-outcome').state, 'unknown');
+  write(escFile, { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 }); fs.rmSync(statusFile);
   const ci = panel(snap, 'ci').data;
   assert.equal(ci.slowestJobs.filter((j) => j.status === 'running').length, 1, 'only the job of a running request counts as running');
   assert.equal(ci.stuckRecords.length, 1); assert.equal(ci.stuckRecords[0].job, 'linux-gates'); assert.equal(ci.stuckRecords[0].days, 23);
@@ -405,6 +422,8 @@ beat(); setInterval(beat, 250);`);
   const packet = (id, steps, progress) => { write(path.join(f.factoryDir, 'packets', id, 'packet.json'), { schema: 1, id, title: id, steps }); write(path.join(f.factoryDir, 'packets', id, 'progress.json'), progress); };
   packet('stuck', [{ name: 'build', needs: 'machine', requires: ['docker'] }], { steps: { build: { status: 'escalated', reason: 'failed 3 times' } } });
   packet('ask-owner', [{ name: 'a', needs: 'machine' }, { name: 'b', needs: 'owner' }], { steps: { a: { status: 'done' }, b: { status: 'pending' } } });
+  packet('refused-fresh', [{ name: 'promote', needs: 'machine' }], { supersededAt: iso(NOW - 30 * MIN), superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'completeness check failed' }, steps: { promote: { status: 'refused' } } });
+  packet('refused-old', [{ name: 'promote', needs: 'machine' }], { supersededAt: iso(NOW - 3 * 24 * 60 * MIN), superseded: { by: 'factory', step: 'promote', exitCode: 7, tail: 'x' }, steps: { promote: { status: 'refused' } } });
   packet('old-done', [{ name: 'a', needs: 'machine' }], { completedAt: iso(NOW - 3 * 24 * 60 * MIN), steps: { a: { status: 'done' } } });
   write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'packet.json'), { schema: 1, id: 'rc-0-1-0-rc-10-abcdef1', rcCadence: { version: '0.1.0-rc.10', sha: 'abcdef1234' }, steps: [{ name: 'snapshot', needs: 'machine' }, { name: 'promote', needs: 'machine' }] });
   write(path.join(f.factoryDir, 'packets', 'rc-0-1-0-rc-10-abcdef1', 'progress.json'), { steps: { snapshot: { status: 'done' }, promote: { status: 'running' } } });
@@ -446,6 +465,9 @@ beat(); setInterval(beat, 250);`);
   assert.equal(packBy.stuck.health, 'failed'); assert.deepEqual(packBy.stuck.requires, ['docker']);
   assert.equal(packBy['ask-owner'].health, 'blocked'); assert.equal(packBy['ask-owner'].step, 'b'); assert.equal(packBy['ask-owner'].needs, 'owner');
   assert.equal(packBy['old-done'], undefined, 'a packet completed days ago is history');
+  assert.equal(packBy['refused-fresh'].status, 'superseded', 'a refused rc packet says what happened, not healthy or pending');
+  assert.equal(packBy['refused-fresh'].health, 'blocked'); assert.match(packBy['refused-fresh'].reason, /promote refused with exit 7: completeness check failed/u);
+  assert.equal(packBy['refused-old'], undefined, 'a superseded packet a day old is history');
   assert.equal(w.level, 'bad'); assert.equal(w.health, 'failed');
 
   const c = panel(snap, 'ci');
@@ -504,6 +526,14 @@ beat(); setInterval(beat, 250);`);
   f.ctx.listTasks = async () => [{ name: 'Unravis rc slot', state: 'Ready', lastRun: iso(NOW - 60 * MIN), lastResult: 0, nextRun: iso(NOW + 30 * MIN) }];
   r4 = await run(f.ctx);
   assert.equal(panel(r4, 'rc').data.auto.enabled, true, 'an old slot acts whenever its task is enabled, file or not');
+  // A slot that reads rc-auto.json but not supersededAt would keep a refused packet open as 'busy': the page says reinstall.
+  write(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'), '# slot with rc-auto.json handling only');
+  let r5 = await run(f.ctx);
+  const gate = (r) => panel(r, 'rc').data.gates.find((g) => g.id === 'slot-version');
+  assert.equal(gate(r5).state, 'fail'); assert.match(gate(r5).detail, /reinstall needed/);
+  write(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'), '# slot with rc-auto.json and supersededAt handling');
+  r5 = await run(f.ctx);
+  assert.equal(gate(r5).state, 'pass');
   fs.rmSync(path.join(f.ctx.rcslotDir, 'Invoke-RcSlot.ps1'));
   // Backlog freshness is the last fetch of develop: an hour-old fetch is STALE.
   f.ctx.developFetchedAt = async () => NOW - 60 * MIN;
