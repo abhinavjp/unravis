@@ -79,7 +79,7 @@ func (st *state) blackboxCheckCmd() *cobra.Command {
 			"Leave --connection out for sql or mongo to check the recorder on this PC with its own login. Redis has no such default: it needs a saved connection. " +
 			bbcNoPassword + " It sends read commands only and writes nothing. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and --connection.\n\n" +
-			"Output: KIND is the database; CHECKED says what was checked (the recorder on this PC, or a saved connection); RESULT says OK or Not OK with a short code; WHAT HAPPENED says it in plain words; " +
+			"Output: KIND is the database; CHECKED says what was checked (the recorder on this PC, or a saved connection); RESULT says Works, Not set up, or Login refused, Cannot reach or Failed with a short code (the words of the app's check badge); WHAT HAPPENED says it in plain words; " +
 			"NEXT STEP says what to do when it did not work; VERSION is the version of the database the sign-in reached; TOOK is how long the check took. A line with nothing to show is left out. " +
 			"With -o json it prints the same data as the MCP tool blackbox_check_connection (kind, target, ok, reasonCode, plain, nextStep, version, tookMs)." +
 			bbcExits + "\n\nExamples:\n  unravis blackbox check sql\n  unravis blackbox check redis --connection \"cache one\"\n  unravis blackbox check mongo --connection \"audit mongo\" -o json",
@@ -134,13 +134,7 @@ func blackboxCheckTable(w io.Writer, data json.RawMessage) error {
 	if d.Target == "this-pc" {
 		checked = "the recorder on this PC"
 	}
-	result := "OK"
-	if !d.OK {
-		result = "Not OK"
-		if d.ReasonCode != "" {
-			result += " (" + d.ReasonCode + ")"
-		}
-	}
+	result := checkResultWord(d.OK, d.ReasonCode)
 	lines := [][2]string{{"Kind", d.Kind}, {"Checked", checked}, {"Result", result}, {"What happened", d.Plain}, {"Next step", d.NextStep.Label}, {"Version", d.Version}}
 	if d.TookMs > 0 {
 		lines = append(lines, [2]string{"Took", itoa(int(d.TookMs)) + " ms"})
@@ -169,7 +163,7 @@ func (st *state) blackboxFixScriptCmd() *cobra.Command {
 			"The script is safe to run twice. It holds a placeholder or a prompt where a password goes, never a password: replace the placeholder with a password of your own, or type it when the tool asks. " +
 			"Nothing is run by this command and no server is read: it only prints text. The Open status ('unravis blackbox status') names the command for each card that has a fix. " +
 			"For sql, --why grant (the default) lets the recorder's login read the server, and --why stopped starts the recorder's own SQL service. " +
-			"When the recorder signs in with a saved SQL login (sqlSignIn sql in the this-PC block), add --login NAME with that login: the grant then names it, as a bracketed identifier, instead of the recorder's Windows login, and creates nothing. " +
+			"When the recorder signs in with a saved SQL login (unravis blackbox status says SQL Server sign-in: the SQL login NAME; sqlSignIn sql in the recorder block of -o json), add --login NAME with that login: the grant then names it, as a bracketed identifier, instead of the recorder's Windows login, and creates nothing. " +
 			"At most 6 Blackbox calls a minute are allowed, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input) instead of the kind and --why.\n\n" +
 			"Output: KIND and WHY (sql only), then STEPS, numbered, then SCRIPT, the text to run, line by line. With -o json it prints the same data as the MCP tool blackbox_get_fix_script (kind, why, steps, script); " +
 			"the script field is the exact text to save and run." +
@@ -406,4 +400,23 @@ func (st *state) connectionsCmd() *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error { return st.groupHelp(c) }}
 	g.AddCommand(connectionsListSpec.command(st), st.connectionsSaveCmd(), st.connectionsForgetCmd(), st.connectionsGrantScriptCmd(), st.connectionsAccessCheckCmd())
 	return g
+}
+
+// checkResultWord is the badge word the app shows for a check (BL-1217, web/src/lib/copy/blackboxCheckCopy.ts chkStateWord): Works, or
+// Login refused or Cannot reach when the reason has its own word, else Failed; a failure keeps its reason code for scripts.
+func checkResultWord(ok bool, reason string) string {
+	if ok {
+		return "Works"
+	}
+	if reason == "not_set_up" { // the app shows a database with nothing saved as Not set up, not as a failure (blackboxCheck.ts)
+		return "Not set up"
+	}
+	word := map[string]string{"login_refused": "Login refused", "cannot_reach": "Cannot reach"}[reason]
+	if word == "" {
+		word = "Failed"
+	}
+	if reason != "" {
+		word += " (" + reason + ")"
+	}
+	return word
 }

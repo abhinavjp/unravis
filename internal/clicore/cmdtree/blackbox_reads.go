@@ -86,7 +86,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
-		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker. " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -130,7 +130,7 @@ var (
 	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
 	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
-	bbMarkerHeader   = []string{"TIME", "KIND", "RECORD ID"}
+	bbMarkerHeader   = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
 	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
 	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
 	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
@@ -203,6 +203,8 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 				Bind        string `json:"bind"`
 				FolderName  string `json:"folderName"`
 				FolderDrive string `json:"folderDrive"`
+				SQLSignIn   string `json:"sqlSignIn"`
+				SQLLogin    string `json:"sqlLogin"`
 			} `json:"recorder"`
 		} `json:"items"`
 	}
@@ -261,6 +263,11 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 			}
 			if err := writeLine(w, bbRecorderLine(it.Name, r.ServiceName, r.Running, r.Port, r.Bind, r.FolderName, r.FolderDrive)); err != nil {
 				return err
+			}
+			if l := bbSQLSignInLine(r.SQLSignIn, r.SQLLogin); l != "" {
+				if err := writeLine(w, l); err != nil {
+					return err
+				}
 			}
 		}
 		if it.Headline == nil && len(it.Cards) == 0 {
@@ -547,9 +554,13 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			Cause    string  `json:"cause"`
 		} `json:"gaps"`
 		Markers []struct {
-			RecordID string  `json:"recordId"`
-			T        bbStamp `json:"t"`
-			Kind     string  `json:"kind"`
+			RecordID     string  `json:"recordId"`
+			T            bbStamp `json:"t"`
+			Kind         string  `json:"kind"`
+			Restart      string  `json:"restart"`
+			HeldReason   string  `json:"heldReason"`
+			Group        string  `json:"group"`
+			EverySeconds int     `json:"everySeconds"`
 		} `json:"markers"`
 		HostBreaks []struct {
 			RecordID string  `json:"recordId"`
@@ -645,7 +656,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		ga = append(ga, []string{g.From.String(), g.To.String(), itoa(g.Seconds), g.Cause, g.RecordID})
 	}
 	for _, m := range d.Markers {
-		ma = append(ma, []string{m.T.String(), m.Kind, m.RecordID})
+		ma = append(ma, []string{m.T.String(), m.Kind, bbMarkerMeaning(m.Kind, m.Restart, m.HeldReason, m.Group, m.EverySeconds), m.RecordID})
 	}
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
@@ -929,4 +940,67 @@ func (st *state) addBlackboxReads(group *cobra.Command) {
 	for _, sp := range blackboxReadSpecs() {
 		group.AddCommand(sp.command(st))
 	}
+}
+
+// bbSQLSignInLine says how the recorder's SQL service signs in (FID-24), so the grant the SQL card's command prints is for the right login.
+func bbSQLSignInLine(signIn, login string) string {
+	switch {
+	case signIn == "sql" && login != "":
+		return "SQL Server sign-in: the SQL login " + clicore.Printable(login) + " (its grant: unravis blackbox fix-script sql --login NAME)."
+	case signIn == "sql":
+		return "SQL Server sign-in: a SQL login."
+	case signIn == "windows":
+		return "SQL Server sign-in: the recorder's Windows account."
+	}
+	return ""
+}
+
+// The titles of the app's What happened list (web/src/lib/blackboxHappened.ts NOTE_TITLES and the HELD_REASONS chips), so blackbox
+// events says the same words; TestBLAUD081EventsWordsAreTheApps checks them against the web file. A reading is named by its group id
+// (as blackbox series names it), not by the app's display name: a second list of collection names here would drift from the matrix
+// (tools/ci/check-blackbox-matrix.mjs R1).
+var (
+	bbNoteTitles = map[string]string{
+		"restart": "The recorder started again", "clock-jump": "The PC clock jumped forward", "clock-back": "The PC clock went back",
+		"manifest-rebuilt": "The recorder rebuilt its file list", "file-missing": "A recording file was missing",
+		"file-repaired": "A damaged recording file was repaired", "paused-disk-low": "Recording paused: the drive was nearly full",
+		"resumed": "Recording resumed", "housekeeping": "Old recordings were removed", "host-slow": "Reading this PC was slow",
+		"host-still-slow": "Reading this PC is still slow", "host-recovered": "Reading this PC is back to normal",
+		"collect-failed": "A reading failed", "write-failed": "A sample could not be saved", "collect-still-failing": "Readings are still failing",
+		"collect-recovered": "Readings work again", "write-still-failing": "Samples still cannot be saved",
+		"write-recovered": "Samples are being saved again", "settings-applied": "New settings were applied",
+		"diag-log-stopped": "The recorder's diagnostics file stopped growing", "diag-log-resumed": "The recorder's diagnostics file is growing again",
+		"recorder-crashed": "The recorder crashed and was started again",
+	}
+	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
+		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}
+)
+
+// bbMarkerMeaning is the title the app's What happened gives a marker (BL-AUD-081): Clean stop and restart, Held back: a reading with
+// the reason's chip, a reading read less often by design, or the note's own title. Empty for a kind the app has no title for.
+func bbMarkerMeaning(kind, restart, held, group string, every int) string {
+	switch kind {
+	case "restart":
+		if restart == "after-stop" {
+			return "Clean stop and restart"
+		}
+		if restart == "after-crash" {
+			return bbNoteTitles[kind] + " (the earlier run did not stop cleanly)"
+		}
+	case "throttled":
+		title := "Reading held back"
+		if group != "" && held != "" {
+			title = "Held back: " + group
+		}
+		if chip := bbHeldChips[held]; chip != "" {
+			title += " (" + chip + ")"
+		}
+		return title
+	case "scheduled":
+		if group != "" && every > 0 {
+			return group + " is read less often, by design (every " + itoa(every) + " s)"
+		}
+		return "Some readings are read less often, by design"
+	}
+	return bbNoteTitles[kind]
 }

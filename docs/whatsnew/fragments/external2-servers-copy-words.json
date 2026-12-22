@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Clearer steps when copying from a server",
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "Copying from a server now says what each step is for, the key check says what good looks like, and a step that needs your admin gives the commands to run and a note you can copy for them."
+    },
+    {
+      "label": "Servers",
+      "text": "A copy no longer stops on a file it cannot read as plain text, such as a SQL Server error log: choose Leave it out and the rest of the copy finishes."
+    }
+  ]
+}

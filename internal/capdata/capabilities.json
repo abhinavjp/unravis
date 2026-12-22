@@ -1413,7 +1413,7 @@
             "name": "login",
             "type": "string",
             "required": false,
-            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of the this-PC block when sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
+            "description": "SQL Server grant only: the SQL login the recorder signs in with (the sqlLogin of blackbox_get_status's recorder block when its sqlSignIn is sql). The script then grants the read rights to that login, written as a bracketed identifier, and creates nothing. Leave out for the recorder's own Windows login. 1 to 128 UTF-16 units (SQL Server's sysname; a character outside the Basic Multilingual Plane counts twice, so a name under maxLength, which counts characters, can still be refused), every character printable, no leading space, no semicolon and no -- , /* or */"
           },
           {
             "name": "why",
@@ -2645,7 +2645,7 @@
         "example": {},
         "limits": [
           "at most 256 servers are remembered; the one seen longest ago goes first",
-          "in this build a change that needs another driver path does not close the source: it still opens as before, and the change waits for the person's accept"
+          "a change that needs another driver path keeps the source closed until the person accepts it (Accept and open in the app, or unravis sources mongo-versions accept --key KEY)"
         ],
         "refuses": [
           "accepting a change (the person's own command, unravis sources mongo-versions accept --key KEY), addresses, user names and passwords; an AI host with a limited grant"
