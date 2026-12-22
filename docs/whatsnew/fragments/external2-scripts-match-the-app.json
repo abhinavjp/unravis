@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "headline": "Scripts and AI tools see what you see",
+  "highlights": [
+    {
+      "label": "Assistants and command line",
+      "text": "Scripts and AI tools now get the same facts the screens show: which MongoDB each source runs, how the recorder signs in to SQL Server, why the recorder restarted or held back a reading, and how long a copy from a server has left."
+    }
+  ],
+  "changes": [
+    "unravis sources list has a MONGODB column (release and driver) and prints the same-version notice under the table.",
+    "unravis blackbox status says how the recorder signs in to SQL Server, and the SQL card's command adds --login with the recorder's SQL login; blackbox_get_status has sqlSignIn and sqlLogin in its recorder block.",
+    "unravis blackbox events has a MEANING column (Clean stop and restart, Held back and why, read less often by design); blackbox_get_events markers have restart, heldReason, group and everySeconds.",
+    "unravis servers pull-status says about N min left, estimating time, or copy may be stuck after 180 s with no news.",
+    "The MCP tool audit_get_mongo_versions and its help say that a source whose MongoDB needs another driver stays closed until you accept the change."
+  ]
+}

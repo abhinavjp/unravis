@@ -121,6 +121,8 @@ By default the SQL service signs in to the local SQL Server with its own Windows
 
 When SQL Server shows **No access** for a recorder that signs in with a SQL login, the script on the card, in the step-by-step guide and in the note for the administrator grants the two read rights to that SQL login (for example `[blackbox_reader]`), not to the recorder's Windows account, and creates nothing, because the login already exists. The login name is written as one bracketed SQL name with any `]` doubled, so no name can add SQL of its own. A name that cannot be written that way (empty, starting with a space, longer than SQL Server's 128-unit limit, or with a semicolon, `--`, `/*`, `*/`, a character that does not print, or a look-alike of SQL punctuation such as a fullwidth bracket) is not written at all: the card then shows the Windows-account script and the line that says to give the same rights to the SQL login. The same grant comes from `unravis blackbox fix-script sql --login NAME` and from the MCP tool `blackbox_get_fix_script` with `login`.
 
+From a command line, `unravis blackbox status` says how the recorder signs in to SQL Server ("SQL Server sign-in: the SQL login blackbox_reader"), and the SQL card's command is `unravis blackbox fix-script sql --login blackbox_reader`, so the script it prints is the same grant. An AI client reads `sqlSignIn` and `sqlLogin` in the recorder block of `blackbox_get_status` and passes the login to `blackbox_get_fix_script`.
+
 ## IIS request logs in the charts
 
 When the recorder reads the IIS logs of a web server, the charts show one card for each website, the busiest first, in the group **IIS request logs** (open the charts from the server's row in the Blackbox list). A card has strips for requests, failed requests (4xx and 5xx), server error codes, slow requests, response time, reading the log, and the part of the log not read yet. The line under the card name says, in plain words, whether requests failed or were slow in the window.
@@ -198,6 +200,8 @@ The recorder can collect Redis figures, slow command names, latency spikes and c
 
 Open the Blackbox panel (Blackbox in the header, or More > Blackbox on a narrow window), then More under a recorder. A recorder is the small program that watches a server's databases. Under Connections, Check connection signs in to SQL Server, Redis or MongoDB once and only reads; Check all three does the three one after the other. When all three are set up and pass, the summary says "All three work. Nothing to fix." A database with nothing saved says Not set up, and What was checked says that nothing was tried. When this PC was asked and has no recorder, the panel says so; you can still check the databases of a recorder on another server.
 
+Each database has a badge: **Works** when the check signed in and read, **Login refused** when the user name or password was refused, **Cannot reach** when the server did not answer, **Failed** for any other problem (the line under it says which), **Not set up** when nothing is saved, and **Not checked yet** before the first check. From a command line, `unravis blackbox check sql` (or `redis`, `mongo`; add `--connection NAME` for a saved connection) checks one database and its Result line says the same words, with the short reason code after a failure. An AI client uses `blackbox_check_connection`.
+
 ## Connect MongoDB: a user that can do more than read
 
 When the MongoDB user you test has any right beyond reading, the Connect pop-up says: "This MongoDB user can do more than read. The recorder should have its own read-only user." The recorder still only reads. Make the read-only user with the script in step 2, or tick I accept this to go on with that user. In the Blackbox tutorial, Skip tour saves it as seen; press Esc to close the tour and see it later.
@@ -212,6 +216,8 @@ Open charts, then **What happened**, to see the timeline of the time range you a
 - **Recording health.** The table under the timeline gives the Blackbox state, the samples in this range, the time with no recording and the recording files.
 
 The network lines are called **Network data in** and **Network data out**, with the Perfmon counter name in brackets (Bytes Received/sec, Bytes Sent/sec).
+
+From a command line, `unravis blackbox events --host NAME --start T --end T` lists the markers with a MEANING column in the same words: Clean stop and restart, Held back with the reading and why, or a reading read less often by design. An AI client gets the same facts from `blackbox_get_events` (each marker's `restart`, `heldReason`, `group` and `everySeconds`); the recorder's own note text is never shown.
 
 ## Use in a case
 

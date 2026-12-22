@@ -232,3 +232,15 @@ The Combinations tab shows what each set of sources can answer, so you know what
 | + Blackbox (web server), and one on the SQL host | adds 9 and the host lane of 5, and SQL host counters | none from missing sources |
 
 The last row of the tab says what the case holds today. Application logs add lines to Step 5 only. A Query Store export is for SQL you cannot connect to. Neither is needed to start.
+
+## Copy logs and recordings from a server (Servers)
+
+**Servers** gets Blackbox recordings and logs from a server onto your PC, so you do not copy files by hand. Unravis connects over SSH to the server that runs the Salt master, shows what is there, and copies the parts you choose. It only reads; it never changes anything on the server. The steps are: Connect, Trust the key, Choose machines, Reach them, See what they have, Copy to your PC and In your timeline.
+
+- **Connect.** Give the **Salt master address** (the name or IP address of the server that runs the Salt master), the port (most servers use 22), your user name and how you sign in: a password, like PuTTY, or a key file your admin gave you. The password or key is sent once, sealed on this PC and never shown again.
+- **Trust the key.** Unravis asks the server for its key without sending your password. Compare the fingerprint with the one your server admin gives you. What good looks like: the fingerprint from your PC and the one from the server are the same. If they differ, stop and tell your admin. If the key changes later, Unravis stops and does not sign in.
+- **Choose machines and reach them.** Pick the machines you want data from. Unravis checks each one: the connection to the main server, the connection to the machine, the permission to read files, and the list of recordings and logs. Unravis only reads folders on the list you allow. When a check needs your admin, **Commands to run** gives the commands that only read, and **Copy a note for your IT admin** copies a message you can send.
+- **Copy to your PC.** Choose the time to copy: **Case window + reference** or **Case window only** when the case has its windows, or the last 24 hours, 3 days or 7 days. While the copy runs, **Current file progress** shows the file being copied and the time chip says how long is left (see [A copy from a server is slow or looks stuck](troubleshooting.md)).
+- **In your timeline.** Recordings are saved in the Blackbox view, where a case can use them as a source, and the copied logs are listed with a button to save each file.
+
+From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`) but cannot start a copy.
