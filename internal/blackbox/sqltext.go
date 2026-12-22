@@ -86,7 +86,8 @@ var (
 	textEmailRe = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(\.[\p{L}\p{N}-]+)+`)
 )
 
-// ReadSQLText reads the statement text recorded in [from, to), newest hour first, so a bound keeps the newest statements. Every text is
+// ReadSQLText reads the statement text recorded in [from, to), newest hour first, and answers the newest statements the item and text
+// bounds allow (the byte budget, which stops inside a file, can cost the later lines of that hour). Every text is
 // scrubbed again here (querytext.Scrub), whatever the recorder did: the file is recorded data and is not trusted.
 func ReadSQLText(ctx context.Context, src SQLTextSource, from, to time.Time, lim SQLTextLimits) ([]SQLText, SQLTextReport) {
 	var rep SQLTextReport
@@ -110,7 +111,7 @@ func ReadSQLText(ctx context.Context, src SQLTextSource, from, to time.Time, lim
 			continue
 		}
 		rep.Files++
-		if !readTextFile(ctx, rc, from, to, lim, &left, &rep, found) {
+		if !readTextFile(ctx, rc, from, to, lim.OnRead, &left, &rep, found) {
 			rep.Truncated = true
 		}
 		_ = rc.Close()
@@ -136,7 +137,7 @@ func ReadSQLText(ctx context.Context, src SQLTextSource, from, to time.Time, lim
 }
 
 // readTextFile adds one file's statements to found; false means a bound stopped it inside the file.
-func readTextFile(ctx context.Context, rc io.Reader, from, to time.Time, lim SQLTextLimits, left *int64, rep *SQLTextReport, found map[string]SQLText) bool {
+func readTextFile(ctx context.Context, rc io.Reader, from, to time.Time, onRead func(int64) bool, left *int64, rep *SQLTextReport, found map[string]SQLText) bool {
 	br := bufio.NewReaderSize(rc, 64<<10)
 	for {
 		if ctx.Err() != nil || *left <= 0 {
@@ -146,7 +147,7 @@ func readTextFile(ctx context.Context, rc io.Reader, from, to time.Time, lim SQL
 		line, tooLong, terminated, err := readBoundedLine(br, maxTextLineBytes, left)
 		n := before - *left
 		rep.BytesRead += n
-		if lim.OnRead != nil && n > 0 && !lim.OnRead(n) {
+		if onRead != nil && n > 0 && !onRead(n) {
 			return false
 		}
 		switch {
@@ -160,13 +161,13 @@ func readTextFile(ctx context.Context, rc io.Reader, from, to time.Time, lim SQL
 		case tooLong:
 			rep.BadLines++
 		default:
-			addTextLine(line, from, to, lim.MaxItems, rep, found)
+			addTextLine(line, from, to, rep, found)
 		}
 	}
 }
 
 // addTextLine decodes one line strictly. A line that is not exactly what the recorder writes gives nothing.
-func addTextLine(b []byte, from, to time.Time, maxItems int, rep *SQLTextReport, found map[string]SQLText) {
+func addTextLine(b []byte, from, to time.Time, rep *SQLTextReport, found map[string]SQLText) {
 	var l sqlLine
 	var rows []bbsql.QText
 	if !strictJSON(b, &l) || l.V != 1 || l.Kind != textKind || l.T.IsZero() {
@@ -194,12 +195,8 @@ func addTextLine(b []byte, from, to time.Time, maxItems int, rep *SQLTextReport,
 		if text == "" {
 			continue
 		}
-		old, seen := found[hash]
-		if !seen && len(found) >= maxItems {
-			rep.Truncated = true
-			continue
-		}
-		if !seen || l.T.After(old.Seen) {
+		// Lines are oldest first in a file, so the item bound is applied to the sorted whole, not here; the read budget bounds found.
+		if old, seen := found[hash]; !seen || l.T.After(old.Seen) {
 			found[hash] = SQLText{Hash: hash, Text: text, Seen: l.T.UTC()}
 		}
 	}

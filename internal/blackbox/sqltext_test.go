@@ -106,6 +106,19 @@ func TestReadSQLTextBounds(t *testing.T) {
 	}
 }
 
+// The item bound keeps the newest statements of an hour, whose lines are written oldest first.
+func TestReadSQLTextKeepsTheNewestOfAnHour(t *testing.T) {
+	var lines []string
+	for i := 1; i <= 5; i++ {
+		lines = append(lines, textLine(t, textT0.Add(time.Duration(i)*time.Minute), 1, "qtext", bbsql.QText{QHash: qh(i), Text: "SELECT a FROM T"}))
+	}
+	_, src := textDir(t, strings.Join(lines, "\n")+"\n")
+	got, rep := readText(src, SQLTextLimits{MaxItems: 2, MaxTextBytes: 32 << 10, MaxBytes: 32 << 20})
+	if len(got) != 2 || !rep.Truncated || !got[0].Seen.Equal(textT0.Add(5*time.Minute)) || !got[1].Seen.Equal(textT0.Add(4*time.Minute)) {
+		t.Fatalf("%+v %+v", got, rep)
+	}
+}
+
 func TestLocalSQLTextRefusesEverythingButALocalFolder(t *testing.T) {
 	for name, src := range map[string]Source{
 		"url":   NewHTTPSource(Location{Kind: LocURL}, "k", nil),
