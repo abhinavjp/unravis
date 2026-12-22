@@ -968,7 +968,7 @@ var cmdDocs = map[string]cmdDoc{
 		Refuses: []string{"a password, secret, token, key or address anywhere in the file: the whole file is refused and the value is never printed", "a connection that is not saved in the app"},
 	},
 	"glossary": {Example: "unravis glossary p95", NoApp: true},
-	"version": {Example: "unravis version"},
+	"version":  {Example: "unravis version"},
 }
 
 // The text of the parts that are not a list of entries.
