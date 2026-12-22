@@ -249,6 +249,11 @@ var toolShapes = map[string]shape{
 		stable:    []string{"supported", "state", "complete", "elevated", "findings", "gaps", "progress", "truncated", "note"},
 		hint:      "findings are capped at 200 already: run it again after the cause is fixed",
 	},
+	"glossary_get": {
+		rows:   "terms",
+		stable: []string{"count", "terms"},
+		hint:   "give term to read one word",
+	},
 	"hosts_list": {
 		rows:      "hosts",
 		untrusted: []string{"hosts[].label", "hosts[].role", "hosts[].timeZone", "hosts[].runtime"},

@@ -175,6 +175,7 @@ var stableTypes = map[string]map[string]any{
 		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
+	"glossary_get":  {"count": jsonType("integer"), "terms": jsonType("array")},
 	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
 	"cases_health": {
 		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
