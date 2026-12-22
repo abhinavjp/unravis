@@ -7,7 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { buildPaths } from './lib/paths.mjs';
-import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld } from './lib/release-stall.mjs';
+import { addPacket } from './lib/packets.mjs';
+import { buildPacket, REFUSAL_COOLDOWN_MS } from '../../release/rc-cadence.mjs';
+import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld, SUPERSEDE_COOLDOWN } from './lib/release-stall.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
 const MIN = 60_000; const HOUR = 60 * MIN;
@@ -24,7 +26,7 @@ function git(cwd, args, date) {
 }
 
 // One world: an origin repo with a develop branch and an rc tag, a clone (the "main checkout"), the slot folder, the factory state folder.
-function world(t, { tagAgeH = 30, commits = ['docs'] } = {}) {
+function world(t, { tagAgeH = 30, commits = ['docs'], commitAgeH = 1 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'release-stall-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const w = { root, now: T0, executed: [], ghGreen: null, merged: {}, taskState: 'Ready', lockHeld: false };
@@ -42,7 +44,7 @@ function world(t, { tagAgeH = 30, commits = ['docs'] } = {}) {
     for (let i = 0; i < n; i++) {
       const file = kind === 'docs' ? `docs/n${Math.random()}.md` : kind === 'test' ? `internal/t${Math.random()}_test.go` : `internal/p${Math.random()}.go`;
       fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true }); fs.writeFileSync(path.join(work, file), 'x\n');
-      git(work, ['add', '.']); git(work, ['commit', '-q', '-m', kind], T0 - HOUR);
+      git(work, ['add', '.']); git(work, ['commit', '-q', '-m', kind], T0 - commitAgeH * HOUR);
     }
     git(work, ['push', '-q', 'origin', 'develop']);
     return git(work, ['rev-parse', 'HEAD']);
@@ -77,16 +79,34 @@ function world(t, { tagAgeH = 30, commits = ['docs'] } = {}) {
   return w;
 }
 
+const root = path.resolve(here, '..', '..', '..');
+// A schema-valid rc packet (the one the slot freezes: buildPacket + addPacket) whose first step is escalated, so advancePackets rewrites its
+// progress.json on every act pass but starts nothing. All content times are `at`.
+function openPacket(w, letter, at, status = 'escalated') {
+  const sha = letter.repeat(40);
+  const packet = buildPacket({ sha, previous: 'v0.1.0-rc.97', workTree: root, now: new Date(at) });
+  const dir = addPacket(w.p('state', 'packets'), packet);
+  const step = { status, attempts: 1, runs: 1, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: 'snapshot ended unknown', evidence: null, startedAt: iso(at) };
+  w.json(path.join(dir, 'progress.json'), { schema: 1, id: packet.id, steps: { snapshot: step }, history: [{ at: iso(at), step: 'snapshot', text: 'started' }] });
+  w.packetId = packet.id;
+  return dir;
+}
+function superseded(w, letter, at) {
+  const dir = openPacket(w, letter, at - HOUR, 'escalated');
+  const p = JSON.parse(fs.readFileSync(path.join(dir, 'progress.json'), 'utf8'));
+  w.json(path.join(dir, 'progress.json'), { ...p, supersededAt: iso(at), superseded: { step: 'promote', fingerprint: 'f' } });
+}
+
 test('stalled develop with a failing slot raises one episode per cause, never one per pass, and recovery clears it', async (t) => {
-  const w = world(t, { tagAgeH: 30, commits: ['docs', 'product'] });
-  w.auto(); w.status(); w.taskState = 'Running'; // running: the trigger stays out of this test
+  const w = world(t, { tagAgeH: 30, commits: ['docs', 'product'], commitAgeH: 26 });
+  w.auto(); w.status(); w.taskState = 'Disabled'; // not running (a running slot suppresses the age episode); disabled keeps the trigger out of this test
   const first = await w.pass();
   const ids = w.stalls(first).map((e) => e.id).sort();
   assert.deepEqual(ids, ['rcstall:age', 'rcstall:repeat']);
   const age = w.stalls(first).find((e) => e.id === 'rcstall:age');
   assert.equal(age.class, 'release-stalled');
   assert.match(age.evidence[0], /^cause class: recoverable$/u);
-  assert.match(age.evidence.join('\n'), /v0\.1\.0-rc\.97 was cut 3\d h ago.*1 product file/u);
+  assert.match(age.evidence.join('\n'), /product work has waited 2\d(\.\d)? h since v0\.1\.0-rc\.97 .*tag cut 3\d(\.\d)? h ago.*1 product file/u);
   assert.match(age.evidence.join('\n'), /status\.json: outcome failed .*unchanged since .*3 slots: promote refused/u);
   assert.match(age.suggestedAction, /rc-slot\.log/u);
   const since = age.since;
@@ -107,7 +127,7 @@ test('stalled develop with a failing slot raises one episode per cause, never on
 });
 
 test('a skipped slot is only an episode while product commits wait; docs-only develop raises nothing and starts nothing', async (t) => {
-  const w = world(t, { tagAgeH: 30, commits: ['docs', 'test'] });
+  const w = world(t, { tagAgeH: 30, commits: ['docs', 'test'], commitAgeH: 26 });
   w.auto(); w.status({ outcome: 'skipped', reason: 'only docs/tests changed since v0.1.0-rc.97', repeats: 9 });
   w.ghGreen = git(w.repo, ['rev-parse', 'origin/develop']);
   const r = await w.pass();
@@ -115,32 +135,80 @@ test('a skipped slot is only an episode while product commits wait; docs-only de
   assert.deepEqual(w.executed, [], 'a docs-only develop never starts the slot');
   w.commit('product');
   w.ghGreen = git(w.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0];
+  w.taskState = 'Disabled';
   const r2 = await w.pass();
   assert.deepEqual(w.stalls(r2).map((e) => e.id).sort(), ['rcstall:age', 'rcstall:repeat']);
 });
 
-test('rc packet without progress for over 4 h raises an episode; a moving one does not; the dashboard-visible text names the action', async (t) => {
+test('rc packet without progress (by content) for over 4 h raises an episode although the watchdog rewrites progress.json every pass', async (t) => {
   const w = world(t, { tagAgeH: 1, commits: ['product'] });
-  w.auto(); w.status({ outcome: 'busy', reason: 'rc packet in progress', repeats: 1 }); w.taskState = 'Running';
-  const dir = w.p('state', 'packets', 'rc-0-1-0-rc-98-abcdef1');
-  w.json(path.join(dir, 'packet.json'), { schema: 1, id: 'rc-0-1-0-rc-98-abcdef1', rcCadence: { version: '0.1.0-rc.98', sha: 'abcdef1' }, steps: [{ name: 'promote' }] });
-  w.json(path.join(dir, 'progress.json'), { steps: { promote: { status: 'escalated', reason: 'promote ended unknown' } } });
-  const old = new Date(w.now - 5 * HOUR);
-  for (const f of ['packet.json', 'progress.json']) fs.utimesSync(path.join(dir, f), old, old);
+  w.auto(); w.status({ outcome: 'failed', reason: 'rc packet needs a person', repeats: 1 }); w.taskState = 'Disabled';
+  const dir = openPacket(w, 'c', w.now - 5 * HOUR);
+  const before = fs.statSync(path.join(dir, 'progress.json')).mtimeMs;
   const r = await w.pass();
-  const row = w.stalls(r).find((e) => e.id === 'rcstall:packet:rc-0-1-0-rc-98-abcdef1');
-  assert.ok(row);
+  const after = fs.statSync(path.join(dir, 'progress.json')).mtimeMs;
+  assert.ok(after > before, 'advancePackets rewrote progress.json in this pass (a valid packet), so its file time is no evidence of progress');
+  const row = w.stalls(r).find((e) => e.id === `rcstall:packet:${w.packetId}`);
+  assert.ok(row, 'raised from content times, not file times');
   assert.match(row.evidence[0], /cause class: permanent/u);
   assert.match(row.evidence[1], /no progress .* for 5 h/u);
-  assert.match(row.suggestedAction, /packet\.mjs status rc-0-1-0-rc-98-abcdef1/u);
-  const fresh = new Date(w.now - 10 * MIN);
-  fs.utimesSync(path.join(dir, 'progress.json'), fresh, fresh);
-  assert.deepEqual(w.stalls(await w.pass()), []);
+  assert.match(row.suggestedAction, new RegExp(`packet\\.mjs status ${w.packetId}`, 'u'));
+  for (let i = 0; i < 3; i++) { w.now += 10 * MIN; assert.ok(w.stalls(await w.pass()).some((e) => e.id === `rcstall:packet:${w.packetId}`), 'still raised after repeated passes'); }
+  // real progress: the step starts again (content changes)
+  const p = JSON.parse(fs.readFileSync(path.join(dir, 'progress.json'), 'utf8'));
+  p.steps.snapshot.startedAt = iso(w.now - 10 * MIN); p.history.push({ at: iso(w.now - 10 * MIN), step: 'snapshot', text: 'retry' });
+  w.json(path.join(dir, 'progress.json'), p);
+  assert.deepEqual(w.stalls(await w.pass()).filter((e) => e.id.startsWith('rcstall:packet')), []);
+});
+
+test('superseded packet: stuck only while no newer rc packet was frozen; age is measured from the product work; a running slot, the designed skip and a failed fetch raise nothing', async (t) => {
+  const w = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w.auto(); w.status({ outcome: 'skipped', reason: 'waiting', repeats: 1 }); w.taskState = 'Disabled';
+  superseded(w, 'd', w.now - 6 * HOUR);
+  assert.ok(w.stalls(await w.pass()).some((e) => e.id.startsWith('rcstall:packet:')), 'no newer packet: stuck');
+  const w2 = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w2.auto(); w2.status({ outcome: 'skipped', reason: 'waiting', repeats: 1 }); w2.taskState = 'Disabled';
+  superseded(w2, 'd', w2.now - 6 * HOUR);
+  const fresh = openPacket(w2, 'e', w2.now - 2 * HOUR, 'done'); // a newer packet was frozen after it and has since completed
+  const p = JSON.parse(fs.readFileSync(path.join(fresh, 'progress.json'), 'utf8')); w2.json(path.join(fresh, 'progress.json'), { ...p, completedAt: iso(w2.now - HOUR) });
+  assert.deepEqual(w2.stalls(await w2.pass()).filter((e) => e.id.startsWith('rcstall:packet')), [], 'recovered: a newer packet exists');
+  // age counts from the product commit, not from an old tag
+  const w3 = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 2 });
+  w3.auto(); w3.status({ outcome: 'skipped', reason: 'waiting', repeats: 1 }); w3.taskState = 'Disabled';
+  assert.deepEqual(w3.stalls(await w3.pass()), [], 'the tag is 30 h old but the product work only 2 h');
+  // running slot, lock held, designed skip
+  const w4 = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w4.auto(); w4.status({ outcome: 'failed', reason: 'x', repeats: 5 });
+  w4.taskState = 'Running'; assert.equal(w4.stalls(await w4.pass()).some((e) => e.id === 'rcstall:age'), false, 'slot task running');
+  w4.taskState = 'Disabled'; w4.lockHeld = true; assert.equal(w4.stalls(await w4.pass()).some((e) => e.id === 'rcstall:age'), false, 'slot lock held'); w4.lockHeld = false;
+  assert.equal(w4.stalls(await w4.pass()).some((e) => e.id === 'rcstall:age'), true);
+  w4.status({ outcome: 'skipped', reason: 'Nothing a person can see has changed since v0.1.0-rc.97; no release cut.', repeats: 9 });
+  assert.deepEqual(w4.stalls(await w4.pass()), [], 'the designed skip is exempt from both episodes');
+  // a failed git fetch is unknown, never a judgement on stale refs
+  const exec = (cmd, args, o) => (args.includes('fetch') ? Promise.resolve({ code: 1, out: '' }) : run(cmd, args, o));
+  assert.equal(await gitFacts({ repo: w4.repo, exec })(), null);
+});
+
+test('run(): a hung git whose wrapper dies but whose child keeps stdout open ends at the timeout and the process tree is killed', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hang-')); t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const pidFile = path.join(dir, 'pid');
+  const child = `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000)`;
+  const parent = `require('child_process').spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { stdio: ['ignore', 'inherit', 'ignore'] }); setInterval(() => {}, 1000)`;
+  const started = Date.now();
+  const r = await run(process.execPath, ['-e', parent], { timeout: 800 });
+  assert.equal(r.timedOut, true); assert.ok(Date.now() - started < 5000, 'returned at the timeout, not when the pipe closed');
+  let pid = null;
+  for (let i = 0; i < 20 && !pid; i++) { try { pid = Number(fs.readFileSync(pidFile, 'utf8')); } catch { await new Promise((r2) => setTimeout(r2, 100)); } }
+  if (process.platform === 'win32' && pid) {
+    let alive = true;
+    for (let i = 0; i < 30 && alive; i++) { try { process.kill(pid, 0); await new Promise((r2) => setTimeout(r2, 100)); } catch { alive = false; } }
+    assert.equal(alive, false, 'the grandchild was killed with the tree');
+  }
 });
 
 test('approval-dependent causes say what the owner must do: automatic rc off, and a hold', async (t) => {
-  const w = world(t, { tagAgeH: 30, commits: ['product'] });
-  w.status({ outcome: 'off', reason: 'automatic rc is off', repeats: 1 }); w.auto(false); w.taskState = 'Running';
+  const w = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w.status({ outcome: 'off', reason: 'automatic rc is off', repeats: 1 }); w.auto(false); w.taskState = 'Disabled';
   let r = await w.pass();
   const age = w.stalls(r).find((e) => e.id === 'rcstall:age');
   assert.match(age.evidence[0], /approval-dependent/u); assert.match(age.suggestedAction, /rc-auto\.json/u);
@@ -182,22 +250,26 @@ test('trigger: starts the existing task once per new green commit, within cooldo
   w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the window rolls');
 });
 
-test('trigger: notes pull request merged, and a superseded packet whose cooldown elapsed', async (t) => {
-  const w = world(t, { tagAgeH: 3, commits: ['product'] });
-  w.auto(); w.ghGreen = git(w.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0];
-  w.status({ outcome: 'skipped', reason: "What's new notes for 0.1.0-rc.98: pull request whatsnew/0.1.0-rc.98 opened", repeats: 1, gSha: w.ghGreen });
-  await w.pass(); assert.equal(w.executed.length, 0, 'green sha unchanged and the notes are not merged: nothing changed');
-  w.merged['0.1.0-rc.98'] = w.now - 5 * MIN; w.now += MIN;
-  const r = await w.pass(); assert.equal(w.executed.length, 1); assert.match(r.actions.at(-1).result, /notes-merged: 0\.1\.0-rc\.98/u);
-  // superseded packet: waits out the cooldown, then one start
+test('trigger: a superseded packet waits out the refusal cooldown (60 min, as rc-cadence), then one start', async (t) => {
+  assert.equal(SUPERSEDE_COOLDOWN, REFUSAL_COOLDOWN_MS, 'the one-shot start must not be spent before the slot may freeze the same commit again');
   const w2 = world(t, { tagAgeH: 3, commits: ['product'] });
-  w2.auto(); w2.ghGreen = git(w2.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0]; w2.status({ outcome: 'failed', reason: 'x', repeats: 1, gSha: w2.ghGreen, at: iso(w2.now - HOUR) });
-  const dir = w2.p('state', 'packets', 'rc-0-1-0-rc-98-abcdef1');
-  w2.json(path.join(dir, 'packet.json'), { rcCadence: { version: '0.1.0-rc.98', sha: 'abcdef1' }, steps: [{ name: 'promote' }] });
-  w2.json(path.join(dir, 'progress.json'), { supersededAt: iso(w2.now - 5 * MIN), steps: {} });
+  w2.auto(); w2.ghGreen = git(w2.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0]; w2.status({ outcome: 'failed', reason: 'x', repeats: 1, gSha: w2.ghGreen, at: iso(w2.now - 2 * HOUR) });
+  superseded(w2, 'a', w2.now - 5 * MIN);
   await w2.pass(); assert.equal(w2.executed.length, 0, 'cooldown not elapsed');
+  w2.now += 40 * MIN; await w2.pass(); assert.equal(w2.executed.length, 0, '45 min is not 60');
   w2.now += 20 * MIN; const r2 = await w2.pass(); assert.equal(w2.executed.length, 1); assert.match(r2.actions.at(-1).result, /superseded-cooldown/u);
   w2.now += 25 * MIN; await w2.pass(); assert.equal(w2.executed.length, 1, 'once per superseded packet');
+});
+
+test('a stopped rc packet is closed, not a global owner stop: the trigger still works (live state of rc-0-1-0-rc-98-f746141)', async (t) => {
+  const w = world(t, { tagAgeH: 3, commits: ['product'] });
+  w.auto(); w.status({ outcome: 'failed', reason: 'rc packet needs a person', repeats: 1, gSha: 'old' });
+  w.ghGreen = git(w.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0];
+  const dir = openPacket(w, 'b', w.now - 9 * HOUR, 'escalated');
+  fs.writeFileSync(path.join(dir, 'stop'), '');
+  const r = await w.pass();
+  assert.equal(w.executed.length, 1, 'the stop file ends that packet only');
+  assert.doesNotMatch(JSON.stringify(w.stalls(r)), /owner lifts/u);
 });
 
 test('the slot lock probe sees a real exclusive hold (Windows) and a free file', { skip: process.platform !== 'win32' }, async (t) => {
@@ -226,7 +298,7 @@ $p = @(${paths.map((x) => `'${x.replaceAll('\\', '\\\\')}'`).join(',')})
 ($p | ForEach-Object { [string](Test-ProductPath $_) }) -join ','
 Get-LastReleaseTag @(${tags.map((x) => `'${x}'`).join(',')})`;
   const r = spawnSync('pwsh', ['-NoProfile', '-Command', ps], { encoding: 'utf8' });
-  if (r.error || r.status !== 0) return; // no pwsh here: the rule is still covered by the explicit list below
+  assert.ok(!r.error && r.status === 0, `pwsh could not run the slot functions: ${r.error ?? r.stderr}`);
   const [flags, tag] = r.stdout.trim().split(/\r?\n/u);
   assert.equal(flags, paths.map((x) => (isProductPath(x) ? 'True' : 'False')).join(','));
   assert.equal(tag, lastReleaseTag(tags)); assert.equal(tag, 'v0.1.1-rc.1');

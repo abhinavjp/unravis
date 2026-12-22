@@ -11,9 +11,9 @@ closed (and kept in `watchdog.json` history) the first pass the fact is gone. Sh
 
 | Id | Raised when | Notes |
 |---|---|---|
-| `rcstall:age` | newest release tag older than 12 h and `origin/develop` holds product files since it | product rule = `Test-ProductPath` in the slot (a test compares both on a path list); tag order = `Get-LastReleaseTag` |
+| `rcstall:age` | product work has waited over 12 h: counted from the later of the newest tag and the oldest product commit after it; not raised while the slot task or lock runs, an rc packet moves, or the slot gave the designed skip "Nothing a person can see has changed" | product rule = `Test-ProductPath` in the slot (a test compares both on a path list); tag order = `Get-LastReleaseTag` |
 | `rcstall:repeat` | slot `status.json` shows `failed` 3+ times unchanged (`repeats`, `since`), or `skipped` 3+ times while product files wait | `skipped` with only docs/tests waiting is normal and never raised |
-| `rcstall:packet:<id>` | an open or escalated rc packet, or a superseded one with no newer packet, shows no progress for 4 h | progress = `progress.json`, `packet.json`, the step job's heartbeat and log |
+| `rcstall:packet:<id>` | an open or escalated rc packet, or a superseded one with no newer packet frozen since, shows no progress for 4 h | progress is read from content (step `startedAt`/`resumedAt`, evidence `finishedAt`, newest history line, `frozenAt`, the job's heartbeat and log), never file times: the watchdog rewrites `progress.json` every pass; a packet's own `stop` file closes that packet only |
 
 Each episode's evidence starts with `cause class: <transient|recoverable|approval-dependent|permanent>` (taxonomy in `DURABLE-DEVELOPMENT.md`),
 then the real facts with file names (the status.json line, the last `rc-slot.log` line), and `suggestedAction` is the exact next step. Approval-
@@ -23,14 +23,15 @@ read the pass reports `unknown: release facts` and keeps earlier episodes untouc
 ## Slot trigger
 
 When the pass sees the slot idle it starts the existing task `Unravis rc slot` through the allowlisted `Start-ScheduledTask` executor (`actions.mjs`),
-once per distinct change, when ALL hold: `rc-auto.json` says `enabled: true`; no owner stop (`rcslot\stop` file, an active Home Stretch hold for
-unravis/all, an rc packet `stop` file); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 8 per 24 h.
+once per distinct change, when ALL hold: `rc-auto.json` says `enabled: true`; no owner stop (`rcslot\stop` file, or an active Home Stretch hold for
+unravis/all); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 8 per 24 h.
 Precondition (each fires once per key; keys and every start with its reason are in `factory\rc-trigger.json`):
 
 - `new-green-sha`: the newest green `ci.yml` develop push run differs from the slot's last `gSha` and holds product files since the last tag
   (docs/tests-only develop never starts it);
-- `notes-merged`: the `whatsnew/<version>` pull request the slot waits on merged after the slot's last run;
-- `superseded-cooldown`: a packet was superseded, 20 min passed and the slot has not run since.
+- `superseded-cooldown`: a packet was superseded, 60 min passed (= `REFUSAL_COOLDOWN_MS` in `rc-cadence.mjs`, asserted by a test) and the slot has not run since.
+
+The notes pull request merging is not a separate trigger: the freeze needs a green commit that contains it, which `new-green-sha` catches. A git command that hangs is killed with its process tree at 30 s; a failed `git fetch` makes the facts unknown.
 
 A dry run (`watchdog.mjs` without `--act`) reports `would run (<reason>)` and writes nothing. The installer passes `--rcslot-dir`; without it
 the whole feature is off.
@@ -38,7 +39,7 @@ the whole feature is off.
 ## Dashboard
 
 The rc panel reads `rcslot\status.json` and the `rcstall:*` episodes in `escalation.json`: health `failed` and "not ready" / "RELEASE STALLED"
-wording while the slot's last outcome is `failed` or an episode is open; new mandatory gate `slot-outcome` (unknown when `status.json` is missing).
+wording while the slot's last outcome is `failed` or an episode is open; new mandatory gate `slot-outcome` (unknown when `status.json` is missing or `escalation.json` is missing or older than 30 min).
 
 ## Not proven here
 

@@ -110,10 +110,13 @@ async function observe(paths, now, probes) {
   // Release stalled (age, repeated slot failure, packet without progress): deterministic facts from the slot's own files and git.
   let rcTask;
   if (paths.rcslotDir) {
+    const slotTask = (tasks ?? []).find((t) => t?.name === RC_SLOT_TASK);
+    rcTask = tasks === null ? undefined : (slotTask?.state ?? null);
+    const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
     try {
       const stall = await detectReleaseStall({
         rcslotDir: paths.rcslotDir, packetsDir, jobsDir, ciStore: paths.ciStore, now,
-        facts: probes.rcFacts ?? (paths.releaseRepo ? gitFacts({ repo: paths.releaseRepo }) : null),
+        facts: probes.rcFacts ?? null, slotRunning: slotRunning(),
       });
       for (const row of stall.rows) rows.set(row.id, row);
       unknown.push(...stall.unknown);
@@ -122,8 +125,6 @@ async function observe(paths, now, probes) {
       unknown.push('unknown: release stall check failed');
       unknownKinds.add('rcstall');
     }
-    const task = (tasks ?? []).find((t) => t?.name === RC_SLOT_TASK);
-    rcTask = tasks === null ? undefined : (task?.state ?? null);
   }
   for (const row of classifyTasks((tasks ?? []).filter((task) => names.includes(task?.name)), now, probes.housekeeping)) {
     rows.set(row.id, row);
@@ -221,6 +222,8 @@ export async function runWatchdog(paths, options = {}) {
   const generatedAt = iso(now);
   const base = { schema: 1, host: paths.hostDomain, generatedAt };
   const probes = { lookupWindows, checkHub, housekeeping: HOUSEKEEPING, ...options };
+  // ONE facts reader per pass: git and gh are asked once, by the detector and the trigger alike.
+  if (!probes.rcFacts && paths.rcslotDir && paths.releaseRepo) probes.rcFacts = gitFacts({ repo: paths.releaseRepo });
   // A manual dry-run never touches the state or escalation view of the scheduled --act run.
   const suffix = paths.act ? '' : '.dryrun';
   const stateFile = path.join(paths.stateDir, `watchdog${suffix}.json`);
@@ -295,8 +298,8 @@ export async function runWatchdog(paths, options = {}) {
         const trigger = readTriggerState(triggerFile);
         const plan = await planSlotStart({
           rcslotDir: paths.rcslotDir, packetsDir: path.join(paths.stateDir, 'packets'), jobsDir: path.join(paths.stateDir, 'jobs'),
-          ciStore: paths.ciStore, now, taskState: rcTask, lockHeld: (options.slotLockHeld ?? slotLockHeld)(paths.rcslotDir),
-          facts: options.rcFacts ?? (paths.releaseRepo ? gitFacts({ repo: paths.releaseRepo }) : null), trigger,
+          ciStore: paths.ciStore, now, taskState: rcTask, lockHeld: (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir),
+          facts: probes.rcFacts ?? null, trigger,
         });
         const command = startTaskName(RC_SLOT_TASK);
         if (plan.start && !paths.act) actions.push({ command, result: `would run (${plan.reason})` });

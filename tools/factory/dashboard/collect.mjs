@@ -926,6 +926,7 @@ async function rc(ctx) {
   const slotAt = slotInfo ? ms(slotInfo.at) : null;
   const slotFailing = Boolean(slotInfo && slotInfo.outcome === 'failed');
   const esc = readOpt(path.join(ctx.factoryDir, 'escalation.json'));
+  const escAt = esc ? ms(esc.generatedAt) : null; const escStale = escAt === null || now - escAt > 30 * 60_000; // the episodes are only as fresh as the watchdog's last pass
   const stalls = (Array.isArray(esc?.open) ? esc.open : []).filter((e) => String(e.id).startsWith('rcstall:')).map((e) => ({ id: safe(e.id, 60), since: ms(e.since), cause: safe((e.evidence ?? [])[0], 60), evidence: safe((e.evidence ?? [])[1], 200), action: safe(e.suggestedAction, 200) }));
   const slotNote = slotInfo ? `rc slot last said ${slotInfo.outcome}${slotInfo.repeats > 1 ? ` ${slotInfo.repeats} times unchanged since ${slotInfo.since}` : ''}: ${slotInfo.reason}` : 'rc slot status.json missing';
   // The mandatory release gates: what really refuses a release (Invoke-RcSlot.ps1, Promote-Develop.ps1, Release.ps1). Everything else
@@ -936,7 +937,7 @@ async function rc(ctx) {
     { id: 'auto', scope: 'next', name: 'Automatic release is on', source: 'rc-auto.json, read by Invoke-RcSlot.ps1 (BL-1214)', state: oldSlot ? 'fail' : auto ? 'pass' : 'fail', detail: why },
     { id: 'slot', scope: 'next', name: 'The rc slot task will run', source: `task "${RC_SLOT_TASK}"`, state: taskError ? 'unknown' : task && task.state !== 'Disabled' && task.nextRun !== null ? 'pass' : 'fail', detail: taskError ?? (task ? `${task.state}${task.nextRun ? `, next run ${new Date(task.nextRun).toISOString()}` : ', no next run'}` : 'not installed') },
     { id: 'hold', scope: 'cut', name: 'No hold covers Unravis', source: 'Home Stretch holds.json, checked by Promote-Develop.ps1 step 0', state: holdsError ? 'unknown' : holds.length ? 'fail' : 'pass', detail: holdsError ?? (holds.length ? holds.map((h) => h.reason).join('; ') : 'no active hold') },
-    { id: 'slot-outcome', scope: 'cut', name: 'The rc slot is not failing and no release-stalled episode is open', source: 'rcslot/status.json, factory/escalation.json (rcstall:*)', state: !slotInfo ? 'unknown' : slotFailing || stalls.length ? 'fail' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : slotNote },
+    { id: 'slot-outcome', scope: 'cut', name: 'The rc slot is not failing and no release-stalled episode is open', source: 'rcslot/status.json, factory/escalation.json (rcstall:*)', state: slotFailing || stalls.length ? 'fail' : !slotInfo || escStale ? 'unknown' : 'pass', detail: stalls.length ? stalls.map((x) => `${x.id}: ${x.evidence}`).join(' | ') : escStale && slotInfo && !slotFailing ? `${slotNote}; watchdog escalation.json is missing or older than 30 min, so open episodes are not known` : slotNote },
     { id: 'packet', scope: 'cut', name: 'No rc packet needs a person', source: 'factory/packets rc-*', state: open.some((p) => p.needsPerson) ? 'fail' : 'pass', detail: open.length ? open.map((p) => `${p.id}: ${p.status}`).join('; ') : 'no open rc packet' },
   ];
   const sinceHours = Math.round(((now - ms(latest.publishedAt)) / HOUR) * 10) / 10;

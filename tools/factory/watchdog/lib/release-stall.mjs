@@ -19,7 +19,9 @@ export const REPEAT_LIMIT = 3;
 export const START_COOLDOWN = 20 * MINUTE;
 export const START_DAILY_CAP = 8;
 const DAY = 24 * 60 * MINUTE;
-const SUPERSEDE_COOLDOWN = START_COOLDOWN;
+// Equal to REFUSAL_COOLDOWN_MS in tools/release/rc-cadence.mjs (a test asserts it): before that the slot would still refuse to freeze the same commit.
+export const SUPERSEDE_COOLDOWN = 60 * MINUTE;
+const DESIGNED_SKIP = /Nothing a person can see has changed/iu;
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, '')); } catch { return null; } };
 const mtime = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return null; } };
@@ -57,15 +59,26 @@ export function lastReleaseTag(tags) {
   return best?.tag ?? null;
 }
 
+// A hung child (git behind the Git\cmd wrapper keeps stdout open after the wrapper dies) must not hold the watchdog pass: at the timeout the answer
+// is given at once, the pipes are destroyed and the whole process tree is killed.
 export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
   return new Promise((resolve) => {
     let out = '';
+    let done = false;
     let child;
-    try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { resolve({ code: -1, out: '' }); return; }
-    const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } }, timeout);
+    const finish = (value) => { if (!done) { done = true; clearTimeout(timer); resolve(value); } };
+    const timer = setTimeout(() => {
+      try { child.stdout.destroy(); } catch { /* closed */ }
+      if (process.platform === 'win32' && child?.pid) {
+        try { spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' }).on('error', () => {}); } catch { /* gone */ }
+      }
+      try { child.kill('SIGKILL'); } catch { /* gone */ }
+      finish({ code: -1, out: '', timedOut: true });
+    }, timeout);
+    try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
     child.stdout.on('data', (chunk) => { if (out.length < 400_000) out += chunk; });
-    child.on('error', () => { clearTimeout(timer); resolve({ code: -1, out: '' }); });
-    child.on('close', (code) => { clearTimeout(timer); resolve({ code: code ?? -1, out }); });
+    child.on('error', () => finish({ code: -1, out: '' }));
+    child.on('close', (code) => finish({ code: code ?? -1, out }));
   });
 }
 
@@ -74,7 +87,8 @@ export function gitFacts({ repo, ghRepo = 'abhinavjp/unravis', exec = run }) {
   let memo;
   const git = (...args) => exec('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', repo, ...args]);
   const load = async () => {
-    await git('fetch', '--quiet', '--tags', '--force', 'origin');
+    // A failed fetch means the refs may be stale: the answer is unknown, never a judgement on old refs.
+    if ((await git('fetch', '--quiet', '--tags', '--force', 'origin')).code !== 0) return null;
     const tags = await git('tag', '--list', 'v*');
     const tag = tags.code === 0 ? lastReleaseTag(tags.out.split(/\r?\n/u)) : null;
     if (!tag) return null;
@@ -88,6 +102,14 @@ export function gitFacts({ repo, ghRepo = 'abhinavjp/unravis', exec = run }) {
     };
     const developProducts = await products(tip.out.trim());
     if (developProducts === null) return null;
+    // When product work started waiting: the committer time of the oldest commit after the tag that changes a product file.
+    const log = await git('-c', 'core.quotepath=off', 'log', '--reverse', '--no-renames', '--name-only', '--format=%x01%cI', `${tag}..${tip.out.trim()}`);
+    if (log.code !== 0) return null;
+    let firstProductAt = null;
+    for (const chunk of log.out.split('\x01').slice(1)) {
+      const [stamp, ...files] = chunk.split(/\r?\n/u);
+      if (files.some(isProductPath)) { firstProductAt = time(stamp.trim()); break; }
+    }
     const green = async () => {
       const r = await exec('gh', ['run', 'list', '-R', ghRepo, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--status', 'completed', '--limit', '30', '--json', 'databaseId,headSha,conclusion']);
       try {
@@ -96,17 +118,13 @@ export function gitFacts({ repo, ghRepo = 'abhinavjp/unravis', exec = run }) {
       } catch { return null; }
     };
     return {
-      tag, tagAt, developTip: tip.out.trim(), developProducts, productsAt: products, green,
-      whatsnewMerged: async (version) => {
-        const r = await exec('gh', ['pr', 'list', '-R', ghRepo, '--head', `whatsnew/${version}`, '--state', 'merged', '--limit', '1', '--json', 'mergedAt']);
-        try { return time(JSON.parse(r.out)[0]?.mergedAt); } catch { return null; }
-      },
+      tag, tagAt, firstProductAt, developTip: tip.out.trim(), developProducts, productsAt: products, green
     };
   };
   return () => (memo ??= load().catch(() => null));
 }
 
-// Owner stop or hold: a stop file in the slot folder, a Home Stretch hold that covers Unravis, or any rc packet with its own stop file.
+// Owner stop or hold: a stop file in the slot folder, or a Home Stretch hold that covers Unravis.
 export function ownerStop({ rcslotDir, ciStore, packetsDir, now }) {
   if (fs.existsSync(path.join(rcslotDir, 'stop'))) return `owner stop file ${path.join(rcslotDir, 'stop')}`;
   const holds = ciStore ? readJson(path.join(ciStore, 'holds.json'))?.holds : null;
@@ -114,9 +132,7 @@ export function ownerStop({ rcslotDir, ciStore, packetsDir, now }) {
     const start = time(h.start); const end = h.end ? time(h.end) : null;
     if (['unravis', 'all'].includes(String(h.project).toLowerCase()) && !h.liftedAt && start !== null && start <= now && (end === null || end > now)) return `hold ${one(h.id, 40)} (${one(h.reason, 80)})`;
   }
-  for (const id of safeDir(packetsDir).filter((n) => /^rc-[a-z0-9-]+$/u.test(n))) {
-    if (fs.existsSync(path.join(packetsDir, id, 'stop')) && !readJson(path.join(packetsDir, id, 'progress.json'))?.completedAt) return `owner stop on packet ${id}`;
-  }
+  // A packet's own stop file ends that packet only (the slot and rc-cadence treat it as closed); it is not a global stop.
   return null;
 }
 const safeDir = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
@@ -133,7 +149,9 @@ export function slotLockHeld(rcslotDir) {
   try { fs.closeSync(fs.openSync(file, 'r+')); return false; } catch (error) { return ['EBUSY', 'EPERM', 'EACCES'].includes(error.code); }
 }
 
-// Every rc packet with its last sign of progress: progress.json, the step's job folder (heartbeat, log) and the packet files.
+// Every rc packet with its last sign of progress, read from CONTENT: the watchdog rewrites progress.json on every --act pass, so its file time
+// proves nothing. Progress = a step's startedAt/resumedAt/interruption, evidence finishedAt, the newest history line, the packet's frozenAt, and
+// the step job's own heartbeat and log (written by the job, not by the pass).
 export function rcPackets(packetsDir, jobsDir) {
   const out = [];
   for (const id of safeDir(packetsDir).filter((n) => /^rc-[a-z0-9-]+$/u.test(n))) {
@@ -141,17 +159,20 @@ export function rcPackets(packetsDir, jobsDir) {
     const packet = readJson(path.join(dir, 'packet.json'));
     if (!packet?.rcCadence) continue;
     const progress = readJson(path.join(dir, 'progress.json'));
-    const times = [mtime(path.join(dir, 'progress.json')), mtime(path.join(dir, 'packet.json'))];
+    const frozenAt = time(packet.rcCadence.frozenAt);
+    const times = [frozenAt, time(progress?.completedAt), time(progress?.supersededAt)];
+    for (const h of Array.isArray(progress?.history) ? progress.history.slice(-5) : []) times.push(time(h?.at));
     for (const s of Object.values(progress?.steps ?? {})) {
+      times.push(time(s?.startedAt), time(s?.resumedAt), time(s?.lastInterruption?.at), time(s?.evidence?.finishedAt));
       if (!s?.jobId || !/^[\w.-]+$/u.test(s.jobId)) continue;
-      for (const f of ['heartbeat.json', 'log.txt', 'job.json']) times.push(mtime(path.join(jobsDir, s.jobId, f)));
+      for (const f of ['heartbeat.json', 'log.txt']) times.push(mtime(path.join(jobsDir, s.jobId, f)));
     }
     const steps = (packet.steps ?? []).map((s) => ({ name: s.name, ...(progress?.steps?.[s.name] ?? { status: 'pending' }) }));
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
     out.push({
       id, version: String(packet.rcCadence.version ?? ''), step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
-      stopped: fs.existsSync(path.join(dir, 'stop')), completed: Boolean(progress?.completedAt),
+      stopped: fs.existsSync(path.join(dir, 'stop')), completed: Boolean(progress?.completedAt), frozenAt,
       supersededAt: progress?.supersededAt ? time(progress.supersededAt) : null,
       lastProgress: Math.max(0, ...times.filter((t) => t !== null)) || null,
     });
@@ -179,7 +200,7 @@ function causeOf({ slot, auto, stopped }) {
   return { cause: 'transient', next: 'No action: the slot is waiting on a gate (green CI, notes pull request, release lock). If this episode does not clear within a day it is a permanent fault: read rc-slot.log.' };
 }
 
-export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts }) {
+export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, slotRunning = false }) {
   const rows = [];
   const unknown = [];
   const slot = readSlot(rcslotDir);
@@ -194,15 +215,22 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
   const slotEvidence = s ? `${slot.file}: outcome ${one(s.outcome, 20)} at ${one(s.at, 30)}${s.repeats > 1 ? `, unchanged since ${one(s.since, 30)}, ${s.repeats} slots` : ''}: ${one(s.reason)}` : `${slot.file} is missing or unreadable`;
   const next = causeOf({ slot, auto, stopped });
 
+  const packets = rcPackets(packetsDir, jobsDir);
+  const open = openOf(packets);
+  const moving = open.some((p) => p.lastProgress !== null && now - p.lastProgress <= PACKET_LIMIT);
+  const designedSkip = DESIGNED_SKIP.test(String(s?.reason ?? ''));
   if (f) {
     const waiting = f.developProducts.length;
-    const age = now - f.tagAt;
-    if (age > AGE_LIMIT && waiting > 0) {
+    // How long product work has waited: from the later of the tag and the oldest product commit after it (a tag cut long ago with product work
+    // that landed an hour ago is not a stalled release).
+    const waitingSince = Math.max(f.tagAt, f.firstProductAt ?? f.tagAt);
+    const age = now - waitingSince;
+    if (age > AGE_LIMIT && waiting > 0 && !slotRunning && !moving && !designedSkip) {
       row('rcstall:age', { name: f.tag }, [
-        `${f.tag} was cut ${hours(age)} h ago (limit ${hours(AGE_LIMIT)} h) and origin/develop holds ${waiting} product file(s) since, e.g. ${f.developProducts.slice(0, 3).join(', ')}`,
+        `product work has waited ${hours(age)} h since ${f.tag} (limit ${hours(AGE_LIMIT)} h; tag cut ${hours(now - f.tagAt)} h ago): origin/develop holds ${waiting} product file(s), e.g. ${f.developProducts.slice(0, 3).join(', ')}`,
         slotEvidence, ...(slot.logLine ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);
     }
-    if (s && Number(s.repeats) >= REPEAT_LIMIT && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
+    if (s && Number(s.repeats) >= REPEAT_LIMIT && !designedSkip && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
       row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence, `${waiting} product file(s) wait since ${f.tag}`], next.next, next.cause);
     }
   } else {
@@ -211,8 +239,6 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
     if (s && Number(s.repeats) >= REPEAT_LIMIT && s.outcome === 'failed') row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence], next.next, next.cause);
   }
 
-  const packets = rcPackets(packetsDir, jobsDir);
-  const open = openOf(packets);
   for (const p of open) {
     if (p.lastProgress !== null && now - p.lastProgress > PACKET_LIMIT) {
       const escalated = p.status === 'escalated';
@@ -225,7 +251,7 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
   }
   // A superseded packet should be followed by a fresh freeze; with none open after 4 h the chain is stuck.
   const newestSuper = packets.filter((p) => p.supersededAt !== null).sort((a, b) => b.supersededAt - a.supersededAt)[0];
-  if (newestSuper && open.length === 0 && now - newestSuper.supersededAt > PACKET_LIMIT && (!s || (time(s.at) ?? 0) <= newestSuper.supersededAt + PACKET_LIMIT || s.outcome !== 'frozen')) {
+  if (newestSuper && open.length === 0 && now - newestSuper.supersededAt > PACKET_LIMIT && !packets.some((p) => (p.frozenAt ?? 0) > newestSuper.supersededAt) && (!s || (time(s.at) ?? 0) <= newestSuper.supersededAt + PACKET_LIMIT || s.outcome !== 'frozen')) {
     row(`rcstall:packet:${newestSuper.id}`, { id: newestSuper.id }, [
       `rc packet ${newestSuper.id} was superseded ${hours(now - newestSuper.supersededAt)} h ago and no newer rc packet exists`, slotEvidence],
     next.next, next.cause === 'transient' ? 'recoverable' : next.cause);
@@ -267,17 +293,8 @@ export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, n
   }
   const f = facts ? await facts() : null;
   if (!f) return no('release facts unavailable');
-  // 2. the What's new notes pull request for the version the slot waits on merged after the slot last ran
-  const v = /whatsnew\/(\d+\.\d+\.\d+-rc\.\d+)|notes for (\d+\.\d+\.\d+-rc\.\d+)/iu.exec(String(status?.reason ?? ''));
-  if (v) {
-    const version = v[1] ?? v[2];
-    const mergedAt = await f.whatsnewMerged(version);
-    if (mergedAt !== null && mergedAt > lastRun && f.developProducts.length) {
-      const go = fresh('notes-merged', version);
-      if (go) return go;
-    }
-  }
-  // 3. a newer green develop commit than the slot saw, with product commits waiting since the last tag (docs/tests only never triggers)
+  // (The notes pull request merging is covered by the next one: the freeze needs a green commit that contains it.)
+  // 2. a newer green develop commit than the slot saw, with product commits waiting since the last tag (docs/tests only never triggers)
   const green = await f.green();
   if (green && green !== status?.gSha && (await f.productsAt(green))?.length) {
     const go = fresh('new-green-sha', green);
