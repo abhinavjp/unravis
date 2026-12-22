@@ -217,7 +217,7 @@ Open charts, then **What happened**, to see the timeline of the time range you a
 
 The network lines are called **Network data in** and **Network data out**, with the Perfmon counter name in brackets (Bytes Received/sec, Bytes Sent/sec).
 
-From a command line, `unravis blackbox events --host NAME --start T --end T` lists the markers with a MEANING column that gives each the title What happened gives it, such as Clean stop and restart, Held back with the reading and its reason, or a reading read less often by design. An AI client gets the same facts from `blackbox_get_events` (each marker's `restart`, `heldReason`, `group` and `everySeconds`); the recorder's own note text is never shown.
+From a command line, `unravis blackbox events --host NAME --start T --end T` lists the markers with a MEANING column that gives each the title What happened gives it, such as Clean stop and restart, Held back with the reading (by its id, as `unravis blackbox series` names it) and its reason, or a reading read less often by design. An AI client gets the same facts from `blackbox_get_events` (each marker's `restart`, `heldReason`, `group` and `everySeconds`); the recorder's own note text is never shown.
 
 ## Use in a case
 
