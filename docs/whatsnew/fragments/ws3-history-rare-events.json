@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Blackbox history keeps rare events longer",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A server that stays slow for days no longer pushes older notes out of its history. The repeated still-slow notes go first, so the moment trouble began and other rare events stay."
+    }
+  ],
+  "changes": [
+    "The Blackbox history now says its diagnostics file is growing again only once it really is."
+  ]
+}

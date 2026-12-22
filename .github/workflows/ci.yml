@@ -69,7 +69,8 @@ concurrency:
   # GitHub keeps one running and one pending run per group, the newest pending replaces older ones. A pull request is cancelled by its own next push.
   # The merge of a What's new notes pull request (whatsnew/<version>) also gets its own group: it is the commit an rc is frozen at
   # (docs/ci/RC-CADENCE.md), so a later merge must not replace its pending run.
-  group: ci-${{ github.workflow }}-${{ (github.event_name == 'push' && (github.ref == 'refs/heads/master' || (startsWith(github.event.head_commit.message, 'Merge pull request #') && contains(github.event.head_commit.message, '/whatsnew/')))) && github.sha || github.ref }}
+  # Quoted: outside quotes YAML reads " #" as a comment and cuts the expression off.
+  group: "ci-${{ github.workflow }}-${{ (github.event_name == 'push' && (github.ref == 'refs/heads/master' || (startsWith(github.event.head_commit.message, 'Merge pull request #') && contains(github.event.head_commit.message, '/whatsnew/')))) && github.sha || github.ref }}"
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
