@@ -1,4 +1,4 @@
-// schema_sha256: 97d26ac07f2b5b1cd8c5ad543b244466e91eddc0d41cb6babc6982c23cbc89f7
+// schema_sha256: 6834e5cd84f41c7aee66d386bc7acbf618be7edbe048f6f50f3563f6f4eff460
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -7376,21 +7376,22 @@ declare namespace unravis {
    * at most 24 hours, and what changed between the readings (the server restarted, a restart is waiting,
    * a service stopped or started, a certificate came or went, the .NET, IIS, SQL or OS version or the
    * time zone changed). The recorder reads the facts once an hour and nothing new is collected, so a
-   * window of under two hours may hold one reading or none. Answer: id, hostName, start, end, timeZone,
-   * readings, latest {t, os, iis, zone, dotNetRelease, pendingReboot, bootTime, sql[] {instance,
-   * version}, services[] {name, state, start}, certificates[] {id, notAfter, daysLeft, state}, unread[]}
-   * (null when no reading is in the window), changes[] {recordId, t, what, name, from, to} (at most
-   * 200), changesMore, paths[] {name, exists, folder, bytes, modified, problem} (at most 64, the newest
-   * hourly reading of where the logs and settings files are, never their content; a path of the
-   * recorder's fixed list by name, a path added in its settings as added path N; problem unreadable or
-   * link is not the same as missing), pathsAt, state, read, note. what is one of boot-time,
-   * pending-reboot, os, iis, time-zone, dotnet, sql-version, service-state, service-start,
-   * service-added, service-removed, certificate-added, certificate-removed. A certificate is given by
-   * the first 8 characters of its fingerprint, its end date, the days left (negative once it ended) and
-   * a state (ok, ends-soon within 30 days, expired); the subject is never returned. Only the services of
-   * the stack are listed (IIS, SQL Server, Redis, MongoDB, Salt minion, the recorder, DTC). unread names
-   * the questions the recorder could not answer (for example access denied). All times in the answer are
-   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * window of under two hours may hold one reading or none. The answer for the same Blackbox and window
+   * is kept for 60 seconds. Answer: id, hostName, start, end, timeZone, readings, latest {t, os, iis,
+   * zone, dotNetRelease, pendingReboot, bootTime, sql[] {instance, version}, services[] {name, state,
+   * start}, certificates[] {id, notAfter, daysLeft, state}, unread[]} (null when no reading is in the
+   * window), changes[] {recordId, t, what, name, from, to} (at most 200), changesMore, paths[] {name,
+   * exists, folder, bytes, modified, problem} (at most 64, the newest hourly reading of where the logs
+   * and settings files are, never their content; a path of the recorder's fixed list by name, a path
+   * added in its settings as added path N; problem unreadable or link is not the same as missing),
+   * pathsAt, state, read, note. what is one of boot-time, pending-reboot, os, iis, time-zone, dotnet,
+   * sql-version, service-state, service-start, service-added, service-removed, certificate-added,
+   * certificate-removed. A certificate is given by the first 8 characters of its fingerprint, its end
+   * date, the days left (negative once it ended) and a state (ok, ends-soon within 30 days, expired);
+   * the subject is never returned. Only the services of the stack are listed (IIS, SQL Server, Redis,
+   * MongoDB, Salt minion, the recorder, DTC). unread names the questions the recorder could not answer
+   * (for example access denied). All times in the answer are RFC3339 UTC (end in Z), and every time you
+   * give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T00:00:00Z","end":"2026-12-02T00:00:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
