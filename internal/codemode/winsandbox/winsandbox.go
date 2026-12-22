@@ -1,0 +1,103 @@
+// Package winsandbox starts the code-mode worker (cmd/unravis-sandbox) inside the Windows sandbox of spec 04, section 3.7 (BL-366,
+// BL-367): a job object with hard limits, only the two pipes and NUL inherited, process mitigation policies, and a Less Privileged
+// AppContainer token with no capability, so the worker has no network, no files of the user and no other process to talk to.
+//
+// Everything fails closed. The worker file must have the SHA-256 this program was built with, the process is created suspended, its real
+// token, job and mitigation policies are read back from Windows, and it is resumed only when every one of them is what was asked for.
+// The worker's own words about itself are never used. There is no way in this package to start the worker with less than that: the
+// restricted-token fallback of the spec (setting allowDegraded) is not built, and a PC without the LPAC sandbox is refused.
+package winsandbox
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+
+	"api-audit-explorer/internal/codemode"
+)
+
+const (
+	// WorkerDirName is the folder next to the program that holds the worker, alone, so the access entry for app packages never reaches
+	// another program of Unravis.
+	WorkerDirName = "sandbox"
+	// WorkerExeName is the worker file.
+	WorkerExeName = "unravis-sandbox.exe"
+	// ProfileName is the AppContainer profile of the worker.
+	ProfileName = "Unravis.CodeSandbox.v1"
+)
+
+// PinnedWorkerSHA256 is the SHA-256 (64 lower-case hex) of the worker this program may start. The build sets it with
+// -ldflags "-X api-audit-explorer/internal/codemode/winsandbox.PinnedWorkerSHA256=...". Empty: no worker is ever started.
+var PinnedWorkerSHA256 string
+
+// Reasons a worker cannot be started. They are for the log; the person sees sandbox_unavailable.
+var (
+	ErrNotPinned   = errors.New("winsandbox: this build is not pinned to a sandbox worker")
+	ErrWrongHash   = errors.New("winsandbox: the sandbox worker is not the file this build is pinned to")
+	ErrUnsupported = errors.New("winsandbox: this system has no LPAC sandbox")
+	ErrSession0    = errors.New("winsandbox: code mode does not run from a service")
+	ErrNotConfined = errors.New("winsandbox: the worker did not start with the asked confinement")
+)
+
+// Spawner is the production codemode.Spawner.
+type Spawner struct {
+	exe string
+	pin string
+	// AllowSession0 lets a start be tried in session 0 (spec D6 refuses it: it is a service). Only tests set it, for a CI runner that
+	// lives there; every layer of the confinement is still checked.
+	AllowSession0 bool
+	// tamper, in tests only, changes what was read back from the suspended worker, to prove that a mismatch is refused.
+	tamper func(*confinement)
+}
+
+var _ codemode.Spawner = (*Spawner)(nil)
+
+// New returns the spawner for one worker file and its pinned SHA-256.
+func New(exe, pin string) *Spawner { return &Spawner{exe: exe, pin: pin} }
+
+// Default returns the spawner for the worker that is installed next to this program, with the pin of this build.
+func Default() (*Spawner, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	return New(filepath.Join(filepath.Dir(self), WorkerDirName, WorkerExeName), PinnedWorkerSHA256), nil
+}
+
+// confinement is what Windows says about the suspended worker.
+type confinement struct {
+	appContainer bool // TokenIsAppContainer
+	lpac         bool // TokenIsLessPrivilegedAppContainer
+	capabilities int  // number of capability SIDs in the token
+	profileSID   bool // the container SID is the one of ProfileName
+	inJob        bool
+	noWin32k     bool
+	noChildren   bool
+	noDynamic    bool // arbitrary code guard
+	strictHandle bool
+	noExtensions bool
+	noFonts      bool
+	imageLoad    bool // no remote, no low label, System32 first
+}
+
+// check says whether every layer is on. The names of the missing ones are in the error.
+func (c confinement) check() error {
+	var missing []error
+	for _, l := range []struct {
+		name string
+		on   bool
+	}{
+		{"app container", c.appContainer}, {"less privileged app container", c.lpac}, {"no capabilities", c.capabilities == 0},
+		{"container profile", c.profileSID}, {"job", c.inJob}, {"win32k off", c.noWin32k}, {"no child processes", c.noChildren},
+		{"no dynamic code", c.noDynamic}, {"strict handles", c.strictHandle}, {"no extension points", c.noExtensions},
+		{"no fonts", c.noFonts}, {"image load", c.imageLoad},
+	} {
+		if !l.on {
+			missing = append(missing, errors.New(l.name))
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return errors.Join(append([]error{ErrNotConfined}, missing...)...)
+}

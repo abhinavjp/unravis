@@ -1,0 +1,55 @@
+name: Code sandbox
+
+# BL-366, BL-367, BL-375 (docs/desktop/spec/04-code-mode.md D18): the code-mode worker in the real Windows sandbox (job object, LPAC token,
+# mitigation policies). A hostile program tries every way out, next to the same program without the sandbox as the control; then the
+# whole test suite of the worker runs again inside the sandbox. windows-2025, because the LPAC token is checked there (D18).
+#
+# ADVISORY for a merge (not the required `fast-build`): it runs only when a pull request touches the sandbox.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - 'cmd/unravis-sandbox/**'
+      - 'internal/codemode/**'
+      - 'cmd/audit-explorer/codemode*'
+      - '.github/workflows/code-sandbox.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: code-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sandbox:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      UNRAVIS_SANDBOX_TESTS: '1'
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Hostile program against the sandbox
+        shell: pwsh
+        run: |
+          go test -count=1 -v -timeout 10m ./internal/codemode/winsandbox | Tee-Object -FilePath hostile.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path hostile.log -Pattern '--- SKIP' -Quiet) { throw 'A sandbox test was skipped; a skip is not a pass.' }
+
+      - name: The worker's own suite, inside the sandbox
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: go test -count=1 -v -timeout 20m ./cmd/unravis-sandbox
+
+      - name: A script through the app's routes, inside the sandbox
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: go test -count=1 -v -timeout 10m -run 'CodeMode|Code' ./cmd/audit-explorer
