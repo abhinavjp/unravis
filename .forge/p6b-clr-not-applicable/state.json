@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "p6b-clr-not-applicable",
+  "title": "BL-1230: clr and aspnet name themselves absent when this PC has no IIS; real read failures stay missing",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1f101f4"
+          ],
+          "rev": "1f101f450810d21be204fd6c9eb549be37beea10",
+          "at": "2026-12-22T03:24:04.767Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1f101f4"
+          ],
+          "rev": "1f101f450810d21be204fd6c9eb549be37beea10",
+          "at": "2026-12-22T03:24:13.991Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T03:24:13.991Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T03:17:06.000Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1230: clr and aspnet name themselves absent when this PC has no IIS; real read failures stay missing"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T03:17:06.000Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p6b-clr-not-applicable\",\"thread\":null,\"backlog\":[\"BL-1230\"]}"
+    },
+    {
+      "at": "2026-12-22T03:24:04.767Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T03:24:13.991Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p6b-clr-not-applicable",
+    "thread": null,
+    "backlog": [
+      "BL-1230"
+    ]
+  }
+}
