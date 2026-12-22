@@ -24,7 +24,7 @@ func TestSQLGrantScriptOnARealSQLServer(t *testing.T) {
 		if err := os.WriteFile(path, []byte(sql), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		out, err := exec.Command("sqlcmd", "-S", server, "-E", "-b", "-f", "65001", "-h", "-1", "-W", "-i", path).CombinedOutput()
+		out, err := exec.Command("sqlcmd", "-S", server, "-E", "-b", "-f", "65001", "-h", "-1", "-W", "-i", path).CombinedOutput() //nolint:gosec // sqlcmd, with the server from this test's own opt-in variable and a file this test wrote
 		return strings.TrimSpace(string(out)), err
 	}
 	lit := func(s string) string { return "N'" + strings.ReplaceAll(s, "'", "''") + "'" }
