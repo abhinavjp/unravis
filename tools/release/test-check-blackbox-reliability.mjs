@@ -5,12 +5,14 @@ import {
   MAX_AGE_MS,
   MAX_ARTIFACT_BYTES,
   check,
+  pinnedBranch,
 } from './check-blackbox-reliability.mjs'
 
 const REPO = 'abhinavjp/unravis'
 const OWNER = 'abhinavjp'
 const SHA = 'a'.repeat(40)
 const OTHER_SHA = 'b'.repeat(40)
+const PIN = pinnedBranch(SHA)
 const TREE = '1'.repeat(40)
 const OTHER_TREE = '2'.repeat(40)
 const NOW = Date.parse('2026-12-13T12:00:00Z')
@@ -60,7 +62,7 @@ function makeArtifact(overrides = {}) {
 
 function makeFakeApi(overrides = {}) {
   let clock = NOW
-  const calls = { dispatch: 0, download: 0, runPolls: 0 }
+  const calls = { dispatch: 0, download: 0, runPolls: 0, pinned: [], unpinned: [] }
   const trees = { [SHA]: TREE, [OTHER_SHA]: OTHER_TREE }
   const base = {
     repo: REPO,
@@ -74,6 +76,8 @@ function makeFakeApi(overrides = {}) {
     artifacts: async () => ({ total_count: 1, artifacts: [makeArtifact()] }),
     downloadResults: async () => { calls.download++; return JSON.stringify(goodRows()) },
     dispatch: async () => { calls.dispatch++ },
+    pin: async (branch, sha) => { calls.pinned.push([branch, sha]) },
+    unpin: async branch => { calls.unpinned.push(branch) },
   }
   return { ...base, ...overrides, calls }
 }
@@ -260,13 +264,13 @@ await test('dispatch then wait then verify succeeds', async () => {
   const api = makeFakeApi({
     runs: async ({ status, event, branch }) => {
       if (!dispatched) return []
-      if (event === 'workflow_dispatch' && branch === 'develop' && !status) {
-        return [makeRun({ id: 2002, status: 'in_progress', conclusion: null, created_at: new Date(NOW).toISOString() })]
+      if (event === 'workflow_dispatch' && branch === PIN && !status) {
+        return [makeRun({ id: 2002, head_branch: PIN, status: 'in_progress', conclusion: null, created_at: new Date(NOW).toISOString() })]
       }
       return []
     },
     dispatch: async ref => {
-      assert.equal(ref, 'develop')
+      assert.equal(ref, PIN)
       dispatched = true
       api.calls.dispatch++
     },
@@ -282,6 +286,54 @@ await test('dispatch then wait then verify succeeds', async () => {
   assert.equal(res.output.runId, '2002')
   assert.equal(api.calls.dispatch, 1)
   assert.ok(pollCount >= 2)
+  assert.deepEqual(api.calls.pinned, [[PIN, SHA]])
+  assert.deepEqual(api.calls.unpinned, [PIN])
+})
+
+// 15b. rc.98: develop moved on before the dispatch. A run gets the commit its branch is at, so only the pinned branch gives the candidate.
+function movingDevelopApi(overrides = {}) {
+  const branches = { develop: OTHER_SHA }
+  let made = null
+  const api = makeFakeApi({
+    runs: async ({ branch, status }) => made && branch === made.head_branch && !status ? [made] : [],
+    pin: async (branch, sha) => { branches[branch] = sha; api.calls.pinned.push([branch, sha]) },
+    dispatch: async ref => {
+      made = makeRun({ id: 4004, head_branch: ref, head_sha: branches[ref], created_at: new Date(NOW).toISOString() })
+    },
+    run: async () => made,
+    ...overrides,
+  })
+  return api
+}
+await test('a merge into develop after the candidate does not change the commit that is tested', async () => {
+  const res = await check(movingDevelopApi(), opts())
+  assert.equal(res.exitCode, 0, res.output.reason)
+  assert.equal(res.output.tree, TREE)
+})
+await test('a run on another tree is still refused', async () => {
+  const wrong = makeRun({ id: 4004, head_branch: PIN, head_sha: OTHER_SHA, created_at: new Date(NOW).toISOString() })
+  const res = await check(movingDevelopApi({ run: async () => wrong }), opts())
+  assert.equal(res.exitCode, 1)
+  assert.match(res.output.reason, /does not match candidate tree/)
+})
+await test('a branch that cannot be pinned at the candidate dispatches nothing', async () => {
+  const api = makeFakeApi({ runs: async () => [], pin: async () => { throw new Error('not at the candidate') } })
+  const res = await check(api, opts())
+  assert.equal(res.exitCode, 2)
+  assert.equal(api.calls.dispatch, 0)
+})
+await test('a failed delete of the pinned branch does not change the verdict', async () => {
+  const res = await check(movingDevelopApi({ unpin: async () => { throw new Error('HTTP 500') } }), opts())
+  assert.equal(res.exitCode, 0, res.output.reason)
+})
+
+await test('a pinned run left by a timed out call is waited on, and its branch is deleted', async () => {
+  const left = makeRun({ id: 5005, head_branch: PIN, status: 'in_progress', conclusion: null })
+  const api = makeFakeApi({ runs: async ({ status }) => status === 'in_progress' ? [left] : [], run: async () => ({ ...left, status: 'completed', conclusion: 'success' }) })
+  const res = await check(api, opts())
+  assert.equal(res.exitCode, 0, res.output.reason)
+  assert.equal(api.calls.dispatch, 0)
+  assert.deepEqual(api.calls.unpinned, [PIN])
 })
 
 // 16. Dispatch failure exits 2.
@@ -294,6 +346,7 @@ await test('dispatch failure exits 2', async () => {
   assert.equal(res.exitCode, 2)
   assert.equal(res.output.verified, false)
   assert.match(res.output.reason, /failed to dispatch/i)
+  assert.deepEqual(api.calls.unpinned, [PIN])
 })
 
 // 17. Wait timeout exits 2.
@@ -302,8 +355,8 @@ await test('wait timeout exits 2', async () => {
   const api = makeFakeApi({
     runs: async ({ event, branch, status }) => {
       if (!dispatched) return []
-      if (event === 'workflow_dispatch' && branch === 'develop' && !status) {
-        return [makeRun({ id: 3003, status: 'in_progress', conclusion: null, created_at: new Date(NOW).toISOString() })]
+      if (event === 'workflow_dispatch' && branch === PIN && !status) {
+        return [makeRun({ id: 3003, head_branch: PIN, status: 'in_progress', conclusion: null, created_at: new Date(NOW).toISOString() })]
       }
       return []
     },
@@ -313,6 +366,16 @@ await test('wait timeout exits 2', async () => {
   const res = await check(api, opts({ waitMinutes: 1 }))
   assert.equal(res.exitCode, 2)
   assert.match(res.output.reason, /timed out/i)
+  assert.deepEqual(api.calls.unpinned, [PIN])
+})
+await test('a dispatched run that never appears, or cannot be listed, leaves no branch', async () => {
+  for (const after of [async () => [], async () => { throw new Error('HTTP 502') }]) {
+    let dispatched = false
+    const api = makeFakeApi({ runs: async q => dispatched ? after(q) : [], dispatch: async () => { dispatched = true } })
+    const res = await check(api, opts({ waitMinutes: 1 }))
+    assert.equal(res.exitCode, 2)
+    assert.deepEqual(api.calls.unpinned, [PIN])
+  }
 })
 
 // 18. --no-dispatch prints would dispatch and exits 1.
