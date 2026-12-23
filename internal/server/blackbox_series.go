@@ -801,12 +801,10 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	if newest := bbNewestSaved(rd.Manifest); newest != nil && newest.After(end) {
 		end = newest.Add(time.Second)
 	}
-	if win.End.After(end) {
+	// A window that starts after that is read as asked and answers empty: the coverage screen asks by the real clock, which can be
+	// past the newest reading of a stopped recording.
+	if win.End.After(end) && end.After(win.Start) {
 		win.End = end
-	}
-	if !win.validRange() {
-		writeError(w, http.StatusBadRequest, "Request validation failed.")
-		return
 	}
 	// The SQL part starts where the host part does, so nothing older is returned twice or listed as a gap.
 	sqlWin := win

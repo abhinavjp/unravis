@@ -34,6 +34,10 @@ func TestBlackboxSeriesTakesAnyRange(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &cut); err != nil || res.Code != http.StatusOK || cut.End.Year() == 2099 {
 		t.Fatalf("a future To is read up to now: %d end %v err %v", res.Code, cut.End, err)
 	}
+	// The server's clock and newest reading can both be before the whole window (the demo, a stopped recording): empty, not refused.
+	if res := b.post(path, `{"start":"2098-01-01T00:00:00Z","end":"2098-01-02T00:00:00Z"}`); res.Code != http.StatusOK {
+		t.Fatalf("a window after the newest reading = %d %s", res.Code, res.Body)
+	}
 	if res := b.post(path, `{"start":"1969-01-01T00:00:00Z","end":"`+at(0)+`"}`); res.Code != http.StatusBadRequest {
 		t.Fatalf("before 1970 = %d", res.Code)
 	}
