@@ -97,9 +97,13 @@ const (
 	HomestretchExeName = "homestretch.exe"
 	HSExeName          = "hs.exe"
 	CLIDirName         = "bin"
-	SetupExeName       = "unravis-setup.exe"
-	StateFileName      = "setup-state.json"
-	ShortcutName       = "Unravis.lnk"
+	// SandboxExeName is the code-mode worker (BL-368), alone in the SandboxDirName folder: that folder is open to restricted app
+	// packages, and nothing else of Unravis may be. The names are the ones internal/codemode/winsandbox looks for.
+	SandboxExeName = "unravis-sandbox.exe"
+	SandboxDirName = "sandbox"
+	SetupExeName   = "unravis-setup.exe"
+	StateFileName  = "setup-state.json"
+	ShortcutName   = "Unravis.lnk"
 	// QuitShortcutName is the Start-menu entry that asks the running Unravis to quit.
 	QuitShortcutName = "Quit Unravis.lnk"
 	ProductName      = "Unravis"
@@ -135,6 +139,9 @@ type Layout struct {
 	CLIExe         string
 	HomestretchExe string
 	HSExe          string
+	// SandboxDir holds the code-mode worker and nothing else.
+	SandboxDir string
+	SandboxExe string
 	// BlackboxExe is the Blackbox program kept beside the app, which is where the app looks for it when it
 	// installs a Blackbox on this PC or builds a pack. It is always placed, whatever the Blackbox options are.
 	BlackboxExe string
@@ -166,6 +173,8 @@ func NewLayout(o Options, d Dirs) Layout {
 	l.CLIExe = filepath.Join(l.CLIDir, CLIInstalledName)
 	l.HomestretchExe = filepath.Join(l.CLIDir, HomestretchExeName)
 	l.HSExe = filepath.Join(l.CLIDir, HSExeName)
+	l.SandboxDir = filepath.Join(l.InstallDir, SandboxDirName)
+	l.SandboxExe = filepath.Join(l.SandboxDir, SandboxExeName)
 	l.SetupExe = filepath.Join(l.InstallDir, SetupExeName)
 	l.StateFile = filepath.Join(l.InstallDir, StateFileName)
 	l.BlackboxDir = filepath.Join(d.ProgramFiles, BlackboxProgramFolder)
