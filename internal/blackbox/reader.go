@@ -139,7 +139,7 @@ func (b stallBody) Close() error {
 // DoGuarded sends req and ends it only when nothing arrives for StallTimeout. The answer's body must be closed.
 func DoGuarded(client *http.Client, req *http.Request) (*http.Response, error) {
 	g := newStallGuard(req.Context())
-	resp, err := client.Do(req.WithContext(g.ctx))
+	resp, err := client.Do(req.WithContext(g.ctx)) //nolint:gosec // G704: the address is the recorder the person saved; callers build it from a parsed Location
 	if err != nil {
 		if g.stalled() {
 			err = fmt.Errorf("%w: %w", ErrStalled, err)

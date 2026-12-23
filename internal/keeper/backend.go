@@ -831,7 +831,7 @@ func (b *Backend) bbHTTP(ctx context.Context, c *Call) (any, error) {
 	}
 	req.Header.Set(blackbox.KeyHeader, key)
 	req.Header.Set("Accept", "application/json, application/x-ndjson")
-	resp, err := blackbox.DoGuarded(b.httpClient(), req)
+	resp, err := blackbox.DoGuarded(b.httpClient(), req) //nolint:bodyclose // closed below on a refused answer, else by the stream that copies it
 	if err != nil {
 		return nil, bbReadFailure(err)
 	}
