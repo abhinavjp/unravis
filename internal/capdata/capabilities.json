@@ -372,7 +372,7 @@
             "kind": "all",
             "outcome": "all",
             "metric": "total",
-            "bucketSeconds": 60
+            "bucketSeconds": 0
           },
           "limit": 20,
           "sort": "impact"
