@@ -78,7 +78,7 @@ func Scrub(text string, maxChars int) string {
 		return Withheld
 	}
 	shaped = strings.Join(strings.Fields(secretscrub.Mask(shaped, mask)), " ")
-	shaped = reNetPath.ReplaceAllString(reMail.ReplaceAllString(shaped, mask), mask)
+	shaped = reMail.ReplaceAllString(reNetPath.ReplaceAllString(shaped, mask), mask)
 	return cut(shaped, limit)
 }
 
