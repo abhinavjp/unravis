@@ -303,6 +303,36 @@ type Config struct {
 	// fixed drive is still recorded in the samples and the card shows the recording drive. An older recorder refuses the key
 	// (CapDiskDrives says whether this one reads it). MinFreePercent always stays tied to the recording drive.
 	DiskDrives *DiskDrivesSettings `json:"diskDrives,omitempty"`
+	// Services lists the Windows services the owner added to the services recorder's default list (BL-1008). Absent or
+	// empty means the default list only; an empty block is not written. An older recorder refuses the key.
+	Services *ServicesSettings `json:"services,omitempty"`
+}
+
+// ServicesSettings is the "services" block of blackbox.json.
+type ServicesSettings struct {
+	// Watch holds the exact short names (as sc query shows them) of services to watch on top of the default list: at most
+	// 8, each 1 to 64 letters, digits or _ . $ - #, none twice ignoring case, no wildcard (BL-1008 D-2).
+	Watch []string `json:"watch,omitempty"`
+}
+
+func (s ServicesSettings) validate() error {
+	if len(s.Watch) > maxServiceWatch {
+		return invalidf(`"services.watch" holds at most %d names`, maxServiceWatch)
+	}
+	for i, name := range s.Watch {
+		if strings.ContainsAny(name, "*?[]") {
+			return invalidf(`"services.watch" takes exact service names only, no wildcard: %q`, name)
+		}
+		if !safeServiceName(name) {
+			return invalidf(`"services.watch" names must be 1 to %d letters, digits or _ . $ - # (the short name sc query shows)`, maxServiceNameLen)
+		}
+		for _, prev := range s.Watch[:i] {
+			if strings.EqualFold(prev, name) {
+				return invalidf(`"services.watch" lists %q twice`, name)
+			}
+		}
+	}
+	return nil
 }
 
 // DefaultLogPaths are the folders the logs catalogue looks in when blackbox.json
@@ -513,6 +543,11 @@ func (c Config) Validate() error {
 			return err
 		}
 	}
+	if c.Services != nil {
+		if err := c.Services.validate(); err != nil {
+			return err
+		}
+	}
 	if err := c.Probe.validateTrust(); err != nil {
 		return err
 	}
@@ -606,6 +641,9 @@ func (c Config) Marshal() ([]byte, error) {
 	// The default level is never written (the key stays absent), whichever way it was spelled (BL-1018).
 	if c.Record.ProcessScope == "top" || c.Record.ProcessScope == "top10" {
 		c.Record.ProcessScope = ""
+	}
+	if c.Services != nil && len(c.Services.Watch) == 0 {
+		c.Services = nil
 	}
 	out, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
