@@ -275,5 +275,265 @@
    "id": "sqlselector:sqlDmv.qhash",
    "reason": "needs a SQL Server; none on the checked PC"
   }
+ ],
+ "container": [
+  {
+   "id": "sqlkind:ag",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:agdetail",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:blocking",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 202 rows"
+  },
+  {
+   "id": "sqlkind:conns",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:deadlocks",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 2 samples, 32 rows"
+  },
+  {
+   "id": "sqlkind:facts",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 samples, 1 rows"
+  },
+  {
+   "id": "sqlkind:factscfg",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 samples, 97 rows"
+  },
+  {
+   "id": "sqlkind:factsdb",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 samples, 5 rows"
+  },
+  {
+   "id": "sqlkind:filestats",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 21 rows"
+  },
+  {
+   "id": "sqlkind:grants",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 28 rows"
+  },
+  {
+   "id": "sqlkind:latches",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 6 rows"
+  },
+  {
+   "id": "sqlkind:locks",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 163 rows"
+  },
+  {
+   "id": "sqlkind:mem",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:memclerks",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 80 rows"
+  },
+  {
+   "id": "sqlkind:pendingio",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 28 rows"
+  },
+  {
+   "id": "sqlkind:perfctr",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 15 samples, 1834 rows"
+  },
+  {
+   "id": "sqlkind:qhash",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 3 samples, 15 rows"
+  },
+  {
+   "id": "sqlkind:qtext",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 3 samples, 59 rows"
+  },
+  {
+   "id": "sqlkind:requests",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 772 rows"
+  },
+  {
+   "id": "sqlkind:rg",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 16 rows"
+  },
+  {
+   "id": "sqlkind:schedulers",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 28 rows"
+  },
+  {
+   "id": "sqlkind:semaphores",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 104 rows"
+  },
+  {
+   "id": "sqlkind:tempdb",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:trans",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 8 rows"
+  },
+  {
+   "id": "sqlkind:waiting",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 171 rows"
+  },
+  {
+   "id": "sqlkind:waits",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 8 samples, 60 rows"
+  },
+  {
+   "id": "sqlkind:workers",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 28 samples, 28 rows"
+  },
+  {
+   "id": "sqlselector:sqlDmv.agDetail",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 2 chart lines from the series route (agDetail)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.blocking",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 5 chart lines from the series route (blocking)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.dbOptions",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 35 chart lines from the series route (factsDb)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.health",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 chart lines from the series route (health)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.memory",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 29 chart lines from the series route (mem, memClerks)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfActivity",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 21 chart lines from the series route (perfActivity)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfBuffer",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 11 chart lines from the series route (perfBuffer)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfDatabases",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 40 chart lines from the series route (perfDatabases)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfLocking",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 13 chart lines from the series route (perfLocking)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfMemory",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 7 chart lines from the series route (perfMemory)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.pools",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 18 chart lines from the series route (rg)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.pressure",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 23 chart lines from the series route (workers, conns, trans, pendingIo, latches)"
+  },
+  {
+   "id": "sqlselector:sqlDmv.qhash",
+   "on": "2026-12-23",
+   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 36 chart lines from the series route (qhash)"
+  },
+  {
+   "id": "group:mongo",
+   "on": "2026-12-23",
+   "where": "container: MongoDB 7 with the product's own read-only role, recorder groups and store in a test, listener check bypassed",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 27 figures read back by blackbox inspect, state ok"
+  },
+  {
+   "id": "group:mongoOps",
+   "on": "2026-12-23",
+   "where": "container: MongoDB 7 with the product's own read-only role, recorder groups and store in a test, listener check bypassed",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 2 figures read back by blackbox inspect, state ok"
+  },
+  {
+   "id": "group:redis",
+   "on": "2026-12-23",
+   "where": "container: Redis 7.0.15 binary, recorder group and store in a test, listener check bypassed",
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 37 figures read back by blackbox inspect"
+  }
  ]
 }
