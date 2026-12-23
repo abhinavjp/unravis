@@ -3,6 +3,7 @@ package cmdtree
 import (
 	"context"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
@@ -26,14 +27,9 @@ const opsSuspectsMaxWindow = 6 * time.Hour
 
 const opsSuspectsNote = "A named suspect is a place to look, never a proven cause. ruled_out means what the suspect needs was read in full and showed nothing; missing or partial data is cannot_tell. links are named suspects seen in the same minute."
 
-// The keys this program itself shapes (a query fingerprint, a number, a fixed word). Anything else was written by the host.
-var (
-	opsSuspectKeyRe = regexp.MustCompile(`^(0x[0-9A-Fa-f]{1,32}|[0-9]{1,10}|slowio|WAS [0-9]{1,5})$`)
-	// Collections whose keys are fixed words or fingerprints; the others name processes, pools, dump files and services.
-	opsSuspectWordKeys = map[string]bool{"qhash": true, "blocking": true, "sqlLog": true, "redis": true, "mongo": true, "events": true}
-	opsSuspectWordIDs  = map[string]bool{"sqlBlocking": true, "sqlPlanChange": true, "sqlQueryCost": true, "sqlDeadlock": true, "sqlLogin": true,
-		"sqlErrors": true, "redis": true, "mongo": true, "network": true}
-)
+// A query fingerprint, a number or an event id is printed whatever collection it came from. Other keys of a collection that names
+// things on the host (correlate.HostText) need --include-text.
+var opsSuspectKeyRe = regexp.MustCompile(`^(0x[0-9A-Fa-f]{1,32}|[0-9]{1,10}|slowio|WAS [0-9]{1,5})$`)
 
 type opsSuspectEvidence struct {
 	T          string    `json:"t"`
@@ -233,10 +229,10 @@ func opsSuspectOut(s correlate.Suspect, includeText bool, untrusted, left *bool)
 	if s.FirstSeen != nil {
 		o.FirstSeen = s.FirstSeen.UTC().Format(time.RFC3339)
 	}
-	o.Key, o.KeyText = opsSuspectText(s.Key, opsSuspectWordIDs[s.ID] || opsSuspectKeyRe.MatchString(s.Key), includeText, untrusted, left)
+	o.Key, o.KeyText = opsSuspectText(s.Key, !slices.ContainsFunc(s.Collections, correlate.HostText) || opsSuspectKeyRe.MatchString(s.Key), includeText, untrusted, left)
 	for _, e := range s.Evidence {
 		x := opsSuspectEvidence{T: e.T.UTC().Format(time.RFC3339), Collection: e.Collection}
-		x.Key, x.KeyText = opsSuspectText(e.Key, opsSuspectWordKeys[e.Collection] || opsSuspectKeyRe.MatchString(e.Key), includeText, untrusted, left)
+		x.Key, x.KeyText = opsSuspectText(e.Key, !correlate.HostText(e.Collection) || opsSuspectKeyRe.MatchString(e.Key), includeText, untrusted, left)
 		// A server change quotes the old and new value, which the host wrote; every other sentence is the program's own with numbers.
 		x.Say, x.SayText = opsSuspectText(e.Say, e.Collection != "facts", includeText, untrusted, left)
 		o.Evidence = append(o.Evidence, x)
