@@ -59,7 +59,9 @@ const DETAIL_FIELDS = ['rf-user-ids', 'rf-ui-versions', 'rf-user-ips', 'rf-statu
 const RANGE_ROWS = ['observedMs', 'apiTimeMs', 'auditCreateTimeMs', 'requestKb', 'responseKb', 'incompleteAgeMs'].map((key) => 'rf-' + key);
 const CHART_FIELDS = ['metric', 'bucket', 'latency-target'];
 const SCREENS = ['drill-navigator', 'drill-investigate', 'drill-back', 'pulse', 'pulse-chart', 'where', 'inspector', 'resource', 'patterns', 'ledger', 'export', 'import', 'discover', 'start', 'enter', 'masterkey', 'unlock', 'wizard', 'wizard-envs', 'wizard-sources', 'wizard-review'];
-const REQUIRED = [...GROUPS, ...WHEN_FIELDS, ...WHAT_FIELDS, ...DETAIL_FIELDS, ...RANGE_ROWS, ...CHART_FIELDS, ...SCREENS];
+// BL-1064: the analysis screens, whose help also names the command and the tool.
+const ANALYSIS = ['traffic-slowness', 'request-volume', 'stall-minutes', 'endpoint-daily', 'daily', 'hour-grid', 'slow-call', 'servers'];
+const REQUIRED = [...ANALYSIS, ...GROUPS, ...WHEN_FIELDS, ...WHAT_FIELDS, ...DETAIL_FIELDS, ...RANGE_ROWS, ...CHART_FIELDS, ...SCREENS];
 const sentences = (text) => text.split(/[.!?]+(?=\s|$)/).filter((part) => /[A-Za-z0-9]/.test(part)).length;
 
 test('every required help key exists with a plain line and a simple explanation', () => {
@@ -69,6 +71,14 @@ test('every required help key exists with a plain line and a simple explanation'
     assert.equal(typeof help[key].simple, 'string', key);
     assert.ok(help[key].plain.trim().length > 0, key + ' plain');
     assert.ok(help[key].simple.trim().length > 0, key + ' simple');
+  }
+});
+
+test('each analysis screen names its command and tool, and shows its note', () => {
+  const files = { 'traffic-slowness': 'TrafficSlowness', 'request-volume': 'RequestVolume', 'stall-minutes': 'StallMinutesPanel', 'endpoint-daily': 'EndpointDaily', 'daily': 'DailyTable', 'hour-grid': 'HourHeatmap', 'slow-call': 'SlowCallScreen', 'servers': 'ServersPanel' };
+  for (const id of ANALYSIS) {
+    assert.match(help[id].twin, /unravis [a-z]+ [a-z-]+.*[a-z]+_[a-z_]+/, id);
+    assert.match(read('src/components/' + files[id] + '.svelte'), new RegExp('<HelpNote id="' + id + '"'), id);
   }
 });
 
