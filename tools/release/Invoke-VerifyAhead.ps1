@@ -48,6 +48,14 @@ function Get-VerifyAheadDecision([object]$Record, [string]$Sha, [bool]$Force) {
     return 'run'
 }
 
+# A private work tree of the commit with every file in it. One added from a sparse checkout (the factory runtime is one) starts sparse, without web/.
+function New-VerifyAheadWorkTree([string]$Folder, [string]$Path, [string]$Sha) {
+    git -C $Folder -c core.hooksPath=NUL -c core.longpaths=true worktree add --detach $Path $Sha 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'could not make the work tree' }
+    git -C $Path sparse-checkout disable 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'git sparse-checkout disable failed in the work tree' }
+}
+
 function Write-VerifyLine([string]$Text) { Write-Host ("{0:u} verify-ahead: {1}" -f (Get-Date).ToUniversalTime(), $Text) }
 
 if ($MyInvocation.InvocationName -ne '.') {
@@ -97,9 +105,8 @@ if ($MyInvocation.InvocationName -ne '.') {
         if (Test-Path -LiteralPath $WorkTree) { git -C $folder worktree remove --force $WorkTree 2>&1 | Out-Null; Remove-Item -LiteralPath $WorkTree -Recurse -Force -ErrorAction SilentlyContinue }
         git -C $folder worktree prune 2>&1 | Out-Null
         New-Item -ItemType Directory -Force -Path (Split-Path $WorkTree) | Out-Null
-        git -C $folder -c core.hooksPath=NUL -c core.longpaths=true worktree add --detach $WorkTree $sha 2>&1 | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'could not make the work tree' }
         $wtMade = $true
+        New-VerifyAheadWorkTree $folder $WorkTree $sha
 
         # 2. the generated web files, as the promotion makes them, committed locally so the tree is the tree a release will judge.
         Push-Location (Join-Path $WorkTree 'web')

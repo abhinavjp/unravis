@@ -223,8 +223,8 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
     gh: (args) => run('gh', args),
     // The release scripts print to the job log (inherit) and decide their own waits; the packet step's timeout bounds them.
     // from 'tree' (default): the frozen work tree's own script (Release.ps1, promote). from 'tooling': this checkout's script (the gate runner).
-    pwsh: (script, args, from = 'tree') => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
-      { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env }),
+    pwsh: (script, args, from = 'tree', timeoutMs = undefined) => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
+      { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env, timeout: timeoutMs }),
     cwd, toolingRoot,
     toolingRevision: () => run('git', ['--no-optional-locks', '-C', toolingRoot, 'rev-parse', 'HEAD']).out || null,
     readGatePass: (sha) => readJson(gatePassFile(sha, env)),
@@ -315,6 +315,8 @@ export async function stepGates(opts, deps) {
 export const VERIFY_AHEAD_WAIT_MS = 45 * 60_000;
 const VERIFY_AHEAD_POLL_MS = 15_000;
 const VERIFY_AHEAD_TIMEOUT_MINUTES = 120;
+/** The step stops the script itself before the packet's limit: running into that one would ask a person about work that is optional. */
+export const VERIFY_AHEAD_SCRIPT_MS = 105 * 60_000;
 
 /** Not an rc packet (no rcCadence block, id not rc-…): it never counts as an open release and never holds the slot. */
 export function verifyAheadId(sha) { return `verify-ahead-${sha.slice(0, 12)}`; }
@@ -341,7 +343,7 @@ export async function queueVerifyAhead({ sha, repo, workTree, stateDir }, load =
  */
 export function stepVerifyAhead(opts, deps) {
   const sha = opts['--sha'];
-  const code = deps.pwsh('tools/release/Invoke-VerifyAhead.ps1', ['-Repo', opts.repo, ...(deps.toolingRoot ? ['-RepoFolder', deps.toolingRoot] : []), '-Commit', sha], 'tooling').code;
+  const code = deps.pwsh('tools/release/Invoke-VerifyAhead.ps1', ['-Repo', opts.repo, ...(deps.toolingRoot ? ['-RepoFolder', deps.toolingRoot] : []), '-Commit', sha], 'tooling', VERIFY_AHEAD_SCRIPT_MS).code;
   const record = deps.readVerifyAhead?.() ?? null;
   const mine = record?.g === sha ? record : null;
   const result = !mine ? 'not-run' : mine.completeness?.ok === true && mine.click?.ok === true ? 'ran-pass' : 'ran-fail';
@@ -481,6 +483,8 @@ export function stepRelease(opts, deps) {
   // Only Release.ps1's own record says the release finished: a public GitHub release is not enough (a run cut off after Publish has not
   // moved the feed or run Verify, and Verify is what withdraws a bad rc). Anything short of done is resumed by Release.ps1 below.
   if (state && state.version === version && state.status === 'done') { deps.log(`release ${version} is done (Release.ps1 state); the verify step checks it`); return 0; }
+  // Before the checks of master below, never after them: a promotion that lands during the wait must still be seen.
+  waitForVerifyAhead(sha, deps);
   // Release.ps1 runs from this frozen tree; its bootstrap pins the newest green master commit and refuses when its own scripts differ from
   // that commit's. Say so plainly before starting: master must hold G (the promotion merged) and the same three release scripts.
   if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master', '+refs/heads/develop:refs/remotes/origin/develop']).code !== 0) { deps.log('git fetch of master and develop failed'); return 1; }
@@ -502,7 +506,6 @@ export function stepRelease(opts, deps) {
   }
   const same = deps.git(['diff', '--quiet', sha, 'origin/master', '--', ...RELEASE_SCRIPTS]);
   if (same.code !== 0) { deps.log(`master's ${RELEASE_SCRIPTS.join(', ')} differ from the frozen snapshot's (a release-script change on master only): a person releases this one`); return 1; }
-  waitForVerifyAhead(sha, deps);
   deps.log(`release: Release.ps1 -Channel rc -Version ${version} -Yes (master contains ${sha.slice(0, 7)})`);
   return deps.pwsh('tools/release/Release.ps1', ['-Channel', 'rc', '-Version', version, '-Yes', '-Requester', REQUESTER,
     '-WaitMinutes', '30', '-CiWaitMinutes', '60', '-Repo', opts.repo]).code;

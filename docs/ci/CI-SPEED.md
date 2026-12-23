@@ -29,7 +29,7 @@ Limits use the 3–7 Dec measurements (100 latest runs per workflow) and allow h
 | Workflow | Job limits (minutes) |
 |---|---|
 | `ci.yml` | `changes` 3; `web` 8; `go-tests` 12; `package` 12; `package-checks` 8; `build` 3; `desktop-sidecar` 8; `linux-lint` 6; `linux-tests` 10; `linux-gates` 2; `go-race` 12; `powershell-syntax` 6 |
-| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-tests-windows` 12 (shards took 402 to 612 s on 15 Dec on a runner up to 1.5x slower, 1457 s of Go work in 4 shards); `go-cover` 3; `ci-tools` 5; `web` 5; `lint` 5; `fast-build` 2 |
+| `fast-gate.yml` | `go` 5; `go-tests` 8; `go-tests-windows` 12 (shards took 402 to 612 s on 15 Dec on a runner up to 1.5x slower, 1457 s of Go work in 4 shards); `go-cover` 3; `ci-tools` 8 (171 to 266 s when green, one cut off at 306 s on 24 Dec); `web` 5; `lint` 5; `fast-build` 2 |
 | `ui-audit.yml` | `shard` 12; `csp` 8; `merge` 5 |
 | `nightly-e2e.yml` | `e2e` 14; `verdict` 3 |
 

@@ -899,3 +899,14 @@ test('release: waits for a running verify-ahead of its commit, within a limit, a
   assert.equal(run((n) => ({ status: n < 3 ? 'running' : 'done' })).slept, 3);
   assert.equal(run(() => ({ status: 'running' })).clock, VERIFY_AHEAD_WAIT_MS);
 });
+
+test('release: master is read after the wait, so a promotion that lands during it is still seen', () => {
+  const t = world(); let waiting = true; let callsAtWait = null;
+  t.deps.now = () => 0;
+  t.deps.sleep = () => { callsAtWait = t.calls.map((c) => c.join(' ')); waiting = false; };
+  t.deps.verifyAheadStep = () => ({ status: waiting ? 'running' : 'done' });
+  assert.equal(stepRelease({ '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' }, t.deps), 0);
+  assert.ok(callsAtWait, 'it waited');
+  assert.ok(!callsAtWait.some((c) => /fetch|ls-remote|merge-base/u.test(c)), callsAtWait.join('\n'));
+  assert.ok(t.calls.some((c) => c.includes('fetch')), 'and fetched afterwards');
+});
