@@ -19,3 +19,15 @@ but a missing backlog id, reuse map, parity answer or owner citation. The middle
 | The checks ran one after another and stopped at the first problem. | All run, all are listed. |
 | The template had no "Reuse map" section, the most frequent gap. | The template has it; `test-pr-text.mjs` fails if a section goes missing. |
 | Nothing said before the push what the text needs, and a re-run read the old text. | The outline in the pre-push run; the live text in CI. |
+
+## A red develop comes first
+
+`tools/ci/develop-health.mjs` runs in the same job. When full CI on develop has failed at least 3 runs in a row over at least 2 hours, a pull
+request does not merge until develop is green again, unless its description says why it goes in:
+
+```
+Develop-red: <what it repairs, or why it cannot wait>
+```
+
+Re-run the job after develop is green; no commit is needed. Shorter breaks only warn. Replayed over 16 to 23 Dec 2026 (12 red periods), the
+rule blocks once: 20 Dec 10:27 to 21 Dec 07:41 UTC, when 19 pull requests merged on top of one unrepaired cause.
