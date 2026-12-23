@@ -849,6 +849,9 @@ function Get-RunFailure {
     # A pre-flight table ends with "see table above": name the failing check rows instead, so the status says what failed.
     $rows = @($Run.Tail | Where-Object { $_ -match '^\S.*\|\s*FAIL\s*\|' } | Select-Object -First 3)
     if ($rows.Count) { $why = Format-OneLine (($rows | ForEach-Object { ($_ -replace '\s*\|\s*', ': ' -replace ': FAIL: ', ' failed: ') }) -join ' ; ') 300 }
+    # Completeness questions span several lines when a test's own output is quoted, so the last line names no item: list the questions instead.
+    $asked = @($Run.Tail | Where-Object { $_ -match '^\s*\d+\. .+ \[R\d+:' } | Select-Object -First 3)
+    if ($asked.Count) { $why = 'completeness check: ' + (($asked | ForEach-Object { Format-OneLine ($_ -replace '\s+', ' ').Trim() 240 }) -join ' | ') }
     return "${Name}: $why"
 }
 

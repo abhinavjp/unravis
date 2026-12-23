@@ -91,10 +91,10 @@ test('CLI text and json', () => {
   assert.match(text.stdout, /Work items \(2 open\)/);
   assert.match(text.stdout, /blocked\s+pr-123-x\s+stage discover: open blocker B1: waiting for owner/);
   assert.match(text.stdout, /foo-bar\s+stage implement, next gate: packets-verified/);
-  assert.match(text.stdout, /Ready backlog \(top 7 of 7\)/);
+  assert.match(text.stdout, /Ready backlog \(top 7 of 7; tier 1: 0, tier 2: 0, tier 3: 7\)/);
   assert.match(text.stdout, /Needs a live check \(2\)/);
   const json = JSON.parse(run('--json', '--limit', '3').stdout);
-  assert.deepEqual(json.counts, { ready: 7, workItems: 2, verify: 2, starving: 0 });
+  assert.deepEqual(json.counts, { ready: 7, workItems: 2, verify: 2, starving: 0, tiers: { 1: 0, 2: 0, 3: 7 } });
   assert.equal(json.ready.length, 3);
   assert.equal(json.workItems[0].state, 'blocked');
   assert.equal(json.workItems[0].blockers[0].id, 'B1');
@@ -123,7 +123,7 @@ test('CLI hides overlaid items and keeps the old output with a missing overlay',
   assert.equal(after.counts.workItems, 1);
 });
 
-// Backlog starvation (owner, 20 Dec 2026): deferred Musts first, their blockers next, the rest keeps its order and still flows.
+// Order inside one tier (owner, 23 Dec 2026): the backlog's own order leads, how often an item was postponed only settles a tie.
 const STARVE = `# Backlog
 
 ## Planned now
@@ -149,12 +149,9 @@ test('deferralOf keeps the original rc and counts every move', () => {
   assert.equal(deferralOf('[Mustard] x').must, false);
 });
 
-test('starving Musts lead the ready list, most moves and oldest first; their blockers next; the rest keeps its order', () => {
+test('a postponed Must does not pass planned work; it leads only its own section', () => {
   const q = buildQueue({ backlogText: STARVE, limit: 50 });
-  assert.deepEqual(q.ready.map((r) => r.id), ['BL-22', 'BL-21', 'BL-20', 'BL-30', 'BL-10', 'BL-11', 'BL-31']);
-  assert.match(q.ready[0].why, /starving Must: moved 3 time\(s\) since rc\.92/);
-  assert.match(q.ready[3].why, /unblocks BL-23/);
-  assert.equal(q.ready[4].why, undefined);
+  assert.deepEqual(q.ready.map((r) => r.id), ['BL-10', 'BL-11', 'BL-22', 'BL-21', 'BL-20', 'BL-30', 'BL-31']);
   // BL-23 cannot start (its dependency is open): it holds nothing up and is listed with what it waits for.
   assert.deepEqual(q.starving.map((s) => s.id), ['BL-22', 'BL-21', 'BL-23', 'BL-20']);
   assert.deepEqual(q.starving.find((s) => s.id === 'BL-23').waitsFor, ['BL-30']);
@@ -165,13 +162,13 @@ test('starving Musts lead the ready list, most moves and oldest first; their blo
 
 test('a reserved starving Must lets the next work through', () => {
   const q = buildQueue({ backlogText: STARVE, limit: 50, reserved: new Map([['BL-22', {}]]) });
-  assert.equal(q.ready[0].id, 'BL-21');
+  assert.equal(q.ready[2].id, 'BL-21');
   assert.equal(q.starving.find((s) => s.id === 'BL-22').reserved, true);
 });
 
-test('once the blocker is done the waiting Must moves into the first tier', () => {
+test('once the blocker is done the waiting Must is ready', () => {
   const q = buildQueue({ backlogText: STARVE.replace('- [ ] BL-30', '- [x] BL-30'), limit: 50 });
-  assert.deepEqual(q.ready.slice(0, 4).map((r) => r.id), ['BL-22', 'BL-21', 'BL-23', 'BL-20']);
+  assert.deepEqual(q.ready.slice(2, 6).map((r) => r.id), ['BL-22', 'BL-21', 'BL-23', 'BL-20']);
 });
 
 try {

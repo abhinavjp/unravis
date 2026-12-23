@@ -25,7 +25,6 @@ func damagedFixtures(t *testing.T) map[string][]byte {
 	return map[string][]byte{
 		"not sealed at all": []byte("this is not a connections file"),
 		"duplicate id":      protect(`{"version":1,"records":[` + rec("a") + `,` + rec("a") + `]}`),
-		"unknown field":     protect(`{"version":1,"records":[],"surprise":true}`),
 		"one bad record":    protect(`{"version":1,"records":[` + rec("a") + `,{"id":"b","label":"","uri":"mongodb://db.example","collection":"audit"}]}`),
 	}
 }
@@ -167,5 +166,39 @@ func TestSetAsideDropsSessionOnlyPasswords(t *testing.T) {
 	service.sessionMu.Unlock()
 	if left != 0 {
 		t.Fatalf("%d session passwords survived the set-aside", left)
+	}
+}
+
+// BL-729: a list written by a newer Unravis is not damaged. It reads as ErrNewer and is never set aside, saved over or changed.
+func TestNewerFileIsLeftAlone(t *testing.T) {
+	for name, doc := range map[string]string{
+		"higher version": `{"version":2,"records":[],"groups":[]}`,
+		"unknown field":  `{"version":1,"records":[],"surprise":true}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			service, path := testService(t)
+			newer, err := testProtector{}.Protect([]byte(doc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, newer, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := service.List(); !errors.Is(err, ErrNewer) {
+				t.Fatalf("List = %v, want ErrNewer", err)
+			}
+			if _, err := service.SetAside(); !errors.Is(err, ErrNewer) {
+				t.Fatalf("SetAside = %v, want ErrNewer", err)
+			}
+			if _, err := service.Remember("db", testConnection("mongodb://db.example"), "audit", false); !errors.Is(err, ErrNewer) {
+				t.Fatalf("Remember = %v, want ErrNewer", err)
+			}
+			if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, newer) { //nolint:gosec // test reads its own temp file
+				t.Fatalf("the newer file changed: %v", err)
+			}
+		})
 	}
 }

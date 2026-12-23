@@ -272,6 +272,10 @@ else
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"
   elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
   else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # The release list problem that release-scope.yml would report on this branch's own backlog items (BL-1301).
+  node tools/ci/check-scope-own.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "release list: $line"; done <"$tmp/c.out"
+  elif [ "$rc" != 0 ]; then fail "release list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
   # Seconds each, and they used to fail inside step 4 after the wait for a slot (BL-1260).
   for cheap in tools/ci/check-hidden-windows.mjs tools/factory/matrix/check-matrix.mjs; do
     node "$cheap" >"$tmp/c.out" 2>&1 || { fail "$cheap"; head -20 "$tmp/c.out"; }

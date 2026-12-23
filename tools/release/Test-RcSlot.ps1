@@ -536,6 +536,11 @@ try {
     $script:Promote = Bad @('Completeness refused:', '  1. Where does a person click Save?', '  2. Which screen shows it?') 7
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: 1. Where does a person click Save? | 2. Which screen shows it?') 'completeness refusal (exit 7) carries its questions'
+    # The real shape of the slot failures of 23 Dec: the question's first line names the item, the last line is the test tool's own text.
+    $asked = @('Completeness check: 2 open question(s). Answer each one:', '  1. Which passing test proves BL-1240? [R4:BL-1240] Why: tools/e2e/specs/bb-charts-range.spec.ts failed: Error: No tests found.', 'Make sure that arguments are regular expressions matching test files.', 'You may need to escape symbols like "$" or "*" and quote the arguments. To close: Name an existing spec.', '  2. Which passing test proves BL-7? [R4:BL-7] Why: none', 'To close: Name an existing spec.')
+    $why = Get-RunFailure 'prepare notes' ([pscustomobject]@{ Code = 1; Tail = $asked; Last = $asked[-1] })
+    Check ($why -like 'prepare notes: completeness check: 1. Which passing test proves BL-1240?*No tests found*| 2. Which passing test proves BL-7?*' -and $why -notlike '*escape symbols*') 'a refused notes step names each completeness question, not the last output line'
+    Check ((Get-RunFailure 'prepare notes' ([pscustomobject]@{ Code = 1; Tail = @('1. fetch', 'gh said no'); Last = 'gh said no' })) -eq 'prepare notes: gh said no') 'other numbered output keeps the last line as the reason'
     $script:Promote = Bad @($noNotes) 6
     $null = Act
     Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'

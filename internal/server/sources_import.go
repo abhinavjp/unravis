@@ -91,6 +91,10 @@ func (h *handler) importSourceList(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusServiceUnavailable, "The saved connections file cannot be read. Nothing was changed.")
 			return
 		}
+		if errors.Is(err, history.ErrNewer) {
+			writeError(w, http.StatusServiceUnavailable, savedFileNewerText)
+			return
+		}
 		if writeKeeperError(w, err) {
 			return
 		}
