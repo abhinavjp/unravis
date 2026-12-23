@@ -1,0 +1,276 @@
+{
+  "schema": 1,
+  "item": "parity-live-check-vpn",
+  "title": "Live check of the parity items; fix Redis slow command times and the unit of MBytes counters",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:38d95fc"
+          ],
+          "rev": "38d95fc34b58bfe0279745c788ac81c70c088db6",
+          "at": "2026-12-22T19:50:21.053Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:38d95fc"
+          ],
+          "rev": "38d95fc34b58bfe0279745c788ac81c70c088db6",
+          "at": "2026-12-22T19:51:13.551Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:faa12fb"
+          ],
+          "rev": "faa12fb840e5e4b58960861ad8760588b17982b0",
+          "at": "2026-12-22T23:34:43.209Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:faa12fb"
+          ],
+          "rev": "faa12fb840e5e4b58960861ad8760588b17982b0",
+          "at": "2026-12-22T23:34:56.894Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:3653479"
+          ],
+          "rev": "36534798cf53b2d537964fae041265728aa68c4f",
+          "at": "2026-12-22T23:50:15.182Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:3653479"
+          ],
+          "rev": "36534798cf53b2d537964fae041265728aa68c4f",
+          "at": "2026-12-22T23:50:29.949Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:ce99d5b"
+          ],
+          "rev": "ce99d5b2f58bc0806aca1297f701a745a86bf960",
+          "at": "2026-12-23T00:10:42.724Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ce99d5b"
+          ],
+          "rev": "ce99d5b2f58bc0806aca1297f701a745a86bf960",
+          "at": "2026-12-23T00:11:02.225Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ee12500"
+          ],
+          "rev": "ee12500e5d5233ff97d6d99e664d071b1b70168a",
+          "at": "2026-12-23T00:24:38.661Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ee12500"
+          ],
+          "rev": "ee12500e5d5233ff97d6d99e664d071b1b70168a",
+          "at": "2026-12-23T00:24:49.255Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T00:24:49.255Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:33:22.491Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Live check of the parity items; fix Redis slow command times and the unit of MBytes counters"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:33:22.491Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/parity-live-check-vpn\",\"thread\":null,\"backlog\":[\"BL-1047\",\"BL-1075\",\"BL-1211\"]}"
+    },
+    {
+      "at": "2026-12-22T19:50:21.053Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:51:13.551Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T23:34:43.209Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T23:34:56.894Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T23:50:15.182Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T23:50:29.949Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T00:10:42.724Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T00:11:02.225Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T00:24:38.661Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T00:24:49.255Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/parity-live-check-vpn",
+    "thread": null,
+    "backlog": [
+      "BL-1047",
+      "BL-1075",
+      "BL-1211"
+    ]
+  }
+}

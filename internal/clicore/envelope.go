@@ -51,7 +51,7 @@ type Meta struct {
 	Warnings    []string `json:"warnings"`    // never null
 
 	// UntrustedText says some strings in data come from outside Unravis (a log line, a title) and sit in objects marked
-	// "untrusted": true. It is left out when false, so every other success envelope is byte for byte what it was.
+	// "untrusted": true; the data of a command that prints an MCP tool's answer is marked here only. It is left out when false, so every other success envelope is byte for byte what it was.
 	UntrustedText bool `json:"untrustedText,omitempty"`
 }
 

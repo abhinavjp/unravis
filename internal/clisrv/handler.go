@@ -23,6 +23,7 @@ import (
 
 	"api-audit-explorer/internal/clicap"
 	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/mcp"
 )
 
 // blackboxTools maps the Blackbox operations to the MCP tool each one runs on the owner's bridge: the three reads, and (BBCK-7) the catalog, what an
@@ -359,38 +360,43 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 
 	var data any
 	var cerr *clicore.Error
+	ran := "" // the MCP tool that answered, when one did
+	call := func(ctx context.Context, tool string, args json.RawMessage) (any, *clicore.Error) {
+		ran = tool
+		return s.d.Backend.Call(ctx, tool, args)
+	}
 	switch {
 	case row.Tool != "":
-		data, cerr = s.d.Backend.Call(ctx, row.Tool, args)
+		data, cerr = call(ctx, row.Tool, args)
 	case blackboxTools[req.Op] != "":
 		// The four read-only Blackbox verbs run the very tool code of the MCP bridge (blackbox_get_*), with its limits (a 24 hour window,
 		// 1 to 120 points, 1 to 4 groups, 6 calls a minute, one at a time) and its allow-list of fields: the count is
 		// shared among the command line and Code Mode in this process, and counted separately from an AI tool's own stdio server.
-		data, cerr = s.d.Backend.Call(ctx, blackboxTools[req.Op], args)
+		data, cerr = call(ctx, blackboxTools[req.Op], args)
 	case serversTools[req.Op] != "":
 		// The three read-only Servers verbs run the tool code of the MCP bridge (servers_*), with its limits (6 calls a minute, one at a
 		// time, the saved folders and folders inside them) and its allow-list of fields; the count is separate from an AI tool's own stdio server.
-		data, cerr = s.d.Backend.Call(ctx, serversTools[req.Op], args)
+		data, cerr = call(ctx, serversTools[req.Op], args)
 	case sourcesTools[req.Op] != "":
 		// The two source-detail verbs run the tool code of the MCP bridge (audit_get_source_coverage), with its limits (30 calls a minute, one
 		// at a time, 100 field paths, 100 schema fields, 200 coverage rows) and its allow-list of fields. coverage needs a window; show has none.
 		if cerr = sourcesDetailArgs(req.Op, args); cerr == nil {
-			data, cerr = s.d.Backend.Call(ctx, sourcesTools[req.Op], args)
+			data, cerr = call(ctx, sourcesTools[req.Op], args)
 		}
 	case patternsTools[req.Op] != "":
 		// The Patterns verb runs the tool code of the MCP bridge (audit_get_patterns), with its caps (200 stalls, 100 episodes) and its allow-list
 		// of fields: no record id, and user ids hidden until the app allows identifiers.
-		data, cerr = s.d.Backend.Call(ctx, patternsTools[req.Op], args)
+		data, cerr = call(ctx, patternsTools[req.Op], args)
 	case caseReadTools[req.Op] != "":
 		// The lanes of the Tracing paper run the tool code of the MCP bridge (cases_lanes), with its limits (30 Cases calls a minute, one at a time,
 		// at most 8 sources, a window of at most 186 days) and its allow-list of fields.
-		data, cerr = s.d.Backend.Call(ctx, caseReadTools[req.Op], args)
+		data, cerr = call(ctx, caseReadTools[req.Op], args)
 	case updateTools[req.Op] != "":
-		data, cerr = s.d.Backend.Call(ctx, updateTools[req.Op], args)
+		data, cerr = call(ctx, updateTools[req.Op], args)
 	case callTools[req.Op] != "":
 		// The call trace verb runs the tool code of the MCP bridge (audit_get_call_trace), with its limits (30 calls a minute, one at a time) and
 		// its allow-list of fields: no payload, URL, user or IP address.
-		data, cerr = s.d.Backend.Call(ctx, callTools[req.Op], args)
+		data, cerr = call(ctx, callTools[req.Op], args)
 	case req.Op == "app.status":
 		data, cerr = s.appStatus(args)
 	case req.Op == "app.stop":
@@ -429,6 +435,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		return fail(clicore.NewError(clicore.CodeInternal, "The result could not be encoded.", "")), 0
 	}
 	meta := metaOf(raw)
+	meta.UntrustedText = mcp.HasUntrustedText(ran)
 	if req.Op == "code.run" {
 		meta = codeMeta(raw, meta)
 	}
