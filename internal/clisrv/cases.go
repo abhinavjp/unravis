@@ -165,6 +165,8 @@ type caseShow struct {
 	ImportList        *[]mcp.CaseImportFile    `json:"importList,omitempty"`
 	EnvironmentNames  *[]string                `json:"environmentNames,omitempty"`
 	Sampler           *mcp.CaseSampler         `json:"sampler,omitempty"`
+	ChecklistItems    *[]mcp.CaseChecklistItem `json:"checklistItems,omitempty"`
+	Theories          *[]mcp.CaseTheory        `json:"theories,omitempty"`
 	Sections          []string                 `json:"sections"`
 	SectionErrors     []mcp.SourceSectionError `json:"sectionErrors"`
 	SectionsTruncated bool                     `json:"sectionsTruncated"`
@@ -320,7 +322,7 @@ func (s *server) casesShow(ctx context.Context, args json.RawMessage) (any, *cli
 	}
 	want := map[string]bool{}
 	if in.Sections == nil {
-		for _, n := range mcp.CaseSectionNames() {
+		for _, n := range mcp.CaseDefaultSections() {
 			want[n] = true
 		}
 	} else {
@@ -380,6 +382,10 @@ func (s *server) casesShow(ctx context.Context, args json.RawMessage) (any, *cli
 			out.EnvironmentNames = &v
 		case mcp.CaseSampler:
 			out.Sampler = &v
+		case []mcp.CaseChecklistItem:
+			out.ChecklistItems = &v
+		case []mcp.CaseTheory:
+			out.Theories = &v
 		}
 	}
 	return out, nil
