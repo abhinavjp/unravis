@@ -447,13 +447,13 @@ function passingGhFault(err) {
 
 export function createGithubApi(repo = DEFAULT_REPO, deps = {}) {
   if (!REPO_RE.test(repo)) throw new CheckError(`invalid repository ${repo}`, 2)
-  const execGh = deps.execGh ?? ((args, options) => exec('gh', args, options))
+  const execGh = deps.execGh ?? ((args, options) => exec('gh', args, { ...options, windowsHide: true }))
   const sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
   // waits: how long to wait before each further try. Only reads pass any; a write runs once, because a lost answer may still have worked.
   const runGh = async (args, timeoutMs = 30_000, waits = []) => {
     for (let tried = 1; ; tried++) {
       try {
-        return (await execGh(args, { windowsHide: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 << 20 })).stdout
+        return (await execGh(args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 << 20 })).stdout
       } catch (err) {
         if (tried <= waits.length && passingGhFault(err)) { await sleep(waits[tried - 1]); continue }
         const http = /HTTP \d{3}/.exec(String(err?.stderr ?? ''))?.[0]
