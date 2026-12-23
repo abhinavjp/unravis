@@ -59,3 +59,8 @@ test('the wizard Add all reports each failed save and reads only the files of co
   assert.match(body, /POPUP_TEXT\.addFailed\(name, saved\.reason, saved\)/);
   assert.match(body, /ready\.map\(\(item\) => item\.key\)/);
 });
+
+test('the zone offered and the Sources list follow the same rule', () => {
+  const { suggestZone } = load('src/lib/zoneChoice.ts');
+  assert.deepEqual(suggestZone('web-one', [entry('WEB-01', ['web-one'], 'Asia/Dubai')], 'UTC'), { zone: 'Asia/Dubai', source: 'listed' });
+});

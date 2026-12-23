@@ -11,7 +11,7 @@
 //   HOSTFLOW-05  Add files popup, Check step: the fix card adds a computer with each kind of name.
 //   HOSTFLOW-06  Add files popup: "Add all N servers", and a computer added from a card is then known to the next file.
 //   HOSTFLOW-12  Wizard "Add all": a computer that cannot be saved is named (BL-CF-06).
-//   HOSTFLOW-13  One computer name rule: another letter case is the same computer (BL-CF-08).
+//   HOSTFLOW-13  One computer name rule: another name of a listed computer is the same computer (BL-CF-08).
 //   HOSTFLOW-07  Add files popup: a Redis server log asks for a computer and its time zone. The wizard path is still a fixme.
 //   HOSTFLOW-08  Sources list: the time zone of a computer is changed later, twice, and a bad zone is refused in words.
 //   HOSTFLOW-09  A failed save explains why in the popup and in the wizard.
@@ -395,17 +395,17 @@ test('HOSTFLOW-12 (BL-CF-06): "Add all" on the wizard result says which computer
   expect(await labelsOf(api)).toEqual(['WEB-A', NAMES.upper]);
 });
 
-test("HOSTFLOW-13 (BL-CF-08): a listed computer typed in another case gets the zone on its own entry, never a second one", async ({ page, api }) => {
+test("HOSTFLOW-13 (BL-CF-08): a listed computer typed by another of its names gets the zone on its own entry, never a second one", async ({ page, api }) => {
   const dialog = await openPopup(page, api, 'QA Flow One Case');
   // A second listed computer that has no time zone yet.
   const tag = (await api('GET', '/api/hosts')).headers.get('ETag') ?? '';
-  const seeded = await putHostsRaw(api, [{ label: 'WEB-A', tz: 'UTC' }, { label: 'DB-NOZONE' }], tag);
+  const seeded = await putHostsRaw(api, [{ label: 'WEB-A', tz: 'UTC' }, { label: 'DB-NOZONE', aliases: ['db-other'] }], tag);
   expect(seeded.status, seeded.text).toBe(200);
   await picker(dialog).setInputFiles([redisFile]);
   await runCheck(dialog);
-  await dialog.getByLabel('Name of the computer').fill('db-nozone');
+  await dialog.getByLabel('Name of the computer').fill('db-other');
   await dialog.getByLabel('Time zone of its clock').selectOption('Europe/London');
-  await dialog.getByRole('button', { name: 'Add db-nozone with zone Europe/London and accept 1 file' }).click();
+  await dialog.getByRole('button', { name: 'Add db-other with zone Europe/London and accept 1 file' }).click();
   await expect.poll(async () => (await hostsOf(api)).map((h) => [h.label, h.tz])).toEqual([['WEB-A', 'UTC'], ['DB-NOZONE', 'Europe/London']]);
   await expect(dialog.getByText('Added DB-NOZONE, 1 file accepted')).toBeVisible();
 });

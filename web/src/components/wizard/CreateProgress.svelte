@@ -12,7 +12,8 @@
   import { CREATE_TEXT, failureText, fileStatusText, isHostReason, leaveOutLabel, resultText, rowText, stateText, suggestionLine, tryAgainLabel } from '../../lib/copy/wizardCreateCopy';
   import { COMPUTER_FIX_TEXT } from '../../lib/copy/zoneChoiceCopy';
   import { POPUP_TEXT } from '../../lib/copy/importPopupCopy';
-  import { saveHost } from '../../lib/wizardHosts.svelte';
+  import { saveHost, hostsView } from '../../lib/wizardHosts.svelte';
+  import { listedLabel } from '../../lib/hostDefault';
   import ComputerFix from './ComputerFix.svelte';
   import ZoneChoice from './ZoneChoice.svelte';
 
@@ -124,7 +125,7 @@
       else failed.push(POPUP_TEXT.addFailed(name, saved.reason, saved));
     }
     const ready = addable.filter((item) => added.includes(serverNameOf(item.row)));
-    for (const item of ready) if (hostNeed(item.kind) !== 'optional') pickHost(item.key, serverNameOf(item.row));
+    for (const item of ready) if (hostNeed(item.kind) !== 'optional') pickHost(item.key, listedLabel(serverNameOf(item.row), hostsView.entries) || serverNameOf(item.row));
     if (ready.length > 0) await createNow(undefined, ready.map((item) => item.key));
     note = failed.join(' ');
   }

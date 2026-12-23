@@ -125,8 +125,7 @@ export type ZoneSource = 'listed' | 'case' | 'none';
  * else none. A zone is never guessed beyond these two, so a wrong one cannot slip in unseen.
  */
 export function suggestZone(name: string, entries: readonly HostRef[] | null, caseZone: string): { zone: string; source: ZoneSource } {
-  const wanted = name.trim().toLowerCase();
-  const listed = wanted === '' ? '' : (entries?.find((entry) => entry.label.toLowerCase() === wanted)?.tz.trim() ?? '');
+  const listed = name.trim() === '' ? '' : (findListedHost(name.trim(), entries)?.tz.trim() ?? '');
   if (listed !== '' && zoneNameProblem(listed) === '') return { zone: listed, source: 'listed' };
   const fallback = (caseZone ?? '').trim();
   if (fallback !== '' && zoneNameProblem(fallback) === '') return { zone: fallback, source: 'case' };
