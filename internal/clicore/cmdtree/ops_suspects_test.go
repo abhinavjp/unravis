@@ -10,7 +10,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// `unravis ops suspects` (BL-1178) over fixture recordings, through the real command tree: the server itself names what it saw, never
+// BL-1178: `unravis ops suspects` over fixture recordings, through the real command tree: the server itself names what it saw, never
 // rules out what it could not read, and prints no name the host wrote unless asked.
 
 func opsSuspects(t *testing.T, e *opsEnv, from, to time.Time, more ...string) (map[string]map[string]any, map[string]any) {
@@ -32,7 +32,7 @@ func opsSuspects(t *testing.T, e *opsEnv, from, to time.Time, more ...string) (m
 	return out, data
 }
 
-func TestOpsSuspectsNamesTheBlockingHeadByItsQueryFingerprint(t *testing.T) {
+func TestBL1178OpsSuspectsNamesTheBlockingHeadByItsQueryFingerprint(t *testing.T) {
 	fx := incidentHost(t, true)
 	at := opsFixT0.Add(incSpikeAt)
 	writeSQLHour(t, fx.dir, opsFixT0,
@@ -53,7 +53,7 @@ func TestOpsSuspectsNamesTheBlockingHeadByItsQueryFingerprint(t *testing.T) {
 	noTextLeak(t, "ops suspects", data)
 }
 
-func TestOpsSuspectsNeverRulesOutSQLThatWasNotRecorded(t *testing.T) {
+func TestBL1178OpsSuspectsNeverRulesOutSQLThatWasNotRecorded(t *testing.T) {
 	fx := incidentHost(t, true)
 	e := newOpsEnv(t)
 	e.useRecording(fx.dir)
@@ -69,7 +69,7 @@ func TestOpsSuspectsNeverRulesOutSQLThatWasNotRecorded(t *testing.T) {
 	}
 }
 
-func TestOpsSuspectsKeepsHostNamesOutUnlessAsked(t *testing.T) {
+func TestBL1178OpsSuspectsKeepsHostNamesOutUnlessAsked(t *testing.T) {
 	dir := t.TempDir()
 	now := opsFixT0
 	st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "box", Version: "test", Host: "HOST1", IntervalSeconds: 20, RunID: "r1", Now: func() time.Time { return now }})
@@ -109,7 +109,7 @@ func TestOpsSuspectsKeepsHostNamesOutUnlessAsked(t *testing.T) {
 	}
 }
 
-func TestOpsSuspectsRefusesAWindowItCannotRead(t *testing.T) {
+func TestBL1178OpsSuspectsRefusesAWindowItCannotRead(t *testing.T) {
 	e := newOpsEnv(t)
 	e.useRecording(incidentHost(t, false).dir)
 	for _, c := range [][]string{
