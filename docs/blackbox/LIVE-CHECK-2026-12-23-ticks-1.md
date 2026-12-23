@@ -9,11 +9,10 @@ This PC has one physical disk, no IIS, no SQL Server and no Redis. Nothing here 
 
 | Item | What was read | Result |
 |---|---|---|
-| BL-112 | 6,520 samples over two days: TCP retransmits, resets, outbound queue and state counts (states 2 to 11); per-owner rows hold pid and counts only; no IPv4 address anywhere in the TCP block | PASS |
-| BL-115 | 480 samples of 2 hours: hard page faults, paged and non-paged pool bytes, pagefile usage and peak all present and non-zero | PASS |
-| BL-116 | 6,411 samples with the selected target: read and write bytes per second, pagefile bytes, virtual bytes, elapsed seconds | PASS |
-| BL-120 | 64,110 catalogue entries with name, size, time and target only, no content field | PASS |
-| BL-111 | `blackbox events` over 24 h: ids, levels and counts for a volume check (Ntfs 98), port exhaustion (Tcpip 4231), crash report (1001), application hang (1002), clock change; no message text | PASS; commit exhaustion and WAS recycle did not happen here (ids are in the allow list, covered by tests only) |
+| BL-112 | `blackbox series --group tcp`, 2 hours: retransmits, resets, connection failures and state counts have non-zero values; discarded, send errors and outbound queue are read and were 0. Raw files over two days (6,520 samples): no IPv4 address anywhere in the TCP block | PASS |
+| BL-115 | `blackbox series --group memPressure`, 2 hours: hard page faults, paged and non-paged pool bytes, pagefile usage and peak, each non-zero in all 60 buckets | PASS |
+| BL-116 | `blackbox series --group procIO`, 2 hours: read and write bytes per second, pagefile bytes, virtual bytes, elapsed seconds for the selected target | PASS |
+| BL-120 | `blackbox inspect --offline --group dumps`, 30 minutes: 1,200 entries, each with name, size, time and target only. `blackbox events` lists none for a recent window because no dump was made while the recorder ran | PASS |
 | BL-1230 | `blackbox history` for one hour: aspnet, clr, iis, iisLog, mongo, mongoOps, redis, sqlHost and vm read `not-applicable`, not `collection_failed`; new samples list them under `absent` | PASS |
 
 Found while checking BL-1230, a different defect (not fixed): the `events` group writes itself into `missing` when there was
@@ -21,6 +20,8 @@ simply no new event, so history says `collection_failed` for a quiet hour. Filed
 
 ## Checked, not ticked
 
+- BL-111: `blackbox events` shows ids, levels and counts for volume check, port exhaustion, crash and hang, with no message text.
+  No commit exhaustion (2004) or WAS recycle event exists anywhere in the recording (12-16 onward), and WAS needs IIS.
 - BL-1017: perfPct is real in 468 of 480 samples and the series answer labels it, but no Record step text in the web app
   mentions processor speed.
 - BL-1019: total read and write times are real and labelled, but the "Is the disk slow?" quick question does not put the
