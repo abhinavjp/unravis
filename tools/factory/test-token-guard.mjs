@@ -21,7 +21,7 @@ test('below the limits there is no message', () => {
 test('warn fires once, then hard fires once more', () => {
   const w = decide({ turns: 5, context: 160000 }, 'none');
   assert.equal(w.level, 'warn');
-  assert.equal(w.message, 'Token budget: this session is at 160k context and 5 turns. Write a handoff file (decisions, state, next step, paths) and continue in a fresh session (CLAUDE.md, Token budget).');
+  assert.equal(w.message, 'Token budget: this session is at 160k context and 5 turns. Write a handoff file (decisions, state, next step, paths) and continue in a fresh session (CLAUDE.md, Token budget). In a project thread: ask the coordinator to start it from that file, take no new work here, then end the turn. This is said once per limit.');
   assert.equal(decide({ turns: 6, context: 170000 }, 'warn'), null);
   const h = decide({ turns: 7, context: HARD.context }, 'warn');
   assert.equal(h.level, 'hard');
@@ -37,10 +37,13 @@ test('the script prints one JSON line once per level and never fails', () => {
   const sid = `test-${process.pid}-${Date.now()}`;
   const run = (input) => spawnSync(process.execPath, [script], { input, encoding: 'utf8', windowsHide: true });
   try {
+    assert.equal(run(JSON.stringify({ session_id: sid, transcript_path: tp, hook_event_name: 'Stop', stop_hook_active: true })).stdout, '', 'not while another stop hook is active');
     const a = run(JSON.stringify({ session_id: sid, transcript_path: tp, hook_event_name: 'Stop' }));
     assert.equal(a.status, 0);
     assert.equal(a.stdout.trim().split('\n').length, 1);
-    assert.match(JSON.parse(a.stdout).systemMessage, /160k context and 1 turns/);
+    // The reason of a block reaches the agent; a systemMessage alone reaches only the person.
+    assert.equal(JSON.parse(a.stdout).decision, 'block');
+    assert.match(JSON.parse(a.stdout).reason, /160k context and 1 turns/);
     assert.equal(run(JSON.stringify({ session_id: sid, transcript_path: tp })).stdout, '');
     for (const bad of ['', 'garbage', JSON.stringify({ session_id: 'x', transcript_path: path.join(dir, 'missing') })]) {
       const r = run(bad); assert.equal(r.status, 0); assert.equal(r.stdout, '');
