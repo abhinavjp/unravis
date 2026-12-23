@@ -42,7 +42,7 @@ func sameFileName(label, fileName string) bool {
 // importer the server detects in a file is one of the many app-log formats.
 var catalogImporters = map[string]bool{
 	"iis-w3c": true, "iis-httperr": true, "iis-freb": true, "sql-xe": true,
-	"sql-errorlog": true, "sql-querystore": true, "win-events": true, "app-log": true,
+	"sql-errorlog": true, "sql-querystore": true, "win-events": true, "redis-log": true, "app-log": true,
 }
 
 // tagKindFits reports whether a tag kind fits an import's importer: the same name, or

@@ -67,7 +67,7 @@ export function stickerOfTag(tag: Pick<ListTag, 'kind' | 'classification'>): Lan
   if (kind === 'sql-server' || kind.startsWith('sql-')) return 'SQL';
   if (kind === 'iis-logs' || kind.startsWith('iis-')) return 'IIS';
   if (kind === 'win-events') return 'Windows events';
-  if (kind === 'app-log' || kind === 'hangfire-csv' || kind === 'redis-slowlog-csv') return 'App data';
+  if (kind === 'app-log' || kind === 'hangfire-csv' || kind === 'redis-slowlog-csv' || kind === 'redis-log') return 'App data';
   return '';
 }
 
