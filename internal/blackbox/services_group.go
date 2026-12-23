@@ -74,9 +74,17 @@ func (g *servicesGroup) Collect(now time.Time, _ float64) (any, error) {
 // round turns one listing into the block: owner names first, then service targets, then the installed default names and
 // any service an earlier round saw (now gone), capped by capWatched.
 func (g *servicesGroup) round(now time.Time, rows []serviceRow) *ServicesGroup {
-	byName := make(map[string]serviceRow, len(rows))
+	// Only the rows that can be watched are indexed: a server lists hundreds of services every sample.
+	byName := map[string]serviceRow{}
+	var defaults []string
 	for _, r := range rows {
-		byName[strings.ToLower(r.Name)] = r
+		isDefault := defaultServiceWatch(r.Name)
+		if isDefault || g.wanted(r.Name) {
+			byName[strings.ToLower(r.Name)] = r
+		}
+		if isDefault {
+			defaults = append(defaults, r.Name)
+		}
 	}
 	here := func(names []string) (in []string) {
 		for _, n := range names {
@@ -88,12 +96,6 @@ func (g *servicesGroup) round(now time.Time, rows []serviceRow) *ServicesGroup {
 			}
 		}
 		return in
-	}
-	var defaults []string
-	for _, r := range rows {
-		if defaultServiceWatch(r.Name) {
-			defaults = append(defaults, r.Name)
-		}
 	}
 	for key, name := range g.known {
 		if _, ok := byName[key]; !ok {
@@ -118,4 +120,18 @@ func (g *servicesGroup) round(now time.Time, rows []serviceRow) *ServicesGroup {
 		}
 	}
 	return g.tracker.round(now, readings, leftOut)
+}
+
+// wanted says whether the owner, a target or an earlier round names this service, ignoring case.
+func (g *servicesGroup) wanted(name string) bool {
+	same := func(n string) bool { return strings.EqualFold(n, name) }
+	if slices.ContainsFunc(g.owner, same) || slices.ContainsFunc(g.targets, same) {
+		return true
+	}
+	for _, n := range g.known {
+		if same(n) {
+			return true
+		}
+	}
+	return false
 }

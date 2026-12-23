@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -144,7 +145,7 @@ func enumServiceRows(visit func(serviceRow)) error {
 		if returned > 0 {
 			entries := unsafe.Slice((*windows.ENUM_SERVICE_STATUS_PROCESS)(unsafe.Pointer(&buf[0])), int(returned))
 			for _, e := range entries {
-				visit(serviceRow{Name: windows.UTF16PtrToString(e.ServiceName), State: int(e.ServiceStatusProcess.CurrentState), PID: e.ServiceStatusProcess.ProcessId, ExitCode: e.ServiceStatusProcess.Win32ExitCode})
+				visit(serviceRow{Name: serviceName(e.ServiceName), State: int(e.ServiceStatusProcess.CurrentState), PID: e.ServiceStatusProcess.ProcessId, ExitCode: e.ServiceStatusProcess.Win32ExitCode})
 			}
 		}
 		runtime.KeepAlive(buf)
@@ -157,11 +158,43 @@ func enumServiceRows(visit func(serviceRow)) error {
 	}
 }
 
+// serviceListed is how many rows the last listing had, so the next one allocates its slice once.
+var serviceListed atomic.Int64
+
+// Service names hardly ever change, so each is converted once: a listing every sample would otherwise allocate a string
+// per installed service every time.
+var (
+	serviceNamesMu sync.Mutex
+	serviceNames   = map[string]string{} // keyed by the UTF-16 bytes
+)
+
+const serviceNamesMax = 4096
+
+func serviceName(p *uint16) string {
+	n := 0
+	for ptr := unsafe.Pointer(p); *(*uint16)(ptr) != 0; ptr = unsafe.Add(ptr, 2) { //nolint:gosec // walks a NUL-terminated name the service manager returned
+		n++
+	}
+	raw := unsafe.Slice((*byte)(unsafe.Pointer(p)), n*2) //nolint:gosec // the n characters just counted, inside the same string
+	serviceNamesMu.Lock()
+	defer serviceNamesMu.Unlock()
+	if name, ok := serviceNames[string(raw)]; ok {
+		return name
+	}
+	if len(serviceNames) >= serviceNamesMax {
+		clear(serviceNames)
+	}
+	name := windows.UTF16PtrToString(p)
+	serviceNames[string(raw)] = name
+	return name
+}
+
 // osServiceRows is the Windows reader of the services group.
 func osServiceRows() ([]serviceRow, error) {
-	var out []serviceRow
+	out := make([]serviceRow, 0, serviceListed.Load()+8)
 	if err := enumServiceRows(func(r serviceRow) { out = append(out, r) }); err != nil {
 		return nil, errServicesUnread
 	}
+	serviceListed.Store(int64(len(out)))
 	return out, nil
 }
