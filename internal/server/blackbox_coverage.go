@@ -159,6 +159,9 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 					rec.Absent[kind] = append(rec.Absent[kind], s.T.UnixMilli())
 				}
 			}
+			for _, kind := range coverage.FailedKinds(&s) {
+				rec.Failed[kind] = append(rec.Failed[kind], s.T.UnixMilli())
+			}
 			for _, kind := range coverage.SampleKinds(&s) {
 				add(kind, s.T)
 			}

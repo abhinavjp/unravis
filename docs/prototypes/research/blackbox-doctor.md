@@ -30,3 +30,7 @@ In 5 seconds a first-time investigator can say: is the recorder OK right now, wh
 
 ## 5. Visual style
 Same dark panel, tokens, fonts and outlined buttons as the approved Blackbox status prototype, desktop first (no phone view work). One verdict banner, a short numbered list of problem cards sorted by severity, healthy checks collapsed, icon plus word plus colour, mono boxes with a Copy button for commands, jargon behind "?".
+
+## 23 Dec 2026: what is recorded (BL-1177)
+
+Reused the pass above (under 30 days old). New only: the recorder's `collections[]` list (21 recorder groups, 8 areas). Applied: broken things first with their fix, one tile per area, healthy detail behind a click, one card for a stopped recorder instead of one per collection. Prototype: `docs/prototypes/blackbox-doctor-collections/`.

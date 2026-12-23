@@ -66,6 +66,8 @@ type bbSeriesSQL struct {
 	DeadlocksState     string           `json:"deadlocksState"`
 	DeadlocksCut       int              `json:"deadlocksCut"`
 	DeadlocksTotal     int              `json:"deadlocksTotal"`
+	// RowsByKind counts the good samples of the window per kind (BL-1173): the coverage doors say from it which kinds hold data.
+	RowsByKind map[string]int `json:"rowsByKind,omitempty"`
 }
 
 func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
@@ -74,7 +76,7 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 	}
 	r := in.Report
 	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
-		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
+		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed, RowsByKind: r.Kinds}
 	for _, s := range in.Samples {
 		if s.Truncated {
 			out.Truncated++

@@ -61,10 +61,9 @@ type BlackboxCoverageType struct {
 	Say          string `json:"say,omitempty"`
 	ServiceState string `json:"serviceState,omitempty"`
 	Profile      string `json:"profile,omitempty"`
-	// Kinds breaks the sql entry down per SQL kind (BL-1173), populated only when the sql service is not
-	// working: this door reads no per-kind row counts, so it never claims observed or no_data for a kind (those
-	// need rows); a disabled or service-down state does not, and is the same for every kind as the sql entry's
-	// own state, so it is safe to report for the kinds this door knows are always recorded (coverage.StandardSQLKinds()).
+	// Kinds breaks the sql entry down per SQL kind (BL-1173): the kinds this door knows are always recorded
+	// (coverage.StandardSQLKinds()) and every optional kind that has rows in the window. It cannot see the profile,
+	// so an optional kind with no rows is left out rather than called disabled.
 	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
 }
 
@@ -343,8 +342,14 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 		} else {
 			ct.Readable = ct.Recorded
 		}
+		if kind == bbTypeSQL {
+			bbSQLKindsFromRows(&ct, long, truncated)
+		}
 		if !ct.Recorded {
 			ct.Reason = BlackboxTypeReason(kind, bbCardOf(t.Item, kind), truncated)
+			if slices.Contains(long.NotRead, kind) {
+				ct.Reason = BlackboxServerNotRead
+			}
 		}
 		out.DataTypes = append(out.DataTypes, ct)
 	}
@@ -622,9 +627,8 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 	ct.Profile = out.Profile
 	ct.Readable = out.Readable
 	if svc != coverage.ServiceWorking || out.State == state.StateInsufficientPermissions && locked {
-		// This door has no per-kind row count (it reads no recording), so it can never say a kind is observed
-		// or no_data without inventing evidence. A disabled or service-down state does not depend on rows, and
-		// is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
+		// Without the app's row counts (bbSQLKindsFromRows) no kind can be called observed or no_data. A disabled or
+		// service-down state does not depend on rows, and is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
 		// seven kinds this door knows are always recorded, whatever the profile it cannot see.
 		ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
 			Recorded: coverage.StandardSQLKinds(),
@@ -638,6 +642,33 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 		ct.Kinds = slices.DeleteFunc(ct.Kinds, func(k coverage.SQLKindState) bool { return !slices.Contains(std, k.Kind) })
 	}
 	return ct
+}
+
+// BlackboxServerNotRead is the reason of a Redis or MongoDB row whose only samples say the server could not be read.
+const BlackboxServerNotRead = "The recorder tried and could not read the server: it is not answering, or its sign-in or permission is refused. Run unravis blackbox doctor on that server."
+
+// bbSQLKindsFromRows gives the per-kind states of a sql row from the rows the app counted (BL-1173). It keeps the
+// states bbApplySQLState already set for a service that is down, and an app that sends no counts changes nothing.
+func bbSQLKindsFromRows(ct *BlackboxCoverageType, long *bbSeriesIn, truncated bool) {
+	if ct.Kinds != nil || long.SQL == nil || len(long.SQL.RowsByKind) == 0 {
+		return
+	}
+	recorded := coverage.StandardSQLKinds()
+	for k, n := range long.SQL.RowsByKind {
+		if n > 0 && !slices.Contains(recorded, k) {
+			recorded = append(recorded, k)
+		}
+	}
+	all := coverage.SQLKindStates(coverage.SQLKindInput{
+		Recorded: recorded,
+		Rows:     long.SQL.RowsByKind,
+		Service:  ct.ServiceState,
+		// A cut read proves nothing about a kind with no row.
+		Readable: ct.Readable && !truncated && !long.SQL.Limited,
+		Locked:   long.SQL.Locked,
+		Known:    true,
+	})
+	ct.Kinds = slices.DeleteFunc(all, func(k coverage.SQLKindState) bool { return !slices.Contains(recorded, k.Kind) })
 }
 
 // bbClosed returns s when it is one of the list, otherwise "".

@@ -283,7 +283,7 @@ func TestSQLLogIsActiveOnlyWhenAnInstanceIsFound(t *testing.T) {
 		t.Fatal("an instance was found and read, but the group is not active")
 	}
 	none := &sqlLogGroup{errlog: true, discover: func() []sqlLogInstance { return nil }, loc: utc}
-	if _, err := none.Collect(t0, 0); err != errQuiet || none.cadenceActive() {
+	if _, err := none.Collect(t0, 0); err != errNotApplicable || none.cadenceActive() {
 		t.Fatalf("no SQL Server: err=%v active=%t, want quiet and inactive", err, none.cadenceActive())
 	}
 }
