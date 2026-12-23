@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -249,5 +250,24 @@ func TestSetAsideThroughTheKeeper(t *testing.T) {
 	}
 	if res := e.get("/api/connections/recent"); res.Code != http.StatusOK || strings.TrimSpace(res.Body.String()) != "[]" {
 		t.Fatalf("keeper list after set-aside: %d %s", res.Code, res.Body)
+	}
+}
+
+// BL-729: a list from a newer Unravis says to update, with its own code, and the set-aside route refuses it.
+func TestNewerSavedListOffersNoSetAside(t *testing.T) {
+	store := &failingAside{listErr: history.ErrNewer}
+	h := &handler{history: store}
+	for name, call := range map[string]func(http.ResponseWriter){
+		"list":      h.listRecent,
+		"set aside": func(w http.ResponseWriter) { h.setAsideRecent(w, httptest.NewRequest(http.MethodPost, "/", nil)) },
+	} {
+		w := httptest.NewRecorder()
+		call(w)
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), savedFileNewerCode) {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body.String())
+		}
+	}
+	if store.asideCalled {
+		t.Fatal("a newer file must never be set aside")
 	}
 }

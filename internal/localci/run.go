@@ -48,6 +48,8 @@ func localDeadlineDescription(minutes int, kind string) string {
 
 // RunOptions configures Run.
 type RunOptions struct {
+	// Untrusted is set for a run of someone else's code: its containers share nothing with the owner's runs and are limited.
+	Untrusted bool
 	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
 	EngineCommand       []string
 	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
