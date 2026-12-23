@@ -564,5 +564,9 @@ test('BL-1269: everyday work is not claimed while urgent work is free, unless th
   assert.equal(readClaims(b).find((c) => c.id === 'BL-3').priorityReason, 'small');
   const moved = factory(b, 'link', 'y', '--bl', 'BL-3', '--branch', 'feat/z');
   assert.equal(moved.status, 0, `a claim that moves with its item is not a new one: ${moved.out}`);
+  assert.equal(factory(b, 'start', 'w', '--title', 'W', '--bl', 'BL-1', '--reason', 'r').status, 1, 'BL-1 belongs to a');
+  assert.equal(factory(a, 'start', 'v', '--title', 'V', '--bl', 'BL-1').status, 0, 'an item started without a branch');
+  const first = factory(a, 'link', 'v', '--bl', 'BL-1', '--branch', 'feat/v');
+  assert.equal(first.status, 0, `and naming its branch later is a move too: ${first.out}`);
   assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-2').status, 0, 'urgent work needs no reason');
 });

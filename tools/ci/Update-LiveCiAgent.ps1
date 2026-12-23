@@ -40,6 +40,7 @@ try {
   & docker info 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0 -and -not (Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue)) {
     Log 'Docker Desktop not running: starting it'
+    # hidden-windows: allow Docker Desktop is a windowed app, not a console
     Start-Process 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
   }
   git -C $src fetch -q origin develop

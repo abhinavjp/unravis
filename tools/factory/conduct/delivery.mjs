@@ -35,7 +35,9 @@ export function pastDurations(packetsDir) {
   for (const name of names) {
     try {
       const read = (file) => JSON.parse(fs.readFileSync(path.join(packetsDir, name, file), 'utf8'));
-      const end = Date.parse(read('progress.json').completedAt);
+      const progress = read('progress.json');
+      if (progress.supersededAt) continue; // ended without a release
+      const end = Date.parse(progress.completedAt);
       const ms = end - Date.parse(read('packet.json').rcCadence.frozenAt);
       if (ms > 0) out.push({ end, ms });
     } catch { /* not a finished release */ }
@@ -49,6 +51,7 @@ export function releaseState({ tag, slot, packets, durations, nextRun, now, note
   const status = slot?.status ?? null;
   const at = Date.parse(status?.at);
   const packet = packets.filter((p) => p.version === version && !p.completed && p.supersededAt === null).sort((a, b) => b.frozenAt - a.frozenAt)[0];
+  const refused = packets.filter((p) => p.version === version && p.supersededAt !== null).sort((a, b) => b.frozenAt - a.frozenAt)[0];
   // A frozen release is read from its own packet: later slot runs overwrite status.json. A slot that froze or released has done its part, so with
   // no packet open for the next version its commit belongs to the release before.
   const past = status?.outcome === 'frozen' || status?.outcome === 'released';
@@ -60,6 +63,7 @@ export function releaseState({ tag, slot, packets, durations, nextRun, now, note
     if (packet.status === 'escalated') out.blockers.push(`the ${packet.step} step stopped: ${short(packet.reason)}`);
   } else if (status?.outcome === 'running' && now - at < SLOT_FRESH) out.stage = `preparing since ${uae(at)}: checks, release notes, then freeze${notesPr ? `; the notes are in pull request #${notesPr}` : ''}`;
   else if (status?.outcome === 'running') { out.stage = 'unknown'; out.blockers.push(`the last attempt has said "running" since ${uae(at)}`); }
+  else if (past && refused) { out.stage = 'not started; its last freeze was refused'; out.blockers.push(`the freeze at ${uae(refused.frozenAt)} was refused; the next slot tries again`); }
   else if (past) out.stage = 'not started; the one before it is finished with the slot';
   else if (status) { out.stage = `not started; the last attempt at ${uae(at)} ended as ${status.outcome}`; out.blockers.push(short(status.reason)); }
   else out.stage = 'unknown';

@@ -118,7 +118,7 @@ const commands = {
       const links = state.parseLinks(values);
       refuseReserved(root, links?.backlog ?? [], values.executor);
       const old = linksOf(root, item);
-      const priorityReason = requirePriority(root, links?.backlog ?? [], links?.branch ?? old?.branch ?? currentBranch(root), values.reason, old?.branch);
+      const priorityReason = requirePriority(root, links?.backlog ?? [], links?.branch ?? old?.branch ?? currentBranch(root), values.reason, old ? old.branch ?? currentBranch(root) : null);
       return claimed(root, item, { ...links, priorityReason }, old, () => state.link(root, item, links));
     }],
   gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],

@@ -117,13 +117,19 @@ test('coverage and stopped workers are told with their numbers', () => {
   assert.doesNotMatch(text, /Old|Not merged/u);
 });
 
+test('a refused freeze is told as refused, not as finished', () => {
+  const r = state({ slot: slot('frozen', -1), packets: [packet({ supersededAt: now })] });
+  assert.match(r.stage, /last freeze was refused/u);
+  assert.match(r.blockers[0], /was refused/u);
+});
+
 test('only finished releases count for the usual duration', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'packets-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  for (const [name, done] of [['rc-1', at(-1)], ['rc-2', null]]) {
+  for (const [name, done, refused] of [['rc-1', at(-1)], ['rc-2', null], ['rc-3', at(-2), at(-2)]]) {
     fs.mkdirSync(path.join(dir, name));
     fs.writeFileSync(path.join(dir, name, 'packet.json'), JSON.stringify({ rcCadence: { frozenAt: at(-4) } }));
-    fs.writeFileSync(path.join(dir, name, 'progress.json'), JSON.stringify({ completedAt: done }));
+    fs.writeFileSync(path.join(dir, name, 'progress.json'), JSON.stringify({ completedAt: done, supersededAt: refused }));
   }
   assert.deepEqual(pastDurations(dir), [3 * H]);
 });
