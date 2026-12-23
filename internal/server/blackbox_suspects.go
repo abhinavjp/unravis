@@ -33,38 +33,7 @@ type bbSuspectsAnswer struct {
 }
 
 func (b bbSuspectsBody) windows() (incident, reference investigate.Window, ok bool) {
-	incident = investigate.Window{Start: b.Start.UTC(), End: b.End.UTC()}
-	reference = investigate.Window{Start: b.CompareStart.UTC(), End: b.CompareEnd.UTC()}
-	if b.CompareStart.IsZero() && b.CompareEnd.IsZero() {
-		reference = investigate.Window{Start: incident.Start.Add(-incident.End.Sub(incident.Start)), End: incident.Start}
-	}
-	for _, w := range []investigate.Window{incident, reference} {
-		if w.Start.IsZero() || !w.End.After(w.Start) || w.End.Sub(w.Start) > bbSuspectsMaxWindow {
-			return incident, reference, false
-		}
-	}
-	return incident, reference, !incident.Overlaps(reference)
-}
-
-// bbSuspectRows is the slow Redis commands, Redis latency spikes and MongoDB operations of the window, in the safe words the chart
-// rows use.
-func bbSuspectRows(samples []blackbox.Sample, w investigate.Window) []correlate.RowEvent {
-	rows := buildBBRows(samples, bbWindow{Start: w.Start, End: w.End})
-	var out []correlate.RowEvent
-	for _, r := range rows.SlowCommands {
-		out = append(out, correlate.RowEvent{T: r.T, Kind: "redisSlow", Key: r.Command, Ms: int64(r.DurationMs)})
-	}
-	for _, r := range rows.LatencySpikes {
-		out = append(out, correlate.RowEvent{T: r.T, Kind: "redisLatency", Key: r.Event, Ms: r.MaxMs})
-	}
-	for _, r := range rows.MongoOperations {
-		key := r.Op
-		if r.Plan != "" {
-			key += " " + r.Plan
-		}
-		out = append(out, correlate.RowEvent{T: r.FirstSeen, Kind: "mongoOp", Key: key, Ms: r.Secs * 1000})
-	}
-	return out
+	return correlate.Windows(b.Start, b.End, b.CompareStart, b.CompareEnd, bbSuspectsMaxWindow)
 }
 
 func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) {
@@ -87,23 +56,17 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 		return
 	}
 	// The server facts are read once an hour, so the incident is read with room on both sides.
-	wide := investigate.Window{Start: incident.Start.Add(-correlate.FactsLead), End: incident.End.Add(correlate.FactsTail)}
+	wide := correlate.Wide(incident)
 	rd, samples, rep, err := b.readSamples(r.Context(), e, reference, wide)
 	if err != nil {
 		st := blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})
 		failFromLook(w, bbLook{Err: err, State: st})
 		return
 	}
-	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.CoverageIncomplete(), Rows: bbSuspectRows(samples, incident)}
-	in.Host = investigate.HostInput{Name: rd.Manifest.Name, IntervalSeconds: rd.Manifest.CadenceSeconds(), Samples: hostSamples(samples)}
-	if rd.Manifest.FirstSample != nil {
-		in.Host.First = rd.Manifest.FirstSample.UTC()
-	}
-	if rd.Manifest.LastSample != nil {
-		in.Host.Last = rd.Manifest.LastSample.UTC()
-	}
+	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.CoverageIncomplete(), Rows: correlate.RowEvents(samples, incident)}
+	in.Host = correlate.HostInput(rd.Manifest, samples)
 	// The SQL samples after the incident are read for the deadlock reports only, which the collector reads once an hour.
-	tail := investigate.Window{Start: incident.End, End: incident.End.Add(correlate.FactsTail)}
+	tail := correlate.Tail(incident)
 	for _, part := range []struct {
 		win  investigate.Window
 		into *[]blackbox.SQLSample
