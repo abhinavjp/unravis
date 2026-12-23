@@ -10,7 +10,6 @@ node tools/ci/test-web-scope.mjs
 @113 node tools/ci/test-promote-dist.mjs
 @66 node tools/ci/test-check-no-e2e-switch.mjs
 @1 node tools/ci/test-check-hidden-windows.mjs
-node --test tools/ci/test-check-scope-own.mjs
 @6 node tools/ci/test-compare-e2e.mjs
 node tools/ci/test-backlog-ids.mjs
 @17 node tools/factory/test-factory.mjs
@@ -194,3 +193,4 @@ node tools/factory/isolation/test-isolation.mjs
 @55 node --test tools/ci/test-heavy-slot.mjs
 @10 node --test tools/ci/test-update-live-ci-agent.mjs
 node --test tools/factory/test-priority.mjs
+node --test tools/ci/test-check-scope-own.mjs
