@@ -73,8 +73,8 @@ var catalogue = []CollectorInfo{
 	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
 	{ID: "sql.host", Class: ClassSQLHost, Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},
 	{ID: "sql.errlog", Class: ClassSQLHost, Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
-	{ID: "redis.log", Class: ClassRedis, Kind: KindFile, Title: "Redis log: lines counted by kind (numbers only)", Group: "redisLog", Load: LoadLight, Needs: "read access to the Redis log file"},
-	{ID: "mongo.log", Class: ClassMongo, Kind: KindFile, Title: "MongoDB log: lines counted by severity and kind (numbers only)", Group: "mongoLog", Load: LoadLight, Needs: "read access to the MongoDB log file"},
+	{ID: "redis.log", Class: ClassRedis, Kind: KindFile, Title: "Redis log: lines counted by kind (numbers only)", Group: redisLogName, Load: LoadLight, Needs: "read access to the Redis log file"},
+	{ID: "mongo.log", Class: ClassMongo, Kind: KindFile, Title: "MongoDB log: lines counted by severity and kind (numbers only)", Group: mongoLogName, Load: LoadLight, Needs: "read access to the MongoDB log file"},
 }
 
 // Catalogue returns every known collector, sorted by id. The caller gets a copy.
