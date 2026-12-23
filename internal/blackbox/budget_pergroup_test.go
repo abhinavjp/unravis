@@ -500,7 +500,7 @@ func newPGEnv(t *testing.T) *pgEnv {
 	// services: the production group over a fixed listing.
 	rows := make([]serviceRow, 200)
 	for i := range rows {
-		rows[i] = serviceRow{Name: fmt.Sprintf("Svc%03d", i), State: 4, PID: uint32(100 + i)} //nolint:gosec // small test numbers
+		rows[i] = serviceRow{Name: fmt.Sprintf("Svc%03d", i), State: 4, PID: uint32(100 + i)}
 		if i < 20 {
 			rows[i].Name = fmt.Sprintf("MSSQL$I%02d", i)
 		}
