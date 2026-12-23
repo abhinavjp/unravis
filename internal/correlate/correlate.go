@@ -49,6 +49,11 @@ type Evidence struct {
 	Collection string    `json:"collection"`
 	Key        string    `json:"key,omitempty"`
 	Say        string    `json:"say"`
+	// HostKey and HostSay say the key, or the sentence, holds a name the monitored host wrote (a process, a pool, a file, a service,
+	// an old or new value), not a number, a fingerprint or a word of this program. A reader that does not print the host's words
+	// leaves it out. Neither is part of the answer.
+	HostKey bool `json:"-"`
+	HostSay bool `json:"-"`
 }
 
 // Suspect is one place to look and what the recording says about it.
@@ -59,6 +64,8 @@ type Suspect struct {
 	Why     string `json:"why"`
 	// Key names the thing: a process, a pool, a query fingerprint, an error number. Set only when named and the reading has one.
 	Key string `json:"key,omitempty"`
+	// HostKey is Evidence.HostKey for Key.
+	HostKey bool `json:"-"`
 	// FirstSeen is the earliest reading that names the suspect; AfterOnsetSeconds is that time minus the host CPU onset (negative:
 	// seen before the CPU rose). Absent when there is no onset.
 	FirstSeen         *time.Time `json:"firstSeen,omitempty"`

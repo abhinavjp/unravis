@@ -236,10 +236,13 @@ const notApplicableRecheck = 30 * time.Minute
 type dormantGroup interface{ Dormant() bool }
 
 var (
-	errNoTargets        = errors.New("no selected targets")
-	errNotApplicable    = errors.New("not applicable on this host")
-	errGroupUnavailable = errors.New("counter group unavailable")
-	errFactoryWaiting   = fmt.Errorf("factory waiting: %w", errGroupUnavailable)
+	errNoTargets     = errors.New("no selected targets")
+	errNotApplicable = errors.New("not applicable on this host")
+	// errNotDue is a paced group between its periods. It is errNotApplicable to every rule that only asks "did it fail", and is
+	// told apart where the sample names what this PC does not have.
+	errNotDue           error = &notApplicableWhy{why: "not due yet"}
+	errGroupUnavailable       = errors.New("counter group unavailable")
+	errFactoryWaiting         = fmt.Errorf("factory waiting: %w", errGroupUnavailable)
 )
 
 // dormantNow reports whether g is a not-applicable group at this moment.

@@ -320,6 +320,7 @@
     "ops coverage": {"cli":"ops coverage"},
     "ops doctor": {"cli":"ops doctor"},
     "ops history": {"cli":"ops history"},
+    "ops suspects": {"cli":"ops suspects"},
     "ops case list": {"cli":"ops case list"},
     "ops case show": {"cli":"ops case show"},
     "ops case series": {"cli":"ops case series"},
