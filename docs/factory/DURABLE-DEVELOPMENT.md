@@ -107,7 +107,7 @@ console. The end state of a promote is not unknown: GitHub shows it. `tools/rele
 |---|---|
 | the frozen commit is in master | runs the step again; it ends at once without merging, and the release goes on (at most 6 times) |
 | not merged, nothing red, nothing running | runs the step again (at most 3 times); `Promote-Develop.ps1` makes all its own checks again and merges only the exact commit |
-| checks, a merge or the release lock still running | waits and looks again every 5 minutes |
+| checks, a merge or the release lock still running | waits and looks again every 5 minutes; after a day it supersedes, or asks a person when the pull request is already merged |
 | the build is red, a merge conflict, or not merged a day after the freeze | supersedes the packet; the scheduler freezes the newest green commit (same bound of 3 in a row) |
 | GitHub cannot be read | waits; a person after a day |
 

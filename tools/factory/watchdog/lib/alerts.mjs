@@ -34,7 +34,7 @@ const EPISODE_TITLES = {
 /** Open watchdog episodes that wait for a person. `since` is part of the id, so an episode that closed and came back is told again. */
 export function episodeAlerts(open, now) {
   return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && recent(e.since, now)).map((e) => ({
-    id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class], cause: /^packet:(rc-[\w-]+:[\w-]+)$/u.exec(e.id)?.[1] ?? e.id, symptom: e.class === 'release-stalled',
+    id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class], cause: /^packet:(rc-[\w-]+:[\w-]+)$/u.exec(e.id)?.[1] ?? e.id, since: e.since, symptom: e.class === 'release-stalled',
     text: line(`${e.id.replace(/^(packet|rcstall|release):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
   }));
 }
@@ -67,16 +67,30 @@ export async function redPullAlerts({ now, exec = run, claims = [] }) {
   });
 }
 
+const QUIET = 3 * 60 * 60_000;
+
 /** One notification per cause. A release that stopped shows up as the stopped packet step, the failed slot that waits for it and the "no
  * release for hours" episodes (symptoms). The first item of a cause speaks for it; a symptom only speaks when no cause is known. An item
  * whose cause was already told is remembered as told too. Another cause is always told. */
-function oneCause(items, seen) {
-  const told = (list) => list.some((i) => Object.hasOwn(seen, i.id));
+function oneCause(items, seen, now) {
+  const has = (i) => Object.hasOwn(seen, i.id);
+  // A packet step that stopped again is new, also while the slot failure about the time before is still there.
+  const told = (list) => {
+    const packets = list.filter((i) => i.id.startsWith('packet:'));
+    if (!packets.length) return list.some(has);
+    return packets.every((p) => has(p) || list.some((i) => i !== p && has(i) && Date.parse(seen[i.id]) >= Date.parse(p.since)));
+  };
   const causes = Map.groupBy(items.filter((i) => !i.symptom), (i) => i.cause ?? i.id);
   const symptoms = items.filter((i) => i.symptom);
   const send = [...causes.values()].filter((list) => !told(list)).map((list) => list.find((i) => i.id.startsWith('packet:')) ?? list[0]);
   const known = items.some((i) => !i.symptom && !i.id.startsWith('pr:') && /^(?:slot:|release:|packet:rc-)/u.test(i.id));
-  if (symptoms.length && !known && !told(symptoms)) send.push(symptoms[0]);
+  // Behind a known cause a symptom stays quiet. Still there QUIET after that cause went away, it is told after all.
+  const quiet = (i) => `quiet:${i.id}`;
+  if (known) for (const i of symptoms) { if (!has(i) || seen[quiet(i)]) seen[quiet(i)] = new Date(now).toISOString(); }
+  else if (symptoms.length && !symptoms.some((i) => has(i) && !seen[quiet(i)]) && !symptoms.some((i) => now - Date.parse(seen[quiet(i)]) < QUIET)) {
+    send.push(symptoms[0]);
+    for (const i of symptoms) delete seen[quiet(i)];
+  }
   return send;
 }
 
@@ -88,7 +102,7 @@ export function planAlerts(state, items, now, { slotPassed = false } = {}) {
   if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP && !(slotPassed && id.startsWith('slot:'))) seen[id] = at;
   // What Windows did not show last time goes first, also when its cause is gone by now: the owner still has not heard of it.
   const waiting = !first && Array.isArray(state.waiting) ? state.waiting.filter((i) => i?.id && i.title) : [];
-  const send = first ? [] : [...waiting, ...oneCause(items, seen)];
+  const send = first ? [] : [...waiting, ...oneCause(items, seen, now)];
   for (const i of items) seen[i.id] ??= new Date(now).toISOString();
   return { send, state: { schema: 1, seen } };
 }

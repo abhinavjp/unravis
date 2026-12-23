@@ -71,7 +71,7 @@ export function promoteState({ sha, repo, tag }, { gh, now = Date.now }) {
     if (!newest) return say('rearm', `${branch} has no pull request yet`, { head });
     const at = { pull: newest.number, head };
     // Merged, but master does not show the commit: GitHub is behind, or the merge was undone. Never a reason to run or to refreeze by itself.
-    if (newest.merged_at) return say('wait', `pull request ${newest.number} is merged but master does not show ${short} yet`, at);
+    if (newest.merged_at) return say('wait', `pull request ${newest.number} is merged but master does not show ${short} yet`, { ...at, mergedPull: true });
     if (newest.state !== 'open') return say('person', `pull request ${newest.number} was closed without merging`, at);
     if (newest.head?.sha !== head) return say('wait', `pull request ${newest.number} does not show the newest commit of ${branch} yet`, at);
     const pull = get(gh, `repos/${repo}/pulls/${newest.number}`);

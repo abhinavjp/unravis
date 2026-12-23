@@ -2,13 +2,15 @@
 // processes in temp folders, a stand-in release script and stand-in GitHub answers: nothing is released, no repository is changed.
 // The read of GitHub itself is tested in tools/release/test-promote-state.mjs.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { pidAlive, readJson } from './lib/jobs.mjs';
 import { addPacket, advancePackets, settleStep } from './lib/packets.mjs';
-import { isReleasePromote, MAX_REARMS, probePromote } from './lib/promote-recovery.mjs';
+import { isReleasePromote, MAX_REARMS, probePromote, promoteRunning } from './lib/promote-recovery.mjs';
 
 const HOUR = 60 * 60_000;
 const SHA = 'a'.repeat(40);
@@ -40,7 +42,7 @@ const exits = JSON.parse(fs.readFileSync('exits.json', 'utf8'));
 const code = exits.shift() ?? 0; fs.writeFileSync('exits.json', JSON.stringify(exits));
 console.log('promote exits ' + code); process.exit(code);`);
   s.pass = (now = Date.now(), extra = {}) => advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now, act: true, starts: new Map(), delays: [0, 0, 0], staleMs: 48 * HOUR,
-    startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, ...s.extra }, ...extra });
+    startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { running: async () => false, probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, ...s.extra }, ...extra });
   s.exits = (...codes) => fs.writeFileSync(path.join(s.work, 'exits.json'), JSON.stringify(codes));
   s.progress = (id) => readJson(path.join(s.packetsDir, id, 'progress.json'));
   s.promote = (id) => s.progress(id).steps.promote;
@@ -132,10 +134,46 @@ test('too old and not merged is replaced; still being merged waits', TIMEOUT, as
   assert.equal(s.promote(id).status, 'retry-wait');
   await s.pass(Date.now() + 1000);
   assert.equal(s.asked, 1, 'not asked again before its time');
+  await s.pass(Date.now() + 23 * HOUR);
+  assert.equal(s.promote(id).status, 'retry-wait');
   await s.pass(Date.now() + 25 * HOUR);
   assert.ok(s.progress(id).supersededAt);
-  assert.match(s.promote(id).reason, /frozen more than a day ago/u);
+  assert.match(s.promote(id).reason, /waited for a day/u);
   assert.equal(s.runs(id), 1);
+});
+
+test('an old freeze that is still being merged waits first; merged but not visible never ends in a replacement', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-late';
+  addPacket(s.packetsDir, release(s, id, { frozenAt: new Date(Date.now() - 25 * HOUR).toISOString() }));
+  await firstStop(s, id, 1);
+  s.verdict = { verdict: 'wait', reason: 'pull request 5 is merged but master does not show it yet', mergedPull: true };
+  await s.pass();
+  assert.equal(s.promote(id).status, 'retry-wait');
+  assert.equal(rowsOf(await s.pass(Date.now() + 25 * HOUR), id).length, 1);
+  assert.ok(!s.progress(id).supersededAt);
+  assert.match(s.promote(id).reason, /needs a person: a day later still/u);
+});
+
+test('a later run that refused waits too while something may still land', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-refused-wait';
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1, 7);
+  await s.pass();
+  assert.ok(await s.ended(id, 2));
+  s.verdict = { verdict: 'wait', reason: 'the build is still running' };
+  await s.pass();
+  assert.equal(s.promote(id).status, 'retry-wait');
+  assert.ok(!s.progress(id).supersededAt);
+});
+
+test('a release script that outlived its worker is waited for', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-orphan';
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1);
+  for (const answer of [true, null]) { s.extra = { running: async () => answer }; await s.pass(Date.now() + HOUR * (answer ? 1 : 2)); assert.equal(s.promote(id).status, 'retry-wait'); assert.equal(s.asked, 0); }
+  s.extra = {};
+  await s.pass(Date.now() + 3 * HOUR);
+  assert.ok(await s.ended(id, 2));
 });
 
 test('the limit: three times more, then one escalation that stays; a restart does not reset the count', TIMEOUT, async (t) => {
@@ -285,4 +323,14 @@ test('the check runs the runtime script; anything but one clear answer is unread
   fs.rmSync(path.join(s.work, 'answer.txt'));
   assert.equal(probePromote(packet, resolve).verdict, 'unreadable');
   assert.equal(probePromote(packet, () => ({ error: 'no script' })).verdict, 'unreadable');
+});
+
+test('the real look at running programs finds a script by name and commit, and not itself', { ...TIMEOUT, skip: process.platform !== 'win32' }, async (t) => {
+  const sha = crypto.randomUUID().replaceAll('-', '').padEnd(40, '0');
+  assert.equal(await promoteRunning(sha), false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promote-running-'));
+  const file = path.join(dir, 'Promote-Develop.ps1'); fs.writeFileSync(file, 'Start-Sleep 60');
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', file, '-UpTo', sha], { windowsHide: true, stdio: 'ignore' });
+  t.after(async () => { const gone = new Promise((r) => child.once('exit', r)); child.kill(); await gone; fs.rmSync(dir, { recursive: true, force: true }); });
+  assert.equal(await waitFor(() => promoteRunning(sha)), true);
 });

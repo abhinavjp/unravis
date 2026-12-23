@@ -9,9 +9,10 @@
 //
 // Bounds: MAX_REARMS runs again (MAX_REARMS_MERGED when the commit is already in master), counted before the job starts and kept in
 // progress.json, so a restart cannot reset them. An owner's stop or hold, or automatic releases switched off, always wins.
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { processStarts, readJson } from './jobs.mjs';
 import { autoEnabled, ownerStop, rcPackets } from './release-stall.mjs';
 
@@ -40,6 +41,18 @@ export function probePromote(packet, resolve) {
   const out = spawnSync(process.execPath, mapped.command.slice(1), { cwd: packet.cwd, encoding: 'utf8', windowsHide: true, timeout: PROBE_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
   if (out.status !== 0) return { verdict: 'unreadable', reason: `the check ended with ${out.error?.code ?? out.signal ?? `exit ${out.status}`}` };
   try { return JSON.parse(out.stdout.trim().split('\n').at(-1)); } catch { return { verdict: 'unreadable', reason: 'the check gave no readable answer' }; }
+}
+
+/** Is a Promote-Develop.ps1 for this commit still running, for example one that outlived its killed node worker? null: not known. */
+export async function promoteRunning(sha) {
+  if (process.platform !== 'win32') return false;
+  try {
+    const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference='Stop'; $n=@(Get-CimInstance Win32_Process -Filter \"Name='pwsh.exe' OR Name='powershell.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('Promote-Develop.ps1') -and $_.CommandLine.Contains($env:PROMOTE_SHA) }).Count; \"count=$n\""],
+    { windowsHide: true, timeout: 30_000, env: { ...process.env, PROMOTE_SHA: sha } });
+    const count = /^count=(\d+)\s*$/u.exec(stdout)?.[1];
+    return count === undefined ? null : Number(count) > 0;
+  } catch { return null; }
 }
 
 const jobKey = (s) => s.jobId ?? 'never-started';
@@ -117,6 +130,9 @@ export async function recoverPromote({ packet, dir, step, s, jobsDir, now, act, 
     if (Number.isFinite(started) && !(Math.abs(started - recorded) > 15_000)) return postpone('the stopped run is still ending');
   }
 
+  const running = await (options.running ?? promoteRunning)(packet.rcCadence.sha);
+  if (running !== false) return postpone(running ? 'its release script is still running' : 'it is not known whether its release script has ended');
+
   const answer = (options.probe ?? probePromote)(packet, resolve);
   const verdict = VERDICTS.has(answer?.verdict) ? answer.verdict : 'unreadable';
   const reason = oneLine(answer?.reason) || 'no reason given';
@@ -131,12 +147,19 @@ export async function recoverPromote({ packet, dir, step, s, jobsDir, now, act, 
   }
   delete rec.unreadableSince;
   if (verdict === 'person') return giveUp(reason);
+  // A wait is never taken as a refusal or as too old at first sight: something may still land. It has its own limit of a day.
+  if (verdict === 'wait') {
+    rec.waitingSince ??= new Date(now).toISOString();
+    if (now - Date.parse(rec.waitingSince) <= RECOVERY_MAX_AGE_MS) return postpone(reason);
+    if (answer.mergedPull) return giveUp(`a day later still: ${reason}`);
+    return replace('too-old', `it waited for a day (${reason})`);
+  }
+  delete rec.waitingSince;
   if (verdict !== 'merged') {
     if (rec.refused) return replace('refused', reason);
     if (verdict === 'red') return replace('red', reason);
     const frozen = Date.parse(packet.rcCadence.frozenAt ?? '');
     if (!(now - frozen <= RECOVERY_MAX_AGE_MS)) return replace('too-old', `it was frozen more than a day ago and is not in master (${reason})`);
-    if (verdict === 'wait') return postpone(reason);
   }
   const max = verdict === 'merged' ? MAX_REARMS_MERGED : MAX_REARMS;
   if (rec.count >= max) return giveUp(`it was continued ${rec.count} time(s) and stopped again (${reason})`);

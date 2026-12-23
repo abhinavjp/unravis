@@ -49,11 +49,22 @@ test('one stuck release is one notification: the packet step, the slot and the s
   assert.equal(tell(null, [packet]).length, 1);
   for (const n of [0, 1, 2, 3]) assert.deepEqual(tell(waits, [packet, ...stalls.slice(0, n)]), [], 'one after the other');
   assert.deepEqual(tell(null, stalls), [], 'the packet went on and its symptoms are still closing');
+  assert.deepEqual(tell(waits, [e(`packet:${id}:promote`, 'packet-escalated', iso(T0 + HOUR)), ...stalls]), [`packet:${id}:promote`], 'the same step stopped again later: new, although the old slot failure is still there');
   assert.equal(tell(waits, [e(`packet:${id}:release`, 'packet-escalated'), ...stalls]).length, 1, 'another step of the same release is another cause');
   state = planAlerts(null, [], T0).state;
   assert.deepEqual(tell(null, stalls), ['rcstall:repeat'], 'no known cause: told once');
   assert.deepEqual(tell(slot(), stalls), [`slot:${slot().reason}`], 'the cause, when it is found');
   assert.equal(tell(null, [e('packet:other:build', 'packet-escalated'), e('packet:third:build', 'packet-escalated')]).length, 2, 'independent jobs are not joined');
+});
+
+test('a standing-still episode behind a cause is told after all when it outlives that cause', () => {
+  const stall = { id: 'rcstall:age', class: 'release-stalled', since: iso(T0), suggestedAction: 'x' };
+  let state = planAlerts(null, [], T0).state;
+  const tell = (status, at) => { const plan = planAlerts(state, [...slotAlerts(status, at), ...episodeAlerts([stall], at)], at); state = plan.state; return plan.send.map((i) => i.id.split('@')[0]); };
+  assert.deepEqual(tell(slot(), T0), [`slot:${slot().reason}`]);
+  assert.deepEqual(tell(null, T0 + HOUR), [], 'the cause just went away');
+  assert.deepEqual(tell(null, T0 + 4 * HOUR), ['rcstall:age']);
+  assert.deepEqual(tell(null, T0 + 5 * HOUR), [], 'once');
 });
 
 test('the first run remembers what is there and tells nothing; a broken state file does the same', () => {
