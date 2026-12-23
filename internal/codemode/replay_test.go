@@ -394,7 +394,7 @@ func TestReplayRealScripts(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
 	}
-	build := exec.Command("go", "build", "-o", exe, "../../cmd/unravis-sandbox")
+	build := exec.Command("go", "build", "-o", exe, "../../cmd/unravis-sandbox") //nolint:gosec // G204: go build into the test's own folder
 	build.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
