@@ -236,6 +236,22 @@ func TestEveryGroupRunsOncePerPeriodAndLeavesNoTrace(t *testing.T) {
 	}
 }
 
+// A paced group (facts, paths) between its periods must not be written into the sample as something this PC does not have.
+func TestPacedGroupNotDueIsNeitherMissingNorAbsent(t *testing.T) {
+	g := &everyGroup{inner: &stubGroup{name: "facts"}, every: time.Hour}
+	t0 := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	if _, err := g.Collect(t0, 15); err != nil {
+		t.Fatal(err)
+	}
+	v, err := g.Collect(t0.Add(15*time.Second), 15)
+	var s Sample
+	c := &groupCollector{}
+	c.applyOutcome(g, &workerSlot{ready: true, out: groupOutcome{v: v, err: err}}, t0.Add(15*time.Second), &s)
+	if len(s.Missing) != 0 || len(s.Absent) != 0 {
+		t.Errorf("Missing = %v, Absent = %v, want neither", s.Missing, s.Absent)
+	}
+}
+
 func TestBuildGroupsSlowsACollector(t *testing.T) {
 	swapRegistry(t)
 	stub := &stubGroup{name: "tcp"}

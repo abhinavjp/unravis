@@ -1,4 +1,279 @@
 {
-  "verified": [],
-  "blocked": []
+ "note": "Rows read back from a real recording. A row is added only with evidence; blocked rows say what the check still needs.",
+ "verified": [
+  {
+   "id": "group:diskCpu",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5752 of 5760 samples in 24 h"
+  },
+  {
+   "id": "group:dumps",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5593 samples, rows read back"
+  },
+  {
+   "id": "group:events",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 127 events read back with provider and meaning"
+  },
+  {
+   "id": "group:facts",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: hourly facts read back"
+  },
+  {
+   "id": "group:http",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5591 samples, queue rows read back"
+  },
+  {
+   "id": "group:memPressure",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5751 samples read back"
+  },
+  {
+   "id": "group:paths",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: hourly, row read back"
+  },
+  {
+   "id": "group:proc10",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5590 samples, service CPU and memory read back"
+  },
+  {
+   "id": "group:procIO",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5590 samples read back"
+  },
+  {
+   "id": "group:tcp",
+   "on": "2026-12-23",
+   "where": "owner development PC, recorder rc.99",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5583 samples, 9 figures read back"
+  }
+ ],
+ "blocked": [
+  {
+   "id": "catalogue:mongo.slow",
+   "reason": "needs MongoDB"
+  },
+  {
+   "id": "group:aspnet",
+   "reason": "needs IIS"
+  },
+  {
+   "id": "group:clr",
+   "reason": "needs IIS"
+  },
+  {
+   "id": "group:extraCounters",
+   "reason": "no extra counters are configured on the checked PC"
+  },
+  {
+   "id": "group:iis",
+   "reason": "needs IIS"
+  },
+  {
+   "id": "group:iisLog",
+   "reason": "needs IIS"
+  },
+  {
+   "id": "group:mongo",
+   "reason": "needs MongoDB"
+  },
+  {
+   "id": "group:mongoOps",
+   "reason": "needs MongoDB"
+  },
+  {
+   "id": "group:redis",
+   "reason": "needs Redis"
+  },
+  {
+   "id": "group:sqlHost",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "group:sqlLog",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "group:vm",
+   "reason": "needs a virtual machine"
+  },
+  {
+   "id": "sqlkind:ag",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:agdetail",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:blocking",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:conns",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:deadlocks",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:facts",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:factscfg",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:factsdb",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:filestats",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:grants",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:health",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:latches",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:locks",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:mem",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:memclerks",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:pendingio",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:perfctr",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:qhash",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:qtext",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:requests",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:rg",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:schedulers",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:semaphores",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:tempdb",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:trans",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:waiting",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:waits",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlkind:workers",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.agDetail",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.blocking",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.dbOptions",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.health",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.memory",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfActivity",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfBuffer",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfDatabases",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfLocking",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.perfMemory",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.pools",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.pressure",
+   "reason": "needs a SQL Server; none on the checked PC"
+  },
+  {
+   "id": "sqlselector:sqlDmv.qhash",
+   "reason": "needs a SQL Server; none on the checked PC"
+  }
+ ]
 }
