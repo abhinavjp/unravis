@@ -69,6 +69,10 @@ type FactsGroup struct {
 	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
 	Firewall       *SetFact `json:"firewall,omitempty"`
 	DNS            *SetFact `json:"dns,omitempty"`
+	// IISBindings and IISPools are the site bindings and application pool settings as a count and a fingerprint
+	// (BL-798). Absent when IIS is not installed.
+	IISBindings *SetFact `json:"iisBindings,omitempty"`
+	IISPools    *SetFact `json:"iisPools,omitempty"`
 	// Unread names the questions that could not be answered (access denied, not present), so a gap is visible.
 	Unread []string `json:"unread,omitempty"`
 }

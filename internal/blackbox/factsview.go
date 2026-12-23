@@ -71,12 +71,15 @@ type FactsLatest struct {
 	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
 	Firewall       *SetFact `json:"firewall,omitempty"`
 	DNS            *SetFact `json:"dns,omitempty"`
+	IISBindings    *SetFact `json:"iisBindings,omitempty"`
+	IISPools       *SetFact `json:"iisPools,omitempty"`
 	Unread         []string `json:"unread"`
 }
 
 // FactsChange is one difference between two readings, in fixed words. What is one of: boot-time, pending-reboot, os, iis, time-zone,
 // dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed,
-// hotfix-added, hotfix-removed, scheduled-tasks, firewall-rules, dns-settings.
+// hotfix-added, hotfix-removed, scheduled-tasks, firewall-rules, dns-settings,
+// iis-bindings, iis-pools.
 type FactsChange struct {
 	T    time.Time `json:"t"`
 	What string    `json:"what"`
@@ -123,6 +126,7 @@ type factsNorm struct {
 	hotfixes      map[string]bool // nil when not read
 	tasks, fw     *SetFact
 	dns           *SetFact
+	binds, pools  *SetFact
 }
 
 func normFacts(t time.Time, f *FactsGroup) factsNorm {
@@ -178,6 +182,7 @@ func normFacts(t time.Time, f *FactsGroup) factsNorm {
 		}
 	}
 	n.tasks, n.fw, n.dns = normSet(f.ScheduledTasks), normSet(f.Firewall), normSet(f.DNS)
+	n.binds, n.pools = normSet(f.IISBindings), normSet(f.IISPools)
 	for _, u := range f.Unread {
 		if factsUnreadShape.MatchString(u) && len(n.unread) < 16 {
 			n.unread = append(n.unread, u)
@@ -248,6 +253,7 @@ func BuildFactsView(samples []Sample) FactsView {
 		l.Hotfixes = boundHotfixes(factsSortedKeys(prev.hotfixes))
 	}
 	l.ScheduledTasks, l.Firewall, l.DNS = prev.tasks, prev.fw, prev.dns
+	l.IISBindings, l.IISPools = prev.binds, prev.pools
 	l.Unread = append(l.Unread, prev.unread...)
 	out.Latest = l
 	out.ChangesMore = more
@@ -350,6 +356,8 @@ func diffFacts(a, b *factsNorm) []FactsChange {
 	set("scheduled-tasks", a.tasks, b.tasks)
 	set("firewall-rules", a.fw, b.fw)
 	set("dns-settings", a.dns, b.dns)
+	set("iis-bindings", a.binds, b.binds)
+	set("iis-pools", a.pools, b.pools)
 	return out
 }
 

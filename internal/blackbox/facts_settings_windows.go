@@ -3,11 +3,16 @@ package blackbox
 import (
 	"encoding/hex"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
 	winreg "golang.org/x/sys/windows/registry"
+
+	"api-audit-explorer/internal/iislog"
 )
 
 // BL-801: hotfixes, scheduled tasks, firewall rules and DNS settings, read from the registry alone. No process is
@@ -29,6 +34,7 @@ const (
 var hotfixPackage = regexp.MustCompile(`(?i)^Package_(?:\d+_)?for_(KB\d{6,8})~`)
 
 func readHostSettingFacts(f *FactsGroup) {
+	readIISFacts(f)
 	unread := func(what string) { f.Unread = append(f.Unread, what) }
 	if kbs, ok := readHotfixes(); ok {
 		f.Hotfixes = kbs
@@ -51,6 +57,28 @@ func readHostSettingFacts(f *FactsGroup) {
 	} else {
 		unread("dns")
 	}
+}
+
+// readIISFacts fingerprints applicationHost.config. No file means no IIS, which is not a failed read.
+func readIISFacts(f *FactsGroup) {
+	file, err := iislog.OpenShared(filepath.Join(os.Getenv("SystemRoot"), `System32\inetsrv\config\applicationHost.config`))
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	var data []byte
+	if err == nil {
+		data, err = io.ReadAll(io.LimitReader(file, maxIISConfigBytes))
+		_ = file.Close()
+	}
+	var bindings, pools *SetFact
+	if err == nil {
+		bindings, pools, err = iisConfigFacts(data)
+	}
+	if err != nil {
+		f.Unread = append(f.Unread, "iis config")
+		return
+	}
+	f.IISBindings, f.IISPools = bindings, pools
 }
 
 func regSubKeys(path string) ([]string, bool) {

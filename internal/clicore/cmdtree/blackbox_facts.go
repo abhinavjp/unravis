@@ -71,6 +71,8 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 			ScheduledTasks *bbFactsSet `json:"scheduledTasks"`
 			Firewall       *bbFactsSet `json:"firewall"`
 			DNS            *bbFactsSet `json:"dns"`
+			IISBindings    *bbFactsSet `json:"iisBindings"`
+			IISPools       *bbFactsSet `json:"iisPools"`
 			Unread         []string    `json:"unread"`
 		} `json:"latest"`
 		Changes []struct {
@@ -128,7 +130,7 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 	for _, set := range []struct {
 		name string
 		v    *bbFactsSet
-	}{{"scheduled tasks", l.ScheduledTasks}, {"firewall rules", l.Firewall}, {"DNS servers", l.DNS}} {
+	}{{"scheduled tasks", l.ScheduledTasks}, {"firewall rules", l.Firewall}, {"DNS servers", l.DNS}, {"IIS bindings", l.IISBindings}, {"IIS app pools", l.IISPools}} {
 		if set.v != nil {
 			facts = append(facts, []string{set.name, itoa(set.v.Count) + " (fingerprint " + set.v.Hash + ")"})
 		}

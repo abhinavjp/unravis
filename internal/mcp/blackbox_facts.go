@@ -64,6 +64,9 @@ type BlackboxFactsLatest struct {
 	Firewall       *BlackboxFactsSet `json:"firewall,omitempty"`
 	DNS            *BlackboxFactsSet `json:"dns,omitempty"`
 
+	IISBindings *BlackboxFactsSet `json:"iisBindings,omitempty"`
+	IISPools    *BlackboxFactsSet `json:"iisPools,omitempty"`
+
 	Unread []string `json:"unread"`
 }
 

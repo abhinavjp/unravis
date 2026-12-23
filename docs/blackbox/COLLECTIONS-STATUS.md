@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 15, PENDING 25.
+- **By status:** DONE 69, IN PROGRESS 16, PENDING 24.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -87,7 +87,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 66 | MongoDB replica set | MongoDB | Records replica set state, member health and how far each replica lags. It applies only when MongoDB runs in a replica set. | DONE |  | rc.76 | internal/blackbox/catalogue.go (comment on mongo.status); MONGO-COLLECTOR.md; unverified: replica part never run on a real replica set |
 | 67 | MongoDB log events | MongoDB | Would count important lines in the MongoDB log. Today only the log location is recorded. | PENDING | Named in the original BL-797 scope but absent from the shipped plan (MONGO-COLLECTOR.md). Waiting on owner decision. | planned: BL-797 | BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3 |
 | 68 | MongoDB on another machine | MongoDB | Would record a MongoDB that runs on a different server. The recorder reads the local MongoDB only. | PENDING | Not built (BL-797 status 2 Dec). Waiting on owner decision. | planned: BL-797 | BL-797; internal/bbmongo/thismachine.go |
-| 69 | IIS bindings and app pool settings | IIS | Would record a summary of IIS site bindings and app pool settings. Today only the config file path is recorded. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-798 | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
+| 69 | IIS bindings and app pool settings | IIS | Records a count and a fingerprint of the IIS site bindings and of the app pool settings, once an hour. No names, addresses or accounts. | IN PROGRESS | Built, not merged and never run on Windows. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 70 | HTTPERR log counts | IIS | Would count lines in the Windows HTTPERR log. Today only the path and size are recorded. | IN PROGRESS | Built in PR 1401, not merged and never read from a real HTTP.sys log. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 71 | IIS per-site web service counters | IIS | Would record connections, bytes and 503 answers for each IIS site. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-798 | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 72 | API timing per route | IIS | Would record the time and status of each API route. IIS log counts give this per site only. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-800 | planned: BL-800 | BL-800; docs/blackbox/COVERAGE-MATRIX.md |

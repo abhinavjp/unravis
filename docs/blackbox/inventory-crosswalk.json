@@ -417,7 +417,7 @@
     "69": {
       "name": "IIS bindings and app pool settings",
       "matrix": [
-        "planned:69"
+        "group:facts"
       ]
     },
     "70": {

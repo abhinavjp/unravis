@@ -313,7 +313,7 @@
       "group": "facts",
       "id": "group:facts",
       "kind": "group",
-      "title": "Server facts: versions, services, certificate dates, hotfixes, tasks, firewall, DNS",
+      "title": "Server facts: versions, services, certificate dates, hotfixes, tasks, firewall, DNS, IIS settings",
       "implemented": true,
       "registry": "blackbox.RegisterGroup",
       "enabledBy": "host.facts",
@@ -1724,53 +1724,6 @@
       "title": "MongoDB on another machine",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 68 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:69",
-      "id": "planned:69",
-      "kind": "planned",
-      "title": "IIS bindings and app pool settings",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 69 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
