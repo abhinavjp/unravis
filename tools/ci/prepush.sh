@@ -258,10 +258,10 @@ else
   else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
   node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
-  # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
-  node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
-  else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
+  node tools/ci/pr-text.mjs --base "$base" --outline >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: pull request text outline"
+  else fail "pull request text checks could not run (exit $rc)"; head -20 "$tmp/c.out"; fi
   # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
   # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
   # Auto-start: a branch with product code and no work item gets one (commit touches only .forge/<item>/state.json); never fails the run.
