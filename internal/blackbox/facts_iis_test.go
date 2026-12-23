@@ -16,6 +16,7 @@ const iisConfigFixture = `<configuration><system.applicationHost>
 </sites>
 </system.applicationHost></configuration>`
 
+// BL-798: a changed binding or pool setting changes its fingerprint; a password never does.
 func TestBL798IISConfigFingerprints(t *testing.T) {
 	b, p, err := iisConfigFacts([]byte(iisConfigFixture))
 	if err != nil || b.Count != 1 || p.Count != 2 {
