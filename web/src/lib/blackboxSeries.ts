@@ -167,7 +167,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -239,7 +239,13 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   latest_fork_usec: 'Redis last fork time', rdb_changes_since_last_save: 'Redis changes not yet saved', rdb_bgsave_in_progress: 'Redis save running',
   aof_enabled: 'Redis write log on', aof_rewrite_in_progress: 'Redis log rewrite running', loading: 'Redis loading data',
   connected_slaves: 'Redis copies connected', master_link_down_since_seconds: 'Redis link down for', master_repl_offset: 'Redis copy position',
-  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)'
+  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)',
+  total_system_memory: 'Redis machine memory', used_memory_lua: 'Redis script memory', used_memory_dataset: 'Redis data memory',
+  mem_not_counted_for_evict: 'Redis memory outside the limit', rdb_saves: 'Redis saves made', rdb_last_save_age_sec: 'Redis time since last save',
+  rdb_last_bgsave_time_sec: 'Redis last save took', rdb_last_cow_size: 'Redis memory copied by last save',
+  aof_current_size: 'Redis write log size', aof_base_size: 'Redis write log size after rewrite', aof_last_rewrite_time_sec: 'Redis last log rewrite took',
+  aof_delayed_fsync: 'Redis delayed disk writes', total_error_replies: 'Redis errors returned', total_forks: 'Redis process copies made',
+  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on'
 
 };
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];
@@ -262,6 +268,15 @@ export function seriesName(key: string): { name: string; where: string; group: s
   if (group === SQL_DMV_GROUP) {
     const l = sqlDmvLine(key);
     if (l) return { name: l.name, where: l.where, group };
+  }
+  if (group === 'httpErr') {
+    if (where === 'reasons') return { name: 'Requests refused or dropped by HTTP.sys', where: field, group };
+    if (where === 'pools') return { name: 'HTTP.sys errors for an app pool', where: field, group };
+    return { name: field === 'status503' ? 'HTTP.sys 503 answers' : field === 'lines' ? 'HTTP.sys errors logged' : field, where, group };
+  }
+  if (group === 'services') {
+    const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;
+    return { name, where, group };
   }
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
