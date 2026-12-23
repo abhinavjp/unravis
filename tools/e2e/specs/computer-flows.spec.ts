@@ -397,12 +397,17 @@ test('HOSTFLOW-12 (BL-CF-06): "Add all" on the wizard result says which computer
 
 test("HOSTFLOW-13 (BL-CF-08): a listed computer typed in another case gets the zone on its own entry, never a second one", async ({ page, api }) => {
   const dialog = await openPopup(page, api, 'QA Flow One Case');
+  // A second listed computer that has no time zone yet.
+  const tag = (await api('GET', '/api/hosts')).headers.get('ETag') ?? '';
+  const seeded = await putHostsRaw(api, [{ label: 'WEB-A', tz: 'UTC' }, { label: 'DB-NOZONE' }], tag);
+  expect(seeded.status, seeded.text).toBe(200);
   await picker(dialog).setInputFiles([redisFile]);
   await runCheck(dialog);
-  await dialog.getByLabel('Name of the computer').fill('web-a');
+  await dialog.getByLabel('Name of the computer').fill('db-nozone');
   await dialog.getByLabel('Time zone of its clock').selectOption('Europe/London');
-  await dialog.getByRole('button', { name: 'Add web-a with zone Europe/London and accept 1 file' }).click();
-  await expect.poll(async () => (await hostsOf(api)).map((h) => [h.label, h.tz])).toEqual([['WEB-A', 'Europe/London']]);
+  await dialog.getByRole('button', { name: 'Add db-nozone with zone Europe/London and accept 1 file' }).click();
+  await expect.poll(async () => (await hostsOf(api)).map((h) => [h.label, h.tz])).toEqual([['WEB-A', 'UTC'], ['DB-NOZONE', 'Europe/London']]);
+  await expect(dialog.getByText('Added DB-NOZONE, 1 file accepted')).toBeVisible();
 });
 
 // ---------------------------------------------------------------- the Sources list
