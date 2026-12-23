@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "e63022786e94405c82a6c49ae291562b",
   "host": "9f484c6ac779",
   "pid": 70756,
   "requester": "rc-cadence",
   "started": "2026-12-23T05:49:48.21307Z",
-  "heartbeat": "2026-12-23T06:34:40.9054902Z",
+  "heartbeat": "2026-12-23T06:37:13.8128841Z",
   "channel": "rc",
   "version": "0.1.0-rc.99",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "9ad3b8d5567cc9982e16b07e9a97bb49f142c04f",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
+    "outcome": "done",
     "requester": "rc-cadence",
-    "at": "2026-12-23T05:40:25.5722105Z",
+    "at": "2026-12-23T06:37:13.3693500Z",
     "version": "0.1.0-rc.99",
-    "reason": "Completeness check: 1 open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again: 1. Which passing test proves BBST-1? [R4:BBST-1] Why: tools/e2e/specs/blackbox-status-flows.spec.ts timed out after 90 seconds To close: Name an existing spec that contains the item ID and make its targeted run pass.",
-    "outcome": "stopped"
+    "reason": ""
   }
 }
