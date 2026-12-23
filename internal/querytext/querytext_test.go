@@ -378,7 +378,7 @@ func oldBadCall(stmt []string) bool {
 func TestBL1211NeverLooserThanBefore(t *testing.T) {
 	words := []string{"usp", "Hunter2", "[Hunter2]", "?", "(?)", "EXEC", "execute", "BEGIN", "END", "ELSE", "THEN", "TRY", "@a", "=", ",", ";",
 		"WITH", "OUT", "SELECT", "IF", "#t", "-"}
-	rnd := rand.New(rand.NewSource(1211))
+	rnd := rand.New(rand.NewSource(1211)) //nolint:gosec // a fixed seed, so a failure repeats; not a secret
 	withheldBefore := 0
 	for n := 0; n < 200000; n++ {
 		var b strings.Builder
