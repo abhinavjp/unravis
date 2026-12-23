@@ -39,7 +39,7 @@ func TestBL796RedisLogIsCountedWithoutText(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendLines(t, path,
-		"1:M 23 Dec 2026 10:00:01.000 * Ready to accept connections",
+		"1:M 23 Dec 2026 10:00:01.000 * Server initialized",
 		"1:M 23 Dec 2026 10:00:02.000 # Can't save in background: fork: secret-key",
 		"1:M 23 Dec 2026 10:00:03.000 * Asynchronous AOF fsync is taking too long")
 	got := dbLogRound(t, g)
@@ -70,6 +70,15 @@ func TestBL797MongoLogIsCountedWithoutText(t *testing.T) {
 	got := dbLogRound(t, g)
 	if got.Lines != 3 || got.Errors != 1 || got.SlowOps != 1 || got.Elections != 1 {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestBL796RedisWindowsLineMarksAreRead(t *testing.T) {
+	out := &DBLogGroup{}
+	countRedisLine(out, []byte("[1234] 23 Dec 10:00:00.123 # something failed"))
+	countRedisLine(out, []byte("[1234] 23 Dec 10:00:00.123 * fine"))
+	if out.Warnings != 1 || out.Lines != 2 {
+		t.Fatalf("%+v", out)
 	}
 }
 

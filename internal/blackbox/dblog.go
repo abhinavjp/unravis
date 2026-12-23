@@ -117,6 +117,7 @@ func newMongoLogGroup(GroupDeps) (Group, error) {
 func newDBLogGroup(name string, paths []string, count func(*DBLogGroup, []byte)) (Group, error) {
 	g := &dbLogGroup{name: name, count: count}
 	seen := map[string]bool{}
+	found := false
 	for _, p := range paths {
 		if seen[strings.ToLower(p)] || len(g.tails) >= maxRedisConfs {
 			continue
@@ -124,6 +125,7 @@ func newDBLogGroup(name string, paths []string, count func(*DBLogGroup, []byte))
 		seen[strings.ToLower(p)] = true
 		info, err := os.Stat(p)
 		if errors.Is(err, fs.ErrNotExist) {
+			g.tails = append(g.tails, &logTail{path: p}) // not written yet: read from its start when it appears
 			continue
 		}
 		if err != nil {
@@ -131,8 +133,9 @@ func newDBLogGroup(name string, paths []string, count func(*DBLogGroup, []byte))
 		}
 		// Start at the end: what happened before the recorder started is not counted as new.
 		g.tails = append(g.tails, &logTail{path: p, offset: info.Size()})
+		found = true
 	}
-	if len(g.tails) == 0 {
+	if !found {
 		return nil, errNotApplicable
 	}
 	return g, nil
@@ -144,10 +147,14 @@ func (g *dbLogGroup) Close() error   { return nil }
 
 func (g *dbLogGroup) Collect(time.Time, float64) (any, error) {
 	out := &DBLogGroup{source: g.name}
+	failed := 0
 	for _, t := range g.tails {
 		if err := g.read(out, t); err != nil {
-			return nil, errGroupUnavailable
+			failed++ // its offset did not move, so the lines are counted when it can be read again
 		}
+	}
+	if failed == len(g.tails) {
+		return nil, errGroupUnavailable
 	}
 	return out, nil
 }
@@ -202,19 +209,25 @@ func (g *dbLogGroup) read(out *DBLogGroup, t *logTail) error {
 // countRedisLine counts one line of "pid:role DD Mon YYYY HH:MM:SS.mmm <mark> message"; the mark # is a warning.
 func countRedisLine(out *DBLogGroup, line []byte) {
 	out.Lines++
+	// The mark follows the time, which Linux builds put after a year and Windows builds do not.
 	f := bytes.Fields(line)
-	if len(f) > 5 && string(f[5]) == "#" {
-		out.Warnings++
+	for i := 1; i+1 < len(f) && i < 6; i++ {
+		if bytes.Count(f[i], []byte(":")) == 2 {
+			if string(f[i+1]) == "#" {
+				out.Warnings++
+			}
+			break
+		}
 	}
 	has := func(s string) bool { return bytes.Contains(line, []byte(s)) }
 	switch {
-	case has("Background saving error"), has("MISCONF"), has("Can't save in background"), has("Error saving"):
+	case has("Background saving error"), has("MISCONF"), has("Can't save in background"), has("Error saving"), has("Error writing to the AOF file"):
 		out.SaveFailed++
 	case has("Out Of Memory"), has("OOM command not allowed"):
 		out.OutOfMem++
 	case has("Asynchronous AOF fsync is taking too long"):
 		out.SlowDisk++
-	case has("Ready to accept connections"), has("Server started"), has("Server initialized"):
+	case has("Server started"), has("Server initialized"):
 		out.Restarts++
 	}
 }
@@ -241,7 +254,7 @@ func countMongoLine(out *DBLogGroup, line []byte) {
 	switch {
 	case l.Msg == "Slow query":
 		out.SlowOps++
-	case l.C == "ELECTION":
+	case l.C == "ELECTION" && strings.HasPrefix(l.Msg, "Starting an election"):
 		out.Elections++
 	case l.Msg == "Waiting for connections":
 		out.Restarts++

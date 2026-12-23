@@ -48,7 +48,7 @@ func iisConfigFacts(data []byte) (bindings, pools *SetFact, err error) {
 				poolSet = append(poolSet, path)
 				for _, a := range el.Attr {
 					switch strings.ToLower(a.Name.Local) {
-					case "username", "password":
+					case "username", "password", "value": // value: environment variables, which can hold secrets
 					default:
 						poolSet = append(poolSet, path+"@"+a.Name.Local+"="+a.Value)
 					}
@@ -58,7 +58,9 @@ func iisConfigFacts(data []byte) (bindings, pools *SetFact, err error) {
 				switch el.Name.Local {
 				case "binding":
 					nBindings++
-					bindingSet = append(bindingSet, strings.Join(stack[:len(stack)-1], "/")+"|"+xmlAttr(el, "protocol")+"|"+xmlAttr(el, "bindingInformation"))
+					bindingSet = append(bindingSet, strings.Join(stack[:len(stack)-1], "/")+"|"+xmlAttr(el, "protocol")+"|"+xmlAttr(el, "bindingInformation")+"|"+xmlAttr(el, "sslFlags"))
+				case "virtualDirectory":
+					bindingSet = append(bindingSet, path+"|"+xmlAttr(el, "physicalPath"))
 				case "application":
 					bindingSet = append(bindingSet, path+"|"+xmlAttr(el, "applicationPool"))
 				}

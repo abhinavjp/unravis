@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -61,6 +62,12 @@ func readHostSettingFacts(f *FactsGroup) {
 
 // readIISFacts fingerprints applicationHost.config. No file means no IIS, which is not a failed read.
 func readIISFacts(f *FactsGroup) {
+	// With shared configuration the local file is not the one in force: say unread, never a stale fingerprint.
+	if redirect, err := readBounded(filepath.Join(os.Getenv("SystemRoot"), `System32\inetsrv\config\redirection.config`), maxRedisConfBytes); err == nil &&
+		bytes.Contains(redirect, []byte(`enabled="true"`)) {
+		f.Unread = append(f.Unread, "iis config: shared")
+		return
+	}
 	file, err := iislog.OpenShared(filepath.Join(os.Getenv("SystemRoot"), `System32\inetsrv\config\applicationHost.config`))
 	if errors.Is(err, os.ErrNotExist) {
 		return
