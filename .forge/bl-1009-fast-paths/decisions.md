@@ -55,7 +55,7 @@ Kind: Confirm.
 
 The agent may ask for `raw` (real readings), `auto` (Unravis chooses: summaries for a long window, real readings for a short one; this is the default), or a whole number of minutes from 1 to 60, which is what the requirements document asks for and includes the BL-1009 words (recommended: on a long window the summary gives the same count, lowest, highest and average as the real readings, so the default only makes long reads faster).
 Blocks: the words the tools show for choosing summary or real readings ([P-09] to [P-12]).
-Your answer: C: every reading (raw) stays the default; per-minute summaries only when a caller asks for auto or 1 to 60 minutes; the charts and the tool text ask for auto on long windows. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHUiZw1FzDVFPtdnVd1soVn9, decision page ws3 round 2).
+Your answer: C: every reading (raw) stays the default; per-minute summaries only when a caller asks for auto or 1 to 60 minutes; the charts and the tool text ask for auto on long windows. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHUiZw1FzDVFPtdnVd1soVn9, decision page ws3 round 2). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: option A above is built. Changing later costs a new build and a new contract section.
 
 ## D-3 What does "still running" look like?
