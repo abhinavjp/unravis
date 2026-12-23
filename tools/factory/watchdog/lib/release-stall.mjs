@@ -271,6 +271,9 @@ export function readTriggerState(file) {
   return j?.schema === 1 && Array.isArray(j.starts) ? j : { schema: 1, starts: [], keys: {} };
 }
 
+// First lines Invoke-RcSlot.ps1 writes when a tool gave no usable answer. A gate that refused never starts like this.
+const TOOL_FAILED = /^(?:rolling scope could not run|gh (?:run|pr) list gave unreadable output)/u;
+
 // Decides whether to start the slot now. Pure with respect to the machine: every read is a parameter.
 export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, taskState, lockHeld, trigger }) {
   const no = (why) => ({ start: false, why });
@@ -304,6 +307,12 @@ export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, n
   if (green && green !== status?.gSha && (await f.productsAt(green))?.length) {
     const go = fresh('new-green-sha', green);
     if (go) return go;
+  }
+  // 3. the slot's own tool broke (no answer, so nothing was refused): one more try per commit (per 24 h when no commit was read), after the
+  // cooldown. Judged on the recorded starts, not the last key: two failures taking turns would otherwise make each other look new.
+  if (status?.outcome === 'failed' && TOOL_FAILED.test(String(status.reason ?? '').split('\n')[0]) && lastRun && now - lastRun >= START_COOLDOWN) {
+    const key = status.gSha || 'no commit';
+    if (!trigger.starts.some((x) => x.reason === 'tool-failed' && x.key === key && (status.gSha || now - x.at < DAY))) return { start: true, reason: 'tool-failed', key };
   }
   return no('no precondition changed since the last slot run');
 }

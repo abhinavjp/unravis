@@ -1,4 +1,4 @@
-// schema_sha256: 4fb412b8855d4d4473db395ab4c80a68bc86f2b929e75813b47f41535f50c964
+// schema_sha256: 4a3e0ffadafc35705caf2ba0c18046437ac9615d7645db0ff7a0496891fed69e
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3480,6 +3480,7 @@ declare namespace unravis {
    */
   type BlackboxListItemsOutputSuccess = BlackboxListItemsOutputBase & Required<Pick<BlackboxListItemsOutputBase, "areas" | "note">> & { error?: never };
   type BlackboxMarker = {
+    detail?: string;
     everySeconds?: number;
     group?: string;
     heldReason?: string;
