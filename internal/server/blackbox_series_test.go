@@ -145,6 +145,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 			IISLogCounts: &blackbox.IISLogCounts{Requests: 120, Status5xx: 2},
 			IISLogTimes:  &blackbox.IISLogTimes{Timed: 120, P95Ms: 90, MaxMs: 2500, Over1s: 3},
 		}}},
+		NetCore:       &blackbox.NetCoreGroup{Rows: []blackbox.NetCoreRow{{Name: "api", PID: 1, Threads: f64(4)}}},
 		IISSites:      &blackbox.IISSitesGroup{Rows: []blackbox.IISSiteRow{{Name: "Default Web Site", CurrentConnections: f64(1)}}},
 		HTTPErr:       &blackbox.HTTPErrGroup{Lines: 2, Status: 1, Reasons: map[string]int{"AppOffline": 1}},
 		Services:      &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: 4, Restarts: 1}}},

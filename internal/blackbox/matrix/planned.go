@@ -28,7 +28,6 @@ var plannedCollections = []PlannedInfo{
 	{Row: 68, Title: "MongoDB on another machine", Source: "MongoDB"},
 	{Row: 69, Title: "IIS bindings and app pool settings", Source: "IIS"},
 	{Row: 72, Title: "API timing per route", Source: "IIS"},
-	{Row: 73, Title: ".NET Core and ASP.NET Core counters", Source: "Processes"},
 	{Row: 84, Title: "Scheduled tasks", Source: "Machine"},
 	{Row: 85, Title: "Installed hotfixes", Source: "Machine"},
 	{Row: 86, Title: "Firewall rule fingerprint", Source: "Network"},
