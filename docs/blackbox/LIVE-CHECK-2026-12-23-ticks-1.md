@@ -37,12 +37,12 @@ simply no new event, so history says `collection_failed` for a quiet hour. Filed
 
 Check build of develop on loopback with its own config folder (copies of the saved settings). The installed app was not touched.
 
-- BL-961 PASS (real recorder on this PC). `blackbox status`, `series` and `events` returned a table and JSON. A 23 hour window worked; more than 24 hours, more than 120 points, an unknown group and a seventh call in a minute were refused. No paths, keys or secrets in the output fields. The named test passes.
-- RV-DAT-1 PASS (stand-in: a copy of this PC's real connections.dat with 8 bytes flipped). The page offered "Set aside and start a new list"; after confirming, the file was renamed to connections.dat.unreadable-<time> and kept. A new connection to localhost without a password was then saved and listed. It was saved only, not tested against a server.
-- RV-SEC-5 PASS. An error thrown in the running page reached the log through the client-log route. An unknown field (single and batch) and trailing text were refused with 400. Long letter-and-digit runs in screen, action, code, stage and reqId were written as [redacted].
+- BL-961 PASS (real recorder on this PC). `blackbox status`, `series` and `events` returned a table and JSON. A 23 hour window worked; more than 24 hours, more than 120 points, an unknown group and a seventh call in a minute were refused. No full paths, keys or secrets in the output. `status` does name the recorder's listen address (loopback), port, folder by its last name and drive letter; that is what the later recorder line is meant to show (blackbox_recorder_gap31_test.go), an exception to the item's "no host paths, addresses or keys". The named test passes.
+- RV-DAT-1 PASS, not ticked, no test function is named for it (stand-in: a copy of this PC's real connections.dat with 8 bytes flipped). The page offered "Set aside and start a new list"; after confirming, the file was renamed to connections.dat.unreadable-<time> and kept. A new connection to localhost without a password was then saved and listed. It was saved only, not tested against a server.
+- RV-SEC-5 PASS, not ticked for the same reason. A probe error injected into the running page reached the log through the client-log route. An unknown field (single and batch) and trailing text were refused with 400. Long letter-and-digit runs in screen, action, code, stage and reqId were written as [redacted].
 
 Also checked, not ticked:
 
 - BL-962: dry run on the real saved connection gave the expected valid and invalid rows. Nothing was saved, and 30 distinct real collections are not available here.
 - BL-122: fails. The recorder process working set was 92.7 MB against a target under 50 MB.
-- BL-619 and RV-SEC-3: the local CI run store on this PC has no run that took the owner path. Owner pull requests are treated as collaborator ones because not every commit is written and committed by the owner.
+- BL-619: the live agent did run an owner-opened pull request into develop (PR 1359), but on the collaborator path, because not every commit is written and committed by the owner. Left open for the owner to decide whether that counts. RV-SEC-3: no run in this PC's run store took the owner path.
