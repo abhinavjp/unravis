@@ -4,7 +4,7 @@
   import { labelProblemText, saveFailCode, saveFailText, zoneProblemText } from '../../copy/zoneChoiceCopy';
   import { hostsView, loadHosts, saveHost, saveHostZone } from '../../wizardHosts.svelte';
   import type { SaveHostResult } from '../../wizardHosts.svelte';
-  import { COMMON_ZONES, labelProblem, suggestZone, zoneNameProblem } from '../../zoneChoice';
+  import { findListedHost, COMMON_ZONES, labelProblem, suggestZone, zoneNameProblem } from '../../zoneChoice';
   import { yearProblem } from './popupState.svelte';
   import type { NotImportedRow, ReadAgainInput } from './popupState.svelte';
 
@@ -27,7 +27,7 @@
   const suggestion = $derived(suggestZone(name, hostsView.entries, zone));
   const zoneValue = $derived(typedZone ?? suggestion.zone);
   const zones = $derived(zoneValue === '' || COMMON_ZONES.includes(zoneValue) ? COMMON_ZONES : [...COMMON_ZONES, zoneValue]);
-  const listedEntry = $derived(hostsView.entries?.find((entry) => entry.label.toLowerCase() === name.toLowerCase()) ?? null);
+  const listedEntry = $derived(findListedHost(name, hostsView.entries) ?? null);
   const zoneSource = $derived(typedZone !== null ? '' : suggestion.source === 'listed' && listedEntry ? POPUP_TEXT.fixZoneFromList(listedEntry.label, zoneValue) : suggestion.source === 'case' ? POPUP_TEXT.fixZoneFromCase(zoneValue) : POPUP_TEXT.fixZoneNone);
   const year = $derived((typedYear ?? row.suggestedYear).trim());
   const disabled = $derived(saving || row.busy);

@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "project-thread-q6b99j",
+  "title": "BL-CF-06, BL-CF-08: wizard Add all reports failed saves; one computer name rule on the page",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e77bf9b"
+          ],
+          "rev": "e77bf9b11d5825f776c25e657597777e84abd208",
+          "at": "2026-12-23T03:28:17.798Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e77bf9b"
+          ],
+          "rev": "e77bf9b11d5825f776c25e657597777e84abd208",
+          "at": "2026-12-23T03:28:24.801Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4034dd8"
+          ],
+          "rev": "4034dd8639c8992c4b2d8bed24025fbbf8775f6f",
+          "at": "2026-12-23T03:35:48.248Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4034dd8"
+          ],
+          "rev": "4034dd8639c8992c4b2d8bed24025fbbf8775f6f",
+          "at": "2026-12-23T03:35:55.138Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T03:35:55.138Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:11:16.655Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-CF-06, BL-CF-08: wizard Add all reports failed saves; one computer name rule on the page"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:11:16.655Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-q6b99j\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-23T03:28:17.798Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T03:28:24.801Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T03:35:48.248Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T03:35:55.138Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-q6b99j",
+    "thread": null,
+    "backlog": []
+  }
+}

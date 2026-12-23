@@ -27,7 +27,7 @@ $files = @(
     'watchdog.mjs', 'resume-release.mjs', 'Install-Watchdog.ps1', 'README.md',
     'lib\release-resume.mjs', 'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
     'lib\actions.mjs', 'lib\transcript-tail.mjs',
-    'job.mjs', 'packet.mjs', 'lib\jobs.mjs', 'lib\packets.mjs', 'lib\deps.mjs', 'lib\release-stall.mjs'
+    'job.mjs', 'packet.mjs', 'lib\jobs.mjs', 'lib\packets.mjs', 'lib\deps.mjs', 'lib\release-stall.mjs', 'lib\alerts.mjs'
 )
 $factoryLib = Join-Path $destination 'lib'
 $utility = Join-Path $factoryLib 'cli-util.mjs'

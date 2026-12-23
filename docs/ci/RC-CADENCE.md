@@ -156,7 +156,8 @@ completeness, feature-group, What's new and drift gates (unchanged).
   required checks (`fast-build`) and merges it when they pass, and only when its head is one commit on develop whose content equals what the
   roll of its parent writes (notes: the Prepare-WhatsNew shape, only its version's entry changed); the merge is pinned to that verified
   head (`--match-head-commit`). Anything else is left for a person. develop needs no review (0 approvals) and repository auto-merge is off, so
-  the slot merges it itself. Outcomes: `opened`/`merged` (slot `skipped`, next slot freezes at a green develop commit that holds the roll),
+  the slot merges it itself. Outcomes: `opened` (slot `skipped`), `merged` (the same slot run
+  waits for a green develop commit that holds the roll and goes on; with no time left it ends `skipped` and the next slot freezes),
   `waiting` (`busy`), `clean` (nothing to roll: the real refusal stands, or "waiting for a green develop run that contains it"), `blocked`
   (designated blockers only: they hold the release and are named), `failed`/`refused` (slot `failed`: red required check, push or
   pull request failure, a roll pull request open over 3 hours, or one a person closed; delete its branch to allow a new one).

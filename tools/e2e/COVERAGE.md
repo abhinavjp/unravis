@@ -576,8 +576,8 @@ The archive suite runs before a release and on a schedule, not in the default ru
 | HOSTFLOW-06 | computer-flows.spec.ts | covered (demo only) |
 | HOSTFLOW-07a | computer-flows.spec.ts | covered (demo only) |
 | HOSTFLOW-08 | computer-flows.spec.ts | covered (demo only) |
-| HOSTFLOW-07b | computer-flows.spec.ts | fixme (Redis log needs a zone in the popup; BL-CF-02) |
-| HOSTFLOW-07c | computer-flows.spec.ts | fixme (Redis log needs a zone in the wizard; BL-CF-02) |
+| HOSTFLOW-07b | computer-flows.spec.ts | covered (demo only) |
+| HOSTFLOW-07c | computer-flows.spec.ts | covered (demo only) |
 | HOSTFLOW-08b | computer-flows.spec.ts | fixme (page and server judge a Windows zone alike; BL-CF-03) |
 | HOSTFLOW-09a | computer-flows.spec.ts | fixme (the server reason is shown in the popup, for 400 and 500; BL-CF-01) |
 | HOSTFLOW-09b | computer-flows.spec.ts | fixme (the server reason is shown in the wizard, for 400 and 500; BL-CF-01) |
