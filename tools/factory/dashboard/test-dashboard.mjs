@@ -28,6 +28,9 @@ function fixture(over = {}) {
   write(path.join(factoryDir, 'status.json'), { generatedAt: iso(NOW - 4 * MIN), items: { total: 10, byStage: { implement: 3, review: 1, done: 6 }, blocked: [], stale: [{ item: 'old-one', stage: 'implement', days: 9 }] },
     usage: { freshness: 'current', observedAt: iso(NOW - 5 * MIN), source: 'runner-hub /api/usage', scope: 'hub lanes', fiveHourPct: 40, sevenDayPct: 60, fiveHourLane: 'a', sevenDayLane: 'b', limitFlag: null, lanes: { reported: 3, current: 3 } } });
   write(path.join(factoryDir, 'conductor.json'), { passTime: iso(NOW - 3 * MIN), seconds: 30, peakMemoryBytes: 100 * 1048576, overBudget: false, health: [] });
+  const report = path.join(factoryDir, 'board', 'reports', 'report-2026-12-20T10.json');
+  write(report, { schema: 1, delivery: { headline: 'Next rc.98: preparing', release: [['verified', 'Next release: 0.1.0-rc.98.']], priorities: [['unknown', 'Blackbox coverage: no reading yet.']], workers: [] } });
+  fs.utimesSync(report, new Date(NOW - 20 * MIN), new Date(NOW - 20 * MIN));
   write(path.join(factoryDir, 'liveness.json'), { schema: 1, passAt: iso(NOW - 3 * MIN), state: 'success', status: 'written', paused: false });
   write(path.join(factoryDir, 'escalation.json'), { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 });
   write(path.join(factoryDir, 'watchdog.json'), { schema: 1, history: [{ id: 'hub', class: 'hub-unreachable', firstSeen: NOW - 9e6, closedAt: NOW - 8e6, escalations: 2, attempts: 0 }] });
@@ -670,6 +673,23 @@ beat(); setInterval(beat, 250);`);
   assert.deepEqual([tried(1), tried(2), tried(3)], ['watchdog', 'watchdog', null]);
   fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - 48 * 60 * MIN), new Date(NOW - 48 * 60 * MIN));
   assert.ok(!panel(await run(f.ctx), 'work').data.packets.some((p) => p.id === 'rc-0-1-0-rc-9-abc'));
+}
+
+// BL-1269: the release plan panel shows the newest hourly report as written, and is unknown or stale rather than old news.
+{
+  const f = fixture();
+  const dir = path.join(f.factoryDir, 'board', 'reports');
+  const p = panel(await run(f.ctx), 'delivery');
+  assert.equal(p.asOf, NOW - 20 * MIN);
+  assert.deepEqual(p.data.release, [{ label: 'verified', text: 'Next release: 0.1.0-rc.98.' }]);
+  assert.deepEqual(p.data.priorities, [{ label: 'unknown', text: 'Blackbox coverage: no reading yet.' }]);
+  fs.utimesSync(path.join(dir, 'report-2026-12-20T10.json'), new Date(NOW - 3 * 60 * MIN), new Date(NOW - 3 * 60 * MIN));
+  assert.equal(panel(await run(f.ctx), 'delivery').status, 'STALE', 'a report that stopped coming is said');
+  write(path.join(dir, 'report-2026-12-20T11.json'), { schema: 1 });
+  const older = panel(await run(f.ctx), 'delivery');
+  assert.equal(older.status, 'UNAVAILABLE'); assert.match(older.reason, /without these lines/);
+  fs.rmSync(dir, { recursive: true });
+  assert.match(panel(await run(f.ctx), 'delivery').reason, /no hourly report/);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

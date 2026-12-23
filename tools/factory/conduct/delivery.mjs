@@ -174,5 +174,9 @@ export function deliverySections(d, now) {
   else idle.push(['verified', d.idle.length ? `Claimed, but no commit for 3 days: ${list(d.idle, 10)}.` : 'No claimed item has been without a commit for 3 days.']);
   const recent = (d.fixes ?? []).filter((f) => now - Date.parse(f.mergedAt) < 24 * HOUR);
   if (recent.length) idle.push(['verified', `Corrections merged in the last 24 hours: ${recent.map((f) => `${f.title} (#${f.pr})`).join('; ')}. Their effect is under "What keeps going wrong".`]);
-  return { release: rel, priorities: pri, workers: idle };
+  // One line for the dashboard's button; the lists open behind it.
+  const eta = !r?.eta || r.eta.late ? '' : `, ${r.eta.firm ? 'about' : 'not before'} ${uae(r.eta.from)} UAE`;
+  const headline = [r?.next ? `Next ${r.next.replace(/^.*(?=rc\.)/u, '')}: ${r.stage}${eta}` : 'Next release unknown',
+    p ? `open: ${p.rows[0].open} urgent, ${p.rows[1].open} Blackbox, ${p.rows[2].open} other` : 'priorities unknown'].join(' · ');
+  return { headline, release: rel, priorities: pri, workers: idle };
 }

@@ -32,6 +32,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const LIMITS = {
   pipeline: { ms: 30 * MIN, why: 'the sweep rewrites status.json every 10 min' },
   conductor: { ms: 30 * MIN, why: 'the conductor pass runs every 10 min' },
+  delivery: { ms: 90 * MIN, why: 'the hourly report is written once an hour' },
   claims: { ms: 5 * MIN, why: 'read from git on each refresh (cached 30 s)' },
   processes: { ms: 2 * MIN, why: 'read from Windows on each refresh (cached 10 s)' },
   release: { ms: HEARTBEAT_STALE, why: 'a running release writes a sign of life at least every 10 min (the watchdog uses the same rule)' },
@@ -253,6 +254,21 @@ async function homestretch(ctx, shared) {
     data: { state: s.state, why: s.why, ready: s.ready, url: s.url, port: s.port, install: s.install, apps: s.copies, launcherLogAt: s.launcherLogAt, actions: s.actions,
       note: 'Open signs in with the launcher\'s link only when hs.log is newer than the running copy and names its port; the link is never part of this reading.' },
   };
+}
+
+// BL-1269: what the hourly report worked out (next release, progress by priority, idle workers), shown as written, never worked out twice.
+function delivery(ctx) {
+  const dir = path.join(ctx.factoryDir, 'board', 'reports');
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { /* said below */ }
+  const name = names.filter((n) => /^report-\d{4}-\d\d-\d\dT\d\d\.json$/u.test(n)).sort().at(-1);
+  if (!name) throw new Error('no hourly report has been written');
+  const file = path.join(dir, name);
+  const told = readJson(file).delivery;
+  if (!told) throw new Error(`${name} was written by an older report without these lines`);
+  const lines = (list) => (Array.isArray(list) ? list : []).map(([label, text]) => ({ label: safe(label, 12), text: safe(text, 600) }));
+  const data = { headline: safe(told.headline, 200), release: lines(told.release), priorities: lines(told.priorities), workers: lines(told.workers) };
+  return { asOf: mtime(file), level: 'ok', summary: data.headline, data };
 }
 
 function conductor(ctx) {
@@ -1047,6 +1063,7 @@ const SOURCES = [
   { id: 'stages', title: 'Work items in each stage', source: 'factory runtime checkout .forge/<item>/state.json and factory/closed.json, read by tools/factory/lib (the sweep\'s readers)', fn: stages, ttl: 60_000, wide: true },
   { id: 'homestretch', title: 'Home Stretch app', source: 'Windows process list (homestretch.exe, homestretch-app.exe) and their listening ports', fn: homestretch, ttl: 10_000 },
   { id: 'conductor', title: 'Conductor and liveness', source: 'factory/conductor.json, factory/liveness.json', fn: conductor },
+  { id: 'delivery', title: 'Next release, priorities and corrections', source: 'factory/board/reports: the newest hourly report (tools/factory/conduct/hourly-report.mjs)', fn: delivery },
   { id: 'claims', title: 'Independent development: worktrees and claims', source: 'git worktree list, branch tips, origin/develop:docs/factory/reservations.json', fn: claims, ttl: 30_000, wide: true },
   { id: 'processes', title: 'Workers and processes', source: 'Windows process list (node, go, claude, unravis, unravis-ci)', fn: processes, ttl: 10_000, wide: true },
   { id: 'release', title: 'Release run in progress', source: 'release data folder: state.json, run.lock, release.lock, lock-info.json, logs', fn: release },
