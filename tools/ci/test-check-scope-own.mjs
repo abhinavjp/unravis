@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { asOnGitHub, newProblems, withoutS2 } from './check-scope-own.mjs'
+import { asOnGitHub, newProblems, withoutS2, withRepoPaths } from './check-scope-own.mjs'
 
 test('BL-1301: only problems that the base does not have are the branch\'s own', () => {
   assert.deepEqual(newProblems(['old'], ['old', 'BL-1299 is tagged rc.100']), ['BL-1299 is tagged rc.100'])
@@ -16,4 +16,10 @@ test('BL-1301: merged pull requests are looked up on the base, commits that ment
 
 test('BL-1301: the slow rule S2 is not asked for, the others are', () => {
   assert.deepEqual(withoutS2((o) => o.only)({ rc: 1, only: ['S1', 'S2', 'S4'] }), ['S1', 'S4'])
+})
+
+test('BL-1301: a message that names the file it read is the same for the base and the branch', () => {
+  const at = (dir) => withRepoPaths([`S0 ${dir}/rc-scope.json has no entry for rc.101`], [`${dir}/BACKLOG.md`, `${dir}/rc-scope.json`])
+  assert.deepEqual(at('/tmp/x/base'), ['S0 docs/requirements/rc-scope.json has no entry for rc.101'])
+  assert.deepEqual(newProblems(at('/tmp/x/base'), at('/tmp/x/head')), [])
 })

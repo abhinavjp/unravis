@@ -31,6 +31,10 @@ export const asOnGitHub = (run, base) => (args, cwd) =>
 
 export const withoutS2 = (check) => (opts) => check({ ...opts, only: opts.only.filter((r) => r !== 'S2') })
 
+/** Some messages name the file they read. The two copies lie in different folders, so the name must be the one in the repo. */
+export const withRepoPaths = (problems, copies) =>
+  problems.map((p) => copies.reduce((text, copy, i) => text.replaceAll(copy, FILES[i]), p))
+
 export async function ownScopeProblems({ base, target, now = new Date(), cwd = process.cwd(), deps }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scope-own-'))
   try {
@@ -42,7 +46,7 @@ export async function ownScopeProblems({ base, target, now = new Date(), cwd = p
         return to
       })
       const { report } = await evaluateScopeStatus({ target, now, cwd, backlogPath: paths[0], scopePath: paths[1], deps: { ...deps, execGit: asOnGitHub(deps.execGit, base), checkRequirements: withoutS2(deps.checkRequirements) } })
-      return report.hardProblems
+      return withRepoPaths(report.hardProblems, paths)
     }
     return newProblems(await at(base, 'base'), await at('HEAD', 'head'))
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
