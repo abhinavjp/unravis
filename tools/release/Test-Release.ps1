@@ -613,9 +613,10 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/release') | Out-Null
-    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs', 'tools/release/backlog-parser.mjs') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
-    }
+    # Whole folders, not a list of files: a list went stale on 20 Dec 2026 when sources.mjs got a new import, and develop stayed red for 21 hours.
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements')
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/lib/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements/lib')
+    Copy-Item -Path (Join-Path $PSScriptRoot '*.mjs') -Destination (Join-Path $smRoot 'tools/release')
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/screens.json') -Encoding utf8 -Value '{"screens":[]}'
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'

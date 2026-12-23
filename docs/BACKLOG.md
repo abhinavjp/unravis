@@ -1663,6 +1663,7 @@ Checked and found sound (no item): the doctor fix route (allow-list of actions, 
 ## Delivery mistakes that repeat (found 2026-12-23 by the independent delivery review; owner ask cmsg_01VVUHoHEyyvssnDwyqE3iAc3dE8s7mKTLyt3oR2xcMEds)
 
 - [ ] **BL-REV-01** [Must, factory, CI] A repeating delivery mistake becomes a check. Children:
-  - [ ] **BL-REV-02** [Must, CI] Every check that reads the pull request text runs in one go, the pre-push run says what the text needs, and a re-run reads the edited text (`docs/ci/PR-TEXT.md`). 44 of 98 red fast gates from 16 to 23 Dec failed there.
+  - [ ] **BL-REV-02** [Must, CI] Every check that reads the pull request text runs in one go, the pre-push run says what the text needs, and a re-run reads the edited text (`docs/ci/PR-TEXT.md`). 44 of 98 red fast gates from 16 to 23 Dec failed there. Merged: #1372.
   - [ ] **BL-REV-03** [Must, CI, release] The release self-test runs before the merge when a file it depends on changes, and develop cannot stay red for hours without anything saying so. From 20 Dec 10:27 to 21 Dec 07:41 UTC develop was red for one cause and 19 pull requests merged on top.
+  - [ ] **BL-REV-05** [Should, CI] A failed pre-push run cannot be read as a pass: the words "ready to push" appear only when it passed (PR 1313 was pushed on 23 Dec after a script matched "NOT ready to push").
   - [ ] **BL-REV-04** [Should, factory] A script without AI groups failed CI runs by cause, incrementally, and lists the causes that repeat.
