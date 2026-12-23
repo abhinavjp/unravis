@@ -5,6 +5,7 @@ import {
   MAX_AGE_MS,
   MAX_ARTIFACT_BYTES,
   check,
+  createGithubApi,
   pinnedBranch,
 } from './check-blackbox-reliability.mjs'
 
@@ -550,6 +551,46 @@ await test('an exact-tree run wins over a newer carried run', async () => {
     assert.equal(onlyGeneratedWebDiff(['web/dist/a.js']), true)
     assert.equal(onlyGeneratedWebDiff(['web/dist/a.js', 'cmd/unravis-blackbox/main.go']), false)
   })
+}
+
+// A GitHub 503 stopped RC 98 at this gate: a read is tried again, a bounded number of times; a write or a real refusal is not.
+{
+  const ghError = stderr => Object.assign(new Error('Command failed'), { stderr })
+  const fake = (...answers) => {
+    const calls = [], waits = []
+    const api = createGithubApi(REPO, {
+      execGh: async args => { calls.push(args); const a = answers.length > 1 ? answers.shift() : answers[0]; if (a instanceof Error) throw a; return { stdout: a } },
+      sleep: async ms => { waits.push(ms) },
+    })
+    return { api, calls, waits }
+  }
+  const busy = ghError('gh: Service Unavailable (HTTP 503)')
+  const ok = fake(busy, busy, '{"workflow_runs":[]}')
+  assert.deepEqual(await ok.api.runs({}), { workflow_runs: [] })
+  assert.equal(ok.calls.length, 3)
+  assert.ok(ok.waits.length === 2 && ok.waits[1] > ok.waits[0], 'each wait is longer')
+  const down = fake(busy)
+  await assert.rejects(down.api.run(7), e => e.code === 2 && /HTTP 503/.test(e.message) && /4 attempts/.test(e.message))
+  assert.equal(down.calls.length, 4)
+  const cut = fake(ghError('error connecting to api.github.com'), '{"artifacts":[]}')
+  assert.deepEqual(await cut.api.artifacts(7), { artifacts: [] })
+  for (const fault of ['read tcp 10.0.0.2:5000: wsarecv: An existing connection was forcibly closed by the remote host.',
+    'dial tcp 10.0.0.1:443: connectex: No connection could be made because the target machine actively refused it.',
+    'connectex: A connection attempt failed because the connected party did not properly respond after a period of time', 'Get "https://api.github.com/x": EOF']) {
+    const windows = fake(ghError(fault), '{}')
+    await windows.api.run(7)
+    assert.equal(windows.calls.length, 2, fault)
+  }
+  for (const no of ['gh: Not Found (HTTP 404)', 'gh: Bad credentials (HTTP 401)', 'gh: Resource not accessible (HTTP 403)']) {
+    const refused = fake(ghError(no), '{}')
+    await assert.rejects(refused.api.run(7), e => e.code === 2)
+    assert.equal(refused.calls.length, 1, no)
+  }
+  // Starting the workflow twice would run it twice; deleting twice would fail on the second.
+  const write = fake(busy)
+  await assert.rejects(write.api.dispatch('develop'))
+  await assert.rejects(write.api.unpin(PIN))
+  assert.equal(write.calls.length, 2)
 }
 
 console.log(`check-blackbox-reliability: ok (${passed} tests)`)

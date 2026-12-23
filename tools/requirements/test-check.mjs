@@ -36,6 +36,12 @@ assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated fil
   assert.equal(promotedSource('o/r', 'm', run('t1'), pull('master')), 'dev');
   assert.equal(promotedSource('o/r', 'm', run('t1'), pull('develop')), 'm');
   assert.throws(() => promotedSource('o/r', 'm', run('t2'), pull('master')));
+  // No merged PR claims the commit (GitHub is behind, or a push): judged as one squashed diff, one citation would cover every edit in it.
+  assert.throws(() => promotedSource('o/r', 'm', run('t1'), () => [], [1, 1]), /no merged pull request/u);
+  assert.throws(() => promotedSource('o/r', 'm', run('t1'), () => [{ merged_at: null, merge_commit_sha: 'm', base: { ref: 'develop' } }], [1, 1]), /no merged pull request/u);
+  let asked = 0;
+  assert.equal(promotedSource('o/r', 'm', run('t1'), () => (++asked < 3 ? [] : pull('master')()), [1, 1]), 'dev', 'a claim that shows up late counts');
+  assert.equal(asked, 3);
   assert.throws(() => promotedSource('o/r', 'm', run('t1'), () => { throw new Error('503'); }));
   const judged = sourceOf => checkRelease({ base: 'a', head: 'm', repo: 'o/r', sourceOf, bodyOf: () => '',
     run: cmd => (cmd === '-c' ? 'web/prototype/x-PROTOTYPE.html' : cmd === 'log' ? 'c1' : '+changed') }).length;

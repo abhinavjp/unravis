@@ -352,6 +352,7 @@ test('freeze: the release reconciliation runs first, per packet, and a refusal o
 
 import { spawnSync, execFileSync } from 'node:child_process';
 import { advancePackets } from '../factory/watchdog/lib/packets.mjs';
+import { withWatchdogLock } from '../factory/watchdog/lib/episodes.mjs';
 import { MAX_SUPERSEDED_REFUSALS, PROMOTE_PRE_MUTATION_EXITS, main } from './rc-cadence.mjs';
 
 test('contract: Promote-Develop.ps1 raises a declared refusal code only above its PRE-MUTATION LINE', () => {
@@ -582,9 +583,18 @@ test('scenario: promote reached with no matching gate pass (the record is for an
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ schema: 1, sha: 'a'.repeat(40), tree: 'f'.repeat(40), repo: 'abhinavjp/unravis', passedAt: new Date().toISOString() }));
       const progressFile = path.join(h.packetsDir, id, 'progress.json');
-      const prog = h.progressOf(id);
-      prog.steps.gates = { ...prog.steps.snapshot, jobId: 'by-hand', evidence: { ...prog.steps.snapshot.evidence, jobId: 'by-hand' } };
-      fs.writeFileSync(progressFile, JSON.stringify(prog));
+      // Under the packet's lock: the supervisor of the finished gates job advances the packet at this moment, and its write would undo this edit.
+      let edited = null;
+      for (let i = 0; i < 300 && !edited; i++) {
+        edited = await withWatchdogLock(progressFile, async () => {
+          const prog = h.progressOf(id);
+          prog.steps.gates = { ...prog.steps.snapshot, jobId: 'by-hand', evidence: { ...prog.steps.snapshot.evidence, jobId: 'by-hand' } };
+          fs.writeFileSync(progressFile, JSON.stringify(prog));
+          return true;
+        });
+        if (!edited) await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.ok(edited, 'the packet lock was free within 30 s');
       await h.advance(id); await h.settle(id, `${id}.promote.1`);
       const p = h.progressOf(id);
       assert.equal(p.steps.promote.status, 'refused');

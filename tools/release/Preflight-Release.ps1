@@ -562,12 +562,17 @@ function Test-PreflightOwnerWords {
 
     # S6: prototype/contract edits require cmsg_... / Owner-Cite
     $editScript = Join-Path $RepoRoot 'tools/requirements/check-approved-edits.mjs'
-    if ((Test-Path -LiteralPath $editScript -PathType Leaf) -and $BaseRef) {
-        $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha, '--repo', $RepoName) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
-        if ($r.ExitCode -ne 0) {
-            $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
-            $problems += $(if ($out) { $out } else { "check-approved-edits exited $($r.ExitCode) with no output" })
-        }
+    # Not checked is not passed: with nothing to compare with, or no script, this gate used to say OK.
+    if (-not (Test-Path -LiteralPath $editScript -PathType Leaf)) {
+        return New-GateResult 'Owner words' 'FAIL' 'tools/requirements/check-approved-edits.mjs is missing, so nothing was checked' 'Restore the script and run again'
+    }
+    if (-not $BaseRef) {
+        return New-GateResult 'Owner words' 'FAIL' 'no earlier release tag was found to compare with, so nothing was checked' 'git fetch --tags origin, then run again'
+    }
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha, '--repo', $RepoName) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    if ($r.ExitCode -ne 0) {
+        $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+        $problems += $(if ($out) { $out } else { "check-approved-edits exited $($r.ExitCode) with no output" })
     }
 
     # Who may move an item between rcs is decided in ONE place, the "Release scope" gate
