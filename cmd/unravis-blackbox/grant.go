@@ -39,7 +39,7 @@ const grantScript = blackbox.SQLGrantScript + `
 -- USE [your database];
 -- IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
 --     CREATE USER [NT SERVICE\UnravisBlackboxSql] FOR LOGIN [NT SERVICE\UnravisBlackboxSql];
--- Add no role and no other right there: a database where this login can do more than read its state is left out.
+-- Add no role and no other right there: a database where this login holds db_owner or other rights over the whole database is left out.
 -- Then turn it on: unravis-blackbox config set sql.queryStore on`
 
 const revokeScript = `-- Stop the service first, then run in SSMS:

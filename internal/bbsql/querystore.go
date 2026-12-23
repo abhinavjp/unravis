@@ -252,8 +252,10 @@ func (r *Runner) tickQueryStore(parent context.Context, now time.Time) error {
 		if waiting(run.nextRound, now) {
 			return nil
 		}
-		if !r.discoverQueryStore(ctx, parent, now) {
-			return nil
+		started := time.Now()
+		r.discoverQueryStore(ctx, parent, now)
+		if time.Since(started) > queryStoreBudget/3 {
+			return nil // a slow list leaves too little time: the first database waits for the next tick, with a whole budget of its own
 		}
 	}
 	for len(run.queue) > 0 {
@@ -267,22 +269,26 @@ func (r *Runner) tickQueryStore(parent context.Context, now time.Time) error {
 	return nil
 }
 
-func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) bool {
+func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) {
 	run := &r.queryStore
 	dbs, more, err := queryStoreDatabases(ctx, r.q)
 	if err != nil {
 		if parent.Err() != nil {
-			return false
+			return
 		}
 		code := Classify(err).Code
+		if code == CodeTimeout { // the timeout closed the main connection: reconnect the normal way on the next tick
+			r.dropConn()
+			r.breakContinuity()
+		}
 		r.logf("querystore: databases: %s", code)
 		if code == CodeNotSupported { // before SQL Server 2016 there is no Query Store
 			run.off = true
-			return false
+			return
 		}
 		run.fails++
 		run.nextRound = now.Add(queryStoreDelay(run.fails))
-		return false
+		return
 	}
 	run.fails = 0
 	run.nextRound = now.Add(queryStoreRound)
@@ -297,7 +303,6 @@ func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) 
 	if more {
 		r.logf("querystore: only the first %d databases are read", CapQueryStoreDBs)
 	}
-	return true
 }
 
 // queryStoreDatabases runs the discovery statement on the main connection. The rows are read by hand, not through decodeRows, so no

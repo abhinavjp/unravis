@@ -62,3 +62,5 @@ Query Store data lives **per database** (`sys.query_store_*` views describe the 
 - Parity: the Query Store lines pass through the same figure builders and the parity test.
 - Guarded-driver test: only the new constant and the discovery constant are sendable; the connection uses `Config.Database`, never a string.
 - Live (needs a real SQL Server with Query Store on, user-run): footprint (rows, bytes, CPU per cycle) with 1, 8 and 50 databases.
+
+Known limit: the reader's own statements run inside the user database, so Query Store can capture them. On a quiet database one of them can appear among the plans with the longest runs.
