@@ -15,6 +15,7 @@ import { listItems, readState } from '../lib/state.mjs';
 import { showToast } from '../watchdog/lib/alerts.mjs';
 import { deliverySections, readDelivery } from './delivery.mjs';
 import { headline } from './headline.mjs';
+import { writeUrgency } from './pr-urgency.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
 const HOUR_MS = 3600000;
@@ -416,6 +417,11 @@ export async function main(args, { env = process.env, out = console.log, notify 
     const report = await buildReport({ root: findRoot(values.root), env, run, previous: previousReport(reportDir(env), uaeHour(Date.now())) });
     out(report.markdown);
   } else if (values.write) {
+    // Every pass, not once an hour: the Home Stretch queue stops using the order when the file gets old.
+    try {
+      const order = await writeUrgency({ root: findRoot(values.root), env, run: run ?? runRead });
+      out(`queue order: ${order.written ? `${Object.keys(order.pulls).length} open pull requests` : order.reason}`);
+    } catch (error) { out(`queue order: not written, ${error.message}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
     if (result.notice) out(`report: notification ${await notify(result.notice)}`);

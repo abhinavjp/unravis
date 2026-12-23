@@ -175,6 +175,7 @@ node tools/factory/test-reservations.mjs
 @60 node --test tools/factory/test-claims.mjs
 node tools/factory/conduct/test-hourly-report.mjs
 node --test tools/factory/conduct/test-delivery.mjs
+node --test tools/factory/conduct/test-pr-urgency.mjs
 node tools/factory/conduct/test-headline.mjs
 node tools/ci/test-instruction-pointers.mjs
 node tools/ci/test-real-build-journeys.mjs

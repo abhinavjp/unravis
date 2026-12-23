@@ -207,10 +207,14 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 	p.prETag = list.ETag
 	prs := append([]PullRequest(nil), list.PRs...)
 	sort.Slice(prs, func(i, j int) bool { return prs[i].Number > prs[j].Number }) // newest (highest number) first
-	now := map[int]bool{}
+	now, listed := map[int]bool{}, map[int]bool{}
 	for _, pr := range prs {
+		if pr.State != "" && !strings.EqualFold(pr.State, "OPEN") {
+			continue
+		}
+		listed[pr.Number] = true
 		wf := p.PRWorkflows[pr.BaseRef]
-		if wf == "" || (pr.State != "" && !strings.EqualFold(pr.State, "OPEN")) {
+		if wf == "" {
 			continue
 		}
 		now[pr.Number] = true
@@ -235,7 +239,9 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 		}
 		delete(p.prSeen, n)
 		p.cancelPR(n)
-		p.closed[n] = true
+		if !listed[n] { // still open when it only moved to a base without a local gate
+			p.closed[n] = true
+		}
 	}
 	p.open = now
 	return nil
@@ -258,6 +264,12 @@ func (p *Poller) yieldFinished(context.Context) error {
 		return err
 	}
 	now := p.now()
+	busy := map[string]bool{}
+	for _, r := range rs {
+		if r.State == StateRunning {
+			busy[r.Key()] = true
+		}
+	}
 	var victim, waiting *Request
 	for i := range rs {
 		r := &rs[i]
@@ -270,7 +282,8 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
 				victim = r // the one that started last has the least to lose
 			}
-		case r.State == StateQueued && !finished && !r.DeferUntil.After(now) && now.Sub(r.EnqueuedAt) >= yieldAfter:
+		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
+			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
 			if waiting == nil {
 				waiting = r
 			}
@@ -285,6 +298,13 @@ func (p *Poller) yieldFinished(context.Context) error {
 	}
 	p.logf("stopping %s: %s", victim.Label(), reason)
 	return nil
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
 }
 
 func (p *Poller) cancelPR(n int) {
