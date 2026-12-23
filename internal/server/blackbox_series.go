@@ -39,7 +39,7 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
 
 // BlackboxSeriesGroups lists the groups the chart series route can draw, a copy of bbSeriesGroups. Exported for
 // internal/blackbox/matrix, which checks every collection against this door's own list.
@@ -408,6 +408,8 @@ var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": tru
 	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
 	// IIS site names and overflow count are queue label metadata (BL-1045).
 	"sites": true, "sitesMore": true,
+	// Sites left out of the per-site counters.
+	"rowsMore": true,
 	// Started process names have their own list (processStarts); the count of names left out is not a measurement.
 	"procStartNames": true, "procStartNamesMore": true}
 

@@ -21,6 +21,15 @@ var bbSeriesFieldLabels = map[string]struct {
 		"poolRecycles":          {"Pool recycles", "total since the pool manager started, so a step up is a recycle (Total Application Pool Recycles)"},
 		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
 	}},
+	// The Web Service counters of each IIS site (row 71).
+	"iisSites": {who: "site", fields: map[string][2]string{
+		"currentConnections":  {"Connections open", "(Current Connections)"},
+		"requestsPerSec":      {"Requests", "(Total Method Requests/sec)"},
+		"receivedBytesPerSec": {"Data received", "(Bytes Received/sec)"},
+		"sentBytesPerSec":     {"Data sent", "(Bytes Sent/sec)"},
+		"notFoundPerSec":      {"Not found errors", "(Not Found Errors/sec)"},
+		"uptimeSec":           {"Site running time", "(Service Uptime); a drop means the site was restarted"},
+	}},
 	// IIS worker processes of a pool; with several workers requests and threads are summed and the ping is the slowest.
 	"iis": {who: "pool", fields: map[string][2]string{
 		"activeRequests": {"Requests running", "(Active Requests)"},
