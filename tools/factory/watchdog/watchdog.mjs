@@ -12,7 +12,8 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
-import { detectReleaseStall, gitFacts, planSlotStart, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
+import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import {
@@ -237,6 +238,8 @@ export async function runWatchdog(paths, options = {}) {
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
+    // Read before this pass can start the slot again: the new run overwrites the failure the owner has to hear about.
+    const slotStatus = paths.rcslotDir ? readSlot(paths.rcslotDir).status : null;
     const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes, old.subjects);
     // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
     // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
@@ -338,6 +341,25 @@ export async function runWatchdog(paths, options = {}) {
       ...(Object.keys(dependencies).length ? { dependencies } : {}) };
     await writeJson(stateFile, state);
     await writeJson(reportFile, report);
+    // Only the script itself brings a notifier (the last lines of this file): a test or a dry run never shows anything. Remembered before it is shown, so a crash
+    // in between costs one notification instead of repeating it every ten minutes.
+    if (paths.act && paths.rcslotDir && options.notify) {
+      try {
+        const alertFile = path.join(paths.stateDir, 'alerts.json');
+        const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
+        if (red === null) unknown.push('unknown: open pull requests could not be read');
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
+        await writeJson(alertFile, plan.state);
+        const unshown = [];
+        for (const item of bundle(plan.send)) {
+          let result;
+          try { result = await options.notify(item); } catch { result = 'not shown (failed)'; }
+          actions.push({ command: `alert ${item.id}`, result });
+          if (result !== 'shown') unshown.push(...(item.covers ?? [item]));
+        }
+        if (unshown.length) await writeJson(alertFile, keepUnshown(plan.state, unshown));
+      } catch { unknown.push('unknown: alerts could not be sent'); }
+    }
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({
       at: generatedAt, mode, runtimeHead: checked.runtimeHead, counts, open: report.open.length, actions, unknown, measurement,
       ...(quarantined ? { stateReset: `${path.basename(stateFile)} was invalid; moved to ${path.basename(quarantined)}` } : {}),
@@ -376,7 +398,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 15 minute limit).
   setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
   try {
-    const result = await main(process.argv.slice(2));
+    const result = await main(process.argv.slice(2), { notify: showToast });
     if (result.error) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof FactoryError ? error.message : 'Watchdog could not complete the run');
