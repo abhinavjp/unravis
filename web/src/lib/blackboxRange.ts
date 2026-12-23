@@ -3,7 +3,7 @@
  * reads on one bucket grid (newest first), and how the answers are joined back into one. One read holds only so much, so a
  * long range is many ordinary reads; a part that was not read stays "not loaded", never "not recorded".
  */
-import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc } from './blackboxSeries';
+import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc, type SeriesTargetState } from './blackboxSeries';
 import type { SeriesSql } from './blackboxSqlNames';
 import { parseStamp } from './tracing/pickerModel';
 import { wallToUtc } from './zoneStamp';
@@ -178,7 +178,10 @@ export function mergeAnswers(loaded: Array<{ chunk: Chunk; answer: SeriesAnswer 
   const groups = sumBy(all((a) => a.groups), (g) => g.group, (into, g) => {
     into.read += g.read; into.missing += g.missing; into.slow += g.slow; into.busy += g.busy;
     if (g.partial !== undefined) into.partial = (into.partial ?? 0) + g.partial;
+    if (g.unread?.length) into.unread = [...new Set([...(into.unread ?? []), ...g.unread])];
   }, (g) => ({ ...g }));
+  const targetStates = sumBy<SeriesTargetState>(all((a) => a.targetStates ?? []), (t) => `${t.kind}/${t.name}/${t.state}`, (into, t) => { into.samples += t.samples; }, (t) => ({ ...t }))
+    .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.state.localeCompare(b.state));
   const names = (pick: (a: SeriesAnswer) => string[] | null): string[] | null => {
     const out = [...new Set(answers.flatMap((a) => pick(a) ?? []))];
     return out.length ? out : null;
@@ -192,7 +195,7 @@ export function mergeAnswers(loaded: Array<{ chunk: Chunk; answer: SeriesAnswer 
     samples: sum((a) => a.samples),
     first: answers.find((a) => a.first)?.first,
     last: [...answers].reverse().find((a) => a.last)?.last,
-    lines, processes, eventIds, groups, gaps,
+    lines, processes, eventIds, groups, gaps, targetStates,
     hostBreaks: once(all((a) => a.hostBreaks ?? []), (g) => g.from),
     markers: once(all((a) => a.markers), (m) => `${m.t}/${m.kind}/${m.detail ?? ''}`).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)),
     dumps: once(all((a) => a.dumps), (d) => d.name).sort((a, b) => Date.parse(b.mtime) - Date.parse(a.mtime)),
