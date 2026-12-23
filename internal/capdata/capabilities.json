@@ -5121,7 +5121,7 @@
       {
         "path": "cases show",
         "usage": "unravis cases show ID",
-        "summary": "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or ledger text)",
+        "summary": "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or record content)",
         "readOnly": true,
         "needs": [
           "app",

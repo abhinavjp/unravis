@@ -156,3 +156,25 @@ func TestCaseSectionsChecklistAndTheories(t *testing.T) {
 		t.Fatal(err, v)
 	}
 }
+
+// Independent review: URL logins and hidden characters cannot carry a secret out, lines do not run together, and a big case is cut, not refused.
+func TestCaseSectionsTypedTextIsScrubbedAndBounded(t *testing.T) {
+	got := csTyped("mongodb://admin:Sup3rPw@db/x\nAuthorization: Bearer eyJabc.def.ghi\npass\u200bword=hunter2")
+	for _, secret := range []string{"Sup3rPw", "eyJabc", "hunter2"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("%q kept in %q", secret, got)
+		}
+	}
+	if s := csTyped("IIS recycled\nnot the cause"); s != "IIS recycled not the cause" {
+		t.Fatalf("lines joined badly: %q", s)
+	}
+	in := make([]csTheoryIn, csMaxTheories)
+	for i := range in {
+		in[i].Text = strings.Repeat("क", 600)
+	}
+	out, cut := csTheories(in)
+	b, _ := json.Marshal(out)
+	if !cut || len(b) > csMaxTypedSection+1000 {
+		t.Fatalf("cut=%v bytes=%d", cut, len(b))
+	}
+}

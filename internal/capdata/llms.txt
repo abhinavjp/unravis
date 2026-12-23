@@ -160,7 +160,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis cases lanes|tracing|suspects|timeline|health|verify ID - read one case's Tracing paper, Investigation timeline, saved health runs and file check state, a live read each: lanes (the state of each lane, with the reason one is empty), tracing (the bars of each lane), suspects (the Suspects rail verdicts, each with why), timeline (the cross-source timeline rows), health (the saved database health runs), verify (the state of the file check) [needs: app, cases]
 - unravis cases list - List the cases of the running app (the same list as its window) [needs: app, cases]
 - unravis cases resource ID - The Resource panel of one case: the rules that fired, host coverage, markers and gaps (a live read) [needs: app, cases]
-- unravis cases show ID - Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or ledger text) [needs: app, cases]
+- unravis cases show ID - Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or record content) [needs: app, cases]
 - unravis code run [FILE | -] - Run one script in the app's code mode (needs code mode switched on in the app) [needs: app, case, code_mode_on, cli_window] [changes: runs a script in the app's sandbox and records the run, with every call it made, in the open case]
 - unravis code types - Print the typings a script is written against, with their hash and the limits [needs: app]
 - unravis completion bash|zsh|fish|powershell - Print a shell completion script

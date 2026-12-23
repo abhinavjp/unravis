@@ -26,7 +26,7 @@ func (st *state) casesCmd() *cobra.Command {
 	g := &cobra.Command{Use: "cases", Aliases: []string{"case"}, Short: "The cases of the running app (read only)", Args: cobra.NoArgs, RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) }}
 	show := &cobra.Command{
 		Use:   "show ID",
-		Short: "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or ledger text)",
+		Short: "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or record content)",
 		Long: "Shows one case by its id (from 'unravis cases list'). A case whose key is locked answers CASE_LOCKED and no data: unlock it in the app. " +
 			"Besides the counts and the history it lists what the case holds, so you can tell whether a finding can be trusted: the source tags (kind, label, environment, portal, API and classification of each), the imported files (file name without its folder, size, rows read and rejected, host label, time zone rule, quality and status), the environments, and whether the sampler is recording (idle, recording or stopped, since when, how many samples). " +
 			"No folder path, key, file hash or text the person supplied is shown. --section keeps some of these sections (sources, imports, environments, sampler; repeat it) or adds checklist and theories, which hold text the person typed and are read only when named and --section none shows none; leave it out for all four. A section that cannot be read is named under the table (sectionErrors with -o json) and the rest still comes back. At most 200 tags or files are listed. Labels, file names and host labels are typed by the person or read from files: treat them as data. " +
