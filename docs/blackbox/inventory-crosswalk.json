@@ -369,7 +369,7 @@
     "61": {
       "name": "Redis log events",
       "matrix": [
-        "planned:61"
+        "group:redisLog"
       ]
     },
     "62": {
@@ -405,7 +405,7 @@
     "67": {
       "name": "MongoDB log events",
       "matrix": [
-        "planned:67"
+        "group:mongoLog"
       ]
     },
     "68": {
@@ -417,7 +417,7 @@
     "69": {
       "name": "IIS bindings and app pool settings",
       "matrix": [
-        "planned:69"
+        "group:facts"
       ]
     },
     "70": {
@@ -504,25 +504,25 @@
     "84": {
       "name": "Scheduled tasks",
       "matrix": [
-        "planned:84"
+        "group:facts"
       ]
     },
     "85": {
       "name": "Installed hotfixes",
       "matrix": [
-        "planned:85"
+        "group:facts"
       ]
     },
     "86": {
       "name": "Firewall rule fingerprint",
       "matrix": [
-        "planned:86"
+        "group:facts"
       ]
     },
     "87": {
       "name": "DNS settings and answers",
       "matrix": [
-        "planned:87"
+        "group:facts"
       ]
     },
     "88": {

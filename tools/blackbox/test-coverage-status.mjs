@@ -24,3 +24,15 @@ test('counts implemented, released, verified, blocked, missing and open stages',
 test('no rc tag means released is unknown, not zero', () => {
   assert.equal(status({ matrix: { rows: [row('a')] }, released: null, live: {}, expectations: { classes: [] } }).released, null);
 });
+
+test('container evidence is counted apart and never as verified', () => {
+  const s = status({
+    matrix: { rows: [row('a'), row('b'), row('c')] },
+    released: null,
+    live: { verified: [{ id: 'a' }], container: [{ id: 'a' }, { id: 'b' }] },
+    expectations: { classes: [] },
+  });
+  assert.equal(s.verified, 1);
+  assert.equal(s.containerOnly, 1);
+  assert.equal(s.noEvidence, 1);
+});

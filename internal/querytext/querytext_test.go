@@ -245,8 +245,10 @@ func TestManyCaseArmsAreJudgedAtOnce(t *testing.T) {
 		t.Fatal("Scrub did not finish: the procedure-call check is not linear in the CASE arms")
 	}
 	// The pieces after BEGIN, ELSE and THEN are still judged: a call with a bare word behind many of them is withheld.
-	hidden := strings.Repeat("IF @a = 1 BEGIN ", 40) + "EXEC usp bob, Hunter2"
-	if got := Scrub(hidden, MaxMaxChars); got != Withheld {
-		t.Fatalf("a bare-word call behind BEGIN was kept: %q", got)
+	for _, word := range []string{"BEGIN", "ELSE", "THEN", "TRY", "CATCH"} {
+		hidden := strings.Repeat("IF @a = 1 "+word+" ", 40) + "EXEC usp bob, Hunter2"
+		if got := Scrub(hidden, MaxMaxChars); got != Withheld {
+			t.Fatalf("a bare-word call behind %s was kept: %q", word, got)
+		}
 	}
 }
