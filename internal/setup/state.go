@@ -151,6 +151,7 @@ var payloadNames = map[string]bool{
 	AppExeName: true, KeeperExeName: true, BlackboxExeName: true,
 	ReleasesExeName: true, LegacyReleasesExeName: true,
 	CLIExeName: true, HomestretchExeName: true, HSExeName: true,
+	SandboxExeName: true,
 }
 
 var cliPayloadNames = [...]string{CLIExeName, HomestretchExeName, HSExeName}

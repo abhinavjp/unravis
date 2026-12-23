@@ -249,15 +249,15 @@ pp_summary() {
 }
 
 # The machine-wide lock of the desktop-first-instance resource (BL-753). Its wait is visible and limited:
-#   PREPUSH_LOCK_WAIT_SECS      give up after this many seconds (default 600; 0 = wait for ever)
+#   PREPUSH_LOCK_WAIT_SECS      give up after this many seconds (default 2700; 0 = wait for ever)
 #   PREPUSH_LOCK_PROGRESS_SECS  print who holds the lock this often while waiting (default 30)
 #   PREPUSH_LOCK_STATE_DIR      the CI store folder whose locks/ folder holds the lock file (default: the agent's own)
 # pp_lock_args fills PP_LOCK_ARGS (flags for `homestretch ci exclusive`) and PP_LOCK_WAIT_SECS. A value that is not a whole number is
 # ignored with a line saying so.
-PP_LOCK_ARGS=(); PP_LOCK_WAIT_SECS=600
+PP_LOCK_ARGS=(); PP_LOCK_WAIT_SECS=2700
 pp_lock_args() {
-  local wait="${PREPUSH_LOCK_WAIT_SECS:-600}" prog="${PREPUSH_LOCK_PROGRESS_SECS:-30}"
-  case "$wait" in ''|*[!0-9]*) echo "prepush: PREPUSH_LOCK_WAIT_SECS='$wait' is not a whole number of seconds: using 600" >&2; wait=600 ;; esac
+  local wait="${PREPUSH_LOCK_WAIT_SECS:-2700}" prog="${PREPUSH_LOCK_PROGRESS_SECS:-30}"
+  case "$wait" in ''|*[!0-9]*) echo "prepush: PREPUSH_LOCK_WAIT_SECS='$wait' is not a whole number of seconds: using 2700" >&2; wait=2700 ;; esac
   case "$prog" in ''|*[!0-9]*) echo "prepush: PREPUSH_LOCK_PROGRESS_SECS='$prog' is not a whole number of seconds: using 30" >&2; prog=30 ;; esac
   PP_LOCK_WAIT_SECS="$wait"
   PP_LOCK_ARGS=(--max-wait "${wait}s" --progress-every "${prog}s" --no-steal)
@@ -270,7 +270,7 @@ pp_lock_hint() {
   cat <<HINT
     The desktop-first-instance lock is used by the CI agent's jobs and by other threads' pre-push runs, one at a time. This run waited
     ${PP_LOCK_WAIT_SECS}s for it (0 means no limit) and did not run the test. Nothing was removed (a lock whose holder was killed and left nothing running is released on its own).
-    To go on: wait for the holder named above and run this again, or raise the limit:  PREPUSH_LOCK_WAIT_SECS=1800 bash tools/ci/prepush.sh
+    To go on: wait for the holder named above and run this again, or raise the limit:  PREPUSH_LOCK_WAIT_SECS=5400 bash tools/ci/prepush.sh
     If the message above says the lock looks stale, remove that one file with the command it printed, then run this again.
 HINT
 }

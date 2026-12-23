@@ -47,7 +47,7 @@ var toolDocs = map[string]toolDoc{
 	"audit_compare": {
 		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
-		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":60},"limit":20,"sort":"impact"}`,
+		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":0},"limit":20,"sort":"impact"}`,
 		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
@@ -152,11 +152,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
 	},
 	"blackbox_get_series": {
-		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). A stretch with no reading is a gap with a recordId, never zero.",
+		Summary: "Read the host measurements of one Blackbox, by id or host name, for a UTC window, as 1 to 120 points and up to 4 groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes (redis, mongo, mongoOps, sqlLog and extraCounters are numbers only). With sqlDmv, sqlDmv.health or sqlDmv.qhash it adds the top statements of the window (by hash, at most 20) and the deadlock numbers. A stretch with no reading is a gap with a recordId, never zero.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"],"points":60}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines", "SQL statement text, object names"},
 	},
 	"blackbox_get_facts": {
 		Summary: "Latest server facts of one Blackbox in a window (boot time, pending reboot, services of the stack, certificate end dates, .NET, IIS, SQL and OS versions, time zone) and what changed between the hourly readings. Certificates are given by a short fingerprint and end date only, never the subject.",
@@ -187,11 +187,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a host with a limited source grant", "the route's full 200-line log and copy text, paths, host names, queries and read keys"},
 	},
 	"blackbox_get_events": {
-		Summary: "Read the event counts, crash dump names, gaps in the recording and markers of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
+		Summary: "Read the event counts, crash dump names, gaps in the recording and markers (SQL Server deadlock markers included) of one Blackbox, by id or host name, for a UTC window, with the Redis slow commands (name and duration), Redis latency spikes and MongoDB operations running a second or more (kind, plan word, seconds), at most 50 of each. Each row has a stable recordId to cite.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
 	},
 	"blackbox_get_coverage": {
 		Summary: "Say what each saved Blackbox has recorded, by data type (host metrics, processes, events, SQL when recorded): first and last record time in UTC (exact for host metrics, bucket-accurate for the others, never before the recording began), lag now, gaps, truncated when the read was cut short, and stale (host metrics and processes: newest record older than 5 minutes; events and sql: only when the host heartbeat is stale).",
@@ -679,13 +679,13 @@ var cmdDocs = map[string]cmdDoc{
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 120 points (60 by default) and 1 to 4 groups", "at most 40 lines", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"read keys, folders, network addresses and recorder log lines"},
+		Refuses: []string{"read keys, folders, network addresses and recorder log lines", "SQL statement text, object names"},
 	},
 	"blackbox events": {
 		Needs:   []string{"blackbox"},
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
-		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
 	},
 	"blackbox diagnostics": {
 		Needs:   []string{"app", "blackbox"},
@@ -871,9 +871,21 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"--timeout-ms from 1000 to 120000", "a script is at most 256 KiB", "see the codeMode part for the limits of a run"},
 		Refuses: []string{"a script that imports modules, or reaches the network, files or secrets", "user ids and addresses stay hidden unless --allow-identifiers is given and the operator allowed it"},
 	},
+	"code replay": {
+		Needs:   []string{"case", "code_mode_on", "cli_window"},
+		Example: "unravis code replay <run-id> -o json",
+		Limits:  []string{"no tool runs: the answers are the ones stored with the run", "only for a run that kept its answers and that the script itself ended", "the clock stands still, so a script that measures time ends differently"},
+		Refuses: []string{"the result, the log and the answers (it says only whether they are the same)", "a run recorded with identifiers shown, unless --allow-identifiers is given and the operator allowed it"},
+	},
 	"code types": {
 		Example: "unravis code types",
 		Limits:  []string{"prints the declarations (unravis.d.ts), their hash and the limits of a run"},
+	},
+	"code verify": {
+		Needs:   []string{"case"},
+		Example: "unravis code verify -o json",
+		Limits:  []string{"runs no script and works with code mode switched off", "rows cut off the end show only against a head you noted earlier"},
+		Refuses: []string{"scripts, results and logs (counts, hashes and the names of failed checks only)"},
 	},
 	"completion": {Example: "unravis completion powershell"},
 	"doctor":     {Example: "unravis doctor"},

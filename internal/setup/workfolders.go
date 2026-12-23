@@ -41,7 +41,7 @@ func backupEntry(name string) bool {
 
 // stagedName says name is a file a staging folder holds: the programs setup places, and the second Blackbox copy it stages for the beside-app place.
 func stagedName(name string) bool {
-	for _, own := range []string{AppExeName, KeeperExeName, BlackboxExeName, ReleasesExeName, LegacyReleasesExeName, CLIExeName, CLIInstalledName, HomestretchExeName, HSExeName, SetupExeName, "beside-app-" + BlackboxExeName} {
+	for _, own := range []string{AppExeName, KeeperExeName, BlackboxExeName, ReleasesExeName, LegacyReleasesExeName, CLIExeName, CLIInstalledName, HomestretchExeName, HSExeName, SandboxExeName, SetupExeName, "beside-app-" + BlackboxExeName} {
 		if strings.EqualFold(name, own) {
 			return true
 		}
@@ -80,6 +80,8 @@ func workFolderOwned(parent, name string) bool {
 		allowed = func(n string) bool {
 			return strings.EqualFold(n, CLIInstalledName) || strings.EqualFold(n, HomestretchExeName) || strings.EqualFold(n, HSExeName)
 		}
+	case strings.EqualFold(name, SandboxDirName):
+		allowed = func(n string) bool { return strings.EqualFold(n, SandboxExeName) }
 	default:
 		return false
 	}

@@ -335,10 +335,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "code.types" || row.Op == "code.run":
-			// built (BL-371): this handler has no broker behind it, so types answer ENDPOINT_UNAVAILABLE, and a run with no script is a usage error
+		case strings.HasPrefix(row.Op, "code."):
+			// built (BL-371, BL-370): this handler has no broker behind it, so types and verify answer ENDPOINT_UNAVAILABLE, and a run with no
+			// script or a replay with no run id is a usage error
 			want := "ENDPOINT_UNAVAILABLE"
-			if row.Op == "code.run" {
+			if row.Op == "code.run" || row.Op == "code.replay" {
 				want = "INVALID_ARGUMENT"
 			}
 			if r.OK || r.Error.Code != want {

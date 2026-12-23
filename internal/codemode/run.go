@@ -314,10 +314,7 @@ func (r *run) execute(ctx context.Context, set Settings, seed string, baseMs int
 	}
 	if out.fail != nil {
 		end.ErrorCode = out.fail.code
-		msg := out.fail.detail
-		if msg == "" {
-			msg = plain[out.fail.code]
-		}
+		msg := errorText(out.fail)
 		end.ErrorText = msg
 		res.Error = &RunError{Code: out.fail.code, Message: msg}
 	} else {
@@ -423,45 +420,16 @@ func (r *run) runWorker(set Settings, seed string, baseMs int64) (out outcome) {
 	}
 	out.strip = hashHex(js)
 
-	wk, err := r.b.cfg.Spawner.Start(r.ctx, SpawnOptions{AllowDegraded: set.AllowDegraded})
-	if err != nil || wk == nil {
-		code := CodeSandboxUnavailable
-		if errors.Is(err, ErrDegradedRefused) {
-			code = CodeSandboxDegradedNope
+	defer func() {
+		if r.worker != nil {
+			r.reap(r.worker)
 		}
-		out.fail = &failure{code: code}
-		return out
-	}
-	r.worker = wk
-	defer r.reap(wk)
-	// What the spawner says about the worker is recorded only when it has the shape the record accepts; a spawner that breaks its own
-	// contract is a sandbox that cannot be trusted.
-	switch {
-	case wk.Mode() == ModeFallback && !set.AllowDegraded:
-		out.mode = ModeFallback
-		out.fail = &failure{code: CodeSandboxDegradedNope}
-		return out
-	case wk.Mode() != ModeLPAC && wk.Mode() != ModeFallback, !hex64.MatchString(wk.SHA256()):
-		out.fail = &failure{code: CodeSandboxUnavailable}
-		return out
-	}
-	out.mode, out.workerSH = wk.Mode(), wk.SHA256()
-	// The killer: whatever ends the run (the caller, the cap, a failure) kills the worker, which also unblocks every pipe read and write.
-	go func() {
-		<-r.ctx.Done()
-		r.settleCause()
-		wk.Kill()
 	}()
-
-	frames := make(chan frameResult)
-	go readFrames(r.ctx, wk, frames)
-
-	// hello, before any script code.
-	hello, ok := r.awaitHello(frames)
+	frames, ok := r.startWorker(set, &out)
 	if !ok {
 		return out
 	}
-	out.runtime = hello.Runtime
+	wk := r.worker
 
 	runFrame, err := wire.Marshal(wire.Run{T: wire.TypeRun, JS: js, Tools: r.tools, Limits: workerLimits(),
 		Clock: wire.Clock{Mode: string(privacy.ClockLive), BaseMs: baseMs}, Seed: seed})
@@ -540,6 +508,50 @@ func (r *run) runWorker(set Settings, seed string, baseMs int64) (out outcome) {
 	gotDone = true
 	r.takeDone(done, &out)
 	return out
+}
+
+// startWorker starts the worker of the run, checks what it is, and reads its hello, before any script code. The worker is in r.worker as
+// soon as there is one, and the caller reaps it, whatever this returns; when it returns false, out says why.
+func (r *run) startWorker(set Settings, out *outcome) (<-chan frameResult, bool) {
+	wk, err := r.b.cfg.Spawner.Start(r.ctx, SpawnOptions{AllowDegraded: set.AllowDegraded})
+	if err != nil || wk == nil {
+		code := CodeSandboxUnavailable
+		if errors.Is(err, ErrDegradedRefused) {
+			code = CodeSandboxDegradedNope
+		}
+		out.fail = &failure{code: code}
+		return nil, false
+	}
+	r.worker = wk
+	// What the spawner says about the worker is recorded only when it has the shape the record accepts; a spawner that breaks its own
+	// contract is a sandbox that cannot be trusted.
+	switch {
+	case wk.Mode() == ModeFallback && !set.AllowDegraded:
+		out.mode = ModeFallback
+		out.fail = &failure{code: CodeSandboxDegradedNope}
+		return nil, false
+	case wk.Mode() != ModeLPAC && wk.Mode() != ModeFallback, !hex64.MatchString(wk.SHA256()):
+		out.fail = &failure{code: CodeSandboxUnavailable}
+		return nil, false
+	}
+	out.mode, out.workerSH = wk.Mode(), wk.SHA256()
+	// The killer: whatever ends the run (the caller, the cap, a failure) kills the worker, which also unblocks every pipe read and write.
+	go func() {
+		<-r.ctx.Done()
+		r.settleCause()
+		wk.Kill()
+	}()
+
+	frames := make(chan frameResult)
+	go readFrames(r.ctx, wk, frames)
+
+	// hello, before any script code.
+	hello, ok := r.awaitHello(frames)
+	if !ok {
+		return nil, false
+	}
+	out.runtime = hello.Runtime
+	return frames, true
 }
 
 type frameResult struct {

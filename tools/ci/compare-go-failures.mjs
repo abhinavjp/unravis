@@ -5,10 +5,14 @@
 // failing test (build failure, timeout), or a package whose test binary panicked (later tests never ran),
 // is "pkg.<package>". It may be listed in the baseline like any other entry, so a known-crashing package
 // is explicit; a package that starts crashing is new.
+// --packages-file <file>: every package listed there must have ended (pass, fail or skip), else the run was cut off and the result
+// is incomplete: "NOT FINISHED <package>", exit 1. Patterns (./...) are looked up with `go list`: a package that was still compiling when
+// the run was stopped left no event, so only the list can show that it is missing. A package listed in parts (p@1/3) must end once per part.
 // Exit 0: no failure outside the baseline. Exit 1: prints "NEW FAILURE <name>" per line.
 // A baseline line that now passes prints a ::notice:: and is NOT an error (trim by hand).
 // Known flaky tests live in docs/ci/flaky-tests.txt (see Quarantine below); each needs a BL-id and an end date.
 // (Spec 08 names this tool Compare-GoFailures.ps1; it is Node so it runs where pwsh is absent. See docs/desktop/ci-audit.md.)
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -32,25 +36,67 @@ if (!write && hostOS === 'win32' && baselineFile && !/\.windows\.txt$/.test(base
 const testOutput = new Map(); // "<package>.<Test>" -> its output chunks
 const failedTests = new Set(), passedTests = new Set(), pkgsWithFailedTest = new Set(), pkgPanic = new Set();
 const unexplainedFail = new Set();
+const pkgWhy = new Map(); // package -> the output lines that say why the package as a whole failed
+const whyNow = new Map(); // the same for the part that runs now: { crash, lines }
+const ended = new Map(), running = new Set(); // ended: package -> how many of its invocations ended
 for (const line of fs.readFileSync(jsonFile, 'utf8').split('\n')) {
   if (!line.startsWith('{')) continue;
   let e; try { e = JSON.parse(line); } catch { continue; }
   if (!e.Package) continue;
   // Each part starts a new package invocation. An earlier part's known test failure
   // must not hide a later part's build failure or timeout (in either order).
-  if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
+  if (e.Action === 'start') running.add(e.Package);
+  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { ended.set(e.Package, (ended.get(e.Package) ?? 0) + 1); running.delete(e.Package); }
+  if (e.Action === 'start') { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); whyNow.delete(e.Package); }
   if (e.Action === 'output' && e.Test) { const k = `${e.Package}.${e.Test}`; if (!testOutput.has(k)) testOutput.set(k, []); testOutput.get(k).push(e.Output || ''); }
   if (e.Action === 'output' && /^(panic:|FAIL\t.*\[build failed\])/.test(e.Output || '')) pkgPanic.add(e.Package);
+  // Go puts a crash or a timeout under the test that was running, or under no test: keep the lines from there on.
+  if (e.Action === 'output') {
+    const why = whyNow.get(e.Package), text = e.Output || '';
+    const crash = /^(panic:|fatal error:)/.test(text);
+    // A test can print "exit status 1" itself, so a crash line replaces a weaker one.
+    if ((crash && !why?.crash) || (!why && /^(FAIL\t|exit status )/.test(text))) whyNow.set(e.Package, { crash, lines: [text] });
+    else if (why && why.lines.length < 30) why.lines.push(text);
+  }
   if (e.Action === 'fail' && e.Test) { failedTests.add(`${e.Package}.${e.Test}`); pkgsWithFailedTest.add(e.Package); }
   else if (e.Action === 'pass' && e.Test) passedTests.add(`${e.Package}.${e.Test}`);
   else if (e.Action === 'fail' && !e.Test) {
-    if (!pkgsWithFailedTest.has(e.Package) || pkgPanic.has(e.Package)) unexplainedFail.add(e.Package);
+    if (!pkgsWithFailedTest.has(e.Package) || pkgPanic.has(e.Package)) {
+      unexplainedFail.add(e.Package);
+      if (whyNow.has(e.Package) && !pkgWhy.has(e.Package)) pkgWhy.set(e.Package, whyNow.get(e.Package).lines);
+    }
   }
   // A later invocation can fail to build before emitting a start event.
-  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); }
+  if (!e.Test && ['pass', 'fail', 'skip'].includes(e.Action)) { pkgsWithFailedTest.delete(e.Package); pkgPanic.delete(e.Package); whyNow.delete(e.Package); }
 }
 // Parent tests fail when a subtest fails; only a package fail with no failed test is a package-level problem.
 // A panic or timeout in a package (even with failed tests) is always package-level: tests after it never ran.
+if (opt('--packages-file')) {
+  const listed = fs.readFileSync(opt('--packages-file'), 'utf8').split(/\s+/).filter(Boolean);
+  const isPath = (p) => p.includes('...') || p.startsWith('./');
+  const wanted = new Map(); // package -> how many invocations must have ended
+  for (const p of listed.filter((p) => !isPath(p))) {
+    const name = p.replace(/@\d+\/\d+$/, '');
+    wanted.set(name, (wanted.get(name) ?? 0) + 1);
+  }
+  const patterns = listed.filter(isPath);
+  if (patterns.length) {
+    const r = spawnSync('go', ['list', ...patterns], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+    const names = (r.stdout ?? '').split(/\s+/).filter(Boolean);
+    if (r.status !== 0 || !names.length) {
+      console.log(`cannot tell which packages ${patterns.join(' ')} stands for, so nothing was compared: ${r.error?.message ?? r.stderr.trim()}`);
+      process.exit(1);
+    }
+    for (const name of names) if (!wanted.has(name)) wanted.set(name, 1);
+  }
+  const missing = new Set(running);
+  for (const [name, times] of wanted) {
+    const n = ended.get(name) ?? 0;
+    if (n < times) { missing.delete(name); missing.add(times > 1 ? `${name} (${n} of ${times} parts)` : name); }
+  }
+  for (const p of missing) console.log(`NOT FINISHED ${p}`);
+  if (missing.size) { console.log(`${missing.size} packages have no result: the test run was cut off, so nothing was compared`); process.exit(1); }
+}
 const pkgLevel = [...unexplainedFail].map((p) => `pkg.${p}`);
 const failures = [...failedTests, ...pkgLevel].sort();
 
@@ -101,7 +147,8 @@ for (const s of stale) console.log(`::notice::baseline entry now passes, trim it
 for (const f of fresh) {
   console.log(`NEW FAILURE ${f}`);
   // The last lines of the failing test's own output, so the log says why (the JSON itself is not kept).
-  const lines = (testOutput.get(f) || []).join('').split('\n').filter((l) => l.trim()).slice(-40);
+  const own = pkgLevel.includes(f) ? pkgWhy.get(f.slice('pkg.'.length)) : testOutput.get(f);
+  const lines = (own || []).join('').split('\n').filter((l) => l.trim()).slice(-40);
   for (const l of lines) console.log(`    | ${l}`);
 }
 const summary = `### Go failures vs baseline\n\n| | count |\n|---|---|\n| failing now | ${failures.length} |\n| in baseline | ${baseline.size} |\n| new | ${fresh.length} |\n| quarantined and failing | ${held.length} |\n| temp-folder cleanup only | ${cleanup.length} |\n| baseline now passing | ${stale.length} |\n`;

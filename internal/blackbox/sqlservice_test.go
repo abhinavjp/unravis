@@ -195,6 +195,15 @@ func (e *fakeSQLEnv) GrantSQLLaunchAccess(exe, config, sid string) error {
 	return nil
 }
 
+// GrantSQLLastGoodRead adds the one entry of the last-known-good copy, as the Windows code does, and refuses an unproven file.
+func (e *fakeSQLEnv) GrantSQLLastGoodRead(path, sid string) error {
+	if err := e.VerifyAdminOnlyFile(path); err != nil {
+		return err
+	}
+	e.addACE(path, sqlAllowACE(maskSQLSettings, sid))
+	return nil
+}
+
 // RevokeSQLLaunchGrants takes the same plan back with the rule the Windows revoke
 // uses (aceGrantKept): only entries exactly equal to a planned one go. As in the
 // Windows revoke, every target is read and decided before any list is rewritten.
@@ -2238,7 +2247,13 @@ func TestApplyResecuresTheSQLSettingsFile(t *testing.T) {
 		if res.SQLSettingsUnlocked != failLock {
 			t.Fatalf("failLock=%v: SQLSettingsUnlocked=%v", failLock, res.SQLSettingsUnlocked)
 		}
-		if len(env.settingsLocks) != 2 {
+		locks := 0
+		for _, p := range env.settingsLocks { // the last-known-good copy is locked too; only the settings file is counted
+			if p == g.p.ConfigPath {
+				locks++
+			}
+		}
+		if locks != 2 {
 			t.Fatalf("failLock=%v: settings-file locks = %v, want install + apply", failLock, env.settingsLocks)
 		}
 		if got, lerr := LoadConfig(g.p.ConfigPath); lerr != nil || strings.Join(targetNames(got), ",") != "service:SvcB" {

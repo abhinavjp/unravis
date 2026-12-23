@@ -8,7 +8,7 @@
 # are untidy. It never runs `npm run build` (that rewrites the generated web folders, which must not be in a pull request).
 # Every step prints a start line and a result line (ok, FAILED or SKIPPED with the reason) and the run ends with a summary of all of
 # them, so a run that stopped early cannot look like one that passed (helpers in tools/ci/prepush-lib.sh). Step 8 and the desktop
-# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 10 minutes
+# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 45 minutes
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
@@ -150,6 +150,36 @@ desktop_test_command() {
   printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "$helper" ci exclusive desktop-first-instance "${PP_LOCK_ARGS[@]}" --
 }
 
+# low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
+low() { if [ "$(type -t "$1")" = function ]; then "$@"; else nice -n 5 "$@"; fi; }
+
+# heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1250), so several pre-push runs on
+# this PC take turns. OUT is a file for the command's stdout and stderr, or - to leave them alone. Lock order: slot first, desktop lock
+# second; never call heavy from inside desk_lock. CI, scoped runs and other systems run the command directly.
+heavy() {
+  local what="$1" out="$2" on=1; shift 2
+  case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) ;; *) on=0 ;; esac
+  if [ -n "${CI:-}" ] || [ "$PP_SCOPE" = scoped ] || [ -n "${PREPUSH_HEAVY_SLOT_HELD:-}" ] || [ "${PREPUSH_HEAVY_SLOTS:-}" = 0 ] || [ ! -f tools/ci/heavy-slot.mjs ]; then on=0; fi
+  if [ "$on" = 1 ] && [ ! -x "$tmp/homestretch.exe" ]; then
+    CGO_ENABLED=0 go build -o "$tmp/homestretch.exe" ./cmd/homestretch >/dev/null 2>&1 || { warn "could not build the CI lock helper: $what runs without the PC-wide limit on heavy checks"; on=0; }
+  fi
+  if [ "$on" = 1 ]; then
+    local o=() me; [ "$out" = - ] || o=(--out "$out")
+    # The Windows id of this shell: a queued check gives up when the run it belongs to was killed.
+    me="$(cat /proc/$$/winpid 2>/dev/null)"; case "$me" in ''|*[!0-9]*|0) ;; *) o+=(--caller "$me") ;; esac
+    node tools/ci/heavy-slot.mjs --hs "$tmp/homestretch.exe" --what "$what" "${o[@]+"${o[@]}"}" -- "$@"
+  elif [ "$out" = - ]; then "$@"
+  else "$@" >"$out" 2>&1; fi
+}
+PP_NO_SLOT=76 # heavy-slot.mjs: the wait for a slot ran out and the command was never started
+PP_CUT_OFF=77 # heavy-slot.mjs: the command started and was stopped before it ended
+# heavy_failed CODE WHAT: a command run through heavy failed; a slot that never came free is told apart from a check that failed.
+heavy_failed() {
+  if [ "$1" = "$PP_NO_SLOT" ]; then fail "$2 did not run: it got no heavy-check slot on this PC (the line above says why). Run this again later"
+  elif [ "$1" = "$PP_CUT_OFF" ]; then fail "$2 was cut off before it ended, so its result is incomplete. Run this again"
+  else fail "$2"; fi
+}
+
 pp_begin 1
 if [ "$fetch" = 1 ]; then git fetch --no-tags --quiet origin "+refs/heads/develop:refs/remotes/origin/develop" || warn "could not fetch develop; judging against the copy you have"; fi
 if ! git rev-parse --verify --quiet "$base" >/dev/null; then fail "no $base to compare with (run: git fetch origin develop)"; pp_end; printf '\nprepush: cannot continue.\n'; finish; fi
@@ -228,10 +258,10 @@ else
   else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
   node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
-  # Parity (docs/ci/COMPLETENESS-GATES.md): a web UI change needs a "## Parity" answer in the pull request body. CI checks the body.
-  node tools/ci/check-parity-answer.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
-  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: parity note"
-  else fail "parity check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
+  node tools/ci/pr-text.mjs --base "$base" --outline >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: pull request text outline"
+  else fail "pull request text checks could not run (exit $rc)"; head -20 "$tmp/c.out"; fi
   # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
   # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
   # Auto-start: a branch with product code and no work item gets one (commit touches only .forge/<item>/state.json); never fails the run.
@@ -274,13 +304,14 @@ pp_begin 4
 bad_t=0
 # One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
 # weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
-node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
+node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/watchdog/test-alerts.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
   "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
   "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-spec-check.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
 memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
 if [ "$bad_t" = 0 ]; then
-  node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet >"$tmp/t.out" 2>&1 || { bad_t=1; fail "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+  : >"$tmp/t.out"
+  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
 fi
 [ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end
@@ -289,16 +320,16 @@ fi
 if [ "$go_on" = "true" ]; then
   pp_begin 7
   # shellcheck disable=SC2086
-  go vet $packages || fail "go vet"
+  low go vet $packages || fail "go vet"
   # shellcheck disable=SC2086
-  GOOS=windows go vet $packages || fail "go vet GOOS=windows"
+  GOOS=windows low go vet $packages || fail "go vet GOOS=windows"
   # shellcheck disable=SC2086
-  GOOS=linux go vet $packages || fail "go vet GOOS=linux"
+  GOOS=linux low go vet $packages || fail "go vet GOOS=linux"
   pp_end
 
   if [ "$PP_SCOPE" = scoped ] && [ "$(getv sidecar)" != true ]; then pp_skip 8 "sidecar not selected by impact"; else
   pp_begin 8
-  CGO_ENABLED=0 go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
+  CGO_ENABLED=0 low go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
   if [ "$tests" = 1 ]; then
     watch_start
     CGO_ENABLED=0 desk_lock go test -count=1 -tags tauri_sidecar .; rc=$?
@@ -313,15 +344,18 @@ if [ "$go_on" = "true" ]; then
     # compare-go-failures.mjs picks docs/desktop/baseline-go-tests.windows.txt on a Windows host by itself.
     # shellcheck disable=SC2086
     [ -n "$watch_pid" ] || watch_start
+    # 30m, the floor go-test-run.mjs uses on the CI runner of this PC too: internal/localci alone needs
+    # almost 7 minutes on a PC that other sessions use, and a package that reaches the limit fails with no failing test.
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 10m -json >"$tmp/go-test.json"
+      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >"$tmp/go-test.json"
       code=$?
     else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
+    elif [ "$code" = "$PP_NO_SLOT" ] || [ "$code" = "$PP_CUT_OFF" ]; then heavy_failed "$code" "go test of the affected packages"
     elif [ ! -s "$tmp/go-test.json" ] || [ "$code" -gt 1 ]; then fail "go test did not run cleanly (exit $code)"
-    else node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt || {
+    else CGO_ENABLED=0 node tools/ci/compare-go-failures.mjs --json "$tmp/go-test.json" --baseline docs/desktop/baseline-go-tests.txt --packages-file "$tmp/test-packages.txt" || {
       fail "new Go test failures (compared with the baseline)"
       echo "If a failure looks unrelated: run that test again twice on a clean develop. A test that fails there too is flaky (docs/ci/THREAD-GATE.md, flaky policy): do not 'fix' it in this change."
     }; fi
@@ -340,7 +374,7 @@ if [ "$go_on" = "true" ]; then
   elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
@@ -358,8 +392,8 @@ elif [ ! -d web/node_modules ]; then
   pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
-  (cd web && npm run check) || fail "web: npm run check"
-  (cd web && npm test) || fail "web: npm test"
+  # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
+  heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
   node tools/codemode/check-dts.mjs || fail "code mode declarations"
   echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
   pp_end

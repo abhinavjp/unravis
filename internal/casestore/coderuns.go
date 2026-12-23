@@ -576,6 +576,11 @@ func hideAndCut(s string, max int, hide bool) string {
 	return cutText(s, max)
 }
 
+// StoredErrorText is the form in which the error text of a run is kept, so a replay can compare its own with the recorded one.
+func StoredErrorText(text string, allowIdentifiers bool) string {
+	return hideAndCut(text, MaxRunErrorText, !allowIdentifiers)
+}
+
 // scanWindow is how many bytes of the input hideAndCut reads for a cap of max.
 func scanWindow(max int) int { return 2 * (max + scanSlack) }
 
@@ -746,7 +751,7 @@ func FinishCodeRun(run CodeRun, calls []CodeCall, end RunEnd, now time.Time, key
 	out.CallCount = len(calls)
 	// Scan a little more than the cap, replace, then cut (hideAndCut).
 	hide := !run.AllowIdentifiers
-	out.ErrorText = hideAndCut(end.ErrorText, MaxRunErrorText, hide)
+	out.ErrorText = StoredErrorText(end.ErrorText, run.AllowIdentifiers)
 	out.ConsoleLogs = hideAndCut(end.ConsoleLogs, MaxRunLogs, hide)
 	out.ResultPreview = hideAndCut(string(end.Result[:min(len(end.Result), scanWindow(MaxRunPreview)+4)]), MaxRunPreview, hide)
 	if hide {
