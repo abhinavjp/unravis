@@ -705,6 +705,16 @@ function Step-Scope {
 # and automatic rc is on, tools/release/rc-roll.mjs carries every unfinished non-blocker item forward to rc.(N+1) through ONE pull request
 # into develop that develop's required checks judge; it merges it when they pass (bounded wait). The gates are never weakened: the same run
 # (or the next slot, when its time is over) reads them all again at a green develop commit that contains the roll (Contains). Designated blockers (Blocker: true) are never moved and still hold.
+function Save-RollCrash {
+    param([long]$Next, [int]$Try, $Run)
+    try {
+        $f = Join-Path $script:Cfg.StateDir 'roll-crash.txt'
+        New-Item -ItemType Directory -Force -Path $script:Cfg.StateDir | Out-Null
+        $text = @("$(Get-UtcStamp) rc-roll.mjs ensure --target $Next, run $Try, exit $($Run.Code)") + @($Run.Lines | Select-Object -Last 400 | ForEach-Object { Protect-Text $_ })
+        if ($Try -eq 1) { Set-Content -LiteralPath $f -Value $text -Encoding utf8 } else { Add-Content -LiteralPath $f -Value $text -Encoding utf8 }
+    } catch { }
+}
+
 function Invoke-ScopeRoll {
     param($c, [long]$Next, $Refusal)
     $auto = $script:Auto
@@ -717,10 +727,16 @@ function Invoke-ScopeRoll {
         if ($no) { return $no }
     }
     if ($script:Cfg.DryRun) { return (New-Refusal $Refusal.Outcome ("$($Refusal.Reason)`n(automatic rc is on: a real slot carries the unfinished items forward with tools/release/rc-roll.mjs ensure --target $Next)")) }
-    $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
+    # A crash (no answer at all) is run once more: ensure looks for its own open pull request first, so a second run never opens another one.
+    # What the crash printed is kept whole in roll-crash.txt (BL-1304): the log line below only has room for the end of it.
     $j = $null
-    try { $j = (@($r.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
-    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
+    foreach ($try in 1, 2) {
+        $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
+        try { $j = (@($r.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
+        if ($j -and $j.state) { break }
+        Save-RollCrash $Next $try $r
+    }
+    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure; tried twice, whole output in roll-crash.txt): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
     $pr = if ($j.PSObject.Properties['pr'] -and $j.pr) { " #$($j.pr)" } else { '' }
     $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
     switch ([string]$j.state) {

@@ -108,7 +108,7 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   // of times, refrozen, or left to a person (BL-1302, watchdog/lib/promote-recovery.mjs). A pre-mutation refusal (exit 7,
   // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
   if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
-  // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
+  // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9; a Preflight stop runs once more),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
   steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
@@ -231,6 +231,12 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
       fs.renameSync(`${file}.tmp`, file);
     },
     now: () => Date.now(),
+    // True only for the first record of this version and commit ('wx' fails when the file is there).
+    recordPreflightRerun: (record) => {
+      const file = path.join(path.dirname(gatePassFile(record.sha, env)), `preflight-rerun-${record.version}-${record.sha}.json`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try { fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+    },
     readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
     log: (line) => process.stdout.write(`${line}\n`),
   };
@@ -312,12 +318,26 @@ function stoppedBeforeThisCandidate(state, sha, deps) {
   return true;
 }
 
+// A refusal about who signed or changed something is never run again by a machine, whatever stage it was in.
+const SIGNING_STOP = /not releas|signature|signing|keys?\b|This PC could log/iu;
+
+// BL-1304: Preflight changes nothing, and one slow check in it (rc.99: a 90 second time limit) used to spend the packet's second attempt on
+// "a person decides". A Preflight stop of this very candidate therefore runs once more: Release.ps1 starts at Preflight again, so every check is
+// read again and none is skipped. The rerun is written down before it starts; without that record, or with one already there, it stays a person's.
+function rerunPreflightOnce(state, sha, deps) {
+  if (state.status !== 'stopped' || state.stage !== '' || SIGNING_STOP.test(String(state.reason ?? ''))) return false;
+  const record = { schema: 1, version: state.version, sha, stoppedAt: state.updated ?? null, reason: String(state.reason ?? '').slice(0, 500), rerunAt: new Date(deps.now()).toISOString() };
+  try { if (!deps.recordPreflightRerun(record)) return false; } catch (e) { deps.log(`the Preflight rerun could not be recorded (${e.message}); not run again`); return false; }
+  deps.log(`release ${state.version}: stopped in Preflight (${record.reason.slice(0, 200)}); running every check once more (the only automatic rerun of this candidate)`);
+  return true;
+}
+
 export function stepRelease(opts, deps) {
   const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`;
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
   const state = deps.readState();
-  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps)) {
+  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps) && !rerunPreflightOnce(state, sha, deps)) {
     deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
     return 9;
   }

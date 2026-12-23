@@ -53,6 +53,7 @@ function world(over = {}) {
     readGatePass: (sha) => (w.gatePass === 'ok' ? { schema: 1, sha, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' } : w.gatePass),
     writeGatePass: (rec) => { (w.written ??= []).push(rec); },
     readState: () => w.state,
+    recordPreflightRerun: (rec) => { if (w.recordFails) throw new Error('disk full'); if (w.rerun) return false; w.rerun = rec; return true; },
     log: (line) => logs.push(line),
   };
   return { w, deps, calls, logs };
@@ -213,8 +214,26 @@ test('release: a Preflight stop older than the frozen commit belongs to an earli
     return [stepRelease(o, t.deps), t.calls.some((c) => c[0] === 'pwsh')];
   };
   assert.deepEqual(run({}), [0, true], 'stopped before the commit existed (05:00Z): the fixed candidate runs');
-  for (const over of [{ updated: '2026-12-22T06:00:00Z' }, { updated: undefined }, { stage: 'Build' }, { status: 'withdrawn' }, { status: 'withdraw-pending' }]) {
+  for (const over of [{ stage: 'Build' }, { status: 'withdrawn' }, { status: 'withdraw-pending' }]) {
     assert.deepEqual(run(over), [9, false], JSON.stringify(over));
+  }
+});
+
+test('release: a Preflight stop of this candidate runs once more with every check, recorded first; the second is a person\'s', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: '', updated: '2026-12-22T06:00:00Z', reason: 'spec timed out after 90 seconds' };
+  const ran = (t) => t.calls.filter((c) => c[0] === 'pwsh').length;
+  const t = world({ state: stop });
+  assert.equal(stepRelease(o, t.deps), 0);
+  assert.equal(ran(t), 1);
+  assert.equal(t.calls.find((c) => c[0] === 'pwsh').includes('-From'), false, 'nothing is skipped');
+  assert.deepEqual([t.w.rerun.sha, t.w.rerun.reason], [G, stop.reason]);
+  assert.equal(stepRelease(o, t.deps), 9, 'stopped again: a person');
+  assert.equal(ran(t), 1);
+  for (const over of [{ recordFails: true }, { state: { ...stop, stage: 'Preflight' } }, { state: { ...stop, reason: 'Someone else\'s key; do not release.' } }]) {
+    const n = world({ state: stop, ...over });
+    assert.equal(stepRelease(o, n.deps), 9, JSON.stringify(over));
+    assert.equal(ran(n), 0);
   }
 });
 

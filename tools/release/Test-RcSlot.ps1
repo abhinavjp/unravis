@@ -732,6 +732,13 @@ try {
     }
     Set-Roll 'Error: Cannot find module rc-roll.mjs' -Code 1
     Check ((Invoke-ScopeRoll $rctx 97 $refusal).Outcome -eq 'failed') 'roll: a crashed roll (old checkout without rc-roll.mjs) is failed, never a pass'
+    $crash = Get-Content -Raw -LiteralPath (Join-Path $script:Cfg.StateDir 'roll-crash.txt')
+    Check (@($script:RollCalls -match 'rc-roll').Count -eq 2 -and $crash -match 'run 1, exit 1' -and $crash -match 'run 2, exit 1' -and $crash -match 'Cannot find module') 'roll: a crash runs once more, not more often, and its whole output is kept'
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); if (@($script:RollCalls -match 'rc-roll').Count -eq 1) { return [pscustomobject]@{ Code = 1; Lines = @('}', 'Node.js v22') } }; return $script:RollOut }
+    Set-Roll '{"state":"opened","pr":13,"moves":2}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #13 opened') 'roll: the second run after one crash is used'
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); return $script:RollOut }
 
     # ---- release notes through a pull request: waiting note files make ONE whatsnew/<version> pull request; a later slot merges it on green
     Same (Get-NextRcVersion 'v0.1.0-rc.96') '0.1.0-rc.97' 'notes: next rc version'
