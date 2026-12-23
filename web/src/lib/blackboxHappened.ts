@@ -346,17 +346,18 @@ export function eventDots(lines: Pick<SeriesLine, 'key' | 'points'>[]): { dots: 
 
 export interface HealthRow { label: string; value: string; tone: Tone }
 
-export function healthRows(a: SeriesAnswer): HealthRow[] {
+/** part is what the figures are limited to (", loaded part only"), empty when they cover the whole range. */
+export function healthRows(a: SeriesAnswer, part = ''): HealthRow[] {
   const rows: HealthRow[] = [];
   if (a.state) rows.push({ label: 'Blackbox state', value: safeText(a.state.label, 40) + (a.state.detail ? ': ' + safeText(a.state.detail, 140) : ''), tone: a.state.tone === 'bad' ? 'bad' : a.state.tone === 'warn' ? 'warn' : 'info' });
   const span = (Date.parse(a.end) - Date.parse(a.start)) / 1000;
   const want = a.intervalSeconds > 0 && span > 0 ? Math.floor(span / a.intervalSeconds) : 0;
   if (want > 0) {
     const pct = Math.min(100, Math.round((a.samples / want) * 100));
-    rows.push({ label: 'Samples in this range', value: a.samples + ' of about ' + want + ' (' + pct + ' %)', tone: pct < 90 ? 'warn' : 'info' });
-  } else rows.push({ label: 'Samples in this range', value: String(a.samples), tone: 'info' });
+    rows.push({ label: 'Samples in this range', value: a.samples + ' of about ' + want + ' (' + pct + ' %)' + part, tone: pct < 90 ? 'warn' : 'info' });
+  } else rows.push({ label: 'Samples in this range', value: String(a.samples) + part, tone: 'info' });
   const lost = a.gaps.reduce((n, g) => n + (Number.isFinite(g.seconds) ? g.seconds : 0), 0);
-  rows.push({ label: 'Time with no recording', value: a.gaps.length ? lengthWords(lost) + ' in ' + a.gaps.length + (a.gaps.length === 1 ? ' gap' : ' gaps') : 'None', tone: a.gaps.length ? 'warn' : 'info' });
+  rows.push({ label: 'Time with no recording', value: a.gaps.length ? lengthWords(lost) + ' in ' + a.gaps.length + (a.gaps.length === 1 ? ' gap' : ' gaps') + part : 'None' + part, tone: a.gaps.length ? 'warn' : 'info' });
   const unread = (a.read.dropped?.length ?? 0) + (a.read.missing?.length ?? 0);
   rows.push({ label: 'Recording files', value: unread ? unread + ' of ' + a.read.files + ' could not be read to the end' : a.read.files + ' read', tone: unread ? 'warn' : 'info' });
   if (a.read.torn > 0) rows.push({ label: 'Damaged lines', value: a.read.torn + ' skipped', tone: 'warn' });
