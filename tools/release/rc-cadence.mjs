@@ -12,6 +12,8 @@
 //   node tools/release/rc-cadence.mjs promote  --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G>; refuses (exit 7, nothing changed) without a pass for exactly G
 //   node tools/release/rc-cadence.mjs release  --sha <G> --version <V> [--repo o/n]  Release.ps1 -Channel rc -Version <V> -Yes
 //   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
+// Asked by the factory about a promote step that stopped (read only, one JSON line; promote-state.mjs):
+//   node tools/release/rc-cadence.mjs promote-state --sha <G> --tag <vV> [--repo o/n]
 // Every step also takes --tree <dir> (the frozen work tree; default: the current folder, which is what the packet's cwd is). The packet declares
 // tooling: 'runtime', so the factory runs THIS script from its own current checkout while the frozen tree is only the content: gates and
 // promote's pass check run the current gate runner, and a repair merged after the freeze reaches a frozen packet. Release.ps1 and the
@@ -27,6 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { masterContains, promoteState } from './promote-state.mjs';
 
 export const DEFAULT_REPO = 'abhinavjp/unravis';
 export const REQUESTER = 'rc-cadence';
@@ -101,7 +104,8 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   // a transient failure is an ordinary bounded retry (3 tries, 5/15/45 minutes), not a supersede or a person. Exit 7 is retried too (it also
   // means "the check could not run") and only the LAST try supersedes the packet. promote below still runs every gate and also demands this pass.
   if (!releaseOnly) steps.push({ name: 'gates', needs: 'machine', command: node('gates', '--sha', sha, '--repo', repo), maxAttempts: 3, timeoutMinutes: 150, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
-  // Merges into master: never run twice by the factory (mutates). A cut-off or an unknown end waits for a person. A pre-mutation refusal (exit 7,
+  // Merges into master (mutates): one attempt, and any other end is looked at on GitHub first (promote-state), then continued a bounded number
+  // of times, refrozen, or left to a person (BL-1302, watchdog/lib/promote-recovery.mjs). A pre-mutation refusal (exit 7,
   // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
   if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
   // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
@@ -156,6 +160,7 @@ const FLAGS = {
   snapshot: { values: ['--sha', '--tree'], switches: [] },
   gates: { values: ['--sha', '--repo', '--tree'], switches: [] },
   promote: { values: ['--sha', '--repo', '--tree'], switches: [] },
+  'promote-state': { values: ['--sha', '--tag', '--repo', '--tree'], switches: [] },
   release: { values: ['--sha', '--version', '--repo', '--tree'], switches: [] },
   verify: { values: ['--sha', '--version', '--previous', '--repo', '--tree'], switches: [] },
 };
@@ -179,6 +184,7 @@ export function parseArgs(argv) {
   opts.repo = repo;
   if (spec.values.includes('--sha') && !SHA.test(opts['--sha'] ?? '')) throw new Usage('--sha must be a full 40-character lowercase commit id');
   if (spec.values.includes('--version') && verb !== 'plan' && !RC_VERSION.test(opts['--version'] ?? '')) throw new Usage('--version must be X.Y.Z-rc.N');
+  if (spec.values.includes('--tag') && !TAG.test(opts['--tag'] ?? '')) throw new Usage('--tag must be a release tag like v0.1.0-rc.97');
   if (opts['--tree'] !== undefined && (!path.isAbsolute(opts['--tree']) || !fs.existsSync(opts['--tree']))) throw new Usage('--tree must be an existing absolute folder');
   if (['plan', 'freeze', 'verify', 'refused'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
   return opts;
@@ -283,6 +289,8 @@ export function stepPromote(opts, deps) {
   const sha = opts['--sha'];
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
+  // A run that was cut off after its merge: the promotion is done, whatever the age of the gate pass is by now. Unknown (null) goes on as usual.
+  if (masterContains({ sha, repo: opts.repo }, deps.gh) === true) { deps.log(`promote: master already contains ${sha}; nothing left to do`); return 0; }
   // No promotion without a pass for exactly this commit and tree (the gates step records it). A missing, stale or other-commit pass is a refusal
   // BEFORE any change (exit 7): the packet is superseded and a fresh one runs the gates. Promote-Develop.ps1 below still runs every gate itself
   // (a pass on the same tree is remembered by its own cache, not skipped), so this is an addition to the gates, never a replacement.
@@ -450,7 +458,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
       if (opts['--json']) d.log(JSON.stringify(packet, null, 2));
       else {
         d.log(`would freeze ${packet.rcCadence.sha.slice(0, 7)} as ${packet.rcCadence.tag} (after ${packet.rcCadence.previous}) in packet ${packet.id}, work tree ${packet.cwd}`);
-        for (const s of packet.steps) d.log(`  ${s.name.padEnd(8)} ${s.command.join(' ')}${s.mutates ? '   (changes the repository: never re-run by itself)' : ''}`);
+        for (const s of packet.steps) d.log(`  ${s.name.padEnd(8)} ${s.command.join(' ')}${s.mutates ? '   (changes the repository: continued by itself only after a look at GitHub)' : ''}`);
       }
       return 0;
     }
@@ -470,6 +478,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
     case 'snapshot': return stepSnapshot(opts, d);
     case 'gates': return stepGates(opts, d);
     case 'promote': return stepPromote(opts, d);
+    case 'promote-state': d.log(JSON.stringify(promoteState({ sha: opts['--sha'], repo: opts.repo, tag: opts['--tag'] }, d))); return 0;
     case 'release': return stepRelease(opts, d);
     case 'verify': return stepVerify(opts, d);
     default: return 2;
