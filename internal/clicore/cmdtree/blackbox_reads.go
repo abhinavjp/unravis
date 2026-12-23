@@ -72,7 +72,8 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
 		"the MIN, AVG, MAX and LAST value over the window, MISSING STRETCHES (how many stretches have no reading) and the RECORD ID to cite that line. " +
-		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) and PARTIAL (read in part). " +
+		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part) and UNREAD (parts that could not be read in some samples). " +
+		"Then, when a selected app pool or service had no figures in part of the window: KIND, NAME, STATE (not-running, unavailable or ambiguous) and SAMPLES (how many samples). " +
 		"Then one row per PROCESS with its PEAK CPU %. " +
 		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
 		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . " +
@@ -128,22 +129,23 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 
 // The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
 var (
-	bbStatusHeader   = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
-	bbCardHeader     = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
-	bbLineHeader     = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST", "MISSING STRETCHES", "RECORD ID"}
-	bbStretchHeader  = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
-	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
-	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
-	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
-	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
-	bbMarkerHeader   = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
-	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
-	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
-	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
-	bbErrorLogHeader = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
-	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
-	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
+	bbStatusHeader      = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
+	bbCardHeader        = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
+	bbLineHeader        = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST", "MISSING STRETCHES", "RECORD ID"}
+	bbStretchHeader     = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
+	bbCoverageHeader    = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL", "UNREAD"}
+	bbTargetStateHeader = []string{"KIND", "NAME", "STATE", "SAMPLES"}
+	bbProcessHeader     = []string{"PROCESS", "PEAK CPU %"}
+	bbEventIDHeader     = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
+	bbDumpHeader        = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
+	bbGapHeader         = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
+	bbMarkerHeader      = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
+	bbBreakHeader       = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
+	bbSlowHeader        = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
+	bbSpikeHeader       = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
+	bbErrorLogHeader    = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
+	bbMongoOpHeader     = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
+	bbTypeHeader        = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
 	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
 	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
 )
@@ -431,13 +433,20 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			Cause    string  `json:"cause"`
 		} `json:"gaps"`
 		Groups []struct {
-			Group   string `json:"group"`
-			Read    int    `json:"read"`
-			Missing int    `json:"missing"`
-			Slow    int    `json:"slow"`
-			Busy    int    `json:"busy"`
-			Partial int    `json:"partial"`
+			Group   string   `json:"group"`
+			Read    int      `json:"read"`
+			Missing int      `json:"missing"`
+			Slow    int      `json:"slow"`
+			Busy    int      `json:"busy"`
+			Partial int      `json:"partial"`
+			Unread  []string `json:"unread"`
 		} `json:"groups"`
+		TargetStates []struct {
+			Kind    string `json:"kind"`
+			Name    string `json:"name"`
+			State   string `json:"state"`
+			Samples int    `json:"samples"`
+		} `json:"targetStates"`
 		Processes []struct {
 			Name       string  `json:"name"`
 			PeakCPUPct float64 `json:"peakCpuPct"`
@@ -518,14 +527,27 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	if len(d.Groups) > 0 {
-		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial):"); err != nil {
+		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial, and parts not read in some samples):"); err != nil {
 			return err
 		}
 		rows := make([][]string, len(d.Groups))
 		for i, g := range d.Groups {
-			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial)}
+			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial), strings.Join(g.Unread, ", ")}
 		}
-		if err := clicore.WriteTable(w, bbCoverageHeader, rows); err != nil {
+		h, rows := dropEmpty(bbCoverageHeader, rows)
+		if err := clicore.WriteTable(w, h, rows); err != nil {
+			return err
+		}
+	}
+	if len(d.TargetStates) > 0 {
+		if err := writeLine(w, "\nSelected targets with no figures in part of the window (never zero):"); err != nil {
+			return err
+		}
+		rows := make([][]string, len(d.TargetStates))
+		for i, t := range d.TargetStates {
+			rows[i] = []string{t.Kind, t.Name, t.State, itoa(t.Samples)}
+		}
+		if err := clicore.WriteTable(w, bbTargetStateHeader, rows); err != nil {
 			return err
 		}
 	}

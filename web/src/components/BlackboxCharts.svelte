@@ -17,7 +17,7 @@
   import { BBC_TEXT as T } from '../lib/copy/blackboxChartsCopy';
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
-    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
+    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
     presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
@@ -703,10 +703,10 @@
           {#if iisShown && !iis.present && answer}
             <div class="bbc-notread" data-testid="bb-iislog-notread"><strong>{IT.notReadTitle}</strong><ul><li>{IT.notReadNone(answer.samples)}</li></ul></div>
           {/if}
-          {#if notRead.length || sqlNoteText}
+          {#if notRead.length || sqlNoteText || answer?.targetStates?.length}
             <div class="bbc-notread">
               <strong>{T.notReadGroups}</strong>
-              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
+              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#each answer?.targetStates ?? [] as t (t.kind + '/' + t.name + '/' + t.state)}<li>{targetNote(t, answer?.samples ?? 0)}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
             </div>
           {/if}
         {:else}

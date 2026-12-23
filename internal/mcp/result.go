@@ -172,8 +172,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "gaps[].cause"},
-		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "gaps", "state", "truncated", "read", "note"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause"},
+		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "targetStates", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
 	"blackbox_get_coverage": {

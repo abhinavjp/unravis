@@ -102,6 +102,9 @@ export function stuckPulls(pulls, now) {
   return { red, idle };
 }
 
+// Releases that stand still or wait for a person, whatever their id looks like (watchdog/lib/release-stall.mjs, release-resume.mjs).
+const RELEASE_CLASSES = new Set(['release-stalled', 'release-needs-person']);
+
 /** The one thing that holds delivery back most, in this fixed order: a broken develop stops everybody, a stopped release stops shipping. */
 export function bottleneck({ develop, slot, packets, load, checks, hosted, stuck }) {
   if (develop.state === 'broken') return { key: 'develop', text: 'develop is broken. Nothing else should be merged before it is fixed.' };
@@ -125,7 +128,12 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
     if (now - Date.parse(value.at) <= LIMITS.slotMs) slot = { failed: value.outcome === 'failed', outcome: short(value.outcome, 40), at: Date.parse(value.at), reason: short(String(value.reason ?? '').split(/\r?\n/u)[0].replace(/[:\s}]*Node\.js v[\d.]+\s*$/u, '')) };
   } catch { /* unknown */ }
   const fresh = now - Date.parse(escalation?.generatedAt) <= HOUR && Array.isArray(escalation.open);
-  const packets = fresh ? escalation.open.filter((e) => /(?:^|:)rc-\d/u.test(e.id ?? '')).map((e) => short(e.id, 80)) : null;
+  const packets = fresh ? escalation.open.filter((e) => RELEASE_CLASSES.has(e.class) || /(?:^|:)rc-\d/u.test(e.id ?? ''))
+    .map((e) => {
+      // A standing release puts its cause class first (release-stall.mjs); the reason a reader needs comes after it.
+      const reason = RELEASE_CLASSES.has(e.class) ? e.evidence?.find((x) => !/^cause class:/u.test(x)) : null;
+      return reason ? short(reason, 160) : short(e.id, 80);
+    }) : null;
   const neck = bottleneck({ develop, slot, packets, load, checks, hosted, stuck });
   const lines = [];
   const add = (label, text) => lines.push({ label, text });

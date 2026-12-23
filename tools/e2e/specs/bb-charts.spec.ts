@@ -210,3 +210,18 @@ test('Blackbox charts at 390 wide: the Everything list stacks and the pop-up doe
   expect(wide.dialog).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath('everything-390.png') });
 });
+
+test('Blackbox charts: a selected target state and an unread SQL instance are said in the chart notes', async ({ page }) => {
+  // The demo has neither, so both are added to its real answer (asked as JSON).
+  await page.route(/\/api\/blackbox\/[^/]+\/series$/, async (route) => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), accept: 'application/json' } });
+    const answer = await response.json();
+    answer.targetStates = [{ kind: 'appPool', name: 'ShopPool', state: 'not-running', samples: 1 }];
+    answer.groups = [...answer.groups.filter((g: { group: string }) => g.group !== 'sqlHost'), { group: 'sqlHost', read: answer.samples, missing: 0, slow: 0, busy: 0, unread: ['SQL2'] }];
+    await route.fulfill({ response, json: answer });
+  });
+  const charts = await openCharts(page);
+  const notes = charts.locator('.bbc-notread');
+  await expect(notes.getByRole('listitem').filter({ hasText: /^App pool ShopPool: not running in 1 of \d+ readings$/ })).toBeVisible();
+  await expect(notes.getByRole('listitem').filter({ hasText: 'could not read SQL2 in some readings' })).toBeVisible();
+});

@@ -207,6 +207,7 @@ type Resolver struct {
 	sqlSig      uint64           // signature of the sqlservr.exe processes at the last snapshot
 	gen         uint64           // monotonic inventory generation (W3-03)
 	lastTargets []ResolvedTarget // resolved targets at the last target comparison
+	lastWorkers []string         // confirmed workers of the selected pools at that comparison
 
 	bind *mapBindState // instance/service binding and retry state (resolve_map.go); made on first use
 }

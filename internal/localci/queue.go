@@ -73,7 +73,9 @@ type Request struct {
 	ClaimedBy  string    `json:"claimedBy,omitempty"`
 	ClaimedAt  time.Time `json:"claimedAt,omitempty"`
 	FinishedAt time.Time `json:"finishedAt,omitempty"`
-	Attempts   int       `json:"attempts,omitempty"`
+	// AlreadyFirst says MoveToTop changed nothing because the request was already first in line. Never stored.
+	AlreadyFirst bool `json:"-"`
+	Attempts     int  `json:"attempts,omitempty"`
 	// Labels the claiming agent must all have; empty means any agent.
 	Labels []string `json:"labels,omitempty"`
 	// RunID and Conclusion are filled when the run ended.
@@ -932,7 +934,8 @@ func (q *Queue) MoveToTop(id string) (Request, error) {
 		}
 	}
 	if !any || r.Priority < first {
-		return r, nil // alone, or already ahead of every other request
+		r.AlreadyFirst = true // alone, or already ahead of every other request
+		return r, nil
 	}
 	r.Priority = first - 1
 	if err := writeAtomic(q.path("queued", id), r); err != nil {

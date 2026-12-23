@@ -155,6 +155,15 @@ assert(new RegExp(pwPlan.args[3]).test('D:\\folder\\tools\\e2e\\specs\\flow.spec
 assert(new RegExp(pwPlan.args[3]).test('/home/runner/specs/flow.spec.ts'));
 assert(!new RegExp(pwPlan.args[3]).test('/home/runner/specs/sibling.spec.ts'));
 assert(!new RegExp(pwPlan.args[5]).test('BL-20: another test'));
+// The run picks tests by title. BL-1240 had its ID only in a comment: it passed as a pull request, then stopped a release slot.
+const titled = (content) => specEvidence(parseBacklog(valid)[0], () => content).problem;
+for (const comment of ['// BL-2: opens', '/* BL-2 */', 'const url = "http://x"; // BL-2']) {
+  assert.match(titled(comment + '\ntest("opens from home", () => {});') ?? '', /names BL-2 only in a comment/);
+}
+assert.equal(titled('// BL-2\nconst title = `BL-2: ${size}`;\ntest(title, () => {});'), undefined);
+assert.equal(titled('test("opens", { tag: "@BL-2" }, () => {});'), undefined);
+assert.equal(titled("page.route('**/api/*', stop);\ntest('BL-2: opens', () => {});\npage.route('**/x', stop);"), undefined);
+assert.match(titled("// don't stop\n// BL-2\ntest('opens', () => {});") ?? '', /only in a comment/);
 
 const root = mkdtempSync(join(tmpdir(), 'unravis-completeness-test-'));
 const put = (path, data) => {
