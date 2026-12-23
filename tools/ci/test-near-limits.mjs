@@ -31,7 +31,7 @@ test('the rc.100 case warns: 11.6 of 12 minutes; 6 of 12 does not', () => {
     { check: 'bad', minutes: Number.NaN, limit: 12 }, { check: 'bad', minutes: 9, limit: undefined }, { check: 'cut', minutes: 5.1, limit: 5 }]);
   assert.deepEqual(near.map((c) => c.check), ['cut', 'ci: go-tests']);
   assert.match(describe(near[0]), /^cut reached its limit: slowest 5\.1 of 5 min/u);
-  assert.equal(describe(near[1]), 'ci: go-tests came within 0.4 min of its limit: slowest 11.6 of 12 min, over 70% in 1 of 2 run(s)');
+  assert.equal(describe(near[1]), 'ci: go-tests came within 0.4 min of its limit: slowest 11.6 of 12 min, over 70% in 1 of 2 read');
 });
 
 function fixture(t, { minutes }) {
@@ -62,7 +62,31 @@ test('GitHub jobs are matched to their limit; skipped and unknown ones are left 
   const f = fixture(t, { minutes: 11.6 });
   const samples = await githubSamples({ root: f.dir, repo: 'o/r', since: NOW - 86_400_000, maxRuns: 3, gh: f.gh });
   assert.deepEqual(samples.map((s) => [s.check, Math.round(s.minutes * 10) / 10, s.limit]), [['ci: go-tests', 11.6, 12], ['fast-gate: go-tests', 11.6, 12], ['release: go-tests', 11.6, 12]]);
-  assert.match(f.calls[0], /created=>=2026-12-23T00:00:00Z&per_page=3$/u);
+  assert.match(f.calls[0], /created=>=2026-12-23T00:00:00Z&per_page=100&page=1$/u);
+});
+
+test('of many runs on several pages, the newest and the longest are read', async (t) => {
+  const f = fixture(t, { minutes: 1 });
+  const run = (id, minutes) => ({ id, run_started_at: at(0), updated_at: at(minutes) });
+  const pages = [Array.from({ length: 100 }, (_, i) => run(i, 2)), [run(500, 9), run(501, 3), { id: 502 }]];
+  const read = [];
+  const gh = async (args) => {
+    const page = /&page=(\d+)$/u.exec(args[1]);
+    if (page) return JSON.stringify({ workflow_runs: args[1].includes('/ci.yml/') ? pages[page[1] - 1] : [] });
+    read.push(Number(/runs\/(\d+)\//u.exec(args[1])[1]));
+    return JSON.stringify({ jobs: [] });
+  };
+  await githubSamples({ root: f.dir, repo: 'o/r', since: NOW - 86_400_000, maxRuns: 2, gh });
+  assert.deepEqual(read, [0, 1, 500, 501]);
+});
+
+test('a release step that was stopped at its limit is listed', (t) => {
+  const f = fixture(t, { minutes: 1 });
+  const file = path.join(f.dir, 'Unravis/factory/packets/rc-new/progress.json');
+  fs.writeFileSync(file, JSON.stringify({ steps: { gates: { startedAt: at(-150), status: 'escalated', reason: 'timed out after 150 minute(s)', evidence: null } } }));
+  const samples = packetSamples(path.join(f.dir, 'Unravis/factory'), NOW - 86_400_000);
+  assert.deepEqual(samples, [{ check: 'release step gates', minutes: 150, limit: 150 }]);
+  assert.match(describe(nearLimits(samples)[0]), /^release step gates reached its limit/u);
 });
 
 test('finished steps of recent release packets count; old, unfinished and unreadable ones do not', (t) => {
@@ -76,9 +100,9 @@ test('the summary says so when nothing is close, and a GitHub failure is an erro
   const lines = [];
   const opts = { root: f.dir, env: { LOCALAPPDATA: path.join(f.dir, 'nowhere') }, now: NOW, gh: f.gh, out: (line) => lines.push(line) };
   await main(['--summary'], opts);
-  assert.deepEqual(lines, ['- no check used more than 70% of its time limit (3 times read)']);
+  assert.deepEqual(lines, ['- no check used more than 70% of its time limit (3 read, from the newest and the longest runs)']);
   lines.length = 0;
   await main(['--summary'], { ...opts, env: f.env });
-  assert.deepEqual(lines, ['- release step gates came within 30.0 min of its limit: slowest 120.0 of 150 min, over 70% in 1 of 1 run(s)']);
+  assert.deepEqual(lines, ['- release step gates came within 30.0 min of its limit: slowest 120.0 of 150 min, over 70% in 1 of 1 read']);
   await assert.rejects(main(['--summary'], { ...opts, gh: async () => { throw new Error('no network'); } }), /no network/u);
 });

@@ -36,20 +36,25 @@ export function checkLiveness({ repo = process.env.GITHUB_REPOSITORY, now = Date
   // One snapshot fixes the develop ordering even if the branch moves mid-check.
   const commits = api([`${base}/commits?sha=develop&per_page=100`]);
   if (!Array.isArray(commits) || commits.length === 0 || commits.length > 100) return unknown('could not read develop head or commits');
-  const inWindow = [];
+  const listed = new Map();
   let newestAge;
-  for (const [index, commit] of commits.entries()) {
+  for (const commit of commits) {
     const date = commit?.commit?.committer?.date;
     const time = typeof date === 'string' ? Date.parse(date) : NaN;
     if (!shaPattern.test(commit?.sha ?? '') || !Number.isFinite(time) || time > at) return unknown('invalid develop commit');
     const age = at - time;
     newestAge ??= age;
-    // A quiet branch's head can be old while its heartbeat is continuously updated.
-    if (index === 0 || age <= commitWindowMs) inWindow.push({ sha: commit.sha, age, merge: commit.parents?.length > 1 });
+    listed.set(commit.sha, { sha: commit.sha, age, before: commit.parents?.[0]?.sha });
   }
-  // The heartbeat is written on the head of develop, and that is a merge: a merged branch's own commits may not use up the ten places.
-  const [head, ...older] = inWindow;
-  const recent = [head, ...older.filter((c) => c.merge), ...older.filter((c) => !c.merge)].slice(0, 10);
+  // The heartbeat is written on the head of develop, so only the commits that were its head count: the first parents, not a merged
+  // branch's own commits. A quiet head can be old while its heartbeat is fresh, so the first one outside the window is looked at too.
+  const recent = [];
+  for (let next = commits[0].sha; shaPattern.test(next ?? '') && recent.length < 10;) {
+    const head = listed.get(next) ?? { sha: next, age: Infinity };
+    recent.push(head);
+    if (head.age > commitWindowMs && recent.length > 1) break;
+    next = head.before;
+  }
   const classify = (status) => {
     const time = typeof status.created_at === 'string' ? Date.parse(status.created_at) : NaN;
     if (!Number.isFinite(time) || time > at || !['success', 'failure', 'error', 'pending'].includes(status.state)) {

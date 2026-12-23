@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Which checks are close to their own time limit? A limit that is hit stops a merge or a release for hours, and the run times
 // show it coming days before. Reads the job times GitHub recorded for finished runs and the steps of recent release packets,
-// and compares them with the limits set now. Read-only.
+// and compares them with the limits set now. Of each workflow it reads the --runs newest and the --runs longest runs, not all of them. Read-only.
 // Usage: node tools/ci/near-limits.mjs [--summary] [--hours 24] [--runs 12] [--repo owner/name]
 // --summary prints at most 5 lines, for the hourly report. Exit 2 when GitHub could not be read.
 import { execFile } from 'node:child_process';
@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 export const WARN_AT = 0.7;
+const MAX_PAGES = 5;
+const AT_ONCE = 6;
 const WORKFLOWS = ['ci.yml', 'fast-gate.yml', 'release.yml'];
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -60,7 +62,7 @@ export function nearLimits(samples, warnAt = WARN_AT) {
 
 export function describe({ check, limit, runs, near, slowest }) {
   const how = slowest >= limit ? 'reached its limit' : `came within ${(limit - slowest).toFixed(1)} min of its limit`;
-  return `${check} ${how}: slowest ${slowest.toFixed(1)} of ${limit} min, over ${Math.round(WARN_AT * 100)}% in ${near} of ${runs} run(s)`;
+  return `${check} ${how}: slowest ${slowest.toFixed(1)} of ${limit} min, over ${Math.round(WARN_AT * 100)}% in ${near} of ${runs} read`;
 }
 
 // Finished steps of release packets, from the factory's own files. An unreadable packet is left out: this is a hint, not a gate.
@@ -73,7 +75,10 @@ export function packetSamples(factoryDir, since) {
       const read = (file) => JSON.parse(fs.readFileSync(path.join(factoryDir, 'packets', id, file), 'utf8'));
       const steps = read('progress.json').steps;
       for (const { name, timeoutMinutes } of read('packet.json').steps) {
-        const { startedAt, evidence } = steps[name] ?? {};
+        const { startedAt, evidence, reason } = steps[name] ?? {};
+        // A step that was stopped at its limit has no finish time in this file.
+        const stopped = Date.parse(startedAt) + timeoutMinutes * 60_000;
+        if (/^timed out after /u.test(reason ?? '') && !evidence?.finishedAt && stopped >= since) samples.push({ check: `release step ${name}`, minutes: timeoutMinutes, limit: timeoutMinutes });
         if (!(Date.parse(evidence?.finishedAt) >= since)) continue;
         samples.push({ check: `release step ${name}`, minutes: minutesBetween(startedAt, evidence.finishedAt), limit: timeoutMinutes });
       }
@@ -92,10 +97,18 @@ export async function githubSamples({ root, repo, since, maxRuns, gh = runGh }) 
   for (const file of WORKFLOWS) {
     const limits = readLimits(fs.readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'));
     const from = new Date(since).toISOString().slice(0, 19);
-    const { workflow_runs: runs } = JSON.parse(await gh(['api', `repos/${repo}/actions/workflows/${file}/runs?status=completed&created=>=${from}Z&per_page=${maxRuns}`]));
-    for (const { id } of runs) {
-      const { jobs } = JSON.parse(await gh(['api', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`]));
-      for (const job of jobs) {
+    const runs = [];
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const { workflow_runs: found } = JSON.parse(await gh(['api', `repos/${repo}/actions/workflows/${file}/runs?status=completed&created=>=${from}Z&per_page=100&page=${page}`]));
+      runs.push(...found);
+      if (found.length < 100) break;
+    }
+    // A call per run is too many on a busy day. The newest runs show how it is now, the longest ones most often hold a slow check.
+    const took = (run) => minutesBetween(run.run_started_at, run.updated_at) || 0;
+    const ids = [...new Set([...runs.slice(0, maxRuns), ...[...runs].sort((a, b) => took(b) - took(a)).slice(0, maxRuns)].map((run) => run.id))];
+    for (let i = 0; i < ids.length; i += AT_ONCE) {
+      const answers = await Promise.all(ids.slice(i, i + AT_ONCE).map((id) => gh(['api', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`])));
+      for (const job of answers.flatMap((answer) => JSON.parse(answer).jobs)) {
         const limit = limits.get(baseName(job.name));
         if (!limit || job.conclusion === 'skipped' || !job.started_at || !job.completed_at) continue;
         samples.push({ check: `${file.replace('.yml', '')}: ${baseName(job.name)}`, minutes: minutesBetween(job.started_at, job.completed_at), limit });
@@ -115,7 +128,7 @@ export async function main(argv, { root = REPO_ROOT, env = process.env, now = Da
   if (argv.includes('--summary')) {
     for (const entry of near.slice(0, 5)) out(`- ${describe(entry)}`);
     if (near.length > 5) out(`- and ${near.length - 5} more: node tools/ci/near-limits.mjs`);
-    if (!near.length) out(`- no check used more than ${Math.round(WARN_AT * 100)}% of its time limit (${samples.length} times read)`);
+    if (!near.length) out(`- no check used more than ${Math.round(WARN_AT * 100)}% of its time limit (${samples.length} read, from the newest and the longest runs)`);
   } else for (const entry of near) out(describe(entry));
   return near;
 }

@@ -23,6 +23,6 @@ Each call reads only new runs and logs it has not read (60 a call by default), a
 2. Add a line to `tools/factory/learn/ci-fixes.json`: the backlog id, a pattern for the cause, and `mergedAt` once merged.
 3. The next reports say whether it worked. "Not working" means the cause was not found.
 
-The hourly report also names every CI job and release step that used 70% or more of its time limit in the last day (`node tools/ci/near-limits.mjs`): make it faster, split it, or raise the limit with a reason, before a busy day stops it.
+The hourly report also names the CI jobs and release steps that used 70% or more of their time limit in the last day, read from the 12 newest and the 12 longest runs of each workflow (`node tools/ci/near-limits.mjs`): make it faster, split it, or raise the limit with a reason, before a busy day stops it.
 
 What it cannot see: local pre-push runs on the PC, and token use (`tools/factory/usage-report.mjs`).

@@ -21,6 +21,8 @@ const ok = (data) => ({ status: 0, stdout: JSON.stringify(data) });
 
 function fixture(pages, commits = [commit(60_000)], statuses = {}) {
   const calls = [];
+  // A straight line of commits, unless the test gives the parents itself.
+  if (Array.isArray(commits)) commits = commits.map((c, i) => ({ parents: commits[i + 1] ? [{ sha: commits[i + 1].sha }] : [], ...c }));
   const run = (cmd, args, options) => {
     calls.push({ cmd, args, options });
     if (calls.length === 1) return ok(commits);
@@ -222,18 +224,36 @@ test('searches-ten-commits-within-five-gh-calls', () => {
 
 test('a-merged-branch-with-many-commits-does-not-hide-the-heartbeat', () => {
   const commits = Array.from({ length: 20 }, (_, i) => commit((i + 1) * 60_000, commitId(i)));
-  for (const i of [0, 15]) commits[i].parents = [{}, {}];
+  commits[0].parents = [{ sha: commitId(15) }, { sha: commitId(1) }];
   const f = fixture([[]], commits, { [commits[15].sha]: heartbeat(5 * 60_000) });
   assert.equal(checkLiveness(f).result, 'ok');
   assert.equal(f.calls.length, 3);
 });
 
+test('a-merge-after-a-quiet-time-does-not-hide-the-heartbeat-on-the-head-before-it', () => {
+  const quiet = [commit(20_000, commitId(0)), commit(40_000, commitId(1)), commit(9 * hour, commitId(2)), commit(10 * hour, commitId(3))];
+  const f = fixture([[]], quiet, { [commitId(2)]: heartbeat(5 * 60_000) });
+  assert.equal(checkLiveness(f).result, 'ok');
+  assert.doesNotMatch(f.calls[2].args.join(' '), new RegExp(commitId(3), 'u'));
+  assert.equal(checkLiveness(fixture([[]], quiet, { [commitId(2)]: heartbeat(3 * hour) })).result, 'stale');
+  // The head before it may be older than the hundred commits that were listed.
+  const unlisted = [{ ...commit(20_000, commitId(0)), parents: [{ sha: commitId(9) }] }];
+  assert.equal(checkLiveness(fixture([[]], unlisted, { [commitId(9)]: heartbeat(60_000) })).result, 'ok');
+});
+
+test('a-merged-branch-commit-with-a-status-is-not-the-heartbeat-of-develop', () => {
+  const commits = [commit(10_000, commitId(0)), commit(20_000, commitId(1)), commit(30_000, commitId(2))];
+  commits[0].parents = [{ sha: commitId(2) }, { sha: commitId(1) }];
+  assert.equal(checkLiveness(fixture([[]], commits, { [commitId(1)]: heartbeat(3 * hour), [commitId(2)]: heartbeat(60_000) })).result, 'ok');
+});
+
 test('commit-window-boundaries-and-missing-condition', () => {
-  const commits = [commit(10_000, commitId(0)), commit(3 * hour, commitId(1)), commit(3 * hour + 1, commitId(2))];
+  const commits = [commit(10_000, commitId(0)), commit(3 * hour, commitId(1)), commit(3 * hour + 1, commitId(2)), commit(3 * hour + 2, commitId(3))];
   const f = fixture([[]], commits, { [commits[1].sha]: heartbeat(2 * hour + 1000), [commits[2].sha]: heartbeat(0) });
   assert.equal(checkLiveness(f).result, 'stale');
   const query = f.calls[2].args[f.calls[2].args.indexOf('-f') + 1];
-  assert.doesNotMatch(query, new RegExp(commits[2].sha, 'u'));
+  assert.match(query, new RegExp(commits[2].sha, 'u'));
+  assert.doesNotMatch(query, new RegExp(commits[3].sha, 'u'));
   const oldWithoutStatus = fixture([[]], commits);
   assert.equal(checkLiveness(oldWithoutStatus).result, 'unknown');
   const exactlyTwoHours = fixture([[]], [commit(2 * hour)]);
