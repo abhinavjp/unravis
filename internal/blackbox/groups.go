@@ -121,6 +121,7 @@ func BuildGroups(d GroupDeps) []Group {
 		tracker = &changeTracker{current: d.Generation, acked: make(map[string]uint64)}
 	}
 	var groups []Group
+	dormantSlots := 0 // the first keeps the plain interval, each next one is one spacing later
 	for _, name := range names {
 		// "collectors" can switch a source off. A source that must run (the recorder's own health picture) never does:
 		// Validate refuses to switch it off, and a Config that skipped Validate is still held to that here.
@@ -148,6 +149,8 @@ func BuildGroups(d GroupDeps) []Group {
 			}
 			lg.dormant.Store(true)
 			lg.setWhy(err)
+			lg.stagger = time.Duration(dormantSlots) * notApplicableSpacing % notApplicableRecheck
+			dormantSlots++
 			built = lg
 		case err != nil:
 			built = &lazyGroup{
@@ -230,6 +233,11 @@ func (t *trackedGroup) Close() error {
 // picked up without a restart).
 const notApplicableRecheck = 30 * time.Minute
 
+// notApplicableSpacing keeps the rechecks of different groups apart (BL-1184). Asked together, their factories (each
+// opens performance counters) landed in one budget window every 30 minutes and put the recorder over its own limit.
+// The spacing is longer than a budget window at the 15 s base interval, so there no window pays for two of them.
+const notApplicableSpacing = 90 * time.Second
+
 // dormantGroup is implemented by a group that is "not applicable" on this host
 // right now (silent, re-checking on a long interval). The tick uses it so that a
 // still-running recheck of such a group remains silent.
@@ -286,6 +294,8 @@ type lazyGroup struct {
 	// It is atomic because the tick goroutine reads it (dormantNow) while a worker
 	// that is still inside a slow recheck may write it.
 	dormant atomic.Bool
+	// stagger delays this group's first recheck only, so later ones stay apart from the other groups' (BL-1184).
+	stagger time.Duration
 	// why is the plain reason of the last not-applicable answer ("" when it gave
 	// none or the group is built). Atomic for the same reason as dormant.
 	why atomic.Pointer[string]
@@ -354,7 +364,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 	if g.dormant.Load() && g.next.IsZero() {
 		// BuildGroups already asked the factory and got errNotApplicable: that
 		// answer counts as the first check, so wait a full interval.
-		g.next = now.Add(notApplicableRecheck)
+		g.next = now.Add(notApplicableRecheck + g.stagger)
 		return nil, errNotApplicable
 	}
 	if now.Before(g.next) {
@@ -437,6 +447,15 @@ func assignIf[T any](dst **T, v any) {
 // applyGroup writes a group result to its Sample field. Unknown names and
 // wrong types are ignored, never a panic.
 func applyGroup(s *Sample, name string, v any) {
+	// Groups whose block has a type of its own are placed by that type, so the list of names below does not grow.
+	switch block := v.(type) {
+	case *ServicesGroup:
+		s.Services = block
+		return
+	case *HTTPErrGroup:
+		s.HTTPErr = block
+		return
+	}
 	switch name {
 	case "http":
 		assignIf(&s.HTTP, v)

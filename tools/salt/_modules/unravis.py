@@ -35,10 +35,7 @@ _PATTERNS = {
 _MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
     "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
-    "http", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network",
-    "paths", "proc10", "procIO", "procs", "redis",
-    "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.cpu", "sqlDmv.dbOptions", "sqlDmv.health",
-    "sqlDmv.jobs",
+    "http", "httpErr", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network", "paths", "proc10", "procIO", "procs", "redis", "services", "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.cpu", "sqlDmv.dbOptions", "sqlDmv.health", "sqlDmv.jobs",
     "sqlDmv.memory", "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases",
     "sqlDmv.perfLocking", "sqlDmv.perfMemory", "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash", "sqlDmv.upkeep",
     "sqlHost", "sqlLog", "tcp", "vm", "volumes",
