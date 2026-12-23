@@ -399,7 +399,7 @@ func TestPromoteWhenHealthy_WritesAfterDelayWhenRunning(t *testing.T) {
 		t.Fatalf("lkg written before delay elapsed: %v", err)
 	}
 
-	deadline := time.Now().Add(180 * time.Millisecond)
+	deadline := time.Now().Add(10 * time.Second) // a ceiling, not a budget: a loaded Windows runner can take far longer than the 30 ms delay
 	var loaded Config
 	var err error
 	for time.Now().Before(deadline) {
