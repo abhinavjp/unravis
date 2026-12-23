@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 11, PENDING 29.
+- **By status:** DONE 69, IN PROGRESS 12, PENDING 28.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -89,7 +89,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 68 | MongoDB on another machine | MongoDB | Would record a MongoDB that runs on a different server. The recorder reads the local MongoDB only. | PENDING | Not built (BL-797 status 2 Dec). Waiting on owner decision. | planned: BL-797 | BL-797; internal/bbmongo/thismachine.go |
 | 69 | IIS bindings and app pool settings | IIS | Would record a summary of IIS site bindings and app pool settings. Today only the config file path is recorded. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-798 | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 70 | HTTPERR log counts `web.httperr` | IIS | Would count lines in the Windows HTTPERR log. Today only the path and size are recorded. | IN PROGRESS | Built in PR 1401, not merged and never read from a real HTTP.sys log. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
-| 71 | IIS per-site web service counters | IIS | Would record connections, bytes and 503 answers for each IIS site. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-798 | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
+| 71 | IIS per-site web service counters `web.iissites` | IIS | Records connections, requests, data, not-found errors and running time for each IIS site. | IN PROGRESS | Built on Linux with fake counters, never read from a real IIS. | group:iisSites; BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 72 | API timing per route | IIS | Would record the time and status of each API route. IIS log counts give this per site only. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-800 | planned: BL-800 | BL-800; docs/blackbox/COVERAGE-MATRIX.md |
 | 73 | .NET Core and ASP.NET Core counters | Processes | Would record runtime counters of .NET 5 and later programs, including Kestrel, with no restart. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-799 (also BL-110); wire internal/dotnetdiag into the recording loop | planned: BL-799 | BL-799; docs/blackbox/COVERAGE-MATRIX.md |
 | 74 | Core reading: processor, memory and drive space | Machine | Records processor busy percent, free and committed memory, and disk delay and queue. It also records free space of the recordings drive. It runs every 15 seconds. | DONE |  | rc.1 (package first tag) | docs/blackbox/WHOLE-STACK.md section 2 (base group); series seen 13 Dec in docs/blackbox/LIVE-CHECK-2026-12-13.md |

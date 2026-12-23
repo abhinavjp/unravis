@@ -427,9 +427,9 @@
       ]
     },
     "71": {
-      "name": "IIS per-site web service counters",
+      "name": "IIS per-site web service counters `web.iissites`",
       "matrix": [
-        "planned:71"
+        "group:iisSites"
       ]
     },
     "72": {
