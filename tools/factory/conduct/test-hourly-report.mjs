@@ -140,9 +140,11 @@ test('a stopped merge packet of a merged pull request is not listed', async (t) 
   const { root, env, write } = fixture(t);
   const entry = (id) => ({ id, class: 'packet-escalated', evidence: ['stopped'], suggestedAction: 'look at it' });
   write('merged-pulls.json', [{ number: 1345 }]);
-  write('escalation.json', { generatedAt: new Date(now).toISOString(), open: [entry('packet:merge-pr-1345-abc:green'), entry('packet:merge-pr-13-abc:green')] });
+  const more = Array.from({ length: 6 }, (_, i) => entry(`packet:other-${i}:run`));
+  write('escalation.json', { generatedAt: new Date(now).toISOString(), open: [entry('packet:merge-pr-1345-abc:green'), entry('packet:merge-pr-13-abc:green'), ...more] });
   const { markdown } = await buildReport({ root, env, now, run });
   assert.doesNotMatch(markdown, /merge-pr-1345/u);
+  assert.match(markdown, /packet:other-5:run/u, 'no stopped job is cut from the list');
   assert.match(markdown, /merge-pr-13-abc:green \(packet-escalated\): stopped Next: look at it/u);
 });
 
@@ -153,6 +155,19 @@ test('the owner is notified once for a new bottleneck, and not for what the watc
   for (const [key, before] of [['queue', 'queue'], ['none', 'queue'], ['unknown', 'queue'], ['release', 'queue'], ['red', 'queue']]) {
     assert.equal(reportNotice(record(key), record(before)), null, key);
   }
+  const tell = (keys) => {
+    let before = null, told = 0;
+    keys.forEach((key, i) => {
+      const next = { ...record(key), generatedAt: new Date(now + i * 3_600_000).toISOString() };
+      if (reportNotice(next, before)) told += 1;
+      before = JSON.parse(JSON.stringify(next));
+    });
+    return told;
+  };
+  assert.equal(tell(['develop', 'unknown', 'develop', 'unknown', 'develop']), 1, 'an unreadable hour does not repeat a notice');
+  assert.equal(tell(['queue', 'pc', 'queue', 'pc', 'queue']), 2, 'two that take turns are told once each');
+  assert.equal(tell(['develop', 'none', 'develop']), 2, 'a develop that broke again is told again');
+  assert.equal(tell(['queue', 'none', 'none', 'none', 'none', 'none', 'none', 'queue']), 2, 'told again after six hours');
   const { root, env, write } = fixture(t);
   write('conductor.json', {});
   const shown = [];

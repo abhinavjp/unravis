@@ -21,6 +21,7 @@ const UAE_OFFSET_MS = 4 * HOUR_MS; // The UAE has no daylight saving.
 const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minutes.
 const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
+const RETELL_MS = 6 * 60 * 60_000;
 const REPORT_NAME = /^report-(\d{4}-\d\d-\d\dT\d\d)\.json$/u;
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -218,9 +219,9 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
 
   const sections = [];
   const section = (title) => { const lines = []; sections.push({ title, lines }); return (label, text) => lines.push({ label, text }); };
-  const addList = (add, label, title, values) => {
-    for (const value of values.slice(0, LIST_CAP)) add(label, `${title}: ${value}`);
-    if (values.length > LIST_CAP) add(label, `${title}: ${values.length - LIST_CAP} more not listed.`);
+  const addList = (add, label, title, values, cap = LIST_CAP) => {
+    for (const value of values.slice(0, cap)) add(label, `${title}: ${value}`);
+    if (values.length > cap) add(label, `${title}: ${values.length - cap} more not listed.`);
   };
 
   const top = headline({ dir, slotFile: path.join(dir, '..', 'rcslot', 'status.json'), escalation, runs: remote.runs, pulls: remote.pulls, now });
@@ -284,7 +285,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   if (open) {
     addList(stalled, labelOf(escalation.generatedAt, now), 'Watchdog escalation',
       open.map((entry) => `${entry.id} (${entry.class}): ${clean(list(entry.evidence)[0] ?? 'no evidence recorded', 160)}`
-        + `${entry.suggestedAction ? ` Next: ${clean(entry.suggestedAction, 160)}` : ''}`));
+        + `${entry.suggestedAction ? ` Next: ${clean(entry.suggestedAction, 160)}` : ''}`), Infinity); // Each one waits for a person: never cut.
   } else stalled('unknown', 'Watchdog escalations cannot be read.');
   if (conductor) {
     addList(stalled, labelOf(conductor.passTime, now), 'Conductor finding', list(conductor.health).map((entry) => `${entry.kind}: ${clean(entry.reason, 160)}`));
@@ -347,7 +348,15 @@ function writeAtomic(file, text) {
 // pull request, so those are not told twice.
 export function reportNotice(record, previous) {
   const { key, text } = record.bottleneck;
-  if (['none', 'unknown', 'release', 'red'].includes(key) || previous?.bottleneck?.key === key) return null;
+  const now = Date.parse(record.generatedAt);
+  // An hour that could not be read changes nothing: the last known bottleneck still counts.
+  const last = previous?.lastBottleneck ?? previous?.bottleneck?.key;
+  record.lastBottleneck = key === 'unknown' ? last : key;
+  record.told = { ...previous?.told };
+  if (['none', 'unknown', 'release', 'red'].includes(key) || last === key) return null;
+  // Two bottlenecks that take turns are told once each, not every hour. A develop that broke again is always told.
+  if (key !== 'develop' && now - Date.parse(record.told[key]) < RETELL_MS) return null;
+  record.told[key] = record.generatedAt;
   return { title: key === 'develop' ? 'Unravis: develop is broken' : 'Unravis: new bottleneck', text: clean(text, 200), url: null };
 }
 
@@ -360,13 +369,14 @@ export async function writeReport({ root, env = process.env, now = Date.now(), r
   const previous = previousReport(directory, hour);
   const report = await buildReport({ root, env, now, run, previous });
   fs.mkdirSync(directory, { recursive: true });
+  const notice = reportNotice(report.record, previous); // Before the write: it records what was told.
   const markdown = path.join(directory, `report-${hour}.md`);
   writeAtomic(markdown, report.markdown);
   writeAtomic(path.join(directory, 'latest.md'), report.markdown);
   writeAtomic(json, `${JSON.stringify(report.record)}\n`); // Last: it marks the hour as written.
   const old = fs.readdirSync(directory).filter((n) => REPORT_NAME.test(n)).sort().slice(0, -KEEP_REPORTS);
   for (const name of old) for (const file of [name, name.replace(/json$/u, 'md')]) fs.rmSync(path.join(directory, file), { force: true });
-  return { written: true, file: markdown, notice: reportNotice(report.record, previous) };
+  return { written: true, file: markdown, notice };
 }
 
 const usage = 'Usage: factory report [--write | --dry-run] [--root <dir>]\nWithout a flag: print the latest written report. --write writes this UAE hour once. --dry-run builds and prints only.';
