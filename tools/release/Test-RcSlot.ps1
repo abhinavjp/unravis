@@ -649,11 +649,14 @@ try {
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($r.Outcome -eq 'skipped' -and $r.Contains -eq ('d' * 40)) 'hand-off: a roll merged after a promote refusal is waited for in the same run'
         function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
-        foreach ($line in 'Promote refused: the release scope is not reconciled for 0.1.0-rc.97.', 'Promote refused: the requirements chain is broken for rc.97.') {
+        foreach ($line in 'Promote refused: the release scope is not reconciled for 0.1.0-rc.97.', 'Promote refused: the requirements chain is broken for rc.97.', 'Release scope         | FAIL   | 2 items promised to rc.97 are not merged | node x', 'See docs/ci/RELEASE-SCOPE.md.') {
             $auto = Reset-HandOff -DryCode 1; $script:H.Table = @($line)
             $null = Invoke-SlotHandOff $hctx $auto
             Check ($script:H.Rolled -eq "$sha 97") "hand-off: offered to the scope roll: $line"
         }
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = @('Drift gate            | FAIL   | the click matrix moved | node y') + $chainRow
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'Drift gate' -and -not $script:H.Rolled) 'hand-off: a scope failure beside another failure is failed with no roll'
         $auto = Reset-HandOff -DryCode 1; $script:H.Table = @('Promote refused: a feature is only partly merged.')
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($r.Outcome -eq 'failed' -and -not $r.Contains -and -not $script:H.Rolled) 'hand-off: a refusal that is not about scope is failed with no roll, also while develop moves'

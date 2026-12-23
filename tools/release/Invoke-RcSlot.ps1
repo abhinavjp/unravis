@@ -453,7 +453,11 @@ function Invoke-SlotHandOff {
             if ($chk.Code -ne 1) { return (New-SlotResult 'failed' $why '' $prev $g) }
             # Step-Scope asked the scope checks first, but the promote check's own can still refuse. Only such a refusal goes to the roll tool:
             # on a moving develop it answers 'already rolled, wait', which would hide any other failure and check the same thing again.
-            if (-not @($chk.Tail | Where-Object { $_ -match '^Requirements chain\s*\|\s*FAIL|requirements chain is broken|release scope is not reconciled' }).Count) { return (New-SlotResult 'failed' $why '' $prev $g) }
+            # Every failing row must be about scope: another failure in the same table is not cured by a roll.
+            $scopeRow = '^(Requirements chain|Release scope)\s*\|\s*FAIL'
+            $notScope = @($others | Where-Object { $_ -notmatch $scopeRow })
+            $scope = @($chk.Tail | Where-Object { $_ -match "$scopeRow|requirements chain is broken|release scope is not reconciled|docs/ci/RELEASE-SCOPE\.md" })
+            if ($notScope.Count -or -not $scope.Count) { return (New-SlotResult 'failed' $why '' $prev $g) }
             $next = if ($prev -match '-rc\.(\d+)$') { [long]$Matches[1] + 1 } else { 1 }
             $no = Invoke-ScopeRoll $Ctx $next (New-Refusal 'failed' $why)
             $res = New-SlotResult $no.Outcome $no.Reason '' $prev $g
