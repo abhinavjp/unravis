@@ -3,6 +3,10 @@ name: Factory liveness
 on:
   schedule:
     - cron: '17,47 * * * *'
+  # GitHub starts the schedule only a few times a day (23 December: 01:46, 07:54 and 15:47), so every merge into develop checks too.
+  push:
+    branches:
+      - develop
 
 permissions:
   contents: read

@@ -3,8 +3,9 @@
 // worktrees share: <git-common-dir>/factory/claims/<ID>.json, one file per backlog id, written only under one short lock so two
 // starts cannot both win. It is never committed. A clone on another machine has its own store: a cloud thread claims with an early
 // pushed branch or draft pull request that names the BL id, and `factory claim add` records it here.
-// Nothing expires by itself: a claim ends when its item is ticked in docs/BACKLOG.md on origin/develop, or with `factory claim release`.
-// A merge does not end it (an item often takes several pull requests), nor does a deleted branch: git cannot say what a branch that
+// A claim ends when its item is ticked in docs/BACKLOG.md on origin/develop, with `factory claim release`, or when it is abandoned: five
+// days without a commit and nothing on its branch that develop lacks (releaseAbandoned, BL-1316). Nothing else expires by itself.
+// A merge by itself does not end it (an item often takes several pull requests), nor does a deleted branch: git cannot say what a branch that
 // is gone still had unmerged, and a renamed or never fetched branch looks the same.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -18,6 +19,7 @@ import { BACKLOG_ID } from './state.mjs';
 const NOT_A_CLAIMANT = new Set(['', 'master', 'main', 'develop']);
 const DETACHED = 'HEAD'; // no branch checked out: the folder itself is the owner
 const STALE_DAYS = 3;
+const ABANDONED_DAYS = 5; // two days after the hourly report first lists it as quiet
 
 /** The environment without what a hook or `rebase --exec` sets: git would answer for that repository instead of the one asked about. */
 export const gitEnv = () => Object.fromEntries(Object.entries(process.env)
@@ -106,11 +108,13 @@ function branchTimes(root) {
   return times;
 }
 
+const lastMove = (claim, times) => Math.max(Date.parse(claim.at), times.get(claim.branch) ?? 0);
+
 function stateOf(claim, ticked, times, now) {
   if (claim.unreadable) return 'unreadable';
   // Work claimed after the tick (a follow-up on a finished item) is not ended by that old tick.
   if (ticked?.has(claim.id) && !claim.wasTicked) return 'done';
-  return now - Math.max(Date.parse(claim.at), times.get(claim.branch) ?? 0) > STALE_DAYS * 86_400_000 ? 'stale' : 'active';
+  return now - lastMove(claim, times) > STALE_DAYS * 86_400_000 ? 'stale' : 'active';
 }
 
 function claimedIds(dir) {
@@ -133,6 +137,7 @@ function judge(root, dir, { ids, now = Date.now() } = {}, ticked = undefined) {
   if (ticked === undefined) ticked = tickedIds(root);
   const times = branchTimes(root);
   return found.map(({ text, claim }) => ({ text, claim: { ...claim, state: stateOf(claim, ticked, times, now),
+    ...(claim.unreadable ? {} : { quietDays: Math.max(0, Math.floor((now - lastMove(claim, times)) / 86_400_000)) }),
     ...(claim.unreadable || claim.branch === DETACHED || times.has(claim.branch) ? {} : { branchGone: true }) } }));
 }
 
@@ -319,4 +324,59 @@ export function releaseClaims(root, ids, reason) {
       retry(() => fs.rmSync(fileOf(dir, id)));
     }
   });
+}
+
+// Why this branch may still hold work that develop lacks, or '' when it surely holds none. Anything unknown counts as work.
+// `remote`: branch name to commit on GitHub, or null when GitHub did not answer.
+function workLeft(root, branch, remote) {
+  if (branch === DETACHED) return 'it was reserved without a branch';
+  if (!remote) return 'GitHub could not be asked about its branch';
+  const local = run(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+  if (local.status !== 0 && local.status !== 1) return 'git could not read its branch';
+  const tips = [remote.get(branch), local.stdout.trim()].filter(Boolean);
+  if (!tips.length) return 'its branch is gone, so what it held is unknown';
+  for (const tip of tips) if (run(root, ['merge-base', '--is-ancestor', tip, 'origin/develop']).status !== 0) return 'its branch has commits that develop lacks';
+  const trees = run(root, ['worktree', 'list', '--porcelain']);
+  if (trees.status !== 0) return 'the work folders could not be listed';
+  for (const block of trees.stdout.split(/\r?\n\r?\n/u)) {
+    const dir = /^worktree (.+)$/mu.exec(block)?.[1];
+    if (!dir || /^branch refs\/heads\/(.+)$/mu.exec(block)?.[1] !== branch || !fs.existsSync(dir)) continue;
+    const changes = run(dir, ['status', '--porcelain']);
+    if (changes.status !== 0 || changes.stdout.trim()) return `its folder ${dir} has changes that are not committed`;
+  }
+  return '';
+}
+
+/**
+ * Ends the claims nobody works on any more, so the item can be taken again: five days without a commit, no open pull request, and
+ * nothing on the branch or in its folder that develop lacks. `openBranches`: the head branches of all open pull requests, or null when
+ * they could not be read; then nothing is ended. Returns { released, kept }, kept with why. What was ended stays in `ended`.
+ */
+export function releaseAbandoned(root, { openBranches, now = Date.now() }) {
+  const dir = claimsDir(root);
+  const released = [];
+  const kept = [];
+  if (!dir || !openBranches) return { released, kept };
+  const left = new Map(); // per branch: many claims share one
+  let remote; // asked once, and only when there is something to decide
+  const onGitHub = () => {
+    const heads = run(root, ['ls-remote', '--heads', 'origin']);
+    return heads.status === 0 ? new Map(heads.stdout.split(/\r?\n/u).filter(Boolean).map((l) => { const [sha, ref] = l.split('\t'); return [ref.slice('refs/heads/'.length), sha]; })) : null;
+  };
+  for (const { text, claim } of judge(root, dir, { now })) {
+    if (claim.state !== 'stale' || claim.quietDays < ABANDONED_DAYS) continue;
+    if (!left.has(claim.branch)) {
+      if (remote === undefined) remote = onGitHub();
+      left.set(claim.branch, openBranches.has(claim.branch) ? 'its pull request is still open' : workLeft(root, claim.branch, remote));
+    }
+    const why = left.get(claim.branch);
+    if (why) { kept.push({ id: claim.id, branch: claim.branch, why }); continue; }
+    locked(dir, () => {
+      if (readText(dir, claim.id) !== text) return; // renewed or released meanwhile
+      archive(dir, claim.id, text, `abandoned: ${claim.quietDays} days without a commit and nothing on ${claim.branch} that develop lacks (released by the factory)`);
+      retry(() => fs.rmSync(fileOf(dir, claim.id)));
+      released.push({ id: claim.id, branch: claim.branch });
+    });
+  }
+  return { released, kept };
 }

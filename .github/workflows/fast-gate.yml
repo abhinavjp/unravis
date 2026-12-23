@@ -447,8 +447,15 @@ jobs:
       - name: RC status (advisory)
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         continue-on-error: true
+        # Advisory, inside a job that must pass: it may not use up that job's time. Only names are read from the history, so file
+        # contents stay on GitHub, and rename detection is off because it would fetch them one commit at a time.
+        timeout-minutes: 1
+        env:
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: diff.renames
+          GIT_CONFIG_VALUE_0: 'false'
         run: |
-          git fetch --unshallow
+          git fetch --unshallow --no-tags --filter=blob:none origin develop
           target="$(node -e "const s=require('./docs/requirements/rc-scope.json'); console.log(Math.max(...Object.keys(s).filter(k=>/^rc\.\d+$/.test(k)).map(k=>+k.slice(3))))")"
           node tools/release/rc-status.mjs --target "$target" --ref HEAD --summary >> "$GITHUB_STEP_SUMMARY"
 

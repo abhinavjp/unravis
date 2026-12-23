@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { autoStart } from './auto-start.mjs';
-import { claim, claimedByOthers, claimsDir, readClaims, releaseClaims, withClaims } from './lib/claims.mjs';
+import { claim, claimedByOthers, claimsDir, readClaims, releaseAbandoned, releaseClaims, withClaims } from './lib/claims.mjs';
 
 const FACTORY = fileURLToPath(new URL('./factory.mjs', import.meta.url));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1' };
@@ -569,4 +569,55 @@ test('BL-1269: everyday work is not claimed while urgent work is free, unless th
   const first = factory(a, 'link', 'v', '--bl', 'BL-1', '--branch', 'feat/v');
   assert.equal(first.status, 0, `and naming its branch later is a move too: ${first.out}`);
   assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-2').status, 0, 'urgent work needs no reason');
+});
+
+// BL-1316. A bare origin, because the check asks it which branches exist.
+function withOrigin(t) {
+  const r = repo(t);
+  const origin = path.join(r.base, 'origin.git');
+  git(r.base, 'init', '--bare', origin);
+  git(r.main, 'remote', 'add', 'origin', origin);
+  return r;
+}
+const later = (days) => Date.now() + days * 86_400_000;
+const none = new Set();
+
+test('a reservation nobody worked on for five days ends when its branch holds nothing develop lacks', (t) => {
+  const { main, a } = withOrigin(t);
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  commit(a, 'a.txt');
+  merge(main, 'feat/a', 1);
+  assert.deepEqual(releaseAbandoned(main, { openBranches: none, now: later(4.5) }), { released: [], kept: [] }, 'too early');
+  assert.deepEqual(releaseAbandoned(main, { openBranches: null, now: later(6) }), { released: [], kept: [] }, 'open pull requests unknown');
+  assert.equal(readClaims(main).length, 1);
+  assert.deepEqual(releaseAbandoned(main, { openBranches: none, now: later(6) }), { released: [{ id: 'BL-1', branch: 'feat/a' }], kept: [] });
+  assert.equal(readClaims(main).length, 0);
+  const ended = path.join(claimsDir(main), 'ended');
+  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /abandoned: 6 days/u);
+});
+
+test('a quiet reservation stays while anything could be lost, and the reason is told', (t) => {
+  const { main, a } = withOrigin(t);
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  const why = (openBranches = none) => {
+    const r = releaseAbandoned(main, { openBranches, now: later(6) });
+    assert.deepEqual(r.released, []);
+    assert.equal(readClaims(main).length, 1);
+    return r.kept[0].why;
+  };
+  assert.match(why(new Set(['feat/a'])), /pull request is still open/u);
+  fs.writeFileSync(path.join(a, 'new.txt'), 'x');
+  assert.match(why(), /changes that are not committed/u);
+  commit(a, 'new.txt');
+  assert.match(why(), /commits that develop lacks/u);
+  // Only on GitHub, pushed by another machine: this clone does not even have the commit.
+  git(main, 'push', 'origin', 'feat/a');
+  git(a, 'reset', '--hard', 'develop');
+  assert.match(why(), /commits that develop lacks/u);
+  git(main, 'push', 'origin', '--delete', 'feat/a');
+  git(main, 'worktree', 'remove', '--force', a);
+  git(main, 'branch', '-D', 'feat/a');
+  assert.match(why(), /branch is gone/u);
+  git(main, 'remote', 'set-url', 'origin', path.join(main, 'nowhere'));
+  assert.match(why(), /GitHub could not be asked/u);
 });

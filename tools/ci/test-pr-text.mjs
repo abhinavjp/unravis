@@ -48,8 +48,15 @@ test('the outline asks with an empty text, names the gaps and does not fail on t
   } });
   assert.equal(code, 0);
   assert.match(lines.join('\n'), /must answer: Parity[\s\S]*say the parity/);
-  assert.ok(!seen.some((s) => s.includes('fidelity-attest')), 'a stale attestation is not a gap in the text');
+  assert.ok(seen.some((s) => s.includes('fidelity-attest')));
   assert.equal(await main(['--base', 'b', '--outline'], { log: () => {}, run: async () => ({ code: 2, out: 'x' }) }), 2);
+});
+
+test('the outline names a stale attestation apart from the gaps in the text, and does not fail on it', async () => {
+  const lines = [];
+  const code = await main(['--base', 'b', '--outline'], { log: (l) => lines.push(l), run: async (args) => (args[0].includes('fidelity-attest') ? { code: 1, out: 'home: stale' } : { code: 0, out: '' }) });
+  assert.equal(code, 0);
+  assert.match(lines.join('\n'), /needs no extra section[\s\S]*also needs: Fidelity attestation[\s\S]*home: stale/);
 });
 
 test('the outline fails for a matrix rule that no text can answer, and not for a missing reuse map', async () => {
