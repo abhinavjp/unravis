@@ -24,7 +24,7 @@ read the pass reports `unknown: release facts` and keeps earlier episodes untouc
 
 When the pass sees the slot idle it starts the existing task `Unravis rc slot` through the allowlisted `Start-ScheduledTask` executor (`actions.mjs`),
 once per distinct change, when ALL hold: `rc-auto.json` says `enabled: true`; no owner stop (`rcslot\stop` file, or an active Home Stretch hold for
-unravis/all); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 8 per 24 h.
+unravis/all); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 24 per 24 h.
 Precondition (each fires once per key; keys and every start with its reason are in `factory\rc-trigger.json`):
 
 - `new-green-sha`: the newest green `ci.yml` develop push run differs from the slot's last `gSha` and holds product files since the last tag

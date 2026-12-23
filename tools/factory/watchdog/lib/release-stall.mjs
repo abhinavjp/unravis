@@ -17,7 +17,9 @@ export const AGE_LIMIT = 12 * 60 * MINUTE;
 export const PACKET_LIMIT = 4 * 60 * MINUTE;
 export const REPEAT_LIMIT = 3;
 export const START_COOLDOWN = 20 * MINUTE;
-export const START_DAILY_CAP = 8;
+// 24, not 8: on 22 Dec 2026 seven starts were used by noon while develop was busy, and the next morning a failed slot was not started again
+// for the green commit that fixed it. A start only runs the slot's own checks (minutes when nothing is due); the 20 min cooldown still spaces them.
+export const START_DAILY_CAP = 24;
 const DAY = 24 * 60 * MINUTE;
 // Equal to REFUSAL_COOLDOWN_MS in tools/release/rc-cadence.mjs (a test asserts it): before that the slot would still refuse to freeze the same commit.
 export const SUPERSEDE_COOLDOWN = 60 * MINUTE;

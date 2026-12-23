@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -105,6 +106,14 @@ func (r *recFixture) sqlHour(hs time.Time, lines ...string) {
 
 func sqlLine(at time.Time, kind string) string {
 	return fmt.Sprintf(`{"v":1,"t":%q,"kind":%q}`, at.UTC().Format(time.RFC3339Nano), kind)
+}
+
+// untilDeadline opens no file before the read's deadline has passed, so a test of the wall cap does not depend on how fast the machine reads.
+type untilDeadline struct{ blackbox.Source }
+
+func (s untilDeadline) OpenFile(ctx context.Context, _ string) (io.ReadCloser, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
 }
 
 func (r *recFixture) server() Server {
@@ -677,8 +686,10 @@ func TestBL1211Budgets(t *testing.T) {
 	fixture(t, "the wall cap ends the read and says time-cap; with no hour read there is no coverage and the server is not called healthy", func(t *testing.T) {
 		rec := twoHours(t)
 		o := opts()
-		o.WallCap = time.Nanosecond
-		resp := run(t, rec.server(), req(at(15, 0, 0), at(17, 0, 0), "cpu"), o)
+		o.WallCap = time.Millisecond
+		srv := rec.server()
+		srv.Source = untilDeadline{srv.Source} // a coarse clock (Windows) can read a whole small hour before a tiny cap passes
+		resp := run(t, srv, req(at(15, 0, 0), at(17, 0, 0), "cpu"), o)
 		s := resp.Servers[0]
 		if s.Read.Stopped != "time-cap" {
 			t.Fatalf("stopped %q", s.Read.Stopped)
