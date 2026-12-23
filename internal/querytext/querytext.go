@@ -35,8 +35,9 @@ const (
 
 // A mail address or a network path can sit outside quotes and names a person or a machine.
 var (
-	reMail    = regexp.MustCompile(`[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+`)
-	reNetPath = regexp.MustCompile(`\\\\[^\s\\]+(?:\\[^\s\\]*)*`)
+	reMail    = regexp.MustCompile(`[\p{L}\p{N}._%+\-]*[\p{L}\p{N}_]@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+`)
+	// As broad as privacy.reUNC, spaces included: a narrower mask here would take the leading \\ that rule needs.
+	reNetPath = regexp.MustCompile(`\\\\[^\s\\/:*?"<>|]+(?:\\[^:;\r\n"'<>|*?]*)?`)
 )
 
 // withholdWords are kept in lower case. A statement holding one of them (as a word or a part of a name) is withheld whole.
