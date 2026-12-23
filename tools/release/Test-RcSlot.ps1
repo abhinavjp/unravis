@@ -606,7 +606,7 @@ try {
         if ($j -eq 'sparse-checkout disable' -and $Dir -eq $script:H.Wt) { $script:H.Unsparse++; return (Ok) }
         throw "unexpected git call: $j"
     }
-    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = if ($script:H['Table']) { $script:H.Table } else { @('dry') }; Last = 'a hold: freeze until Monday' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') if ($NodeArgs[1] -eq 'refused') { $script:H.RefusedCalls++; return [pscustomobject]@{ Code = $script:H.RefusedCode; Lines = @($script:H.RefusedLines) } }; $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
     $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
 
@@ -639,15 +639,24 @@ try {
     $auto = Reset-HandOff -DryCode 1
     Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: any other promote refusal is failed, no packet'
     & {
-        $auto = Reset-HandOff -DryCode 1
+        $chainRow = @('Requirements chain    | FAIL   | S1 BL-1068 is tagged rc.97 | node x')
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = $chainRow
         function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($script:H.Rolled -eq "$sha 97" -and $r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12' -and $script:H.Node.Count -eq 0) 'hand-off: a promote refusal is offered to the scope roll, which answers when it has something to move'
-        $auto = Reset-HandOff -DryCode 1
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = $chainRow
         function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $no = New-Refusal 'skipped' 'release scope rolled forward: pull request #12 merged'; $no | Add-Member -NotePropertyName Contains -NotePropertyValue ('d' * 40); return $no }
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($r.Outcome -eq 'skipped' -and $r.Contains -eq ('d' * 40)) 'hand-off: a roll merged after a promote refusal is waited for in the same run'
         function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
+        foreach ($line in 'Promote refused: the release scope is not reconciled for 0.1.0-rc.97.', 'Promote refused: the requirements chain is broken for rc.97.') {
+            $auto = Reset-HandOff -DryCode 1; $script:H.Table = @($line)
+            $null = Invoke-SlotHandOff $hctx $auto
+            Check ($script:H.Rolled -eq "$sha 97") "hand-off: offered to the scope roll: $line"
+        }
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = @('Promote refused: a feature is only partly merged.')
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'failed' -and -not $r.Contains -and -not $script:H.Rolled) 'hand-off: a refusal that is not about scope is failed with no roll, also while develop moves'
         $auto = Reset-HandOff -DryCode 2
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($r.Outcome -eq 'failed' -and -not $script:H.Rolled) 'hand-off: a promote check that could not run (exit 2) is failed, no roll'

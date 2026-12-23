@@ -451,8 +451,9 @@ function Invoke-SlotHandOff {
         if ($chk.Code -ne 0) {
             $why = if ($others.Count) { 'promote check: ' + (Format-OneLine (($others | ForEach-Object { $_ -replace '\s+', ' ' }) -join '; ') 400) } else { Get-RunFailure 'promote check' $chk }
             if ($chk.Code -ne 1) { return (New-SlotResult 'failed' $why '' $prev $g) }
-            # The pre-flight also runs the requirements chain. Step-Scope asked it first, but a refusal here can still be about scope: let the
-            # roll tool try; it moves nothing when it is not, and the failure stands. A merged roll goes on in this run, as in Step-Scope.
+            # Step-Scope asked the scope checks first, but the promote check's own can still refuse. Only such a refusal goes to the roll tool:
+            # on a moving develop it answers 'already rolled, wait', which would hide any other failure and check the same thing again.
+            if (-not @($chk.Tail | Where-Object { $_ -match '^Requirements chain\s*\|\s*FAIL|requirements chain is broken|release scope is not reconciled' }).Count) { return (New-SlotResult 'failed' $why '' $prev $g) }
             $next = if ($prev -match '-rc\.(\d+)$') { [long]$Matches[1] + 1 } else { 1 }
             $no = Invoke-ScopeRoll $Ctx $next (New-Refusal 'failed' $why)
             $res = New-SlotResult $no.Outcome $no.Reason '' $prev $g
@@ -720,12 +721,12 @@ function Invoke-ScopeRoll {
     $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
     switch ([string]$j.state) {
         'merged' {
-            $no = New-Refusal 'skipped' "release scope rolled forward: pull request$pr merged ($moved item(s) carried to rc.$($Next + 1)); a green develop commit that contains it comes next"
+            $no = New-Refusal 'skipped' "release scope rolled forward: pull request$pr merged ($moved item(s) carried to rc.$($Next + 1)); a green develop commit that contains it comes next`n$($Refusal.Reason)"
             $no | Add-Member -NotePropertyName Contains -NotePropertyValue (Get-MergeSha ([string]$j.pr))
             return $no
         }
-        'opened' { return (New-Refusal 'skipped' "release scope roll: pull request$pr opened ($moved item(s) to rc.$($Next + 1)); merged by the next slot once develop's required checks pass") }
-        'waiting' { return (New-Refusal 'busy' "release scope roll: pull request$pr waits for develop's required checks ($(Format-OneLine ([string]$j.reason) 120))") }
+        'opened' { return (New-Refusal 'skipped' "release scope roll: pull request$pr opened ($moved item(s) to rc.$($Next + 1)); merged by the next slot once develop's required checks pass`n$($Refusal.Reason)") }
+        'waiting' { return (New-Refusal 'busy' "release scope roll: pull request$pr waits for develop's required checks ($(Format-OneLine ([string]$j.reason) 120))`n$($Refusal.Reason)") }
         'clean' {
             $tip = [string]$j.tip
             if ($tip -and $tip -ne $c.GSha) {
