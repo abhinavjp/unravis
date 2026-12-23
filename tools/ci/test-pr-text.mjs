@@ -52,6 +52,12 @@ test('the outline asks with an empty text, names the gaps and does not fail on t
   assert.equal(await main(['--base', 'b', '--outline'], { log: () => {}, run: async () => ({ code: 2, out: 'x' }) }), 2);
 });
 
+test('the outline fails for a matrix rule that no text can answer, and not for a missing reuse map', async () => {
+  const outline = (out) => main(['--base', 'b', '--outline'], { log: () => {}, run: async (args) => (args[0].includes('blackbox-matrix') ? { code: 1, out } : { code: 0, out: '' }) });
+  assert.equal(await outline('R3: FAIL\n  - x\nR5: ok'), 1);
+  assert.equal(await outline('R3: ok\nR5: FAIL'), 0);
+});
+
 test('the fast gate runs this script with the text as it is now, and not the event copy alone', () => {
   const yml = read('.github/workflows/fast-gate.yml');
   const job = yml.slice(yml.indexOf('\n  ci-tools:'), yml.indexOf('\n  web', yml.indexOf('\n  ci-tools:')));
