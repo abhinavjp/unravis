@@ -79,6 +79,51 @@ test('new ids: a number that another branch claimed is refused before that branc
   } finally { w.end(); }
 });
 
+test('new ids: a branch that carries on the claimed item of another branch is not refused', () => {
+  const w = world();
+  try {
+    const theirs = w.start + item('BL-2', 'Charts show the last seven days of memory use');
+    claim(w.repo, ['BL-2'], { branch: 'theirs' });
+    w.push(w.repo, 'theirs', theirs);
+    git(w.repo, 'push', '-q', 'origin', ':theirs'); // only on this PC
+    w.push(w.repo, 'mine', theirs + 'more\n');
+    assert.deepEqual(w.check(), []);
+    w.push(w.repo, 'mine2', w.start + item('BL-2', 'A stopped release goes on without a person'));
+    git(w.repo, 'push', '-q', 'origin', ':mine');
+    assert.match(w.check()[0], /^BL-2 is already used by a claim of theirs/u, 'another item under that number still is');
+  } finally { w.end(); }
+});
+
+test('new ids: the branch that holds the claim keeps the number, and the other one is refused', () => {
+  const w = world();
+  try {
+    w.push(w.repo, 'theirs', w.start + item('BL-2', 'Charts show the last seven days of memory use'));
+    w.push(w.repo, 'mine', w.start + item('BL-2', 'A stopped release goes on without a person'));
+    assert.equal(w.check().length, 1, 'nobody claimed it');
+    claim(w.repo, ['BL-2'], { branch: 'mine' });
+    assert.deepEqual(w.check(), []);
+    git(w.repo, 'checkout', '-q', 'theirs');
+    assert.equal(w.check().length, 1);
+  } finally { w.end(); }
+});
+
+test('new ids: the base stays where the gate read it, a deleted branch holds nothing, and git settings do not hide a clash', () => {
+  const w = world();
+  try {
+    w.push(w.other, 'theirs', w.start + item('BL-2', 'Charts show the last seven days of memory use'));
+    w.push(w.repo, 'mine', w.start + item('BL-2', 'A stopped release goes on without a person'));
+    const base = git(w.repo, 'rev-parse', 'origin/develop');
+    w.push(w.other, 'develop', w.start + 'later\n');
+    for (const name of ['grep.lineNumber', 'grep.column']) git(w.repo, 'config', name, 'true');
+    git(w.repo, 'config', 'color.ui', 'always');
+    assert.equal(w.check().length, 1);
+    assert.equal(git(w.repo, 'rev-parse', 'origin/develop'), base, 'develop moved on origin, not here');
+    git(w.other, 'push', '-q', 'origin', ':theirs');
+    assert.deepEqual(w.check(), []);
+    assert.equal(w.check({ fetch: false }).length, 1, 'without the network the copy here is all there is');
+  } finally { w.end(); }
+});
+
 test('new ids: the real clash of 23 Dec 2026, and the small helpers', () => {
   const release = '- [ ] **BL-1304** [Must, factory, release blocker, 2026-12-23] A release that stops in its first check for a plainly transient reason runs once more by itself with every check, recorded first.';
   const charts = '- [ ] **BL-1304** [Must, 2026-12-23, BL-1240 area] The collector check compares every chart with the numbers in a real recording and names the ones that differ.';

@@ -277,7 +277,8 @@ else
   if [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "release list: $line"; done <"$tmp/c.out"
   elif [ "$rc" != 0 ]; then fail "release list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
   # A new backlog number that another pushed branch or another branch's claim already uses for a different item (BL-1308).
-  node tools/ci/check-new-ids.mjs --base "$base" >"$tmp/c.out" 2>"$tmp/c.err"; rc=$?
+  only_local="--no-fetch"; [ "$fetch" = 0 ] || only_local=""
+  node tools/ci/check-new-ids.mjs --base "$base" $only_local >"$tmp/c.out" 2>"$tmp/c.err"; rc=$?
   cat "$tmp/c.err"
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"
   elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "backlog number: $line"; done <"$tmp/c.out"
