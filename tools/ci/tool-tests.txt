@@ -163,6 +163,7 @@ node tools/prototypes/check-contract-paths.mjs
 node tools/requirements/test-check-adversarial.mjs
 node --test tools/ci/test-check-pr-backlog-id.mjs
 node --test tools/ci/test-pr-text.mjs
+node --test tools/ci/test-develop-health.mjs
 node tools/requirements/test-sources.mjs
 node tools/factory/test-token-guard.mjs
 node tools/e2e/fixtures/make-fixtures.mjs --check
@@ -171,6 +172,7 @@ node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
 @60 node --test tools/factory/test-claims.mjs
 node tools/factory/conduct/test-hourly-report.mjs
+node tools/factory/conduct/test-headline.mjs
 node tools/ci/test-instruction-pointers.mjs
 node tools/ci/test-real-build-journeys.mjs
 @30 node tools/factory/watchdog/test-release-resume.mjs

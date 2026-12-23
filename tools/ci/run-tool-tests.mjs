@@ -19,6 +19,25 @@ export function parseList(text) {
   })
 }
 
+// failureLines is the short evidence for a failed command: what each failing test says, without the passing ones. A command that prints no
+// test results gives its last lines. The gate shows this and keeps it as the reason of the run, so it must not be the first output that
+// happens to be there (four runs on 23 Dec 2026 named a test that had passed on its retry).
+export function failureLines(output, max = 40) {
+  const lines = output.replace(/\r/g, '').trimEnd().split('\n')
+  const found = []
+  for (let i = 0; i < lines.length; i++) {
+    if (!/^\s*not ok \d+/.test(lines[i])) continue
+    const indent = /^\s*/.exec(lines[i])[0]
+    let end = i + 1
+    while (end < lines.length && lines[end] !== `${indent}  ...` && !/^\s*(?:not )?ok \d+/.test(lines[end])) end++
+    const block = lines.slice(i, end)
+    if (!block.some(line => /error: '\d+ subtests? failed'/.test(line))) found.push(...block)
+    i = end - 1
+  }
+  if (!found.length) return lines.slice(-max)
+  return found.length > max ? [...found.slice(0, max), `(${found.length - max} more lines)`] : found
+}
+
 // stopTree ends a command and all it started: a child left behind would keep the output open, and the runner would still wait.
 function stopTree(child) {
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
@@ -65,6 +84,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     results.push(result)
     if (memo) { if (result.code === 0) memo.recordPass(entry.command, traced.out, startedMs); else memo.forget(entry.command) }
     const output = Buffer.concat(chunks).toString()
+    if (result.code !== 0) result.output = output
     // quiet: a passing command prints nothing, a failing one prints in full (its output is the evidence)
     if (!quiet || result.code !== 0) print(`[${result.code === 0 ? 'ok' : 'FAILED'}] ${entry.command} (${result.seconds.toFixed(2)} s)\n${output}${output && !output.endsWith('\n') ? '\n' : ''}`)
   }
@@ -99,6 +119,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   // a pass on the retry is still a flake: say so where it cannot be missed (the first failure's output is printed above)
   for (const command of flaky) print(`[flaky] ${command} failed, then passed on retry\n`)
   if (failed.length) print('Failed commands:\n' + failed.map(result => `  ${result.command} (exit ${result.code}, signal ${result.signal ?? 'none'})`).join('\n') + '\n')
+  if (quiet) for (const result of failed) print(`Why ${result.command} failed (its last run):\n${failureLines(result.output).map(line => `  ${line}`).join('\n')}\n`)
   if (quiet) print('slowest: ' + [...results].sort((a, b) => b.seconds - a.seconds).slice(0, 4).map(result => `${result.command.replace(/^node (--test )?/, '')} ${result.seconds.toFixed(0)} s`).join(', ') + '\n')
   print(`tool tests: ${results.length - failed.length} ok${skipped ? ` (${skipped} skipped: identical inputs to a recorded pass)` : ''}, ${failed.length} failed, wall ${((performance.now() - started) / 1000).toFixed(2)} s (sequential would be ${results.reduce((sum, result) => sum + result.seconds, 0).toFixed(2)} s)\n`)
   return failed.length ? 1 : 0

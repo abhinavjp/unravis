@@ -234,10 +234,11 @@ if ($PSCmdlet.ShouldProcess($taskName, "Copy watchdog to $destination and regist
     if (!$sourceComplete -and !$targetComplete) { throw 'The hidden, logged launcher is incomplete. The task was not registered.' }
     $factorySource = Split-Path -Parent $PSScriptRoot
     $sweepFiles = @(Get-SweepFiles $factorySource)
-    # Checkout only after a successful fetch: an old FETCH_HEAD must never replace the last good runtime.
+    # Checkout only after a successful fetch. Never FETCH_HEAD: the rc slot's full fetch in this checkout can rewrite it between
+    # the two commands, and its first line is then some other branch (23 Dec: the runtime ran a 6-day-old branch and failed a slot).
     $gitLiteral = $git.Replace("'", "''")
     $runtimeLiteral = $runtime.Replace("'", "''")
-    $refreshCommand = "& '$gitLiteral' -C '$runtimeLiteral' fetch --quiet origin develop; if (`$LASTEXITCODE -eq 0) { & '$gitLiteral' -C '$runtimeLiteral' checkout --quiet --detach FETCH_HEAD }; exit `$LASTEXITCODE"
+    $refreshCommand = "& '$gitLiteral' -C '$runtimeLiteral' fetch --quiet origin develop; if (`$LASTEXITCODE -eq 0) { & '$gitLiteral' -C '$runtimeLiteral' checkout --quiet --detach refs/remotes/origin/develop }; exit `$LASTEXITCODE"
     # Later steps are best-effort; the hidden wrapper retains the watchdog's exit code.
     # --deps: Docker and the Home Stretch agent are restarted through Homestretch-AutoRedeploy; the app and the dashboard are reported.
     $depsList = 'docker,homestretch-agent,homestretch-app,factory-dashboard'

@@ -19,7 +19,8 @@ name: Fast gate
 #             nearly every merge). The promotion rebuilds and commits them once; check-dist runs there (ci.yml, release.yml).
 #             A cheap guard step fails a pull request that does change those folders (except a back-merge that makes them equal master's). See docs/pipeline/dist-on-promotion.md.
 #   lint      golangci-lint on the new code only. Advisory, like the lint step in ci.yml's linux-gates: not part of `build`.
-#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows, web and web-crlf passed.
+#   release-scripts  the release self-test, only when a file it depends on changed (BL-REV-03).
+#   fast-build  the gate: passes only when go, ci-tools, go-tests, go-tests-windows, web, web-crlf and release-scripts passed.
 # Not in this gate (it is in the full run on develop and on promotion): the race run, the exe build,
 # screenshots, the docs check, govulncheck, osv, the desktop shell. See "What the fast gate does not check" in the spec.
 # A push to develop runs the same job once to compile everything and save the Go cache, so pull requests start warm.
@@ -418,6 +419,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read # the current pull request text (docs/ci/PR-TEXT.md)
+      actions: read # the state of develop (tools/ci/develop-health.mjs)
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -482,6 +484,13 @@ jobs:
             export COMPLETENESS_GATE_CHANGE=1
           fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
+
+      - name: Develop is healthy, or this repairs it
+        # tools/ci/develop-health.mjs: a develop that stays red is repaired before more is merged on top of it.
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/ci/develop-health.mjs --pr-body-file "$RUNNER_TEMP/pr-body.md"
 
       - name: Pull request text (backlog id, reuse map, parity, attestation, owner citation)
         # tools/ci/pr-text.mjs runs every check that reads the pull request text and lists all problems at once (docs/ci/PR-TEXT.md).
@@ -748,11 +757,50 @@ jobs:
       - name: Go - lint (only code changed since develop)
         run: golangci-lint run --new-from-rev="origin/${GITHUB_BASE_REF}"
 
+  release-scripts:
+    # The release self-test used to run only after the merge (ci.yml, package-checks). On 20 Dec 2026 a change to a file it copies broke it, and
+    # develop stayed red for 21 hours. It runs here when a file it depends on changed; the job itself always runs, so the gate never waits for a skip.
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+
+      - name: Merge develop into the checkout (manual runs only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: bash tools/ci/fast-gate-merge-develop.sh
+
+      - name: Does this change touch what the release self-test uses?
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+          if grep -E '^(tools/(release|requirements|completeness)/|\.github/(release-notes-template\.md|workflows/fast-gate\.yml)$)' "$RUNNER_TEMP/changed.txt"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nothing the release self-test uses changed"
+          fi
+
+      - name: Set up Node
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+
+      - name: Release scripts - checksum self-test
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        shell: pwsh
+        run: ./tools/release/Test-Release.ps1
+
   fast-build:
     # The gate. Branch protection on develop asks for this name and nothing else.
     # Every job that judges the change is listed here (tools/ci/test-fast-gate-jobs.mjs holds that): a new one that is left out would not gate.
     # go-cover (a report) and lint (advisory) are not. Both Go test jobs skip pushes, so `skipped` is right there and only there.
-    needs: [go, ci-tools, go-tests, go-tests-windows, web, web-crlf]
+    needs: [go, ci-tools, go-tests, go-tests-windows, web, web-crlf, release-scripts]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -765,10 +813,11 @@ jobs:
           GO_TESTS_WINDOWS: ${{ needs.go-tests-windows.result }}
           WEB: ${{ needs.web.result }}
           WEB_CRLF: ${{ needs.web-crlf.result }}
+          RELEASE_SCRIPTS: ${{ needs.release-scripts.result }}
         run: |
-          echo "go=$GO ci-tools=$CI_TOOLS go-tests=$GO_TESTS go-tests-windows=$GO_TESTS_WINDOWS web=$WEB web-crlf=$WEB_CRLF"
+          echo "go=$GO ci-tools=$CI_TOOLS go-tests=$GO_TESTS go-tests-windows=$GO_TESTS_WINDOWS web=$WEB web-crlf=$WEB_CRLF release-scripts=$RELEASE_SCRIPTS"
           bad=""
-          for r in "go=$GO" "ci-tools=$CI_TOOLS" "web=$WEB" "web-crlf=$WEB_CRLF"; do
+          for r in "go=$GO" "ci-tools=$CI_TOOLS" "web=$WEB" "web-crlf=$WEB_CRLF" "release-scripts=$RELEASE_SCRIPTS"; do
             [ "${r#*=}" = "success" ] || bad="$bad $r"
           done
           if [ "$GO_TESTS" != "success" ] && { [ "$GO_TESTS" != "skipped" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; }; then bad="$bad go-tests=$GO_TESTS"; fi

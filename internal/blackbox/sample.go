@@ -105,6 +105,9 @@ type Sample struct {
 	// Mongo is the MongoDB on this PC: server figures; MongoOps its optional operation and slow counts.
 	Mongo    *MongoGroup    `json:"mongo,omitempty"`
 	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
+	// Services is the state of the watched Windows services this round: names, states, change times, restart counts and
+	// exit codes only (BL-1008, services_model.go).
+	Services *ServicesGroup `json:"services,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed

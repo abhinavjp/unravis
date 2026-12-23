@@ -62,11 +62,11 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   fs.copyFileSync(process.execPath,helper); fs.chmodSync(helper,0o755)
   const desktopFile=path.join(dir,'desktop.json'), lockLog=path.join(dir,'lock.jsonl')
   fs.writeFileSync(desktopFile,JSON.stringify({packages:[{package:'m/desktop',why:'fixture'},{package:'m/desktop2',why:'fixture'}]}))
-  const run = (packages, flags = [], extra = {}, stdin = false) => {
+  const run = (packages, flags = [], extra = {}, stdin = false, only = []) => {
     fs.writeFileSync(log, '')
     fs.writeFileSync(lockLog,'')
     const file = path.join(dir, 'packages.txt'); fs.writeFileSync(file, packages.join('\n'))
-    const r = spawnSync(process.execPath, ['tools/ci/go-test-run.mjs','--packages-file',stdin ? '-' : file,'--desktop-packages',desktopFile,'--',...flags], {
+    const r = spawnSync(process.execPath, ['tools/ci/go-test-run.mjs',...only,'--packages-file',stdin ? '-' : file,'--desktop-packages',desktopFile,'--',...flags], {
       encoding:'utf8', input:stdin ? packages.join('\n') : undefined,
       env:{...process.env, UNRAVIS_CI_EXCLUSIVE_CMD:'', PATH:dir+path.delimiter+process.env.PATH, NODE_OPTIONS:`--require "${fake.split(path.sep).join('/')}"`, ARG_LOG:log,EXCLUSIVE_LOG:lockLog,...extra}
     })
@@ -120,6 +120,16 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   r=run(['m/desktop','m/a']); assert.equal(r.status,0); assert.equal(fs.readFileSync(lockLog,'utf8'),''); assert.deepEqual(r.calls.at(-1).slice(-1),['m/desktop'])
   r=run(['m/fail','m/desktop'],[],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix,LOCK_BUSY:'1'})
   assert.equal(r.status,75); assert.match(r.stderr,/lock was not free in time/); assert.ok(!r.calls.some(a=>a.includes('m/desktop')))
+  // --only: the two halves together run every package once, and only the desktop half takes the lock (BL-1257).
+  const mixed=['m/desktop',...parts,'m/a','m/desktop2'], half=(o,p=mixed,x={})=>run(p,['-json'],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix,...x},false,['--only',o])
+  r=half('ordinary',mixed,{LOCK_BUSY:'1'}); assert.equal(r.status,0,r.stderr); assert.equal(fs.readFileSync(lockLog,'utf8'),'')
+  assert.deepEqual(r.calls.filter(a=>!a.includes('-list')).map(a=>a.find(x=>x.startsWith('m/'))),['m/a','m/split','m/split'])
+  r=half('desktop'); assert.equal(r.status,0,r.stderr); assert.deepEqual(r.calls,[['test','-json','m/desktop','m/desktop2']])
+  assert.equal(fs.readFileSync(lockLog,'utf8').trim().split('\n').length,1)
+  assert.equal(half('desktop',mixed,{LOCK_BUSY:'1'}).status,75)
+  r=half('desktop',['m/a']); assert.equal(r.status,0); assert.deepEqual(r.calls,[]); assert.equal(fs.readFileSync(lockLog,'utf8'),'')
+  r=half('ordinary',['m/desktop']); assert.equal(r.status,0); assert.deepEqual(r.calls,[])
+  assert.equal(half('both').status,2)
   assert.equal(run(['m/desktop@1/2']).status,2,'desktop parts rejected before listing')
   const cover=path.join(dir,'desktop.cover')
   r=run(['m/desktop','m/a',...parts],[`-coverprofile=${cover}`],{UNRAVIS_CI_EXCLUSIVE_CMD:prefix})

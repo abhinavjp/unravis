@@ -288,6 +288,32 @@ test('trigger: starts the existing task once per new green commit, within cooldo
   w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the window rolls');
 });
 
+test('trigger: a slot whose own tool broke gets one more try per commit; a refusal does not', async (t) => {
+  const w = world(t, { tagAgeH: 3, commits: ['product'] });
+  w.auto(); w.ghGreen = git(w.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0];
+  const broke = 'rolling scope could not run (tools/release/rc-roll.mjs ensure): }  Node.js v22\nrelease scope is not reconciled: x';
+  const slot = (reason, at = w.now) => w.status({ outcome: 'failed', reason, repeats: 1, gSha: w.ghGreen, at: iso(at) });
+  // a gate said no, also when a later line mentions a broken tool
+  slot('release scope is not reconciled: x\nrolling scope could not run', w.now - HOUR); await w.pass(); assert.equal(w.executed.length, 0, 'a refusal waits for a new commit');
+  slot(broke); await w.pass(); assert.equal(w.executed.length, 0, 'not straight away');
+  w.now += 21 * MIN; const r = await w.pass(); assert.equal(w.executed.length, 1); assert.match(r.actions.at(-1).result, /tool-failed/u);
+  // it broke again on the same commit: no loop
+  slot(broke); w.now += HOUR; await w.pass(); assert.equal(w.executed.length, 1, 'once per commit');
+  // it stopped before it had a commit: once in 24 h, and the two failures taking turns do not make each other look new
+  const early = () => w.status({ outcome: 'failed', reason: 'gh run list gave unreadable output', repeats: 1, gSha: '', at: iso(w.now) });
+  early(); w.now += HOUR; await w.pass(); assert.equal(w.triggerState().starts.at(-1).reason, 'new-green-sha', 'the green commit it never saw comes first');
+  early(); w.now += HOUR; await w.pass(); assert.equal(w.executed.length, 3); assert.equal(w.triggerState().starts.at(-1).reason, 'tool-failed');
+  early(); w.now += HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'not twice in 24 h');
+  slot(broke); w.now += HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the same commit again after another failure');
+  early(); w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 4, 'a day later');
+  // a status without a readable time says nothing about the cooldown
+  w.status({ outcome: 'failed', reason: broke, repeats: 1, gSha: 'f'.repeat(40), at: 'x' }); w.ghGreen = 'f'.repeat(40);
+  w.now += HOUR; await w.pass(); assert.equal(w.executed.length, 4, 'no readable time');
+  // the wording is the slot's own
+  const ps = fs.readFileSync(new URL('../../release/Invoke-RcSlot.ps1', import.meta.url), 'utf8');
+  for (const text of ["'rolling scope could not run (", "'gh run list gave unreadable output'", "'gh pr list gave unreadable output'"]) assert.ok(ps.includes(text), text);
+});
+
 test('trigger: a superseded packet waits out the refusal cooldown (60 min, as rc-cadence), then one start', async (t) => {
   assert.equal(SUPERSEDE_COOLDOWN, REFUSAL_COOLDOWN_MS, 'the one-shot start must not be spent before the slot may freeze the same commit again');
   const w2 = world(t, { tagAgeH: 3, commits: ['product'] });
