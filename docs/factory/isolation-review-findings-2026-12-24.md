@@ -82,3 +82,16 @@ The merge-commit finding is closed. The second review did not approve and found 
 | Low | UTF-16 text after the first 8 KB passed the scan | A patch holding NUL or undecodable bytes is refused |
 
 Also closed: links and submodules, secrets in file names, commit messages and other commit headers. The review now also covers `dispatch.mjs` (the secret pattern) and `packets.mjs`.
+
+## Third review, 24 December, and what was changed
+All four findings of the second review are closed. The third review did not approve and found two more ways past the check; each now has a test.
+
+| Severity | Finding | Change |
+|---|---|---|
+| Medium | A `.lfsconfig` passed: checking the branch out would make git-lfs contact a server the worker chose | `.lfsconfig` is refused in any folder |
+| Low | A commit that names another text encoding hid a secret in its message | The commit record is read as the bytes that are pushed, and refused when it is not UTF-8 |
+| Low | Settings of other tools passed (`.codex`, `.cursor`, `GEMINI.md`, `.vscode`, `.husky`) | Refused in any folder |
+
+What the secret check is for: it stops accidental leaks. A worker that wants to leak a value can split it over two lines, and no pattern finds that; the worker account has no secrets to leak.
+
+Known cost: of 95 earlier pull requests without merge commits or blocked paths, 19 would be refused, 10 for ordinary text such as `key :=` and 9 for lines over 16 KB (mostly `followups.golden`). This fails safe. Make the reason name the file and line before the worker is switched on.
