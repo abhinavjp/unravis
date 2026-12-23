@@ -311,7 +311,7 @@ node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs
 memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
 if [ "$bad_t" = 0 ]; then
   : >"$tmp/t.out"
-  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
+  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; if grep -q '^Failed commands:' "$tmp/t.out"; then sed -n '/^Failed commands:/,$p' "$tmp/t.out"; else tail -40 "$tmp/t.out"; fi; }
 fi
 [ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
 pp_end

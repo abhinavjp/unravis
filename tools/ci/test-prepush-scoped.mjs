@@ -9,10 +9,19 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const gitBash = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'bin', 'bash.exe');
 const bash = process.platform === 'win32' && fs.existsSync(gitBash) ? gitBash : 'bash';
-const SCOPED_LIMIT_SECS = 10;
-function fixture(selection, { behind = false, fail = false, sleep = false, leak = false, inherited = '', realImpact = false, impactFails = false } = {}) {
+// The time limit under test starts with the gate, and the fixture has to reach step 7 inside it. How long that takes depends on what else the
+// PC does, so a run that never got there is tried again with more time; a gate that ignores its limit still fails (the sleep outlives them all).
+const SCOPED_LIMITS_SECS = [10, 40, 160];
+function fixture(selection, options = {}) {
+  if (!options.sleep) return fixtureOnce(selection, options);
+  for (const limit of SCOPED_LIMITS_SECS) {
+    const got = fixtureOnce(selection, { ...options, limit });
+    if (got.running || limit === SCOPED_LIMITS_SECS.at(-1)) return got;
+  }
+}
+function fixtureOnce(selection, { limit = 0, behind = false, fail = false, sleep = false, leak = false, inherited = '', realImpact = false, impactFails = false } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scoped-prepush-'));
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|GITHUB_|PREPUSH_|BASH_ENV$|ENV$)/i.test(k))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'none'), GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid', BASH_ENV: path.join(dir, 'runner.sh').replaceAll('\\', '/'), LOCALAPPDATA: path.join(dir, 'state'), PREPUSH_SCOPED_CHILD: inherited, ...(sleep ? { PREPUSH_SCOPED_LIMIT_SECS: String(SCOPED_LIMIT_SECS) } : {}) };
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|GITHUB_|PREPUSH_|BASH_ENV$|ENV$)/i.test(k))), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(dir, 'none'), GIT_AUTHOR_NAME: 'Test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'Test', GIT_COMMITTER_EMAIL: 'test@example.invalid', BASH_ENV: path.join(dir, 'runner.sh').replaceAll('\\', '/'), LOCALAPPDATA: path.join(dir, 'state'), PREPUSH_SCOPED_CHILD: inherited, ...(sleep ? { PREPUSH_SCOPED_LIMIT_SECS: String(limit) } : {}) };
   const git = (...args) => execFileSync('git', args, { cwd: dir, env, stdio: 'ignore' });
   const write = (file, data) => { const target = path.join(dir, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, data); };
   git('init', '-q');
@@ -49,7 +58,7 @@ if (args.includes('--base')) {
 }
 go() {
   printf 'go %s\\n' "$*" >> calls
-  ${sleep ? `if [ "$1" = vet ]; then cp .git/factory/gate-result.json .git/running.json; ${leak ? '(trap "" TERM; exec sleep 30) & echo $! >.git/leaked-pid;' : ''} sleep 30; fi` : ':'}
+  ${sleep ? `if [ "$1" = vet ]; then cp .git/factory/gate-result.json .git/running.json; ${leak ? '(trap "" TERM; exec sleep 600) & echo $! >.git/leaked-pid;' : ''} sleep 600; fi` : ':'}
   ${fail ? 'if [ "$1" = vet ]; then return 1; fi' : ':'}
 }
 uname() { printf 'Linux\\n'; }
@@ -69,7 +78,7 @@ golangci-lint() { printf 'golangci-lint %s\\n' "$*" >> calls; }
     const outFd = fs.openSync(out, 'w'), errFd = fs.openSync(err, 'w');
     let run;
     try {
-      run = spawnSync(bash, ['tools/ci/prepush.sh', '--scoped', '--base', 'base', '--no-fetch'], { cwd: dir, env, encoding: 'utf8', timeout: (SCOPED_LIMIT_SECS + 25) * 1000, stdio: ['ignore', outFd, errFd] });
+      run = spawnSync(bash, ['tools/ci/prepush.sh', '--scoped', '--base', 'base', '--no-fetch'], { cwd: dir, env, encoding: 'utf8', timeout: (limit + 180) * 1000, stdio: ['ignore', outFd, errFd] });
     } finally {
       fs.closeSync(outFd); fs.closeSync(errFd);
     }
@@ -77,9 +86,9 @@ golangci-lint() { printf 'golangci-lint %s\\n' "$*" >> calls; }
     const result = JSON.parse(fs.readFileSync(path.join(dir, '.git/factory/gate-result.json'), 'utf8'));
     const calls = fs.existsSync(path.join(dir, 'calls')) ? fs.readFileSync(path.join(dir, 'calls'), 'utf8') : '';
     const syncCalls = fs.existsSync(path.join(dir, 'sync-calls')) ? fs.readFileSync(path.join(dir, 'sync-calls'), 'utf8') : '';
-    const running = sleep ? JSON.parse(fs.readFileSync(path.join(dir, '.git/running.json'), 'utf8')) : null;
+    const running = fs.existsSync(path.join(dir, '.git/running.json')) ? JSON.parse(fs.readFileSync(path.join(dir, '.git/running.json'), 'utf8')) : null;
     const otherHookRan = fs.existsSync(path.join(dir, '.git/other-hook-ran'));
-    return { run, result, calls, syncCalls, running, otherHookRan, elapsed: Date.now() - start };
+    return { run, result, calls, syncCalls, running, otherHookRan, limit, elapsed: Date.now() - start };
   } finally {
     const leaked = path.join(dir, '.git/leaked-pid');
     if (fs.existsSync(leaked)) spawnSync(bash, ['-c', 'kill -KILL "$1" 2>/dev/null', 'bash', fs.readFileSync(leaked, 'utf8').trim()]);
@@ -170,12 +179,13 @@ test('scoped-time-limit-default-and-upper-bound', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
 });
 test('scoped-timeout-closes-leaked-logs-and-writes-result', () => {
-  const { run: command, result, elapsed } = fixture(selection, { sleep: true, leak: true });
+  const { run: command, result, elapsed, limit } = fixture(selection, { sleep: true, leak: true });
   assert.equal(command.status, 124, `${command.stdout}\n${command.stderr}`);
   assert.equal(result.reason, 'ended-early');
   assert.notEqual(result.verdict, 'pass');
   assert.equal(result.steps.find((s) => s.id === '7').status, 'ended-early');
-  assert.ok(elapsed < SCOPED_LIMIT_SECS * 1000 + 5000, `gate and cleanup took too long: ${elapsed}ms`);
+  // The leaked child lives for ten minutes: waiting for it would take far longer than this.
+  assert.ok(elapsed < (limit + 120) * 1000, `gate and cleanup took too long: ${elapsed}ms`);
 });
 test('scoped-records-impact-and-regression-facts', () => {
   const { result, otherHookRan } = run();

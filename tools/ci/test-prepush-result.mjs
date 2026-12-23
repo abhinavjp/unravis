@@ -11,6 +11,9 @@ const source = fileURLToPath(new URL('../../', import.meta.url));
 const gitBash = path.join(process.env.ProgramFiles ?? 'C:/Program Files', 'Git', 'bin', 'bash.exe');
 const bash = process.platform === 'win32' && fs.existsSync(gitBash) ? gitBash : 'bash';
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'));
+// Only a hang may reach this. On a PC that runs several gates one fixture gate takes far longer than the few seconds it takes alone, so a
+// limit near the normal time fails on load and says nothing about the gate (it stopped four branches on 23 Dec 2026).
+const HANG_LIMIT_MS = 180000;
 let scratch, seed, env, goRepo;
 
 function git(cwd, ...args) {
@@ -110,7 +113,7 @@ function clone(name, { go = false, empty = false } = {}) {
   };
 }
 
-async function run(repo, { scenario = '', args = [], cwd = repo.cwd, code = 0, timeout = 30000 } = {}) {
+async function run(repo, { scenario = '', args = [], cwd = repo.cwd, code = 0, timeout = HANG_LIMIT_MS } = {}) {
   const script = cwd === repo.cwd ? 'tools/ci/prepush.sh' : path.join(repo.cwd, 'tools/ci/prepush.sh');
   fs.rmSync(path.join(repo.cwd, 'sync-result.json'), { force: true });
   // Measure the script exit even if a descendant still has the console descriptors open.
@@ -405,11 +408,12 @@ describe('Prepush results', { concurrency: 6 }, () => {
   test('leaked-post-hook-output-does-not-hold-up-the-gate', async () => {
     const repo = clone('leaked output');
     const started = path.join(repo.cwd, '.git', 'leaked-sleep');
-    write(repo.cwd, 'tools/ci/prepush-post/leak.sh', '#!/usr/bin/env bash\n(sleep 30 & echo "$!" >.git/leaked-sleep)\necho "leaked output fixture"\n', 0o755);
+    write(repo.cwd, 'tools/ci/prepush-post/leak.sh', '#!/usr/bin/env bash\n(sleep 600 & echo "$!" >.git/leaked-sleep)\necho "leaked output fixture"\n', 0o755);
     try {
-      const { result, endedAt } = await run(repo, { timeout: 15000 });
+      const { result, endedAt } = await run(repo);
       const elapsed = endedAt - fs.statSync(started).mtimeMs;
-      assert.ok(elapsed < 6500, `gate took ${elapsed} ms to finish after the hook leaked a child`);
+      // The leaked child lives for ten minutes: a gate that waited for it could not end anywhere near this.
+      assert.ok(elapsed < 120000, `gate took ${elapsed} ms to finish after the hook leaked a child`);
       assert.equal(result.verdict, 'pass');
       assert.equal(step(result, 'post/leak.sh').status, 'ok');
     } finally {
