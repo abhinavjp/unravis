@@ -25,6 +25,7 @@ You name a log by its **kind**. You never give a path, a file name or a pattern;
 | `crash` | finished crash reports; raw files still being written are never read | the person |
 | `setup` | the installer's logs | the person |
 | `blackbox` | the recorder's own notes and errors | the person, as far as the folder allows |
+| `factory` | the unattended factory tasks' logs, one file per task (the file name is the task; pick one with `--file`) | the person |
 | `ops-audit` | the reader's hash-chained audit of every `ops` call | administrators and SYSTEM, `unravis ops logs` only |
 | `keeper-audit` | the key keeper's audit log | administrators, SYSTEM and the keeper account, `unravis ops logs` only |
 
