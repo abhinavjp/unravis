@@ -384,12 +384,9 @@ func (w *procWorker) Wait() error           { return w.cmd.Wait() }
 func (w *procWorker) Mode() string          { return ModeLPAC }
 func (w *procWorker) SHA256() string        { return strings.Repeat("ab", 32) }
 
-// Real JavaScript in the real worker, over the real tools on the demo data and a real sealed case: random numbers, the clock and two calls
-// at once come back the same; a script that measures time does not, and the answer says so.
-func TestReplayRealScripts(t *testing.T) {
-	if testing.Short() {
-		t.Skip("builds the worker")
-	}
+// realWorker makes the broker of the test run scripts in the real worker, built here.
+func (e *env) realWorker(t *testing.T) {
+	t.Helper()
 	exe := filepath.Join(t.TempDir(), "worker")
 	if runtime.GOOS == "windows" {
 		exe += ".exe"
@@ -399,8 +396,17 @@ func TestReplayRealScripts(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
-	e := newEnv(t, nil)
 	e.b.cfg.Spawner, e.b.cfg.RequiredMitigations, e.b.helloWait = procSpawner{exe}, nil, HelloTimeout
+}
+
+// Real JavaScript in the real worker, over the real tools on the demo data and a real sealed case: random numbers, the clock and two calls
+// at once come back the same; a script that measures time does not, and the answer says so.
+func TestReplayRealScripts(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds the worker")
+	}
+	e := newEnv(t, nil)
+	e.realWorker(t)
 	for _, c := range []struct {
 		name, code string
 		same       bool
