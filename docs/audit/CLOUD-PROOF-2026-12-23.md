@@ -15,7 +15,9 @@ Everything in PR #1364 (the check on the owner's PC), and anything that needs th
 
 ## Result of the first batch
 
-Ticked (CI, test and guard items only; the proof for each is on its backlog line): BL-441a, BL-441b, BL-957, BL-958, BL-CMPL-3, BL-974, RV-CI-2, BL-719, BBCK-13, FID-1, FID-3.
+Ticked (CI, test and guard items only; the proof for each is on its backlog line): BL-441a, BL-441b, BL-957, BL-958, BL-CMPL-3, BL-974, RV-CI-2, BL-719, BBCK-13, FID-1, FID-2, FID-3.
+
+FID-2 was first left open in the belief that no pull request workflow ran the sign-off check. That was wrong: ci-tools runs it through tools/ci/pr-text.mjs. The real gap, only two registered screens, is BL-1290.
 
 BL-441a, BL-441b, BL-CMPL-3, BL-974, RV-CI-2 and BL-719 gained the `guard` tag: each is a test or CI check, not shipped product.
 
@@ -23,6 +25,5 @@ BL-441a, BL-441b, BL-CMPL-3, BL-974, RV-CI-2 and BL-719 gained the `guard` tag: 
 
 - Cases and saved connections are unavailable in a Linux build, so items that need them (for example RV-SRV-1, RV-SRV-4, RV-DAT-4, RV-DAT-5) cannot be run through the product here.
 - BL-033: the field probe removes the four payload and header fields on the server, but other values and copies of header maps still reach the app, so the item's "nothing leaves the server" is not fully met.
-- FID-2: no pull request workflow runs tools/ci/check-fidelity-attest.mjs (prepush and the release preflight do), so a pull request pushed from the cloud is not failed by it.
 - BBMX-2: its own text says it stays open until the allow list is empty; it has 16 entries.
 - Develop CI: two of the last 100 push runs (51253783560, 51215238382) were cancelled inside Go test shard 1.
