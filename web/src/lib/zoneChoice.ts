@@ -9,7 +9,7 @@ import { hostNeed } from './fileKinds';
  */
 
 /** The part of a host entry this module reads. The full entry is `HostEntry` in cases.ts. */
-export interface HostRef { label: string; tz: string }
+export interface HostRef { label: string; tz: string; aliases?: readonly string[] }
 
 /** The server's limit for a label, in bytes (internal/hosts). */
 export const MAX_HOST_LABEL = 253;
@@ -105,14 +105,14 @@ export function hostProblem(kind: string, host: string, entries: readonly HostRe
   const label = host.trim();
   if (label === '') return need === 'optional' ? '' : 'pick';
   if (entries === null) return '';
-  const entry = entries.find((item) => item.label === label);
+  const entry = findListedHost(label, entries);
   if (!entry) return 'gone';
   if (need === 'host-tz' && entry.tz.trim() === '') return 'no-zone';
   return '';
 }
 
 /** The time zone saved for a label, or ''. */
-export const zoneOf = (label: string, entries: readonly HostRef[] | null): string => entries?.find((entry) => entry.label === label)?.tz.trim() ?? '';
+export const zoneOf = (label: string, entries: readonly HostRef[] | null): string => findListedHost(label.trim(), entries)?.tz.trim() ?? '';
 
 /** The zones offered first on a card that asks for one. A person can still pick any other zone offered by the suggestion. */
 export const COMMON_ZONES: readonly string[] = ['UTC', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'Asia/Dubai', 'Asia/Kolkata', 'Asia/Tokyo', 'Australia/Sydney'];
@@ -125,8 +125,7 @@ export type ZoneSource = 'listed' | 'case' | 'none';
  * else none. A zone is never guessed beyond these two, so a wrong one cannot slip in unseen.
  */
 export function suggestZone(name: string, entries: readonly HostRef[] | null, caseZone: string): { zone: string; source: ZoneSource } {
-  const wanted = name.trim().toLowerCase();
-  const listed = wanted === '' ? '' : (entries?.find((entry) => entry.label.toLowerCase() === wanted)?.tz.trim() ?? '');
+  const listed = name.trim() === '' ? '' : (findListedHost(name.trim(), entries)?.tz.trim() ?? '');
   if (listed !== '' && zoneNameProblem(listed) === '') return { zone: listed, source: 'listed' };
   const fallback = (caseZone ?? '').trim();
   if (fallback !== '' && zoneNameProblem(fallback) === '') return { zone: fallback, source: 'case' };

@@ -4,7 +4,7 @@
   import { labelProblemText, saveFailCode, saveFailText, zoneProblemText } from '../../copy/zoneChoiceCopy';
   import { hostsView, loadHosts, saveHost, saveHostZone } from '../../wizardHosts.svelte';
   import type { SaveHostResult } from '../../wizardHosts.svelte';
-  import { COMMON_ZONES, labelProblem, suggestZone, zoneNameProblem } from '../../zoneChoice';
+  import { findListedHost, COMMON_ZONES, labelProblem, suggestZone, zoneNameProblem } from '../../zoneChoice';
 
   // One guided fix card per server name (Check step, wireframe fixCardA and fixCardB). Open: add the computer and accept its files, leave the
   // files out, or add every missing server at once. A kind that writes its computer's own clock (`needsZone`) also asks for the name and the
@@ -53,7 +53,7 @@
   let allEl = $state<HTMLInputElement>();
 
   const name = $derived((typedName ?? serverName).trim());
-  const listedEntry = $derived(hostsView.entries?.find((entry) => entry.label.toLowerCase() === name.toLowerCase()) ?? null);
+  const listedEntry = $derived(findListedHost(name, hostsView.entries) ?? null);
   const suggestion = $derived(suggestZone(name, hostsView.entries, suggestedZone));
   const zone = $derived(typedZone ?? suggestion.zone);
   const zones = $derived(zone === '' || COMMON_ZONES.includes(zone) ? COMMON_ZONES : [...COMMON_ZONES, zone]);

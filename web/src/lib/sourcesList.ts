@@ -1,6 +1,7 @@
 import { fileKindLabel } from './copy/fileKindsCopy';
 import { isCatalogKind, timeZoneRule } from './fileKinds';
 import { cleanTag, LABEL_MAX } from './wizardSources';
+import { findListedHost } from './zoneChoice';
 import type { HostRef } from './zoneChoice';
 
 /**
@@ -43,7 +44,7 @@ export function tzOfImport(rec: Pick<ListImport, 'importer' | 'tzRule' | 'hostLa
     default: {
       if (host === '') return { state: 'needs-check', why: 'no-host', zone: '', host };
       if (hosts === null) return { state: 'known', why: 'host', zone: '', host };
-      const entry = hosts.find((item) => item.label === host);
+      const entry = findListedHost(host, hosts);
       if (!entry) return { state: 'needs-check', why: 'host-gone', zone: '', host };
       if (entry.tz.trim() === '') return { state: 'needs-check', why: 'no-zone', zone: '', host };
       return { state: 'known', why: 'host', zone: entry.tz.trim(), host };
