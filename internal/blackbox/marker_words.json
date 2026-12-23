@@ -1,0 +1,61 @@
+{
+ "restart": {
+  "after-stop": "The earlier run had stopped cleanly. Nothing for you to do.",
+  "after-crash": "The earlier run did not stop cleanly (power cut or forced close)."
+ },
+ "cause": {
+  "collect-failed": "the Windows counters could not be read",
+  "host-slow": "reading this PC took too long",
+  "host-busy": "an earlier reading of this PC was still running",
+  "write-failed": "the sample could not be written",
+  "permission-denied": "permission was denied",
+  "disk-full": "the drive is full"
+ },
+ "held": {
+  "own-cpu": "The recorder held back this reading. It had reached its processor limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.",
+  "read-cap": "The recorder held back this reading. It had reached its limit for how much it reads at once. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.",
+  "own-heap": "The recorder held back this reading. It had reached its memory limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.",
+  "own-private": "The recorder held back this reading. It had reached its memory limit. The main readings (processor, memory, disk, network) carried on. Nothing for you to do.",
+  "still-running": "The recorder held back this reading while the previous one was still running. Nothing for you to do.",
+  "failing": "The recorder skipped this reading after three failures. It tries again by itself. The main readings (processor, memory, disk, network) carried on. Nothing for you to do now."
+ },
+ "parts": {
+  "host": "Machine",
+  "diskCpu": "Disks and processor detail",
+  "memPressure": "Memory pressure",
+  "vm": "Virtual machine",
+  "tcp": "Network (TCP)",
+  "events": "Windows events",
+  "redis": "Redis",
+  "mongo": "MongoDB",
+  "mongoOps": "MongoDB: slow work",
+  "sqlHost": "SQL Server",
+  "sqlDmv": "SQL Server: deeper checks",
+  "facts": "Server details",
+  "paths": "Log and settings file locations",
+  "sqlLog": "SQL Server error log",
+  "proc10": "Watched programs’ processor and memory",
+  "procIO": "Watched program activity",
+  "aspnet": "Web app readings",
+  "clr": "Windows program readings",
+  "iis": "Web server processes",
+  "http": "Waiting web requests",
+  "extraCounters": "Extra Windows readings"
+ },
+ "text": {
+  "diagStopped": "Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again.",
+  "diagResumed": "The recorder can write to the file diagnostics.log in the recordings folder again.",
+  "latestCause": "Latest cause: ",
+  "noReading": " had no reading of this PC since the last note.",
+  "failedSince": " failed since the last note.",
+  "slowFor": "It was slow for ",
+  "failedFor": "It failed for ",
+  "backToNormal": ", then was back to normal.",
+  "workedAgain": ", then worked again.",
+  "crashOne": "A crash file was saved",
+  "crashMany": " crash files were saved",
+  "crashWhere": " in the \"crash\" folder inside the recordings folder. Keep it: it shows what the recorder was doing when it stopped.",
+  "heldBack": "Held back: ",
+  "scheduled": " is read less often, by design"
+ }
+}
