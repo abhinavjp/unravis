@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open charts: choose any time range (prototype)</title>
+<style>
+:root{--bg:#050807;--surface:#0a0f0d;--surface-2:#101714;--line:#1a2621;--control:#6b8478;--text:#eef3f1;--text-2:#93a39b;--accent:#3fd6b0;--on-accent:#04140f;--warn:#e3b341;--bad:#ff8a7a}
+:root[data-theme=light]{--bg:#f4f7f5;--surface:#fff;--surface-2:#eaf0ed;--line:#d5dfda;--control:#66796f;--text:#10201a;--text-2:#4d5f56;--accent:#0b7a5e;--on-accent:#fff;--warn:#855d00;--bad:#b3261e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,"Segoe UI",sans-serif;padding:16px 20px 90px}
+h1{font-size:18px;margin:0 0 12px}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--surface);border:1px solid var(--control);border-radius:6px;padding:5px 11px;cursor:pointer;min-height:32px}
+button:hover{background:var(--surface-2)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.seg{display:inline-flex;flex-wrap:wrap}
+.seg button{border-radius:0;margin-left:-1px}.seg button:first-child{border-radius:6px 0 0 6px;margin:0}.seg button:last-child{border-radius:0 6px 6px 0}
+button[aria-pressed=true],button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.bar{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.custom{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin-top:10px;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+label{display:grid;gap:4px;color:var(--text-2);font-size:12px}
+input[type=datetime-local]{background:var(--surface-2);border:1px solid var(--control);border-radius:6px;padding:5px 8px;color:var(--text);font-size:14px}
+[data-theme=dark] input{color-scheme:dark}
+.tz{color:var(--text-2);font-size:12px;padding-bottom:8px}
+.note{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 12px;border:1px solid var(--warn);border-radius:8px}
+.note b{color:var(--warn)}.note.bad{border-color:var(--bad)}.note.bad b{color:var(--bad)}
+.err{color:var(--bad);width:100%;margin:0}
+.main{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;margin-top:14px}
+@media(max-width:800px){.main{grid-template-columns:1fr}}
+.side,.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px}
+.side label{display:flex;gap:8px;font-size:14px;color:var(--text);padding:5px 0}
+.head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.muted{color:var(--text-2)}
+svg{display:block;width:100%;touch-action:none}
+svg text{fill:var(--text-2);font-size:11px}
+.strip{display:flex;height:14px;margin:4px 0 0 40px;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
+.key{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0 0 40px;font-size:12px;color:var(--text-2)}
+.key i{display:inline-block;width:12px;height:10px;margin-right:5px;border:1px solid var(--line)}
+.data{background:var(--text-2)}
+.sr{position:fixed;left:0;top:0;opacity:0;pointer-events:none;margin:0}
+.never{background:repeating-linear-gradient(45deg,var(--control) 0 2px,transparent 2px 7px)}
+.expired{background:repeating-linear-gradient(90deg,var(--control) 0 2px,transparent 2px 7px)}
+.unread{background:repeating-linear-gradient(-45deg,var(--warn) 0 3px,transparent 3px 8px)}
+progress{width:260px;accent-color:var(--accent)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.proto{position:fixed;left:0;right:0;bottom:0;background:var(--surface-2);border-top:2px dashed var(--control);padding:8px 20px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:12px}
+.proto select{background:var(--surface);border:1px solid var(--control);border-radius:6px;padding:4px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>Blackbox charts</h1>
+<div class="bar">
+  <div class="seg" id="presets" role="group" aria-label="Time range"></div>
+  <div class="seg" id="views" role="group" aria-label="View"></div>
+  <div class="seg" role="group" aria-label="Scale"><button data-scale="lin">Normal</button><button data-scale="log">Log</button></div>
+  <button id="back" hidden>Back to previous range</button>
+</div>
+<form class="custom" id="custom" hidden novalidate>
+  <label>From<input type="datetime-local" id="from" max="9999-12-31T23:59" required></label>
+  <label>To<input type="datetime-local" id="to" max="9999-12-31T23:59" required></label>
+  <span class="tz" id="tz"></span>
+  <button class="primary" type="submit">Show this range</button>
+  <button type="button" id="close">Close</button>
+  <div id="inlinewarn"></div>
+  <p class="err" id="err" role="alert" hidden></p>
+</form>
+<div id="notes"></div>
+<p class="sr" id="status" role="status"></p>
+<div class="main">
+  <aside class="side" aria-label="Counters"><strong>Counters</strong>
+    <label><input type="checkbox" data-c="1" checked>Processor %</label>
+    <label><input type="checkbox" data-c="2" checked>Memory committed %</label>
+    <label><input type="checkbox" data-c="3">Disk delay, ms</label>
+  </aside>
+  <section class="panel">
+    <div class="head"><strong id="title" tabindex="-1"></strong><span class="muted" id="read"></span></div>
+    <div id="body"></div>
+  </section>
+</div>
+<div class="proto" role="region" aria-label="Prototype controls, not part of the app">
+  <strong>Prototype controls (not part of the app)</strong>
+  <label>Situation <select id="sit">
+    <option value="real">Real: last 7 days</option>
+    <option value="older">Real: pick 15 days</option>
+    <option value="before">Real: before recording began</option>
+    <option value="cut">Simulated: long read stops early</option>
+    <option value="loading">Simulated: long read in progress</option>
+    <option value="order">From later than To</option>
+  </select></label>
+  <label>Long read <select id="p1"><option value="a">A: draw as it arrives</option><option value="b">B: wait, then draw</option></select></label>
+  <label>Warning <select id="p2"><option value="a">A: below toolbar, with coverage strip</option><option value="b">B: inside date boxes, shading only</option></select></label>
+  <button id="theme">Light / dark</button>
+</div>
+<script>
+const D = /*DATA*/null;
+const H = 36e5, DAY = 24*H, $ = s => document.querySelector(s);
+const NOW = D.last, FIRST = D.first;
+const PRE = [['15m','Last 15 min',H/4],['1h','Last hour',H],['6h','Last 6 hours',6*H],['24h','Last 24 hours',DAY],['7d','Last 7 days',7*DAY],['custom','Custom',0]];
+const VIEWS = [['charts','Charts'],['happened','What happened'],['latest','Latest compared'],['all','Everything']];
+const NAMES = {1:'Processor %',2:'Memory committed %',3:'Disk delay, ms'};
+const S = {preset:'7d',from:NOW-7*DAY,to:NOW,view:'charts',scale:'lin',p1:'a',p2:'a',unreadTo:0,loading:0,hist:[]};
+const fmt = t => new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',...(new Date(t).getFullYear()!==new Date(NOW).getFullYear()&&{year:'numeric'}),hour:'2-digit',minute:'2-digit'});
+const local = t => new Date(t - new Date(t).getTimezoneOffset()*6e4).toISOString().slice(0,16);
+$('#tz').textContent = 'Times are in ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+for (const [id,t] of PRE) $('#presets').insertAdjacentHTML('beforeend',`<button data-preset="${id}">${t}</button>`);
+for (const [id,t] of VIEWS) $('#views').insertAdjacentHTML('beforeend',`<button data-view="${id}">${t}</button>`);
+
+function warning(from,to){
+  if (from >= FIRST - 6e4) return '';
+  const none = to <= FIRST;
+  return `<b>${none?'No recording for this range.':'Part of this range has no recording.'}</b><span>Oldest saved reading: ${fmt(FIRST)}. Older recordings are deleted after ${D.keepDays} days.</span>`
+    + `<button type="button" data-fit>Start at oldest reading</button><button type="button" data-settings>Keep recordings longer from now on</button>${S.settings?'<span>In the app this opens "Days to keep" on the Blackbox status screen, with a way back here. It cannot bring back older days.</span>':''}`;
+}
+function notes(){
+  const open = !$('#custom').hidden, tf = Date.parse($('#from').value), tt = Date.parse($('#to').value);
+  const w = (S.p2==='b' && open && tf < tt && warning(tf,tt)) || warning(S.from,S.to); let n = '';
+  const rest = !S.loading && S.unreadTo > Math.max(S.from,FIRST) ? `<b>Older part not loaded yet.</b><span>${fmt(Math.max(S.from,FIRST))} to ${fmt(S.unreadTo)} is saved but not loaded.</span><button data-rest>Load the rest</button>` : '';
+  const inline = w && S.p2==='b' && open;
+  $('#inlinewarn').innerHTML = inline ? `<div class="note">${w}</div>` : '';
+  if (rest || (w && !inline)) n += `<div class="note">${rest}${rest && w && !inline ? '<span style="flex-basis:100%"></span>' : ''}${inline ? '' : w}</div>`;
+  if (S.loading) n += `<div class="note"><b>Loading ${fmt(S.from)} to ${fmt(S.to)}</b><progress aria-label="Loading progress" value="${S.loading}" max="7"></progress><span>Loaded ${S.loading} of 7 recorded days, newest first</span><button data-stop>Stop loading</button></div>`;
+  if (S.done) n += '<div class="note">All saved readings for this range are loaded.</div>';
+  $('#notes').innerHTML = n;
+}
+function say(){
+  const warned = warning(S.from,S.to) ? (S.to <= FIRST ? ' No recording for this range.' : ' Part of this range has no recording.') : '';
+  const t = S.settings ? 'In the app this opens Days to keep on the Blackbox status screen.' : S.loading ? 'Loading started' : `Showing ${fmt(S.from)} to ${fmt(S.to)}. ${$('#read').textContent}.${warned}`;
+  if ($('#status').textContent !== t) $('#status').textContent = t;
+}
+const readFrom = () => Math.max(S.from, S.unreadTo, FIRST);
+const unread = () => S.unreadTo > Math.max(S.from,FIRST);
+const partial = () => unread() ? ', loaded part only' : S.from < FIRST - 6e4 ? ', saved part only' : '';
+const points = () => D.pts.filter(p => p[0] >= readFrom() && p[0] <= S.to);
+function spans(){
+  const cut = [[S.from, Math.min(S.to,FIRST), 'never']];
+  const a = Math.max(S.from,FIRST), b = Math.min(S.to,NOW);
+  if (S.unreadTo > a) cut.push([a,Math.min(S.unreadTo,b),'unread']);
+  cut.push([Math.max(a,S.unreadTo),b,'data']);
+  return cut.filter(c => c[1] - c[0] > 6e4);
+}
+const WHY = {data:'Recorded',never:'Nothing saved for this time',unread:'Saved, not loaded yet'};
+/* Real data only starts at FIRST, so anything earlier is "never recorded"; "expired" needs a longer history. */
+function chart(){
+  const W = Math.max(300, $('#body').clientWidth || 1000), T = 260, L = 40, span = S.to - S.from, x = t => L + (t - S.from)/span*(W-L);
+  const on = [...document.querySelectorAll('[data-c]:checked')].map(e => +e.dataset.c);
+  if (!on.length) return '<p>Tick a counter on the left to draw it.</p>';
+  const pts = points(), max = Math.max(1, ...pts.flatMap(p => on.map(i => p[i])));
+  const top = on.includes(1)||on.includes(2) ? 100 : Math.ceil(max);
+  const y = v => T - 4 - (S.scale==='log' ? Math.log10(1+v)/Math.log10(1+top) : v/top)*(T-24);
+  const colour = {1:'var(--accent)',2:'var(--warn)',3:'var(--text)'};
+  let g = (S.scale==='log' ? [0,.05,.2,.5,1] : [0,.5,1]).map(f => `<line x1="${L}" x2="${W}" y1="${y(top*f)}" y2="${y(top*f)}" stroke="var(--line)"/><text x="0" y="${y(top*f)+4}">${Math.round(top*f)}</text>`).join('');
+  for (const [a,b,k] of spans()) if (k!=='data') g += `<rect x="${x(a)}" y="8" width="${x(b)-x(a)}" height="${T-12}" fill="url(#${k})"><title>${WHY[k]}</title></rect>`
+    + (x(b)-x(a) > 230 ? `<text x="${(x(a)+x(b))/2}" y="${T/2}" text-anchor="middle" style="font-size:13px;fill:var(--text);stroke:var(--surface);stroke-width:6px;stroke-linejoin:round;paint-order:stroke">${WHY[k]}</text>` : '');
+  for (const i of on) g += `<path fill="none" stroke="${colour[i]}" stroke-width="1.4" d="${pts.filter(p=>p[i]!=null).map((p,n,q) => (n && p[0]-q[n-1][0] <= D.step*2 ? 'L':'M') + x(p[0]).toFixed(1) + ' ' + y(p[i]).toFixed(1)).join('')}"/>`;
+  if (pts.length < 60) for (const i of on) g += pts.filter(p=>p[i]!=null).map(p=>`<circle cx="${x(p[0])}" cy="${y(p[i])}" r="2.5" fill="${colour[i]}"/>`).join('');
+  for (const f of W < 600 ? [0,1] : [0,.25,.5,.75,1]) g += `<text x="${x(S.from+span*f)}" y="${T+14}" text-anchor="${f===0?'start':f===1?'end':'middle'}">${fmt(S.from+span*f)}</text>`;
+  const pat = (id,body) => `<pattern id="${id}" width="10" height="10" patternUnits="userSpaceOnUse">${body}</pattern>`;
+  return `<svg id="svg" viewBox="0 0 ${W} ${T+20}" role="img" aria-label="Chart of ${on.map(i=>NAMES[i]).join(', ')}, ${fmt(S.from)} to ${fmt(S.to)}.${spans().filter(s=>s[2]!=='data').map(([a,b,k])=>` ${WHY[k]}: ${fmt(a)} to ${fmt(b)}.`).join('')}"><defs>${pat('never','<path d="M0 0L10 10" stroke="var(--control)"/>')}${pat('expired','<path d="M2 0V10" stroke="var(--control)"/>')}${pat('unread','<path d="M0 10L10 0" stroke="var(--warn)" stroke-width="2"/>')}</defs>${g}<rect id="sel" y="8" height="${T-12}" fill="var(--accent)" opacity=".2" width="0"/></svg>`
+    + (S.p2==='a' && spans().some(s=>s[2]!=='data') ? `<div class="strip" aria-hidden="true">${spans().map(([a,b,k]) => `<span class="${k}" style="width:${(b-a)/span*100}%" title="${WHY[k]}"></span>`).join('')}</div>` : '')
+    + `<div class="key">${on.map(i=>`<span><i style="background:${colour[i]}"></i>${NAMES[i]}</span>`).join('')}${spans().filter(s=>s[2]!=='data').map(s=>`<span><i class="${s[2]}"></i>${WHY[s[2]]}</span>`).join('')}${spans().some(s=>s[2]!=='data')?(S.p2==='a'?'<span><i class="data"></i>Saved</span>':''):''}<span id="tip" aria-live="polite">Point at the chart to read a value. Drag to zoom.</span></div>`;
+}
+function stats(a,b){
+  const p = D.pts.filter(q => q[0] >= a && q[0] <= b);
+  return p.length ? [1,2,3].map(i => ({avg:p.filter(q=>q[i]!=null).reduce((s,q,_,r)=>s+q[i]/r.length,0), hi:p.reduce((m,q)=>q[i]>m[i]?q:m)})) : null;
+}
+function body(){
+  if (S.loading && S.p1==='b') return '<p>The chart appears when loading finishes.</p>';
+  if (S.view==='charts') return chart();
+  const s = stats(readFrom(),S.to);
+  if (!s) return '<p>No readings in this range. Choose a later time.</p>';
+  if (S.view==='happened') return `<table><tr><th>Counter</th><th>Highest 10 minutes${partial()}</th><th>When</th></tr>${s.map((r,i)=>`<tr><td>${NAMES[i+1]}</td><td>${r.hi[i+1]}</td><td>${fmt(r.hi[0])}</td></tr>`).join('')}</table>`;
+  if (S.view==='latest') { const l = stats(S.to-H,S.to); return `<table><tr><th>Counter</th><th>Average, last hour of range</th><th>${partial() ? 'Average'+partial() : 'Average, whole range'}</th></tr>${s.map((r,i)=>`<tr><td>${NAMES[i+1]}</td><td>${l?l[i].avg.toFixed(1):'none'}</td><td>${r.avg.toFixed(1)}</td></tr>`).join('')}</table>`; }
+  return chart() + '<p class="muted">Process and volume charts stay as they are today. Not drawn here.</p>';
+}
+function render(){
+  queueMicrotask(() => { const closed = $("#custom").hidden, c = document.querySelector("[data-preset=custom]"), s = $("#custom [type=submit]"); c.toggleAttribute("data-primary", closed); s.toggleAttribute("data-primary", !closed); s.classList.toggle("primary", !closed); });
+  for (const b of document.querySelectorAll('[data-preset]')) { b.setAttribute('aria-pressed', b.dataset.preset===S.preset); if (b.dataset.preset==='custom') { b.setAttribute('aria-controls','custom'); b.setAttribute('aria-expanded', !$('#custom').hidden); } }
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', b.dataset.view===S.view);
+  for (const b of document.querySelectorAll('[data-scale]')) b.setAttribute('aria-pressed', b.dataset.scale===S.scale);
+  $('#back').hidden = !S.hist.length;
+  $('#title').textContent = `${fmt(S.from)} to ${fmt(S.to)}`;
+  const n = points().length ? points().reduce((a,p)=>a+p[4],0) : 0;
+  $('#read').textContent = S.loading ? 'Still loading' : `${n.toLocaleString('en-GB')} readings${unread() ? ', loaded part only' : ''}`;
+  const a = document.activeElement, key = a && ['data-stop','data-rest','data-fit','data-settings'].find(k => a.hasAttribute(k)), wasBack = a?.id==='back';
+  notes(); if (!S.down) { $('#body').innerHTML = body(); drag(); }
+  if (key || (wasBack && $('#back').hidden)) (document.querySelector(`[${key}]`) || $('#title')).focus();
+  say();
+}
+let timer;
+function clearError(){ $('#err').hidden = true; for (const i of [$('#from'),$('#to')]) { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); } }
+function stopTimer(){ clearInterval(timer); S.loading = 0; }
+function go(from,to,preset,keep){
+  if (keep && !(Math.abs(from-S.from)<6e4 && Math.abs(to-S.to)<6e4)) S.hist.push([S.from,S.to,S.preset,S.unreadTo]);
+  stopTimer(); Object.assign(S,{from,to,preset,unreadTo:0,done:false,settings:false});
+  $('#from').value = local(from); $('#to').value = local(to); clearError(); render();
+}
+function load(){
+  go(NOW-15*DAY,NOW,'custom'); S.loading = 1; S.unreadTo = NOW - DAY; render();
+  timer = setInterval(() => { S.loading++; S.unreadTo = NOW - S.loading*DAY; if (S.loading >= 7) { stopTimer(); S.unreadTo = 0; S.done = true; } render(); }, 1200);
+}
+function drag(){
+  const s = $('#svg'); if (!s) return;
+  const at = e => { const r = s.getBoundingClientRect(); return Math.max(40, Math.min(s.viewBox.baseVal.width, (e.clientX-r.left)/r.width*s.viewBox.baseVal.width)); };
+  s.addEventListener('pointermove', e => { const t = S.from + (at(e)-40)/(s.viewBox.baseVal.width-40)*(S.to-S.from), p = points().find(q => Math.abs(q[0]-t) <= D.step); $('#tip').textContent = p ? `${fmt(p[0])}: ${[...document.querySelectorAll('[data-c]:checked')].map(e=>+e.dataset.c).map(i=>`${NAMES[i]}: ${p[i] ?? 'not saved'}`).join(', ')}` : `${fmt(t)}: nothing drawn here`; });
+  s.onpointerdown = e => {
+    if (e.button !== 0) return; S.down = true;
+    const a = at(e); s.setPointerCapture(e.pointerId);
+    s.onpointermove = m => { const b = at(m), r = $('#sel'); r.setAttribute('x',Math.min(a,b)); r.setAttribute('width',Math.abs(b-a)); };
+    s.onpointercancel = () => { S.down = false; render(); };
+    s.onpointerup = u => { const b = at(u); s.onpointermove = null; S.down = false; if (Math.abs(b-a) < 8) { render(); return; } const t = v => S.from + (v-40)/(s.viewBox.baseVal.width-40)*(S.to-S.from); let x=t(Math.min(a,b)), y=t(Math.max(a,b)); if (y-x < H/2) { const m=(x+y)/2; x=m-H/4; y=Math.min(NOW,m+H/4); } go(x,y,'custom',true); };
+  };
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.preset==='custom') { if ($('#custom').hidden) { $('#custom').hidden = false; $('#from').value = local(S.from); $('#to').value = local(S.to); clearError(); render(); $('#from').focus(); } else $('#close').click(); }
+  else if (d.preset) { $('#custom').hidden = true; go(NOW - PRE.find(p=>p[0]===d.preset)[2], NOW, d.preset, true); }
+  else if (d.view) { S.view = d.view; render(); }
+  else if (d.scale) { S.scale = d.scale; render(); }
+  else if ('fit' in d) { const typed = !$('#custom').hidden && Date.parse($('#to').value), end = typed || S.to; go(FIRST, end > FIRST ? Math.min(end,NOW) : NOW, 'custom', true); }
+  else if ('stop' in d) { stopTimer(); render(); }
+  else if ('rest' in d) { S.unreadTo = 0; render(); }
+  else if ('settings' in d) { S.settings = !S.settings; render(); }
+  else if (b.id==='close') { $('#custom').hidden = true; render(); $('[data-preset=custom]').focus(); }
+  else if (b.id==='back') { const [f,t,p,u] = S.hist.pop(); $('#custom').hidden = p!=='custom'; go(f,t,p); S.unreadTo = u; render(); if (!S.hist.length) $('#title').focus(); }
+  else if (b.id==='theme') document.documentElement.dataset.theme = document.documentElement.dataset.theme==='light'?'dark':'light';
+});
+document.addEventListener('keydown', e => { if (e.key==='Escape' && !$('#custom').hidden) $('#close').click(); });
+document.addEventListener('change', e => {
+  if (e.target.matches('[data-c]')) render();
+  if (e.target.id==='p1' || e.target.id==='p2') { S[e.target.id] = e.target.value; render(); }
+  if (e.target.id==='sit') situation(e.target.value);
+});
+addEventListener('resize', () => render());
+$('#custom').addEventListener('input', () => {
+  const f = Date.parse($('#from').value), t = Date.parse($('#to').value);
+  if (S.p2==='b' && f < t) notes();
+});
+$('#custom').addEventListener('submit', e => {
+  e.preventDefault();
+  const f = Date.parse($('#from').value), t = Math.min(Date.parse($('#to').value), NOW), err = $('#err');
+  const bad = [$('#from'),$('#to')].some(i => i.validity.badInput || i.validity.rangeOverflow);
+  const msg = bad ? 'Use a real date and time.' : !f || !t ? 'Fill in both From and To.' : f >= Date.parse($('#to').value) ? 'From must be earlier than To.' : f >= NOW ? 'From is in the future. Pick an earlier time.' : '';
+  if (msg) { err.textContent = msg + ' The chart still shows the previous range.'; err.hidden = false; for (const i of [$('#from'),$('#to')]) { i.setAttribute('aria-invalid','true'); i.setAttribute('aria-describedby','err'); } return; }
+  go(f,t,'custom',true);
+  $('.panel').scrollIntoView({block:'nearest'});
+});
+function situation(v){
+  S.hist = []; $('#custom').hidden = v==='real';
+  if (v==='real') go(NOW-7*DAY,NOW,'7d');
+  if (v==='older') go(NOW-15*DAY,NOW,'custom');
+  if (v==='before') go(NOW-20*DAY,NOW-10*DAY,'custom');
+  if (v==='cut') { go(NOW-7*DAY,NOW,'custom'); S.unreadTo = NOW-3.5*DAY; render(); }
+  if (v==='loading') load();
+  if (v==='order') { go(NOW-DAY,NOW,'custom'); $('#from').value = local(NOW); $('#to').value = local(NOW-DAY); $('#custom').requestSubmit(); }
+}
+document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+go(NOW-7*DAY,NOW,'7d');
+</script>
+</body>
+</html>

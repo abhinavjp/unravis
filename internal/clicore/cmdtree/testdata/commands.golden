@@ -53,8 +53,10 @@ unravis cases timeline | --from string, --source stringArray, --to string
 unravis cases tracing | --from string, --source stringArray, --to string, --zoom string
 unravis cases verify | 
 unravis cases | 
+unravis code replay | --allow-identifiers bool, --case string
 unravis code run | --allow-identifiers bool, --case string, --code string, --reason string, --timeout-ms int
 unravis code types | 
+unravis code verify | --case string
 unravis code | 
 unravis completion | 
 unravis connections access-check | 

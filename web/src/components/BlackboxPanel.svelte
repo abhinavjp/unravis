@@ -96,6 +96,9 @@
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
+  // The range the charts showed when the person left for "Days to keep": closing that screen brings them back to it.
+  let chartsReturn = $state.raw<{ item: BlackboxItem; range: { startMs: number; endMs: number } } | null>(null);
+  let chartsRange = $state.raw<{ startMs: number; endMs: number } | null>(null);
   let coverageFor = $state<BlackboxItem | null>(null);
   // The link back to the case: every Blackbox pop-up closes first, so the investigation is what the person sees.
   function openCaseFromCoverage(caseId: string) { coverageFor = null; chartsFor = null; onClose(); openCase(caseId); openTracing(); }
@@ -383,6 +386,24 @@
   async function closePop() {
     await show({ kind: 'list' });
     void load();
+    const back = chartsReturn;
+    chartsReturn = null;
+    if (back) { chartsRange = back.range; chartsFor = items.find((i) => i.id === back.item.id) ?? back.item; }
+  }
+  async function openDaysToKeep(item: BlackboxItem, range: { startMs: number; endMs: number }) {
+    chartsFor = null;
+    chartsReturn = { item, range };
+    await tick();
+    void show({ kind: 'status', id: item.id });
+    statusArea = 'files';
+    for (let i = 0; i < 60; i++) {
+      const field = document.querySelector<HTMLInputElement>('.bb-status-pop #c-days');
+      if (field) {
+        for (let d = field.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+        field.scrollIntoView({ block: 'center' }); field.focus(); return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   }
   /** Reloads the list after a status opened. If that Blackbox was removed elsewhere, say so and show the list. */
   async function refreshOpened(id: string) {
@@ -884,7 +905,7 @@
     {/if}
   </div>
 </Drawer>
-{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} onCoverage={() => { coverageFor = chartsFor; }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
+{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; chartsRange = null; }} onCoverage={() => { coverageFor = chartsFor; }} initialRange={chartsRange} onKeepDays={(range) => { if (chartsFor) void openDaysToKeep(chartsFor, range); }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if coverageFor}{#key coverageFor.id}<RecordingCoverage item={coverageFor} onClose={() => { coverageFor = null; }} onOpenCase={openCaseFromCoverage} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 

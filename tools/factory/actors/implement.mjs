@@ -37,7 +37,9 @@ function command(run, cwd, name, args, options) {
 function untrustedCommand(run, cwd, worktreeRoot, env, args) {
   const home = fs.mkdtempSync(path.join(worktreeRoot, '.actor-home-'));
   try {
-    const childEnv = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, CI: '1' };
+    const childEnv = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, CI: '1',
+      // This command is stopped after 30 minutes, so the gate must give up on the desktop lock (45 minutes by default) well before that and say why.
+      PREPUSH_LOCK_WAIT_SECS: '600' };
     for (const key of ['PATH', 'SystemRoot', 'LANG', 'NODE_ENV', 'NODE_NO_WARNINGS', 'NODE_DISABLE_COLORS']) {
       const actual = Object.keys(env).find((name) => name.toUpperCase() === key.toUpperCase());
       if (actual && typeof env[actual] === 'string') childEnv[key] = env[actual];

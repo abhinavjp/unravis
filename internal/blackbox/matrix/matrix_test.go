@@ -149,8 +149,7 @@ func TestKnownDoorGapsAreListed(t *testing.T) {
 	}
 
 	wantChart := map[string]bool{
-		"extraCounters": true, "facts": true, "mongo": true, "mongoOps": true,
-		"paths": true, "redis": true,
+		"facts": true, "paths": true,
 	}
 	wantMCP := map[string]bool{}
 

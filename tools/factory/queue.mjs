@@ -8,6 +8,7 @@ import { rcOf } from '../release/backlog-parser.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
 import { isDone, readClosed } from './lib/derived-done.mjs';
 import { readReservations, reservedIds } from './lib/reservations.mjs';
+import { heldIds } from './lib/claims.mjs';
 import { handRecordedGates, listItems, readState, unmetGates } from './lib/state.mjs';
 
 const ID = '[A-Z][A-Z0-9]*-\\d+[a-z]?';
@@ -91,7 +92,7 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section, 
     .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section))
     .map((i) => ({ i, d: deferralOf(i.body) }))
     .filter(({ d }) => d.must && d.moved >= 1)
-    .map(({ i, d }) => ({ id: i.id, moved: d.moved, originalRc: d.originalRc, rc: d.rc, reserved: reserved.has(i.id),
+    .map(({ i, d }) => ({ id: i.id, moved: d.moved, originalRc: d.originalRc, rc: d.rc, reserved: reserved.has(i.id) && !reserved.get(i.id)?.claimed, claimed: Boolean(reserved.get(i.id)?.claimed),
       waitsFor: parseDependencies(i.body).filter((dep) => dep !== i.id && !ticked.has(dep)) }))
     .sort((a, b) => starveKey(a)[0] - starveKey(b)[0] || starveKey(a)[1] - starveKey(b)[1] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const starvingIds = new Map(starving.map((s) => [s.id, s]));
@@ -140,10 +141,10 @@ export function formatText(queue, { limit = 15, note = '' } = {}) {
   if (note) lines.push(note);
   lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready})`);
   for (const r of queue.ready) lines.push(`  ${r.id}  [${r.section}]  ${r.why ? `(${r.why}) ` : ''}${trim(r.body)}`);
-  const held = (queue.starving ?? []).filter((s) => s.waitsFor.length || s.reserved);
+  const held = (queue.starving ?? []).filter((s) => s.waitsFor.length || s.reserved || s.claimed);
   if (held.length) {
     lines.push(`Must-haves moved before that cannot start yet (${held.length})`);
-    for (const s of held.slice(0, 10)) lines.push(`  ${s.id}  moved ${s.moved}x since rc.${s.originalRc}; ${s.reserved ? 'reserved by another workstream' : `waits for ${s.waitsFor.join(', ')}`}`);
+    for (const s of held.slice(0, 10)) lines.push(`  ${s.id}  moved ${s.moved}x since rc.${s.originalRc}; ${s.reserved ? 'reserved by another workstream' : s.claimed ? 'claimed: see factory claim list' : `waits for ${s.waitsFor.join(', ')}`}`);
   }
   lines.push(`Needs a live check (${queue.counts.verify})`);
   for (const v of queue.verify) lines.push(`  ${v.id}  ${trim(v.body)}`);
@@ -168,7 +169,7 @@ export function main(argv = process.argv.slice(2), out = (s) => process.stdout.w
     for (const name of listItems(root)) {
       try { items.push(readState(root, name)); } catch (error) { process.stderr.write(`skipped ${name}: ${error.message}\n`); }
     }
-    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath), reserved: reservedIds(readReservations(root)) });
+    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath), reserved: heldIds(root, reservedIds(readReservations(root))) });
     out(values.json ? JSON.stringify(queue, null, 2) + '\n'
       : formatText(queue, { limit, note: hasBacklog ? '' : 'Backlog: docs/BACKLOG.md not found' }));
     return 0;

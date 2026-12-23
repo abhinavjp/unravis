@@ -49,6 +49,7 @@ type fakeWorker struct {
 	runMsg   wire.Run
 	wmu      sync.Mutex // serialises the worker's writes
 	runReady chan struct{}
+	answered []int64 // the ids of the answers in the order in which they came
 }
 
 func (w *fakeWorker) Stdin() io.WriteCloser { return w.stdinW }
@@ -166,6 +167,7 @@ func (w *fakeWorker) pump() {
 		w.mu.Lock()
 		ch := w.pending[ret.ID]
 		delete(w.pending, ret.ID)
+		w.answered = append(w.answered, ret.ID)
 		w.mu.Unlock()
 		if ch != nil {
 			ch <- ret

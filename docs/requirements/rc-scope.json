@@ -1379,6 +1379,18 @@
     "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
     "to": "rc.100",
     "reason": "from rc.99: rolled at the rc.99 freeze on 2026-12-22, not merged then"
+   },
+   {
+    "id": "BL-1068",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.100",
+    "reason": "from rc.99: rolled at the rc.99 freeze on 2026-12-23, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1072",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.100",
+    "reason": "from rc.99: rolled at the rc.99 freeze on 2026-12-23, merged but not ticked: proof outstanding"
    }
   ]
  }
