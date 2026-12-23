@@ -22,8 +22,10 @@ import { pathToFileURL } from 'node:url';
 export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
-// The review covers the boundary and its enforcement points: the isolation code, replenishment and the conductor's wiring.
-export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs'];
+// The review covers the boundary and its enforcement points: the isolation code, replenishment, the conductor's wiring,
+// the secret pattern (dispatch) and the packet store.
+export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs',
+  'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -239,6 +241,14 @@ export function jobState(iso, jobId, now = Date.now(), { staleMs = 120_000, star
 export const outboxFile = (iso, jobId, name) => path.join(iso.root, 'outbox', 'jobs', jobId, name);
 export const inboxFile = (iso, name) => path.join(iso.root, 'inbox', name);
 
+/** Queue a probe. Its answer is read from the worker's outbox as the owner, so not while a link planted there could be followed. */
+export function startProbe(iso, { links = linkProblem, send = submit, now = Date.now() } = {}) {
+  const problem = links();
+  if (problem) return { problem };
+  const jobId = `probe.${now}`;
+  return { jobId, woke: send(iso, { jobId, kind: 'probe' }).woke };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [command = 'status', ...rest] = process.argv.slice(2);
   const repo = process.cwd();
@@ -246,8 +256,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (command === 'probe') {
     const iso = readIsolation(stateDir);
     if (!iso) { console.error('worker isolation is not configured'); process.exit(2); }
-    const jobId = `probe.${Date.now()}`;
-    console.log(submit(iso, { jobId, kind: 'probe' }).woke ? `queued ${jobId}` : `queued ${jobId}; the task did not wake (it repeats every 5 minutes)`);
+    const { problem, jobId, woke } = startProbe(iso);
+    if (problem) { console.error(`probe not started: ${problem}`); process.exit(2); }
+    console.log(woke ? `queued ${jobId}` : `queued ${jobId}; the task did not wake (it repeats every 5 minutes)`);
     for (let i = 0; i < 120; i++) {
       const s = jobState(iso, jobId);
       if (s.state === 'done') { console.log(readTail(path.join(iso.root, 'outbox'), outboxFile(iso, jobId, 'log.txt')) ?? ''); process.exit(s.done.status === 'passed' ? 0 : 1); }

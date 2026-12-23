@@ -70,3 +70,15 @@ Status also says the installed `launcher.mjs` differs from HEAD. Adding `-Refres
 - The installer, the probe and the worker task were not run; ACLs were not tested as the worker.
 - Whether the link setting also stops device-path link targets (`\\?\GLOBALROOT\...`). A full read of `conduct.mjs` (merge and replenish parts only), and whether forged `factory/*` statuses could satisfy its merge guard at level 3. By reasoning only: posting a status needs write access to the repository, and finding 1 is the only route to that I found; the guard also reads GitHub's PR file list, which should show the net diff and so hold on `.github/`.
 - Windows privilege escalation, and vulnerabilities in git, Node or claude.exe.
+
+## Second review, 24 December, and what was changed
+The merge-commit finding is closed. The second review did not approve and found four more; each now has a test.
+
+| Severity | Finding | Change |
+|---|---|---|
+| Medium | A Windows short name (`CLAUDE~1/settings.local.json`) or a nested `.claude` folder passed the path check | Every part of every path is checked. Short names, colons, backslashes, control characters and trailing dots or spaces are refused, and `.claude`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.gitmodules` and `.githooks` are refused in any folder |
+| Medium | One very long line could stall the scan for many seconds | A patch over 1 MiB or a line over 16 KB is refused before the scan |
+| Low | `isolation.mjs probe` read the outbox while links could be followed | It checks the links first and does not start |
+| Low | UTF-16 text after the first 8 KB passed the scan | A patch holding NUL or undecodable bytes is refused |
+
+Also closed: links and submodules, secrets in file names, commit messages and other commit headers. The review now also covers `dispatch.mjs` (the secret pattern) and `packets.mjs`.
