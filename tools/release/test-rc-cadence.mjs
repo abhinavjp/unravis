@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
-  buildVerifyAheadPacket, queueVerifyAhead, stepVerifyAhead, verifyAheadId, VERIFY_AHEAD_WAIT_MS, GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
+  buildVerifyAheadPacket, queueVerifyAhead, stepVerifyAhead, verifyAheadId, VERIFY_AHEAD_SCRIPT_MS, VERIFY_AHEAD_WAIT_MS, GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -15,6 +15,7 @@ const G = 'a'.repeat(40);
 const NEXT = 'b'.repeat(40);
 const TAGC = 'c'.repeat(40);
 const WT = path.resolve(os.tmpdir(), 'rc-cadence-wt');
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 
 /** A world of git and gh answers. Unknown calls throw, so a step that calls something new fails the test. */
@@ -53,6 +54,8 @@ function world(over = {}) {
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
     pwsh: (script, args, from = 'tree') => { calls.push(['pwsh', script, ...args]); (w.froms ??= []).push(from); return { code: w.pwshCode, out: '' }; },
+    pwshWithin: async (script, args, limitMs, workTree) => { calls.push(['pwsh', script, ...args]); w.within = { limitMs, workTree }; return { code: w.pwshCode, timedOut: Boolean(w.timedOut), stopped: true }; },
+    verifyAheadTree: 'VA-TREE',
     cwd: WT, toolingRoot: path.resolve(os.tmpdir(), 'rc-tooling'), now: () => Date.parse('2026-12-22T10:00:00Z'), toolingRevision: () => 'e'.repeat(40),
     readGatePass: (sha) => (w.gatePass === 'ok' ? { schema: 1, sha, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' } : w.gatePass),
     writeGatePass: (rec) => { (w.written ??= []).push(rec); },
@@ -523,7 +526,6 @@ test('plan: the promote step declares exit 7 as its refusal and the packet may s
 });
 
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
-const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
 
 // The factory runtime (the current tooling): a real copy of rc-cadence.mjs and a stand-in Promote-Develop.ps1 whose -GatesOnly exit codes the test scripts
 // (one code per run from gates.txt, the last repeats). A frozen work tree: a real git commit with the OLD tooling (rc-cadence.mjs that fails loudly,
@@ -866,21 +868,50 @@ test('verify-ahead: the packet is added once per commit; a start that fails is l
   } finally { fs.rmSync(stateDir, { recursive: true, force: true }); }
 });
 
-test('verify-ahead step: only the record of this commit with both checks ok is a pass; exit 0 of the script is not', () => {
+test('verify-ahead step: only the record of this commit with both checks ok is a pass; exit 0 of the script is not', async () => {
   const ok = { g: G, finalTree: 'f'.repeat(40), completeness: { ok: true }, click: { ok: true }, totalSeconds: 1500 };
-  const run = (record, pwshCode = 0) => {
-    const t = world({ pwshCode }); t.deps.readVerifyAhead = () => record;
-    assert.equal(stepVerifyAhead({ '--sha': G, repo: 'o/r' }, t.deps), 0, 'never a failed step');
+  const run = async (record, pwshCode = 0, timedOut = false) => {
+    const t = world({ pwshCode, timedOut }); t.deps.readVerifyAhead = () => record;
+    assert.equal(await stepVerifyAhead({ '--sha': G, repo: 'o/r' }, t.deps), 0, 'never a failed step');
     return { said: JSON.parse(t.logs.at(-1)), t };
   };
-  const good = run(ok);
+  const good = await run(ok);
   assert.equal(good.said.verifyAhead, 'ran-pass');
-  assert.deepEqual(good.t.calls[0], ['pwsh', 'tools/release/Invoke-VerifyAhead.ps1', '-Repo', 'o/r', '-RepoFolder', good.t.deps.toolingRoot, '-Commit', G]);
-  assert.deepEqual(good.t.w.froms, ['tooling']);
-  assert.equal(run(null).said.verifyAhead, 'not-run');
-  assert.equal(run({ ...ok, g: NEXT }).said.verifyAhead, 'not-run', 'another commit\'s pass says nothing about this one');
-  const bad = run({ ...ok, click: { ok: false, message: 'button X' } }, 1).said;
+  assert.deepEqual(good.t.calls[0], ['pwsh', 'tools/release/Invoke-VerifyAhead.ps1', '-Repo', 'o/r', '-RepoFolder', good.t.deps.toolingRoot, '-Commit', G, '-WorkTree', 'VA-TREE']);
+  assert.deepEqual(good.t.w.within, { limitMs: VERIFY_AHEAD_SCRIPT_MS, workTree: 'VA-TREE' }, 'the folder removed at the limit is the one the script uses');
+  assert.equal((await run(null)).said.verifyAhead, 'not-run');
+  assert.equal((await run({ ...ok, g: NEXT })).said.verifyAhead, 'not-run', 'another commit\'s pass says nothing about this one');
+  const bad = (await run({ ...ok, click: { ok: false, message: 'button X' } }, 1)).said;
   assert.deepEqual([bad.verifyAhead, bad.message], ['ran-fail', 'button X']);
+  const late = await run(null, 1, true);
+  assert.match(late.t.logs.at(-2), /stopped at its limit of 105 minutes/u);
+  assert.equal(late.said.verifyAhead, 'not-run');
+});
+
+test('verify-ahead limit: everything the script started ends with it, and its work tree is removed', { skip: !hasPwsh && 'pwsh is not available', timeout: 120_000 }, async () => {
+  const script = `tools/release/.test-within-${process.pid}.ps1`;
+  const dir = tmp(); let pid = 0;
+  const deps = realDeps({ cwd: dir });
+  const file = path.join(deps.toolingRoot, script);
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+  try {
+    const wt = path.join(dir, 'wt'); const pidFile = path.join(dir, 'pid');
+    fs.writeFileSync(path.join(dir, 'child.mjs'), 'import fs from "node:fs"; fs.mkdirSync(process.argv[2]); fs.writeFileSync(process.argv[2] + "/x", ""); fs.writeFileSync(process.argv[3], String(process.pid)); setInterval(() => {}, 1000);');
+    // The grandchild is started as npm and the checks are: a console program pwsh waits for.
+    fs.writeFileSync(file, 'param([string]$Js, [string]$Wt, [string]$PidFile)\n& node $Js $Wt $PidFile\n');
+    const r = await deps.pwshWithin(script, ['-Js', path.join(dir, 'child.mjs'), '-Wt', wt, '-PidFile', pidFile], 15_000, wt);
+    pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.deepEqual([r.timedOut, r.stopped], [true, true]);
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((done) => { setTimeout(done, 100); });
+    assert.equal(alive(pid), false, 'the grandchild ended too');
+    assert.equal(fs.existsSync(wt), false);
+    fs.writeFileSync(file, 'exit 3\n');
+    assert.deepEqual(await deps.pwshWithin(script, [], 60_000, dir), { code: 3, timedOut: false, stopped: true });
+    assert.equal(fs.existsSync(dir), true, 'a script that ends by itself cleans up itself');
+  } finally {
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+    fs.rmSync(file, { force: true }); fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('release: waits for a running verify-ahead of its commit, within a limit, and for nothing else', () => {

@@ -30,7 +30,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { masterContains, promoteState } from './promote-state.mjs';
 
@@ -223,8 +223,29 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
     gh: (args) => run('gh', args),
     // The release scripts print to the job log (inherit) and decide their own waits; the packet step's timeout bounds them.
     // from 'tree' (default): the frozen work tree's own script (Release.ps1, promote). from 'tooling': this checkout's script (the gate runner).
-    pwsh: (script, args, from = 'tree', timeoutMs = undefined) => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
-      { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env, timeout: timeoutMs }),
+    pwsh: (script, args, from = 'tree') => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
+      { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env }),
+    // One tooling script with a time limit. At the limit everything it started ends with it (spawnSync's own timeout ends pwsh only and leaves its
+    // builds and test browsers running), then its work tree is removed, because the script can no longer do that itself.
+    pwshWithin: async (script, args, limitMs, workTree) => {
+      const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(toolingRoot, script), ...args],
+        { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env, detached: process.platform !== 'win32' });
+      let timedOut = false; let stopped = true; let timer;
+      const { killTree } = await import(pathToFileURL(path.join(toolingRoot, 'tools', 'factory', 'watchdog', 'lib', 'jobs.mjs')).href);
+      const code = await new Promise((resolve) => {
+        child.once('error', () => resolve(127));
+        child.once('exit', (status) => resolve(status ?? 1));
+        timer = setTimeout(() => { timedOut = true; stopped = killTree(child.pid); if (!stopped) resolve(1); }, limitMs);
+      });
+      clearTimeout(timer);
+      if (timedOut && workTree) {
+        run('git', ['-C', toolingRoot, 'worktree', 'remove', '--force', workTree]);
+        try { fs.rmSync(workTree, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch { /* the next pass removes it */ }
+        run('git', ['-C', toolingRoot, 'worktree', 'prune']);
+      }
+      return { code, timedOut, stopped };
+    },
+    verifyAheadTree: path.join(releaseDataDir(env), 'verify-ahead', 'wt'),
     cwd, toolingRoot,
     toolingRevision: () => run('git', ['--no-optional-locks', '-C', toolingRoot, 'rev-parse', 'HEAD']).out || null,
     readGatePass: (sha) => readJson(gatePassFile(sha, env)),
@@ -341,9 +362,12 @@ export async function queueVerifyAhead({ sha, repo, workTree, stateDir }, load =
  * Runs Invoke-VerifyAhead.ps1 for G. Always exit 0: a failed or skipped pass changes nothing for the release, which then runs the checks itself and
  * decides. The script also exits 0 when it did not start (a release or another pass is running), so only its record says that the checks passed.
  */
-export function stepVerifyAhead(opts, deps) {
+export async function stepVerifyAhead(opts, deps) {
   const sha = opts['--sha'];
-  const code = deps.pwsh('tools/release/Invoke-VerifyAhead.ps1', ['-Repo', opts.repo, ...(deps.toolingRoot ? ['-RepoFolder', deps.toolingRoot] : []), '-Commit', sha], 'tooling', VERIFY_AHEAD_SCRIPT_MS).code;
+  const workTree = deps.verifyAheadTree;
+  const { code, timedOut = false, stopped = true } = await deps.pwshWithin('tools/release/Invoke-VerifyAhead.ps1',
+    ['-Repo', opts.repo, '-RepoFolder', deps.toolingRoot, '-Commit', sha, '-WorkTree', workTree], VERIFY_AHEAD_SCRIPT_MS, workTree);
+  if (timedOut) deps.log(`verify-ahead: stopped at its limit of ${VERIFY_AHEAD_SCRIPT_MS / 60_000} minutes${stopped ? '' : '; some of its programs could not be stopped'}`);
   const record = deps.readVerifyAhead?.() ?? null;
   const mine = record?.g === sha ? record : null;
   const result = !mine ? 'not-run' : mine.completeness?.ok === true && mine.click?.ok === true ? 'ran-pass' : 'ran-fail';
