@@ -461,10 +461,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          if gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > "$RUNNER_TEMP/pr.json"; then
-            jq -r '.title' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/pr-title.txt"
-            jq -r '.body // ""' "$RUNNER_TEMP/pr.json" > "$RUNNER_TEMP/pr-body.md"
-          else
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          if ! { gh api "$pr" --jq .title > "$RUNNER_TEMP/pr-title.txt" && gh api "$pr" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"; }; then
             echo "::warning::could not read the pull request text now; using the text from the event"
             printf '%s' "$EVENT_TITLE" > "$RUNNER_TEMP/pr-title.txt"
             printf '%s' "$EVENT_BODY" > "$RUNNER_TEMP/pr-body.md"

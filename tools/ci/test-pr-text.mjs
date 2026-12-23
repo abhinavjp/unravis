@@ -56,7 +56,7 @@ test('the fast gate runs this script with the text as it is now, and not the eve
   const yml = read('.github/workflows/fast-gate.yml');
   const job = yml.slice(yml.indexOf('\n  ci-tools:'), yml.indexOf('\n  web', yml.indexOf('\n  ci-tools:')));
   assert.match(job, /pull-requests: read/);
-  assert.match(job, /gh api "repos\/\$GITHUB_REPOSITORY\/pulls\/\$PR_NUMBER"/);
+  assert.match(job, /pr="repos\/\$GITHUB_REPOSITORY\/pulls\/\$PR_NUMBER"[\s\S]*gh api "\$pr" --jq '\.body/);
   assert.match(job, /node tools\/ci\/pr-text\.mjs --base HEAD\^1 --head HEAD/);
   for (const c of CHECKS) assert.ok(!job.includes(`node ${c.script}`), `${c.script} runs through pr-text.mjs, so its result cannot hide another`);
   assert.equal(job.split('github.event.pull_request.body').length - 1, 1, 'only the step that reads the text uses the event copy');
