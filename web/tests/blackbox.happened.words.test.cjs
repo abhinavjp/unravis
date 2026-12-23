@@ -10,6 +10,7 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 const golden = path.join(__dirname, '..', '..', 'internal', 'blackboxwords', 'testdata', 'happened_golden.json');
 const { readSeriesAnswer, alignedRequest } = loadTypeScript('src/lib/blackboxSeries.ts');
 const { happenedText } = loadTypeScript('tests/helpers/blackboxHappenedText.ts');
+const { MAX_SPAN_MS } = loadTypeScript('src/lib/guided/frame.ts');
 
 test('the screen sentences match the golden file', () => {
   const file = JSON.parse(fs.readFileSync(golden, 'utf8'));
@@ -18,19 +19,24 @@ test('the screen sentences match the golden file', () => {
     if (process.env.UPDATE_GOLDEN) c.want = got;
     else assert.deepEqual(got, c.want, c.name);
   }
-  // The request the view sends for a chart of the server's full 600 buckets.
+  // The command line and MCP read a window in one request: the view's buckets and end edge (alignedRequest), kept inside the
+  // server's 7 day limit. The view itself reads anything over a day in parts (BL-1240), so it no longer caps this.
   for (const a of file.aligned) {
     const got = alignedRequest(a.in[0], a.in[1], a.in[2], 600);
-    if (process.env.UPDATE_GOLDEN) a.want = [got.startMs, got.endMs, got.points];
-    else assert.deepEqual([got.startMs, got.endMs, got.points], a.want, JSON.stringify(a.in));
+    const step = got.bucketSeconds * 1000;
+    const points = Math.min(got.points, Math.floor(MAX_SPAN_MS / step));
+    const one = [got.endMs - points * step, got.endMs, points];
+    if (process.env.UPDATE_GOLDEN) a.want = one;
+    else assert.deepEqual(one, a.want, JSON.stringify(a.in));
   }
   if (process.env.UPDATE_GOLDEN) fs.writeFileSync(golden, JSON.stringify(file) + '\n');
 });
 
 // The helper repeats these lines of the component. Change one there and this fails: change the helper and the Go package too.
+// `partial` is a long range whose older parts are still loading; the helper and the Go package word a complete answer only.
 const PINNED = [
   "{[facts?.firstSample && facts?.lastSample ? T.recordedSpan(shownTime(facts.firstSample, timeZone.zone), shownTime(facts.lastSample, timeZone.zone)) : '',",
-  "const chips = $derived(statusChips(answer));",
+  "const chips = $derived(partial ? [] : statusChips(answer));",
   "{#each chips as c (c.id)}<li><span class=\"bbc-chip {c.id}\" title={c.hint}>{c.text}<span class=\"bbc-sr\">. {c.hint}</span></span></li>{/each}",
   "{#if evDots.more}<p class=\"bbc-note\">{T.drawnMore(evDots.more)}</p>{/if}",
   "return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES)",
@@ -38,8 +44,8 @@ const PINNED = [
   "keys = defaultSelection(a.lines)",
   "const levelWord = (l: number) => l === 1 ? 'Critical' : l === 2 ? 'Error' : l === 3 ? 'Warning' : 'Information';",
   "const slackMs = $derived(Math.max(60_000, (answer?.bucketSeconds ?? 0) * 1000));",
-  "{#if answer.samples === 0}<p class=\"bbc-note\">{T.noSamples}</p>{/if}",
-  "{#if verdict.ok || verdict.problem}",
+  "{#if answer.samples === 0 && !partial}<p class=\"bbc-note\">{T.noSamples}</p>{/if}",
+  "{#if (verdict.ok && !partial) || verdict.problem}",
   "<p class=\"bbc-verdict\">{verdict.ok ? T.verdictOk : verdict.problem}</p>",
   "<p class=\"bbc-note\">{T.verdictScope}</p>",
   "{T.rangeBefore(clock(firstReading), timeZone.named(firstReading))}",
@@ -50,7 +56,7 @@ const PINNED = [
   "{T.byDesignTitle}</span><span class=\"bbc-tag\">{T.byDesignChip}</span>",
   "{T.byDesignSub}",
   "{T.byDesignIgnored(happened.byDesign.ignored)}",
-  "{#if !happened.items.length}<p class=\"bbc-note\">{T.happenedEmpty}</p>",
+  "{#if !happened.items.length}{#if !partial}<p class=\"bbc-note\">{T.happenedEmpty}</p>{/if}",
   "{@const near = nearbyEventTimes(it, evDots.dots, slackMs)}",
   "{#if it.chip}<span class=\"bbc-tag\">{it.chip}</span>{/if}",
   "{it.detail || T.heldUnknownHelp}",

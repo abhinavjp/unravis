@@ -54,7 +54,8 @@ func NeededLines(keys []string) []bool {
 }
 
 // AlignedRequest is the view's request for a range: whole buckets of the recording interval, ending on a bucket edge
-// (alignedRequest in web/src/lib/blackboxSeries.ts). An unknown interval counts as 15 seconds.
+// (alignedRequest in web/src/lib/blackboxSeries.ts). It is one request, so it is also kept inside the server's 7 day limit; the screen
+// reads long ranges in parts instead. An unknown interval counts as 15 seconds.
 func AlignedRequest(start, end time.Time, intervalSeconds float64) Request {
 	startMs, endMs := start.UnixMilli(), end.UnixMilli()
 	if intervalSeconds == 0 {
