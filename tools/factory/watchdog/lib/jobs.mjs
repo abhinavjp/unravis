@@ -24,13 +24,15 @@ export class DuplicateJob extends Error {}
 
 export const jobDir = (jobsDir, id) => path.join(jobsDir, id);
 
-function writeAtomic(file, value) {
+// Windows refuses to replace a file while another program (a reader, a virus scan) has it open: wait up to a second for it.
+const WRITE_TRIES = 40;
+export function writeAtomic(file, value) {
   const temp = `${file}.${randomUUID()}.tmp`;
   fs.writeFileSync(temp, JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
   for (let i = 0; ; i++) {
     try { fs.renameSync(temp, file); return; } catch (error) {
-      if (i > 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) { fs.rmSync(temp, { force: true }); throw error; }
-      const until = Date.now() + 15; while (Date.now() < until) { /* brief spin: a reader held the file */ }
+      if (i >= WRITE_TRIES || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) { fs.rmSync(temp, { force: true }); throw error; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
   }
 }

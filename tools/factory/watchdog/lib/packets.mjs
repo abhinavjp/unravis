@@ -39,7 +39,7 @@ async function withPacketLock(file, run, waitMs = PACKET_LOCK_WAIT_MS) {
   }
 }
 import {
-  binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob,
+  binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob, writeAtomic,
 } from './jobs.mjs';
 import { probeDependencies } from './deps.mjs';
 
@@ -337,6 +337,26 @@ export function refusalStreak(packetsDir, group, fingerprint, exceptId) {
   return { same, any };
 }
 
+/**
+ * The newer registration that replaced a merge packet, or null. Registering needs the pull request's current head, so an older packet
+ * of the same pull request waits for a commit that is no longer there. A packet whose merge was ever started is left alone: what that
+ * did is for a person to read.
+ */
+function newerMerge(packetsDir, packet, progress) {
+  const { pr, head } = packet.mergeWhenGreen ?? {};
+  if (!pr || progress.completedAt || progress.steps.merge?.runs || progress.steps.merge?.jobId) return null;
+  // An unreadable record may hide a merge that was started.
+  const own = path.join(packetsDir, packet.id, 'progress.json');
+  if (fs.existsSync(own) && !readJson(own)) return null;
+  const addedAt = (id) => { try { return fs.statSync(path.join(packetsDir, id, 'packet.json')).mtimeMs; } catch { return 0; } };
+  const mine = addedAt(packet.id);
+  return listPackets(packetsDir).find((id) => {
+    const other = id === packet.id ? null : readJson(path.join(packetsDir, id, 'packet.json'));
+    return other?.mergeWhenGreen?.pr === pr && other.mergeWhenGreen.head !== head && addedAt(id) > mine && !validatePacket(other).length
+      && !fs.existsSync(path.join(packetsDir, id, 'stop')) && !readJson(path.join(packetsDir, id, 'progress.json'))?.supersededAt;
+  }) ?? null;
+}
+
 const freshStep = () => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null });
 
 function readProgress(dir, packet) {
@@ -350,11 +370,8 @@ function readProgress(dir, packet) {
 }
 
 function writeProgress(dir, progress) {
-  const file = path.join(dir, 'progress.json');
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
   progress.history = progress.history.slice(-100);
-  fs.writeFileSync(temp, JSON.stringify(progress, null, 2) + '\n');
-  fs.renameSync(temp, file);
+  writeAtomic(path.join(dir, 'progress.json'), progress);
 }
 
 export function listPackets(packetsDir) {
@@ -448,6 +465,14 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     }
     const run = async () => {
       const progress = readProgress(dir, packet);
+      const newer = newerMerge(packetsDir, packet, progress);
+      if (newer) {
+        const reason = `replaced by ${newer}: the pull request has a newer commit, reviewed and registered on its own`;
+        progress.supersededAt = new Date(now).toISOString();
+        progress.completedAt = progress.supersededAt; // see refuse(): also finished for a reader that does not know supersededAt
+        progress.superseded = { by: 'factory', step: 'green', reason };
+        progress.history.push({ at: progress.supersededAt, step: 'green', text: reason });
+      }
       const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
@@ -488,7 +513,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
   // A superseded packet is final too: its refusal changed nothing, and a newer packet carries the work. Nothing runs here again.
-  if (progress.supersededAt) return { rows, actions: [{ packet: packet.id, result: `superseded (${progress.superseded?.step ?? 'step'} refused)` }] };
+  if (progress.supersededAt) return { rows, actions: [{ packet: packet.id, result: `superseded (${progress.superseded?.exitCode === undefined ? progress.superseded?.reason : `${progress.superseded.step ?? 'step'} refused`})` }] };
   if (progress.completedAt) return { rows, actions: [{ packet: packet.id, result: 'complete' }] };
   const current = bindingOf({ cwd: packet.cwd, inputs: packet.inputs ?? [] });
   const note = (step, text) => progress.history.push({ at: new Date(now).toISOString(), step, text });
@@ -1040,10 +1065,7 @@ export function workerState(stateDir, now = Date.now(), ai = null) {
 }
 
 function writeWorkers(stateDir, state) {
-  const file = path.join(stateDir, 'workers.json');
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(temp, JSON.stringify(state, null, 2) + '\n');
-  fs.renameSync(temp, file);
+  writeAtomic(path.join(stateDir, 'workers.json'), state);
 }
 
 /** Lifts the owner's stop. Only with the owner's confirmation (see settleStep). */

@@ -65,7 +65,7 @@ func itemsResult(t Target, items Items, line func(localci.Request) string) step 
 			ids = append(ids, it.ID)
 			continue
 		}
-		st.res.Changed = true
+		st.res.Changed = st.res.Changed || !it.Request.AlreadyFirst
 		lines = append(lines, line(it.Request))
 		ids = append(ids, it.Request.ID)
 	}
@@ -81,6 +81,9 @@ type TopArgs struct{ Target }
 
 // TopLine is how the CLI and the page say one request was moved.
 func TopLine(r localci.Request) string {
+	if r.AlreadyFirst {
+		return fmt.Sprintf("%s: %s was already first in line, nothing changed (priority %d)", r.ID, r.Label(), r.Priority)
+	}
 	return fmt.Sprintf("%s: %s is first in line (priority %d)", r.ID, r.Label(), r.Priority)
 }
 

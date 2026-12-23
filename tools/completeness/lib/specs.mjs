@@ -26,6 +26,13 @@ function goPlan(file, id, content, annotated = false) {
     '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', GO_TIMEOUT_SECONDS + 's'] };
 }
 
+// onlyInComments: a title may be built in a variable, so this looks at all code instead of parsing titles.
+// Strings are matched first and kept: a route such as '**/api/*' does not open a comment.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
+function onlyInComments(content, id) {
+  return !mentions(content.replaceAll('\r\n', '\n').replace(STRING_OR_COMMENT, (_, string) => string ?? ''), id);
+}
+
 export function specEvidence(item, read, files = []) {
   const file = item.fields.Test;
   const kind = specKind(file);
@@ -33,6 +40,10 @@ export function specEvidence(item, read, files = []) {
   if (content === undefined) return { problem: 'name an existing Playwright spec or Go test file' };
   if (!mentions(content, item.id)) return { problem: file + ' must contain ' + item.id };
   if (kind === 'e2e') {
+    // The run below picks tests by title, so an ID that is only in a comment finds no test. Say so on the pull request,
+    // not in the middle of a release (BL-1240 stopped the slot of 23 Dec). A caller with its own title pattern sets ownTitles.
+    if (!item.ownTitles && onlyInComments(content, item.id)) return { problem: file + ' names ' + item.id
+      + ' only in a comment; put it in the title of the test that proves it' };
     const grep = '(?<![\\w-])' + escapeRegExp(item.id) + '(?![\\w-])';
     return { file, kind, args: ['test', '--config', 'playwright.config.ts', '(?:^|[/\\\\])'
       + escapeRegExp(file.slice('tools/e2e/'.length)).replaceAll('/', '[/\\\\]') + '$', '--grep', grep] };
