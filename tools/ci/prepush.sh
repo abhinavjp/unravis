@@ -348,8 +348,14 @@ if [ "$go_on" = "true" ]; then
     # almost 7 minutes on a PC that other sessions use, and a package that reaches the limit fails with no failing test.
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >"$tmp/go-test.json"
+      # Two calls (BL-1257): the ordinary packages under a heavy slot, then the few desktop packages under the desktop lock only. A run
+      # that waits for the desktop lock must not keep a slot that another run could use. Both results go into one file.
+      CGO_ENABLED=0 heavy "the Go tests" - node tools/ci/go-test-run.mjs --only ordinary --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >"$tmp/go-test.json"
       code=$?
+      if [ "$code" -le 1 ]; then
+        CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" low node tools/ci/go-test-run.mjs --only desktop --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >>"$tmp/go-test.json"
+        rc=$?; [ "$rc" -gt "$code" ] && code=$rc
+      fi
     else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
