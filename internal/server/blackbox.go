@@ -158,6 +158,8 @@ type blackboxHub struct {
 	thisPCNames connectionTestLimiter
 	// setup is the app's own record of the set-up it did (nil when none is kept).
 	setup *bbSetupRecord
+	// factsCache keeps the facts route's answers for a minute per Blackbox and window (SWP-1213-3).
+	factsCache *bbFactsCache
 }
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
@@ -168,6 +170,7 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b.reveals.limit = 5
 	b.thisPCNames.limit = 120
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
+	b.factsCache = newBBFactsCache(b.now)
 	return b
 }
 
@@ -1437,6 +1440,7 @@ func (h *handler) bbSetKey(w http.ResponseWriter, r *http.Request, id string) {
 		failFromLook(w, l)
 		return
 	}
+	b.factsCache.forget(id) // the answers read with the old key (SWP-1213-3)
 	if err := b.deps.Store.SetKey(id, key); err != nil {
 		bbStoreFailure(w, err)
 		return
@@ -1543,6 +1547,7 @@ func (h *handler) bbRemoveEntry(w http.ResponseWriter, _ *http.Request, id strin
 	if !h.bbReady(w) {
 		return
 	}
+	h.bb.factsCache.forget(id) // its kept facts answers (SWP-1213-3)
 	if err := h.bb.deps.Store.Remove(id); err != nil {
 		bbStoreFailure(w, err)
 		return
@@ -1728,6 +1733,7 @@ func (h *handler) bbInstall(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(serr, bbsaved.ErrDuplicate) {
 			// Already in the list (added by hand before): keep that entry, give it the
 			// key the new install made and mark it as run by this PC.
+			h.bb.factsCache.forget(e.ID) // the answers read with the old key (SWP-1213-3)
 			serr = h.bb.deps.Store.SetKey(e.ID, key)
 			if serr == nil {
 				serr = h.bb.deps.Store.SetThisPC(e.ID, true)
@@ -1985,6 +1991,7 @@ func (h *handler) bbRemoveThisPC(w http.ResponseWriter, r *http.Request) {
 	}
 	ans := bbRemoveAnswer{ServiceRemoved: out.ServiceRemoved, RecordingsDeleted: out.RecordingsDeleted, FilesDeleted: out.FilesDeleted, SQLServiceRemoved: out.SQLServiceRemoved, Note: out.Note}
 	if listed {
+		h.bb.factsCache.forget(entry.ID) // its kept facts answers (SWP-1213-3)
 		if rerr := h.bb.deps.Store.Remove(entry.ID); rerr != nil {
 			if ans.Note != "" {
 				ans.Note += " "

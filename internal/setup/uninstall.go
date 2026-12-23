@@ -420,6 +420,19 @@ func (p *Plan) removeProgramFiles(ctx context.Context, t *Txn) error {
 			}
 		}
 	}
+	// The sandbox folder holds the code-mode worker alone; a file somebody else put there stays, and so does the folder then.
+	if p.Layout.SandboxDir != "" {
+		if err := p.r.refuseLink(p.Layout.SandboxDir); err != nil {
+			p.leftf("Folder %s (%v)", p.Layout.SandboxDir, err)
+		} else {
+			remove(p.Layout.SandboxExe)
+			if err := os.Remove(p.Layout.SandboxDir); err != nil && !errors.Is(err, os.ErrNotExist) {
+				if ents, rerr := os.ReadDir(p.Layout.SandboxDir); rerr == nil && len(ents) > 0 {
+					p.un().kept = append(p.un().kept, "Files you added to "+p.Layout.SandboxDir)
+				}
+			}
+		}
+	}
 	// The setup program removes its own copy at the next restart when it runs from there (it normally runs from a temporary copy).
 	if err := os.Remove(p.Layout.SetupExe); err != nil && !errors.Is(err, os.ErrNotExist) {
 		if p.r.Sys.DeleteLater != nil && p.r.Sys.DeleteLater(p.Layout.SetupExe) == nil {

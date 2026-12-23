@@ -2,7 +2,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -19,7 +19,15 @@ export function parseList(text) {
   })
 }
 
-export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null) {
+// stopTree ends a command and all it started: a child left behind would keep the output open, and the runner would still wait.
+function stopTree(child) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+  else try { process.kill(-child.pid, 'SIGKILL') } catch { /* it ended */ }
+}
+
+// limitSecs (0 = none): a command that runs longer is stopped and fails by name. Without it one hanging test uses up the whole CI job,
+// and the job's log does not say which test it was (PR 1345, BL-1250).
+export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null, limitSecs = 0) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('--jobs must be a positive integer')
   const started = performance.now()
   const queue = [...entries].sort((a, b) => b.weight - a.weight || a.index - b.index)
@@ -40,13 +48,19 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     const traced = memo ? memo.traceEnv(entry.command, `${entry.index}-${results.length}`) : null
     const chunks = []
     const result = await new Promise(resolve => {
-      const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: traced ? { ...process.env, ...traced.env } : process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+      const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: traced ? { ...process.env, ...traced.env } : process.env, stdio: ['ignore', 'pipe', 'pipe'], detached: limitSecs > 0 && process.platform !== 'win32' })
+      let timedOut = false
+      const timer = limitSecs > 0 ? setTimeout(() => { timedOut = true; stopTree(child); setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 2000).unref() }, limitSecs * 1000) : null
       // nice: below-normal priority, so a pool on a shared PC yields to the person and to other threads (best effort)
       if (nice && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed: run at normal priority */ } }
       child.stdout.on('data', chunk => chunks.push(chunk))
       child.stderr.on('data', chunk => chunks.push(chunk))
       child.on('error', error => chunks.push(Buffer.from(`${error.message}\n`)))
-      child.on('close', (code, signal) => resolve({ ...entry, code, signal, seconds: (performance.now() - start) / 1000 }))
+      child.on('close', (code, signal) => {
+        clearTimeout(timer)
+        if (timedOut) chunks.push(Buffer.from(`\nrun-tool-tests: stopped after ${limitSecs} s, the limit for one command: it hung, or it is too slow for this job.\n`))
+        resolve({ ...entry, code: timedOut ? 1 : code, signal, seconds: (performance.now() - start) / 1000 })
+      })
     })
     results.push(result)
     if (memo) { if (result.code === 0) memo.recordPass(entry.command, traced.out, startedMs); else memo.forget(entry.command) }
@@ -64,15 +78,19 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       while (next < batch.length) await run(batch[next++])
     }))
   }
-  // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy. Each failed command gets one more
-  // go, alone and after the pool is idle; a real failure fails again. GitHub's runner is not shared, so it gets no second chance.
+  // On the local runner several jobs share one PC, so a timing test can fail only because the PC was busy (the watchdog tests that wait
+  // 60 s on supervisors failed in four develop runs while go-tests ran beside them, and each passes alone in 95 s). Each failed command gets
+  // up to two more goes, alone and after the pool is idle; a real failure fails every time. GitHub's runner is not shared: no second chance.
   const flaky = []
   if (retry) {
     for (const first of results.filter(result => result.code !== 0)) {
-      print(`[retry] ${first.command} failed (exit ${first.code}); running it once more, alone\n`)
       results.splice(results.indexOf(first), 1)
-      await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
-      if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command) } // a flake is not a proof: it runs again next time
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        print(`[retry] ${first.command} failed (exit ${results.at(-1)?.command === first.command ? results.at(-1).code : first.code}); running it once more, alone (retry ${attempt} of 2)\n`)
+        await run({ index: first.index, command: first.command, weight: first.weight, serial: true, forceRun: true })
+        if (results.at(-1)?.code === 0) { flaky.push(first.command); if (memo) memo.forget(first.command); break } // a flake is not a proof: it runs again next time
+        if (attempt < 2) results.pop()
+      }
     }
   }
   const failed = results.filter(result => result.code !== 0)
@@ -92,6 +110,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     let list = path.join(root, 'tools/ci/tool-tests.txt')
     let quiet = false
     let nice = false
+    // On GitHub the slowest command takes about 70 s and the job ends at 300 s. On the local runner a busy PC makes tests slow: no limit.
+    let limitSecs = process.env.GITHUB_ACTIONS === 'true' && process.env.LOCAL_CI_RUNNER !== 'true' ? 150 : 0
     let memoFile = null
     let retry = process.env.LOCAL_CI_RUNNER === 'true'
     for (let i = 2; i < process.argv.length; i++) {
@@ -99,6 +119,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       else if (process.argv[i] === '--quiet') quiet = true
       else if (process.argv[i] === '--retry-failed') retry = true
       else if (process.argv[i] === '--nice') nice = true
+      else if (process.argv[i] === '--limit') {
+        limitSecs = Number(process.argv[++i])
+        if (!Number.isSafeInteger(limitSecs) || limitSecs < 1) throw new Error('--limit must be a positive number of whole seconds')
+      }
       else if (process.argv[i] === '--memo') memoFile = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? path.resolve(process.argv[++i]) : 'default'
       else if (process.argv[i] === '--list') list = path.resolve(process.argv[++i])
       else throw new Error(`Unknown argument: ${process.argv[i]}`)
@@ -109,7 +133,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       memo = new Memo({ root, file: memoFile === 'default' ? defaultMemoFile() : memoFile })
       process.on('exit', () => memo.close())
     }
-    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice, memo)
+    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice, memo, limitSecs)
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

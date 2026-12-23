@@ -123,7 +123,7 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('a', 0, retryTrace)}\n@20 ${command('b', 7, retryTrace)}\n@30 ${command('c', 0, retryTrace)}\nserial ${command('solo', 0, retryTrace)}\n${command('last', 0, retryTrace)}\n`)
   const retryFailure = run(['--jobs', '2'], { ...defaultEnv, LOCAL_CI_RUNNER: 'true' })
   const retryEvents = fs.readFileSync(retryTrace, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 2)
+  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 3) // first try and two retries
   for (const id of ['a', 'c', 'solo', 'last']) assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === id).length, 1)
   assert.equal(retryFailure.status, 1)
   assert.match(retryFailure.stdout, /tool tests: 4 ok, 1 failed/)
@@ -165,6 +165,18 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('polite')}\n`)
   assert.equal(run(['--jobs', '2', '--nice']).status, 0) // priority is best effort, never a failure
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
+  // --limit: a command that hangs, with a child of its own holding the output open, is stopped and named; the others still run.
+  const hang = path.join(dir, 'hang.mjs')
+  fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' }); console.log('hang-began'); setTimeout(() => {}, 60000)`)
+  fs.writeFileSync(list, `node ${quote(hang.replaceAll('\\', '/'))}\n${command('beside')}\n`)
+  const hangStart = Date.now()
+  const hung = run(['--jobs', '1', '--limit', '5'], { ...process.env, LOCAL_CI_RUNNER: 'false' })
+  assert.equal(hung.status, 1, hung.stdout)
+  assert.ok(Date.now() - hangStart < 40_000, 'a hung command must not be waited for')
+  assert.match(hung.stdout, /\[FAILED\] .*hang\.mjs/)
+  assert.match(hung.stdout, /hang-began[\s\S]*stopped after 5 s/)
+  assert.match(hung.stdout, /tool tests: 1 ok, 1 failed/)
+  for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--limit', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
 } finally {

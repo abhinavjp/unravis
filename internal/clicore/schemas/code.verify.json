@@ -1,0 +1,13 @@
+{
+  "operation": "code.verify",
+  "description": "Check that the record of the code runs in a case was not changed: the hash chain is computed again from the rows. It runs no script and works with code mode switched off. Note the head down: rows cut off the end show only against a head noted earlier. A changed record answers with ok false, and the command line then exits with INCOMPLETE.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {
+    "caseId": {"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "The open case that holds the runs; needed when more than one case is open"}}},
+  "output": {"type": "object", "required": ["v", "ok", "runs", "openRuns", "rows", "headN", "head", "problems", "moreProblems", "warnings"], "properties": {
+    "v": {"type": "integer"}, "ok": {"type": "boolean"}, "runs": {"type": "integer"}, "openRuns": {"type": "integer"}, "rows": {"type": "integer"}, "headN": {"type": "integer"},
+    "head": {"type": "string", "description": "The hash of the last row"},
+    "problems": {"type": "array", "items": {"type": "object", "required": ["n", "check", "detail"], "properties": {"n": {"type": "integer", "description": "The row of the chain, 0 when it is not about one"}, "runId": {"type": "string"}, "check": {"type": "string"}, "detail": {"type": "string"}}}},
+    "moreProblems": {"type": "boolean"}, "warnings": {"type": "array", "items": {"type": "string"}}}},
+  "errors": ["INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "OWNER_BUSY", "ENDPOINT_UNAVAILABLE", "BUDGET_EXCEEDED", "RESULT_TOO_LARGE", "INCOMPLETE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "CANCELED", "TIMEOUT", "INTERNAL"],
+  "examples": [{"command": "unravis code verify -o json"}, {"command": "unravis code verify --case <id>"}]
+}

@@ -1,0 +1,315 @@
+{
+  "schema": 1,
+  "item": "local-heavy-slot",
+  "title": "BL-1250: limit heavy pre-push checks to two at a time across the whole PC",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:6d6bee2"
+          ],
+          "rev": "6d6bee28b7b1fa75e00646c5a63e0560927104fb",
+          "at": "2026-12-22T19:40:16.189Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6d6bee2"
+          ],
+          "rev": "6d6bee28b7b1fa75e00646c5a63e0560927104fb",
+          "at": "2026-12-22T19:40:44.200Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:48be16e"
+          ],
+          "rev": "48be16e6da4f7d0d369664f9b889e862325a8394",
+          "at": "2026-12-22T20:06:55.203Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:48be16e"
+          ],
+          "rev": "48be16e6da4f7d0d369664f9b889e862325a8394",
+          "at": "2026-12-22T20:07:20.205Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9f3b6a8"
+          ],
+          "rev": "9f3b6a8541ef810a67abab0f352a9a0fab24e984",
+          "at": "2026-12-22T20:53:44.817Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9f3b6a8"
+          ],
+          "rev": "9f3b6a8541ef810a67abab0f352a9a0fab24e984",
+          "at": "2026-12-22T20:53:58.905Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c598abc"
+          ],
+          "rev": "c598abcabe38d706c9f70a06d7bca52bacc85e60",
+          "at": "2026-12-22T21:18:58.706Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c598abc"
+          ],
+          "rev": "c598abcabe38d706c9f70a06d7bca52bacc85e60",
+          "at": "2026-12-22T21:19:12.871Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8508659"
+          ],
+          "rev": "8508659384df3aa6f895537ac5c8b44bcc2181d7",
+          "at": "2026-12-23T01:20:35.241Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8508659"
+          ],
+          "rev": "8508659384df3aa6f895537ac5c8b44bcc2181d7",
+          "at": "2026-12-23T01:20:49.312Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:bdc5fea"
+          ],
+          "rev": "bdc5feaad5d706af0e9184fd3b4539bd0c4ba484",
+          "at": "2026-12-23T01:33:32.202Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:bdc5fea"
+          ],
+          "rev": "bdc5feaad5d706af0e9184fd3b4539bd0c4ba484",
+          "at": "2026-12-23T01:33:43.429Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T01:33:43.429Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:19:24.428Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1250: limit heavy pre-push checks to two at a time across the whole PC"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:19:24.428Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"local/heavy-slot\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1250\"]}"
+    },
+    {
+      "at": "2026-12-22T19:40:16.189Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T19:40:44.200Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:43:29.946Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-qs5n41\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1250\"]}"
+    },
+    {
+      "at": "2026-12-22T20:06:55.203Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T20:07:20.205Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T20:53:44.817Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T20:53:58.905Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T21:18:58.706Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T21:19:12.871Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T01:20:35.241Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T01:20:49.312Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T01:33:32.202Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T01:33:43.429Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-qs5n41",
+    "thread": null,
+    "backlog": [
+      "BL-1099",
+      "BL-1250"
+    ]
+  }
+}

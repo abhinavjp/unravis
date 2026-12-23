@@ -56,12 +56,14 @@ func (r Row) Cell(s Surface) Access {
 }
 
 // The v1 matrix (spec 05-cli, section 3.6). Add a row before the operation exists. The code.* rows of area 04 stay deny except the cells that
-// area has flipped: code.run and code.types are open to the person at the command line (BL-371) and to nobody else; code.replay stays
-// closed until it is built (BL-370).
+// area has flipped: code.run, code.types (BL-371), code.replay and code.verify (BL-370) are open to the person at the command line
+// and to nobody else.
 var matrix = []Row{
 	{Op: "version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "schema", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "capabilities", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// GAP-50 (BL-1068): the built-in glossary, printed by the command line itself; an AI tool you run yourself reads it with glossary_get.
+	{Op: "glossary", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "sources.list", Tool: "audit_list_sources", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.guide", Tool: "audit_get_guide", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.compare", Tool: "audit_compare", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
@@ -165,6 +167,7 @@ var matrix = []Row{
 	{Op: "ops.logs.search", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.status", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.bundle", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.doctor", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "logs.list", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.tail", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.search", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -205,6 +208,9 @@ var matrix = []Row{
 	{Op: "blackbox.check.saved", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.forget.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-1070 (GAP-53): the grant script of an audit source (text only) and the access check of a saved SQL Server connection, the same way.
+	{Op: "connections.grantscript", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.access", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.save", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
 	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
@@ -251,7 +257,8 @@ var matrix = []Row{
 	{Op: "blackbox.disks.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.types", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "code.replay", Gui: Deny, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.replay", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.verify", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 }
 
 var byOp = func() map[string]Row {

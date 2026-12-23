@@ -1,0 +1,70 @@
+{
+  "markers": [
+    {
+      "t": "2026-11-23T10:01:12Z",
+      "kind": "deadlock"
+    },
+    {
+      "t": "2026-11-23T10:06:00Z",
+      "kind": "restart"
+    },
+    {
+      "t": "2026-11-23T10:09:00Z",
+      "kind": "deadlock-seen"
+    },
+    {
+      "t": "2026-11-23T10:14:03Z",
+      "kind": "deadlock"
+    }
+  ],
+  "sql": {
+    "files": 1,
+    "samples": 5,
+    "missing": 0,
+    "dropped": 0,
+    "corrupt": 0,
+    "torn": 0,
+    "truncated": 1,
+    "topStatements": [
+      {
+        "rank": 1,
+        "qHash": "0x1A2B3C4D5E6F7081",
+        "cpuUs": 2000,
+        "elapsedUs": 3200,
+        "reads": 90,
+        "execs": 7,
+        "plans": [
+          {
+            "qPlanHash": "0xAAAA000000000001",
+            "firstSeen": "2026-11-23T10:05:00Z"
+          }
+        ],
+        "planSeen": false
+      },
+      {
+        "rank": 2,
+        "qHash": "0x00000000DEADBEEF",
+        "cpuUs": 1100,
+        "elapsedUs": 1700,
+        "reads": 15,
+        "execs": 3,
+        "plans": [
+          {
+            "qPlanHash": "0xBBBB000000000002",
+            "firstSeen": "2026-11-23T10:05:00Z"
+          },
+          {
+            "qPlanHash": "0xCCCC000000000003",
+            "firstSeen": "2026-11-23T10:10:00Z"
+          }
+        ],
+        "planSeen": true,
+        "planSeenAt": "2026-11-23T10:10:00Z"
+      }
+    ],
+    "topStatementsState": "cut",
+    "deadlocksState": "rows",
+    "deadlocksCut": 0,
+    "deadlocksTotal": 3
+  }
+}

@@ -3,6 +3,7 @@ controller: string
 kind: string
 nextCursor: string
 note: string
+order: string
 outcome: string
 partial: boolean
 provenance: array

@@ -61,7 +61,7 @@ unravis diag bundle --lines-per-log 50 --output-file unravis-bundle.json
 
 ## Exit codes
 
-0 ok; 2 bad argument; 4 refused (the account may not read that log); 5 no such log or nothing written yet; 7 partial (a cap cut the answer). The messages are fixed words and never contain a path.
+0 ok; 2 bad argument; 4 refused (the account may not read that log); 5 no such log, or its folder is not on this PC (a log whose folder exists but holds no file yet is not an error: exit 0 with no lines); 7 partial (a cap cut the answer). The messages are fixed words and never contain a path.
 
 ## What was verified where
 
