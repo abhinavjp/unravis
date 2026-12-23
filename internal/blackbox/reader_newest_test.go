@@ -45,6 +45,9 @@ func TestReadSamplesBudgetKeepsNewestHours(t *testing.T) {
 	if len(got) != 2*perHour || rep.Samples != len(got) {
 		t.Fatalf("got %d samples (report %d), want the two newest hours whole (%d)", len(got), rep.Samples, 2*perHour)
 	}
+	if want := t0.Add((hours - 2) * time.Hour); !rep.CoveredFrom.Equal(want) {
+		t.Fatalf("CoveredFrom = %v, want %v", rep.CoveredFrom, want)
+	}
 	newest := t0.Add((hours-1)*time.Hour + (perHour-1)*time.Minute)
 	if !got[len(got)-1].T.Equal(newest) {
 		t.Fatalf("last sample %v, want the newest %v", got[len(got)-1].T, newest)
@@ -81,12 +84,28 @@ func TestReadSamplesNewestFirstWholeReadIsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rep.CoverageIncomplete() || rep.OmittedFiles != 0 || rep.Files != 4 || len(got) != 8 || rep.Samples != 8 {
+	if !rep.CoveredFrom.Equal(t0) || rep.CoverageIncomplete() || rep.OmittedFiles != 0 || rep.Files != 4 || len(got) != 8 || rep.Samples != 8 {
 		t.Fatalf("whole read: %d samples, report %+v", len(got), rep)
 	}
 	for i, s := range got {
 		if s.Seq != uint64(i+1) {
 			t.Fatalf("sample %d has seq %d: not in time order", i, s.Seq)
 		}
+	}
+}
+
+// Not even the newest file fits: nothing is complete, so CoveredFrom is the end.
+func TestReadSamplesNewestFileOverBudgetCoversNothing(t *testing.T) {
+	body := []byte(sampleLine(t0, 1) + sampleLine(t0.Add(time.Minute), 2))
+	old := maxReadTotalBytes
+	maxReadTotalBytes = int64(len(body) / 2)
+	t.Cleanup(func() { maxReadTotalBytes = old })
+	_, rep, err := ReadSamples(context.Background(), mapSource{files: map[string][]byte{FileNameFor(t0): body}},
+		Manifest{Format: 1, Files: []FileEntry{{Name: FileNameFor(t0), Hour: t0}}}, t0, t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.Limited || !rep.CoveredFrom.Equal(t0.Add(time.Hour)) {
+		t.Fatalf("report %+v", rep)
 	}
 }

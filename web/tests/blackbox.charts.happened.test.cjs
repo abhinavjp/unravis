@@ -393,3 +393,9 @@ test('the Everything table stacks at narrow widths and Windows event dots say th
   assert.ok(src.includes('data-label={T.last}') && src.includes('data-label={T.average}') && src.includes('data-label={T.highest}'));
   assert.ok(src.includes('content: attr(data-label)'));
 });
+
+test('a partial read says so on the health figures', () => {
+  const rows = h.healthRows(base(), ', loaded part only');
+  assert.ok(rows.find((r) => r.label === 'Time with no recording').value.endsWith(', loaded part only'));
+  assert.ok(rows.find((r) => r.label === 'Samples in this range').value.endsWith(', loaded part only'));
+});
