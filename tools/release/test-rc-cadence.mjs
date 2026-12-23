@@ -265,12 +265,12 @@ test('release: a transient Preflight stop of this candidate runs once more with 
 });
 
 const EXIT_NOTE = { annotation_level: 'failure', message: 'Process completed with exit code 1.' };
-const CUT_NOTE = { annotation_level: 'failure', message: 'The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 30 minutes.' };
+const LIMIT_NOTE = { annotation_level: 'failure', message: 'The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 30 minutes.' };
+const CUT_NOTE = { annotation_level: 'failure', message: 'The hosted runner lost communication with the server. Anything in your workflow' };
 
 test('release: a job counts as cut off only in GitHub\'s own words and never beside a failed step', () => {
   assert.equal(jobWasCut([CUT_NOTE]), true);
-  assert.equal(jobWasCut([{ annotation_level: 'failure', message: 'The hosted runner lost communication with the server. Anything in your workflow' }]), true);
-  for (const no of [null, [], [EXIT_NOTE], [CUT_NOTE, EXIT_NOTE], [{ ...CUT_NOTE, annotation_level: 'warning' }], [{ annotation_level: 'failure', message: `test said: ${CUT_NOTE.message}` }]]) assert.equal(jobWasCut(no), false, JSON.stringify(no));
+  for (const no of [null, [], [EXIT_NOTE], [LIMIT_NOTE], [LIMIT_NOTE, CUT_NOTE], [CUT_NOTE, EXIT_NOTE], [{ ...CUT_NOTE, annotation_level: 'warning' }], [{ annotation_level: 'failure', message: `test said: ${CUT_NOTE.message}` }]]) assert.equal(jobWasCut(no), false, JSON.stringify(no));
 });
 
 test('release: a stop while GitHub builds goes on when that very run turned green; a failed check stays a person\'s', () => {
@@ -278,7 +278,7 @@ test('release: a stop while GitHub builds goes on when that very run turned gree
   // The text Release.ps1 recorded for rc.100 on 2026-12-23, with this test's repository.
   const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: 'Tag', updated: '2026-12-22T06:00:00Z', reason: 'release.yml run 51425043871 failed (failure): https://github.com/o/r/actions/runs/51425043871' };
   const audit = [{ event: 'run-start', version: stop.version, head: TAGC }, { event: 'stopped', version: stop.version, reason: stop.reason }];
-  const job = (name, conclusion, databaseId) => ({ name, conclusion, databaseId });
+  const job = (name, conclusion, databaseId) => ({ name, conclusion, databaseId, steps: [{ name: 'Set up job', conclusion: 'success' }] });
   const green = { status: 'completed', conclusion: 'success', attempt: 2, headSha: TAGC, workflowName: 'Release', event: 'push', jobs: [] };
   const red = { ...green, conclusion: 'failure', attempt: 1, jobs: [job('build', 'success', 1), job('smoke (windows-2022)', 'success', 2), job('smoke (windows-2025)', 'failure', 3), job('draft', 'skipped', 4)] };
   const base = { state: stop, audit, tagged: true };
@@ -292,7 +292,9 @@ test('release: a stop while GitHub builds goes on when that very run turned gree
   const again = world({ ...base, runs: [red, red, { ...red, status: 'queued', attempt: 2 }], notes: [CUT_NOTE] });
   assert.equal(stepRelease(o, again.deps), 0);
   assert.deepEqual([count(again, ['gh', 'run', 'rerun']), again.w.slept, count(again, ['pwsh'])], [1, 2, 1], 'the old attempt is not read as the answer');
-  for (const [over, reruns] of [[{ runs: [red], notes: [EXIT_NOTE] }, 0], [{ runs: [red] }, 0], [{ runs: [{ ...red, attempt: 2 }], notes: [CUT_NOTE] }, 0],
+  for (const [over, reruns] of [[{ runs: [red], notes: [EXIT_NOTE] }, 0], [{ runs: [red], notes: [LIMIT_NOTE] }, 0], [{ runs: [red] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: [{ name: 'Smoke', conclusion: 'failure' }] }] }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: undefined }] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, attempt: 2 }], notes: [CUT_NOTE] }, 0],
     [{ runs: [{ ...red, jobs: [job('build', 'failure', 1), job('smoke (windows-2025)', 'skipped', 3)] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, jobs: [] }], notes: [CUT_NOTE] }, 0],
     [{ runs: [red], notes: [CUT_NOTE], rerunCode: 1 }, 1], [{ runs: [red], notes: [CUT_NOTE] }, 1],
     [{ runs: [] }, 0], [{ runs: ['not json'] }, 0], [{ runs: [{ ...green, headSha: G }] }, 0], [{ runs: [{ ...green, workflowName: 'CI' }] }, 0], [{ runs: [{ ...green, event: 'workflow_dispatch' }] }, 0],

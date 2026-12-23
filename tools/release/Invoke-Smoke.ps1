@@ -143,6 +143,7 @@ try {
     $outLog = Join-Path $Work 'unravis.out.log'
     $errLog = Join-Path $Work 'unravis.err.log'
     $proc = Start-Process -FilePath $exePath -ArgumentList '--no-browser', '--port', '0' -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
+    $startFault = $null
     try {
         $deadline = (Get-Date).AddSeconds(20)
         $listening = $false
@@ -154,9 +155,12 @@ try {
         }
         if (-not $listening) { throw 'unravis.exe did not log a listening line within 20 seconds' }
         Write-Step 'unravis.exe started and is listening'
-    } finally {
-        Stop-SmokeApp $proc
+    } catch { $startFault = $_ }
+    try { Stop-SmokeApp $proc } catch {
+        if (-not $startFault) { throw }
+        Write-Step "Also: $($_.Exception.Message)"
     }
+    if ($startFault) { throw $startFault }   # the first fault is the one to report
     Write-Step 'unravis.exe was stopped and has exited'
 
     Write-Step 'Uninstalling silently, keeping data'

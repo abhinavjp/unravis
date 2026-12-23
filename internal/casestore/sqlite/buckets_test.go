@@ -408,6 +408,24 @@ func TestBucketCountsTimeoutIsPartial(t *testing.T) {
 	}
 }
 
+// The real clock ends the query too: every chunk outlasts the whole budget here,
+// so a slow PC only makes the answer shorter, never complete.
+func TestBucketCountsTimeoutUsesTheClock(t *testing.T) {
+	s, _ := newTestStore(t)
+	info := mustCreate(t, s, "clock-buckets")
+	c := mustOpen(t, s, info.ID)
+	mustImportAs(t, c, "imp-a", "a", 20)
+	bucketChunkHook = func(int) { time.Sleep(50 * time.Millisecond) }
+	t.Cleanup(func() { bucketChunkHook = nil })
+	res, err := c.BucketCounts(context.Background(), casestore.BucketQuery{
+		AxisStart: testBase, From: testBase, To: testBase.Add(20 * time.Second), WidthMs: 1000,
+		Sources: []string{"imp-a"}, MaxTime: time.Millisecond,
+	})
+	if err != nil || !res.Partial || !res.TimedOut {
+		t.Fatalf("Partial %v TimedOut %v err %v, want a partial answer after the budget", res.Partial, res.TimedOut, err)
+	}
+}
+
 // A window split into chunks gives the same counts as the whole GROUP BY, also
 // when the window starts and ends inside a cell.
 func TestBucketCountsChunksMatchWhole(t *testing.T) {

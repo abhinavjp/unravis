@@ -201,7 +201,7 @@ try {
     try { Stop-SmokeApp $stuck -TimeoutSeconds 1 } catch { $said = $_.Exception.Message }
     Assert-That 'stop app: a process that will not go is a failure' ($said -match 'was still running 1 seconds after') $said
     $smokeText = Get-Content -LiteralPath $smokeScript -Raw
-    Assert-That 'stop app: the smoke test uses it before the uninstall' ($smokeText -match '(?s)finally \{\s+Stop-SmokeApp \$proc\s+\}.*Uninstalling silently')
+    Assert-That 'stop app: the smoke test uses it before the uninstall' ($smokeText -match '(?s)try \{ Stop-SmokeApp \$proc \} catch \{.*if \(\$startFault\) \{ throw \$startFault \}.*Uninstalling silently')
 
     # 7. The file New-Sha256Sums.ps1 writes: one lower-case hash, two spaces and a bare name per line, LF endings, no byte order mark.
     $dir = New-AssetFolder 'format'

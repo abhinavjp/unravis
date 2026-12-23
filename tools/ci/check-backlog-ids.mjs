@@ -8,6 +8,9 @@ import { pathToFileURL } from 'node:url';
 const CHECKLIST = /^\s*- \[[ xX]\] \*{0,2}((?:BL|SWP)-[0-9A-Za-z-]+?)\*{0,2}(?=[\s:.)]|$)/;
 const HEADING = /^#{1,6}\s+\*{0,2}(BL-[0-9]+[a-z]?)\b/;
 
+/** The id that a line defines, or null. */
+export const definedId = (line) => (CHECKLIST.exec(line) ?? HEADING.exec(line))?.[1] ?? null;
+
 /** Returns [{id, lines:[n,...]}] for every id defined more than once. Pure. */
 export function findDuplicateIds(text) {
   const seen = new Map();
@@ -15,10 +18,10 @@ export function findDuplicateIds(text) {
   text.split(/\r?\n/).forEach((line, i) => {
     if (/^\s*```/.test(line)) { fenced = !fenced; return; }
     if (fenced) return;
-    const m = CHECKLIST.exec(line) || HEADING.exec(line);
-    if (!m) return;
-    if (!seen.has(m[1])) seen.set(m[1], []);
-    seen.get(m[1]).push(i + 1);
+    const id = definedId(line);
+    if (!id) return;
+    if (!seen.has(id)) seen.set(id, []);
+    seen.get(id).push(i + 1);
   });
   return [...seen].filter(([, l]) => l.length > 1).map(([id, lines]) => ({ id, lines }));
 }
