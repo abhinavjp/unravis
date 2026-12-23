@@ -26,7 +26,6 @@
   "vm": "Virtual machine",
   "services": "Windows services",
   "httpErr": "HTTP.sys error log",
-  "iisSites": "IIS sites",
   "tcp": "Network (TCP)",
   "events": "Windows events",
   "redis": "Redis",
