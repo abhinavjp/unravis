@@ -213,7 +213,7 @@ try {
     Reset-World; $script:W.ScopeCode = 2; $script:W.ScopeLines = @('unreadable ref')
     Expect-No (Get-Decision) 'failed' 'unreadable ref' 'scope: cannot judge fails closed'
     Reset-World; $r = Get-Decision
-    Check ($r.D.Go -and $script:W.Calls.Count -eq 2) 'scope and release scope gate pass'
+    Check ($r.D.Go -and $script:W.Calls.Count -eq 3) 'scope, release scope gate and requirements chain pass'
 
     Reset-World; $held = Enter-SlotLock ($d1 = New-StateDir)
     try { $r = Get-Decision -Dir $d1; Expect-No $r 'busy' 'another rc slot is running' '1 busy: the lock is held' } finally { $held.Dispose() }
@@ -606,7 +606,7 @@ try {
         if ($j -eq 'sparse-checkout disable' -and $Dir -eq $script:H.Wt) { $script:H.Unsparse++; return (Ok) }
         throw "unexpected git call: $j"
     }
-    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @('dry'); Last = 'a hold: freeze until Monday' } }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); return [pscustomobject]@{ Code = $script:H.DryCode; Tail = if ($script:H['Table']) { $script:H.Table } else { @('dry') }; Last = 'a hold: freeze until Monday' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') if ($NodeArgs[1] -eq 'refused') { $script:H.RefusedCalls++; return [pscustomobject]@{ Code = $script:H.RefusedCode; Lines = @($script:H.RefusedLines) } }; $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = $script:H.FreezeCode; Lines = $script:H.FreezeLines } }
     $hctx = @{ Tag = 'v0.1.0-rc.96'; GSha = $sha; ReleaseOnly = $false }
 
@@ -639,10 +639,27 @@ try {
     $auto = Reset-HandOff -DryCode 1
     Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: any other promote refusal is failed, no packet'
     & {
-        $auto = Reset-HandOff -DryCode 1
+        $chainRow = @('Requirements chain    | FAIL   | S1 BL-1068 is tagged rc.97 | node x')
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = $chainRow
         function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($script:H.Rolled -eq "$sha 97" -and $r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12' -and $script:H.Node.Count -eq 0) 'hand-off: a promote refusal is offered to the scope roll, which answers when it has something to move'
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = $chainRow
+        function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $no = New-Refusal 'skipped' 'release scope rolled forward: pull request #12 merged'; $no | Add-Member -NotePropertyName Contains -NotePropertyValue ('d' * 40); return $no }
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'skipped' -and $r.Contains -eq ('d' * 40)) 'hand-off: a roll merged after a promote refusal is waited for in the same run'
+        function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
+        foreach ($line in 'Promote refused: the release scope is not reconciled for 0.1.0-rc.97.', 'Promote refused: the requirements chain is broken for rc.97.', 'Release scope         | FAIL   | 2 items promised to rc.97 are not merged | node x', 'See docs/ci/RELEASE-SCOPE.md.') {
+            $auto = Reset-HandOff -DryCode 1; $script:H.Table = @($line)
+            $null = Invoke-SlotHandOff $hctx $auto
+            Check ($script:H.Rolled -eq "$sha 97") "hand-off: offered to the scope roll: $line"
+        }
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = @('Drift gate            | FAIL   | the click matrix moved | node y') + $chainRow
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'Drift gate' -and -not $script:H.Rolled) 'hand-off: a scope failure beside another failure is failed with no roll'
+        $auto = Reset-HandOff -DryCode 1; $script:H.Table = @('Promote refused: a feature is only partly merged.')
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'failed' -and -not $r.Contains -and -not $script:H.Rolled) 'hand-off: a refusal that is not about scope is failed with no roll, also while develop moves'
         $auto = Reset-HandOff -DryCode 2
         $r = Invoke-SlotHandOff $hctx $auto
         Check ($r.Outcome -eq 'failed' -and -not $script:H.Rolled) 'hand-off: a promote check that could not run (exit 2) is failed, no roll'
@@ -686,13 +703,18 @@ try {
     Set-Roll '{"state":"opened","pr":12,"moves":58}'
     $r = Invoke-ScopeRoll $rctx 97 $refusal
     Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12 opened \(58 item\(s\) to rc\.98\)' -and $script:RollCalls[-1] -eq 'R|tools/release/rc-roll.mjs ensure --target 97 --repo o/r --wait-minutes 30') 'roll: opened is skipped with the pull request, run from the repository folder'
+    function Invoke-RcGh { param([string[]]$GhArgs) $script:RollCalls.Add("gh $($GhArgs -join ' ')"); return (Ok @("{`"mergeCommit`":{`"oid`":`"$sha2`"}}")) }
     Set-Roll '{"state":"merged","pr":12,"moves":58}'
-    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Reason -match 'merged .* next slot freezes') 'roll: merged says the next slot freezes'
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Reason -match 'merged .* a green develop commit that contains it comes next') 'roll: merged says what comes next'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Contains -eq $sha2 -and $script:RollCalls[-1] -eq 'gh pr view 12 -R o/r --json mergeCommit') 'roll: merged names the merge commit the same run waits for'
+    function Invoke-RcGh { param([string[]]$GhArgs) return (Bad) }
+    Check ((Invoke-ScopeRoll $rctx 97 $refusal).Contains -eq '') 'roll: an unreadable merge commit leaves the retry to the next slot'
     Set-Roll '{"state":"waiting","pr":12,"reason":"fast-build"}'
     Check ((Invoke-ScopeRoll $rctx 97 $refusal).Outcome -eq 'busy') 'roll: checks still running is busy'
     Set-Roll ('{"state":"clean","tip":"' + $sha2 + '"}')
     $r = Invoke-ScopeRoll $rctx 97 $refusal
-    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'already rolled on develop bbbbbbb; waiting for a green develop run') 'roll: rolled on develop but not yet green is a skip that says so'
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'already rolled on develop bbbbbbb; waiting for a green develop run' -and $r.Contains -eq $sha2) 'roll: rolled on develop but not yet green is a skip that says so'
     Set-Roll ('{"state":"clean","tip":"' + $sha + '"}')
     Check ((Invoke-ScopeRoll $rctx 97 $refusal) -eq $refusal) 'roll: nothing to roll at G keeps the real refusal (not rollable: a failed check)'
     Set-Roll '{"state":"blocked","reason":"Designated blockers (not moved; they hold the release): BL-9 (rc.97)","blockers":["BL-9"]}'
@@ -711,11 +733,25 @@ try {
     Same (Get-NextRcVersion 'v0.1.0') '0.1.1-rc.1' 'notes: next rc after a stable'
     $auto = Reset-HandOff -DryCode 1
     $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
-    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1"); Last = 'waiting' } }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = if ($script:H['Table']) { $script:H.Table } else { @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1", $script:H['ExtraRow']) }; Last = 'waiting' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = 0; Lines = @($script:H.MergeJson) } }
     function Test-ChainOpen { return $true }
     function Step-InFlight { param($c) return $null }
     $script:H.MergeJson = '{"state":"none"}'; $script:H.PrepCode = 0
+    $script:H.ExtraRow = 'Requirements chain    | FAIL   | S1 BL-1068 is tagged rc.97 | node x'
+    $r = Invoke-SlotHandOff $hctx $auto
+    Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'S1 BL-1068' -and -not ($script:H.Scripts -match 'Prepare-WhatsNew')) 'notes: no notes pull request while another release check fails too'
+    $script:H.ExtraRow = ''
+    # The rows as the real pre-flight table prints them: the cut falls elsewhere once the count has two or three digits.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Preflight-Release.ps1'), [ref]$null, [ref]$null)
+    . ([scriptblock]::Create($ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Format-PreflightTable' }, $true).Extent.Text))
+    foreach ($count in 1, 10, 28, 100) {
+        $script:H.Table = @((Format-PreflightTable @([pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "$count What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json, b.json)"; Action = 'pwsh tools/release/Prepare-WhatsNew.ps1' }, [pscustomobject]@{ Name = 'Release scope'; Status = 'OK'; Detail = 'fine'; Action = '' })) -split "`n")
+        $script:H.Scripts.Clear()
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'skipped' -and $script:H.Scripts -match 'Prepare-WhatsNew') "notes: $count waiting note file(s) in the real pre-flight table open the notes pull request"
+    }
+    $script:H.Remove('Table')
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'whatsnew/0\.1\.0-rc\.97 opened' -and $script:H.Scripts[-1] -eq 'Prepare-WhatsNew.ps1 -Version 0.1.0-rc.97 -Repo o/r' -and -not ($script:H.Node -match 'freeze')) 'notes: waiting note files run Prepare-WhatsNew for the next version, no packet'
     $auto = Reset-HandOff -DryCode 1; $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
@@ -736,7 +772,7 @@ try {
         param([string[]]$Land = @())
         $d = New-StateDir; New-Item -ItemType Directory -Force -Path (Join-Path $d 'packets') | Out-Null
         @{ enabled = $true; autoRoll = $true; factoryStateDir = $d; workRoot = (Join-Path $d 'wr') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $d 'rc-auto.json')
-        $script:S = @{ Dir = $d; Now = [datetime]::new(2026, 12, 22); Commits = [System.Collections.Generic.List[object]]::new(); Land = $Land; Pr = $null; Frozen = @(); Prepares = 0; Merges = 0; Promote = $false; StopAt = $null; ScopeBad = @(); Rolls = 0; Checked = @() }
+        $script:S = @{ Dir = $d; Now = [datetime]::new(2026, 12, 22); Commits = [System.Collections.Generic.List[object]]::new(); Land = $Land; Pr = $null; Frozen = @(); Prepares = 0; Merges = 0; Promote = $false; StopAt = $null; ScopeBad = @(); ChainBad = @(); ChainCrash = $false; Roll = ''; RollSha = ''; Rolls = 0; Checked = @() }
     }
     # A merge into develop. Its run takes 10 minutes; a later push replaces the unfinished run of an ordinary commit, not of a notes merge (ci.yml).
     function Push-Sim {
@@ -766,6 +802,7 @@ try {
         if ($j -eq 'auth status') { return (Ok) }
         if ($j -like 'run list*') { return (Ok @(ConvertTo-Json -Compress -InputObject @($script:S.Commits | Where-Object { $_.GreenAt -le $script:S.Now } | ForEach-Object { @{ databaseId = $_.N; headSha = $_.Sha; conclusion = 'success' } }))) }
         if ($j -like 'pr list*') { return (Ok @($(if ($script:S.Promote) { '[{"headRefName":"promote/x","createdAt":"' + (Get-UtcStamp) + '"}]' } else { '[]' }))) }
+        if ($j -like 'pr view 7 *--json mergeCommit') { return (Ok @("{`"mergeCommit`":{`"oid`":`"$($script:S.RollSha)`"}}")) }
         if ($j -like 'api *lock.json?ref=release-lock') { return (New-LockApi '{"state":"free"}') }
         throw "unexpected gh call: $j"
     }
@@ -775,6 +812,7 @@ try {
         if ($j -like 'tag --list*') { return (Ok @('v0.1.0-rc.96')) }
         if ($j -like 'merge-base --is-ancestor * origin/develop') { return (Ok) }
         if ($j -like 'merge-base --is-ancestor * origin/master') { return (Bad @() 1) }
+        if ($j -match '^merge-base --is-ancestor ([0-9a-f]{40}) ([0-9a-f]{40})$') { if ((Get-Sim $Matches[1]).N -le (Get-Sim $Matches[2]).N) { return (Ok) }; return (Bad @() 1) }
         if ($j -like '*diff --name-only*') { return (Ok @('internal/x/a.go')) }
         if ($j -eq 'rev-parse origin/develop') { return (Ok @($script:S.Commits[-1].Sha)) }
         if ($j -like 'rev-list --first-parent *') { $from = if ($j -match '([0-9a-f]{40})\.\.origin/develop$') { (Get-Sim $Matches[1]).N } else { 0 }; $l = @($script:S.Commits | Where-Object { $_.N -gt $from } | ForEach-Object { $_.Sha }); [array]::Reverse($l); return (Ok $l) }
@@ -805,6 +843,19 @@ try {
         if ($j -eq '--version') { return (Ok @('v22.23.5')) }
         if ($j -like '*rc-status.mjs*') { if ($script:S.ScopeBad -contains (Get-Sim $NodeArgs[4]).N) { return (Bad @('Blockers without a commit: BL-1') 1) }; return (Ok @('Blockers without a commit: none')) }
         if ($j -like '*check-release-scope.mjs*') { return (Ok) }
+        if ($j -like '*requirements/check.mjs*') {
+            if ($script:S.ChainCrash) { return (Bad @('Error: Cannot find module') 1) }
+            $n = (Get-Sim $NodeArgs[4]).N
+            if ($NodeArgs[6] -ne $NodeArgs[4] -or $NodeArgs[8] -ne 'S0,S1,S2,S4,S7') { throw "chain not read at the judged commit: $j" }
+            if ($script:S.ChainBad -contains $n) { return (Bad @('S1 BL-1068 is tagged rc.97 in the backlog but is neither in the scope nor deferred', 'rc.97 scope check FAILED: 1 problem(s)') 1) }
+            return (Ok @('rc.97 scope check passed'))
+        }
+        if ($j -like '*rc-roll.mjs ensure*' -and $script:S.Roll -eq 'merged') {
+            $script:S.Rolls++; $script:S.Now = $script:S.Now.AddMinutes(10); $t = $script:S.Commits[-1]; Push-Sim -Frags $t.Frags -Notes $t.Notes; $script:S.RollSha = $script:S.Commits[-1].Sha
+            Invoke-Land 'after-roll'
+            return (Ok @('{"state":"merged","pr":7,"moves":2}'))
+        }
+        if ($j -like '*rc-roll.mjs ensure*' -and $script:S.Roll) { $script:S.Rolls++; return (Ok @($script:S.Roll)) }
         if ($j -like '*rc-roll.mjs ensure*') { $script:S.Rolls++; return (Ok @('{"state":"failed","reason":"must not run"}')) }
         if ($j -like '*rc-cadence.mjs refused*') { return (Ok @('{"refused":false}')) }
         if ($j -like '*rc-cadence.mjs freeze*') {
@@ -855,6 +906,27 @@ try {
         $st = Invoke-SimRun
         Check ($st.outcome -eq 'skipped' -and $script:S.Prepares -eq 1 -and $script:S.Merges -eq 1 -and $script:S.Frozen.Count -eq 0) "notes: '$why' after a merge starts no further try"
     }
+
+    # A broken requirements chain (rc.99, 23 Dec 2026) is found before any notes work, carried forward, and the SAME run goes on to the freeze.
+    foreach ($covered in $true, $false) {
+        New-Sim; $script:S.Roll = 'merged'; $script:S.ChainBad = @(1)
+        if ($covered) { Push-Sim -Frags @() -Notes $true -Green } else { Push-Sim -Frags @('a.json') -Notes $false -Green }; $t0 = $script:S.Now
+        $st = Invoke-SimRun
+        $want = if ($covered) { 0 } else { 1 }
+        Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Rolls -eq 1 -and $script:S.Prepares -eq $want -and $script:S.Checked -notcontains 1 -and ($script:S.Now - $t0).TotalMinutes -lt 60) "chain: a tagged item outside the scope is rolled and the same run freezes (notes already written: $covered)"
+    }
+    New-Sim @('after-roll'); $script:S.Roll = 'merged'; $script:S.ChainBad = @(1); Push-Sim -Frags @() -Notes $true -Green; $t0 = $script:S.Now
+    $st = Invoke-SimRun
+    Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Rolls -eq 1 -and $script:S.Checked -notcontains 1 -and ($script:S.Now - $t0).TotalMinutes -lt 60) 'chain: a note file landing right after the roll does not make the run wait for the commit without the roll'
+    New-Sim; $script:S.ChainBad = @(1); $script:S.Roll = '{"state":"clean","tip":"' + ('0000001' + '0' * 33) + '"}'; Push-Sim -Frags @('a.json') -Notes $false -Green
+    $st = Invoke-SimRun
+    Check ($st.outcome -eq 'failed' -and $st.reason -match 'requirements chain is broken for rc\.97: 1 problem\(s\): S1 BL-1068' -and $script:S.Prepares -eq 0) 'chain: a problem the roll cannot carry forward is a failed run that names it, before any notes pull request'
+    New-Sim; $script:S.ChainCrash = $true; $script:S.Roll = 'merged'; Push-Sim -Frags @() -Notes $true -Green
+    $st = Invoke-SimRun
+    Check ($st.outcome -eq 'failed' -and $st.reason -match 'could not judge' -and $script:S.Rolls -eq 0) 'chain: a checker that crashed is never read as a broken chain, and rolls nothing'
+    New-Sim; $script:S.Roll = 'merged'; $script:S.ChainBad = 1..20; Push-Sim -Frags @() -Notes $true -Green
+    $st = Invoke-SimRun
+    Check ($script:S.Frozen.Count -eq 0 -and $script:S.Rolls -le $script:RoundLimit) 'chain: a roll that never helps ends within the round limit, nothing frozen'
 
     # An older covered commit is offered while newer ones hold note files, whatever keeps landing.
     New-Sim; Push-Sim -Frags @() -Notes $true -NotesMerge -Green; foreach ($i in 1..8) { Push-Sim -Frags @("n$i.json") -Notes $true -Green }

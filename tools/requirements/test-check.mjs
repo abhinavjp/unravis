@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { check } from './check.mjs';
 const dir = mkdtempSync(join(tmpdir(), 'req-')); const exe = join(dir, 'app.exe');
 writeFileSync(exe, 'xx Hello   World xx');
@@ -68,5 +69,15 @@ assert.equal(editCheck({ diff: 'src/x.go', body: '' }).length, 0, 'unrelated fil
   assert.equal(release(['c1', 'c2'], () => '', { c1: '+cmsg_0154i2a1DFEjyop1DCimMhQMabc' }), 1, 'an in-text cite in one commit does not cover a later uncited one');
   assert.equal(release(['c1'], () => { throw new Error('gh failed'); }), 1, 'failed lookup fails');
   assert.equal(release([], () => cite), 1, 'no commit found fails');
+}
+// --files-from-ref judges the files of that commit, and "could not read them" is exit 2, never the exit 1 of a broken chain
+{
+  const cli = (...x) => spawnSync(process.execPath, ['tools/requirements/check.mjs', '--rc', '9999', '--only', 'S0', ...x], { encoding: 'utf8', windowsHide: true });
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+  const r = cli('--ref', head, '--files-from-ref', head, '--scope', 'docs/requirements/rc-scope.json');
+  assert.equal(r.status, 1, r.stderr); assert.match(r.stdout + r.stderr, /rc\.9999 scope check FAILED: 1 problem\(s\)/);
+  for (const bad of [['--files-from-ref', 'not-a-sha'], ['--files-from-ref'], ['--files-from-ref', '0'.repeat(40)], ['--files-from-ref', head, '--scope', 'docs/no-such-file.json']]) {
+    const b = cli(...bad); assert.equal(b.status, 2, bad.join(' ')); assert.match(b.stderr, /could not judge/);
+  }
 }
 console.log('approved-edit check: ok');
