@@ -8,7 +8,7 @@
 # are untidy. It never runs `npm run build` (that rewrites the generated web folders, which must not be in a pull request).
 # Every step prints a start line and a result line (ok, FAILED or SKIPPED with the reason) and the run ends with a summary of all of
 # them, so a run that stopped early cannot look like one that passed (helpers in tools/ci/prepush-lib.sh). Step 8 and the desktop
-# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 10 minutes
+# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 45 minutes
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
@@ -304,7 +304,7 @@ pp_begin 4
 bad_t=0
 # One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
 # weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
-node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
+node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/watchdog/test-alerts.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
   "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
   "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-spec-check.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
   "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }

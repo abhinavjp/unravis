@@ -260,8 +260,9 @@ test('untrusted patch proof and prepush receive only a fresh scrubbed environmen
   assert.deepEqual(scripts.map((call) => call.args[0]), ['-c', 'tools/ci/prepush.sh']);
   for (const call of scripts) {
     const vars = call.options.env;
-    assert.deepEqual(Object.keys(vars).sort(), ['CI', 'HOME', 'LANG', 'PATH', 'TEMP', 'TMP', 'USERPROFILE'].sort());
+    assert.deepEqual(Object.keys(vars).sort(), ['CI', 'HOME', 'LANG', 'PATH', 'PREPUSH_LOCK_WAIT_SECS', 'TEMP', 'TMP', 'USERPROFILE'].sort());
     assert.equal(vars.CI, '1');
+    assert.ok(Number(vars.PREPUSH_LOCK_WAIT_SECS) > 0 && Number(vars.PREPUSH_LOCK_WAIT_SECS) < 1800, 'gives up on the desktop lock before the 30-minute stop');
     assert.equal(vars.HOME, vars.USERPROFILE);
     assert.equal(path.dirname(vars.HOME), path.dirname(f.worktree));
     assert.equal(fs.existsSync(vars.HOME), false);

@@ -283,8 +283,8 @@ test('trigger: starts the existing task once per new green commit, within cooldo
   // all gates open again: the new commit starts it
   await w.pass(); assert.equal(w.executed.length, 2);
   // daily cap
-  const st = w.triggerState(); st.starts = Array.from({ length: 8 }, (_, i) => ({ at: w.now - (30 + i) * MIN, reason: 'new-green-sha', key: 'k' + i }));
-  w.json(w.p('state', 'rc-trigger.json'), st); next(); await w.pass(); assert.equal(w.executed.length, 2, 'daily cap 8');
+  const st = w.triggerState(); st.starts = Array.from({ length: 24 }, (_, i) => ({ at: w.now - (30 + i) * MIN, reason: 'new-green-sha', key: 'k' + i }));
+  w.json(w.p('state', 'rc-trigger.json'), st); next(); await w.pass(); assert.equal(w.executed.length, 2, 'daily cap 24');
   w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the window rolls');
 });
 
