@@ -81,12 +81,12 @@ export async function main(argv, { run = node, log = console.log } = {}) {
   return exitCode(results);
 }
 
-/** Before a pull request exists: run the text checks against an empty description, so each one says what it will ask for. Never fails on a gap in the text. */
+/** Before the push: run the text checks against --pr-body-file, or an empty description, so each one says what it will ask for. Never fails on a gap only in the text. */
 async function outline(opts, run, log) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'unravis-pr-text-'));
   try {
-    const bodyFile = path.join(dir, 'empty.md');
-    writeFileSync(bodyFile, '');
+    let bodyFile = opts.bodyFile; // a written description lets "Matrix: unchanged, <reason>" answer R3, as it does in CI
+    if (!bodyFile) writeFileSync((bodyFile = path.join(dir, 'empty.md')), '');
     const results = await runAll({ ...opts, title: '', bodyFile }, run, CHECKS.filter((c) => (c.title || c.body) && c.outline !== false));
     const need = results.filter((r) => r.code === 1), broken = results.filter((r) => r.code > 1);
     log(need.length ? `The pull request text must answer: ${need.map((r) => r.name).join('; ')}` : 'The pull request text needs no extra section.');
