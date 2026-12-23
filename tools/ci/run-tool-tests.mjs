@@ -26,7 +26,7 @@ function stopTree(child) {
 }
 
 // limitSecs (0 = none): a command that runs longer is stopped and fails by name. Without it one hanging test uses up the whole CI job,
-// and the job's log does not say which test it was (PR 1345, BL-1240).
+// and the job's log does not say which test it was (PR 1345, BL-1250).
 export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null, limitSecs = 0) {
   if (!Number.isSafeInteger(jobs) || jobs < 1) throw new Error('--jobs must be a positive integer')
   const started = performance.now()

@@ -123,7 +123,7 @@ const failed = src.slice(src.indexOf('lock_failed() {'),src.indexOf('\n# Give th
 r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of the affected packages'`);
 assert.match(r.out,/lock was not free in time/);
 
-// BL-1240: the heavy steps take a machine-wide slot, and a slot that never came free is a failure, not a pass.
+// BL-1250: the heavy steps take a machine-wide slot, and a slot that never came free is a failure, not a pass.
 for (const step of [/heavy "tool tests" "\$tmp\/t\.out" node tools\/ci\/run-tool-tests\.mjs/, /heavy "web: npm run check and npm test" - /]) assert.match(src, step);
 assert.match(src, /elif \[ "\$code" = "\$PP_NO_SLOT" \] \|\| \[ "\$code" = "\$PP_CUT_OFF" \]; then heavy_failed/);
 assert.match(read('heavy-slot.mjs'), /NO_SLOT = 76[\s\S]*CUT_OFF = 77/);

@@ -153,7 +153,7 @@ desktop_test_command() {
 # low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
 low() { if [ "$(type -t "$1")" = function ]; then "$@"; else nice -n 5 "$@"; fi; }
 
-# heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1240), so several pre-push runs on
+# heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1250), so several pre-push runs on
 # this PC take turns. OUT is a file for the command's stdout and stderr, or - to leave them alone. Lock order: slot first, desktop lock
 # second; never call heavy from inside desk_lock. CI, scoped runs and other systems run the command directly.
 heavy() {

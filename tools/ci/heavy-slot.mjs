@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs one heavy command under a machine-wide slot, so several pre-push runs on one PC take turns instead of starving it (BL-1240).
+// Runs one heavy command under a machine-wide slot, so several pre-push runs on one PC take turns instead of starving it (BL-1250).
 //
 //   node tools/ci/heavy-slot.mjs --hs <homestretch binary> [--what "text"] [--out file] [--caller pid] -- command args...
 //

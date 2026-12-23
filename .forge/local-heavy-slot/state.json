@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "item": "local-heavy-slot",
-  "title": "BL-1240: limit heavy pre-push checks to two at a time across the whole PC",
+  "title": "BL-1250: limit heavy pre-push checks to two at a time across the whole PC",
   "stage": "implement",
   "stages": {
     "discover": {
@@ -142,7 +142,7 @@
       "at": "2026-12-22T19:19:24.428Z",
       "event": "initialized",
       "stage": "discover",
-      "detail": "BL-1240: limit heavy pre-push checks to two at a time across the whole PC"
+      "detail": "BL-1250: limit heavy pre-push checks to two at a time across the whole PC"
     },
     {
       "at": "2026-12-22T19:19:24.428Z",
@@ -178,7 +178,7 @@
       "at": "2026-12-22T19:19:24.428Z",
       "event": "linked",
       "stage": "implement",
-      "detail": "{\"pr\":null,\"branch\":\"local/heavy-slot\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1240\"]}"
+      "detail": "{\"pr\":null,\"branch\":\"local/heavy-slot\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1250\"]}"
     },
     {
       "at": "2026-12-22T19:40:16.189Z",
@@ -196,7 +196,7 @@
       "at": "2026-12-22T19:43:29.946Z",
       "event": "linked",
       "stage": "implement",
-      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-qs5n41\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1240\"]}"
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-qs5n41\",\"thread\":null,\"backlog\":[\"BL-1099\",\"BL-1250\"]}"
     },
     {
       "at": "2026-12-22T20:06:55.203Z",
@@ -241,7 +241,7 @@
     "thread": null,
     "backlog": [
       "BL-1099",
-      "BL-1240"
+      "BL-1250"
     ]
   }
 }
