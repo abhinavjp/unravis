@@ -65,23 +65,22 @@ async function world(page: Page, trouble: boolean): Promise<void> {
   });
 }
 /**
- * Opens the pop-up and the check. The healthy overview has no footer button any more (commit e823d276c; blackbox-status-charts-PROTOTYPE.html has none),
- * so a healthy-doctor test opens it the way a person does, from "Find out why": the status world has something that needs the person (`trouble`),
- * and `trouble` is what the doctor's routes answer (stubbed by `fake`), `statusTrouble` (default `trouble`) is the status world. The doctor screen under test is unchanged.
+ * Opens the pop-up and the check the way a person does: "Find out why" when something needs them, the footer "Check this PC" when all is well
+ * (owner, 23 Dec 2026). `trouble` is what the doctor's routes answer (stubbed by `fake`), `statusTrouble` (default `trouble`) is the status world.
  */
 async function open(page: Page, trouble: boolean, statusTrouble = trouble): Promise<Locator> {
   await world(page, statusTrouble);
   const pop = await openStatus(page, 'web-a');
-  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
+  await pop.locator(statusTrouble ? '[data-act="doctor"][data-key="doctor-why"]' : '[data-key="doctor-foot"]').click();
   await expect(pop.locator('#dt')).toBeVisible();
   return pop;
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const run = (pop: Locator) => pop.locator('[data-doctor-run] [data-act="doctor-run"]').first();
 
-test('BBDOC-1 healthy: the check, opened from Find out why, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
+test('BBDOC-1 healthy: the check, opened from the footer button, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
   await fake(page, { report: () => json(report()) });
-  const pop = await open(page, false, true);
+  const pop = await open(page, false);
   await expect(pop.locator('.dc-head.good')).toBeVisible();
   await expect(pop.locator('#dt')).toBeFocused();
   await shot(page, 'bbdoc-healthy');

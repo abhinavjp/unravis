@@ -17,6 +17,7 @@
   import { sqlSignInView, sqlWho } from '../lib/blackboxSql';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
   import Overview from './BlackboxStatusOverview.svelte';
@@ -335,7 +336,7 @@
   }
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(doctorOpen ? []
-    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
+    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : canDoctor && !trouble ? [button('doctor-foot', DOC.checkPc, 'quiet', doctorScreen('doctor-foot'))] : []
     : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
     : resultInForm ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
