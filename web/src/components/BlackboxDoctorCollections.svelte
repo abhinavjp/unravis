@@ -93,9 +93,9 @@
   .dcc-mark.ok { color: var(--tone-ok); } .dcc-mark.part { color: var(--warn); } .dcc-mark.bad { color: var(--bad); }
   .dcc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
   .dcc-tile { display: grid; gap: 4px; align-content: start; justify-items: start; text-align: left; min-height: 76px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
-  .dcc-tile.bad { border-color: var(--bad); } .dcc-tile.part { border-color: var(--warn); }
+  .dcc-tile[aria-expanded='true'] { border-color: var(--accent); box-shadow: inset 0 -3px 0 var(--accent); }
+  .dcc-tile.bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, var(--surface)); } .dcc-tile.part { border-color: var(--warn); }
   .dcc-tile.quiet { border-style: dashed; background: transparent; }
-  .dcc-tile[aria-expanded='true'] { box-shadow: inset 0 -3px 0 var(--accent); }
   .dcc-n { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
   .dcc-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px solid var(--line-soft); padding-top: 8px; font-size: 13px; }
   .dcc-end { display: inline-flex; gap: 8px; align-items: center; }
