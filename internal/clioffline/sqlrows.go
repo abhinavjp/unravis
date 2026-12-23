@@ -178,6 +178,12 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 		r.Locked = r.Locked || rep.Locked
 		r.Unsupported = r.Unsupported || rep.Unsupported
 		r.Limited = r.Limited || rep.Limited
+		for k, n := range rep.Kinds {
+			if r.Kinds == nil {
+				r.Kinds = map[string]int{}
+			}
+			r.Kinds[k] += n
+		}
 		if err != nil {
 			switch {
 			case ctx.Err() != nil:

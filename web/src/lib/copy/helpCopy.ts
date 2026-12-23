@@ -6,7 +6,48 @@
  * and the copy lint (cause, because, due to, waiting on, blocked by, led to, result in, proof) applies to every string.
  * Field keys are the element ids of the More filters panel; the six range rows are rf-{RangeKey}.
  */
-export const help: Record<string, { plain: string; simple: string }> = {
+export const help: Record<string, { plain: string; simple: string; twin?: string }> = {
+  // Analysis screens (BL-1064). `twin` names the command and the AI tool that read the same figures.
+  'traffic-slowness': {
+    plain: 'Compare how busy each stretch of time was with how slow it was, then open the slowest requests in it.',
+    simple: 'It is like noting how long a queue was and how long each person waited. The dots show whether the two moved together, and they do not say why.',
+    twin: 'From a command line: unravis audit activity and unravis audit slowest. For an AI client: audit_get_activity and audit_get_slowest.'
+  },
+  'request-volume': {
+    plain: 'See how many requests arrived in each slice of time and which APIs they were.',
+    simple: 'It is like counting the cars passing a gate every few minutes, sorted by colour. A tall bar means a busy stretch, not a slow one.',
+    twin: 'From a command line: unravis audit activity. For an AI client: audit_get_activity.'
+  },
+  'stall-minutes': {
+    plain: 'See the minutes with many very slow requests, then open one and look around it.',
+    simple: 'It is like marking the minutes on a clock when the queue hardly moved. Each mark is a place to look, not an answer.',
+    twin: 'From a command line: unravis audit stall-minutes. For an AI client: audit_get_stall_minutes.'
+  },
+  'endpoint-daily': {
+    plain: 'Follow one operation day by day: how often it ran and how long it took.',
+    simple: 'It is like a diary for one shop, one line per day. A day that stands out is the one to open.',
+    twin: 'From a command line: unravis audit endpoint-daily. For an AI client: audit_get_endpoint_daily.'
+  },
+  'daily': {
+    plain: 'One row per day, so a day that differs from the others is easy to see.',
+    simple: 'It is like a calendar with a figure written in each square. The odd square is where to look next.',
+    twin: 'From a command line: unravis audit daily. For an AI client: audit_get_daily.'
+  },
+  'hour-grid': {
+    plain: 'Show each day against each hour, so a pattern that repeats at the same time stands out.',
+    simple: 'It is like a timetable coloured by how busy each lesson was. A dark column means the same hour is busy every day.',
+    twin: 'From a command line: unravis audit hourgrid. For an AI client: audit_get_hourgrid.'
+  },
+  'slow-call': {
+    plain: 'Look at one slow request: where its time went and what else was happening around it.',
+    simple: 'It is like replaying one delayed delivery next to the road traffic at that hour. Things happening at the same time are clues, not answers.',
+    twin: 'From a command line: unravis call trace. For an AI client: audit_get_call_trace.'
+  },
+  'servers': {
+    plain: 'Keep the list of other computers Unravis may read from, and see what a pull would copy.',
+    simple: 'It is like an address book with a list of what is in each house. Nothing is copied until you ask for it.',
+    twin: 'From a command line: unravis servers list and unravis servers plan. For an AI client: servers_list and servers_plan.'
+  },
   // Filter groups
   when: {
     plain: 'Pick the stretch of time to look at, and an earlier stretch to compare it with.',

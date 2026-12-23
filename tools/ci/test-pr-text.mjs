@@ -73,3 +73,13 @@ test('the template offers every section a check can demand', () => {
   assert.match(t, /^## Parity\b/m);
   assert.match(t, /^## Reuse map\b/m);
 });
+
+test('the outline takes the Matrix line from the commit messages, and nothing else from them', async () => {
+  let body = null;
+  await main(['--base', 'b', '--outline'], {
+    log: () => {},
+    commits: () => 'Subject\n\n## Reuse map\n- x\nMatrix: unchanged, only file permissions change\n',
+    run: async (args) => { if (args[0].includes('blackbox-matrix')) body = fs.readFileSync(args[args.indexOf('--pr-body-file') + 1], 'utf8'); return { code: 0, out: '' }; },
+  });
+  assert.equal(body, 'Matrix: unchanged, only file permissions change');
+});

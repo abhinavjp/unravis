@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "bbx-summary-rates",
+  "title": "Blackbox summary gives network rates",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T14:35:20.675Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox summary gives network rates"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T14:35:20.675Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-ffq2rw\",\"thread\":null,\"backlog\":[\"BL-1297\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-ffq2rw",
+    "thread": null,
+    "backlog": [
+      "BL-1297"
+    ]
+  }
+}

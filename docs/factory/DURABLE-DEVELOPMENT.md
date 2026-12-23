@@ -93,10 +93,30 @@ anyway. Nothing had actually been changed: exit 7 is raised before the script to
 |---|---|---|---|
 | Transient | a non-mutating step failed, a dependency is down, a usage limit | retry with backoff up to `maxAttempts`, wait for the dependency or the reset; then escalate | nobody until the bound |
 | Recoverable by supersede | a declared pre-change refusal (`refusalExitCodes`, today only promote exit 7) | mark the packet **superseded** (audit line: by factory, reason, output tail, old sha); the scheduler freezes a fresh packet at the newest green commit; at most `supersede.maxConsecutive` (3) in a row for the same refusal, then escalate once | nobody for the first two; a person at the bound |
+| Recoverable by looking it up (BL-1302) | the `promote` step of a release packet ended in any other way: a red check that is green now, a timeout, a kill, a crash, a restart of the PC | read GitHub, then continue the step, wait, supersede or ask a person (next section) | nobody, up to the limits below |
 | Approval-dependent | an owner step, a hold, an owner stop, re-running a mutating step after an unknown end | wait; never bypassed. `retry` of a mutating step and `resume` of a stopped packet need the owner's confirmation on an interactive console | the owner |
-| Permanent / unknown | timeout, kill, crash or any other exit of a mutating step; a refusal past the bound | escalated, one report (repeats are counted, not repeated), never re-run by itself | a person |
+| Permanent / unknown | timeout, kill, crash or any other exit of any other mutating step; a refusal past the bound | escalated, one report (repeats are counted, not repeated), never re-run by itself | a person |
 
-The rules that keep this safe: the code list is declared by the step and guaranteed by the command it runs (for promote, by the REFUSAL CONTRACT in
+### A stopped promote continues by itself (BL-1302, owner's order of 23 Dec 2026)
+
+rc.100 stopped because one CI job timed out. The job passed on its second run, and the release still waited for a command on the owner's
+console. The end state of a promote is not unknown: GitHub shows it. `tools/release/promote-state.mjs` reads it (it changes nothing) and
+`tools/factory/watchdog/lib/promote-recovery.mjs` decides, only for the exact `promote` command of an rc packet made by `rc-cadence.mjs`:
+
+| GitHub shows | What the factory does |
+|---|---|
+| the frozen commit is in master | runs the step again; it ends at once without merging, and the release goes on (at most 6 times) |
+| not merged, nothing red, nothing running | runs the step again (at most 3 times); `Promote-Develop.ps1` makes all its own checks again and merges only the exact commit |
+| checks, a merge or the release lock still running | waits and looks again every 5 minutes; after a day it supersedes, or asks a person when the pull request is already merged |
+| the build is red, a merge conflict, or not merged a day after the freeze | supersedes the packet; the scheduler freezes the newest green commit (same bound of 3 in a row) |
+| GitHub cannot be read | waits; a person after a day |
+
+A person is still asked when: someone else changed the promotion (closed the pull request, or the release tag exists without the merge), a
+limit is reached, or GitHub was unreadable for a day. A hold, a stop file, an owner stop and `rc-auto.json` off are checked before and after the look at
+GitHub and always win. A supervisor or a child that may still be alive is waited for. No gate changed: the same script, the
+same required checks, the same exact-commit merge. The by-hand `retry` still needs the owner's console, and no automation calls it.
+
+The rules that keep the supersede safe: the code list is declared by the step and guaranteed by the command it runs (for promote, by the REFUSAL CONTRACT in
 `Promote-Develop.ps1` and a test that reads the script); only `status: failed` with a declared code counts (not `timeout` or `killed`); a step the
 owner stopped is never superseded; the output tail is fixed-length plain text kept as data; a superseded packet is final (no step runs again);
 other packets are not blocked by it. A new refusal code needs a new line in the contract and the test, not just in the packet.

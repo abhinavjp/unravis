@@ -136,3 +136,45 @@ func TestGAP32SectionPathsAreExact(t *testing.T) {
 		}
 	}
 }
+
+// BL-1071 (read part): checklist and theories are read only when named; secrets are masked and the records behind a theory are only counted.
+func TestCaseSectionsChecklistAndTheories(t *testing.T) {
+	want, err := csWantSections(nil)
+	if err != nil || want["checklist"] || want["theories"] || len(want) != 4 {
+		t.Fatalf("default sections = %v %v", want, err)
+	}
+	v, cut, err := ProjectCaseSection("aaaaaaaaaaaaaaaaaaaaaaaaab", "theories", []byte(`[{"text":"db slow, password=hunter2secret","state":"open","guards":["needs a second record"],"evidenceIds":["rec-secret-1","rec-secret-2"],"updatedAt":"2026-12-23T01:00:00Z"}]`))
+	if err != nil || cut {
+		t.Fatal(err, cut)
+	}
+	b, _ := json.Marshal(v)
+	if s := string(b); strings.Contains(s, "hunter2secret") || strings.Contains(s, "rec-secret") || !strings.Contains(s, `"records":2`) {
+		t.Fatalf("theories = %s", s)
+	}
+	v, _, err = ProjectCaseSection("aaaaaaaaaaaaaaaaaaaaaaaaab", "checklist", []byte(`{"items":[{"id":"x","list":"todo","text":"check IIS","order":1}]}`))
+	if err != nil || len(v.([]CaseChecklistItem)) != 1 {
+		t.Fatal(err, v)
+	}
+}
+
+// Independent review: URL logins and hidden characters cannot carry a secret out, lines do not run together, and a big case is cut, not refused.
+func TestCaseSectionsTypedTextIsScrubbedAndBounded(t *testing.T) {
+	got := csTyped("mongodb://admin:Sup3rPw@db/x\nAuthorization: Bearer eyJabc.def.ghi\npass\u200bword=hunter2")
+	for _, secret := range []string{"Sup3rPw", "eyJabc", "hunter2"} {
+		if strings.Contains(got, secret) {
+			t.Fatalf("%q kept in %q", secret, got)
+		}
+	}
+	if s := csTyped("IIS recycled\nnot the cause"); s != "IIS recycled not the cause" {
+		t.Fatalf("lines joined badly: %q", s)
+	}
+	in := make([]csTheoryIn, csMaxTheories)
+	for i := range in {
+		in[i].Text = strings.Repeat("क", 600)
+	}
+	out, cut := csTheories(in)
+	b, _ := json.Marshal(out)
+	if !cut || len(b) > csMaxTypedSection+1000 {
+		t.Fatalf("cut=%v bytes=%d", cut, len(b))
+	}
+}

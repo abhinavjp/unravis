@@ -40,7 +40,7 @@ func TestContainerEnvMapsPathsAndDropsHostOnlyVariables(t *testing.T) {
 }
 
 func TestDockerArgsRunAsAnOrdinaryUserWithTheCheckoutMounted(t *testing.T) {
-	args := dockerArgs(DockerStep{Image: "img:1"}, "n1", `D:\w`, `C:\t`, "/web", "step-03.sh", []string{"A=b"})
+	args := dockerArgs(DockerStep{Image: "img:1"}, "n1", `D:\w`, `C:\t`, "/web", "step-03.sh", []string{"A=b"}, false)
 	line := strings.Join(args, " ")
 	for _, want := range []string{"run --rm --name n1", "--user 1001:1001", `-v D:\w:/work`, `-v C:\t:/ci-tmp`, "-w /work/web", "-e A=b", "img:1 bash"} {
 		if !strings.Contains(line, want) {
@@ -135,5 +135,23 @@ func TestGitMountArgsMapAWorktreeIntoTheContainer(t *testing.T) {
 	}
 	if got := gitMountArgs(plain, tmp); got != nil {
 		t.Errorf("a plain checkout needs no git mounts, got %v", got)
+	}
+}
+
+// SWP-1206-1: an untrusted run never mounts the owner's persistent caches and runs limited; an owner run is unchanged.
+func TestUntrustedDockerStepSharesNoCacheAndIsLimited(t *testing.T) {
+	line := func(untrusted bool) string {
+		return strings.Join(dockerArgs(DockerStep{Image: "img:1"}, "n1", `D:\w`, `C:\t`, "", "s.sh", nil, untrusted), " ")
+	}
+	owner, other := line(false), line(true)
+	for _, want := range []string{"localci-gocache:", "localci-gomod:"} {
+		if !strings.Contains(owner, want) || strings.Contains(other, want) {
+			t.Errorf("%s belongs to the owner's run only\nowner: %s\nuntrusted: %s", want, owner, other)
+		}
+	}
+	for _, want := range []string{"--cap-drop ALL", "no-new-privileges", "--pids-limit", "--memory", "-v /go/pkg/mod "} {
+		if !strings.Contains(other, want) {
+			t.Errorf("untrusted run lacks %q: %s", want, other)
+		}
 	}
 }

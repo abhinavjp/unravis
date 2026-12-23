@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { buildPaths } from './lib/paths.mjs';
 import { addPacket } from './lib/packets.mjs';
 import { buildPacket, REFUSAL_COOLDOWN_MS } from '../../release/rc-cadence.mjs';
-import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld, SUPERSEDE_COOLDOWN } from './lib/release-stall.mjs';
+import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld, SUPERSEDE_COOLDOWN, toolFailed } from './lib/release-stall.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
 const MIN = 60_000; const HOUR = 60 * MIN;
@@ -286,6 +286,18 @@ test('trigger: starts the existing task once per new green commit, within cooldo
   const st = w.triggerState(); st.starts = Array.from({ length: 24 }, (_, i) => ({ at: w.now - (30 + i) * MIN, reason: 'new-green-sha', key: 'k' + i }));
   w.json(w.p('state', 'rc-trigger.json'), st); next(); await w.pass(); assert.equal(w.executed.length, 2, 'daily cap 24');
   w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the window rolls');
+});
+
+test('trigger: a promote check that only ran out of time counts as a broken tool; one real refusal in the table does not', () => {
+  // the reason rcslot/status.json really had on 23 Dec 2026, 11:11 UTC
+  const real = 'promote check: Completeness static | FAIL | timed out after 120 s on a busy machine; rerun: node D:\\Scratch\\rc-ca... | node tools/completeness/check.mjs --mode release --static --head d286f3a9';
+  assert.equal(toolFailed(real), true);
+  assert.equal(toolFailed(`${real}; Drift gate | FAIL | timed out after 120 s on a busy machine; rerun`), true);
+  assert.equal(toolFailed(`${real}; Release scope | FAIL | 3 blockers are open`), false);
+  assert.equal(toolFailed('promote check: Release scope | FAIL | 3 blockers are open'), false);
+  assert.equal(toolFailed(undefined), false);
+  const ps = fs.readFileSync(new URL('../../release/Preflight-Release.ps1', import.meta.url), 'utf8');
+  assert.ok(ps.includes('timed out after $TimeoutSec s on a busy machine'), 'the wording is the preflight script\'s own');
 });
 
 test('trigger: a slot whose own tool broke gets one more try per commit; a refusal does not', async (t) => {

@@ -348,7 +348,7 @@ export async function runWatchdog(paths, options = {}) {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
         const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
         if (red === null) unknown.push('unknown: open pull requests could not be read');
-        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now, { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome) });
         await writeJson(alertFile, plan.state);
         const unshown = [];
         for (const item of bundle(plan.send)) {

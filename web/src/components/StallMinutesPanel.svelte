@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { api } from '../lib/api';
   import { formatTime } from '../lib/time';
   import { STALL_MINUTES_TEXT as TEXT, bucketMinutes, emptyWindowLine, loadMinuteRows, minuteWindow, peakLine, unplacedLine, type MinuteCounts } from '../lib/stallMinutes';
@@ -48,6 +49,7 @@
       <button type="button" class="minutes-toggle" onclick={close}>{TEXT.close}</button>
     </div>
     <p class="patterns-note">{TEXT.intro}</p>
+    <HelpNote id="stall-minutes" />
     <div aria-live="polite">
       {#if phase.kind === 'running'}<p class="patterns-note">{TEXT.running}</p>{/if}
       {#if phase.kind === 'error'}
