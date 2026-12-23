@@ -121,7 +121,7 @@ export function detectKind(name: string): CatalogKind | '' {
   if (/query.?store/.test(n)) return 'sql-querystore';
   if (/\.evtx$/.test(n) || /event.?log/.test(n) || /^win.?events?/.test(n)) return 'win-events';
   // Redis's own server log by its usual names only: redis.log, redis-server.log, a rolled .log.1. An app's redis-client.log is not one.
-  if (/^(?:redis|redis[-_.](?:server|sentinel)|redis[-_]?\d+)\.log(?:\.\d+)?$/.test(n)) return 'redis-log';
+  if (/^(?:redis|redis[-_.](?:server|sentinel)|redis[-_]?\d+)\.log(?:\.\d+)?$/.test(n) || /^redis(?:[-_.](?:server|sentinel))?[-_]log\.txt$/.test(n)) return 'redis-log';
   if (/^errorlog(?:\.\d+)?$/.test(n) || /error.?log/.test(n)) return 'sql-errorlog';
   if (/^u_(?:ex|extend|inetsv)\d*/.test(n) || /w3svc/.test(n) || /(?:^|[^a-z])iis(?:[^a-z]|$)/.test(n)) return 'iis-w3c';
   // The text log an app keeps in its logs folder: log.txt, app-log.txt and a rolled log.txt.2 (log4net block logs are named like this).

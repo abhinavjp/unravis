@@ -99,7 +99,7 @@ export interface ListedSource {
 
 /** True when a tag kind fits an import: the same name, or an app-log tag against the importer the server detected in the file (any name that is not a catalog kind itself, such as 'serilog-clef'). */
 export function kindMatches(tagKind: string, importer: string): boolean {
-  return tagKind === importer || (tagKind === 'app-log' && !isCatalogKind(importer));
+  return tagKind === importer || (tagKind === 'app-log' && (importer === 'redis-log' || !isCatalogKind(importer)));
 }
 
 const TAG_KIND_TEXT: Readonly<Record<string, string>> = {

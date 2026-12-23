@@ -216,8 +216,13 @@ test('the offered pick names the file\'s own computer for IIS, and keeps the pla
 });
 
 test('BL-CF-02: a Redis server log is suggested by its usual names only, and needs a computer with a time zone', () => {
-  for (const name of ['redis.log', 'redis-server.log', 'redis_6379.log', 'Redis-Server.log.1', 'redis-sentinel.log']) assert.equal(kinds.detectKind(name), 'redis-log', name);
+  for (const name of ['redis.log', 'redis-server.log', 'redis_6379.log', 'Redis-Server.log.1', 'redis-sentinel.log', 'redis_log.txt']) assert.equal(kinds.detectKind(name), 'redis-log', name);
   for (const name of ['redis-client.log', 'redis-server-errors.txt', 'myredis.log']) assert.notEqual(kinds.detectKind(name), 'redis-log', name);
   assert.equal(kinds.importerFor('redis-log'), 'redis-log');
   assert.equal(kinds.needsTimeZone('redis-log'), true);
+});
+
+test('BL-CF-02: a source tagged as an application log still pairs with its Redis server log', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/sourcesList.ts'), 'utf8');
+  assert.match(source, /importer === 'redis-log' \|\| !isCatalogKind\(importer\)/);
 });

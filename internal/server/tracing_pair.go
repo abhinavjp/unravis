@@ -49,7 +49,8 @@ var catalogImporters = map[string]bool{
 // an app-log tag against any importer that is not itself a catalog name (such as
 // serilog-clef). It is the same rule as kindMatches in web/src/lib/sourcesList.ts.
 func tagKindFits(tagKind, importerName string) bool {
-	return tagKind == importerName || (tagKind == "app-log" && !catalogImporters[importerName])
+	// A Redis server log added through the Application logs card is tagged app-log too.
+	return tagKind == importerName || (tagKind == "app-log" && (importerName == "redis-log" || !catalogImporters[importerName]))
 }
 
 // pairFileTags links source tags that were saved before their file was imported.
