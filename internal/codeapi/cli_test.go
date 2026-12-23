@@ -226,7 +226,7 @@ func TestCLIReplayAndVerifyThroughTheBroker(t *testing.T) {
 	if _, err := c.Run(context.Background(), clisrv.CodeRunInput{Code: "1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Replay(context.Background(), id, unknown, false); refusalOf(t, err) != codemode.CodeReplayNotPossible {
+	if _, err := c.Replay(context.Background(), id, unknown, false); refusalOf(t, err) != codemode.CodeNoRun {
 		t.Errorf("a run that is not there: %v", err)
 	}
 	// This rig has no worker, so the run never started its script.
