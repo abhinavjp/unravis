@@ -46,10 +46,10 @@ type CollectorInfo struct {
 	DefaultEverySec int `json:"defaultEverySec,omitempty"`
 }
 
+// mongo.status is the core group mongo (status, cache, replica set). mongo.ops is the optional group mongoOps,
+// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Class: ClassRedis, Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
-	// mongo.status is the core group "mongo" (status, cache, replica set). mongo.ops is the optional group "mongoOps",
-	// which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
 	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
 	{ID: "mongo.ops", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this machine"},
 	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this machine: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this machine, with profiling already on"},
@@ -60,12 +60,15 @@ var catalogue = []CollectorInfo{
 	{ID: "host.mempressure", Class: ClassHostCounters, Kind: KindCounter, Title: "Memory pressure", Group: "memPressure", Load: LoadLight, Always: true},
 	{ID: "host.tcp", Class: ClassHostCounters, Kind: KindCounter, Title: "TCP connections and resets", Group: "tcp", Load: LoadLight},
 	{ID: "host.vm", Class: ClassHostCounters, Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
+	{ID: "host.services", Class: ClassHostCounters, Kind: KindCommand, Title: "State of the IIS, SQL Server, Redis, MongoDB and Unravis services", Group: "services", Load: LoadLight},
 	{ID: "host.events", Class: ClassWindowsEvents, Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
 	{ID: "host.dumps", Class: ClassHostFiles, Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
 	{ID: "proc.top10", Class: ClassProcess, Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
 	{ID: "proc.io", Class: ClassProcess, Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
 	{ID: "web.http", Class: ClassIISWeb, Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
+	{ID: "web.httperr", Class: ClassIISWeb, Kind: KindFile, Title: "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)", Group: "httpErr", Load: LoadLight, Needs: "read access to the HTTPERR log folder"},
+	{ID: "web.iissites", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites: connections, requests and data for each site", Group: "iisSites", Load: LoadLight},
 	{ID: "web.iislog", Class: ClassIISWeb, Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
 	{ID: "web.aspnet", Class: ClassIISWeb, Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
 	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},

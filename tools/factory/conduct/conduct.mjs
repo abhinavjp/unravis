@@ -534,20 +534,22 @@ function snapshotData(facts, actions, findings, at) {
   const health = [...(summary?.command?.content?.health ?? []), ...findings];
   if (!base?.items || base.error || git?.headsUnknown || !Array.isArray(github?.pulls) ||
       github.unknown || github.truncated?.pulls !== false) {
-    return { items: unknown('item observations incomplete'), gates: unknown('gate observations incomplete'), health };
+    const missing = [(!base?.items || base.error) && 'origin/develop could not be read', git?.headsUnknown && 'branch heads could not be read',
+      (!Array.isArray(github?.pulls) || github.unknown) ? 'pull requests could not be read' : github.truncated?.pulls !== false && 'the pull request list was cut short'].filter(Boolean);
+    return { items: unknown('item observations incomplete'), gates: unknown('gate observations incomplete'), health, missing };
   }
+  const missing = [];
   const states = new Map();
-  let incomplete = false;
-  for (const observed of Object.values(base.items)) {
-    if (observed?.unknown || !observed?.value?.item) incomplete = true;
+  for (const [name, observed] of Object.entries(base.items)) {
+    if (observed?.unknown || !observed?.value?.item) missing.push(`item ${name} on develop`);
     else states.set(observed.value.item, observed.value);
   }
   for (const pr of github.pulls.filter((entry) => entry.state === 'open')) {
     const head = git.snapshots.find((entry) => entry.ref === pr.head?.sha);
-    if (!head?.items || head.error || head.comparison?.unknown) { incomplete = true; continue; }
-    for (const observed of Object.values(head.items)) {
+    if (!head?.items || head.error || head.comparison?.unknown) { missing.push(`head of PR ${pr.number}`); continue; }
+    for (const [name, observed] of Object.entries(head.items)) {
       const state = observed?.value;
-      if (observed?.unknown || !state?.item) { incomplete = true; continue; }
+      if (observed?.unknown || !state?.item) { missing.push(`item ${name} on PR ${pr.number}`); continue; }
       if (state.links?.pr === pr.number || state.links?.branch === pr.head?.ref ||
           (git.links ?? []).some((link) => link.item === state.item && link.branch === pr.head?.ref && link.ref === pr.head?.sha)) {
         states.set(state.item, state);
@@ -581,8 +583,8 @@ function snapshotData(facts, actions, findings, at) {
       gates[state.item] = unknown('gate derivation unavailable');
     }
   }
-  return { items: incomplete ? unknown('item observations incomplete') : items,
-    gates: incomplete ? unknown('gate observations incomplete') : gates, health };
+  return { items: missing.length ? unknown('item observations incomplete') : items,
+    gates: missing.length ? unknown('gate observations incomplete') : gates, health, missing };
 }
 
 export function buildJudgeRequest(selected) {
@@ -635,7 +637,7 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
   let phase = 'observation', deadlineReported = false;
   const health = [];
   const controller = new AbortController();
-  const finding = (kind, reason) => health.push({ kind, reason, since: passTime, evidence: [] });
+  const finding = (kind, reason, evidence = []) => health.push({ kind, reason, since: passTime, evidence });
   const remaining = () => Math.max(0, Math.min(deadlineMs - (now() - passStart), deadlineMs - (performance.now() - started)));
   const deadline = () => {
     if (!deadlineReported) {
@@ -954,7 +956,10 @@ export async function conduct({ root = process.cwd(), env = process.env, act = f
       let data;
       try { data = snapshotData(snapshot, actions, health, passTime); } catch { /* incomplete observations */ }
       if (!data || data.items?.unknown || data.gates?.unknown || Object.values(data.gates).some((gate) => gate?.unknown)) {
-        finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete');
+        const gates = data?.gates && !data.gates.unknown ? Object.entries(data.gates).filter(([, gate]) => gate?.unknown).map(([item, gate]) => `${item}: ${gate.reason}`) : [];
+        const missing = [...(data?.missing ?? ['the observations could not be combined']), ...gates];
+        finding('snapshot-skipped', 'daily snapshot skipped because item or gate observations are incomplete',
+          [`not readable (${missing.length}): ${missing.slice(0, 8).join('; ')}${missing.length > 8 ? '; ...' : ''}`]);
       } else {
         await optional(async () => {
           const saved = await snapshotDay(data, { env, now, signal: controller.signal });

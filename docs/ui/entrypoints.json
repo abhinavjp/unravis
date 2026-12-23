@@ -493,6 +493,7 @@
     "host.events": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "host.facts": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > Server facts"},
     "host.mempressure": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "host.services": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "host.tcp": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "host.vm": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "mongo.ops": {"ui":"Home > More > Blackbox > Place a Blackbox > Record > MongoDB"},
@@ -508,6 +509,8 @@
     "web.clr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.http": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "web.iis": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
-    "web.iislog": {"cli":"blackbox series"}
+    "web.httperr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iislog": {"cli":"blackbox series"},
+    "web.iissites": {"cli":"blackbox series"}
   }
 }

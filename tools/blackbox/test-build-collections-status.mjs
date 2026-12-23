@@ -99,7 +99,7 @@ test('the real COLLECTIONS-STATUS.md passes every check', () => {
   const { model, errors } = checkAll(md, catalogueText, backlogText)
   assert.deepEqual(errors, [])
   const ids = parseCatalogueIds(catalogueText)
-  assert.equal(ids.length, 22)
+  assert.equal(ids.length, 25)
   assert.ok(model.rows.length >= 40)
   const c = countStatuses(model.rows)
   assert.equal(c.DONE + c['IN PROGRESS'] + c.PENDING, model.rows.length)
