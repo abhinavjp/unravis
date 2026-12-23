@@ -22,6 +22,7 @@ function fixture(t) {
 }
 const TIP = 'a'.repeat(40);
 const run = async (command, args) => {
+  if (/ci-lessons\.mjs$/u.test(args[0])) return 'Merge gate, 7 days: 4 of 9 runs failed.\n- the same test: 3 runs\n';
   if (args[0] === 'rev-parse') return `${TIP}\n`;
   if (args.includes('refs/heads/develop')) return `${TIP}\trefs/heads/develop\n`;
   if (command === 'git') return 'a\trefs/tags/v0.1.0-rc.9\nb\trefs/tags/v0.1.0-rc.93\n';
@@ -189,4 +190,16 @@ test('what was told is kept in the written report, so the next hour knows it', a
   const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
   assert.deepEqual([saved.told, saved.lastDevelop], [{ develop: new Date(now).toISOString() }, 'broken']);
   assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
+});
+
+test('what keeps going wrong comes from ci-lessons, and is unknown when GitHub cannot be read', async (t) => {
+  const { root, env } = fixture(t);
+  const calls = [];
+  const good = await buildReport({ root, env, now, run: async (...a) => { calls.push(a); return run(...a); } });
+  assert.match(good.markdown, /## What keeps going wrong\n- \[verified\] Merge gate, 7 days: 4 of 9 runs failed\.\n- \[verified\] the same test: 3 runs\n/u);
+  const [command, args, cwd, timeout] = calls.find(([, a]) => /ci-lessons/u.test(a[0]));
+  assert.deepEqual([command, args.slice(1), cwd], [process.execPath, ['--summary'], root]);
+  assert.ok(fs.existsSync(args[0]) && timeout > 60_000, 'the script exists, and its first call may take minutes');
+  const down = await buildReport({ root, env, now, run: async (...a) => { if (/ci-lessons/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
+  assert.match(down.markdown, /\[unknown\] Repeating failures could not be read from GitHub\./u);
 });

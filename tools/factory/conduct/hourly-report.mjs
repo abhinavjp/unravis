@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { isPaused } from '../lib/control.mjs';
 import { closedFile, isDone, readClosed } from '../lib/derived-done.mjs';
@@ -22,6 +22,8 @@ const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minute
 const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
 const RETELL_MS = 6 * 60 * 60_000;
+const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
+const LESSONS_MS = 5 * 60_000; // Its first call reads a week of runs. The scheduled task itself may run 15 minutes.
 const REPORT_NAME = /^report-(\d{4}-\d\d-\d\dT\d\d)\.json$/u;
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -46,8 +48,8 @@ function labelOf(at, now) {
 }
 
 const execFileAsync = promisify(execFile);
-async function runRead(command, args, cwd) {
-  const { stdout } = await execFileAsync(command, args, { cwd, windowsHide: true, timeout: 20000,
+async function runRead(command, args, cwd, timeout = 20000) {
+  const { stdout } = await execFileAsync(command, args, { cwd, windowsHide: true, timeout,
     maxBuffer: 4 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
   return stdout;
 }
@@ -83,6 +85,14 @@ async function checkoutState({ root, run }) {
 const redactUrls = (text) => String(text).replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]+/giu, '<url>');
 
 // Everything outside the factory's own files. A failed read is null, never an empty list.
+// What repeats in delivery, read from GitHub by ci-lessons.mjs (docs/factory/CI-LESSONS.md); null when it could not be read.
+async function readLessons({ root, run }) {
+  try {
+    const lines = (await run(process.execPath, [LESSONS, '--summary'], root, LESSONS_MS)).split(/\r?\n/u).map((line) => clean(line, 300)).filter(Boolean);
+    return lines.length ? lines : null;
+  } catch { return null; }
+}
+
 async function readRemote({ root, run, since }) {
   const read = async (fn) => { try { return await fn(); } catch { return null; } };
   const [rc, open, merged, runs] = await Promise.all([
@@ -210,7 +220,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const summary = latestSummary(dir);
   const previousAt = Date.parse(previous?.generatedAt);
   const since = Number.isFinite(previousAt) ? previousAt : now - HOUR_MS;
-  const [remote, checkout] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run })]);
+  const [remote, checkout, lessons] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run }), readLessons({ root, run })]);
   const read = readItems(root, env);
   // Work items and what is done (closed.json) are only as current as the checkout and the conductor pass.
   const passLabel = labelOf(conductor?.passTime, now);
@@ -304,6 +314,10 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     stalled(complete ? worst(itemsLabel, labelOf(status.generatedAt, now), labelOf(escalation.generatedAt, now)) : 'unknown',
       'Nothing recorded as stalled or failed.');
   }
+
+  const repeats = section('What keeps going wrong');
+  if (lessons) for (const line of lessons) repeats('verified', line.replace(/^- /u, ''));
+  else repeats('unknown', 'Repeating failures could not be read from GitHub.');
 
   const release = section('Release');
   if (remote.rcTag) release('verified', `Latest release candidate tag: ${remote.rcTag}${previous?.rcTag && previous.rcTag !== remote.rcTag ? ` (was ${previous.rcTag})` : ''}.`);

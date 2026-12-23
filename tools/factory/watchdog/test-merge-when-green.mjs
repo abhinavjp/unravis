@@ -203,3 +203,35 @@ test('runner: a red check escalates and never merges', async (t) => {
   assert.match(progress.steps.green.reason, /fast-build ended failure/u);
   assert.equal(launched.length, 0);
 });
+
+test('runner: a newer reviewed commit replaces the older registration, unless its merge was ever started', async (t) => {
+  const state = sandbox(t);
+  const packets = path.join(state, 'packets');
+  const add = async (pr, head) => {
+    await register({ ...mine, pr, head, state, gh: github({ head, runs: [] }).gh, print() {} });
+    return path.join(packets, `merge-pr-${pr}-${head.slice(0, 9)}`);
+  };
+  const age = (dir, minutes) => { const at = new Date(Date.now() - minutes * 60_000); fs.utimesSync(path.join(dir, 'packet.json'), at, at); };
+  const [old, started, otherPr] = [await add(7, HEAD), await add(8, HEAD), await add(9, HEAD)];
+  for (const dir of [old, started, otherPr]) age(dir, 60);
+  const step = (over) => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null, ...over });
+  const stuck = (dir, merge) => fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify({ schema: 1, id: path.basename(dir), history: [],
+    steps: { green: step({ status: 'escalated', reason: 'moved' }), merge: step(merge) } }));
+  stuck(old, {});
+  stuck(started, { status: 'escalated', runs: 1, reason: 'gave up' });
+  const pass = () => advancePackets({ packetsDir: packets, jobsDir: path.join(state, 'jobs'), now: Date.now(), act: true, starts: new Map(),
+    poll: () => ({ code: PENDING, output: 'x' }), launch: () => assert.fail('nothing starts') });
+  assert.ok((await pass()).rows.some((r) => r.subject.id === path.basename(old)), 'alone, it waits for a person');
+  const newer = await add(7, OTHER);
+  await add(8, OTHER);
+  fs.writeFileSync(path.join(newer, 'stop'), '');
+  assert.ok((await pass()).rows.some((r) => r.subject.id === path.basename(old)), 'a stopped registration replaces nothing');
+  fs.rmSync(path.join(newer, 'stop'));
+  const out = await pass();
+  const ended = (dir) => readJson(path.join(dir, 'progress.json')).superseded?.reason;
+  assert.match(ended(old), /^replaced by merge-pr-7-bbbbbbbbb:/u);
+  assert.deepEqual([ended(newer), ended(started), ended(otherPr)], [undefined, undefined, undefined]);
+  assert.deepEqual([...new Set(out.rows.map((r) => r.subject.id))], [path.basename(started)]);
+  assert.match((await pass()).actions.find((a) => a.packet === path.basename(old)).result, /^superseded \(replaced by/u);
+  assert.equal(await register({ ...mine, state, gh: github().gh, print() {} }), STOP, 'a replaced packet is not reported as registered');
+});
