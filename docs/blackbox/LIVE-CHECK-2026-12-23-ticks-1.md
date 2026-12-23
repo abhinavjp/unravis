@@ -7,6 +7,9 @@ Counts, shapes and ids only: no names, paths, addresses or payloads.
 
 This PC has one physical disk, no IIS, no SQL Server and no Redis. Nothing here is a server recording.
 
+BL-1230 is ticked. BL-112, BL-115, BL-116 and BL-120 pass the live check but stay open: the completeness gate wants a test
+that names the item and follows its path, and none does yet.
+
 | Item | What was read | Result |
 |---|---|---|
 | BL-112 | `blackbox series --group tcp`, 2 hours: retransmits, resets, connection failures and state counts have non-zero values; discarded, send errors and outbound queue are read and were 0. Raw files over two days (6,520 samples): no IPv4 address anywhere in the TCP block | PASS |
