@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { onDestroy, onMount } from 'svelte';
   import { app, closeSidePanel, openCase, openSidePanel, openTracing } from '../lib/appState.svelte';
   import { SV_TEXT as T } from '../lib/copy/serversCopy';
@@ -50,6 +51,7 @@
 </script>
 
 <ServersPage {inCase} step={flow.step} running={flow.running} onStep={(step) => step === 'has' ? void flow.getMore() : flow.go(step)} {onClose}>
+  <HelpNote id="servers" />
   {#if flow.error}
     <div class="notice" role="alert">
       <p>{failureText(flow.error)}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { dailyCsv, dayLabel, dayLengthNote, latencyText, rollupCopy, trendView, whole, type RollupDay } from '../lib/rollup';
   let { days, zone }: { days: RollupDay[]; zone: string } = $props();
 
@@ -13,6 +14,7 @@
 </script>
 
 <div class="daily">
+  <HelpNote id="daily" />
   <div class="daily-head">
     <p class="daily-note">{rollupCopy.trendRule} {rollupCopy.lowTraffic}</p>
     <button type="button" class="secondary-button" onclick={download} disabled={!days.length}>{rollupCopy.csvButton}</button>

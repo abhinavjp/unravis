@@ -109,14 +109,13 @@ func TestInspectSummaryNumbers(t *testing.T) {
 	want := map[string]Figure{
 		"cpu":      {Name: "cpu", Count: 3, Min: 10, Max: 30, Avg: 20},
 		"memAvail": {Name: "memAvail", Count: 2, Min: 100, Max: 300, Avg: 200}, // missing on one sample: not counted as 0
-		"netIn":    {Name: "netIn", Count: 1, Min: 5, Max: 5, Avg: 5},
 	}
 	for n, w := range want {
 		if got[n] != w {
 			t.Errorf("%s: got %+v want %+v", n, got[n], w)
 		}
 	}
-	for _, skipped := range []string{"seq", "v", "run", "t"} {
+	for _, skipped := range []string{"seq", "v", "run", "t", "netIn", "netInBps"} { // one lone counter gives no rate
 		if _, ok := got[skipped]; ok {
 			t.Errorf("%s is not a measurement", skipped)
 		}
@@ -226,5 +225,26 @@ func TestInspectDiskCPUGroupCarriesPerfPct(t *testing.T) {
 	}
 	if first[1].CPU != nil {
 		t.Error("the group filter kept the host CPU figure")
+	}
+}
+
+// BL-1297: the network counters are cumulative, so a summary gives bytes a second within one run and never the raw counter.
+func TestSummaryGivesNetworkRatesNotCounters(t *testing.T) {
+	at := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	figs, _ := summarize([]blackbox.Sample{
+		{Run: "a", T: at, NetIn: u64(1000)},
+		{Run: "a", T: at.Add(10 * time.Second), NetIn: u64(2000)},
+		{Run: "a", T: at.Add(20 * time.Second), NetIn: u64(50)},    // counter went back
+		{Run: "b", T: at.Add(30 * time.Second), NetIn: u64(90000)}, // another run
+	})
+	got := map[string]Figure{}
+	for _, f := range figs {
+		got[f.Name] = f
+	}
+	if f := got["netInBps"]; f.Count != 1 || f.Avg != 100 {
+		t.Errorf("netInBps = %+v, want one rate of 100", f)
+	}
+	if _, ok := got["netIn"]; ok {
+		t.Error("the raw counter is still summarised")
 	}
 }

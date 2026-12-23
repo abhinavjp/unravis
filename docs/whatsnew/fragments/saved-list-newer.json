@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "A newer saved list is left alone",
+  "highlights": [
+    {
+      "label": "Connections",
+      "text": "If your saved connections came from a newer Unravis, this copy now asks you to update instead of offering to set them aside."
+    }
+  ]
+}

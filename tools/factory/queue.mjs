@@ -5,6 +5,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseBacklog } from '../completeness/lib/backlog.mjs';
 import { rcOf } from '../release/backlog-parser.mjs';
+import { classify, isDeferred } from './lib/priority.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
 import { isDone, readClosed } from './lib/derived-done.mjs';
 import { readReservations, reservedIds } from './lib/reservations.mjs';
@@ -69,22 +70,23 @@ export function deferralOf(body = '') {
   return { must: /(?:^|[\s,])Must\b/.test(tags), moved: moves.length, originalRc: moves.length ? Number(moves[0][1]) : rcOf(body), rc: rcOf(body) };
 }
 
-// Order of the ready list. Tier 0: an open Must moved at least once whose dependencies are done (most moves first, then the oldest
-// original rc). Tier 1: a ready item that a starving Must waits for (its underlying blocker). Tier 2: everything else in the existing order.
-// Lower-priority work still flows: a starving Must that cannot start (open dependency, reserved, waiting for the owner) holds nothing up,
-// and the starter skips what it cannot run, so the next row goes.
+// Order of the ready list (owner, 23 Dec 2026): the product tier from lib/priority.mjs first, then the order of the backlog file. How often
+// an item was postponed only settles a tie, so it can no longer pass a more valuable item. An item that a more urgent one waits for has
+// already taken that tier there. An item its own text defers is not ready: it waits for the owner.
 const starveKey = (d) => [-d.moved, d.originalRc ?? Infinity];
 
 // Pure: backlog text and loaded states in, queue out.
-export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed, reserved = new Map() } = {}) {
+export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed, reserved = new Map(), map } = {}) {
   const parsed = parseBacklog(backlogText ?? '');
+  const tiers = classify(parsed, { text: backlogText ?? '', dependsOn: parseDependencies, ...(map ? { map } : {}) });
   const ticked = new Set(parsed.filter((i) => i.ticked).map((i) => i.id));
   const order = new Map();
   parsed.forEach((i) => { if (!order.has(i.section)) order.set(i.section, order.size); });
 
   const verify = parsed
     .filter((i) => VERIFY.test(i.body) && !i.verified)
-    .map((i) => ({ id: i.id, body: flat(i.body) }));
+    .map((i) => ({ id: i.id, tier: tiers.get(i.id).tier, body: flat(i.body) }))
+    .sort((a, b) => a.tier - b.tier);
 
   const known = new Set(parsed.map((i) => i.id));
   // Every open Must that was deferred at least once, eligible or not, with what it waits for.
@@ -96,27 +98,19 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section, 
       waitsFor: parseDependencies(i.body).filter((dep) => dep !== i.id && !ticked.has(dep)) }))
     .sort((a, b) => starveKey(a)[0] - starveKey(b)[0] || starveKey(a)[1] - starveKey(b)[1] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const starvingIds = new Map(starving.map((s) => [s.id, s]));
-  const unblocks = new Map();
-  for (const s of starving) for (const dep of s.waitsFor) if (known.has(dep) && !unblocks.has(dep)) unblocks.set(dep, s);
-  const tierOf = (id) => (starvingIds.has(id) ? 0 : unblocks.has(id) ? 1 : 2);
   const ready = parsed
     .filter((i) => !reserved.has(i.id))
-    .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section) && !VERIFY.test(i.body))
+    .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section) && !VERIFY.test(i.body) && !isDeferred(i.body))
     .filter((i) => !section || i.section.toLowerCase().includes(section.toLowerCase()))
     .filter((i) => parseDependencies(i.body).every((dep) => dep === i.id || ticked.has(dep)))
-    .map((i, index) => ({ i, index, tag: tagOf(i.body), tier: tierOf(i.id) }))
+    .map((i, index) => ({ i, index, tag: tagOf(i.body), ...tiers.get(i.id), key: starveKey(starvingIds.get(i.id) ?? { moved: 0 }) }))
     .sort((a, b) => a.tier - b.tier
-      || (a.tier === 0 ? starveKey(starvingIds.get(a.i.id))[0] - starveKey(starvingIds.get(b.i.id))[0] || starveKey(starvingIds.get(a.i.id))[1] - starveKey(starvingIds.get(b.i.id))[1] : 0)
-      || (a.tier === 1 ? starveKey(unblocks.get(a.i.id))[0] - starveKey(unblocks.get(b.i.id))[0] : 0)
       || sectionRank(a.i.section) - sectionRank(b.i.section)
       || order.get(a.i.section) - order.get(b.i.section)
       || (a.tag ? +a.tag[1] : 4) - (b.tag ? +b.tag[1] : 4)
+      || a.key[0] - b.key[0] || (a.key[1] === b.key[1] ? 0 : a.key[1] - b.key[1])
       || a.index - b.index)
-    .map(({ i, tag, tier }) => {
-      const s = starvingIds.get(i.id), u = unblocks.get(i.id);
-      const why = tier === 0 ? `starving Must: moved ${s.moved} time(s) since rc.${s.originalRc}` : tier === 1 ? `unblocks ${u.id} (Must moved ${u.moved} time(s) since rc.${u.originalRc})` : null;
-      return { id: i.id, section: i.section, body: flat(i.body), priority: tag, ...(why ? { why } : {}) };
-    });
+    .map(({ i, tag, tier, why }) => ({ id: i.id, tier, section: i.section, body: flat(i.body), priority: tag, ...(why ? { why } : {}) }));
 
   const rows = workItems(items, closed);
   return {
@@ -125,7 +119,8 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section, 
     ready: ready.slice(0, limit),
     verify: verify.slice(0, VERIFY_CAP),
     starving,
-    counts: { ready: ready.length, workItems: rows.length, verify: verify.length, starving: starving.length },
+    counts: { ready: ready.length, workItems: rows.length, verify: verify.length, starving: starving.length,
+      tiers: Object.fromEntries([1, 2, 3].map((t) => [t, ready.filter((r) => r.tier === t).length])) },
   };
 }
 
@@ -139,15 +134,15 @@ export function formatText(queue, { limit = 15, note = '' } = {}) {
     lines.push(`  ${w.state.padEnd(9)} ${w.item}  ${detail}${manual ? `; ${manual}` : ''}`);
   }
   if (note) lines.push(note);
-  lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready})`);
-  for (const r of queue.ready) lines.push(`  ${r.id}  [${r.section}]  ${r.why ? `(${r.why}) ` : ''}${trim(r.body)}`);
+  lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready}; tier 1: ${queue.counts.tiers[1]}, tier 2: ${queue.counts.tiers[2]}, tier 3: ${queue.counts.tiers[3]})`);
+  for (const r of queue.ready) lines.push(`  ${r.tier}  ${r.id}  [${r.section}]  ${r.why ? `(${r.why}) ` : ''}${trim(r.body)}`);
   const held = (queue.starving ?? []).filter((s) => s.waitsFor.length || s.reserved || s.claimed);
   if (held.length) {
     lines.push(`Must-haves moved before that cannot start yet (${held.length})`);
     for (const s of held.slice(0, 10)) lines.push(`  ${s.id}  moved ${s.moved}x since rc.${s.originalRc}; ${s.reserved ? 'reserved by another workstream' : s.claimed ? 'claimed: see factory claim list' : `waits for ${s.waitsFor.join(', ')}`}`);
   }
   lines.push(`Needs a live check (${queue.counts.verify})`);
-  for (const v of queue.verify) lines.push(`  ${v.id}  ${trim(v.body)}`);
+  for (const v of queue.verify) lines.push(`  ${v.tier}  ${v.id}  ${trim(v.body)}`);
   return lines.join('\n') + '\n';
 }
 

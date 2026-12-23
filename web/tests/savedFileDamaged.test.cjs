@@ -125,3 +125,10 @@ test('a read-only page cannot press the set-aside button, like Forget, Test, Edi
   assert.match(panel, /disabled=\{busy \|\| readOnly\} data-set-aside /);
   assert.match(panel, /if \(busy \|\| readOnly \|\| phase !== 'ask'\) return;/);
 });
+
+test('a list from a newer Unravis is not a damaged file and shows the server\'s sentence (BL-729)', () => {
+  const newer = failure('saved-file-newer', 'Update this copy of Unravis.', 503);
+  assert.equal(savedFile.isSavedFileDamaged(newer), false);
+  assert.equal(savedFile.newerNote(newer), 'Update this copy of Unravis.');
+  assert.equal(savedFile.newerNote(failure('saved-file-damaged', 'x', 503)), '');
+});

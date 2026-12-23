@@ -436,7 +436,7 @@ func (b *Backend) mongoResolve(in audit.ConnectionInput) (audit.ConnectionInput,
 	}
 	out, err := b.Mongo.Resolve(in)
 	if err != nil {
-		if errors.Is(err, history.ErrNotFound) || errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrUnavailable) {
+		if errors.Is(err, history.ErrNotFound) || errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrNewer) || errors.Is(err, history.ErrUnavailable) {
 			return audit.ConnectionInput{}, err
 		}
 		return audit.ConnectionInput{}, &WireError{Code: CodeMismatch, Message: "Saved connection no longer matches these settings. Select it again or enter the password."}
@@ -895,6 +895,8 @@ func classify(err error) *WireError {
 		return &WireError{Code: CodeDuplicate, Message: bbsaved.ErrDuplicate.Error()}
 	case errors.Is(err, sqlconn.ErrInvalid), errors.Is(err, redisconn.ErrInvalid), errors.Is(err, bbsaved.ErrInvalid), errors.Is(err, audit.ErrInvalidInput):
 		return &WireError{Code: CodeInvalid, Message: "The details are not valid."}
+	case errors.Is(err, history.ErrNewer):
+		return &WireError{Code: CodeNewer, Message: "The saved connections file was written by a newer Unravis. It was left as it is."}
 	case errors.Is(err, sqlconn.ErrCorrupt), errors.Is(err, redisconn.ErrCorrupt), errors.Is(err, history.ErrCorrupt), errors.Is(err, bbsaved.ErrCorrupt):
 		return &WireError{Code: CodeCorrupt, Message: "The key keeper's saved file could not be read. It was left as it is."}
 	case errors.Is(err, history.ErrNotDamaged):

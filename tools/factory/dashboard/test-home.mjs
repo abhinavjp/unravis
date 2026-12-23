@@ -72,6 +72,9 @@ const overdue = (s) => { calm(s);
   P(s)('watchdog').data.open = [{ id: 'rcstall:age', class: 'release-stalled', since: s.generatedAt - H, escalations: 0, attempts: 0, action: 'No action', evidence: 'late', executor: 'rc-slot' },
     { id: 'task:watchdog-budget', class: 'resource-budget', since: s.generatedAt - H, escalations: 0, attempts: 0, action: 'Investigate the budget.', evidence: 'slow', executor: null }];
   return s; };
+// The hourly report's lines, which the saved snapshot is too old to have.
+const plan = (s, headline, text) => s.panels.push({ id: 'delivery', title: 'Next release, priorities and corrections', source: 'factory/board/reports', status: 'OK', level: 'ok', asOf: s.generatedAt - 10 * MIN, checkedAt: s.generatedAt,
+  limitMs: 90 * MIN, summary: headline, data: { headline, release: [{ label: 'verified', text }], priorities: [{ label: 'unknown', text }], workers: [{ label: 'verified', text }] } });
 const STATES = {
   overdue,
   today: (s) => s,
@@ -106,6 +109,7 @@ const STATES = {
     return s; },
   // Long text and many rows: the layout must still fit, and projects sort and collapse.
   stress: (s) => { const now = s.generatedAt;
+    plan(s, 'Next rc.98: preparing the release notes, not before 18:36 UAE · open: 53 urgent, 339 Blackbox, 672 other', 'Next release: 0.1.0-rc.98. '.repeat(12));
     const long = 'A very long decision title that keeps going to see that the inbox wraps it rather than pushing the page past the fold';
     P(s)('decisions').data.open = [
       ...['unravis', 'factory', null, null, 'project-x', 'project-y', 'home stretch', 'unravis'].map((project, i) => ({ round: `r-${i}`, title: `${i}. ${long}`, questions: 3, waitingDays: 8 - i, holdsRelease: i === 7, project, rank: i === 7 ? 0 : project === 'unravis' ? 1 : project === 'factory' || project === 'home stretch' ? 2 : project ? 3 : 4, page: i % 2 === 0, detail: [] }))];
@@ -113,7 +117,7 @@ const STATES = {
     P(s)('claims').data.worktrees.forEach((w, i) => { w.ageHours = 0.3; w.kind = ['product', 'enablement', 'unclassified'][i % 3]; w.branch = `claude/a-very-long-branch-name-number-${i}-for-layout`; });
     return s; },
   hostile: (s) => { const x = '<img src=x onerror="window.__xss=1">"\'&<b>bold</b>';
-    calm(s);
+    calm(s); plan(s, x, x);
     P(s)('decisions').data.open = [{ round: 'r-x', title: `Round ${x}`, questions: 1, waitingDays: 1, holdsRelease: false, project: x, rank: 4, page: true, detail: [{ title: x, question: x, options: [x], rec: [x] }] },
       { round: 'r-y', title: `Unravis round ${x}`, questions: 1, waitingDays: 1, holdsRelease: false, project: 'unravis', rank: 1, page: false, detail: [{ title: x, question: x, options: [x], rec: [x] }] }];
     P(s)('prs').data.rows = [{ number: 1, harness: x, title: x, base: 'develop', tally: { pass: 0, fail: 1, wait: 0 }, failing: [x], running: [], required: null, review: x }];
@@ -209,6 +213,21 @@ test('the home page', { skip }, async (t) => {
     assert.match(await page.textContent('#actOut'), /Start Home Stretch: ready\. started: verified ready, answers on port 60801/);
     assert.deepEqual(errors, []);
     await page.close();
+  });
+
+  await sub(t, 'BL-1269: the release plan opens from the footer, and says so when there is no reading', async () => {
+    const { page, errors } = await open('stress');
+    await page.click('[data-open="list:delivery"]');
+    const text = await page.textContent('#dBody');
+    for (const part of ['Next release', 'Progress by priority', 'Inactive workers and corrections']) assert.ok(text.includes(part), part);
+    assert.match(text, /unknown\s*Next release: 0\.1\.0-rc\.98/, 'a line that is not checked says so');
+    await page.close();
+    const none = await open('today');
+    assert.match(await none.page.textContent('[data-open="list:delivery"]'), /no reading/);
+    await none.page.click('[data-open="list:delivery"]');
+    assert.match(await none.page.textContent('#dBody'), /No reading\./);
+    assert.deepEqual([...errors, ...none.errors], []);
+    await none.page.close();
   });
 
   await sub(t, 'every visible text is a claim with a reading, or a fixed label', async () => {

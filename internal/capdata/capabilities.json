@@ -1830,7 +1830,7 @@
       },
       {
         "name": "cases_show",
-        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
+        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state; only when named in sections, the checklist and the written theories of the case (text the person typed, secrets masked; records backing a theory are counted, never listed). A case whose own key is locked answers locked and no data.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -1846,9 +1846,9 @@
           },
           {
             "name": "sections",
-            "type": "enum sources|imports|environments|sampler[] at most 4 items",
+            "type": "enum sources|imports|environments|sampler|checklist|theories[] at most 6 items",
             "required": false,
-            "description": "What to read besides the counts and history: sources, imports, environments, sampler. Default: all four. Each one is one more read of the app's route inside the same call; [] reads none."
+            "description": "What to read besides the counts and history: sources, imports, environments, sampler, checklist, theories. Default: the first four; checklist and theories hold text the person typed and are read only when named. Each one is one more read of the app's route inside the same call; [] reads none."
           }
         ],
         "example": {
@@ -1860,11 +1860,11 @@
         },
         "limits": [
           "the newest 100 history lines (truncated when older ones are left out)",
-          "at most 200 source tags or imported files (sectionsTruncated says a list was cut)",
+          "at most 200 source tags, imported files or checklist lines and 100 theories (sectionsTruncated says a list was cut)",
           "at most 30 Cases calls a minute, one at a time"
         ],
         "refuses": [
-          "case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"
+          "case keys, key endings, folder paths, archive files, the records behind a theory, import content, retry lists and query text"
         ],
         "codeMode": "unravis.cases_show"
       },
@@ -2947,7 +2947,7 @@
       },
       {
         "name": "logs_list",
-        "summary": "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+        "summary": "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -2959,7 +2959,7 @@
       },
       {
         "name": "logs_tail",
-        "summary": "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+        "summary": "Read the newest lines of one Unravis log (app, crash, setup, blackbox or factory), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -2968,9 +2968,9 @@
         "args": [
           {
             "name": "kind",
-            "type": "enum app|crash|setup|blackbox",
+            "type": "enum app|crash|setup|blackbox|factory",
             "required": true,
-            "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs) or blackbox (the recorder's diagnostics log). logs_list says which exist on this PC."
+            "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs), blackbox (the recorder's diagnostics log) or factory (the unattended factory tasks, one file per task: logs_list gives the task names and the file numbers). logs_list says which exist on this PC."
           },
           {
             "name": "file",
@@ -3025,9 +3025,9 @@
         "args": [
           {
             "name": "kind",
-            "type": "enum app|crash|setup|blackbox",
+            "type": "enum app|crash|setup|blackbox|factory",
             "required": true,
-            "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs) or blackbox (the recorder's diagnostics log). logs_list says which exist on this PC."
+            "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs), blackbox (the recorder's diagnostics log) or factory (the unattended factory tasks, one file per task: logs_list gives the task names and the file numbers). logs_list says which exist on this PC."
           },
           {
             "name": "text",
@@ -5121,7 +5121,7 @@
       {
         "path": "cases show",
         "usage": "unravis cases show ID",
-        "summary": "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or ledger text)",
+        "summary": "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or record content)",
         "readOnly": true,
         "needs": [
           "app",
@@ -5133,12 +5133,12 @@
             "type": "stringSlice",
             "required": false,
             "default": "[]",
-            "description": "read only this section of the case: sources, imports, environments or sampler (repeat it); none reads no section; default all four"
+            "description": "read only this section of the case: sources, imports, environments, sampler, checklist or theories (repeat it); none reads no section; default the first four"
           }
         ],
         "example": "unravis cases show <case-id> --section imports --section environments -o json",
         "refuses": [
-          "key text, folder paths, file hashes, supplied text and ledger text"
+          "key text, folder paths, file hashes and the records behind a theory"
         ]
       },
       {
@@ -5633,7 +5633,7 @@
       {
         "path": "logs",
         "usage": "unravis logs",
-        "summary": "Read Unravis's own logs (app, crash, setup, blackbox): list them, show the newest lines, search them (read only, scrubbed)",
+        "summary": "Read Unravis's own logs (app, crash, setup, blackbox, factory): list them, show the newest lines, search them (read only, scrubbed)",
         "group": true,
         "readOnly": true
       },
@@ -5647,7 +5647,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "list only this log: app, crash, setup or blackbox (default: all)"
+            "description": "list only this log: app, crash, setup, blackbox or factory (default: all)"
           }
         ],
         "example": "unravis logs list --json"
@@ -5668,7 +5668,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "which log: app, crash, setup or blackbox (see `unravis logs list`)"
+            "description": "which log: app, crash, setup, blackbox or factory (see `unravis logs list`)"
           },
           {
             "name": "--level",
@@ -5732,7 +5732,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "which log: app, crash, setup or blackbox (see `unravis logs list`)"
+            "description": "which log: app, crash, setup, blackbox or factory (see `unravis logs list`)"
           },
           {
             "name": "--level",
@@ -6646,7 +6646,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "list only this log: app, crash, setup, blackbox, ops-audit or keeper-audit (default: all)"
+            "description": "list only this log: app, crash, setup, blackbox, factory, ops-audit or keeper-audit (default: all)"
           },
           {
             "name": "--max-bytes-out",
@@ -6697,7 +6697,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "which log: app, crash, setup or blackbox (see `unravis logs list`)"
+            "description": "which log: app, crash, setup, blackbox or factory (see `unravis logs list`)"
           },
           {
             "name": "--level",
@@ -6785,7 +6785,7 @@
             "name": "--kind",
             "type": "string",
             "required": false,
-            "description": "which log: app, crash, setup or blackbox (see `unravis logs list`)"
+            "description": "which log: app, crash, setup, blackbox or factory (see `unravis logs list`)"
           },
           {
             "name": "--level",
