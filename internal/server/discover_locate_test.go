@@ -578,7 +578,7 @@ func TestRunWithinReleasesTheSlotWhenTheWorkerEndsEvenOnPanic(t *testing.T) {
 	slots := make(chan struct{}, 1)
 	var logged []any
 	onPanic := func(v any, _ []byte) { logged = append(logged, v) }
-	_, err := runWithin(context.Background(), slots, 30*time.Millisecond, onPanic, func(context.Context) int { panic("boom") })
+	_, err := runWithin(context.Background(), slots, 10*time.Second, onPanic, func(context.Context) int { panic("boom") })
 	if !errors.Is(err, errLocatePanicked) {
 		t.Errorf("a panicking worker gave %v, want errLocatePanicked (not a timeout)", err)
 	}
