@@ -512,18 +512,32 @@ $(if ($notesLine) { "$notesLine`n`n" })$($lines -join "`n")
 if ($NoMerge) { Write-Host 'Stopped before merging (-NoMerge).'; exit 0 }
 
 # --- 5. wait for `build` ---------------------------------------------------------------------------------------------
-$until = (Get-Date).AddMinutes($CiWaitMinutes); $state = ''
+$until = (Get-Date).AddMinutes($CiWaitMinutes); $state = ''; $rerunId = $null
 while ($true) {
     # Judge only the ci.yml run of THIS pull request (event pull_request, on the head commit), never the checks of other events or
     # workflows that happen to sit on the same commit (the push run of develop, the fast gate). Its job `build` is the gate.
     # GitHub moves a pull request's head a moment after a push: read again (3 reads, 5 s apart) before calling a difference a push by someone else.
     $head = Read-SettledPromotionHead { Invoke-Gh pr view $pr --repo $Repo --json headRefOid --jq '.headRefOid' } $expectedHead
     Assert-HeadIsExpected $head
-    $runs = @(& gh run list --repo $Repo --workflow ci.yml --event pull_request --commit $head --json databaseId,status,createdAt | ConvertFrom-Json | Sort-Object createdAt -Descending)
-    if ($runs.Count -and $runs[0].status -eq 'completed') {
+    $runs = @(& gh run list --repo $Repo --workflow ci.yml --event pull_request --commit $head --json databaseId,status,createdAt,attempt | ConvertFrom-Json | Sort-Object createdAt -Descending)
+    # Just after a re-run was asked for, GitHub can still list the first attempt as completed: that is not the answer to wait for.
+    $stale = $runs.Count -and $runs[0].databaseId -eq $rerunId -and $runs[0].attempt -lt 2
+    if ($runs.Count -and $runs[0].status -eq 'completed' -and -not $stale) {
         $jobs = (& gh run view $runs[0].databaseId --repo $Repo --json jobs | ConvertFrom-Json).jobs
         $b = @($jobs | Where-Object { $_.name -eq 'build' })
         if ($b.Count -and $b[0].conclusion -eq 'success') { break }
+        # A job cut off by its time limit gives no verdict on the code. Ask for those jobs again, once: only on the run's first attempt,
+        # and never when any job failed a check (BL-1299). `build` must still pass, on the same commit.
+        if ($runs[0].attempt -eq 1 -and -not $rerunId) {
+            $cut = @(Get-TimeLimitCuts $jobs { param($id) Invoke-Gh api "repos/$Repo/check-runs/$id/annotations" --jq '.[].message' } `
+                { param($id) Invoke-Gh api "repos/$Repo/actions/jobs/$id/logs" --allow-escape-sequences })
+            if ($cut.Count) {
+                Write-Host "Ran out of time, no check failed: $($cut -join ', '). Running those jobs once more on #$pr (run $($runs[0].databaseId))." -ForegroundColor Yellow
+                Invoke-Gh run rerun $runs[0].databaseId --repo $Repo --failed | Out-Null
+                $rerunId = $runs[0].databaseId; $until = (Get-Date).AddMinutes($CiWaitMinutes); $state = ''
+                Start-Sleep -Seconds 30; continue
+            }
+        }
         Stop-Here "build did not pass in the ci.yml run of pull request #$pr (run $($runs[0].databaseId), build: $(if ($b.Count) { $b[0].conclusion } else { 'missing' })). Fix it on develop (or revert the bad commit there), then run again."
     }
     if ((Get-Date) -ge $until) { Stop-Here "build did not finish within $CiWaitMinutes min. Pull request #$pr is left open; run again to carry on." }

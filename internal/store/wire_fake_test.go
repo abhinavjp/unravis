@@ -78,6 +78,36 @@ func (f *fakeOldMongo) counts() (isMaster, opMsgs int) {
 	return f.isMaster, f.opMsgs
 }
 
+// isDriverHeartbeat reports whether an OP_MSG body is the driver's own server monitor asking isMaster again. The monitor does so about
+// 500 ms after the first handshake, so a check slowed by a busy machine sees one. It is not a command that Unravis sends.
+func isDriverHeartbeat(body []byte) bool {
+	const sectionStart = 5 // 4 flag bytes and the kind byte of the first section
+	if len(body) <= sectionStart || body[sectionStart-1] != 0 {
+		return false
+	}
+	first, err := bson.Raw(body[sectionStart:]).IndexErr(0)
+	if err != nil {
+		return false
+	}
+	key := first.Key()
+	return key == "isMaster" || key == "ismaster" || key == "hello"
+}
+
+func TestDriverHeartbeatIsToldApartFromACommand(t *testing.T) {
+	for name, want := range map[string]bool{"isMaster": true, "hello": true, "ping": false, "find": false, "aggregate": false} {
+		doc, err := bson.Marshal(bson.D{{Key: name, Value: int32(1)}, {Key: "$db", Value: "admin"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := isDriverHeartbeat(append(make([]byte, 5), doc...)); got != want {
+			t.Errorf("isDriverHeartbeat(%s) = %v; want %v", name, got, want)
+		}
+	}
+	if isDriverHeartbeat(nil) || isDriverHeartbeat(make([]byte, 9)) {
+		t.Error("a broken body was taken for a heartbeat")
+	}
+}
+
 func (f *fakeOldMongo) serve(conn net.Conn) {
 	defer func() { _ = conn.Close() }()
 	for {
@@ -99,7 +129,9 @@ func (f *fakeOldMongo) serve(conn net.Conn) {
 		switch opCode {
 		case opMsg:
 			f.mu.Lock()
-			f.opMsgs++
+			if !isDriverHeartbeat(body) {
+				f.opMsgs++
+			}
 			f.mu.Unlock()
 			return // MongoDB 3.4 and older do not know OP_MSG; for newer wire versions the fake answers the handshake only
 		case opQuery:

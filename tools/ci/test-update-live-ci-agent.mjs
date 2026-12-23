@@ -1,0 +1,44 @@
+// BL-1271: the Home Stretch agent is only drained and swapped when the source it is built from changed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const script = fileURLToPath(new URL('./Update-LiveCiAgent.ps1', import.meta.url));
+const has = (cmd, args) => spawnSync(cmd, args, { windowsHide: true }).status === 0;
+const shell = process.platform === 'win32' ? 'powershell' : 'pwsh';
+const skip = has(shell, ['-NoProfile', '-Command', 'exit 0']) && has('go', ['version']) ? false : `needs ${shell} and go`;
+
+test('BL-1271: only a change the agent is built from asks for a swap', { skip }, () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'live-agent-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: repo, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); };
+  const commit = () => { git('add', '-A'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD'); };
+  const plan = (from, to) => { git('checkout', '-q', '--detach', to);
+    return execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-PlanSrc', repo, '-PlanFrom', from, '-PlanTo', to], { encoding: 'utf8', windowsHide: true }).trim(); };
+  try {
+    git('init', '-q');
+    put('go.mod', 'module example.test/m\n\ngo 1.21\n');
+    put('cmd/unravis-ci/main.go', 'package main\n\nimport "example.test/m/internal/used"\n\nfunc main() { used.Run() }\n');
+    put('internal/used/used.go', 'package used\n\nfunc Run() {}\n');
+    put('internal/other/other.go', 'package other\n');
+    const base = commit();
+    put('internal/other/other.go', 'package other\n\nconst A = 1\n'); put('docs/x.md', 'x\n');
+    const unrelated = commit();
+    put('internal/used/used.go', 'package used\n\nfunc Run() { println("x") }\n');
+    const used = commit();
+    put('go.mod', 'module example.test/m\n\ngo 1.20\n');
+    const mod = commit();
+    assert.equal(plan(base, unrelated), 'same');
+    assert.equal(plan(unrelated, used), 'swap', 'a package the agent imports');
+    assert.equal(plan(used, mod), 'swap', 'the module file');
+    assert.equal(plan(base, mod), 'swap');
+    assert.equal(plan('0123456789012345678901234567890123456789', mod), 'swap', 'an unknown earlier commit');
+    put('cmd/unravis-ci/main.go', 'package main\n\nimport "example.test/m/internal/gone"\n\nfunc main() { gone.Run() }\n');
+    const broken = commit();
+    assert.equal(plan(broken, broken), 'swap', 'the package list cannot be read');
+  } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
+});

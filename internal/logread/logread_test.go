@@ -354,9 +354,9 @@ func TestListShowsKindsAndReadability(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "unravis.log", slog(1, "INFO", "x"))
 	write(t, dir, "unravis.log.1", slog(0, "INFO", "y"))
-	env := envWith(map[Kind]string{KindApp: dir, KindCrash: filepath.Join(dir, "none"), KindSetup: filepath.Join(dir, "none"), KindBlackbox: filepath.Join(dir, "none")})
+	env := envWith(map[Kind]string{KindApp: dir, KindCrash: filepath.Join(dir, "none"), KindSetup: filepath.Join(dir, "none"), KindBlackbox: filepath.Join(dir, "none"), KindFactory: filepath.Join(dir, "none")})
 	list, err := List(env, RouteUser, "")
-	if err != nil || len(list) != 4 {
+	if err != nil || len(list) != 5 {
 		t.Fatalf("%v %d", err, len(list))
 	}
 	if !list[0].Available || !list[0].Readable || len(list[0].Files) != 2 || list[1].Available || list[1].Reason == "" {
@@ -467,5 +467,31 @@ func TestRefusedTailLookBackIsNotCountedAsRead(t *testing.T) {
 	}
 	if sc.bytesRead != 0 || !sc.partial {
 		t.Fatalf("bytesRead = %d, partial = %v; want 0 and true", sc.bytesRead, sc.partial)
+	}
+}
+
+// BL-1024: the factory task logs are one more log, one file per task; index.json and the rotated copy are not files of it.
+func TestFactoryLogIsReadablePerTask(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"factory-watchdog.log": "=== run ===\npassword=hunter2secret\nexit=0\n", "index.json": "{}", "old.log.1": "x\n"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := Env{Dirs: map[Kind]string{KindFactory: dir}}
+	res, err := Tail(env, RouteUser, Request{Kind: KindFactory}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Files) != 1 || res.Files[0].Name != "factory-watchdog.log" {
+		t.Fatalf("files: %+v", res.Files)
+	}
+	for _, l := range res.Lines {
+		if strings.Contains(l.Text, "hunter2secret") {
+			t.Fatalf("secret not scrubbed: %q", l.Text)
+		}
+	}
+	if len(res.Lines) == 0 {
+		t.Fatal("no lines")
 	}
 }

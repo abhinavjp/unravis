@@ -193,6 +193,7 @@ var stableTypes = map[string]map[string]any{
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
 		"truncated": jsonType("boolean"), "sourceTags": jsonType("array"), "importList": jsonType("array"), "environmentNames": jsonType("array"), "sampler": jsonType("object"),
+		"checklistItems": jsonType("array"), "theories": jsonType("array"),
 		"sections": jsonType("array"), "sectionErrors": jsonType("array"), "sectionsTruncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"audit_get_source_coverage": {

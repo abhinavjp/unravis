@@ -263,7 +263,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 18 # The slowest shard took 10 to 11.6 minutes on 23 Dec 2026; at 12 the limit cut off the rc.100 promotion run (BL-REV-08).
     strategy:
       fail-fast: false
       matrix:

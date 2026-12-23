@@ -21,7 +21,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 function world(over = {}) {
   const w = {
     head: G, dirty: '', release: { tagName: 'v0.1.0-rc.97', isDraft: false, publishedAt: '2026-12-19T12:00:00Z', url: 'https://x/r' }, releaseCode: 0,
-    gatePass: 'ok', contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
+    gatePass: 'ok', compare: 'diverged', contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
   };
   const calls = []; const logs = [];
   const deps = {
@@ -45,6 +45,7 @@ function world(over = {}) {
     gh: (args) => {
       calls.push(['gh', ...args]);
       if (args[0] === 'release' && args[1] === 'view') return { code: w.releaseCode, out: w.releaseCode === 0 ? JSON.stringify(w.release) : '' };
+      if (args[0] === 'api' && args.at(-1) === `repos/o/r/compare/${G}...master`) return w.compare ? { code: 0, out: JSON.stringify({ status: w.compare }) } : { code: 1, out: '', err: 'HTTP 502' };
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
     pwsh: (script, args, from = 'tree') => { calls.push(['pwsh', script, ...args]); (w.froms ??= []).push(from); return { code: w.pwshCode, out: '' }; },
@@ -143,6 +144,18 @@ test('promote: only Promote-Develop.ps1 -UpTo G with fixed arguments, from the f
   assert.equal(stepPromote({ '--sha': G, repo: 'o/r' }, t.deps), 7, 'a refusal is passed through (the packet is superseded)');
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-CiWaitMinutes', '60', '-Repo', 'o/r']);
   assert.deepEqual(t.w.froms, ['tree'], 'the mutating promotion runs the frozen tree\'s own script');
+});
+
+test('promote: a commit master already contains is done, also with a stale gate pass; an unreadable answer changes nothing (BL-1302)', () => {
+  const o = { '--sha': G, repo: 'o/r' };
+  const done = world({ compare: 'ahead', gatePass: null });
+  assert.equal(stepPromote(o, done.deps), 0);
+  assert.ok(!done.calls.some((c) => c[0] === 'pwsh'), 'nothing is promoted a second time');
+  assert.equal(stepPromote(o, world({ compare: null, gatePass: null }).deps), 7, 'the gate pass is still demanded');
+  assert.equal(stepPromote(o, world({ compare: null }).deps), 0);
+  assert.equal(stepPromote(o, world({ compare: 'ahead', head: NEXT }).deps), 1, 'a moved tree is still refused first');
+  assert.throws(() => parseArgs(['promote-state', '--sha', G]), Usage);
+  assert.throws(() => parseArgs(['promote-state', '--sha', G, '--tag', 'x;y']), Usage);
 });
 
 test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', () => {
@@ -418,6 +431,12 @@ function runtimeRoot(root, gatesFile) {
   const hook = 'export function releaseDataDir(env = process.env) {';
   assert.ok(src.includes(hook));
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'rc-cadence.mjs'), src.replace(hook, `${hook} return ${JSON.stringify(path.join(root, 'release-data'))};`));
+  // GitHub's answer comes from github.json in the test folder ({ contains, verdict, reason }); without it nothing can be read. No test asks the real GitHub.
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'promote-state.mjs'), [
+    "import fs from 'node:fs';",
+    `const read = () => { try { return JSON.parse(fs.readFileSync(${JSON.stringify(path.join(root, 'github.json'))}, 'utf8')); } catch { return {}; } };`,
+    'export const masterContains = () => read().contains ?? null;',
+    "export const promoteState = () => ({ verdict: read().verdict ?? 'unreadable', reason: read().reason ?? 'no answer' });", ''].join('\n'));
   const g = gatesFile.replace(/\\/gu, '/');
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
     'param([string]$UpTo, [switch]$GatesOnly, [string]$TreeRoot, [int]$CiWaitMinutes, [string]$Repo)',
