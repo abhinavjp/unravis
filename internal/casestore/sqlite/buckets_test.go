@@ -367,16 +367,19 @@ func TestBucketCountsTimeoutIsPartial(t *testing.T) {
 	c := mustOpen(t, s, info.ID)
 	mustImportAs(t, c, "imp-a", "a", 20)
 
-	// 20 one-second cells, one per chunk. The hook uses up the budget before chunk 3.
+	// 20 one-second cells, one per chunk. The budget is fired by hand before chunk
+	// 3, so a slow PC cannot use it up earlier.
+	var fire func()
+	bucketsBudgetTrigger = func(f func()) { fire = f }
 	bucketChunkHook = func(n int) {
 		if n == 3 {
-			time.Sleep(300 * time.Millisecond)
+			fire()
 		}
 	}
-	t.Cleanup(func() { bucketChunkHook = nil })
+	t.Cleanup(func() { bucketChunkHook, bucketsBudgetTrigger = nil, nil })
 	q := casestore.BucketQuery{
 		AxisStart: testBase, From: testBase, To: testBase.Add(20 * time.Second), WidthMs: 1000,
-		Sources: []string{"imp-a"}, MaxTime: 100 * time.Millisecond,
+		Sources: []string{"imp-a"},
 	}
 	res, err := c.BucketCounts(context.Background(), q)
 	if err != nil {
@@ -398,8 +401,7 @@ func TestBucketCountsTimeoutIsPartial(t *testing.T) {
 	}
 
 	// The same query without a stall is complete and not partial.
-	bucketChunkHook = nil
-	q.MaxTime = 0
+	bucketChunkHook, bucketsBudgetTrigger = nil, nil
 	full, err := c.BucketCounts(context.Background(), q)
 	if err != nil || full.Partial || full.TimedOut || !full.DoneTo.IsZero() || full.Total != 20 {
 		t.Fatalf("full = %+v, %v", full, err)
