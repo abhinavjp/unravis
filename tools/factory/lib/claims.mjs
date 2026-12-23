@@ -347,7 +347,7 @@ function folderWork(ask, dir) {
 
 // Why this claim may still have work that develop lacks, or '' when none was found. Anything unknown counts as work.
 // `remote`: branch name to commit on GitHub, or null when GitHub did not answer. Not seen: ignored files, and clones elsewhere that were
-// never pushed. Ending a claim deletes no work.
+// never pushed, and a detached folder where the holder went on after reserving from another one. Ending a claim deletes no work.
 function workLeft(root, { branch, folders, at }, remote, ask) {
   if (branch === DETACHED) return 'it was reserved without a branch';
   if (!Array.isArray(folders) || !folders.length || !folders.every((f) => f && typeof f === 'string')) return 'its work folder was not recorded';
