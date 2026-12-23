@@ -36,6 +36,20 @@ func TestBL801HostSettingChangesShow(t *testing.T) {
 	}
 }
 
+func TestBL801HotfixViewIsNewestFirstAndACutListRemovesNothing(t *testing.T) {
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	v := BuildFactsView([]Sample{
+		{T: at, Facts: &FactsGroup{Hotfixes: []string{"KB5035000", "KB5034000"}}},
+		{T: at.Add(time.Hour), Facts: &FactsGroup{Hotfixes: []string{"KB5036000", "KB5035000"}, Unread: []string{"hotfixes: truncated"}}},
+	})
+	if v.Latest.Hotfixes[0] != "KB5036000" {
+		t.Fatalf("latest = %q", v.Latest.Hotfixes)
+	}
+	if len(v.Changes) != 1 || v.Changes[0].What != "hotfix-added" {
+		t.Fatalf("changes = %+v", v.Changes)
+	}
+}
+
 func TestBL801HotfixListIsBoundedNewestFirst(t *testing.T) {
 	got := boundFacts(&FactsGroup{Hotfixes: []string{"KB999999", "KB5035000", "KB999999"}}).Hotfixes
 	if len(got) != 2 || got[0] != "KB5035000" {

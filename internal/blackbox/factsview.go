@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -244,7 +245,7 @@ func BuildFactsView(samples []Sample) FactsView {
 		return l.Certificates[i].ID < l.Certificates[j].ID
 	})
 	if prev.hotfixes != nil {
-		l.Hotfixes = append(l.Hotfixes, factsSortedKeys(prev.hotfixes)...)
+		l.Hotfixes = boundHotfixes(factsSortedKeys(prev.hotfixes))
 	}
 	l.ScheduledTasks, l.Firewall, l.DNS = prev.tasks, prev.fw, prev.dns
 	l.Unread = append(l.Unread, prev.unread...)
@@ -334,8 +335,9 @@ func diffFacts(a, b *factsNorm) []FactsChange {
 				add("hotfix-added", kb, "", "installed")
 			}
 		}
+		// A list cut at the cap drops its lowest numbers, so a missing one is not a removal.
 		for _, kb := range factsSortedKeys(a.hotfixes) {
-			if !b.hotfixes[kb] {
+			if !b.hotfixes[kb] && !slices.Contains(b.unread, "hotfixes: truncated") {
 				add("hotfix-removed", kb, "installed", "")
 			}
 		}

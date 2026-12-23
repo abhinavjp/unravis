@@ -60,8 +60,10 @@ type FactsGroup struct {
 	LinkMbps      []LinkFact        `json:"links,omitempty"`    // connected physical adapters, by name
 	Services      []ServiceFact     `json:"services,omitempty"`
 	Certs         []CertFact        `json:"certs,omitempty"`
-	// Hotfixes are the installed Windows updates that are named by a KB number, newest number first.
-	Hotfixes []string `json:"hotfixes,omitempty"`
+	// Hotfixes are the installed update packages that are named by a KB number, highest number first. A monthly
+	// cumulative update has no KB in its package name; it shows as a change of the build in OS. Not omitempty: an
+	// empty list is "none", a missing one is "not read".
+	Hotfixes []string `json:"hotfixes"`
 	// ScheduledTasks, Firewall and DNS are a count and a fingerprint, so a change shows and no name, rule or address
 	// is kept (BL-801). The DNS count is of configured name servers; answers are not looked up.
 	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
