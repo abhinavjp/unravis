@@ -437,6 +437,15 @@ func assignIf[T any](dst **T, v any) {
 // applyGroup writes a group result to its Sample field. Unknown names and
 // wrong types are ignored, never a panic.
 func applyGroup(s *Sample, name string, v any) {
+	// Groups whose block has a type of its own are placed by that type, so the list of names below does not grow.
+	switch block := v.(type) {
+	case *ServicesGroup:
+		s.Services = block
+		return
+	case *HTTPErrGroup:
+		s.HTTPErr = block
+		return
+	}
 	switch name {
 	case "http":
 		assignIf(&s.HTTP, v)
@@ -462,10 +471,6 @@ func applyGroup(s *Sample, name string, v any) {
 		assignIf(&s.MemPressure, v)
 	case "vm":
 		assignIf(&s.VM, v)
-	case "httpErr":
-		assignIf(&s.HTTPErr, v)
-	case "services":
-		assignIf(&s.Services, v)
 	case "dumps":
 		assignIf(&s.Dumps, v)
 	case "iisLog":
