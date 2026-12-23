@@ -824,6 +824,17 @@ try {
     $oneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md`ndocs/whatsnew/fragments/x.json")
     Assert-That 'preflight: fragments listing with x.json gives one waiting note' ($oneWaiting.Count -eq 1 -and (Split-Path -Leaf $oneWaiting[0]) -eq 'x.json') "got=$($oneWaiting -join ',')"
 
+    # 6b. Owner words: a check that could not run is a refusal, never an OK
+    $owDir = Join-Path $pfRoot 'tools/requirements'
+    $noScript = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when its check script is missing' ($noScript.Status -eq 'FAIL' -and $noScript.Detail -match 'check-approved-edits') $noScript.Detail
+    New-Item -ItemType Directory -Force -Path $owDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $owDir 'check-approved-edits.mjs') -Value 'process.exit(0)' -Encoding utf8
+    $noBase = Test-PreflightOwnerWords $pfRoot 'HEAD' '' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when there is no earlier release to compare with' ($noBase.Status -eq 'FAIL' -and $noBase.Detail -match 'no earlier release tag') $noBase.Detail
+    $owOk = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words passes when the check ran and passed' ($owOk.Status -eq 'OK') $owOk.Detail
+
     # 7. Markers in sources: crash without missing markers and timeout report exit/timeout, never "1 missing marker(s):"
     $msDir = Join-Path $pfRoot 'tools/requirements'
     New-Item -ItemType Directory -Force -Path $msDir | Out-Null
