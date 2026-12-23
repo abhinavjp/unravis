@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"strconv"
+	"strings"
 
 	"api-audit-explorer/internal/clicore"
 )
@@ -31,6 +32,11 @@ var (
 	bbCertHeader    = []string{"CERTIFICATE", "ENDS", "DAYS LEFT", "STATE"}
 	bbChangeHeader  = []string{"TIME", "WHAT", "NAME", "FROM", "TO", "RECORD ID"}
 )
+
+type bbFactsSet struct {
+	Count int    `json:"count"`
+	Hash  string `json:"hash"`
+}
 
 func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 	var d struct {
@@ -61,7 +67,11 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 				DaysLeft int    `json:"daysLeft"`
 				State    string `json:"state"`
 			} `json:"certificates"`
-			Unread []string `json:"unread"`
+			Hotfixes       []string    `json:"hotfixes"`
+			ScheduledTasks *bbFactsSet `json:"scheduledTasks"`
+			Firewall       *bbFactsSet `json:"firewall"`
+			DNS            *bbFactsSet `json:"dns"`
+			Unread         []string    `json:"unread"`
 		} `json:"latest"`
 		Changes []struct {
 			RecordID string  `json:"recordId"`
@@ -110,6 +120,18 @@ func blackboxFactsTable(w io.Writer, data json.RawMessage) error {
 	}
 	for _, s := range l.SQL {
 		facts = append(facts, []string{"sql " + s.Instance, s.Version})
+	}
+	if len(l.Hotfixes) > 0 {
+		shown := l.Hotfixes[:min(len(l.Hotfixes), 8)]
+		facts = append(facts, []string{"hotfixes", itoa(len(l.Hotfixes)) + " installed, newest " + strings.Join(shown, " ")})
+	}
+	for _, set := range []struct {
+		name string
+		v    *bbFactsSet
+	}{{"scheduled tasks", l.ScheduledTasks}, {"firewall rules", l.Firewall}, {"DNS servers", l.DNS}} {
+		if set.v != nil {
+			facts = append(facts, []string{set.name, itoa(set.v.Count) + " (fingerprint " + set.v.Hash + ")"})
+		}
 	}
 	for _, u := range l.Unread {
 		facts = append(facts, []string{"not read", u})

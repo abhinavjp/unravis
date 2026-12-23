@@ -1,6 +1,9 @@
 package blackbox
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,6 +25,7 @@ const (
 	maxFactCerts    = 200
 	maxFactText     = 128
 	maxFactLinks    = 8
+	maxFactHotfixes = 200
 )
 
 // ServiceFact is one service of the stack.
@@ -56,8 +60,33 @@ type FactsGroup struct {
 	LinkMbps      []LinkFact        `json:"links,omitempty"`    // connected physical adapters, by name
 	Services      []ServiceFact     `json:"services,omitempty"`
 	Certs         []CertFact        `json:"certs,omitempty"`
+	// Hotfixes are the installed Windows updates that are named by a KB number, newest number first.
+	Hotfixes []string `json:"hotfixes,omitempty"`
+	// ScheduledTasks, Firewall and DNS are a count and a fingerprint, so a change shows and no name, rule or address
+	// is kept (BL-801). The DNS count is of configured name servers; answers are not looked up.
+	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
+	Firewall       *SetFact `json:"firewall,omitempty"`
+	DNS            *SetFact `json:"dns,omitempty"`
 	// Unread names the questions that could not be answered (access denied, not present), so a gap is visible.
 	Unread []string `json:"unread,omitempty"`
+}
+
+// SetFact is how many entries a set of settings has and a fingerprint of all of them.
+type SetFact struct {
+	Count int    `json:"count"`
+	Hash  string `json:"hash"` // 16 hex characters
+}
+
+// setFact fingerprints a set of entries. The order the machine lists them in does not matter.
+func setFact(entries []string) *SetFact {
+	sorted := append([]string(nil), entries...)
+	sort.Strings(sorted)
+	h := sha256.New()
+	for _, e := range sorted {
+		h.Write([]byte(e))
+		h.Write([]byte{0})
+	}
+	return &SetFact{Count: len(sorted), Hash: hex.EncodeToString(h.Sum(nil)[:8])}
 }
 
 // factsPlatform reads the facts from the machine. Windows reads the registry, the service list and the certificate
@@ -130,6 +159,10 @@ func boundFacts(f *FactsGroup) *FactsGroup {
 	// more than the cap never loses the certificates that are about to end.
 	sort.Slice(out.Certs, func(i, j int) bool { return out.Certs[i].NotAfter < out.Certs[j].NotAfter })
 	unread := append([]string(nil), f.Unread...)
+	out.Hotfixes = boundHotfixes(f.Hotfixes)
+	if len(f.Hotfixes) > maxFactHotfixes {
+		unread = append(unread, "hotfixes: truncated")
+	}
 	if len(out.Certs) > maxFactCerts {
 		out.Certs = out.Certs[:maxFactCerts]
 		unread = append(unread, "certs: truncated")
@@ -144,6 +177,25 @@ func boundFacts(f *FactsGroup) *FactsGroup {
 		}
 	}
 	return &out
+}
+
+// boundHotfixes drops repeats and keeps the highest KB numbers, newest first. nil stays nil: not read is not "none".
+func boundHotfixes(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := append([]string{}, in...)
+	sort.Slice(out, func(i, j int) bool {
+		if len(out[i]) != len(out[j]) {
+			return len(out[i]) > len(out[j])
+		}
+		return out[i] > out[j]
+	})
+	out = slices.Compact(out)
+	if len(out) > maxFactHotfixes {
+		out = out[:maxFactHotfixes]
+	}
+	return out
 }
 
 // boundLinks sorts by name first and cuts after, so the cut is the same on every read.

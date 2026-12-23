@@ -40,6 +40,12 @@ type BlackboxFactsCert struct {
 	State    string `json:"state"`
 }
 
+// BlackboxFactsSet is how many entries a set of settings has and a fingerprint of all of them; no entry is given.
+type BlackboxFactsSet struct {
+	Count int    `json:"count"`
+	Hash  string `json:"hash"`
+}
+
 // BlackboxFactsLatest is the newest facts reading in the window.
 type BlackboxFactsLatest struct {
 	T             time.Time              `json:"t"`
@@ -52,7 +58,13 @@ type BlackboxFactsLatest struct {
 	SQL           []BlackboxFactsSQL     `json:"sql"`
 	Services      []BlackboxFactsService `json:"services"`
 	Certificates  []BlackboxFactsCert    `json:"certificates"`
-	Unread        []string               `json:"unread"`
+
+	Hotfixes       []string          `json:"hotfixes,omitempty"`
+	ScheduledTasks *BlackboxFactsSet `json:"scheduledTasks,omitempty"`
+	Firewall       *BlackboxFactsSet `json:"firewall,omitempty"`
+	DNS            *BlackboxFactsSet `json:"dns,omitempty"`
+
+	Unread []string `json:"unread"`
 }
 
 // BlackboxFactsChange is one difference between two readings.
