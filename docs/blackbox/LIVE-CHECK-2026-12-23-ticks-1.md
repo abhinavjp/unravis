@@ -32,3 +32,17 @@ simply no new event, so history says `collection_failed` for a quiet hour. Filed
   total first (per-disk `readMs` sorts before `total.readMs`). One disk here, so total equals that disk.
 - BL-125: list holds at most 15 rows, no duplicates, no Idle; its "Step 5 still finds the web-server row" clause needs IIS.
 - BL-105: needs IIS.
+
+## Second pass, same day
+
+Check build of develop on loopback with its own config folder (copies of the saved settings). The installed app was not touched.
+
+- BL-961 PASS (real recorder on this PC). `blackbox status`, `series` and `events` returned a table and JSON. A 23 hour window worked; more than 24 hours, more than 120 points, an unknown group and a seventh call in a minute were refused. No paths, keys or secrets in the output fields. The named test passes.
+- RV-DAT-1 PASS (stand-in: a copy of this PC's real connections.dat with 8 bytes flipped). The page offered "Set aside and start a new list"; after confirming, the file was renamed to connections.dat.unreadable-<time> and kept. A new connection to localhost without a password was then saved and listed. It was saved only, not tested against a server.
+- RV-SEC-5 PASS. An error thrown in the running page reached the log through the client-log route. An unknown field (single and batch) and trailing text were refused with 400. Long letter-and-digit runs in screen, action, code, stage and reqId were written as [redacted].
+
+Also checked, not ticked:
+
+- BL-962: dry run on the real saved connection gave the expected valid and invalid rows. Nothing was saved, and 30 distinct real collections are not available here.
+- BL-122: fails. The recorder process working set was 92.7 MB against a target under 50 MB.
+- BL-619 and RV-SEC-3: the local CI run store on this PC has no run that took the owner path. Owner pull requests are treated as collaborator ones because not every commit is written and committed by the owner.
