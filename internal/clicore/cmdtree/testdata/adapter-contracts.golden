@@ -46,7 +46,9 @@ operation cases.tracing | Live query.
 operation cases.verify | Live query.
 operation code.run | Run one script in the app's code mode, in its sandbox, over the same read tools as the app's window, and re...
 operation code.types | Print what a code-mode script can use: the TypeScript typings of its tools, the hash of the tool list they ...
+operation connections.access | The access check of a SAVED SQL Server connection, the same as Check access in the Unravis window (POST /ap...
 operation connections.forget.plan | Says whether a saved connection of that kind has that name, and removes nothing (applied is always false).
+operation connections.grantscript | The grant script the Unravis window's grant panel shows for an audit source (GET /api/grant-scripts): the S...
 operation connections.list | The connections the Unravis app has saved, by kind, name, host, port and user.
 operation diag.bundle | The status page plus the newest scrubbed lines of every readable log on this PC, in one answer to hand to w...
 operation diag.status | One page of findings (ok, warn, fail or unknown, each a plain sentence) about Unravis's logs and the disk t...
@@ -104,7 +106,7 @@ native blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 native blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b363bcd17a
-native blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
+native blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
@@ -112,7 +114,7 @@ native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 native blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-native blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
+native blackbox.series | 538b73f2d650b37b9ad1f99526fd38db5f5389ad5f04cd507908d8d3a93cc82a
 native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
@@ -120,7 +122,9 @@ native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 native code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+native connections.access | 10948af775968fc9886fe4553fc25678da6875059b1440ddf86852ce65a63c01
 native connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+native connections.grantscript | 61a0edebeefce44102df4c69a0ced628d2a3fa89815eb59743fd3a1da902986a
 native connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
@@ -190,7 +194,7 @@ schema blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 schema blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b363bcd17a
-schema blackbox.events | c358e89b6932ae32572342f071629568af6c613c508a6f84f607c40ad5fcba54
+schema blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
@@ -198,7 +202,7 @@ schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-schema blackbox.series | 648e0c9dc11a71d920c62a4b02d7ba9681b06255eee548e79e791195076caaa4
+schema blackbox.series | 538b73f2d650b37b9ad1f99526fd38db5f5389ad5f04cd507908d8d3a93cc82a
 schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
@@ -214,7 +218,9 @@ schema cases.tracing | 69caac2fc222ac7d85a75002425c4a67022efa4db84d8dba204a4d315
 schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
+schema connections.access | 10948af775968fc9886fe4553fc25678da6875059b1440ddf86852ce65a63c01
 schema connections.forget.plan | 01ab1a0fb71d514762842128f59c412c8d9a0112bb334096c6a4053c58019024
+schema connections.grantscript | 61a0edebeefce44102df4c69a0ced628d2a3fa89815eb59743fd3a1da902986a
 schema connections.list | c04c816eaebe3c914b01ed2626868c18573c8ae8850fb84bede8c130d64fdbe5
 schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62a5d91
 schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
@@ -362,6 +368,8 @@ matrix blackbox.fixscript | gui=allow human=allow auto=deny mcp=deny sandbox=den
 matrix blackbox.check.saved | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.forget.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.grantscript | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix connections.access | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix connections.save | gui=allow human=deny auto=deny mcp=deny sandbox=deny tool=
 matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -446,7 +454,9 @@ command cases.tracing | unravis cases tracing
 command cases.verify | unravis cases verify
 command code.run | unravis code run
 command code.types | unravis code types
+command connections.access | unravis connections access-check
 command connections.forget.plan | unravis connections forget
+command connections.grantscript | unravis connections grant-script
 command connections.list | unravis connections list
 command diag.bundle | unravis diag bundle
 command diag.status | unravis diag status
