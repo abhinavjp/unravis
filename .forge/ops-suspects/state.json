@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "ops-suspects",
+  "title": "Server-side suspects: unravis ops suspects and the Salt verb",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T11:17:28.667Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Server-side suspects: unravis ops suspects and the Salt verb"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T11:17:28.667Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-qi8al7\",\"thread\":null,\"backlog\":[\"BL-1178\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-qi8al7",
+    "thread": null,
+    "backlog": [
+      "BL-1178"
+    ]
+  }
+}

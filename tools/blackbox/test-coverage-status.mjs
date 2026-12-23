@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { status } from './coverage-status.mjs';
+
+const row = (id, implemented = true) => ({ id, implemented, title: id });
+
+test('counts implemented, released, verified, blocked, missing and open stages', () => {
+  const s = status({
+    matrix: { rows: [row('a'), row('b'), row('c'), row('p', false)] },
+    released: { rows: [row('a'), row('b')] },
+    live: { verified: [{ id: 'a' }, { id: 'gone' }], blocked: [{ id: 'b', reason: 'needs SQL Server' }, { id: 'a', reason: 'old' }] },
+    expectations: { classes: [{ id: 'k', stages: { collection: { state: 'yes' }, recovery: { state: 'gap', backlog: 'BL-1' } } }] },
+  });
+  assert.equal(s.implemented, 3);
+  assert.equal(s.released, 2);
+  assert.deepEqual(s.unreleased, ['c']);
+  assert.equal(s.verified, 1);
+  assert.equal(s.notVerified, 2);
+  assert.deepEqual(s.blocked.map((b) => b.id), ['b']);
+  assert.deepEqual(s.missing.map((m) => m.id), ['p']);
+  assert.deepEqual(s.stageGaps, [{ class: 'k', stage: 'recovery', backlog: 'BL-1' }]);
+});
+
+test('no rc tag means released is unknown, not zero', () => {
+  assert.equal(status({ matrix: { rows: [row('a')] }, released: null, live: {}, expectations: { classes: [] } }).released, null);
+});

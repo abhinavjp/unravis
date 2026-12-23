@@ -204,7 +204,7 @@ func (g *everyGroup) Collect(now time.Time, dt float64) (any, error) {
 	due := g.last.IsZero() || now.Before(g.last) || now.Sub(g.last) >= g.every-g.slack
 	g.mu.Unlock()
 	if !due {
-		return nil, errNotApplicable
+		return nil, errNotDue
 	}
 	v, err := g.inner.Collect(now, dt)
 	if err == nil {

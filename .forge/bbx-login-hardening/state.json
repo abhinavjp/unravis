@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bbx-login-hardening",
+  "title": "Blackbox login folder and credential folder hardening",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:225ee55"
+          ],
+          "rev": "225ee55c39510dc3b95b53ac6873d5f9c2353da5",
+          "at": "2026-12-23T10:36:51.837Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:225ee55"
+          ],
+          "rev": "225ee55c39510dc3b95b53ac6873d5f9c2353da5",
+          "at": "2026-12-23T10:36:56.770Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cd4a3a8"
+          ],
+          "rev": "cd4a3a8c6bead63236e3160ae5625a358076ca11",
+          "at": "2026-12-23T11:20:46.345Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cd4a3a8"
+          ],
+          "rev": "cd4a3a8c6bead63236e3160ae5625a358076ca11",
+          "at": "2026-12-23T11:20:51.766Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T11:20:51.766Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T10:26:50.623Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox login folder and credential folder hardening"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T10:26:50.623Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-ffq2rw\",\"thread\":null,\"backlog\":[\"SWP-1123-1\"]}"
+    },
+    {
+      "at": "2026-12-23T10:36:51.837Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T10:36:56.770Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T11:20:46.345Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T11:20:51.766Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-ffq2rw",
+    "thread": null,
+    "backlog": [
+      "SWP-1123-1"
+    ]
+  }
+}

@@ -383,6 +383,10 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 	if !coreTier(name) && w.noteResult(now, c.normalCadence(g), out.err) {
 		c.mark(throttleFailing, name)
 	}
+	if out.err == errNotDue { //nolint:errorlint // the sentinel itself: a wrapped "nothing on this PC" must still be named below
+		// Paced group between its periods: nothing to say in this sample, not missing and not absent.
+		return false
+	}
 	if errors.Is(out.err, errNotApplicable) {
 		// Not tried and failed: this PC has nothing for the group. Say so in the sample, by the group's fixed name (BL-1230).
 		s.Absent = append(s.Absent, name)
