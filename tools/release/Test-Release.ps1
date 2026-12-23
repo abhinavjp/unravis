@@ -864,6 +864,12 @@ try {
     $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
     Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
 
+    # The first run ran out of time, the second answered: the answer counts.
+    Set-Content -LiteralPath $msScript -Value "import fs from 'node:fs'; if (!fs.existsSync(process.argv[1] + '.once')) { fs.writeFileSync(process.argv[1] + '.once', ''); setTimeout(() => {}, 20000); } else process.exit(2);" -Encoding utf8
+    $againOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -TimeoutSeconds 2 -Json 2>&1 | Out-String)
+    $againGate = ($againOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: a check that ran out of time once is asked again, with a longer limit' ($againGate.Status -eq 'FAIL' -and $againGate.Detail -match 'exit 2' -and $againGate.Detail -notmatch 'timed out') $againGate.Detail
+
     # 8. Release lock free + -LockId
     $lockDataDir = Join-Path $pfRoot 'release-data'
     New-Item -ItemType Directory -Force -Path $lockDataDir | Out-Null
