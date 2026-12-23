@@ -38,9 +38,11 @@ type ResolvedTarget struct {
 // (W3-03). A caller that supplies only ProcessSetChanged keeps the shared
 // edge-triggered behaviour.
 type GroupDeps struct {
-	Source            CounterSource
-	Engine            *Engine
-	Targets           func() []ResolvedTarget
+	Source  CounterSource
+	Engine  *Engine
+	Targets func() []ResolvedTarget
+	// AmbiguousPools names the selected app pools with several workers this tick (read by the iis group only). Optional.
+	AmbiguousPools    func() []string
 	Config            Config
 	Cores             int
 	ProcessSetChanged func() bool
