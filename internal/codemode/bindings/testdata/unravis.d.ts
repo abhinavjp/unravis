@@ -1,4 +1,4 @@
-// schema_sha256: 6907fbfb8ac3739488169d23404de3a0ad6436ba0f84873ff1e3d60048a72a16
+// schema_sha256: 7cde6012653965ccffc33e6dfad43c296d4cbcaa0b59cc82d0bb673d2e00cec9
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2029,6 +2029,7 @@ declare namespace unravis {
     partial: number;
     read: number;
     slow: number;
+    unread?: string[];
   };
   type BlackboxCoverageItem = {
     bucketSeconds: number;
@@ -3167,6 +3168,7 @@ declare namespace unravis {
     sql?: BlackboxSeriesSQL;
     start?: string;
     state?: BlackboxState;
+    targetStates?: BlackboxTargetState[];
     timeZone?: string;
     tool: "blackbox_get_series";
     truncated?: boolean;
@@ -3197,7 +3199,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxGetSeriesOutputSuccess = BlackboxGetSeriesOutputBase & Required<Pick<BlackboxGetSeriesOutputBase, "bucketSeconds" | "end" | "gaps" | "groups" | "id" | "intervalSeconds" | "lines" | "note" | "processStarts" | "processes" | "read" | "samples" | "start" | "state" | "timeZone" | "truncated">> & { error?: never };
+  type BlackboxGetSeriesOutputSuccess = BlackboxGetSeriesOutputBase & Required<Pick<BlackboxGetSeriesOutputBase, "bucketSeconds" | "end" | "gaps" | "groups" | "id" | "intervalSeconds" | "lines" | "note" | "processStarts" | "processes" | "read" | "samples" | "start" | "state" | "targetStates" | "timeZone" | "truncated">> & { error?: never };
   type BlackboxGetStatusInput = {
     /**
      * Keep the card of one area only; leave out for every card. The headline still counts every card.
@@ -3851,6 +3853,20 @@ declare namespace unravis {
      * [format date-time]
      */
     t: string;
+  };
+  type BlackboxTargetState = {
+    /**
+     * [format date-time]
+     */
+    first: string;
+    kind: string;
+    /**
+     * [format date-time]
+     */
+    last: string;
+    name: string;
+    samples: number;
+    state: string;
   };
   type BlackboxTopPlan = {
     /**
@@ -7351,12 +7367,16 @@ declare namespace unravis {
    * for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds,
    * intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in
    * ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read,
-   * missing, slow, busy, partial counts}, processes[], processStarts[] {name, samples, first, last}
-   * (image names seen starting since the previous process read, with the processes group; a process that
-   * starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state,
-   * truncated, read, note, and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank,
-   * qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen,
-   * planSeenAt}, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers,
+   * missing, slow, busy, partial counts, unread (parts that could not be read while the rest were, such
+   * as a SQL Server instance)}, targetStates[] {kind, name, state (not-running, unavailable or
+   * ambiguous: several workers, only the iis group records it), samples, first, last} (selected app
+   * pools and services with no figures in part of the window; not-running also covers a name that does
+   * not exist), processes[], processStarts[] {name, samples, first, last} (image names seen starting
+   * since the previous process read, with the processes group; a process that starts and ends between
+   * two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note,
+   * and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank, qHash, cpuUs,
+   * elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen, planSeenAt},
+   * topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers,
    * deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app and passed through unchanged).
    * topStatements are the at most 20 statements that used the most CPU in the window, ranked by the sum
    * of their per-reading changes in the window (never lifetime totals; ties by qHash): cpuUs CPU time
@@ -7395,7 +7415,7 @@ declare namespace unravis {
    * permission_required (a limited AI host), backend_unavailable (the dashboard is not running) and
    * not_found (that Blackbox is not saved).
    * Untrusted audit text at: hostName, lines[].key, lines[].label, lines[].recordId, processes[].name,
-   * processStarts[].name, gaps[].cause.
+   * processStarts[].name, targetStates[].name, groups[].unread[], gaps[].cause.
    */
   function blackbox_get_series(input: BlackboxGetSeriesInput): Promise<BlackboxGetSeriesOutput>;
   /**

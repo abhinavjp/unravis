@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +50,16 @@ const (
 	targetAmbiguous   = "ambiguous"   // more than one legitimate candidate
 )
 
+// TargetState is one selected target that did not resolve on a tick, with its fixed availability word
+// (not-running, unavailable or ambiguous). The sample carries these so a target with no figures is not silently
+// absent. The resolver lists only running workers and services, so it cannot tell a stopped name from a mistyped one:
+// both are not-running.
+type TargetState struct {
+	Kind  string `json:"kind"` // "appPool" or "service"
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
 // instBinding binds one cached W3SVC_W3WP instance to the process identity
 // CONFIRMED from the inventory when the instance list was enumerated (W4-01).
 // start is identityTicks (PID + lossless creation); gen is the discovery
@@ -71,6 +82,7 @@ type mapBindState struct {
 	svcNext   time.Time
 	svcFails  int
 	status    map[string]string // per-name fixed availability code this tick
+	states    []TargetState     // the unresolved targets of this tick, in selection order, with their kind
 
 	// Instance-listing cost gate (RESOLVE-COST.md). The listing costs a PDH
 	// object-cache refresh, far more than anything else the resolver does, so it
@@ -150,6 +162,19 @@ type tickView struct {
 	targets []ResolvedTarget
 	missing []string
 	status  map[string]string
+	states  []TargetState
+}
+
+// ambiguousPools are the selected app pools with more than one legitimate worker (web garden, overlapped recycle). No
+// single process stands for them, but their W3SVC instances are each still the pool's worker.
+func (v *tickView) ambiguousPools() []string {
+	var out []string
+	for _, s := range v.states {
+		if s.Kind == "appPool" && s.State == targetAmbiguous {
+			out = append(out, s.Name)
+		}
+	}
+	return out
 }
 
 // resolveTick resolves ONE immutable inventory/target result for a collection
@@ -167,7 +192,7 @@ func (r *Resolver) resolveTick(targets []Target, now time.Time) *tickView {
 	for k, v := range bs.status {
 		status[k] = v
 	}
-	return &tickView{gen: r.gen, sqlSig: r.sqlSig, targets: out, missing: missing, status: status}
+	return &tickView{gen: r.gen, sqlSig: r.sqlSig, targets: out, missing: missing, status: status, states: slices.Clone(bs.states)}
 }
 
 // resolveLocked is the unlocked resolution body; callers must hold mu. It takes
@@ -181,13 +206,17 @@ func (r *Resolver) resolveLocked(targets []Target, now time.Time, lite bool) ([]
 	procs, keys, setChanged, err := r.snapshotLocked(lite)
 	if err != nil {
 		var missing []string
+		bs := r.bindState()
+		bs.status, bs.states = make(map[string]string), nil
 		for _, t := range targets {
 			missing = append(missing, t.Name)
+			bs.status[t.Name] = targetUnavailable
+			bs.states = append(bs.states, TargetState{Kind: t.Kind, Name: t.Name, State: targetUnavailable})
 		}
 		return nil, missing, err
 	}
 	bs := r.bindState()
-	bs.status = make(map[string]string)
+	bs.status, bs.states = make(map[string]string), nil
 	// Pools and services are cached INDEPENDENTLY: a failure of one enumerator
 	// never blocks the other (a host with no IIS still resolves services) and
 	// never forces re-enumeration of the healthy one. A failed enumeration
@@ -459,6 +488,7 @@ func (r *Resolver) matchTargets(targets []Target, procs []ProcInfo, bs *mapBindS
 		if status != targetOK {
 			missing = append(missing, t.Name)
 			bs.status[t.Name] = status
+			bs.states = append(bs.states, TargetState{Kind: t.Kind, Name: t.Name, State: status})
 			continue
 		}
 		out = append(out, rt)
