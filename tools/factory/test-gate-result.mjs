@@ -18,6 +18,12 @@ test('class-flaky', () => assert.equal(classify('flaky test'), 'flaky'));
 test('class-stale-branch', () => assert.equal(classify('branch is 2 commits behind develop'), 'stale-branch'));
 test('class-windows-lock', () => assert.equal(classify('EPERM: file is locked'), 'windows-lock'));
 test('class-timeout', () => assert.equal(classify('test timed out'), 'timeout'));
+test('class-ignores-test-names', () => {
+  // Real tail, 23 Dec 2026: the only "behind" was in the name of a test that passed.
+  assert.equal(classify(['    ok 9 - scoped-behind-base-exits-nonzero', '    # Subtest: scoped-timeout-writes-ended-early-result', 'Failed commands:']), 'other');
+  assert.equal(classify(['    not ok 9 - scoped-behind-base-exits-nonzero', "      error: 'expected 1'"]), 'other');
+  assert.equal(classify(['    not ok 6 - leaked-post-hook-output', "      error: 'The operation was aborted'", "      name: 'AbortError'"]), 'timeout');
+});
 test('class-other', () => { assert.equal(classify('unrecognised failure'), 'other'); assert.equal(classify('flaky timeout'), 'flaky'); assert.equal(classify('assertion failed'), 'assertion'); assert.equal(classify('golangci-lint failed'), 'lint'); });
 test('summary-seconds', () => { assert.deepEqual(summarise(sample()), { steps: [{ id: '1', secs: 2 }], total: 3 }); assert.throws(() => summarise({})); });
 test('not-applicable-step', () => { const r = sample(); r.steps[0].status = 'na'; assert.deepEqual(validate(r), []); });

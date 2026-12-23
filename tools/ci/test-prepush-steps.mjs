@@ -37,6 +37,15 @@ assert.match(after, /check-button-coverage\.mjs >/);
 assert.match(after, /check-button-coverage\.mjs --check-allow --base "\$base"/);
 assert.match(after, /fail "button coverage: /);
 
+// 1b. BL-1260: every check that waits for no lock and no slot runs before the first step that does, and a failure there ends the run first.
+const at = (text) => { const i = src.indexOf(text); assert.ok(i > 0, `prepush.sh has no ${text}`); return i; };
+const firstWait = at('pp_begin 4\n');
+for (const n of [1, 2, 3, 13, 5, 6, 7, 11]) assert.ok(at(`pp_begin ${n}\n`) < firstWait, `step ${n} waits for nothing, so it runs before step 4`);
+const stop = src.lastIndexOf('\ncheap_stop "');
+assert.ok(stop > at('pp_begin 11\n') && stop < firstWait, 'a failed vet or lint must end the run before step 4 waits for a slot');
+for (const n of [4, 8, 9, 12]) assert.ok(at(`pp_begin ${n}\n`) >= firstWait);
+assert.match(after.slice(0, after.indexOf('\npp_end')), /check-hidden-windows\.mjs tools\/factory\/matrix\/check-matrix\.mjs/);
+
 // 2. ok, FAILED (the failure count grew), ok with a note and a warning, SKIPPED, and a summary that shows what never ran.
 let r = bash(`
 fails=(); warns=()
@@ -93,8 +102,13 @@ function checkNarrowLock(text) {
   const step9=text.slice(text.indexOf('pp_begin 9'),text.indexOf('pp_begin 10'));
   assert.match(step8,/desk_lock go test/);
   assert.doesNotMatch(step9,/desk_lock go test/);
-  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools\/ci\/go-test-run.mjs/);
-  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 30m -json >"\$tmp\/go-test.json"/);
+  // The heavy slot covers the ordinary packages only; the desktop packages wait for their lock without a slot (BL-1257).
+  const calls=step9.split('\n').filter(l=>/^\s*CGO_ENABLED=0 .*go-test-run\.mjs/.test(l));
+  assert.equal(calls.length,2);
+  assert.match(calls[0],/^\s*CGO_ENABLED=0 heavy "the Go tests" - node tools\/ci\/go-test-run.mjs --only ordinary .*-- -count=1 -timeout 30m -json >"\$tmp\/go-test.json"$/);
+  assert.match(calls[1],/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" low node tools\/ci\/go-test-run.mjs --only desktop .*-- -count=1 -timeout 30m -json >>"\$tmp\/go-test.json"$/);
+  for(const c of calls) assert.match(c,/--desktop-packages tools\/ci\/desktop-packages.json/);
+  assert.match(step9,/\[ "\$rc" -gt "\$code" \] && code=\$rc/);
   assert.match(step9,/if \[ "\$code" = "\$PP_LOCK_BUSY" \]; then lock_failed/);
   assert.match(text,/printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "\$helper" ci exclusive desktop-first-instance "\$\{PP_LOCK_ARGS\[@\]\}" --/);
 }
@@ -103,6 +117,8 @@ for (const mutate of [
   t=>t.replace('"${PP_LOCK_ARGS[@]}" --\n}', '--\n}'),
   t=>t.replace('node tools/ci/go-test-run.mjs','desk_lock go test'),
   t=>t.replace('if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed','if false; then lock_failed'),
+  t=>t.replace('low node tools/ci/go-test-run.mjs --only desktop','heavy "the Go tests" - node tools/ci/go-test-run.mjs --only desktop'),
+  t=>t.replace('[ "$rc" -gt "$code" ] && code=$rc',':'),
 ]) {
   const mutant=mutate(src); assert.notEqual(mutant,src); assert.throws(()=>checkNarrowLock(mutant));
 }
