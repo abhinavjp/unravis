@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { binding, jobStatus, linuxStartMs, pidAlive, processStarts, readJson, startJob } from './lib/jobs.mjs';
+import { binding, jobStatus, linuxStartMs, pidAlive, processStarts, readJson, startJob, writeAtomic } from './lib/jobs.mjs';
 import { addPacket, advancePackets, classifyLimit, commandProblem, InvalidTransition, packetJobPids, resumePacket, settleStep } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -745,4 +745,21 @@ test('a busy packet lock is waited for, not skipped', { timeout: 60_000 }, async
   await held;
   assert(Date.now() - started >= 600, 'the pass waited for the lock');
   assert.equal(r.rows[0]?.class, 'packet-waiting-owner', JSON.stringify(r));
+});
+
+test('a record another program holds open for a moment is written after a short wait, and a held one fails without a leftover', (t) => {
+  const s = sandbox(t);
+  const file = path.join(s.dir, 'record.json');
+  const rename = fs.renameSync;
+  let refused = 0;
+  const mock = t.mock.method(fs, 'renameSync', (...args) => {
+    if (refused < 25) { refused += 1; throw Object.assign(new Error('held'), { code: 'EPERM' }); }
+    return rename(...args);
+  });
+  writeAtomic(file, { n: 1 });
+  assert.equal(readJson(file).n, 1);
+  mock.mock.mockImplementation(() => { throw Object.assign(new Error('held'), { code: 'EPERM' }); });
+  assert.throws(() => writeAtomic(file, { n: 2 }), /held/u);
+  assert.equal(readJson(file).n, 1);
+  assert.deepEqual(fs.readdirSync(s.dir).filter((name) => name.endsWith('.tmp')), []);
 });

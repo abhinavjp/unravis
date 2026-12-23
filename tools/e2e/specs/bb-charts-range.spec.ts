@@ -22,7 +22,7 @@ async function pick(page: Page): Promise<Locator> {
   return charts;
 }
 
-test('Open charts range: a From before the oldest reading warns, and Start at the oldest clears it', async ({ page }) => {
+test('BL-1240 Open charts range: a From before the oldest reading warns, and Start at the oldest clears it', async ({ page }) => {
   const charts = await pick(page);
   await charts.locator('[data-bbc-range-show]').click();
   await expect(charts.locator('[data-bbc-start-oldest]')).toBeVisible();
@@ -30,14 +30,14 @@ test('Open charts range: a From before the oldest reading warns, and Start at th
   await expect(charts.locator('[data-bbc-start-oldest]')).toHaveCount(0);
 });
 
-test('Open charts range: Keep readings longer goes to Days to keep', async ({ page }) => {
+test('BL-1240 Open charts range: Keep readings longer goes to Days to keep', async ({ page }) => {
   const charts = await pick(page);
   await charts.locator('[data-bbc-range-show]').click();
   await charts.locator('[data-bbc-keep-days]').click();
   await expect(page.locator('.bb-status-pop #c-days')).toBeFocused();
 });
 
-test('Open charts range: a long load can be stopped, then the rest loaded', async ({ page }) => {
+test('BL-1240 Open charts range: a long load can be stopped, then the rest loaded', async ({ page }) => {
   // Five days of saved readings, so the range is read in parts; every part after the first waits to be released.
   await page.route(/\/api\/blackbox(\?.*)?$/, async (route) => {
     const response = await route.fetch();

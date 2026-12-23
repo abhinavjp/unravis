@@ -33,7 +33,9 @@ function check(files, desktop, exists, unlocked = []) {
   for (const [file, text] of files) {
     const pkg = 'api-audit-explorer' + (path.posix.dirname(file) === '.' ? '' : '/' + path.posix.dirname(file))
     if (free.has(file)) assert.ok(!realNames.test(text), `${file}: uses a real shared name of the app, so ${pkg} needs the desktop lock again`)
-    else if (marked(file, text)) assert.ok(desktop.has(pkg), `${file}: add ${pkg} with a why to tools/ci/desktop-packages.json`)
+    // The real system object of the setup, then its machine-wide lock or quit event: no name shows in the test text.
+    if (!desktop.has(pkg)) assert.ok(!/\bsetupLock\s*\(/.test(text) && !(/\bNewOSSystem\s*\(/.test(text) && /\.(?:AskQuit|Lock)\s*\(/.test(text)), `${file}: uses the real setup lock or quit event, so ${pkg} needs the desktop lock again`)
+    if (!free.has(file) && marked(file, text)) assert.ok(desktop.has(pkg), `${file}: add ${pkg} with a why to tools/ci/desktop-packages.json`)
   }
 }
 const root = path.resolve(import.meta.dirname, '../..')
@@ -54,6 +56,10 @@ assert.throws(tryUnlocked([['internal/new/a_test.go', uses], ['internal/new/b_te
 assert.throws(tryUnlocked([['internal/new/a_test.go', uses + '\nn, _ := instance.CurrentNames(app)']]), /real shared name/)
 assert.throws(tryUnlocked([['internal/new/a_test.go', 'const n = `Global\\UnravisSetupRun`']]), /real shared name/)
 assert.throws(tryUnlocked([['internal/new/a_test.go', 'l, err := pipesrv.Listen(name)']]), /real shared name/)
+assert.throws(tryUnlocked([['internal/new/a_test.go', uses], ['internal/new/b_test.go', 's, err := NewOSSystem()\ns.Lock()']]), /real setup lock or quit event/)
+assert.doesNotThrow(tryUnlocked([['internal/new/a_test.go', uses], ['internal/new/b_test.go', 's, err := NewOSSystem()\nif s.AskQuit == nil {']]))
+assert.throws(tryUnlocked([['internal/new/a_test.go', uses], ['internal/other/b_test.go', 's, err := setup.NewOSSystem()\ns.Lock()']]), /internal\/other needs the desktop lock/)
+assert.throws(tryUnlocked([['internal/new/a_test.go', uses], ['internal/new/b_test.go', 'free, err := setupLock()']]), /real setup lock or quit event/)
 // A pipe path as plain data in a record opens nothing.
 assert.doesNotThrow(tryUnlocked([['internal/new/a_test.go', uses + ' // `\\\\.\\pipe\\unravis.ui.` + nonce']]))
 assert.throws(tryUnlocked([]), /does not exist: internal\/new\/a_test\.go/)

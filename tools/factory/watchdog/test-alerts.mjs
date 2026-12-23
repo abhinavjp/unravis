@@ -42,7 +42,10 @@ test('the first run remembers what is there and tells nothing; a broken state fi
 
 test('stopped jobs and standing releases are told; other episodes are not; one that comes back is told again', () => {
   const e = (cls, since = iso(T0)) => ({ id: 'packet:rc-99', class: cls, since, suggestedAction: 'node packet.mjs status rc-99' });
-  assert.equal(episodeAlerts([e('packet-escalated'), e('release-stalled'), e('stalled-suspect')], T0).length, 2);
+  assert.equal(episodeAlerts([e('packet-escalated'), e('release-stalled'), e('release-needs-person'), e('stalled-suspect')], T0).length, 3);
+  const release = episodeAlerts([{ ...e('release-needs-person'), id: 'release:0.1.0-rc.99' }], T0)[0];
+  assert.equal(release.title, 'An Unravis release needs a person');
+  assert.match(release.text, /^0\.1\.0-rc\.99: /u);
   assert.match(episodeAlerts([e('packet-escalated')], T0)[0].text, /^rc-99: node packet/u);
   assert.notEqual(episodeAlerts([e('packet-escalated')], T0)[0].id, episodeAlerts([e('packet-escalated', iso(T0 - HOUR))], T0)[0].id);
 });
