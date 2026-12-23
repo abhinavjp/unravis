@@ -61,6 +61,20 @@ test('local checks count finished runs of the window, with failures by step', (t
   assert.equal(localChecks(path.join(dir, 'missing'), now), null);
 });
 
+test('a branch that was only behind develop is counted apart from failed checks', (t) => {
+  const { dir, slotFile, gate } = factory(t);
+  const behind = { verdict: 'fail', secs: 30, failing: { step: '1', tail: ['== 1. branch is current with develop', 'FAIL: branch is 4 commit(s) behind origin/develop: merge or rebase it first'] } };
+  gate(HOUR, {}); gate(50 * MIN, {}); gate(40 * MIN, {});
+  for (const ago of [5, 6, 7, 8]) gate(ago * MIN, behind);
+  const got = localChecks(dir, now);
+  assert.deepEqual([got.runs, got.failed, got.behind, got.medianSecs, got.steps], [3, 0, 4, 1000, []]);
+  const { bottleneck: neck, lines } = headline({ dir, slotFile, now, pulls: [], runs: null, escalation: null });
+  assert.notEqual(neck.key, 'failures');
+  assert.equal(lines.filter((l) => /behind develop: 4\./u.test(l.text)).length, 1);
+  gate(9 * MIN, { verdict: 'fail', secs: 30, failing: { step: '1', tail: ['FAIL: git fetch failed'] } });
+  assert.deepEqual([localChecks(dir, now).failed, localChecks(dir, now).behind], [1, 4]);
+});
+
 test('PC load reads the guard\'s UTC times and ignores old samples', (t) => {
   const { dir, samples } = factory(t);
   assert.equal(machineLoad(dir, now), null);

@@ -50,6 +50,8 @@ export function waitedSecs(log) {
   return lock + slot;
 }
 
+const BEHIND = /branch is \d+ commit\(s\) behind /u;
+
 /** Pre-push checks that ended in the window: how many failed and where, and how long they waited for a turn. */
 export function localChecks(dir, now, window = WINDOW) {
   let names;
@@ -57,10 +59,13 @@ export function localChecks(dir, now, window = WINDOW) {
   // Names start with the time the record was written, so older ones are skipped without being opened.
   const from = new Date(now - window).toISOString().replaceAll(':', '-');
   const runs = [];
+  let behind = 0;
   for (const name of names.filter((n) => n.endsWith('.json') && n >= from)) {
     let record;
     try { record = JSON.parse(fs.readFileSync(path.join(dir, 'gate-history', name), 'utf8')); } catch { continue; }
     if (record.verdict === 'running' || !Number.isFinite(record.secs) || !Array.isArray(record.steps)) continue;
+    // Refused in the first minute because develop moved on: nothing was checked, so it is neither a run nor a failed check.
+    if (record.verdict === 'fail' && String(record.failing?.step) === '1' && BEHIND.test([record.failing.tail].flat().join('\n'))) { behind++; continue; }
     let waited = 0;
     for (const step of record.steps) {
       if (!step.logFile || !(step.secs > 20)) continue;
@@ -71,7 +76,7 @@ export function localChecks(dir, now, window = WINDOW) {
   const steps = {};
   for (const { failed } of runs) if (failed) steps[failed] = (steps[failed] ?? 0) + 1;
   const total = runs.reduce((sum, r) => sum + r.secs, 0);
-  return { runs: runs.length, failed: runs.filter((r) => r.failed).length, medianSecs: median(runs.map((r) => r.secs)), medianWait: median(runs.map((r) => r.waited)),
+  return { runs: runs.length, behind, failed: runs.filter((r) => r.failed).length, medianSecs: median(runs.map((r) => r.secs)), medianWait: median(runs.map((r) => r.waited)),
     longestWait: Math.max(0, ...runs.map((r) => r.waited)), waitShare: total ? runs.reduce((sum, r) => sum + r.waited, 0) / total : 0,
     steps: Object.entries(steps).toSorted((a, b) => b[1] - a[1]) };
 }
@@ -141,8 +146,9 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
   add(neck.key === 'unknown' ? 'unknown' : 'verified', `Bottleneck: ${neck.text}`);
   if (develop.state !== 'broken') add(develop.state === 'green' ? 'verified' : 'unknown', develop.state === 'green' ? 'Develop is green.' : 'Whether develop is green could not be read.');
   if (!checks) add('unknown', 'Local checks could not be read.');
-  else if (!checks.runs) add('verified', 'No local check ended in the last 3 hours.');
+  else if (!checks.runs) add('verified', 'No local check ran to an end in the last 3 hours.');
   else add('verified', `Local checks, last 3 hours: ${checks.runs} ended, ${checks.failed} failed${checks.steps.length ? ` (${checks.steps.slice(0, 3).map(([s, n]) => `step ${s}: ${n}`).join(', ')})` : ''}. Typical run ${mins(checks.medianSecs)}, of which ${mins(checks.medianWait)} waiting.`);
+  if (checks?.behind) add('verified', `Local checks refused at the start because the branch was behind develop: ${checks.behind}. They cost under a minute each and are not counted above.`);
   add(load ? 'verified' : 'unknown', load ? `This PC, last hour: CPU ${load.cpu}% on average, lowest free memory ${load.ram} GB.` : 'PC load could not be read.');
   add(slot ? 'verified' : 'unknown', slot ? `Last release slot, ${span(now - slot.at)} ago: ${slot.outcome}.` : 'No release slot result from the last 3 hours.');
   if (stuck?.red.length) add('verified', `Pull requests with failed checks: ${stuck.red.map((n) => `#${n}`).join(', ')}.`);
