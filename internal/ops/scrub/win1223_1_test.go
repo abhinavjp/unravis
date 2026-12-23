@@ -66,3 +66,24 @@ func TestWIN12231OwnProfileOutsideUsers(t *testing.T) {
 		t.Errorf("got %q want %q", got, want)
 	}
 }
+
+// WIN-1223-1: a name with no separator after it must not take the drive letter of the next path with it.
+func TestWIN12231TwoProfilePathsOnOneLine(t *testing.T) {
+	for _, in := range []string{
+		`copy C:\Users\plantedone to C:\Users\plantedtwo\x`,
+		`copy C:/Users/plantedone to C:/Users/plantedtwo/x`,
+		`copy C:\\Users\\plantedone to C:\\Users\\plantedtwo\\x`,
+		`C:\Users\plantedone;C:\Users\plantedtwo`,
+		`C:\Users\plantedone,D:\Users\plantedtwo C:\Users\plantedthree`,
+		`'C:\Users\plantedone' to 'C:\Users\plantedtwo'`,
+		`C:\Users\Public to C:\Users\plantedtwo\x`,
+	} {
+		got := Clean(in, 2000)
+		if strings.Contains(got, "planted") {
+			t.Errorf("%q: a name is left: %q", in, got)
+		}
+		if again := Clean(got, 2000); again != got {
+			t.Errorf("%q: not stable: %q", in, again)
+		}
+	}
+}

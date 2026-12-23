@@ -25,19 +25,42 @@ func maskProfiles(s string) string {
 	if !strings.ContainsAny(s, `\/`) {
 		return s
 	}
-	s = reProfile.ReplaceAllStringFunc(s, func(m string) string {
-		name := reProfile.FindStringSubmatch(m)[1]
-		kept := strings.TrimRight(name, " .'")
-		switch strings.ToLower(kept) {
-		case "", "public", "default", "default user", "all users": // Windows' own folders: they name nobody
-			return m
-		}
-		return profileMask + name[len(kept):]
-	})
+	s = maskBelowUsers(s)
 	if re := ownProfile(); re != nil {
 		s = re.ReplaceAllString(s, profileMask+"${1}")
 	}
 	return s
+}
+
+// reDrivePath is the start of a path with a drive.
+var reDrivePath = regexp.MustCompile(`(?i)[a-z][:$][\\/]`)
+
+// maskBelowUsers masks the name of every reProfile match. It is a loop, not a replace function, because a match can take more than the
+// name: with no separator after it, the name runs into the drive letter of the next path on the line, which must stay to be found.
+func maskBelowUsers(s string) string {
+	var b strings.Builder
+	for {
+		m := reProfile.FindStringSubmatchIndex(s)
+		if m == nil {
+			b.WriteString(s)
+			return b.String()
+		}
+		start, nameStart, nameEnd := m[0], m[2], m[3]
+		// Searched in the whole rest, not only in the name: the ":" that ends the name is outside it.
+		if next := reDrivePath.FindStringIndex(s[nameStart:]); next != nil && nameStart+next[0] < nameEnd {
+			nameEnd = nameStart + next[0]
+		}
+		kept := strings.TrimRight(s[nameStart:nameEnd], " .'")
+		switch strings.ToLower(kept) {
+		case "", "public", "default", "default user", "all users": // Windows' own folders: they name nobody
+			b.WriteString(s[:nameEnd])
+		default:
+			b.WriteString(s[:start])
+			b.WriteString(profileMask)
+			b.WriteString(s[nameStart+len(kept) : nameEnd])
+		}
+		s = s[nameEnd:]
+	}
 }
 
 var own struct {

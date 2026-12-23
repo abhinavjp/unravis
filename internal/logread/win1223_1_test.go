@@ -13,8 +13,10 @@ func TestWIN12231SetupLogProfilePathsMasked(t *testing.T) {
 		"10:00:00 copy C:\\Users\\plantedone\\AppData\\Local\\x\n"+
 			"10:00:01 copy C:/Users/plantedone/AppData\n"+
 			"10:00:02 {\"dir\":\"C:\\\\Users\\\\plantedone\\\\x\"}\n"+
-			"10:00:03 copy c:\\users\\PLANTE~1\\x and C:\\Users\\Planted Person\n")
-	env := envWith(map[Kind]string{KindSetup: dir})
+			"10:00:03 copy c:\\users\\PLANTE~1\\x and C:\\Users\\Planted Person\n"+
+			"10:00:04 copy C:\\Users\\plantedone to C:\\Users\\plantedtwo\\x\n")
+	// The other kinds are set to "no folder", so the bundle reads nothing of this PC's own logs.
+	env := envWith(map[Kind]string{KindSetup: dir, KindApp: "", KindCrash: "", KindBlackbox: "", KindOpsAudit: "", KindKeeperAudit: ""})
 
 	tail, err := Tail(env, RouteUser, Request{Kind: KindSetup}, Options{})
 	if err != nil {
@@ -24,7 +26,7 @@ func TestWIN12231SetupLogProfilePathsMasked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tail.Lines) != 4 || bundle.Tails[string(KindSetup)] == nil || len(bundle.Tails[string(KindSetup)].Lines) != 4 {
+	if len(tail.Lines) != 5 || bundle.Tails[string(KindSetup)] == nil || len(bundle.Tails[string(KindSetup)].Lines) != 5 {
 		t.Fatalf("lines not read: tail %d", len(tail.Lines))
 	}
 	for name, v := range map[string]any{"tail": tail, "bundle": bundle} {
