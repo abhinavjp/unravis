@@ -107,7 +107,8 @@ test('pass-takes-daily-snapshot', async (t) => {
   f.advance(86400000);
   const skipped = await f.pass({ getFacts: () => ({ ...f.getFacts(), git: { unknown: true } }) });
   assert.equal(readDailySnapshot('2026-12-10', f).unknown, true);
-  assert.ok(skipped.health.some((entry) => entry.kind === 'snapshot-skipped'));
+  const why = skipped.health.find((entry) => entry.kind === 'snapshot-skipped');
+  assert.match(why.evidence[0], /origin\/develop could not be read/u, 'the finding says what was missing');
   await f.pass();
   const next = readDailySnapshot('2026-12-10', f).value;
   assert.equal(next.items[0].item, 'example');
