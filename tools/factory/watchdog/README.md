@@ -176,7 +176,8 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   wrote; an SSH remote with an agent key would not be covered by the cleared helper (this repository's remote is HTTPS).
 - **Repository-changing steps** (`mutates: true`: commit, merge, pull, release) are bound to the revision they produce. They run once:
   the steps before them are not reopened by their commit, they are never reopened themselves, and a failure or interruption escalates
-  instead of running them again (a retry needs the owner's confirmation).
+  instead of running them again (a retry needs the owner's confirmation). One exception: the `promote` step of a release packet is looked
+  up on GitHub and continued when that is safe (`lib/promote-recovery.mjs`, `docs/factory/DURABLE-DEVELOPMENT.md`).
 - **Owner holds and stops:** completing a `needs: owner` step, resuming a stopped packet and re-arming a `mutates` step need the owner to
   type the packet id on an interactive console (stdin and stdout a TTY); a scheduled task, a pipe and the AI tools' default shells are
   refused. Residual: a speed bump, not a security boundary: a process that opens a pseudo-console can still answer, a direct library
