@@ -54,7 +54,7 @@ const UI_WORK = /\b(?:UI|copy)(?: and copy)? only\b|\bwizard steps?\b|\bbuttons?
 const ENABLEMENT = /factory|home ?stretch|homestretch|(?:^|[^a-z])ci(?:[^a-z]|$)|pipeline|prepush|(?:^|[^a-z])gates?(?:[^a-z]|$)|runner hub|watchdog|conductor|tooling|github actions|forge/iu;
 const DENIED_PATH = /^(?:tools\/(?:factory|ci|release)|\.github|\.githooks|\.claude|sql|docs\/factory)(?:\/|$)/iu;
 // Files that steer git or an AI session wherever they sit, so not only at the root.
-const DENIED_NAME = /^(?:\.claude|\.githooks|\.git|\.gitmodules|\.mcp\.json|CLAUDE(?:\.local)?\.md|AGENTS\.md)$/iu;
+const DENIED_NAME = /^(?:\.claude|\.githooks|\.git|\.gitmodules|\.lfsconfig|\.mcp\.json|CLAUDE(?:\.local)?\.md|AGENTS(?:\.override)?\.md|GEMINI\.md|\.codex|\.cursor|\.cursorrules|\.factory|\.gemini|\.vscode|\.husky)$/iu;
 // Windows reads these as another name than git does: short names (CLAUDE~1), streams, trailing dots and spaces.
 const ALIAS_NAME = /~\d|[:\\\p{Cc}]|[. ]$/u;
 const MAX_PATCH = 1024 * 1024;
@@ -393,10 +393,12 @@ export function publishRefusal(run, repo, base, head) {
   if (Buffer.byteLength(patch) > MAX_PATCH) return 'diff is over 1 MiB';
   // Git calls a file text when its first 8 KB hold no NUL; what follows can still be UTF-16, which the pattern cannot read.
   if (/^Binary files /mu.test(patch) || /[\0\uFFFD]/u.test(patch)) return 'diff contains a binary file, which the secret check cannot read';
-  // The commit records go too: message, author, extra headers.
-  const commits = git(run, repo, ['rev-list', '--header', range, '--']);
+  // The commit records go too: message, author, extra headers. --encoding=none: a commit can name an encoding, and git would then show other text than
+  // the bytes that are pushed.
+  const commits = git(run, repo, ['rev-list', '--header', '--encoding=none', range, '--']);
   if (commits === null) return 'diff unreadable';
   if (Buffer.byteLength(commits) > MAX_PATCH) return 'the commit messages are over 1 MiB';
+  if (commits.includes('\uFFFD')) return 'a commit record is not plain UTF-8, which the secret check cannot read';
   const added = patch.split('\n').filter((line) => line.startsWith('>')).map((line) => line.slice(1));
   const texts = [...added, ...files, ...commits.split(/[\n\0]/u)];
   if (texts.some((line) => line.length > MAX_LINE)) return 'diff adds a line too long for the secret check';
