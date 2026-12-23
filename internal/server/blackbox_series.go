@@ -40,7 +40,7 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
 
 // BlackboxSeriesGroups lists the groups the chart series route can draw, a copy of bbSeriesGroups. Exported for
 // internal/blackbox/matrix, which checks every collection against this door's own list.

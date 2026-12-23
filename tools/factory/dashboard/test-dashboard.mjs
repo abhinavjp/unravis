@@ -372,7 +372,16 @@ const beat = () => { const now = new Date().toISOString();
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ version: '0.1.0-rc.99', stage: 'Wait', status: 'running', updated: now }));
   fs.writeFileSync(path.join(dir, 'lock-info.json'), JSON.stringify({ pid: process.pid, started: now })); };
 beat(); setInterval(beat, 250);`);
-  const start = () => new Promise((resolve) => { const child = spawn(process.execPath, [stubFile, f.releaseData], { windowsHide: true, stdio: 'ignore' }); setTimeout(() => resolve(child), 700); });
+  const start = () => spawn(process.execPath, [stubFile, f.releaseData], { windowsHide: true, stdio: 'ignore' });
+  // A busy PC starts the stub, or runs its next beat, seconds late: read again until the panel says so, instead of after a fixed wait.
+  const until = async (read, status, why) => {
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const p = panel(await read(), 'release');
+      if (p.status === status || Date.now() > deadline) { assert.equal(p.status, status, why); return p; }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
   const exited = (child) => new Promise((resolve) => { if (child.exitCode !== null) resolve(); else child.once('exit', resolve); });
   const dash = createDashboard({ ctx });
   const address = await dash.listen(0);
@@ -380,22 +389,18 @@ beat(); setInterval(beat, 250);`);
     // The server caches for 4 s; take the collector straight from a fresh dashboard call by asking the collector, then confirm the page route works.
     http.get({ host: '127.0.0.1', port: address.port, path: '/api/snapshot', headers: { Host: `127.0.0.1:${address.port}` } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(JSON.parse(b))); }).on('error', reject);
   });
-  let child = await start();
+  let child = start();
   const collect = createCollector(ctx);
-  let p = panel(await collect(), 'release');
-  assert.equal(p.status, 'OK'); assert.equal(p.data.verdict, 'running'); assert.equal(p.data.lockHolder.alive, true);
-  assert.equal(panel(await viaHttp(), 'release').status, 'OK');
+  const runs = async () => { const all = await collect(); return panel(all, 'release').data?.verdict === 'running' ? all : { panels: [{ id: 'release', status: 'not running yet' }] }; };
+  let p = await until(runs, 'OK', 'a running release shows');
+  assert.equal(p.data.verdict, 'running'); assert.equal(p.data.lockHolder.alive, true);
+  await until(viaHttp, 'OK');
   child.kill(); await exited(child);
-  await new Promise((r) => setTimeout(r, 2300));
-  p = panel(await collect(), 'release');
-  assert.equal(p.status, 'STALE', 'a dead heartbeat turns the panel STALE'); assert.equal(p.data.verdict, 'INTERRUPTED'); assert.equal(p.data.lockHolder.alive, false);
-  await new Promise((r) => setTimeout(r, 4200));   // the server's own 4 s snapshot cache
-  assert.equal(panel(await viaHttp(), 'release').status, 'STALE', 'and so does the page the browser reads');
-  child = await start();
-  p = panel(await collect(), 'release');
-  assert.equal(p.status, 'OK', 'a restarted release recovers the panel'); assert.equal(p.data.verdict, 'running');
-  await new Promise((r) => setTimeout(r, 4200));
-  assert.equal(panel(await viaHttp(), 'release').status, 'OK');
+  p = await until(collect, 'STALE', 'a dead heartbeat turns the panel STALE'); assert.equal(p.data.verdict, 'INTERRUPTED'); assert.equal(p.data.lockHolder.alive, false);
+  await until(viaHttp, 'STALE', 'and so does the page the browser reads');   // the server keeps its own snapshot for 4 s
+  child = start();
+  p = await until(runs, 'OK', 'a restarted release recovers the panel'); assert.equal(p.data.verdict, 'running');
+  await until(viaHttp, 'OK');
   child.kill(); await exited(child);
   await dash.close();
 }

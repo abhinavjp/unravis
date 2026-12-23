@@ -231,6 +231,7 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
       fs.renameSync(`${file}.tmp`, file);
     },
     now: () => Date.now(),
+    sleep: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
     // True only for the first record of this version and commit ('wx' fails when the file is there).
     recordPreflightRerun: (record) => {
       const file = path.join(path.dirname(gatePassFile(record.sha, env)), `preflight-rerun-${record.version}-${record.sha}.json`);
@@ -356,12 +357,60 @@ function rerunPreflightOnce(state, sha, deps) {
   return true;
 }
 
+// GitHub's own words for a machine lost before the job could give a verdict. A check that failed writes "Process completed with exit code".
+// A time limit does not count: the install test takes under a minute of its 30, so reaching the limit most likely means the installer hung.
+const JOB_CUT = /^(?:The hosted runner lost communication with the server|The hosted runner: .+ lost communication with the server|The runner has received a shutdown signal)/u;
+export function jobWasCut(annotations) {
+  const texts = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === 'failure').map((a) => String(a.message ?? '').trim());
+  return texts.some((t) => JOB_CUT.test(t)) && !texts.some((t) => /^Process completed with exit code|maximum execution time/u.test(t));
+}
+
+// BL-1307: a stop in Wait (tag pushed, nothing signed or published) says the release.yml run on GitHub failed. That run is the evidence, so
+// it is read again: when the same run, of the tag's commit, is now green or running again, Release.ps1 continues at Wait and judges it
+// itself, with every later stage. When only install tests lost their machine on the run's first attempt, with no failed step, they are
+// asked for once more. A check that failed or ran out of time is never run again here, and anything unreadable stays a person's.
+function continueAfterWait(state, sha, tag, opts, deps) {
+  if (state.status !== 'stopped' || state.stage !== 'Tag') return false;
+  const stop = /^release\.yml run (\d+) failed \((?:failure|cancelled|timed_out)\): https:\/\/github\.com\/(\S+)\/actions\/runs\/(\d+)$/u.exec(String(state.reason ?? '').trim());
+  if (!stop || stop[1] !== stop[3] || stop[2] !== opts.repo || !stopIsOfCandidate(state, sha, deps)) return false;
+  const id = stop[1];
+  const commit = deps.git(['rev-list', '-n', '1', tag]);
+  if (commit.code !== 0 || !SHA.test(commit.out.trim())) return false;
+  const read = () => {
+    const r = deps.gh(['run', 'view', id, '--repo', opts.repo, '--json', 'status,conclusion,attempt,headSha,workflowName,event,jobs']);
+    try { return r.code === 0 ? JSON.parse(r.out) : null; } catch { return null; }
+  };
+  const run = read();
+  if (!run || run.headSha !== commit.out.trim() || run.workflowName !== 'Release' || run.event !== 'push') return false;
+  if (run.status !== 'completed') { deps.log(`release ${state.version}: release.yml run ${id} is running again (attempt ${run.attempt}); continuing at Wait`); return true; }
+  if (run.conclusion === 'success') { deps.log(`release ${state.version}: release.yml run ${id} is green now (attempt ${run.attempt}${run.attempt > 1 ? '; an earlier attempt failed and was run again outside this script, see the run' : ''}); continuing at Wait`); return true; }
+  // "draft" waits for the install tests, so it is skipped when one of them did not pass.
+  const bad = (run.jobs ?? []).filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
+  if (run.attempt !== 1 || !bad.length || !bad.every((j) => /^smoke \(/u.test(j.name ?? ''))) return false;
+  const cut = bad.every((j) => {
+    if (!Array.isArray(j.steps) || j.steps.some((s) => s?.conclusion === 'failure' || s?.conclusion === 'timed_out')) return false;
+    const notes = deps.gh(['api', `repos/${opts.repo}/check-runs/${j.databaseId}/annotations`]);
+    try { return notes.code === 0 && jobWasCut(JSON.parse(notes.out)); } catch { return false; }
+  });
+  if (!cut) return false;
+  if (deps.gh(['run', 'rerun', id, '--repo', opts.repo, '--failed']).code !== 0) { deps.log(`release.yml run ${id}: GitHub refused to run the install test again`); return false; }
+  deps.log(`release ${state.version}: GitHub lost the machine of the install test of run ${id} before a verdict; asked for it once more`);
+  // GitHub lists the first attempt as completed for a moment after the request; Release.ps1 must not read that old answer.
+  for (let i = 0; i < 12; i += 1) {
+    deps.sleep(10_000);
+    if ((read()?.attempt ?? 1) > 1) return true;
+  }
+  deps.log(`release.yml run ${id}: the second attempt did not show up within two minutes`);
+  return false;
+}
+
 export function stepRelease(opts, deps) {
   const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`;
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
   const state = deps.readState();
-  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps) && !rerunPreflightOnce(state, sha, deps)) {
+  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps) && !rerunPreflightOnce(state, sha, deps)
+      && !continueAfterWait(state, sha, tag, opts, deps)) {
     deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
     return 9;
   }

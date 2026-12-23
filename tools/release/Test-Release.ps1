@@ -188,6 +188,21 @@ try {
     Assert-That 'malformed line: smoke fails' ($r.Code -ne 0) "(exit $($r.Code))"
     Assert-That 'malformed line: says so' ($r.Log -match 'Malformed SHA256SUMS\.txt line') $r.Log
 
+    # 6b. The app is gone, not only told to go, before the uninstall starts (rc.100 stopped on this race).
+    $smokeAst = [System.Management.Automation.Language.Parser]::ParseFile($smokeScript, [ref]$null, [ref]$null)
+    $stopApp = $smokeAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Stop-SmokeApp' }, $true)
+    . ([scriptblock]::Create($stopApp.Extent.Text))
+    $child = Start-Process -FilePath $hostExe -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 120' -PassThru -WindowStyle Hidden
+    Stop-SmokeApp $child
+    Assert-That 'stop app: the process has exited when it returns' ($child.HasExited -and -not (Get-Process -Id $child.Id -ErrorAction SilentlyContinue))
+    $stuck = [pscustomobject]@{ Id = 0; HasExited = $true }
+    $stuck | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $false }
+    $said = ''
+    try { Stop-SmokeApp $stuck -TimeoutSeconds 1 } catch { $said = $_.Exception.Message }
+    Assert-That 'stop app: a process that will not go is a failure' ($said -match 'was still running 1 seconds after') $said
+    $smokeText = Get-Content -LiteralPath $smokeScript -Raw
+    Assert-That 'stop app: the smoke test uses it before the uninstall' ($smokeText -match '(?s)try \{ Stop-SmokeApp \$proc \} catch \{.*if \(\$startFault\) \{ throw \$startFault \}.*Uninstalling silently')
+
     # 7. The file New-Sha256Sums.ps1 writes: one lower-case hash, two spaces and a bare name per line, LF endings, no byte order mark.
     $dir = New-AssetFolder 'format'
     $bytes = [System.IO.File]::ReadAllBytes((Join-Path $dir 'SHA256SUMS.txt'))

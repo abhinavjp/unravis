@@ -3,6 +3,7 @@
 // Run: node tools/blackbox/coverage-status.mjs [--released <tag>] [--json]
 // implemented = the generated collection matrix; released = the matrix at the newest rc tag (or --released);
 // verified = docs/blackbox/live-verified.json (a row is listed only with a read of a real recording); missing = planned rows.
+// containerOnly = that file's "container" list (a disposable server in a container); shown apart, never as verified.
 // blocked = a row of that file's "blocked" list, with its reason. Stage gaps come from collection-expectations.json.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -13,6 +14,8 @@ export function status({ matrix, expectations, released, live }) {
   const ids = new Set(built.map((r) => r.id));
   const inRelease = released ? released.rows.filter((r) => r.implemented === true && ids.has(r.id)).map((r) => r.id) : null;
   const verified = (live.verified ?? []).filter((v) => ids.has(v.id)).map((v) => v.id);
+  // Container evidence is counted on its own and never added to the verified figure: it is not the owner's recording.
+  const container = (live.container ?? []).filter((v) => ids.has(v.id) && !verified.includes(v.id)).map((v) => v.id);
   const blocked = (live.blocked ?? []).filter((v) => ids.has(v.id) && !verified.includes(v.id));
   const gaps = [];
   for (const c of expectations.classes) {
@@ -25,6 +28,8 @@ export function status({ matrix, expectations, released, live }) {
     unreleased: inRelease === null ? null : built.map((r) => r.id).filter((id) => !inRelease.includes(id)),
     verified: verified.length,
     notVerified: built.length - verified.length,
+    containerOnly: container.length,
+    noEvidence: built.length - verified.length - container.length,
     blocked,
     missing: matrix.rows.filter((r) => r.implemented !== true).map((r) => ({ id: r.id, title: r.title })),
     stageGaps: gaps,
@@ -37,6 +42,8 @@ export function markdown(s, tag) {
     `- Implemented: ${s.implemented}`,
     `- Released (${tag ?? 'no rc tag found'}): ${s.released ?? 'unknown'}`,
     `- Verified on a real recording: ${s.verified} (not verified: ${s.notVerified}, of which blocked: ${s.blocked.length})`,
+    `- Recorded and read back only in a container (not production): ${s.containerOnly}`,
+    `- No recording evidence at all: ${s.noEvidence}`,
     `- Missing (planned, not built): ${s.missing.length}`,
     `- Open collection-to-investigation stages: ${s.stageGaps.length}`, '',
     '## Missing', ...s.missing.map((m) => `- ${m.id}: ${m.title}`), '',
