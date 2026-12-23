@@ -55,7 +55,7 @@ var catalogue = []CollectorInfo{
 	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
 	{ID: "mongo.ops", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: operations running now", Group: "mongoOps", Load: LoadLight, Needs: "read-only access to MongoDB on this machine"},
 	{ID: "mongo.slow", Kind: KindCommand, Title: "MongoDB on this machine: how many slow operations its own profiler saw", Load: LoadLight, Needs: "read-only access to MongoDB on this machine, with profiling already on"},
-	{ID: "host.facts", Class: ClassHostFiles, Kind: KindCommand, Title: "Server facts: versions, services, certificate dates", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
+	{ID: "host.facts", Class: ClassHostFiles, Kind: KindCommand, Title: "Server facts: versions, services, certificate dates, hotfixes, tasks, firewall, DNS, IIS settings", Group: "facts", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "paths.files", Class: ClassHostFiles, Kind: KindPath, Title: "Where the logs and settings files are", Group: "paths", Load: LoadLight, DefaultEverySec: 3600},
 	{ID: "counters.extra", Class: ClassHostCounters, Kind: KindCounter, Title: "Extra Windows counters you add", Group: "extraCounters", Load: LoadLight},
 	{ID: "host.diskcpu", Class: ClassHostCounters, Kind: KindCounter, Title: "Processor, disk and network", Group: "diskCpu", Load: LoadLight, Always: true},
@@ -77,6 +77,8 @@ var catalogue = []CollectorInfo{
 	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
 	{ID: "sql.host", Class: ClassSQLHost, Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},
 	{ID: "sql.errlog", Class: ClassSQLHost, Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
+	{ID: "redis.log", Class: ClassRedis, Kind: KindFile, Title: "Redis log: lines counted by kind (numbers only)", Group: RedisLogName, Load: LoadLight, Needs: "read access to the Redis log file"},
+	{ID: "mongo.log", Class: ClassMongo, Kind: KindFile, Title: "MongoDB log: lines counted by severity and kind (numbers only)", Group: MongoLogName, Load: LoadLight, Needs: "read access to the MongoDB log file"},
 }
 
 // Catalogue returns every known collector, sorted by id. The caller gets a copy.
