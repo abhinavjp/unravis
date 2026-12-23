@@ -83,7 +83,8 @@ finish() {
   for w in "${warns[@]+"${warns[@]}"}"; do printf 'WARN  %s\n' "$w"; done
   if [ "${#fails[@]}" -gt 0 ]; then
     for f in "${fails[@]}"; do printf 'FAIL  %s\n' "$f"; done
-    printf 'prepush: NOT ready to push (%d problem(s)).\n' "${#fails[@]}"; exit 1
+    # Never the words of the passing line here: a script that looked for "ready to push" read "NOT ready to push" as a pass (PR 1313, 23 Dec 2026).
+    printf 'prepush: BLOCKED, do not push (%d problem(s)).\n' "${#fails[@]}"; exit 1
   fi
   [ -z "${1:-}" ] || printf '%s\n' "$1"
   exit 0

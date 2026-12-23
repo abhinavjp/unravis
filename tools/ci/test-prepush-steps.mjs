@@ -27,6 +27,8 @@ for (let n = 1; n <= total; n++) {
   if (n >= 5 && n < 13) assert.ok(word(`pp_skip ${n}`).test(src) || new RegExp(`for n in [0-9 ]*(?<![0-9])${n}(?![0-9])`).test(src), `prepush.sh has no skip line for step ${n}`);
 }
 assert.ok(/pp_skip 12 /.test(src) && /finish "prepush: ready to push\."/.test(src));
+// The passing words appear once, so a script that searches for them cannot read a failed run as a pass. Read the exit code, not the text.
+assert.equal(src.split('\n').filter((line) => !/^\s*#/.test(line) && /ready to push/i.test(line)).length, 1);
 // The completeness step (13) is cheap and has no skip line: --skip-tests and --skip-web must not drop it.
 const after = src.slice(src.indexOf('pp_begin 13'));
 assert.ok(!/pp_skip 13/.test(src) && !/\$tests|\$web/.test(after.slice(0, after.indexOf('pp_end'))), 'step 13 must never be skipped');
