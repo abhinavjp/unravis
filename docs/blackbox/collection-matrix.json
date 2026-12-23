@@ -16,27 +16,26 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
-          "state": "no"
+          "state": "yes"
         },
         "codemode": {
-          "state": "no",
-          "reason": "via mcp: code mode has no series list of its own; blackbox_get_series's schema (the mcp door) does not name it either"
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
         },
         "cli": {
-          "state": "no"
+          "state": "yes"
         },
         "opsReader": {
-          "state": "no"
+          "state": "yes"
         },
         "coverage": {
-          "state": "not_applicable",
-          "reason": "coverage reports by host sample group, not by this kind of collection"
+          "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -281,7 +280,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -307,9 +306,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:facts",
@@ -550,7 +547,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -576,9 +573,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:mongoOps",
@@ -596,7 +591,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -622,9 +617,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:paths",
@@ -777,7 +770,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -803,9 +796,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:sqlHost",
