@@ -190,7 +190,7 @@ test('task-action-includes-conduct', (t) => {
     const rest = action.tokens.slice(action.tokens.indexOf('--') + 1);
     const refreshCommand = rest[rest.indexOf('-Command') + 1];
     const runtimeLiteral = action.runtime.replaceAll("'", "''");
-    assert.match(refreshCommand, new RegExp(`-C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' fetch --quiet origin develop; if \\(\\$LASTEXITCODE -eq 0\\) \\{ & .* -C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' checkout --quiet --detach FETCH_HEAD \\}; exit \\$LASTEXITCODE`, 'u'));
+    assert.match(refreshCommand, new RegExp(`-C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' fetch --quiet origin develop; if \\(\\$LASTEXITCODE -eq 0\\) \\{ & .* -C '${runtimeLiteral.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}' checkout --quiet --detach refs/remotes/origin/develop \\}; exit \\$LASTEXITCODE`, 'u'));
     assert.deepEqual(rest.slice(1), taskArguments({
       script: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'watchdog', 'watchdog.mjs'),
       node: rest[0], depsList: 'docker,homestretch-agent,homestretch-app,factory-dashboard', sweepScript: path.join(action.dir, 'local', 'Unravis', 'factory', 'watchdog', 'sweep', 'sweep.mjs'),
@@ -342,7 +342,7 @@ Write-Output ('RESULT:' + (ConvertTo-Json -Compress @{ rc = $rc; output = $scrip
   }
 });
 
-test('refresh does not checkout stale FETCH_HEAD after fetch failure', (t) => {
+test('refresh checks out only the fetched develop, never FETCH_HEAD or a failed fetch', (t) => {
   if (!ps) return t.skip('PowerShell unavailable');
   const action = installedAction(t);
   assert.equal(action.registered, true, action.error);
