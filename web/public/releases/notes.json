@@ -8,6 +8,10 @@
       "highlights": [
         {
           "label": "Blackbox",
+          "text": "With SQL query text turned on, the recorder could get stuck on some long statements, keep one processor core busy and stop recording. This is fixed."
+        },
+        {
+          "label": "Blackbox",
           "text": "The recorder now spreads out its regular checks for software this PC does not have, to keep its own processor use low."
         },
         {
