@@ -24,8 +24,8 @@ func init() {
 }
 
 const (
-	redisLogName = "redisLog"
-	mongoLogName = "mongoLog"
+	RedisLogName = "redisLog"
+	MongoLogName = "mongoLog"
 )
 
 // dbLogRoundBytes is the most one round reads of one log; more is left for the next round and flagged.

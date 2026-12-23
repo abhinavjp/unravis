@@ -462,7 +462,7 @@ func applyGroup(s *Sample, name string, v any) {
 		s.HTTPErr = block
 		return
 	case *DBLogGroup:
-		if block.source == redisLogName {
+		if block.source == RedisLogName {
 			s.RedisLog = block
 		} else {
 			s.MongoLog = block
