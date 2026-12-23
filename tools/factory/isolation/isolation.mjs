@@ -199,10 +199,11 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
     ...staticProblems(facts(worker, run), worker, runtimeDir),
     ...runtimeProblems(runtimeDir, repo, run),
   ];
-  const probe = probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
-  if (probe) problems.push(probe);
+  // The links first: while they are open a planted one would be followed as the owner, so nothing in the outbox is read.
   const links = linkProblem(run);
   if (links) problems.push(links);
+  const probe = links ? null : probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
+  if (probe) problems.push(probe);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
   return { problem: problems[0] ?? null, problems, iso, worker, info: hardeningInfo(run) };
