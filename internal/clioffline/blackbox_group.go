@@ -103,6 +103,7 @@ type acc struct {
 type summarizer struct {
 	figs   map[string]*acc
 	capped bool
+	prev   blackbox.Sample // run, time and network counters of the sample before, for the network rates
 }
 
 func newSummarizer() *summarizer { return &summarizer{figs: map[string]*acc{}} }
@@ -122,6 +123,8 @@ func (z *summarizer) add(samples []blackbox.Sample) {
 		for _, k := range []string{"v", "seq"} { // the header is bookkeeping, not a measurement
 			delete(doc, k)
 		}
+		netRates(doc, &z.prev, &samples[i])
+		z.prev = blackbox.Sample{Run: samples[i].Run, T: samples[i].T, NetIn: samples[i].NetIn, NetOut: samples[i].NetOut}
 		walkNumbers("", doc, func(name string, v float64) {
 			a := z.figs[name]
 			if a == nil {
@@ -136,6 +139,22 @@ func (z *summarizer) add(samples []blackbox.Sample) {
 			a.sum += v
 			a.min, a.max = math.Min(a.min, v), math.Max(a.max, v)
 		})
+	}
+}
+
+// netRates puts netInBps and netOutBps (bytes a second) in place of the cumulative netIn and netOut counters, whose lowest, highest
+// and mean say nothing. As in the chart series, a rate needs the sample before it in the same run and a counter that did not go back.
+func netRates(doc map[string]any, prev, cur *blackbox.Sample) {
+	delete(doc, "netIn")
+	delete(doc, "netOut")
+	dt := cur.T.Sub(prev.T).Seconds()
+	if prev.Run != cur.Run || prev.T.IsZero() || dt <= 0 {
+		return
+	}
+	for key, v := range map[string][2]*uint64{"netInBps": {cur.NetIn, prev.NetIn}, "netOutBps": {cur.NetOut, prev.NetOut}} {
+		if v[0] != nil && v[1] != nil && *v[0] >= *v[1] {
+			doc[key] = float64(*v[0]-*v[1]) / dt
+		}
 	}
 }
 
