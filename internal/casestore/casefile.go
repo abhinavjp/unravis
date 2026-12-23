@@ -880,7 +880,7 @@ func openCaseDB(ctx context.Context, dbPath string, dbKey []byte) (*sql.DB, erro
 				return err
 			}
 		}
-		return nil
+		return ArmPageChecksums(c)
 	})
 	if err != nil {
 		return nil, errCaseDB
