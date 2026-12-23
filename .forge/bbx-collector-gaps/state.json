@@ -108,9 +108,31 @@
           "at": "2026-12-22T19:53:51.242Z",
           "note": null,
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:de5069f"
+          ],
+          "rev": "de5069fcfed18654e737c299f756c6a57af5cfbb",
+          "at": "2026-12-22T23:11:22.984Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:de5069f"
+          ],
+          "rev": "de5069fcfed18654e737c299f756c6a57af5cfbb",
+          "at": "2026-12-22T23:11:30.469Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-22T19:53:51.242Z"
+      "updatedAt": "2026-12-22T23:11:30.469Z"
     },
     "review": {
       "status": "pending",
@@ -210,6 +232,18 @@
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T23:11:22.984Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T23:11:30.469Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {

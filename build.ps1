@@ -10,6 +10,9 @@ param(
     [switch]$Release,
     # Local development only: do not pin the app to the helper, so the helper can be rebuilt alone. The log says so loudly.
     [switch]$Unpinned,
+    # Build the code-mode worker, pin the app to it and put it into the installer (BL-368). Off by default and not used by release.yml:
+    # no release carries the worker before the hostile suite has passed on an installed build on the owner's PC (BL-375).
+    [switch]$WithSandbox,
     # A script that signs the files it is given, in place (tools/release/Sign-Binaries.ps1). The Blackbox is signed before its hash
     # is pinned, and every payload file is signed before setup embeds it. The installer and Lite are signed last.
     [string]$SignScript
@@ -156,6 +159,18 @@ try {
         $AppLdFlags = "$GuiLdFlags -X api-audit-explorer/internal/blackbox.PinnedHelperSHA256=$HelperSha"
         Write-Host "Pinning unravis.exe to unravis-blackbox.exe SHA-256 $HelperSha"
     }
+    if ($WithSandbox) {
+        # The app starts only this exact worker, from the "sandbox" folder next to it (internal/codemode/winsandbox).
+        $SandboxDir = Join-Path $UtilityRoot 'dist\sandbox'
+        New-Item -ItemType Directory -Force -Path $SandboxDir | Out-Null
+        $SandboxExe = Join-Path $SandboxDir 'unravis-sandbox.exe'
+        Invoke-Checked $GoExe @('build', '-mod=readonly', '-buildvcs=false', '-trimpath', '-ldflags', "$StripFlags -H=windowsgui", '-o', $SandboxExe, './cmd/unravis-sandbox')
+        Invoke-Sign @($SandboxExe)   # before the hash is taken: the app is pinned to the signed bytes
+        $SandboxSha = (Get-FileHash -LiteralPath $SandboxExe -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($SandboxSha -notmatch '^[0-9a-f]{64}$') { throw "The sandbox worker hash is not a SHA-256 (got '$SandboxSha')." }
+        $AppLdFlags = "$AppLdFlags -X api-audit-explorer/internal/codemode/winsandbox.PinnedWorkerSHA256=$SandboxSha"
+        Write-Host "Pinning unravis.exe to unravis-sandbox.exe SHA-256 $SandboxSha"
+    }
     if ($Release -and -not $HelperSha) { throw 'Release build: the helper hash is empty, so the app cannot be pinned.' }
     Invoke-Checked $GoExe @('build', '-mod=readonly', '-buildvcs=false', '-trimpath', '-ldflags', $AppLdFlags, '-o', (Join-Path $UtilityRoot 'dist\unravis.exe'), './cmd/audit-explorer')
     if (-not $Unpinned) {
@@ -163,6 +178,7 @@ try {
         $AppBytes = [System.IO.File]::ReadAllBytes((Join-Path $UtilityRoot 'dist\unravis.exe'))
         $AppText = [System.Text.Encoding]::GetEncoding(28591).GetString($AppBytes)
         if (-not $AppText.Contains($HelperSha)) { throw 'unravis.exe does not contain the helper pin. The -ldflags -X for PinnedHelperSHA256 did not take effect.' }
+        if ($WithSandbox -and -not $AppText.Contains($SandboxSha)) { throw 'unravis.exe does not contain the sandbox worker pin. The -ldflags -X for PinnedWorkerSHA256 did not take effect.' }
     }
     Invoke-Sign @((Join-Path $UtilityRoot 'dist\unravis.exe'))
     # Compatibility copy for MCP client configs that still point at dist\api-audit-explorer.exe.
@@ -186,10 +202,14 @@ try {
     $PayloadDir = Join-Path $UtilityRoot 'cmd\unravis-setup\payload'
     Get-ChildItem -LiteralPath $PayloadDir -Force | Where-Object { $_.Name -notin @('README.txt', '.gitignore') } | Remove-Item -Recurse -Force
     $PayloadFiles = @()
-    foreach ($Name in @('unravis.exe', 'unravis-keeper.exe', 'unravis-blackbox.exe', 'homestretch-app.exe', 'unravis-cli.exe', 'homestretch.exe', 'hs.exe')) {
-        $Source = Join-Path $UtilityRoot "dist\$Name"
+    $PayloadNames = @('unravis.exe', 'unravis-keeper.exe', 'unravis-blackbox.exe', 'homestretch-app.exe', 'unravis-cli.exe', 'homestretch.exe', 'hs.exe')
+    if ($WithSandbox) { $PayloadNames += 'sandbox\unravis-sandbox.exe' }
+    foreach ($File in $PayloadNames) {
+        $Source = Join-Path $UtilityRoot "dist\$File"
+        $Name = Split-Path -Leaf $File
         Copy-Item -LiteralPath $Source -Destination (Join-Path $PayloadDir $Name) -Force
         $PayloadSha = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($Name -eq 'unravis-sandbox.exe' -and $PayloadSha -ne $SandboxSha) { throw 'The sandbox worker in the payload is not the one the app is pinned to.' }
         if ($Name -eq 'unravis-blackbox.exe' -and -not $Unpinned -and $PayloadSha -ne $HelperSha) { throw 'The helper in the payload is not the one the app is pinned to.' }
         $PayloadFiles += [ordered]@{
             name   = $Name
@@ -219,6 +239,10 @@ try {
         if ($Subsystem -ne 3) { throw "unravis-setup.exe: PE subsystem $Subsystem, expected 3" }
         $Subsystem = Get-PeSubsystem (Join-Path $UtilityRoot 'dist\unravis-lite.exe')
         if ($Subsystem -ne 3) { throw "unravis-lite.exe: PE subsystem $Subsystem, expected 3" }
+        if ($WithSandbox) {
+            $Subsystem = Get-PeSubsystem $SandboxExe
+            if ($Subsystem -ne 2) { throw "unravis-sandbox.exe: PE subsystem $Subsystem, expected 2" }
+        }
         foreach ($Name in @('homestretch.exe', 'hs.exe')) {
             $Subsystem = Get-PeSubsystem (Join-Path $UtilityRoot "dist\$Name")
             if ($Subsystem -ne 3) { throw "${Name}: PE subsystem $Subsystem, expected 3" }
