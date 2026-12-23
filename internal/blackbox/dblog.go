@@ -18,7 +18,7 @@ import (
 // reading before. No line, key, query, address or user is kept: a line is only counted.
 
 func init() {
-	// completeness: api-only, read by name through blackbox series (chart viewer, `unravis blackbox series`, blackbox_get_series, Code mode)
+	// completeness: api-only for both, read by name through blackbox series (chart viewer, `unravis blackbox series`, blackbox_get_series, Code mode)
 	RegisterGroup("redisLog", true, newRedisLogGroup)
 	RegisterGroup("mongoLog", true, newMongoLogGroup)
 }
