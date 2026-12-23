@@ -443,10 +443,10 @@ function Invoke-SlotHandOff {
         Save-LastOutput 'promote check' $chk
         if ($chk.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
         if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
-        # The pre-flight prints this refusal inside a table whose cell is cut with '...' ("...docs/whatsnew/fragment..."), so match the part that always survives.
+        # The pre-flight prints this refusal inside a table whose cell is cut with '...' after 72 characters, wherever that falls once the count has two digits, so match only the words before the path.
         # Not when another row of the table fails too: the notes pull request takes the better part of an hour and that row would still refuse the commit after it.
-        $waiting = @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragment" })
-        $others = @($chk.Tail | Where-Object { $_ -match '^[^|]+\| FAIL ' -and $_ -notmatch "note file\(s\) are still waiting in docs/whatsnew/fragment" })
+        $waiting = @($chk.Tail | Where-Object { $_ -match 'note file\(s\) are still waiting' })
+        $others = @($chk.Tail | Where-Object { $_ -match '^[^|]+\| FAIL ' -and $_ -notmatch 'note file\(s\) are still waiting' })
         if ($chk.Code -eq 1 -and $Auto.AutoRoll -and $waiting.Count -and -not $others.Count) { return (Invoke-NotesPr $wt $prev $g) }
         if ($chk.Code -ne 0) {
             $why = if ($others.Count) { 'promote check: ' + (Format-OneLine (($others | ForEach-Object { $_ -replace '\s+', ' ' }) -join '; ') 400) } else { Get-RunFailure 'promote check' $chk }
@@ -1047,7 +1047,8 @@ function Invoke-SlotRun {
             if (-not $refused) {
                 $rolled = if ($res.PSObject.Properties['Contains']) { [string]$res.Contains } else { '' }
                 if ($Cfg.DryRun -or -not ($rolled -or ($res.PSObject.Properties['Again'] -and $res.Again))) { break }
-                if ($rolled) { if (-not (Wait-GreenWith $ctx.Tag $rolled $ctx.Refused)) { break } }
+                # The commit just judged lacks the roll: as an older covered commit it must not be offered again, or the wait never sees the roll.
+                if ($rolled) { $ctx.Refused = @($ctx.Refused) + $ctx.GSha; if (-not (Wait-GreenWith $ctx.Tag $rolled $ctx.Refused)) { break } }
                 elseif (-not (Wait-CoveredGreen $ctx.Tag $ctx.Refused)) { break }
             }
             if ($auto -and -not (Get-AutoConfig $Cfg.StateDir).Enabled) { break }

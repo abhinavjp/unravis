@@ -721,7 +721,7 @@ try {
     Same (Get-NextRcVersion 'v0.1.0') '0.1.1-rc.1' 'notes: next rc after a stable'
     $auto = Reset-HandOff -DryCode 1
     $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
-    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1", $script:H['ExtraRow']); Last = 'waiting' } }
+    function Invoke-RcScript { param([string]$Dir, [string]$Script, [string[]]$ScriptArgs) $script:H.Scripts.Add("$(Split-Path -Leaf $Script) $($ScriptArgs -join ' ')"); if ($Script -like '*Prepare-WhatsNew.ps1') { return [pscustomobject]@{ Code = $script:H.PrepCode; Tail = @('Pull request: x'); Last = 'Pull request: x' } }; return [pscustomobject]@{ Code = $script:H.DryCode; Tail = if ($script:H['Table']) { $script:H.Table } else { @("What's new            | FAIL   | 3 What's new note file(s) are still waiting in docs/whatsnew/fragment... | pwsh tools/release/Prepare-WhatsNew.ps1", $script:H['ExtraRow']) }; Last = 'waiting' } }
     function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:H.Node.Add($NodeArgs -join ' '); return [pscustomobject]@{ Code = 0; Lines = @($script:H.MergeJson) } }
     function Test-ChainOpen { return $true }
     function Step-InFlight { param($c) return $null }
@@ -730,6 +730,16 @@ try {
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'S1 BL-1068' -and -not ($script:H.Scripts -match 'Prepare-WhatsNew')) 'notes: no notes pull request while another release check fails too'
     $script:H.ExtraRow = ''
+    # The rows as the real pre-flight table prints them: the cut falls elsewhere once the count has two or three digits.
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Preflight-Release.ps1'), [ref]$null, [ref]$null)
+    . ([scriptblock]::Create($ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Format-PreflightTable' }, $true).Extent.Text))
+    foreach ($count in 1, 10, 28, 100) {
+        $script:H.Table = @((Format-PreflightTable @([pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "$count What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json, b.json)"; Action = 'pwsh tools/release/Prepare-WhatsNew.ps1' }, [pscustomobject]@{ Name = 'Release scope'; Status = 'OK'; Detail = 'fine'; Action = '' })) -split "`n")
+        $script:H.Scripts.Clear()
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'skipped' -and $script:H.Scripts -match 'Prepare-WhatsNew') "notes: $count waiting note file(s) in the real pre-flight table open the notes pull request"
+    }
+    $script:H.Remove('Table')
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'whatsnew/0\.1\.0-rc\.97 opened' -and $script:H.Scripts[-1] -eq 'Prepare-WhatsNew.ps1 -Version 0.1.0-rc.97 -Repo o/r' -and -not ($script:H.Node -match 'freeze')) 'notes: waiting note files run Prepare-WhatsNew for the next version, no packet'
     $auto = Reset-HandOff -DryCode 1; $auto | Add-Member -NotePropertyName AutoRoll -NotePropertyValue $true
@@ -830,6 +840,7 @@ try {
         }
         if ($j -like '*rc-roll.mjs ensure*' -and $script:S.Roll -eq 'merged') {
             $script:S.Rolls++; $script:S.Now = $script:S.Now.AddMinutes(10); $t = $script:S.Commits[-1]; Push-Sim -Frags $t.Frags -Notes $t.Notes; $script:S.RollSha = $script:S.Commits[-1].Sha
+            Invoke-Land 'after-roll'
             return (Ok @('{"state":"merged","pr":7,"moves":2}'))
         }
         if ($j -like '*rc-roll.mjs ensure*' -and $script:S.Roll) { $script:S.Rolls++; return (Ok @($script:S.Roll)) }
@@ -892,6 +903,9 @@ try {
         $want = if ($covered) { 0 } else { 1 }
         Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Rolls -eq 1 -and $script:S.Prepares -eq $want -and $script:S.Checked -notcontains 1 -and ($script:S.Now - $t0).TotalMinutes -lt 60) "chain: a tagged item outside the scope is rolled and the same run freezes (notes already written: $covered)"
     }
+    New-Sim @('after-roll'); $script:S.Roll = 'merged'; $script:S.ChainBad = @(1); Push-Sim -Frags @() -Notes $true -Green; $t0 = $script:S.Now
+    $st = Invoke-SimRun
+    Check ($st.outcome -eq 'frozen' -and (Test-SimFrozen) -and $script:S.Rolls -eq 1 -and $script:S.Checked -notcontains 1 -and ($script:S.Now - $t0).TotalMinutes -lt 60) 'chain: a note file landing right after the roll does not make the run wait for the commit without the roll'
     New-Sim; $script:S.ChainBad = @(1); $script:S.Roll = '{"state":"clean","tip":"' + ('0000001' + '0' * 33) + '"}'; Push-Sim -Frags @('a.json') -Notes $false -Green
     $st = Invoke-SimRun
     Check ($st.outcome -eq 'failed' -and $st.reason -match 'requirements chain is broken for rc\.97: 1 problem\(s\): S1 BL-1068' -and $script:S.Prepares -eq 0) 'chain: a problem the roll cannot carry forward is a failed run that names it, before any notes pull request'
