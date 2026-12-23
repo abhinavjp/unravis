@@ -5,16 +5,29 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { after, test } from 'node:test'
+import { after, test as nodeTest } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { CUT_OFF, goFlags, NO_SLOT, wholeNumber } from './heavy-slot.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const helper = path.join(here, 'heavy-slot.mjs')
 const dir = mkdtempSync(path.join(os.tmpdir(), 'heavy-slot-test-'))
+// A test that waits for ever must fail by name, not use up the whole job: it gets a time limit, and what it left running is stopped.
+const test = (name, a, b) => nodeTest(name, { timeout: 120_000, ...(b ? a : {}) }, b ?? a)
+const started = []
+after(() => { for (const c of started) if (c.exitCode === null && c.signalCode === null) try { killTree(c.pid) } catch { /* it ended */ } })
 after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 const hs = process.env.HEAVY_SLOT_TEST_BINARY || path.join(dir, process.platform === 'win32' ? 'homestretch.exe' : 'homestretch')
 if (!existsSync(hs)) execFileSync('go', ['build', '-o', hs, './cmd/homestretch'], { cwd: path.join(here, '..', '..'), env: { ...process.env, CGO_ENABLED: '0' } })
+
+// killTree ends a process and everything under it, parents first. Without the children, their open output keeps the caller waiting.
+function killTree(pid) {
+  if (process.platform === 'win32') { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' }); return }
+  const rows = execFileSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number))
+  const tree = [pid]
+  for (const p of tree) for (const [id, parent] of rows) if (parent === p) tree.push(id)
+  for (const p of tree) try { process.kill(p, 'SIGKILL') } catch { /* it ended */ }
+}
 
 let stateNo = 0
 const newState = () => path.join(dir, `state-${++stateNo}`)
@@ -28,6 +41,7 @@ const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.s
 function start(state, script, env = {}, flags = []) {
   const child = spawn(process.execPath, [helper, '--hs', hs, '--what', 'the test', ...flags, '--', process.execPath, '-e', script],
     { env: { ...base, PREPUSH_LOCK_STATE_DIR: state, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  started.push(child)
   const out = { child, stdout: '', stderr: '' }
   child.stdout.on('data', (d) => { out.stdout += d })
   child.stderr.on('data', (d) => { out.stderr += d })
@@ -94,16 +108,11 @@ test('a killed holder frees its slot', async () => {
   const f = (n) => path.join(dir, `kill-${n}`)
   const a = start(state, holds(f('a'), f('stop')), env)
   await until(() => existsSync(f('a')), 'the slot to be taken')
-  if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(a.child.pid), '/T', '/F'], { stdio: 'ignore' })
-  else { process.kill(Number(readFileSync(f('a'), 'utf8')), 'SIGKILL'); a.child.kill('SIGKILL') }
+  killTree(a.child.pid)
   const b = start(state, `require('fs').writeFileSync(${JSON.stringify(f('b'))},'')`, env)
   assert.equal(await b.done, 0, b.stderr)
   assert.equal(existsSync(f('b')), true)
 })
-
-const killTree = (pid) => (process.platform === 'win32'
-  ? execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-  : process.kill(pid, 'SIGKILL'))
 
 test('a run stopped halfway is reported as cut off, not as a failed check', async () => {
   const state = newState()
