@@ -437,11 +437,13 @@ function Read-SettledPromotionHead([scriptblock]$Read, [string]$Expected, [int]$
 # person, or whose reason cannot be read makes the answer nothing: the run counts as failed. ReadMessages gets a job id and gives the
 # messages GitHub keeps for that job. GitHub reports a job cut off by its limit as 'cancelled', so the message is what tells them apart.
 # ReadLog gets a job id and gives its log: a test can fail before the limit ends the job, and then the step still says 'cancelled'. Any
-# sign of a failure in the log, or a log that is empty or cannot be read, makes the answer nothing too.
+# sign of a failure in the log, or a log that is empty or cannot be read, makes the answer nothing too. Only the go-tests shards count:
+# they print each package's result to the log as it finishes, while go-race and linux-tests write theirs to a file the log never shows.
+# A failure inside the package that was still running when the limit hit is not in any log; the second run tests that package again.
 function Get-TimeLimitCuts([object[]]$Jobs, [scriptblock]$ReadMessages, [scriptblock]$ReadLog) {
     $bad = @($Jobs | Where-Object { $_.name -ne 'build' -and $_.conclusion -notin @('success', 'skipped') })
     foreach ($j in $bad) {
-        if ($j.conclusion -notin @('cancelled', 'timed_out')) { return }
+        if ($j.conclusion -notin @('cancelled', 'timed_out') -or $j.name -notmatch '^go-tests \(') { return }
         if (@($j.steps | Where-Object { $_.conclusion -eq 'failure' }).Count) { return }
         $said = try { @(& $ReadMessages $j.databaseId) -join "`n" } catch { '' }
         if ($said -notmatch 'exceeded the maximum execution time') { return }
