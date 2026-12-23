@@ -1438,11 +1438,15 @@ func (c *Case) BucketCounts(ctx context.Context, q casestore.BucketQuery) (cases
 	qctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var timedOut atomic.Bool
-	timer := time.AfterFunc(budget, func() {
+	fireBudget := func() {
 		timedOut.Store(true)
 		cancel()
-	})
+	}
+	timer := time.AfterFunc(budget, fireBudget)
 	defer timer.Stop()
+	if bucketsBudgetTrigger != nil {
+		bucketsBudgetTrigger(fireBudget)
+	}
 	if c.stop != nil {
 		go func() {
 			select {
@@ -1593,6 +1597,10 @@ var eachBudgetTrigger func(fire func())
 // eventsBudgetTrigger, when set (tests only), receives a function that fires
 // the Events scan budget timer immediately.
 var eventsBudgetTrigger func(fire func())
+
+// bucketsBudgetTrigger, when set (tests only), receives a function that fires
+// the BucketCounts time budget immediately.
+var bucketsBudgetTrigger func(fire func())
 
 // bucketChunk runs the grouped query for one chunk and reads all its rows.
 func (c *Case) bucketChunk(ctx context.Context, db queryer, query string, args []any) ([]casestore.BucketCount, error) {
