@@ -24,8 +24,7 @@ export function check({ base, head, body = '', diff }) {
 const problemFor = f => `${f}: approved contract/prototype changed without the owner's message id (add "Owner-Cite: cmsg_..." to the PR body or cite it in the changed text)`;
 const approvedIn = (run, base, head) => run('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(f => APPROVED.some(r => r.test(f)));
 function mergedBody(repo, sha) {
-  const pulls = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { encoding: 'utf8', windowsHide: true, timeout: 30000 }));
-  return pulls.find(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'develop')?.body ?? '';
+  return commitPulls(repo, sha).find(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'develop')?.body ?? '';
 }
 // The release runs on the promotion's merge commit on master. Its first-parent history holds only promotions, whose PR bodies
 // carry no citations, so read the develop commit it promoted (same tree) instead: that is where each change and its PR live.
@@ -35,9 +34,20 @@ function commitPulls(repo, sha) {
     catch (e) { if (attempt === 3) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000 * attempt); }
   }
 }
-export function promotedSource(repo, head, run = git, pullsOf = commitPulls) {
+// GitHub may link a merge commit to its pull request a little after the merge, and the release asks right after it: no claim is asked again.
+export function promotedSource(repo, head, run = git, pullsOf = commitPulls, waits = [5000, 10000, 20000]) {
   const sha = run('rev-parse', head).trim();
-  if (!pullsOf(repo, sha).some(p => p.merged_at && p.merge_commit_sha === sha && p.base?.ref === 'master')) return head;
+  const ask = () => pullsOf(repo, sha).filter(p => p.merged_at && p.merge_commit_sha === sha).map(p => p.base?.ref);
+  let into = ask();
+  for (const ms of waits) {
+    if (into.length) break;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+    into = ask();
+  }
+  if (!into.includes('master')) {
+    if (into.includes('develop')) return head;
+    throw new Error('no merged pull request into master or develop claims this commit');
+  }
   const [, , second] = run('rev-list', '--parents', '-n', '1', sha).trim().split(' ');
   if (!second || run('rev-parse', `${second}^{tree}`).trim() !== run('rev-parse', `${sha}^{tree}`).trim()) throw new Error('promotion merge does not match the commit it promoted');
   return second;

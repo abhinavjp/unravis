@@ -445,7 +445,15 @@ function Invoke-SlotHandOff {
         if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
         # The pre-flight prints this refusal inside a table whose cell is cut with '...' ("...docs/whatsnew/fragment..."), so match the part that always survives.
         if ($chk.Code -eq 1 -and $Auto.AutoRoll -and @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragment" }).Count) { return (Invoke-NotesPr $wt $prev $g) }
-        if ($chk.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'promote check' $chk) '' $prev $g) }
+        if ($chk.Code -ne 0) {
+            $why = Get-RunFailure 'promote check' $chk
+            if ($chk.Code -ne 1) { return (New-SlotResult 'failed' $why '' $prev $g) }
+            # The pre-flight also runs the requirements chain, which can refuse for scope the two gates of Step-Scope accept (rc.99, 23 Dec:
+            # merged but unticked items). Let the roll tool try; it moves nothing when the refusal is not about scope, and the failure stands.
+            $next = if ($prev -match '-rc\.(\d+)$') { [long]$Matches[1] + 1 } else { 1 }
+            $no = Invoke-ScopeRoll $Ctx $next (New-Refusal 'failed' $why)
+            return (New-SlotResult $no.Outcome $no.Reason '' $prev $g)
+        }
     }
     $fArgs = @('tools/release/rc-cadence.mjs', 'freeze', '--sha', $g, '--previous', $prev, '--work-tree', $wt, '--repo', $script:Cfg.Repo, '--state-dir', $Auto.FactoryStateDir)
     if ($Ctx.ReleaseOnly) { $fArgs += '--release-only' }

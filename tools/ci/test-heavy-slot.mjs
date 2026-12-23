@@ -15,7 +15,17 @@ const dir = mkdtempSync(path.join(os.tmpdir(), 'heavy-slot-test-'))
 // A test that waits for ever must fail by name, not use up the whole job: it gets a time limit, and what it left running is stopped.
 const test = (name, a, b) => nodeTest(name, { timeout: 120_000, ...(b ? a : {}) }, b ?? a)
 const started = []
-after(() => { for (const c of started) if (c.exitCode === null && c.signalCode === null) try { killTree(c.pid) } catch { /* it ended */ } })
+// A helper that has ended can leave its command running with its output open, which would keep this file waiting: every holder also ends on stopAll.
+const stopAll = path.join(dir, 'stop-all')
+after(() => {
+  writeFileSync(stopAll, '')
+  for (const c of started) {
+    if (c.exitCode === null && c.signalCode === null) try { killTree(c.pid) } catch { /* it ended */ }
+    c.stdout.destroy()
+    c.stderr.destroy()
+  }
+})
+after(() => sleep(500)) // the holders look for stopAll every 50 ms, and the next line deletes it
 after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }))
 const hs = process.env.HEAVY_SLOT_TEST_BINARY || path.join(dir, process.platform === 'win32' ? 'homestretch.exe' : 'homestretch')
 if (!existsSync(hs)) execFileSync('go', ['build', '-o', hs, './cmd/homestretch'], { cwd: path.join(here, '..', '..'), env: { ...process.env, CGO_ENABLED: '0' } })
@@ -49,7 +59,7 @@ function start(state, script, env = {}, flags = []) {
   return out
 }
 // holds writes `name` when it starts and ends when `stop` exists.
-const holds = (name, stop) => `const fs=require('fs');fs.writeFileSync(${JSON.stringify(name)},String(process.pid));setInterval(()=>{if(fs.existsSync(${JSON.stringify(stop)}))process.exit(0)},50)`
+const holds = (name, stop) => `const fs=require('fs');fs.writeFileSync(${JSON.stringify(name)},String(process.pid));setInterval(()=>{if(fs.existsSync(${JSON.stringify(stop)})||fs.existsSync(${JSON.stringify(stopAll)}))process.exit(0)},50)`
 
 test('two run at once, the third waits and runs when a slot comes free', async () => {
   const state = newState()

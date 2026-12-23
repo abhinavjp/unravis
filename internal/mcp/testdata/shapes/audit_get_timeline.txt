@@ -88,6 +88,8 @@ group.sourceId: string
 group.state: string
 group.totalTimeMs: number
 group: object
+loadCorrelation: null
+loadReading: string
 note: string
 partial: boolean
 points: array
