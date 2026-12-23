@@ -305,6 +305,10 @@ try {
     Add-SlotLog -Dir $ld -Outcome 'failed' -Reason "two`nlines  token=abc123SECRET and ghp_0123456789abcdefABCDEF0123"
     $last = (Get-Content -LiteralPath (Join-Path $ld 'rc-slot.log') -Tail 1)
     Check ($last -notmatch 'abc123SECRET' -and $last -notmatch 'ghp_0123' -and $last -match 'token=\*\*\*') 'log: a token-like value is masked and a newline cannot split the line'
+    foreach ($secret in 'GH_TOKEN=abcSECRET1', 'UNRAVIS_PASSPHRASE: abcSECRET1', '{"Authorization":"Basic abcSECRET1"}', 'Authorization: Bearer abcSECRET1', 'https://abcSECRET1@github.com/x', 'https://u:abcSECRET1@github.com/x', 'passphrase="two words abcSECRET1"') {
+        Check ((Protect-Text $secret) -notmatch 'SECRET1') "log: masked: $($secret -replace 'abcSECRET1', '<value>')"
+    }
+    Check ((Protect-Text 'https://github.com/a/b/pull/1 passphrase prompt needed') -eq 'https://github.com/a/b/pull/1 passphrase prompt needed') 'log: a plain link and plain words stay'
 
     # The same failed outcome every slot is ONE log line that counts up, and status.json keeps the first time (no spam, still truthful).
     $rd = New-StateDir

@@ -3,6 +3,7 @@
 // A source that cannot be read is said to be unknown; it is never counted as fine.
 import fs from 'node:fs';
 import path from 'node:path';
+import { rcPackets, readSlot, wentOn } from '../watchdog/lib/release-stall.mjs';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE;
 export const WINDOW = 3 * HOUR; // Local checks looked at.
@@ -102,7 +103,13 @@ export function machineLoad(dir, now) {
 
 // Pull requests registered for the merge without AI (watchdog/merge-when-green.mjs), as "<number>-<first 9 of the commit>".
 function registeredMerges(dir) {
-  try { return new Set(fs.readdirSync(path.join(dir, 'merge-when-green')).map((name) => name.replace(/^pr-/u, ''))); } catch (error) { return error.code === 'ENOENT' ? new Set() : null; }
+  // A merge that somebody stopped, or that was replaced, merges nothing.
+  const ended = (name) => {
+    const packet = path.join(dir, 'packets', `merge-${name}`);
+    if (fs.existsSync(path.join(packet, 'stop'))) return true;
+    try { return Boolean(JSON.parse(fs.readFileSync(path.join(packet, 'progress.json'), 'utf8')).supersededAt); } catch { return false; }
+  };
+  try { return new Set(fs.readdirSync(path.join(dir, 'merge-when-green')).filter((name) => !ended(name)).map((name) => name.replace(/^pr-/u, ''))); } catch (error) { return error.code === 'ENOENT' ? new Set() : null; }
 }
 
 /** Open pull requests to develop that wait for somebody: red, in conflict with develop, green with nobody merging them, or no change for a day. */
@@ -145,6 +152,9 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
     const value = JSON.parse(fs.readFileSync(slotFile, 'utf8').replace(/^\uFEFF/u, ''));
     // Slots run every two hours: an older result says nothing about now.
     if (now - Date.parse(value.at) <= LIMITS.slotMs) slot = { failed: value.outcome === 'failed', outcome: short(value.outcome, 40), at: Date.parse(value.at), reason: short(String(value.reason ?? '').split(/\r?\n/u)[0].replace(/[:\s}]*Node\.js v[\d.]+\s*$/u, '')) };
+    // The slot may have stopped on a release that the factory continued afterwards; its file keeps the old words until its next run.
+    const went = slot?.failed ? wentOn(readSlot(path.dirname(slotFile)), rcPackets(path.join(dir, 'packets'), path.join(dir, 'jobs')), now) : null;
+    if (went) Object.assign(slot, { failed: !went.live, outcome: `${slot.outcome}, but its release went on after that (now ${went.state})`, reason: `its release went on after that and is now ${went.state}, but no slot has run since.` });
   } catch { /* unknown */ }
   const fresh = now - Date.parse(escalation?.generatedAt) <= HOUR && Array.isArray(escalation.open);
   const packets = fresh ? escalation.open.filter((e) => RELEASE_CLASSES.has(e.class) || /(?:^|:)rc-\d/u.test(e.id ?? ''))
@@ -167,7 +177,7 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
   add(slot ? 'verified' : 'unknown', slot ? `Last release slot, ${span(now - slot.at)} ago: ${slot.outcome}.` : 'No release slot result from the last 3 hours.');
   if (stuck?.red.length) add('verified', `Pull requests with failed checks: ${stuck.red.map((n) => `#${n}`).join(', ')}.`);
   if (stuck?.conflict.length) add('verified', `Pull requests in conflict with develop: ${stuck.conflict.map((n) => `#${n}`).join(', ')}.`);
-  if (stuck?.ready.length) add('verified', `Pull requests with green checks that nobody is merging: ${stuck.ready.map((n) => `#${n}`).join(', ')}.`);
+  if (stuck?.ready.length) add('verified', `Pull requests that passed the required check and that nobody is merging: ${stuck.ready.map((n) => `#${n}`).join(', ')}.`);
   if (stuck?.idle.length) add('verified', `Pull requests without any change for a day: ${stuck.idle.map((n) => `#${n}`).join(', ')}.`);
   return { bottleneck: neck, develop: develop.state, lines };
 }

@@ -82,10 +82,10 @@ function Protect-Text {
     $t = [string]$Text
     $t = $t -replace '\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})', '***'
     $t = $t -replace '(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)', '***'
-    $t = $t -replace '(authorization:\s*)(bearer|token|basic)?\s*\S+', '$1***'
+    $t = $t -replace '(authorization["'']?\s*[:=]\s*["'']?)(bearer\s+|token\s+|basic\s+)?[^\s"'']+', '$1***'
     $t = $t -replace '\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}', '$1***'
-    $t = $t -replace '(://)[^/\s:@]*:[^/\s@]+@', '$1***@'
-    $t = $t -replace '\b(passphrase|password|passwd|token|secret|api[_-]?key)(["'']?\s*[=:]\s*)\S+', '$1$2***'
+    $t = $t -replace '(://)[^/\s@]+@', '$1***@'
+    $t = $t -replace '(?<![A-Za-z])(passphrase|password|passwd|token|secret|api[_-]?key)(["'']?\s*[=:]\s*)("[^"]*"|''[^'']*''|\S+)', '$1$2***'
     return $t
 }
 

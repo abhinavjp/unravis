@@ -246,6 +246,29 @@ test('a slot verdict about a packet that went on afterwards is out of date: no r
   assert.ok(w.stalls(await w.pass({ act: false })).some((e) => e.id === 'rcstall:repeat'), 'said after the progress: still counts');
 });
 
+test('a release that really stands still is never told "No action", however the packet the slot named ended (BL-1305)', async (t) => {
+  const w = world(t, { tagAgeH: 60, commits: ['product'], commitAgeH: 40 });
+  w.auto(); w.taskState = 'Disabled';
+  const dir = openPacket(w, 'a', T0 - 6 * HOUR);
+  const file = path.join(dir, 'progress.json');
+  const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const check = async (slotAt, change, repeats = 4) => {
+    w.status({ at: iso(slotAt), outcome: 'failed', repeats, reason: `rc packet ${w.packetId} (0.1.0-rc.98) needs a person at step promote: x` });
+    w.json(file, { ...p, ...change });
+    const rows = w.stalls(await w.pass({ act: false }));
+    const age = rows.find((e) => e.id === 'rcstall:age');
+    assert.ok(age);
+    for (const row of rows) { assert.doesNotMatch(row.suggestedAction, /No action/u, row.id); assert.doesNotMatch(row.evidence[0], /transient/u, row.id); }
+    assert.match(age.suggestedAction, /has not run since/u);
+    assert.ok(rows.some((e) => e.id === 'rcstall:repeat'), 'the repeat is told too');
+  };
+  await check(T0 - 5 * HOUR - 10 * MIN, { supersededAt: iso(T0 - 5 * HOUR), superseded: { step: 'promote', fingerprint: 'f' } });
+  await check(T0 - 40 * HOUR, { completedAt: iso(T0 - 39 * HOUR) });
+  // Still open and working, but the slot is overdue.
+  const step = { ...p.steps.snapshot, status: 'waiting-retry', nextAttemptAt: T0 + HOUR };
+  await check(T0 - 4 * HOUR, { steps: { snapshot: step }, history: [...p.history, { at: iso(T0 - 20 * MIN), step: 'snapshot', text: 'continued' }] });
+});
+
 test('run(): real git against a silent socket is killed with its whole tree (Git\\cmd wrapper first on PATH)', { skip: process.platform !== 'win32' || !fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe') }, async (t) => {
   const net = await import('node:net');
   const server = net.createServer((socket) => { socket.on('error', () => {}); }); // accepts, never answers
