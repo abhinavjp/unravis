@@ -72,7 +72,7 @@ factory claim release --bl BL-1 --reason "why"
 `start`, `link` and the gate's `auto-start` claim the linked backlog ids in the git folder that every worktree shares
 (`<git-common-dir>/factory/claims/`), so other threads see them at once, before any merge. Another branch is refused, and
 `queue` stops offering the id. `auto-start` runs on every push and claims the ids in the branch name and those
-a commit subject opens with or closes with in brackets (`BL-1: ...`, `... (BL-1)`); an id a subject only mentions is not claimed. It
+a commit subject opens with or closes with in brackets (`BL-1: ...`, `... (BL-1)`, `... (BL-1, review R-2)`); an id a commit only mentions is not claimed, and the push says so. It
 does so also when the work item already exists, so a claim that was missed once is made by the next push. An id released from this
 branch is not claimed again by a push: use `claim add` for that. A branch that changes
 only `docs/`, `.forge/` or `.md` files claims nothing.

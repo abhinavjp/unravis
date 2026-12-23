@@ -511,8 +511,14 @@ test('auto-start claims the ids a subject is about, not ones it only mentions', 
   const { a } = repo(t);
   commit(a, 'internal/x.go', 'BL-1: renumber the store (BL-2 is another item on develop)');
   commit(a, 'internal/y.go', 'Store: open it faster (BL-3)');
+  commit(a, 'docs/BACKLOG.md', Array.from({ length: 8 }, (_, i) => `- [ ] **BL-${i + 1}** item`).join('\n'));
+  commit(a, 'internal/z.go', 'Lanes: one more (BL-4, BL-5 & BL-6, BL-AUD-058, review R-17)');
+  commit(a, 'internal/w.go', 'Notes: renumber (BL-7 is taken by another branch, BL-8)');
+  const warned = t.mock.method(console, 'warn', () => {});
   autoStart({ root: a, base: 'develop' });
-  assert.deepEqual(readClaims(a).map((c) => c.id), ['BL-1', 'BL-3']);
+  assert.deepEqual(readClaims(a).map((c) => c.id), ['BL-1', 'BL-3', 'BL-4', 'BL-5', 'BL-6']);
+  const said = warned.mock.calls.map((c) => c.arguments[0]).join('\n');
+  assert.match(said, /BL-2, BL-7, BL-8 linked but not claimed.*claim add --bl BL-2,BL-7,BL-8 --branch feat\/a/);
 });
 
 test('auto-start does not claim again what was released from this branch; naming it in a link does', (t) => {

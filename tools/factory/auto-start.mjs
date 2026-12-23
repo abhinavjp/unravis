@@ -55,12 +55,14 @@ export function findBacklogIds(texts, backlogText = null) {
   return [...found].filter((id) => known === null || known.has(id)).sort();
 }
 
-// The part of a commit subject that says what it builds: the ids it opens with, or a closing bracket with ids ("BL-1: x", "x (BL-1, BL-2)").
+// The part of a commit subject that says what it builds: the ids it opens with, or a closing bracket that is a list starting with ids
+// ("BL-1: x", "x (BL-1, BL-2)", "x (BL-1, review R-2)"); in that list only the entries that are ids count.
 // An id in the middle of a sentence is only mentioned, and claiming it would lock out whoever builds it.
 function builtBy(subject) {
   const opening = /^\W*(?:BL-\d+\b(?:[\s,&+/]|and\b)*)+/iu.exec(subject)?.[0] ?? '';
-  const closing = /\((?:BL-\d+\b(?:\.\.\d+)?[\s,&+/]*)+\)\s*$/iu.exec(subject)?.[0] ?? '';
-  return `${opening} ${closing}`;
+  const entries = (/\(([^()]*)\)\s*$/u.exec(subject)?.[1] ?? '').split(/[,;]/u);
+  const isIds = (entry) => /^\s*BL-\d+(?:\.\.\d+)?(?:[\s&+/]+BL-\d+(?:\.\.\d+)?)*\s*$/iu.test(entry);
+  return `${opening} ${isIds(entries[0]) ? entries.filter(isIds).join(' ') : ''}`;
 }
 
 /** Existing item name for `.forge` (Set of names) plus the item linked to the branch or pr, if any. */
@@ -174,6 +176,8 @@ export function autoStart(options = {}) {
   const title = subjects[0].trim() || branch.replace(/[-/]+/gu, ' ');
   const messages = gitOk(root, ['log', '--format=%B', `${base}..${head}`]);
   const { bl, undo } = claimIds(root, findBacklogIds([branch, messages], backlogText), named, { ...who, item });
+  const only = bl.filter((id) => !named.includes(id));
+  if (only.length) console.warn(`auto-start: ${only.join(', ')} linked but not claimed: only mentioned in the commits. If this branch builds it: factory claim add --bl ${only.join(',')} --branch ${branch}`);
   const links = parseLinks({ branch, pr, bl: bl.length ? bl.join(',') : undefined });
   const summary = ['branch', ...(pr ? ['pr'] : []), ...bl].join(', ');
   const reason = `${item} at implement (links: ${summary})`;
