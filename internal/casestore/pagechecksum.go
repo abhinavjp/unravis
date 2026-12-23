@@ -14,6 +14,7 @@ import (
 const (
 	dbHeaderSize  = 100
 	headerTries   = 100
+	headerRepair  = 10 // the try before which the log is written back to the file
 	headerTryWait = 2 * time.Millisecond
 )
 
@@ -32,7 +33,9 @@ var dbHeaderMagic = []byte("SQLite format 3\x00")
 // whose content is whole. Reading the start of the file here closes that gap.
 //
 // Another connection may be writing page 1 at this moment. The page is encrypted
-// as one block, so a torn read has no header at all and is simply read again.
+// as one block, so a torn read has no header at all and is simply read again. If
+// it stays torn, a power loss may have cut a checkpoint short: the good page is
+// then still in the log, and a checkpoint here writes it to the file again.
 func ArmPageChecksums(c *sqlite3.Conn) error {
 	// A wrong key fails here at once, with SQLite's own error.
 	if err := c.Exec("PRAGMA schema_version"); err != nil {
@@ -51,12 +54,17 @@ func ArmPageChecksums(c *sqlite3.Conn) error {
 		if try > 0 {
 			time.Sleep(headerTryWait)
 		}
+		if try == headerRepair {
+			if err := c.Exec("PRAGMA wal_checkpoint(PASSIVE)"); err != nil {
+				return err
+			}
+		}
 		n, err := f.ReadAt(head[:], 0)
 		if n == 0 && errors.Is(err, io.EOF) {
 			return nil // a file that is being created has no page yet
 		}
 		if err != nil && !errors.Is(err, io.EOF) {
-			return err
+			return sqlite3.IOERR_READ // the system's own error names the file
 		}
 		if n == len(head) && bytes.HasPrefix(head[:], dbHeaderMagic) {
 			return nil

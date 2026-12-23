@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -58,6 +60,49 @@ func TestConnectionOpenedWhilePageOneIsInTheLogWritesChecksums(t *testing.T) {
 	var got string
 	if err := poolConn(t, c).QueryRowContext(cctx, "PRAGMA integrity_check").Scan(&got); err != nil || got != "ok" {
 		t.Errorf("after the checkpoint: %q, %v", got, err)
+	}
+}
+
+// A power loss in the middle of a checkpoint can leave page 1 torn in the file
+// while the log still has the good one. SQLite recovers from that, so the case
+// must open at the first try and not be called damaged.
+func TestTornPageOneIsWrittenAgainFromTheLog(t *testing.T) {
+	s, c, info := newRunCase(t)
+	writer := poolConn(t, c)
+	onConn(t, writer, "CREATE TABLE zz(id INTEGER PRIMARY KEY, x)") // puts page 1 in the log
+	db := filepath.Join(c.dir, dbName)
+	kept := map[string][]byte{}
+	for _, name := range []string{db, db + "-wal"} {
+		b, err := os.ReadFile(name)
+		if err != nil || len(b) < pageSize {
+			t.Fatalf("%s: %d bytes, %v", filepath.Base(name), len(b), err)
+		}
+		kept[name] = b
+	}
+	_ = writer.Close()
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for i := pageSize / 2; i < pageSize; i++ {
+		kept[db][i] ^= 0xff
+	}
+	for name, b := range kept {
+		if err := os.WriteFile(name, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, err := s.Open(cctx, info.ID)
+	if err != nil {
+		t.Fatalf("open after a cut checkpoint: %v", err)
+	}
+	defer again.Close()
+	conn := poolConn(t, again.(*Case))
+	if !pageChecksumsOn(t, conn) {
+		t.Error("the connection does not use page checksums")
+	}
+	var got string
+	if err := conn.QueryRowContext(cctx, "PRAGMA integrity_check").Scan(&got); err != nil || got != "ok" {
+		t.Errorf("after the recovery: %q, %v", got, err)
 	}
 }
 
