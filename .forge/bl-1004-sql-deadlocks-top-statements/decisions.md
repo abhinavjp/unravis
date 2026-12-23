@@ -99,7 +99,7 @@ Considered and ruled out: saying "plan changed". It is shorter but wrong in the 
 Recommended: **A**. It is true on the real data path and needs no new right.
 Blocks: the field name and the panel and marker words. (P-01, P-05, P-06)
 If you do not answer: A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B.
-Your answer: ____ Status: open
+Your answer: A: call it "A new plan was seen" and show both plan codes. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHUiZw1FzDVFPtdnVd1soVn9, decision page ws3 round 2).
 
 ## D-7. Accept the plan-cache read of the SQL recorder (security finding F-02), Deep only
 Kind: Choice
