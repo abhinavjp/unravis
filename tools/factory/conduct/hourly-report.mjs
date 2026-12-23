@@ -13,6 +13,7 @@ import { isPaused } from '../lib/control.mjs';
 import { closedFile, isDone, readClosed } from '../lib/derived-done.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { showToast } from '../watchdog/lib/alerts.mjs';
+import { deliverySections, readDelivery } from './delivery.mjs';
 import { headline } from './headline.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
@@ -326,6 +327,14 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else if (!remote.releasePrs.length) release('verified', 'No release pull request is open.');
   else addList(release, 'verified', 'Open release PR', remote.releasePrs.map((pr) => `#${pr.number} ${clean(pr.title, 100)} -> ${pr.baseRefName}${pr.isDraft ? ' (draft)' : ''}`));
 
+  const delivery = await readDelivery({ root, factory: dir, now, run, tag: remote.rcTag });
+  const told = deliverySections(delivery, now);
+  for (const [label, text] of told.release) release(label, clean(text, 600));
+  for (const [title, lines] of [['Progress by priority', told.priorities], ['Inactive workers and corrections', told.workers]]) {
+    const add = section(title);
+    for (const [label, text] of lines) add(label, clean(text, 600));
+  }
+
   const next = section('Next actions');
   if (summary) {
     // The summary is dated by the UTC day, so it is compared with the UTC day, not the UAE one of the heading.
@@ -344,7 +353,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   // What the next report compares with. An unreadable source keeps the last known value.
   const record = { schema: 1, hour, generatedAt: new Date(now).toISOString(),
     items: read && comparable ? read.items : previous?.items ?? null, itemsHour: read && comparable ? hour : itemsHour ?? null,
-    bottleneck: top.bottleneck, develop: top.develop, rcTag: remote.rcTag ?? previous?.rcTag ?? null, sections };
+    bottleneck: top.bottleneck, develop: top.develop, rcTag: remote.rcTag ?? previous?.rcTag ?? null, sections, delivery: told };
   return { hour, markdown, record };
 }
 
