@@ -52,7 +52,7 @@ var mongoSay = map[string]string{ //nolint:gosec // sentences for the owner, not
 	MongoCredentialNeeded:       "MongoDB asks for a sign-in and the recorder has none saved. Make a read-only user for the recorder and save its login in Unravis.",
 	MongoAuthRefused:            "MongoDB refused the saved login. Check it, or make a read-only user for the recorder and save that one.",
 	MongoDown:                   "MongoDB is not answering on this machine right now. The recorder will look again shortly.",
-	MongoNotTrusted:             "A program that is not an installed Mongo service is using the Mongo port, so the recorder sent no login to it.",
+	MongoNotTrusted:             "The recorder could not confirm that the program on the Mongo port is a Windows service on this machine or runs under a service account, so it sent no login to it.",
 	MongoWide:                   "The saved MongoDB user may do more than read. This is only a warning: the recorder still records and only reads. A read-only user (script below) would be safer, but nothing needs changing.",
 	MongoDenied:                 "MongoDB let the recorder in, but this user may not read the MongoDB figures. Give it read-only rights with the script below.",
 	MongoWordNotInstalled:       "MongoDB is not installed on this machine.",

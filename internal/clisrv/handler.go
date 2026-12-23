@@ -56,6 +56,10 @@ var blackboxTools = map[string]string{
 	"blackbox.check.saved":    "blackbox_check_connection",
 	"connections.list":        "connections_list",
 	"connections.forget.plan": "connections_forget",
+	// BL-1070 (GAP-53): the grant panel's text (GET /api/grant-scripts) and the access check of a saved SQL Server connection
+	// (POST /api/sql-connections/access with the saved id only: the app signs in with the login it saved). No password goes either way.
+	"connections.grantscript": "connections_grant_script",
+	"connections.access":      "connections_check_access",
 }
 
 // serversTools maps the three read-only Servers operations (BL-952) to the MCP tool each one runs on the owner's bridge, the same way.
@@ -409,6 +413,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":
 		data, cerr = s.codeRun(ctx, args)
+	case req.Op == "code.replay":
+		data, cerr = s.codeReplay(ctx, args)
+	case req.Op == "code.verify":
+		data, cerr = s.codeVerify(ctx, args)
 	default:
 		return fail(clicore.NewError(clicore.CodeUnknownOperation, "This operation is not built in this version of Unravis.", "Update Unravis.")), 0
 	}

@@ -25,6 +25,7 @@ if (mode === 'missing') { if (fs.existsSync(root + '/flag')) process.exit(3); }
 if (mode === 'self-write') { fs.writeFileSync(root + '/w.txt', String(Date.now())); read('w.txt'); }
 if (mode === 'fail') process.exit(3);
 if (mode === 'deep') { if (fs.readdirSync(root + '/d', { recursive: true }).length > 4) process.exit(3); }
+if (mode === 'native') { fs.realpathSync.native(root + '/d/native'); }
 if (mode === 'untraced') { const cp = await import('node:child_process'); cp.spawnSync(process.execPath, [root + '/child.mjs', root], { env: { PATH: process.env.PATH } }); }
 if (mode === 'fork') { const cp = await import('node:child_process'); await new Promise((r) => cp.fork(root + '/child.mjs', [root], { env: { PATH: process.env.PATH } }).on('exit', r)); }
 if (mode === 'killed') { const cp = await import('node:child_process'); const c = cp.spawn(process.execPath, [root + '/child.mjs', root, 'hang']); await new Promise((r) => setTimeout(r, 1500)); c.kill('SIGKILL'); }
@@ -143,6 +144,14 @@ try {
       await run([m]); await run([m]);
       assert.ok(!skipped(await run([m]), m), `${m} must not be skipped`);
     }
+  });
+  await ok('fs.realpathSync.native works under the trace and its path is an input', async () => {
+    W('d/native', 'x');
+    assert.equal((await run(['native'])).code, 0);
+    assert.ok(skipped(await run(['native']), 'native'));
+    W('d/native', 'y');
+    assert.ok(!skipped(await run(['native']), 'native'));
+    fs.rmSync(path.join(root, 'd/native'));
   });
   await ok('a file added deep inside a recursively listed directory runs it again', async () => {
     W('d/sub/deeper/z', '');

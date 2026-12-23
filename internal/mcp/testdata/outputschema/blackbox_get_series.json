@@ -122,6 +122,9 @@
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
     },
+    "sql": {
+      "type": "object"
+    },
     "start": {
       "type": "string"
     },

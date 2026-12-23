@@ -205,7 +205,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckSQLReader: {
-			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
+			DoctorReasonSettingsFallback, DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
 			DoctorReasonStopped, DoctorReasonStartPending, DoctorReasonUnreadable, DoctorReasonTimedOut,
 			DoctorReasonTurnedOff, DoctorReasonDenied, DoctorReasonWaiting, DoctorReasonStatusStale,
 			DoctorReasonConnect, DoctorReasonTLS, DoctorReasonLogin, DoctorReasonTimeout,

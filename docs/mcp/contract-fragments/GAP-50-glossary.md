@@ -1,0 +1,1 @@
+New read-only tool `glossary_get` (CLI `unravis glossary [TERM]`, Code mode `unravis.glossary_get`): the Help drawer glossary, one word, a search or every term, built into the program. Needs no app, case or connection. A tool added: contract 30.

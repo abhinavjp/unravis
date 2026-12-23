@@ -21,6 +21,10 @@ type Code interface {
 	// Run runs one script. A request the broker turns away before it records anything is a *CodeRefusal. A run that was accepted comes back
 	// as its result (the broker's RunResult, also when the script failed: its status says how it ended). Any other error is internal.
 	Run(ctx context.Context, in CodeRunInput) (any, error)
+	// Replay runs a recorded run again from its stored answers and says whether it ends the same (BL-370). Refusals as for Run.
+	Replay(ctx context.Context, caseID, runID string, allowIdentifiers bool) (any, error)
+	// Verify checks the hash chain of the case's code runs. It runs no script.
+	Verify(ctx context.Context, caseID string) (any, error)
 }
 
 // CodeRunInput is what the person asked for. The surface and the caller are not here: the owner sets them ("cli"), nothing in a request
@@ -104,6 +108,52 @@ func (s *server) codeRun(ctx context.Context, args json.RawMessage) (any, *clico
 		return nil, e
 	case err != nil:
 		return nil, clicore.NewErrorAfterWork(clicore.CodeInternal, "The app hit an internal problem and stopped the run. The app is unaffected.", "Run the script again.")
+	}
+	return res, nil
+}
+
+func (s *server) codeReplay(ctx context.Context, args json.RawMessage) (any, *clicore.Error) {
+	var in struct {
+		RunID            string `json:"runId"`
+		CaseID           string `json:"caseId"`
+		AllowIdentifiers bool   `json:"allowIdentifiers"`
+	}
+	if e := decodeStrict(args, &in); e != nil {
+		return nil, e
+	}
+	if !casestore.ValidRunID(in.RunID) {
+		return nil, clicore.NewError(clicore.CodeInvalidArgument, "That is not a run id.", "'unravis code run' prints the id of each run.")
+	}
+	return s.codeRecord(ctx, in.CaseID, func() (any, error) { return s.d.Code.Replay(ctx, in.CaseID, in.RunID, in.AllowIdentifiers) })
+}
+
+func (s *server) codeVerify(ctx context.Context, args json.RawMessage) (any, *clicore.Error) {
+	var in struct {
+		CaseID string `json:"caseId"`
+	}
+	if e := decodeStrict(args, &in); e != nil {
+		return nil, e
+	}
+	return s.codeRecord(ctx, in.CaseID, func() (any, error) { return s.d.Code.Verify(ctx, in.CaseID) })
+}
+
+// codeRecord is what an operation on the record of the code runs has in common: the case id, a missing broker and the errors.
+func (s *server) codeRecord(ctx context.Context, caseID string, do func() (any, error)) (any, *clicore.Error) {
+	if caseID != "" && !validCaseID(caseID) {
+		return nil, clicore.NewError(clicore.CodeInvalidArgument, "That is not a case id (26 characters).", "Run 'unravis cases list' to see the ids.")
+	}
+	if s.d.Code == nil {
+		return nil, codeUnavailable()
+	}
+	res, err := do()
+	var ref *CodeRefusal
+	switch {
+	case ctx.Err() != nil:
+		return nil, ctxError(ctx)
+	case errors.As(err, &ref):
+		return nil, clicore.CodeModeError(ref.Code)
+	case err != nil:
+		return nil, clicore.NewErrorAfterWork(clicore.CodeInternal, "The record of the code runs could not be read.", "Check that the case is open and not locked, then try again.")
 	}
 	return res, nil
 }

@@ -161,7 +161,7 @@ nachi, 7 Dec: "full CI should be max 15 min". The reports that day: the rc.81 pr
 
 PR 750 itself: GitHub `build` attempt 1 failed at 09:31 (go-tests 4/4, 444 s, run 47787792086), attempt 2 ran 09:34 to 09:39 and passed; the merge was at 10:15. The 53 min on the screen was the local full CI, which the merge does not wait for (required checks on master are `build`, `linux-gates`, `powershell-syntax`, all GitHub jobs).
 
-Local runner job and step `timeout-minutes` limits are scaled 4x with a 30 minute floor to allow for shared-PC contention; unset limits remain 360 minutes, and timeout failures report the effective limit and workflow source.
+Local runner job and step `timeout-minutes` limits are scaled 4x with a 45 minute floor (30 until 23 Dec 2026, when the tool tests reached it 10 times on a busy PC) to allow for shared-PC contention; unset limits remain 360 minutes, and timeout failures report the effective limit and workflow source.
 
 The local runner now also scales Go test's `-timeout` through `go-test-run.mjs` when `LOCAL_CI_RUNNER=true` (4x, minimum 30 minutes, rounded up to whole minutes: `8m` becomes `32m`, GitHub stays at `8m`), after nachi's PC's local run `20261207-154957-pr767-fast-gate` on 7 Dec 2026 failed `go-tests-windows (3/4)` and `(4/4)` with `panic: test timed out after 8m0s` in `internal/server` and `internal/setup` (108 s and 91 s on GitHub's dedicated Windows runner) despite #764's scaled job deadlines.
 

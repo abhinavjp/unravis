@@ -202,6 +202,15 @@ var toolShapes = map[string]shape{
 	"blackbox_get_fix_script": {
 		stable: []string{"kind", "why", "steps", "script", "note"},
 	},
+	"connections_grant_script": {
+		stable: []string{"kind", "version", "script", "checks", "guide", "note"},
+	},
+	"connections_check_access": {
+		rows:      "checks",
+		untrusted: []string{"version"},
+		stable:    []string{"reached", "ready", "verdict", "version", "checks", "script", "writableDatabases", "note"},
+		hint:      "the access check has at most six checks already",
+	},
 	"blackbox_doctor": {
 		rows:      "checks",
 		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
@@ -248,6 +257,11 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"host", "findings[].detector", "findings[].kind", "findings[].display", "gaps[].detector", "gaps[].kind", "gaps[].display", "progress[].detector"},
 		stable:    []string{"supported", "state", "complete", "elevated", "findings", "gaps", "progress", "truncated", "note"},
 		hint:      "findings are capped at 200 already: run it again after the cause is fixed",
+	},
+	"glossary_get": {
+		rows:   "terms",
+		stable: []string{"count", "terms"},
+		hint:   "give term to read one word",
 	},
 	"hosts_list": {
 		rows:      "hosts",
@@ -354,7 +368,7 @@ var toolShapes = map[string]shape{
 	"blackbox_get_events": {
 		rows:      "markers",
 		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }

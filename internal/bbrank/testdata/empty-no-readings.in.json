@@ -1,0 +1,14 @@
+{
+  "from": "2026-01-05T02:00:00Z",
+  "to": "2026-01-05T03:00:00Z",
+  "figures": [
+    {
+      "key": "host.cpuPct",
+      "group": "host",
+      "unit": "pct",
+      "label": "Host CPU",
+      "recordId": "bb-test:line:host.cpuPct",
+      "minutes": []
+    }
+  ]
+}
