@@ -36,6 +36,9 @@
 - MCP:
 - Code mode:
 
+## Reuse map
+<!-- Required when Blackbox, ops, MCP or Code Mode files change (tools/ci/check-blackbox-matrix.mjs, R5). 3 to 6 lines: file and function, reused or why not, what you made reusable. Or delete this heading and write one line: "Reuse map: none, <reason>". -->
+
 ## Mock versus live data (UI changes)
 <!-- Routes the tests answer themselves (MOCK) and what ran on the real demo app. Say what was NOT run on a real server. "no UI change" if none. -->
 
