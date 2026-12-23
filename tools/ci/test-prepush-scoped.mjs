@@ -51,7 +51,7 @@ if (args.includes('--base')) {
     --input-type=module) command node "$@" ;;
     tools/ci/impact.mjs) ${realImpact ? 'command node "$@"' : `printf '${selection}\\n'`} ;;
     tools/factory/lib/gate-impact.mjs) ${impactFails ? 'return 1' : 'command node "$@"'} ;;
-    tools/ci/go-test-run.mjs) printf 'test packages: ' >>calls; cat "$3" >>calls; printf 'test output\\n' ;;
+    tools/ci/go-test-run.mjs) printf 'test packages (%s): ' "$3" >>calls; cat "$5" >>calls; printf 'test output\\n' ;;
     tools/factory/sync.mjs) printf '%s\\n' "$@" >>sync-calls; case " $* " in *" --prepush pass "*) echo 'scoped sync received pass' >&2; return 1 ;; esac ;;
     *) printf '%s\\n' "$1" >> calls; return 0 ;;
   esac
@@ -130,7 +130,7 @@ test('unknown-file-widens-and-runs-all-packages', () => {
   assert.match(command.stdout, /packages=all/);
   assert.equal(result.steps.find((s) => s.id === '4').status, 'ok');
   assert.match(calls, /go vet \.\/\.\.\./);
-  assert.match(calls, /test packages: \.\/\.\.\./);
+  assert.match(calls, /test packages \(ordinary\): \.\/\.\.\.\s+test packages \(desktop\): \.\/\.\.\./);
   assert.doesNotMatch(calls, /go vet all/);
   assert.match(calls, /tools\/ci\/prepush-tool-list\.mjs[\s\S]*tools\/ci\/run-tool-tests\.mjs/); // step 4 builds its list, then runs the pool
 });

@@ -23,7 +23,7 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
 10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
 
-The cheap checks (steps 2, 5, 6 and 13) run first; if one fails the slow steps are skipped and the run ends at once, so a failure shows in about a minute, not after the whole run (PREPUSH_FAILFAST=0 runs everything anyway).
+Every check that waits for no lock and no slot runs first: steps 2, 3, 13, 5 and 6, then `go vet` (7) and lint (11). If one fails, the steps that wait (tool tests, Go tests, web) are skipped and the run ends (PREPUSH_FAILFAST=0 runs everything anyway). The step numbers are names, not the order (BL-1260).
 
 `tools/ci/check-fidelity-attest.mjs`
 
