@@ -634,7 +634,7 @@ func measureGroup(t *testing.T, g Group, clk *compClock, pre func(call int, now 
 		return g.Collect(now, pgStep.Seconds())
 	}
 	for i := 0; i < pgWarmup; i++ {
-		if _, err := one(); err != nil && err != errNotApplicable {
+		if _, err := one(); err != nil && !errors.Is(err, errNotApplicable) {
 			t.Fatalf("%s warm-up: %v", g.Name(), err)
 		}
 	}
@@ -660,7 +660,7 @@ func measureGroup(t *testing.T, g Group, clk *compClock, pre func(call int, now 
 		res.bytes += b.TotalAlloc - a.TotalAlloc
 		res.allocs += b.Mallocs - a.Mallocs
 		switch {
-		case err == errNotApplicable:
+		case errors.Is(err, errNotApplicable):
 			res.quiet++
 		case err != nil:
 			t.Fatalf("%s round %d: %v", g.Name(), i, err)

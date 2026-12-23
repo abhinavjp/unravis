@@ -252,6 +252,20 @@ func TestPacedGroupNotDueIsNeitherMissingNorAbsent(t *testing.T) {
 	}
 }
 
+// A quiet read (no new Windows events, no new SQL log lines) is not a missing group, not absent, and does not mark the group dormant.
+func TestQuietReadIsNeitherMissingNorAbsentNorDormant(t *testing.T) {
+	var s Sample
+	c := &groupCollector{}
+	c.applyOutcome(&stubGroup{name: "events"}, &workerSlot{ready: true, out: groupOutcome{}}, time.Unix(1000, 0), &s)
+	c.applyOutcome(&stubGroup{name: "sqlLog"}, &workerSlot{ready: true, out: groupOutcome{err: errQuiet}}, time.Unix(1000, 0), &s)
+	if len(s.Missing) != 0 || len(s.Absent) != 0 {
+		t.Errorf("Missing = %v, Absent = %v, want neither", s.Missing, s.Absent)
+	}
+	if dormantAnswer(errQuiet) || !dormantAnswer(errNotApplicable) {
+		t.Error("a quiet read must not mark a group dormant, and a not-applicable one must")
+	}
+}
+
 func TestBuildGroupsSlowsACollector(t *testing.T) {
 	swapRegistry(t)
 	stub := &stubGroup{name: "tcp"}

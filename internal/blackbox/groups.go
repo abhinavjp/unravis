@@ -334,6 +334,11 @@ func NotApplicableLines(groups []Group) [][2]string {
 	return out
 }
 
+// dormantAnswer is "this PC has nothing for the group". A quiet or not-yet-due answer is not that.
+func dormantAnswer(err error) bool {
+	return errors.Is(err, errNotApplicable) && err != errNotDue //nolint:errorlint // the sentinel itself, never a wrapped reason
+}
+
 func (g *lazyGroup) Name() string   { return g.name }
 func (g *lazyGroup) Optional() bool { return g.optional }
 
@@ -343,7 +348,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 		// The built group may itself go not applicable (VMware Tools removed). The
 		// tick asks this wrapper, so mirror the answer: a slow re-check of the real
 		// group must stay as quiet as one of an unbuilt group.
-		g.dormant.Store(errors.Is(err, errNotApplicable))
+		g.dormant.Store(dormantAnswer(err))
 		return v, err
 	}
 	if g.dormant.Load() && g.next.IsZero() {
@@ -377,7 +382,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 	g.dormant.Store(false) // before g.real: the tick reads dormant without a lock
 	g.real, g.failures = real, 0
 	v, cerr := real.Collect(now, dt)
-	g.dormant.Store(errors.Is(cerr, errNotApplicable))
+	g.dormant.Store(dormantAnswer(cerr))
 	return v, cerr
 }
 

@@ -150,6 +150,9 @@ type SQLReadReport struct {
 	Limited bool
 	// BytesRead is how many bytes of the SQL files this read took (the figure a caller's read budget counts).
 	BytesRead int64
+	// Kinds counts the good lines of the window per kind, the held-back extras included, so a door can say a kind was
+	// recorded without keeping its samples (BL-1173). Nil when none.
+	Kinds map[string]int
 }
 
 // ReadSQLSamples reads the SQL samples taken from `from` up to (not including) `to`, in
@@ -225,6 +228,12 @@ func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, 
 		rep.Lines += st.lines
 		rep.Corrupt += st.corrupt
 		rep.NotServed += st.notServed
+		for k, n := range st.kinds {
+			if rep.Kinds == nil {
+				rep.Kinds = map[string]int{}
+			}
+			rep.Kinds[k] += n
+		}
 		if st.torn {
 			rep.Torn++
 		}
@@ -246,6 +255,7 @@ func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, 
 type sqlFileStatus struct {
 	lines, corrupt       int
 	notServed            int
+	kinds                map[string]int
 	torn, newer, limited bool
 	err                  bool
 }
@@ -288,8 +298,14 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 				s, res := decodeSQLLine(line)
 				switch res {
 				case sqlLineOK:
-					if !s.T.Before(from) && s.T.Before(to) && (!sqlHeldBack(s.Kind) || extras[s.Kind]) {
-						out = append(out, s)
+					if !s.T.Before(from) && s.T.Before(to) {
+						if st.kinds == nil {
+							st.kinds = map[string]int{}
+						}
+						st.kinds[s.Kind]++
+						if !sqlHeldBack(s.Kind) || extras[s.Kind] {
+							out = append(out, s)
+						}
 					}
 				case sqlLineNewer:
 					st.newer = true
