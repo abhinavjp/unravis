@@ -47,9 +47,9 @@ func extraPayloads() map[string]any {
 			{DatabaseID: 1, Model: 3},
 			{DatabaseID: 5, Model: 1, FullMin: i64(3000), DiffMin: i64(600), LogMin: i64(15)},
 			{DatabaseID: 6, Model: 1}},
-		"checkdb": []bbsql.CheckDB{{DatabaseID: 5, AgeHours: i64(48)}, {DatabaseID: 6, Never: 1}},
-		"suspect": []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
-		"jobfails": []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
+		"checkdb":     []bbsql.CheckDB{{DatabaseID: 5, AgeHours: i64(48)}, {DatabaseID: 6, Never: 1}},
+		"suspect":     []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
+		"jobfails":    []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
 		"jobsrunning": []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
 	}
 }

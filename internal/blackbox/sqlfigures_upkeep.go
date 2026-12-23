@@ -197,7 +197,7 @@ var sqlUpkeepFixedWords = map[string]string{
 	"cpuSplit.idlePct":  "Processor time nothing used, in percent. No line for this or for other programs means the server does not report it (SQL Server on Linux).",
 
 	"backups.databases":        "User databases that were online when backup history was read (once an hour).",
-	"backups.noFullBackup":     "User databases with no full backup in the last 35 days. Anything above 0 is worth a look.",
+	"backups.noFullBackup":     "User databases with no full backup in the last 35 days. Anything above 0 is worth a look. On an availability group a backup taken on another copy is not seen here.",
 	"backups.noLogBackup":      "User databases in full or bulk-logged recovery with no log backup in the last 35 days. Their log can grow until it fills the disk.",
 	"backups.oldestFullAgeMin": "Age of the oldest last full backup among user databases that have one, in minutes.",
 	"backups.oldestLogAgeMin":  "Age of the oldest last log backup among user databases that have one, in minutes. This is how much work could be lost.",
@@ -210,7 +210,7 @@ var sqlUpkeepFixedWords = map[string]string{
 	"suspect.newestDamageAgeMin": "Minutes since the newest damaged page was flagged.",
 
 	"jobs.newFailures":       "SQL Server Agent job runs that failed or were cancelled in the five minutes before the reading.",
-	"jobs.failedLastDay":     "Job runs that failed or were cancelled since the start of yesterday (server time).",
+	"jobs.failedLastDay":     "Job runs that failed or were cancelled in the last 24 hours.",
 	"jobs.running":           "SQL Server Agent jobs running at that moment.",
 	"jobs.longestRunningSec": "How long the longest-running job had been running, in seconds (0 when none ran).",
 }
@@ -220,7 +220,7 @@ var sqlUpkeepItemWords = map[string]string{
 	"backups.diffAgeMin": "Minutes since the last differential backup of this database.",
 	"backups.logAgeMin":  "Minutes since the last log backup of this database.",
 	"checkdb.ageHours":   "Hours since this database last passed a consistency check. Only those checked longest ago are drawn.",
-	"jobs.failedLastDay": "Failed or cancelled runs of this job since the start of yesterday. To name the job: SELECT name FROM msdb.dbo.sysjobs WHERE CONVERT(char(36), job_id) LIKE N'<the eight characters>%'.",
+	"jobs.failedLastDay": "Failed or cancelled runs of this job in the last 24 hours. To name the job: SELECT name FROM msdb.dbo.sysjobs WHERE CONVERT(char(36), job_id) LIKE N'<the eight characters>%'.",
 	"jobs.runningSec":    "How long this job had been running at that moment, in seconds.",
 }
 

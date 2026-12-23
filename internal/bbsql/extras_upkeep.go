@@ -7,7 +7,7 @@
 // public role, and LastGoodCheckDbTime is a database property (SQL Server 2016 SP2 and later; NULL where the engine does not
 // keep it). Where an administrator has revoked that access the one kind stops with "permission" and the rest go on.
 //
-// Ages are measured by the server against its own clock, so no time zone enters. A backup older than the look-back reads as
+// Ages are measured by the server on its own local clock, so they are an hour out for readings that span a clock change. A backup older than the look-back reads as
 // "none in the look-back", never as a number.
 package bbsql
 
@@ -21,7 +21,7 @@ const (
 	checkdbKind = "checkdb"
 	suspectKind = "suspect"
 
-	backupsSource = "sys.databases AS d LEFT JOIN msdb.dbo.backupset AS b ON b.database_name = d.name AND b.backup_finish_date > DATEADD(day, - 35, GETDATE())"
+	backupsSource = "sys.databases AS d LEFT JOIN msdb.dbo.backupset AS b ON b.database_name = d.name AND b.server_name = CAST(SERVERPROPERTY(N'ServerName') AS nvarchar(128)) AND b.backup_finish_date > DATEADD(day, - 35, GETDATE())"
 	suspectSource = "msdb.dbo.suspect_pages"
 
 	CapBackups = 64
@@ -37,7 +37,7 @@ const stmtBackups = setPrefix + `SELECT TOP 65 d.database_id AS database_id, CAS
   DATEDIFF(minute, MAX(CASE WHEN b.type = N'D' THEN b.backup_finish_date END), GETDATE()) AS bak_full_min,
   DATEDIFF(minute, MAX(CASE WHEN b.type = N'I' THEN b.backup_finish_date END), GETDATE()) AS bak_diff_min,
   DATEDIFF(minute, MAX(CASE WHEN b.type = N'L' THEN b.backup_finish_date END), GETDATE()) AS bak_log_min
-FROM sys.databases AS d LEFT JOIN msdb.dbo.backupset AS b ON b.database_name = d.name AND b.backup_finish_date > DATEADD(day, -35, GETDATE())
+FROM sys.databases AS d LEFT JOIN msdb.dbo.backupset AS b ON b.database_name = d.name AND b.server_name = CAST(SERVERPROPERTY(N'ServerName') AS nvarchar(128)) AND b.backup_finish_date > DATEADD(day, -35, GETDATE())
 WHERE d.database_id <> 2 AND d.state = 0
 GROUP BY d.database_id, d.recovery_model
 ORDER BY d.database_id /* unravis:bb:backups */`
@@ -130,7 +130,9 @@ func (suspectSampler) Decode(rows []Row) (any, bool, error) {
 func init() {
 	// completeness: api-only recorded for a SQL service; read back through blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	registerExtraStatement("bb:backups", stmtBackups, CapBackups, backupsSource)
+	// completeness: api-only same door, blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	registerExtraStatement("bb:checkdb", stmtCheckDB, CapCheckDB, "sys.databases")
+	// completeness: api-only same door, blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	registerExtraStatement("bb:suspect", stmtSuspect, CapSuspect, suspectSource)
 	registerExtraColumns(map[string]string{
 		"bak_model": "bakModel", "bak_full_min": "bakFullMin", "bak_diff_min": "bakDiffMin", "bak_log_min": "bakLogMin",
@@ -144,7 +146,10 @@ func init() {
 		"databaseId": req(), "ckNever": req(), "ckAgeH": reqNull(),
 	}})
 	registerExtraRowSpec(reflect.TypeOf(SuspectPages{}), specAll("databaseId", "spType", "spPages", "spAgeMin"))
+	// completeness: api-only read back through blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &backupsSampler{} })
+	// completeness: api-only read back through blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &checkdbSampler{} })
+	// completeness: api-only read back through blackbox series --group sqlDmv.upkeep (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &suspectSampler{} })
 }

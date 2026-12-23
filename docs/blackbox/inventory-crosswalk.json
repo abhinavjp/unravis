@@ -326,7 +326,8 @@
     "54": {
       "name": "SQL processor use: SQL against other programs",
       "matrix": [
-        "planned:54"
+        "sqlkind:cpusplit",
+        "sqlselector:sqlDmv.cpu"
       ]
     },
     "55": {
@@ -345,13 +346,18 @@
     "57": {
       "name": "SQL backups and Agent job failures",
       "matrix": [
-        "planned:57"
+        "sqlkind:backups",
+        "sqlkind:jobfails",
+        "sqlkind:jobsrunning",
+        "sqlselector:sqlDmv.jobs"
       ]
     },
     "58": {
       "name": "SQL integrity checks",
       "matrix": [
-        "planned:58"
+        "sqlkind:checkdb",
+        "sqlkind:suspect",
+        "sqlselector:sqlDmv.upkeep"
       ]
     },
     "59": {

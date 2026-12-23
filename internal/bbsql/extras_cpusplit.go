@@ -16,18 +16,22 @@ import (
 
 const (
 	cpuSplitKind   = "cpusplit"
-	cpuSplitSource = "sys.dm_os_ring_buffers"
-	CapCPUSplit    = 1
+	cpuSplitSource = "sys.dm_os_ring_buffers AS r CROSS JOIN sys.dm_os_sys_info AS i"
+
+	// cpuSplitMaxAgeS: the monitor writes once a minute; an older record means it stalled, and is not a reading of now.
+	cpuSplitMaxAgeS = 180
+	CapCPUSplit     = 1
 )
 
-const stmtCPUSplit = setPrefix + `SELECT TOP 2 record
-FROM sys.dm_os_ring_buffers
-WHERE ring_buffer_type = N'RING_BUFFER_SCHEDULER_MONITOR'
-ORDER BY timestamp DESC /* unravis:bb:cpusplit */`
+const stmtCPUSplit = setPrefix + `SELECT TOP 2 r.record AS record, (i.ms_ticks - r.timestamp) / 1000 AS record_age_s,
+  CASE WHEN CAST(SERVERPROPERTY(N'InstanceDefaultDataPath') AS nvarchar(260)) LIKE N'/%' THEN 1 ELSE 0 END AS on_linux
+FROM sys.dm_os_ring_buffers AS r CROSS JOIN sys.dm_os_sys_info AS i
+WHERE r.ring_buffer_type = N'RING_BUFFER_SCHEDULER_MONITOR'
+ORDER BY r.timestamp DESC /* unravis:bb:cpusplit */`
 
-// CPUSplit is the bb:cpusplit payload. SQLPct is SQL Server's share of all processors. IdlePct and OtherPct are absent when the
-// engine reports an idle figure of 0 (SQL Server on Linux always does): 0 idle beside a low SQL share is not a reading, and
-// calling the rest "other programs" would invent a culprit.
+// CPUSplit is the bb:cpusplit payload. SQLPct is SQL Server's share of all processors. IdlePct and OtherPct are absent for SQL
+// Server on Linux, which always reports an idle figure of 0: calling the rest "other programs" would invent a culprit. On
+// Windows 0 idle is a real reading (the machine is full).
 type CPUSplit struct {
 	SQLPct   uint8  `json:"cpuSqlPct"`
 	IdlePct  *uint8 `json:"cpuIdlePct,omitempty"`
@@ -55,6 +59,14 @@ func (cpuSplitSampler) Decode(rows []Row) (any, bool, error) {
 	if !ok {
 		return nil, false, errCPUSplit
 	}
+	age, ageOK := rows[0]["record_age_s"].(int64)
+	linux, linuxOK := rows[0]["on_linux"].(int64)
+	if !ageOK || !linuxOK {
+		return nil, false, errCPUSplit
+	}
+	if age > cpuSplitMaxAgeS {
+		return nil, false, nil
+	}
 	pct := func(re *regexp.Regexp) (uint8, bool) {
 		m := re.FindStringSubmatch(rec)
 		if m == nil {
@@ -69,7 +81,7 @@ func (cpuSplitSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, false, errCPUSplit
 	}
 	out := CPUSplit{SQLPct: sql}
-	if idle > 0 {
+	if linux == 0 || idle > 0 {
 		other := uint8(max(0, 100-int(sql)-int(idle)))
 		out.IdlePct, out.OtherPct = &idle, &other
 	}

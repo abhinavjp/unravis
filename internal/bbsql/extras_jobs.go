@@ -22,7 +22,10 @@ const (
 	jobsRunningKind = "jobsrunning"
 
 	jobFailsSource    = "msdb.dbo.sysjobhistory"
-	jobsRunningSource = "msdb.dbo.sysjobactivity AS a CROSS JOIN sys.dm_os_sys_info AS i"
+	jobsRunningSource = "msdb.dbo.sysjobactivity AS a LEFT JOIN msdb.dbo.sysjobactivity AS n ON n.job_id = a.job_id AND n.session_id > a.session_id CROSS JOIN sys.dm_os_sys_info AS i"
+
+	// jobHistoryRows bounds how far back bb:jobfails reads: the history is scanned by its newest rows only.
+	jobHistoryRows = 20000
 
 	CapJobFails    = 32
 	CapJobsRunning = 32
@@ -34,15 +37,16 @@ const stmtJobFails = setPrefix + `SELECT TOP 33 LOWER(LEFT(CONVERT(char(36), job
   DATEDIFF(second, DATEADD(second, run_time / 10000 * 3600 + run_time / 100 % 100 * 60 + run_time % 100, CAST(CAST(run_date AS char(8)) AS datetime)), GETDATE()) AS job_start_ago_s,
   run_duration / 10000 * 3600 + run_duration / 100 % 100 * 60 + run_duration % 100 AS job_dur_s
 FROM msdb.dbo.sysjobhistory
-WHERE step_id = 0 AND (run_status = 0 OR run_status = 3) AND run_date >= CAST(CONVERT(char(8), DATEADD(day, -1, GETDATE()), 112) AS int)
+WHERE instance_id > IDENT_CURRENT(N'msdb.dbo.sysjobhistory') - 20000 AND step_id = 0 AND (run_status = 0 OR run_status = 3)
+  AND DATEADD(second, run_time / 10000 * 3600 + run_time / 100 % 100 * 60 + run_time % 100 + run_duration / 10000 * 3600 + run_duration / 100 % 100 * 60 + run_duration % 100, CAST(CAST(run_date AS char(8)) AS datetime)) > DATEADD(day, -1, GETDATE())
 ORDER BY instance_id DESC /* unravis:bb:jobfails */`
 
-// A row of sysjobactivity with a start and no stop, started since this SQL Server started, is a job running now (rows left by an
-// earlier start of the engine are older than it).
+// A row of sysjobactivity with a start and no stop, started since this SQL Server started and not superseded by a row of a later
+// Agent session, is a job running now (a restarted Agent leaves its old rows with no stop for ever).
 const stmtJobsRunning = setPrefix + `SELECT TOP 33 LOWER(LEFT(CONVERT(char(36), a.job_id), 8)) AS job_label,
   DATEDIFF(second, a.start_execution_date, GETDATE()) AS job_run_s
-FROM msdb.dbo.sysjobactivity AS a CROSS JOIN sys.dm_os_sys_info AS i
-WHERE a.start_execution_date >= i.sqlserver_start_time AND a.stop_execution_date IS NULL
+FROM msdb.dbo.sysjobactivity AS a LEFT JOIN msdb.dbo.sysjobactivity AS n ON n.job_id = a.job_id AND n.session_id > a.session_id CROSS JOIN sys.dm_os_sys_info AS i
+WHERE n.session_id IS NULL AND a.start_execution_date >= i.sqlserver_start_time AND a.stop_execution_date IS NULL
 ORDER BY a.start_execution_date /* unravis:bb:jobsrunning */`
 
 // JobFailure is one failed or cancelled run.
@@ -114,12 +118,15 @@ func (jobsRunningSampler) Decode(rows []Row) (any, bool, error) {
 func init() {
 	// completeness: api-only recorded for a SQL service; read back through blackbox series --group sqlDmv.jobs (CLI, MCP, Code mode)
 	registerExtraStatement("bb:jobfails", stmtJobFails, CapJobFails, jobFailsSource)
+	// completeness: api-only same door, blackbox series --group sqlDmv.jobs (CLI, MCP, Code mode)
 	registerExtraStatement("bb:jobsrunning", stmtJobsRunning, CapJobsRunning, jobsRunningSource)
 	registerExtraColumns(map[string]string{
 		"job_label": "jobLabel", "job_status": "jobStatus", "job_start_ago_s": "jobStartAgoS", "job_dur_s": "jobDurS", "job_run_s": "jobRunS",
 	})
 	registerExtraRowSpec(reflect.TypeOf(JobFailure{}), specAll("jobLabel", "jobStatus", "jobStartAgoS", "jobDurS"))
 	registerExtraRowSpec(reflect.TypeOf(JobRunning{}), specAll("jobLabel", "jobRunS"))
+	// completeness: api-only read back through blackbox series --group sqlDmv.jobs (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &jobFailsSampler{} })
+	// completeness: api-only read back through blackbox series --group sqlDmv.jobs (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &jobsRunningSampler{} })
 }
