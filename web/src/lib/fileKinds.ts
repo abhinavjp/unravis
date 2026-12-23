@@ -11,7 +11,7 @@
  */
 
 /** Kinds the person can pick. The ids are importer names, except `app-log` (the server tells the formats apart). */
-export const FILE_KIND_IDS = ['iis-w3c', 'iis-httperr', 'iis-freb', 'sql-xe', 'sql-errorlog', 'sql-querystore', 'win-events', 'app-log'] as const;
+export const FILE_KIND_IDS = ['iis-w3c', 'iis-httperr', 'iis-freb', 'sql-xe', 'sql-errorlog', 'sql-querystore', 'win-events', 'redis-log', 'app-log'] as const;
 export type CatalogKind = typeof FILE_KIND_IDS[number];
 
 export const isCatalogKind = (value: string): value is CatalogKind => (FILE_KIND_IDS as readonly string[]).includes(value);
@@ -40,6 +40,7 @@ const RULES: Readonly<Record<CatalogKind, TimeZoneRule>> = {
   'sql-querystore': 'utc',
   'sql-errorlog': 'local',
   'win-events': 'local',
+  'redis-log': 'local',
   'app-log': 'varies'
 };
 
@@ -69,6 +70,8 @@ const HOST_NEEDS: Readonly<Record<CatalogKind, HostNeed>> = {
   'sql-querystore': 'host',
   'sql-errorlog': 'host-tz',
   'win-events': 'host-tz',
+  // A Redis server log names no computer and writes that computer's own clock, with no time zone.
+  'redis-log': 'host-tz',
   // Every app-log importer (log4net blocks, text and XML, NLog, Serilog, Microsoft.Extensions.Logging) refuses a file with no computer given (ErrUnknownHost).
   'app-log': 'host'
 };
@@ -117,6 +120,8 @@ export function detectKind(name: string): CatalogKind | '' {
   if (/\.xel$/.test(n) || /(?:^|[^a-z])xe[^a-z].*\.csv$/.test(n) || /extended.?events?/.test(n)) return 'sql-xe';
   if (/query.?store/.test(n)) return 'sql-querystore';
   if (/\.evtx$/.test(n) || /event.?log/.test(n) || /^win.?events?/.test(n)) return 'win-events';
+  // Redis's own server log by its usual names only: redis.log, redis-server.log, a rolled .log.1. An app's redis-client.log is not one.
+  if (/^(?:redis|redis[-_.](?:server|sentinel)|redis[-_]?\d+)\.log(?:\.\d+)?$/.test(n) || /^redis(?:[-_.](?:server|sentinel))?[-_]log\.txt$/.test(n)) return 'redis-log';
   if (/^errorlog(?:\.\d+)?$/.test(n) || /error.?log/.test(n)) return 'sql-errorlog';
   if (/^u_(?:ex|extend|inetsv)\d*/.test(n) || /w3svc/.test(n) || /(?:^|[^a-z])iis(?:[^a-z]|$)/.test(n)) return 'iis-w3c';
   // The text log an app keeps in its logs folder: log.txt, app-log.txt and a rolled log.txt.2 (log4net block logs are named like this).
