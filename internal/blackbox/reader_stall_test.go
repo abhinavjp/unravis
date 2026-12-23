@@ -19,16 +19,16 @@ func shortStall(t *testing.T, d time.Duration) {
 
 // A file that keeps arriving, slower in total than the stall limit, is read in full (BL-814).
 func TestSlowButMovingReadIsNotCut(t *testing.T) {
-	shortStall(t, 500*time.Millisecond)
+	shortStall(t, time.Second)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		f, ok := w.(http.Flusher)
 		if !ok {
 			return
 		}
-		for range 8 {
+		for range 6 {
 			_, _ = w.Write([]byte("x"))
 			f.Flush()
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(250 * time.Millisecond)
 		}
 	}))
 	defer srv.Close()
@@ -42,7 +42,7 @@ func TestSlowButMovingReadIsNotCut(t *testing.T) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
-	if err != nil || len(b) != 8 {
+	if err != nil || len(b) != 6 {
 		t.Fatalf("got %d bytes, err %v", len(b), err)
 	}
 }

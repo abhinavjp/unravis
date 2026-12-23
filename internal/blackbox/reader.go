@@ -81,8 +81,11 @@ const (
 )
 
 // StallTimeout ends a read from a recorder only after this long with nothing at all: no answer, or no further
-// byte of one. A read that keeps sending, however slowly, is never cut. A variable so a test can shorten it.
-var StallTimeout = 2 * time.Minute
+// byte of one. A read that keeps sending, however slowly, is not cut by it (the caller's own deadline still
+// applies). It is shorter than the server's multi-file read deadline (40 s), so one silent file is dropped and
+// the files already read are kept, and it is as long as the key keeper held a silent recorder before, so eight
+// silent reads do not fill the keeper's connections for longer. A variable so a test can shorten it.
+var StallTimeout = 30 * time.Second
 
 // ErrStalled is the cause of a read ended because the recorder sent nothing for StallTimeout.
 var ErrStalled = errors.New("the recorder sent nothing for too long")
