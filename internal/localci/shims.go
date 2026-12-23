@@ -454,6 +454,54 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
+// uploadRoot is the folder (slash-separated, relative to the workspace, "." for the workspace itself) that the names inside an
+// artifact start from. It follows actions/upload-artifact (src/shared/search.ts): each path that is not a "!" line gives a search
+// path, which is the path itself or, for a pattern, the folders before its first wildcard. One search path is the root, or its folder
+// when it is the one file found; several give the deepest folder they share.
+func uploadRoot(workdir string, patterns, files []string) string {
+	var search [][]string
+	for _, raw := range patterns {
+		p := strings.TrimSpace(raw)
+		if p == "" || strings.HasPrefix(p, "!") {
+			continue
+		}
+		if filepath.IsAbs(p) {
+			rel, err := filepath.Rel(workdir, p)
+			if err != nil {
+				return "."
+			}
+			p = rel
+		}
+		var segs []string
+		for _, sg := range strings.Split(path.Clean(filepath.ToSlash(p)), "/") {
+			if strings.ContainsAny(sg, "*?[") {
+				break
+			}
+			if sg != "." {
+				segs = append(segs, sg)
+			}
+		}
+		search = append(search, segs)
+	}
+	if len(search) == 0 {
+		return "."
+	}
+	common, same := search[0], true
+	for _, segs := range search[1:] {
+		n := 0
+		for n < len(common) && n < len(segs) && common[n] == segs[n] {
+			n++
+		}
+		same = same && n == len(common) && n == len(segs)
+		common = common[:n]
+	}
+	root := path.Join(append([]string{"."}, common...)...)
+	if same && len(files) == 1 && files[0] == root {
+		return path.Dir(root)
+	}
+	return root
+}
+
 func shimUpload(ctx context.Context, s *shimEnv) (map[string]string, error) {
 	name := artifactName(s)
 	if name == "" {
@@ -462,7 +510,8 @@ func shimUpload(ctx context.Context, s *shimEnv) (map[string]string, error) {
 	if strings.ContainsAny(name, `/\`) || name == ".." || name == "." {
 		return nil, fmt.Errorf("upload-artifact: invalid artifact name %q", name)
 	}
-	files, err := collectFiles(s.Workdir, strings.Split(s.With["path"], "\n"))
+	patterns := strings.Split(s.With["path"], "\n")
+	files, err := collectFiles(s.Workdir, patterns)
 	if err != nil {
 		return nil, fmt.Errorf("upload-artifact: %w", err)
 	}
@@ -477,12 +526,17 @@ func shimUpload(ctx context.Context, s *shimEnv) (map[string]string, error) {
 		return nil, nil
 	}
 	dest := filepath.Join(s.StateDir, "artifacts", name)
+	root := filepath.FromSlash(uploadRoot(s.Workdir, patterns, files))
 	for _, f := range files {
 		src, err := joinInside(s.Workdir, f)
 		if err != nil {
 			return nil, fmt.Errorf("upload-artifact: %w", err)
 		}
-		to, err := joinInside(dest, f)
+		inside, err := filepath.Rel(root, filepath.FromSlash(f))
+		if err != nil {
+			return nil, fmt.Errorf("upload-artifact: %w", err)
+		}
+		to, err := joinInside(dest, inside)
 		if err != nil {
 			return nil, fmt.Errorf("upload-artifact: %w", err)
 		}
@@ -544,9 +598,10 @@ func shimDownload(ctx context.Context, s *shimEnv) (map[string]string, error) {
 		return nil, errors.New("download-artifact: no artifacts exist in this run")
 	}
 	merge := strings.TrimSpace(s.With["merge-multiple"]) == "true"
+	pattern := strings.TrimSpace(s.With["pattern"])
 	total := 0
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || (pattern != "" && !matchGlob(pattern, e.Name())) {
 			continue
 		}
 		target := filepath.Join(dst, e.Name())
