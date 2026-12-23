@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
-  GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop,
+  GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -47,6 +47,9 @@ function world(over = {}) {
       calls.push(['gh', ...args]);
       if (args[0] === 'release' && args[1] === 'view') return { code: w.releaseCode, out: w.releaseCode === 0 ? JSON.stringify(w.release) : '' };
       if (args[0] === 'api' && args.at(-1) === `repos/o/r/compare/${G}...master`) return w.compare ? { code: 0, out: JSON.stringify({ status: w.compare }) } : { code: 1, out: '', err: 'HTTP 502' };
+      if (args[0] === 'run' && args[1] === 'view' && args[2] === '51425043871') { const r = w.runs?.length > 1 ? w.runs.shift() : w.runs?.[0]; return r ? { code: 0, out: typeof r === 'string' ? r : JSON.stringify(r) } : { code: 1, out: '' }; }
+      if (args[0] === 'run' && args[1] === 'rerun') return { code: w.rerunCode ?? 0, out: '' };
+      if (args[0] === 'api' && /^repos\/o\/r\/check-runs\/\d+\/annotations$/u.test(args[1])) return w.notes ? { code: 0, out: JSON.stringify(w.notes) } : { code: 1, out: '' };
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
     pwsh: (script, args, from = 'tree') => { calls.push(['pwsh', script, ...args]); (w.froms ??= []).push(from); return { code: w.pwshCode, out: '' }; },
@@ -56,7 +59,7 @@ function world(over = {}) {
     readState: () => w.state,
     readAudit: () => w.audit ?? null,
     recordPreflightRerun: (rec) => { if (w.recordFails) throw new Error('disk full'); if (w.rerun) return false; w.rerun = rec; return true; },
-    log: (line) => logs.push(line),
+    log: (line) => logs.push(line), sleep: () => { w.slept = (w.slept ?? 0) + 1; },
   };
   return { w, deps, calls, logs };
 }
@@ -258,6 +261,48 @@ test('release: a transient Preflight stop of this candidate runs once more with 
     const n = world({ state: stop, audit, ...over });
     assert.equal(stepRelease(o, n.deps), 9, JSON.stringify(over));
     assert.equal(ran(n), 0);
+  }
+});
+
+const EXIT_NOTE = { annotation_level: 'failure', message: 'Process completed with exit code 1.' };
+const LIMIT_NOTE = { annotation_level: 'failure', message: 'The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 30 minutes.' };
+const CUT_NOTE = { annotation_level: 'failure', message: 'The hosted runner lost communication with the server. Anything in your workflow' };
+
+test('release: a job counts as cut off only in GitHub\'s own words and never beside a failed step', () => {
+  assert.equal(jobWasCut([CUT_NOTE]), true);
+  for (const no of [null, [], [EXIT_NOTE], [LIMIT_NOTE], [LIMIT_NOTE, CUT_NOTE], [CUT_NOTE, EXIT_NOTE], [{ ...CUT_NOTE, annotation_level: 'warning' }], [{ annotation_level: 'failure', message: `test said: ${CUT_NOTE.message}` }]]) assert.equal(jobWasCut(no), false, JSON.stringify(no));
+});
+
+test('release: a stop while GitHub builds goes on when that very run turned green; a failed check stays a person\'s', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  // The text Release.ps1 recorded for rc.100 on 2026-12-23, with this test's repository.
+  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: 'Tag', updated: '2026-12-22T06:00:00Z', reason: 'release.yml run 51425043871 failed (failure): https://github.com/o/r/actions/runs/51425043871' };
+  const audit = [{ event: 'run-start', version: stop.version, head: TAGC }, { event: 'stopped', version: stop.version, reason: stop.reason }];
+  const job = (name, conclusion, databaseId) => ({ name, conclusion, databaseId, steps: [{ name: 'Set up job', conclusion: 'success' }] });
+  const green = { status: 'completed', conclusion: 'success', attempt: 2, headSha: TAGC, workflowName: 'Release', event: 'push', jobs: [] };
+  const red = { ...green, conclusion: 'failure', attempt: 1, jobs: [job('build', 'success', 1), job('smoke (windows-2022)', 'success', 2), job('smoke (windows-2025)', 'failure', 3), job('draft', 'skipped', 4)] };
+  const base = { state: stop, audit, tagged: true };
+  const count = (t, what) => t.calls.filter((c) => c[0] === what[0] && what.slice(1).every((x, i) => c[i + 1] === x)).length;
+  for (const run of [green, { ...green, status: 'in_progress', conclusion: '' }]) {
+    const t = world({ ...base, runs: [run] });
+    assert.equal(stepRelease(o, t.deps), 0);
+    assert.deepEqual([count(t, ['pwsh']), count(t, ['gh', 'run', 'rerun'])], [1, 0]);
+    assert.equal(t.calls.find((c) => c[0] === 'pwsh').includes('-From'), false, 'Release.ps1 finds its own place');
+  }
+  const again = world({ ...base, runs: [red, red, { ...red, status: 'queued', attempt: 2 }], notes: [CUT_NOTE] });
+  assert.equal(stepRelease(o, again.deps), 0);
+  assert.deepEqual([count(again, ['gh', 'run', 'rerun']), again.w.slept, count(again, ['pwsh'])], [1, 2, 1], 'the old attempt is not read as the answer');
+  for (const [over, reruns] of [[{ runs: [red], notes: [EXIT_NOTE] }, 0], [{ runs: [red], notes: [LIMIT_NOTE] }, 0], [{ runs: [red] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: [{ name: 'Smoke', conclusion: 'failure' }] }] }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: undefined }] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, attempt: 2 }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [{ ...red, jobs: [job('build', 'failure', 1), job('smoke (windows-2025)', 'skipped', 3)] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, jobs: [] }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [red], notes: [CUT_NOTE], rerunCode: 1 }, 1], [{ runs: [red], notes: [CUT_NOTE] }, 1],
+    [{ runs: [] }, 0], [{ runs: ['not json'] }, 0], [{ runs: [{ ...green, headSha: G }] }, 0], [{ runs: [{ ...green, workflowName: 'CI' }] }, 0], [{ runs: [{ ...green, event: 'workflow_dispatch' }] }, 0],
+    [{ runs: [green], state: { ...stop, stage: 'Wait' } }, 0], [{ runs: [green], state: { ...stop, status: 'withdrawn' } }, 0], [{ runs: [green], audit: null }, 0], [{ runs: [green], otherRun: true }, 0],
+    [{ runs: [green], state: { ...stop, reason: `${stop.reason} and more` } }, 0], [{ runs: [green], state: { ...stop, reason: stop.reason.replace('/o/r/', '/x/r/') } }, 0]]) {
+    const t = world({ ...base, ...over });
+    assert.equal(stepRelease(o, t.deps), 9, JSON.stringify(over));
+    assert.deepEqual([count(t, ['pwsh']), count(t, ['gh', 'run', 'rerun'])], [0, reruns], JSON.stringify(over));
   }
 });
 
