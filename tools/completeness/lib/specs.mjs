@@ -7,7 +7,12 @@ import { dirname, join, posix } from 'node:path';
 import { escapeRegExp, mentions, specKind } from './backlog.mjs';
 
 export const cacheFile = join(tmpdir(), 'unravis-completeness-cache.json');
-const TIMEOUT = 90_000;
+// One named spec file can hold a dozen browser tests: BBST-1 needs 52 s on a quiet PC and went over the old 90 s limit on a busy one, which
+// stopped rc.99 after its promotion. The limit is for a hang, not for speed. Go gets less, so it normally
+// stops first and prints its own report.
+export const SPEC_TIMEOUT_SECONDS = 300;
+export const GO_TIMEOUT_SECONDS = 240;
+export const TIMED_OUT = `timed out after ${SPEC_TIMEOUT_SECONDS} seconds`;
 
 // annotated: also accept a Test function whose own doc comment (the // lines directly above it) names the ID.
 function goPlan(file, id, content, annotated = false) {
@@ -18,7 +23,14 @@ function goPlan(file, id, content, annotated = false) {
   if (!names.length) return undefined;
   const folder = posix.dirname(file);
   return { file, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
-    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', GO_TIMEOUT_SECONDS + 's'] };
+}
+
+// onlyInComments: a title may be built in a variable, so this looks at all code instead of parsing titles.
+// Strings are matched first and kept: a route such as '**/api/*' does not open a comment.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
+function onlyInComments(content, id) {
+  return !mentions(content.replaceAll('\r\n', '\n').replace(STRING_OR_COMMENT, (_, string) => string ?? ''), id);
 }
 
 export function specEvidence(item, read, files = []) {
@@ -28,6 +40,10 @@ export function specEvidence(item, read, files = []) {
   if (content === undefined) return { problem: 'name an existing Playwright spec or Go test file' };
   if (!mentions(content, item.id)) return { problem: file + ' must contain ' + item.id };
   if (kind === 'e2e') {
+    // The run below picks tests by title, so an ID that is only in a comment finds no test. Say so on the pull request,
+    // not in the middle of a release (BL-1240 stopped the slot of 23 Dec). A caller with its own title pattern sets ownTitles.
+    if (!item.ownTitles && onlyInComments(content, item.id)) return { problem: file + ' names ' + item.id
+      + ' only in a comment; put it in the title of the test that proves it' };
     const grep = '(?<![\\w-])' + escapeRegExp(item.id) + '(?![\\w-])';
     return { file, kind, args: ['test', '--config', 'playwright.config.ts', '(?:^|[/\\\\])'
       + escapeRegExp(file.slice('tools/e2e/'.length)).replaceAll('/', '[/\\\\]') + '$', '--grep', grep] };
@@ -129,14 +145,14 @@ export function runNamedSpecDetailed(plan, root) {
   }
   if (plan.kind === 'go') return runGoSpecs(plan, root);
   const result = spawnSync(command, args, { ...spawnOptions(cwd), windowsHide: true });
-  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: TIMED_OUT, tail: tailOf(result.stderr) || tailOf(result.stdout) };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   if (result.status !== 0) return { verdict: 'failed', tail: tailOf(result.stderr) || tailOf(result.stdout) };
   return { verdict: 'passed' };
 }
 
 const spawnOptions = (cwd) => ({
-  cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
+  cwd, timeout: SPEC_TIMEOUT_SECONDS * 1000, stdio: ['ignore', 'pipe', 'pipe'],
   encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: specEnv(process.env),
 });
 
@@ -150,7 +166,7 @@ function applicableFiles(folderArg, root) {
 
 function runGoSpec(spec, root) {
   const result = spawnSync('go', spec.args, { ...spawnOptions(root), windowsHide: true });
-  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: TIMED_OUT, tail: tailOf(result.stderr) || tailOf(goOutput(result.stdout)) };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
   if (result.status !== 0) return { verdict: 'failed', tail: tail() };
@@ -197,7 +213,8 @@ export function runNamedSpec(plan, root) {
 }
 
 const normalize = (run) => (typeof run === 'string' ? { verdict: run } : run);
-const retryable = (run) => run.verdict === 'failed' || run.verdict === 'did not pass every named test';
+// A timeout is as often the busy PC as the test, so it gets the same single retry; a second one is an open question like any failure.
+const retryable = (run) => run.verdict === TIMED_OUT || run.verdict === 'failed' || run.verdict === 'did not pass every named test';
 const withTail = (run) => run.verdict + (run.tail ? '\n' + run.tail.split('\n').map((line) => '  | ' + line).join('\n') : '');
 
 function commonFirstLine(runs) {
@@ -214,6 +231,12 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
   const cache = readCache(file);
   const changes = changedDigest(repository.changedFiles(), (path) => repository.bytes(path));
   const updates = {};
+  // Saved at once, not at the end: a run cut off by its caller's limit keeps the passes it already has.
+  // A cache that cannot be written (Windows refuses a rename while another run reads the file) costs time later, never the verdict.
+  const remember = (key) => {
+    updates[key] = 'passed';
+    try { saveCache({ [key]: 'passed' }, file); } catch (error) { console.error('completeness cache not saved: ' + error.message); }
+  };
   const verdicts = new Map();
   const first = [];
   for (const [id, plan] of plans) {
@@ -223,7 +246,7 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
       const run = normalize(runner(plan, repository.diskRoot()));
       verdict = run.verdict;
       // Only a pass is remembered: a failure or timeout may be the machine's (no demo app, a busy PC), so it is run again next time.
-      if (verdict === 'passed') updates[key] = verdict;
+      if (verdict === 'passed') remember(key);
       else if (retryable(run)) { first.push({ id, plan, key, run }); continue; }
     }
     if (verdict) verdicts.set(id, verdict);
@@ -234,18 +257,17 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
   if (systemic) evidence.environmentSuspected = { failed: first.length, commonFirstLine: commonFirstLine(first.map((f) => f.run)) };
   for (const { id, plan, key, run } of first) {
     if (systemic) {
-      verdicts.set(id, 'failed; environment suspected (' + first.length + ' specs failed in this run, common first line: '
+      verdicts.set(id, run.verdict + '; environment suspected (' + first.length + ' specs failed in this run, common first line: '
         + evidence.environmentSuspected.commonFirstLine + ')\n' + withTail(run).split('\n').slice(1).join('\n'));
       continue;
     }
     const retry = normalize(runner(plan, repository.diskRoot()));
     if (retry.verdict === 'passed') {
-      updates[key] = 'passed';
+      remember(key);
       verdicts.set(id, 'passed');
       evidence.passedOnRetry.push({ id, firstFailure: run.verdict, tail: run.tail ?? '' });
     } else verdicts.set(id, withTail(retry.tail ? retry : { ...retry, tail: run.tail }).replace(/\n$/, ''));
   }
   Object.defineProperty(verdicts, 'evidence', { value: evidence });
-  if (Object.keys(updates).length) saveCache(updates, file);
   return verdicts;
 }

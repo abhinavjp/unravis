@@ -22,10 +22,11 @@ import (
 // points (1 to 120, 60 unless set), the groups (1 to 4), the call limit (6 a minute, one at a time) and the allow-list of fields are the
 // ones of that code and are checked there, not here. Every flag-to-field name is data in these specs.
 const (
-	bbIDUsage    = "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
-	bbHostUsage  = "the host label of a saved Blackbox (its name, equal to the Salt minion id) instead of --id; give --id or --host, not both"
-	bbStartUsage = "start of the window (RFC 3339 with Z or an offset, for example 2026-12-01T08:00:00Z; a time with no zone is refused)"
-	bbEndUsage   = "end of the window (RFC 3339 with Z or an offset); the window is at most 24 hours"
+	bbIDUsage       = "the id of a saved Blackbox, as 'unravis blackbox status' lists it (bb- and 24 hexadecimal characters)"
+	bbHostUsage     = "the host label of a saved Blackbox (its name, equal to the Salt minion id) instead of --id; give --id or --host, not both"
+	bbStartUsage    = "start of the window (RFC 3339 with Z or an offset, for example 2026-12-01T08:00:00Z; a time with no zone is refused)"
+	bbRangeEndUsage = "end of the window (RFC 3339 with Z or an offset); any time after --start"
+	bbEndUsage      = "end of the window (RFC 3339 with Z or an offset); the window is at most 24 hours"
 	// bbStatusAreaUsage is the usage line of --area of the status verb (the words are statuscards.Areas).
 	bbStatusAreaUsage = "keep the card of one area only: recorder, sql, redis, mongo, disk, gaps, time or files; leave it out for every card"
 )
@@ -57,7 +58,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 	table: blackboxStatusTable}
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
-	long: "Reads the measurements of one Blackbox for a window of at most 24 hours, cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
+	long: "Reads the measurements of one Blackbox for any window (--start before --end; past 24 hours the answer may hold only the newest part and says which --end reads the rest), cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
 		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
@@ -71,7 +72,8 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
 		"the MIN, AVG, MAX and LAST value over the window, MISSING STRETCHES (how many stretches have no reading) and the RECORD ID to cite that line. " +
-		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) and PARTIAL (read in part). " +
+		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part) and UNREAD (parts that could not be read in some samples). " +
+		"Then, when a selected app pool or service had no figures in part of the window: KIND, NAME, STATE (not-running, unavailable or ambiguous) and SAMPLES (how many samples). " +
 		"Then one row per PROCESS with its PEAK CPU %. " +
 		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
 		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . " +
@@ -79,8 +81,8 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"Then the Deadlocks: line: how many deadlock markers have an exact time (kind deadlock) and how many SQL Server counted in a reading (kind deadlock-seen, time approximate), or that there was no deadlock, that no deadlock was counted while only SQL Server's counter is read (so exact times are not recorded), or that deadlocks are not recorded; when the app kept only the newest 50 markers it says Showing the newest 50 of N deadlocks, N being every marker of the window. 'unravis blackbox events' lists the markers. " +
 		"A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
 		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal)." +
-		bbExits + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
-	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
+		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
+	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbRangeEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
 		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
@@ -91,7 +93,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
-		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
+		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the fixed sentence on what the recorder noted or else the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
 		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
@@ -127,22 +129,23 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 
 // The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
 var (
-	bbStatusHeader   = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
-	bbCardHeader     = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
-	bbLineHeader     = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST", "MISSING STRETCHES", "RECORD ID"}
-	bbStretchHeader  = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
-	bbCoverageHeader = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL"}
-	bbProcessHeader  = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader  = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
-	bbDumpHeader     = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
-	bbGapHeader      = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
-	bbMarkerHeader   = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
-	bbBreakHeader    = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
-	bbSlowHeader     = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
-	bbSpikeHeader    = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
-	bbErrorLogHeader = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
-	bbMongoOpHeader  = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
-	bbTypeHeader     = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
+	bbStatusHeader      = []string{"ID", "NAME", "KIND", "STATE", "SAMPLES", "LAST SAMPLE", "GAPS", "FREE %"}
+	bbCardHeader        = []string{"CARD", "STATE", "NEEDS YOU", "WHAT IT MEANS"}
+	bbLineHeader        = []string{"LINE", "GROUP", "LABEL", "UNIT", "POINTS", "MIN", "AVG", "MAX", "LAST", "MISSING STRETCHES", "RECORD ID"}
+	bbStretchHeader     = []string{"LINE", "FROM", "TO", "SECONDS", "RECORD ID"}
+	bbCoverageHeader    = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL", "UNREAD"}
+	bbTargetStateHeader = []string{"KIND", "NAME", "STATE", "SAMPLES"}
+	bbProcessHeader     = []string{"PROCESS", "PEAK CPU %"}
+	bbEventIDHeader     = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
+	bbDumpHeader        = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
+	bbGapHeader         = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
+	bbMarkerHeader      = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
+	bbBreakHeader       = []string{"FROM", "TO", "SECONDS", "RECORD ID"}
+	bbSlowHeader        = []string{"TIME", "COMMAND", "MS", "RECORD ID"}
+	bbSpikeHeader       = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
+	bbErrorLogHeader    = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
+	bbMongoOpHeader     = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
+	bbTypeHeader        = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
 	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
 	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
 )
@@ -430,19 +433,28 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			Cause    string  `json:"cause"`
 		} `json:"gaps"`
 		Groups []struct {
-			Group   string `json:"group"`
-			Read    int    `json:"read"`
-			Missing int    `json:"missing"`
-			Slow    int    `json:"slow"`
-			Busy    int    `json:"busy"`
-			Partial int    `json:"partial"`
+			Group   string   `json:"group"`
+			Read    int      `json:"read"`
+			Missing int      `json:"missing"`
+			Slow    int      `json:"slow"`
+			Busy    int      `json:"busy"`
+			Partial int      `json:"partial"`
+			Unread  []string `json:"unread"`
 		} `json:"groups"`
+		TargetStates []struct {
+			Kind    string `json:"kind"`
+			Name    string `json:"name"`
+			State   string `json:"state"`
+			Samples int    `json:"samples"`
+		} `json:"targetStates"`
 		Processes []struct {
 			Name       string  `json:"name"`
 			PeakCPUPct float64 `json:"peakCpuPct"`
 		} `json:"processes"`
 		State     struct{ Label, State string } `json:"state"`
 		Truncated bool                          `json:"truncated"`
+		Warning   string                        `json:"warning"`
+		Next      *struct{ Start, End string }  `json:"next"`
 		SQL       *bbSeriesSQL                  `json:"sql"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
@@ -454,6 +466,16 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 	}
 	if err := writeLine(w, head+"."); err != nil {
 		return err
+	}
+	if d.Warning != "" {
+		if err := writeLine(w, d.Warning); err != nil {
+			return err
+		}
+	}
+	if d.Next != nil {
+		if err := writeLine(w, "Older part not read yet (not a gap). Run again with --start "+d.Next.Start+" --end "+d.Next.End+"."); err != nil {
+			return err
+		}
 	}
 	if len(d.Lines) == 0 {
 		if err := writeLine(w, "No line matched the groups asked for in this window. A group the Blackbox does not record has no lines."); err != nil {
@@ -505,14 +527,27 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	if len(d.Groups) > 0 {
-		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial):"); err != nil {
+		if err := writeLine(w, "\nCoverage per group (samples read, missing, slow, busy, partial, and parts not read in some samples):"); err != nil {
 			return err
 		}
 		rows := make([][]string, len(d.Groups))
 		for i, g := range d.Groups {
-			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial)}
+			rows[i] = []string{g.Group, itoa(g.Read), itoa(g.Missing), itoa(g.Slow), itoa(g.Busy), itoa(g.Partial), strings.Join(g.Unread, ", ")}
 		}
-		if err := clicore.WriteTable(w, bbCoverageHeader, rows); err != nil {
+		h, rows := dropEmpty(bbCoverageHeader, rows)
+		if err := clicore.WriteTable(w, h, rows); err != nil {
+			return err
+		}
+	}
+	if len(d.TargetStates) > 0 {
+		if err := writeLine(w, "\nSelected targets with no figures in part of the window (never zero):"); err != nil {
+			return err
+		}
+		rows := make([][]string, len(d.TargetStates))
+		for i, t := range d.TargetStates {
+			rows[i] = []string{t.Kind, t.Name, t.State, itoa(t.Samples)}
+		}
+		if err := clicore.WriteTable(w, bbTargetStateHeader, rows); err != nil {
 			return err
 		}
 	}
@@ -669,6 +704,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 			RecordID     string  `json:"recordId"`
 			T            bbStamp `json:"t"`
 			Kind         string  `json:"kind"`
+			Detail       string  `json:"detail"`
 			Restart      string  `json:"restart"`
 			HeldReason   string  `json:"heldReason"`
 			Group        string  `json:"group"`
@@ -769,7 +805,11 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		ga = append(ga, []string{g.From.String(), g.To.String(), itoa(g.Seconds), g.Cause, g.RecordID})
 	}
 	for _, m := range d.Markers {
-		ma = append(ma, []string{m.T.String(), m.Kind, bbMarkerMeaning(m.Kind, m.Restart, m.HeldReason, m.Group, m.EverySeconds), m.RecordID})
+		meaning := m.Detail
+		if meaning == "" {
+			meaning = bbMarkerMeaning(m.Kind, m.Restart, m.HeldReason, m.Group, m.EverySeconds)
+		}
+		ma = append(ma, []string{m.T.String(), m.Kind, meaning, m.RecordID})
 	}
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})

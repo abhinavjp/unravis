@@ -24,17 +24,30 @@ read the pass reports `unknown: release facts` and keeps earlier episodes untouc
 
 When the pass sees the slot idle it starts the existing task `Unravis rc slot` through the allowlisted `Start-ScheduledTask` executor (`actions.mjs`),
 once per distinct change, when ALL hold: `rc-auto.json` says `enabled: true`; no owner stop (`rcslot\stop` file, or an active Home Stretch hold for
-unravis/all); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 8 per 24 h.
+unravis/all); task state `Ready`; `rc-slot.lock` not held; no open rc packet; at most 1 start per 20 min and 24 per 24 h.
 Precondition (each fires once per key; keys and every start with its reason are in `factory\rc-trigger.json`):
 
 - `new-green-sha`: the newest green `ci.yml` develop push run differs from the slot's last `gSha` and holds product files since the last tag
   (docs/tests-only develop never starts it);
-- `superseded-cooldown`: a packet was superseded, 60 min passed (= `REFUSAL_COOLDOWN_MS` in `rc-cadence.mjs`, asserted by a test) and the slot has not run since.
+- `superseded-cooldown`: a packet was superseded, 60 min passed (= `REFUSAL_COOLDOWN_MS` in `rc-cadence.mjs`, asserted by a test) and the slot has not run since;
+- `tool-failed`: the slot failed because its own tool gave no usable answer (the scope roll crashed, or `gh` output was unreadable). One more try
+  per commit (per 24 h when it never got a commit), 20 min after that run. A gate that refused never matches.
 
 The notes pull request merging is not a separate trigger: the freeze needs a green commit that contains it, which `new-green-sha` catches. A git command that hangs is killed with its process tree at 30 s; a failed `git fetch` makes the facts unknown.
 
 A dry run (`watchdog.mjs` without `--act`) reports `would run (<reason>)` and writes nothing. The installer passes `--rcslot-dir`; without it
 the whole feature is off.
+
+## Owner alerts (BL-1254, `lib/alerts.mjs`)
+
+At the end of an `--act` pass the watchdog shows a Windows notification for what needs a person: the last slot run failed (one per commit and reason);
+a packet escalated or a `release-stalled` episode opened (one per episode); a non-draft pull request to `develop` whose newest `fast-build` has been
+red for 30 minutes to 24 hours with no run going on (one per head commit; the thread comes from the claims store). Events older than a day are not told.
+More than three at once become one notification.
+
+`alerts.json` in the state folder remembers what was told for 30 days. It is written before the notification, so a crash loses one instead of repeating
+it. An alert Windows did not show waits there and is tried again at the next two passes, even when its cause is gone by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+Alerts only tell: they never start, retry, merge or fix anything. They appear on this PC while the owner is signed in; there is no phone alert.
 
 ## Dashboard
 

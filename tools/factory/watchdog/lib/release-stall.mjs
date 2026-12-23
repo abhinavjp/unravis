@@ -17,7 +17,9 @@ export const AGE_LIMIT = 12 * 60 * MINUTE;
 export const PACKET_LIMIT = 4 * 60 * MINUTE;
 export const REPEAT_LIMIT = 3;
 export const START_COOLDOWN = 20 * MINUTE;
-export const START_DAILY_CAP = 8;
+// 24, not 8: on 22 Dec 2026 seven starts were used by noon while develop was busy, and the next morning a failed slot was not started again
+// for the green commit that fixed it. A start only runs the slot's own checks (minutes when nothing is due); the 20 min cooldown still spaces them.
+export const START_DAILY_CAP = 24;
 const DAY = 24 * 60 * MINUTE;
 // Equal to REFUSAL_COOLDOWN_MS in tools/release/rc-cadence.mjs (a test asserts it): before that the slot would still refuse to freeze the same commit.
 export const SUPERSEDE_COOLDOWN = 60 * MINUTE;
@@ -61,7 +63,7 @@ export function lastReleaseTag(tags) {
 
 // A hung child (git behind the Git\cmd wrapper keeps stdout open after the wrapper dies) must not hold the watchdog pass: at the timeout the answer
 // is given at once, the pipes are destroyed and the whole process tree is killed.
-export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
+export function run(cmd, args, { cwd, env, timeout = 30_000 } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let done = false;
@@ -76,7 +78,7 @@ export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
       } else kill();
       finish({ code: -1, out: '', timedOut: true });
     }, timeout);
-    try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
+    try { child = spawn(cmd, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
     child.stdout.on('data', (chunk) => { if (out.length < 400_000) out += chunk; });
     child.on('error', () => finish({ code: -1, out: '' }));
     child.on('close', (code) => finish({ code: code ?? -1, out }));
@@ -269,6 +271,9 @@ export function readTriggerState(file) {
   return j?.schema === 1 && Array.isArray(j.starts) ? j : { schema: 1, starts: [], keys: {} };
 }
 
+// First lines Invoke-RcSlot.ps1 writes when a tool gave no usable answer. A gate that refused never starts like this.
+const TOOL_FAILED = /^(?:rolling scope could not run|gh (?:run|pr) list gave unreadable output)/u;
+
 // Decides whether to start the slot now. Pure with respect to the machine: every read is a parameter.
 export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, taskState, lockHeld, trigger }) {
   const no = (why) => ({ start: false, why });
@@ -302,6 +307,12 @@ export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, n
   if (green && green !== status?.gSha && (await f.productsAt(green))?.length) {
     const go = fresh('new-green-sha', green);
     if (go) return go;
+  }
+  // 3. the slot's own tool broke (no answer, so nothing was refused): one more try per commit (per 24 h when no commit was read), after the
+  // cooldown. Judged on the recorded starts, not the last key: two failures taking turns would otherwise make each other look new.
+  if (status?.outcome === 'failed' && TOOL_FAILED.test(String(status.reason ?? '').split('\n')[0]) && lastRun && now - lastRun >= START_COOLDOWN) {
+    const key = status.gSha || 'no commit';
+    if (!trigger.starts.some((x) => x.reason === 'tool-failed' && x.key === key && (status.gSha || now - x.at < DAY))) return { start: true, reason: 'tool-failed', key };
   }
   return no('no precondition changed since the last slot run');
 }

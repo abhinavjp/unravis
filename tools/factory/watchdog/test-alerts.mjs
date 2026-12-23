@@ -1,0 +1,146 @@
+// Owner alerts of the watchdog (BL-1254, docs/factory/RELEASE-STALL.md): the real pass with real files; `gh` and the notification are replaced.
+// Run: node --test tools/factory/watchdog/test-alerts.mjs
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { claim } from '../lib/claims.mjs';
+import { buildPaths } from './lib/paths.mjs';
+import { runWatchdog } from './watchdog.mjs';
+
+const MIN = 60_000; const HOUR = 60 * MIN;
+const T0 = Date.parse('2026-12-23T03:00:00Z');
+const iso = (ms) => new Date(ms).toISOString();
+const slot = (fields = {}) => ({ at: iso(T0 - 5 * MIN), outcome: 'failed', reason: 'promote check: Requirements chain failed', gSha: 'a'.repeat(40), ...fields });
+const check = (conclusion, at, status = 'COMPLETED') => ({ name: 'fast-build', status, conclusion, completedAt: iso(at) });
+const pull = (fields = {}) => ({ number: 7, title: 'Add a thing', headRefName: 'claude/x', headRefOid: 'b'.repeat(40), isDraft: false, url: 'https://github.com/abhinavjp/unravis/pull/7',
+  statusCheckRollup: [{ context: 'other' }, check('FAILURE', T0 - HOUR)], ...fields });
+const gh = (pulls) => async () => ({ code: 0, out: JSON.stringify(pulls) });
+
+test('one failed slot is told once, not at every pass, and again for another reason or commit', () => {
+  let state = planAlerts(null, [], T0).state;
+  const tell = (status) => { const plan = planAlerts(state, slotAlerts(status, T0), T0); state = plan.state; return plan.send.length; };
+  assert.equal(tell(slot()), 1);
+  assert.equal(tell(slot({ at: iso(T0) })), 0, 'the same failure at the next slot');
+  assert.equal(tell(slot({ reason: 'no green run' })), 1);
+  assert.equal(tell(slot({ gSha: 'c'.repeat(40) })), 1);
+  assert.equal(tell(slot({ outcome: 'skipped' })), 0);
+  assert.equal(tell(slot({ reason: 'old', at: iso(T0 - 25 * HOUR) })), 0, 'nothing older than a day');
+  assert.deepEqual(slotAlerts(null, T0), []);
+});
+
+test('the first run remembers what is there and tells nothing; a broken state file does the same', () => {
+  for (const state of [null, {}, { schema: 1, seen: [] }, { schema: 2, seen: {} }]) {
+    const plan = planAlerts(state, slotAlerts(slot(), T0), T0);
+    assert.deepEqual(plan.send, []);
+    assert.equal(Object.keys(plan.state.seen).length, 1);
+  }
+});
+
+test('stopped jobs and standing releases are told; other episodes are not; one that comes back is told again', () => {
+  const e = (cls, since = iso(T0)) => ({ id: 'packet:rc-99', class: cls, since, suggestedAction: 'node packet.mjs status rc-99' });
+  assert.equal(episodeAlerts([e('packet-escalated'), e('release-stalled'), e('release-needs-person'), e('stalled-suspect')], T0).length, 3);
+  const release = episodeAlerts([{ ...e('release-needs-person'), id: 'release:0.1.0-rc.99' }], T0)[0];
+  assert.equal(release.title, 'An Unravis release needs a person');
+  assert.match(release.text, /^0\.1\.0-rc\.99: /u);
+  assert.match(episodeAlerts([e('packet-escalated')], T0)[0].text, /^rc-99: node packet/u);
+  assert.notEqual(episodeAlerts([e('packet-escalated')], T0)[0].id, episodeAlerts([e('packet-escalated', iso(T0 - HOUR))], T0)[0].id);
+});
+
+test('a red pull request is told after the grace time, with its thread; drafts, green, running and old ones are not', async () => {
+  const claims = [{ branch: 'claude/x', thread: 'Add things' }];
+  const [one] = await redPullAlerts({ now: T0, exec: gh([pull()]), claims });
+  assert.equal(one.id, `pr:7:${'b'.repeat(40)}`);
+  assert.match(one.text, /Add a thing\. Being built in: Add things\./u);
+  for (const [why, fields] of Object.entries({
+    draft: { isDraft: true }, green: { statusCheckRollup: [check('SUCCESS', T0 - HOUR)] }, none: { statusCheckRollup: null },
+    fresh: { statusCheckRollup: [check('FAILURE', T0 - 5 * MIN)] }, old: { statusCheckRollup: [check('FAILURE', T0 - 25 * HOUR)] },
+    cancelled: { statusCheckRollup: [check('CANCELLED', T0 - HOUR)] },
+    running: { statusCheckRollup: [check('FAILURE', T0 - HOUR), check('', 0, 'IN_PROGRESS')] },
+    fixed: { statusCheckRollup: [check('FAILURE', T0 - 2 * HOUR), check('SUCCESS', T0 - HOUR)] },
+  })) assert.deepEqual(await redPullAlerts({ now: T0, exec: gh([pull(fields)]) }), [], why);
+  assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: 1, out: '' }) }), null);
+  assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: -1, out: '[]' }) }), null);
+});
+
+test('threads come from the claim files the factory writes; no store is no thread', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'alerts-claims-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  assert.deepEqual([claimedThreads(repo), claimedThreads(null)], [[], []]);
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', repo, ...args], { windowsHide: true }).status, 0);
+  git('init', '-q'); git('checkout', '-q', '-b', 'claude/x');
+  claim(repo, ['BL-1'], { branch: 'claude/x', thread: 'Add things' });
+  assert.deepEqual(claimedThreads(repo).map((c) => [c.branch, c.thread]), [['claude/x', 'Add things']]);
+});
+
+test('more than three at once become one notification', () => {
+  const items = [1, 2, 3, 4].map((n) => ({ id: String(n), title: `Unravis pull request ${n} is red`, text: '', url: null }));
+  assert.equal(bundle(items.slice(1)).length, 3);
+  assert.equal(bundle(items).length, 1);
+  assert.match(bundle(items)[0].title, /^4 things/u);
+  assert.deepEqual(bundle(items)[0].covers, items);
+});
+
+test('an alert Windows did not show is tried again, three times in all, also when its cause is gone', () => {
+  let state = planAlerts(null, [], T0).state; const sent = [];
+  for (let pass = 0; pass < 5; pass += 1) {
+    const plan = planAlerts(state, pass === 0 ? slotAlerts(slot(), T0) : [], T0);
+    sent.push(plan.send.length);
+    state = plan.send.length ? keepUnshown(plan.state, plan.send) : plan.state;
+  }
+  assert.deepEqual(sent, [1, 1, 1, 0, 0]);
+});
+
+test('control characters never reach the notification', () => {
+  assert.equal(slotAlerts(slot({ reason: 'a\u001b[31mb\u0000c' }), T0)[0].text, 'a [31mb c');
+});
+
+test('the notification gets its words as data, never as script, and only a GitHub link', async () => {
+  const calls = [];
+  const exec = async (cmd, args, options) => { calls.push({ cmd, args, options }); return { code: 0, out: 'shown' }; };
+  const title = `$(calc)'; <x>&`;
+  assert.equal(await showToast({ title, text: 't', url: 'file:///c:/x.exe' }, exec), 'shown');
+  assert.equal(calls[0].options.env.UNRAVIS_ALERT_TITLE, title);
+  assert.equal(calls[0].options.env.UNRAVIS_ALERT_URL, '');
+  assert.ok(!calls[0].args.join(' ').includes('calc') && !Buffer.from(calls[0].args.at(-1), 'base64').toString('utf16le').includes('calc'));
+  assert.match(await showToast({ title: 'a', text: 'b' }, async () => ({ code: 3, out: 'off: DisabledForUser' })), /^not shown \(off: DisabledForUser\)$/u);
+});
+
+test('the real pass: nothing without --act, one notification per event, and a failing notifier or gh never fails the pass', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alerts-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const p = (...x) => path.join(root, ...x);
+  for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo']) fs.mkdirSync(p(d));
+  const status = (s) => fs.writeFileSync(p('rcslot', 'status.json'), JSON.stringify(s));
+  let now = T0; let pulls = []; const shown = [];
+  const pass = ({ act = true, ...more } = {}) => runWatchdog(buildPaths([...(act ? ['--act'] : []), '--state-dir', p('state'), '--claude-home', p('claude'), '--desktop-root', p('desktop'),
+    '--temp-root', root, '--release-repo', p('repo'), '--rcslot-dir', p('rcslot'), '--ci-store', p('ci')], {}, () => now), {
+    checkHub: () => ({ status: 'ok', jobs: [] }), lookupWindows: () => ({ starts: new Map(), tasks: [] }), rcFacts: async () => null, slotLockHeld: () => false,
+    execute: () => {}, allow: undefined, alertExec: (...a) => gh(pulls)(...a), notify: async (i) => { shown.push(i.id); return 'shown'; }, ...more });
+  status(slot());
+  await pass({ act: false });
+  assert.equal(fs.existsSync(p('state', 'alerts.json')), false, 'a dry run remembers and shows nothing');
+  await pass();
+  assert.deepEqual(shown, [], 'the first run only remembers');
+  now += 10 * MIN; status(slot({ reason: 'new failure', at: iso(now) })); pulls = [pull()];
+  const r = await pass();
+  assert.equal(shown.length, 2);
+  assert.equal(r.actions.filter((a) => a.command.startsWith('alert ') && a.result === 'shown').length, 2, 'written to the log');
+  now += 10 * MIN; await pass();
+  assert.equal(shown.length, 2, 'told once');
+  status(slot({ reason: 'third', at: iso(now) }));
+  const broken = await pass({ notify: async () => { throw new Error('x'); }, alertExec: async () => ({ code: 1, out: '' }) });
+  assert.ok(broken.unknown.includes('unknown: open pull requests could not be read'));
+  assert.ok(broken.actions.some((a) => a.command.startsWith('alert slot:') && a.result === 'not shown (failed)'));
+  // The next slot run already replaced that failure, and it is still told; the pass that starts a slot reads the failure before the start.
+  status(slot({ outcome: 'running', at: iso(now) })); now += 10 * MIN; await pass();
+  assert.equal(shown.length, 3); assert.match(shown[2], /third$/u);
+  now += 10 * MIN; await pass();
+  assert.equal(shown.length, 3, 'shown once, then done');
+  status(slot({ reason: 'fourth', at: iso(now) }));
+  await pass({ slotLockHeld: () => { status(slot({ outcome: 'running', at: iso(now) })); return true; } });
+  assert.match(shown.at(-1), /fourth$/u);
+});

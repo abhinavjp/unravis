@@ -613,9 +613,10 @@ try {
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/release') | Out-Null
-    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs', 'tools/release/backlog-parser.mjs') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
-    }
+    # Whole folders, not a list of files: a list went stale on 20 Dec 2026 when sources.mjs got a new import, and develop stayed red for 21 hours.
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements')
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/lib/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements/lib')
+    Copy-Item -Path (Join-Path $PSScriptRoot '*.mjs') -Destination (Join-Path $smRoot 'tools/release')
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/screens.json') -Encoding utf8 -Value '{"screens":[]}'
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
@@ -823,6 +824,17 @@ try {
     Assert-That 'preflight: fragments listing with only .gitkeep and README.md gives no waiting note' ($noneWaiting.Count -eq 0) "count=$($noneWaiting.Count)"
     $oneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md`ndocs/whatsnew/fragments/x.json")
     Assert-That 'preflight: fragments listing with x.json gives one waiting note' ($oneWaiting.Count -eq 1 -and (Split-Path -Leaf $oneWaiting[0]) -eq 'x.json') "got=$($oneWaiting -join ',')"
+
+    # 6b. Owner words: a check that could not run is a refusal, never an OK
+    $owDir = Join-Path $pfRoot 'tools/requirements'
+    $noScript = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when its check script is missing' ($noScript.Status -eq 'FAIL' -and $noScript.Detail -match 'check-approved-edits') $noScript.Detail
+    New-Item -ItemType Directory -Force -Path $owDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $owDir 'check-approved-edits.mjs') -Value 'process.exit(0)' -Encoding utf8
+    $noBase = Test-PreflightOwnerWords $pfRoot 'HEAD' '' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when there is no earlier release to compare with' ($noBase.Status -eq 'FAIL' -and $noBase.Detail -match 'no earlier release tag') $noBase.Detail
+    $owOk = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words passes when the check ran and passed' ($owOk.Status -eq 'OK') $owOk.Detail
 
     # 7. Markers in sources: crash without missing markers and timeout report exit/timeout, never "1 missing marker(s):"
     $msDir = Join-Path $pfRoot 'tools/requirements'

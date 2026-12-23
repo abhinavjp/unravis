@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { block, init } from '../lib/state.mjs';
-import { buildReport, latestRc, reportDir, uaeHour, writeReport } from './hourly-report.mjs';
+import { buildReport, latestRc, main, reportDir, reportNotice, uaeHour, writeReport } from './hourly-report.mjs';
 
 const HOUR = 3600000;
 const now = Date.parse('2026-12-16T18:05:00Z');
@@ -22,6 +22,7 @@ function fixture(t) {
 }
 const TIP = 'a'.repeat(40);
 const run = async (command, args) => {
+  if (/ci-lessons\.mjs$/u.test(args[0])) return 'Merge gate, 7 days: 4 of 9 runs failed.\n- the same test: 3 runs\n';
   if (args[0] === 'rev-parse') return `${TIP}\n`;
   if (args.includes('refs/heads/develop')) return `${TIP}\trefs/heads/develop\n`;
   if (command === 'git') return 'a\trefs/tags/v0.1.0-rc.9\nb\trefs/tags/v0.1.0-rc.93\n';
@@ -117,4 +118,88 @@ test('hub job errors lose their addresses and the summary date is compared in UT
   assert.match(markdown, /hub-remote-1 \(codex\): GET <url> refused/u);
   assert.doesNotMatch(markdown, /host\.example/u);
   assert.match(markdown, /\[verified\] Your decision is needed: alpha/u);
+});
+
+test('work items are only compared between two refreshed checkouts', async (t) => {
+  const { root, env, write } = fixture(t);
+  write('conductor.json', { passTime: new Date(now + 2 * HOUR).toISOString(), health: [] });
+  init(root, 'alpha', 'Alpha');
+  await writeReport({ root, env, now, run });
+  init(root, 'beta', 'Beta');
+  const behind = async (command, args) => args[0] === 'rev-parse' ? 'b'.repeat(40) : run(command, args);
+  const text = async (hours, runner) => fs.readFileSync((await writeReport({ root, env, now: now + hours * HOUR, run: runner })).file, 'utf8');
+  const second = await text(1, behind);
+  assert.doesNotMatch(second, /Started: beta/u);
+  assert.match(second, /\[unknown\] Work item changes are not compared/u);
+  // The change is not lost: the next good reading is compared with the last good one, and says from when.
+  const third = await text(2, run);
+  assert.match(third, /Changes since the report of 2026-12-16 22:00 UAE/u);
+  assert.match(third, /Started: beta/u);
+});
+
+test('a stopped merge packet of a merged pull request is not listed', async (t) => {
+  const { root, env, write } = fixture(t);
+  const entry = (id) => ({ id, class: 'packet-escalated', evidence: ['stopped'], suggestedAction: 'look at it' });
+  write('merged-pulls.json', [{ number: 1345 }]);
+  const more = Array.from({ length: 6 }, (_, i) => entry(`packet:other-${i}:run`));
+  write('escalation.json', { generatedAt: new Date(now).toISOString(), open: [entry('packet:merge-pr-1345-abc:green'), entry('packet:merge-pr-13-abc:green'), ...more] });
+  const { markdown } = await buildReport({ root, env, now, run });
+  assert.doesNotMatch(markdown, /merge-pr-1345/u);
+  assert.match(markdown, /packet:other-5:run/u, 'no stopped job is cut from the list');
+  assert.match(markdown, /merge-pr-13-abc:green \(packet-escalated\): stopped Next: look at it/u);
+});
+
+test('the owner is notified once for a new bottleneck, and not for what the watchdog already told', async (t) => {
+  const states = { develop: 'broken', unknown: 'unknown' };
+  const record = (key, develop = states[key] ?? 'green') => ({ develop, bottleneck: { key, text: 'because' } });
+  assert.equal(reportNotice(record('develop'), record('queue')).title, 'Unravis: develop is broken');
+  assert.equal(reportNotice(record('queue'), null).text, 'because');
+  for (const [key, before] of [['queue', 'queue'], ['none', 'queue'], ['unknown', 'queue'], ['release', 'queue'], ['red', 'queue']]) {
+    assert.equal(reportNotice(record(key), record(before)), null, key);
+  }
+  const tell = (keys) => {
+    let before = null, told = 0;
+    keys.forEach((key, i) => {
+      const next = { ...record(...[key].flat()), generatedAt: new Date(now + i * 3_600_000).toISOString() };
+      if (reportNotice(next, before)) told += 1;
+      before = JSON.parse(JSON.stringify(next));
+    });
+    return told;
+  };
+  assert.equal(tell(['develop', 'unknown', 'develop', 'unknown', 'develop']), 1, 'an unreadable hour does not repeat a notice');
+  assert.equal(tell(['develop', ['unknown', 'green'], 'develop']), 2, 'green develop, unnamed bottleneck: the next break is new');
+  assert.equal(tell(['develop', ['queue', 'unknown'], 'develop']), 2, 'develop could not be read in between: the same break');
+  assert.equal(reportNotice(record('develop'), { bottleneck: { key: 'develop' } }), null, 'a report from before develop was remembered');
+  assert.equal(tell(['queue', 'pc', 'queue', 'pc', 'queue']), 2, 'two that take turns are told once each');
+  assert.equal(tell(['develop', 'none', 'develop']), 2, 'a develop that broke again is told again');
+  assert.equal(tell(['queue', 'none', 'none', 'none', 'none', 'none', 'none', 'queue']), 2, 'told again after six hours');
+  const { root, env, write } = fixture(t);
+  write('conductor.json', {});
+  const shown = [];
+  await main(['--write', '--root', root], { env, run, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
+  assert.ok(shown.length <= 1);
+});
+
+test('what was told is kept in the written report, so the next hour knows it', async (t) => {
+  const { root, env } = fixture(t);
+  const broken = async (command, args) => (args[0] === 'run' && args[1] === 'list'
+    ? JSON.stringify([{ workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'failure', headSha: TIP, createdAt: new Date(now - HOUR).toISOString(), url: 'https://example.test/run' }])
+    : run(command, args));
+  const first = await writeReport({ root, env, now, run: broken });
+  assert.equal(first.notice.title, 'Unravis: develop is broken');
+  const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
+  assert.deepEqual([saved.told, saved.lastDevelop], [{ develop: new Date(now).toISOString() }, 'broken']);
+  assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
+});
+
+test('what keeps going wrong comes from ci-lessons, and is unknown when GitHub cannot be read', async (t) => {
+  const { root, env } = fixture(t);
+  const calls = [];
+  const good = await buildReport({ root, env, now, run: async (...a) => { calls.push(a); return run(...a); } });
+  assert.match(good.markdown, /## What keeps going wrong\n- \[verified\] Merge gate, 7 days: 4 of 9 runs failed\.\n- \[verified\] the same test: 3 runs\n/u);
+  const [command, args, cwd, timeout] = calls.find(([, a]) => /ci-lessons/u.test(a[0]));
+  assert.deepEqual([command, args.slice(1), cwd], [process.execPath, ['--summary'], root]);
+  assert.ok(fs.existsSync(args[0]) && timeout > 60_000, 'the script exists, and its first call may take minutes');
+  const down = await buildReport({ root, env, now, run: async (...a) => { if (/ci-lessons/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
+  assert.match(down.markdown, /\[unknown\] Repeating failures could not be read from GitHub\./u);
 });

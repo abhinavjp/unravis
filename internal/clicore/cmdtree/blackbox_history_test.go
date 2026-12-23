@@ -54,3 +54,18 @@ func TestBlackboxHistoryTableSaysWhereCoverageEnds(t *testing.T) {
 		t.Errorf("unread hours must not be shown as a failure:\n%s", out)
 	}
 }
+
+// The series table names the unread parts of a group and the selected targets with no figures.
+func TestBlackboxSeriesTableSaysUnreadAndTargetStates(t *testing.T) {
+	data := `{"lines":[],"groups":[{"group":"iis","read":3,"unread":["cpu","queue"]}],
+	"targetStates":[{"kind":"appPool","name":"Orders","state":"ambiguous","samples":2}]}`
+	var b bytes.Buffer
+	if err := blackboxSeriesTable(&b, []byte(data)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"UNREAD", "cpu, queue", "no figures", "Orders", "ambiguous"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+}

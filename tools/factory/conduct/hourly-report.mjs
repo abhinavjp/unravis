@@ -7,18 +7,23 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { isPaused } from '../lib/control.mjs';
 import { closedFile, isDone, readClosed } from '../lib/derived-done.mjs';
 import { listItems, readState } from '../lib/state.mjs';
+import { showToast } from '../watchdog/lib/alerts.mjs';
+import { headline } from './headline.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
 const HOUR_MS = 3600000;
 const UAE_OFFSET_MS = 4 * HOUR_MS; // The UAE has no daylight saving.
 const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minutes.
 const KEEP_REPORTS = 14 * 24;
-const LIST_CAP = 10;
+const LIST_CAP = 5;
+const RETELL_MS = 6 * 60 * 60_000;
+const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
+const LESSONS_MS = 5 * 60_000; // Its first call reads a week of runs. The scheduled task itself may run 15 minutes.
 const REPORT_NAME = /^report-(\d{4}-\d\d-\d\dT\d\d)\.json$/u;
 
 const list = (value) => Array.isArray(value) ? value : [];
@@ -43,8 +48,8 @@ function labelOf(at, now) {
 }
 
 const execFileAsync = promisify(execFile);
-async function runRead(command, args, cwd) {
-  const { stdout } = await execFileAsync(command, args, { cwd, windowsHide: true, timeout: 20000,
+async function runRead(command, args, cwd, timeout = 20000) {
+  const { stdout } = await execFileAsync(command, args, { cwd, windowsHide: true, timeout,
     maxBuffer: 4 * 1024 * 1024, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } });
   return stdout;
 }
@@ -80,18 +85,30 @@ async function checkoutState({ root, run }) {
 const redactUrls = (text) => String(text).replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]+/giu, '<url>');
 
 // Everything outside the factory's own files. A failed read is null, never an empty list.
+// What repeats in delivery, read from GitHub by ci-lessons.mjs (docs/factory/CI-LESSONS.md); null when it could not be read.
+async function readLessons({ root, run }) {
+  try {
+    const lines = (await run(process.execPath, [LESSONS, '--summary'], root, LESSONS_MS)).split(/\r?\n/u).map((line) => clean(line, 300)).filter(Boolean);
+    return lines.length ? lines : null;
+  } catch { return null; }
+}
+
 async function readRemote({ root, run, since }) {
   const read = async (fn) => { try { return await fn(); } catch { return null; } };
-  const [rc, open, merged] = await Promise.all([
+  const [rc, open, merged, runs] = await Promise.all([
     read(async () => latestRc(await run('git', ['ls-remote', '--tags', 'origin', 'v*-rc.*'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'open', '--limit', '100',
-      '--json', 'number,title,baseRefName,headRefName,isDraft'], root))),
+      '--json', 'number,title,baseRefName,headRefName,isDraft,updatedAt,statusCheckRollup'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'merged', '--base', 'develop', '--limit', '50',
       '--search', `merged:>=${new Date(since).toISOString().slice(0, 19)}Z`, '--json', 'number,title,mergedAt'], root))),
+    read(async () => JSON.parse(await run('gh', ['run', 'list', '--branch', 'develop', '--limit', '60',
+      '--json', 'workflowName,event,status,conclusion,headSha,createdAt,url'], root))),
   ]);
   return {
     rcTag: rc,
     releasePrs: Array.isArray(open) ? open.filter(isReleasePr) : null,
+    pulls: Array.isArray(open) ? open : null,
+    runs: Array.isArray(runs) ? runs : null,
     merged: Array.isArray(merged) ? merged.filter((pr) => Date.parse(pr.mergedAt) >= since) : null,
   };
 }
@@ -129,11 +146,11 @@ function failedHubJobs(dir, since) {
   } catch { return null; }
 }
 
-function failedTasks(env) {
+function failedTasks(env, now) {
   try {
     const tasks = listTasks(readIndex(resolveLogDir(env)));
     if (!tasks.length) return null;
-    return tasks.filter((task) => Number.isInteger(task.exitCode) && task.exitCode !== 0)
+    return tasks.filter((task) => Number.isInteger(task.exitCode) && task.exitCode !== 0 && !(now - Date.parse(task.lastStart) > 24 * HOUR_MS))
       .map((task) => `scheduled task ${task.task}: last run exit ${task.exitCode} at ${task.lastStart ?? 'unknown time'}`);
   } catch { return null; }
 }
@@ -203,7 +220,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const summary = latestSummary(dir);
   const previousAt = Date.parse(previous?.generatedAt);
   const since = Number.isFinite(previousAt) ? previousAt : now - HOUR_MS;
-  const [remote, checkout] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run })]);
+  const [remote, checkout, lessons] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run }), readLessons({ root, run })]);
   const read = readItems(root, env);
   // Work items and what is done (closed.json) are only as current as the checkout and the conductor pass.
   const passLabel = labelOf(conductor?.passTime, now);
@@ -212,10 +229,13 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
 
   const sections = [];
   const section = (title) => { const lines = []; sections.push({ title, lines }); return (label, text) => lines.push({ label, text }); };
-  const addList = (add, label, title, values) => {
-    for (const value of values.slice(0, LIST_CAP)) add(label, `${title}: ${value}`);
-    if (values.length > LIST_CAP) add(label, `${title}: ${values.length - LIST_CAP} more not listed.`);
+  const addList = (add, label, title, values, cap = LIST_CAP) => {
+    for (const value of values.slice(0, cap)) add(label, `${title}: ${value}`);
+    if (values.length > cap) add(label, `${title}: ${values.length - cap} more not listed.`);
   };
+
+  const top = headline({ dir, slotFile: path.join(dir, '..', 'rcslot', 'status.json'), escalation, runs: remote.runs, pulls: remote.pulls, now });
+  sections.push({ title: 'Right now', lines: top.lines });
 
   const state = section('State');
   if (paused) state('verified', 'The factory is PAUSED.');
@@ -237,8 +257,13 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else state('unknown', 'status.json is unreadable.');
   for (const [label, text] of usageLines(status, now)) state(label, text);
 
-  const changed = section(previous ? `Changes since the report of ${previous.hour.replace('T', ' ')}:00 UAE` : 'Changes (first report: no earlier one to compare with)');
-  if (read && previous?.items) {
+  // A checkout on another commit lists other work items: comparing it reported 70 changes that never happened (23 Dec 2026).
+  const comparable = checkout === 'verified';
+  const itemsHour = previous?.itemsHour ?? previous?.hour;
+  const changed = section(previous ? `Changes since the report of ${itemsHour.replace('T', ' ')}:00 UAE` : 'Changes (first report: no earlier one to compare with)');
+  if (read && previous?.items && !comparable) {
+    changed('unknown', 'Work item changes are not compared: the checkout is not at origin/develop.');
+  } else if (read && previous?.items) {
     const diff = itemChanges(previous.items, read.items);
     addList(changed, itemsLabel, 'Started', diff.started);
     addList(changed, itemsLabel, 'Resolved', diff.resolved);
@@ -263,10 +288,14 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     addList(stalled, worst(labelOf(status.generatedAt, now), checkout), 'No movement', list(status.items.stale)
       .filter((entry) => !read?.items[entry.item]?.done).map((entry) => `${entry.item} (${entry.stage}, ${entry.days} days)`));
   }
-  const open = Array.isArray(escalation?.open) ? escalation.open : null;
+  // A merge packet that stopped on an old commit stays open after its pull request merged another way: nothing is left to do there.
+  const mergedPulls = new Set([...list(readJson(path.join(dir, 'merged-pulls.json'))), ...list(remote.merged)].map((pr) => String(pr?.number)));
+  const open = Array.isArray(escalation?.open)
+    ? escalation.open.filter((entry) => !mergedPulls.has(/^packet:merge-pr-(\d+)-/u.exec(entry.id ?? '')?.[1])) : null;
   if (open) {
     addList(stalled, labelOf(escalation.generatedAt, now), 'Watchdog escalation',
-      open.map((entry) => `${entry.id} (${entry.class}): ${clean(list(entry.evidence)[0] ?? 'no evidence recorded', 160)}`));
+      open.map((entry) => `${entry.id} (${entry.class}): ${clean(list(entry.evidence)[0] ?? 'no evidence recorded', 160)}`
+        + `${entry.suggestedAction ? ` Next: ${clean(entry.suggestedAction, 160)}` : ''}`), Infinity); // Each one waits for a person: never cut.
   } else stalled('unknown', 'Watchdog escalations cannot be read.');
   if (conductor) {
     addList(stalled, labelOf(conductor.passTime, now), 'Conductor finding', list(conductor.health).map((entry) => `${entry.kind}: ${clean(entry.reason, 160)}`));
@@ -277,7 +306,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const sweptLabel = labelOf(readJson(path.join(dir, 'sweep.json'))?.lastRunAt, now);
   if (jobs) addList(stalled, sweptLabel, `Hub job failed ${sinceText}`, jobs);
   if (!jobs || sweptLabel !== 'verified') stalled(jobs ? sweptLabel : 'unknown', 'Failed hub jobs may be missing: the hub sweep record is old or unreadable.');
-  const tasks = failedTasks(env);
+  const tasks = failedTasks(env, now);
   if (tasks) addList(stalled, 'verified', 'Failed', tasks);
   else stalled('unknown', 'Scheduled task results cannot be read.');
   if (!sections.at(-1).lines.length) {
@@ -285,6 +314,10 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     stalled(complete ? worst(itemsLabel, labelOf(status.generatedAt, now), labelOf(escalation.generatedAt, now)) : 'unknown',
       'Nothing recorded as stalled or failed.');
   }
+
+  const repeats = section('What keeps going wrong');
+  if (lessons) for (const line of lessons) repeats('verified', line.replace(/^- /u, ''));
+  else repeats('unknown', 'Repeating failures could not be read from GitHub.');
 
   const release = section('Release');
   if (remote.rcTag) release('verified', `Latest release candidate tag: ${remote.rcTag}${previous?.rcTag && previous.rcTag !== remote.rcTag ? ` (was ${previous.rcTag})` : ''}.`);
@@ -303,8 +336,6 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     addList(next, itemsLabel, 'Unblock', Object.entries(read.items).filter(([, item]) => !item.done && item.blockers.length).map(([name]) => name));
   }
   if (remote.releasePrs?.length) next('verified', `Review ${remote.releasePrs.length} open release pull request(s).`);
-  addList(next, labelOf(escalation?.generatedAt, now), 'Investigate', list(open).filter((entry) => entry.suggestedAction)
-    .map((entry) => `${entry.id}: ${clean(entry.suggestedAction, 160)}`));
   if (!sections.at(-1).lines.length) next(summary && read && open ? worst(itemsLabel, labelOf(escalation.generatedAt, now)) : 'unknown', 'No action is recorded.');
 
   const hour = uaeHour(now);
@@ -312,7 +343,8 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     ...sections.flatMap(({ title, lines }) => ['', `## ${title}`, ...lines.map((line) => `- [${line.label}] ${line.text}`)]), ''].join('\n');
   // What the next report compares with. An unreadable source keeps the last known value.
   const record = { schema: 1, hour, generatedAt: new Date(now).toISOString(),
-    items: read ? read.items : previous?.items ?? null, rcTag: remote.rcTag ?? previous?.rcTag ?? null, sections };
+    items: read && comparable ? read.items : previous?.items ?? null, itemsHour: read && comparable ? hour : itemsHour ?? null,
+    bottleneck: top.bottleneck, develop: top.develop, rcTag: remote.rcTag ?? previous?.rcTag ?? null, sections };
   return { hour, markdown, record };
 }
 
@@ -326,34 +358,58 @@ function writeAtomic(file, text) {
   }
 }
 
+// What the owner is shown: only a bottleneck that is new since the last report. The watchdog already tells about a stopped release and a red
+// pull request, so those are not told twice.
+export function reportNotice(record, previous) {
+  const { key, text } = record.bottleneck;
+  const now = Date.parse(record.generatedAt);
+  // An hour that could not be read changes nothing: the last known bottleneck still counts.
+  const last = previous?.lastBottleneck ?? previous?.bottleneck?.key;
+  record.lastBottleneck = key === 'unknown' ? last : key;
+  // Develop is remembered on its own: it can be read as green in an hour whose bottleneck could not be named.
+  const develop = previous?.lastDevelop ?? previous?.develop ?? (last === 'develop' ? 'broken' : 'unknown');
+  record.lastDevelop = ['green', 'broken'].includes(record.develop) ? record.develop : develop;
+  record.told = { ...previous?.told };
+  if (['none', 'unknown', 'release', 'red'].includes(key)) return null;
+  // A develop that broke again is always told.
+  if (key === 'develop' ? develop === 'broken' : last === key) return null;
+  // Two bottlenecks that take turns are told once each, not every hour.
+  if (key !== 'develop' && now - Date.parse(record.told[key]) < RETELL_MS) return null;
+  record.told[key] = record.generatedAt;
+  return { title: key === 'develop' ? 'Unravis: develop is broken' : 'Unravis: new bottleneck', text: clean(text, 200), url: null };
+}
+
 // One report per UAE hour; a later run in the same hour does nothing.
 export async function writeReport({ root, env = process.env, now = Date.now(), run } = {}) {
   const directory = reportDir(env);
   const hour = uaeHour(now);
   const json = path.join(directory, `report-${hour}.json`);
   if (fs.existsSync(json)) return { written: false, reason: 'exists', file: json };
-  const report = await buildReport({ root, env, now, run, previous: previousReport(directory, hour) });
+  const previous = previousReport(directory, hour);
+  const report = await buildReport({ root, env, now, run, previous });
   fs.mkdirSync(directory, { recursive: true });
+  const notice = reportNotice(report.record, previous); // Before the write: it records what was told.
   const markdown = path.join(directory, `report-${hour}.md`);
   writeAtomic(markdown, report.markdown);
   writeAtomic(path.join(directory, 'latest.md'), report.markdown);
   writeAtomic(json, `${JSON.stringify(report.record)}\n`); // Last: it marks the hour as written.
   const old = fs.readdirSync(directory).filter((n) => REPORT_NAME.test(n)).sort().slice(0, -KEEP_REPORTS);
   for (const name of old) for (const file of [name, name.replace(/json$/u, 'md')]) fs.rmSync(path.join(directory, file), { force: true });
-  return { written: true, file: markdown };
+  return { written: true, file: markdown, notice };
 }
 
 const usage = 'Usage: factory report [--write | --dry-run] [--root <dir>]\nWithout a flag: print the latest written report. --write writes this UAE hour once. --dry-run builds and prints only.';
 
-export async function main(args, { env = process.env, out = console.log } = {}) {
+export async function main(args, { env = process.env, out = console.log, notify = showToast, run } = {}) {
   const { values } = parseArgs(args, { write: 'flag', 'dry-run': 'flag', root: 'value', help: 'flag' }, [0]);
   if (values.help) { out(usage); return 0; }
   if (values['dry-run']) {
-    const report = await buildReport({ root: findRoot(values.root), env, previous: previousReport(reportDir(env), uaeHour(Date.now())) });
+    const report = await buildReport({ root: findRoot(values.root), env, run, previous: previousReport(reportDir(env), uaeHour(Date.now())) });
     out(report.markdown);
   } else if (values.write) {
-    const result = await writeReport({ root: findRoot(values.root), env });
+    const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
+    if (result.notice) out(`report: notification ${await notify(result.notice)}`);
   } else {
     try { out(fs.readFileSync(path.join(reportDir(env), 'latest.md'), 'utf8')); } catch {
       out(`No report written yet in ${reportDir(env)}. Run: factory report --dry-run`);

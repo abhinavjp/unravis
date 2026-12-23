@@ -1,0 +1,8 @@
+[
+  {"id": "BL-REV-02", "title": "Pull request text checks report together", "cause": "^(Backlog id|Blackbox matrix and reuse map|Parity|Approved prototypes and contracts):", "mergedAt": "2026-12-23T08:05:08Z", "pr": 1372},
+  {"id": "BL-REV-03", "title": "Release self-test runs before the merge", "cause": "^release self-test:", "develop": true, "mergedAt": "2026-12-23T09:15:27Z", "pr": 1379},
+  {"id": "BL-1214", "title": "A cut-off expression in a workflow fails the gate", "cause": "^workflow file rejected by GitHub", "develop": true, "mergedAt": "2026-12-22T18:08:51Z", "pr": 1321},
+  {"id": "BL-1234", "title": "The release scope rolls forward by itself", "cause": "^release scope:", "mergedAt": "2026-12-23T01:05:52Z", "pr": 1350},
+  {"id": "BL-1211", "title": "The time-cap test waits for its deadline", "cause": "^test: TestBL1211Budgets", "mergedAt": "2026-12-23T04:53:05Z", "pr": 1365},
+  {"id": "BL-REV-06", "title": "The pre-push run fails on a missing matrix row", "cause": "^Blackbox matrix R[12346]:", "mergedAt": null, "pr": null}
+]

@@ -45,16 +45,16 @@ Kind: Confirm.
 
 Add a service by its exact short name only (as `sc query` shows it, at most 8 added, with `unravis-blackbox config set services.watch add <name>`), not by a name ending in `*` that matches many services (recommended; a `*` name could swell the lane past the 16-row cap).
 Blocks: how the add command checks a name ([P-01], [P-08]).
-Your answer: ____ (type A for exact names, or B to also allow `*`). Status: open.
+Your answer: A: add a service by its exact short name only, at most 8 added; IIS site names are a separate follow-up. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 If you do not answer: exact names only are built. Changing later costs a new build (a `*` name is a separate backlog item, BL-1008c).
 
 ## D-3 Write every reading, or only changes
 
 Kind: Confirm.
 
-Every reading (every 15 seconds) stores the state of every watched service, about 2.4 MB a day per server (my estimate, not measured yet; the default keep of 7 days and 2 GB is far above it), so a missing reading shows as a gap and never as a guessed state (recommended); the other way stores a row only when something changes plus one row a minute, which is smaller but cannot tell a gap from "no change".
+Every reading (every 15 seconds) stores the state of every watched service, about 2.8 MB a day per server (worked out on paper: about 12 services at about 40 bytes, 5,760 readings a day; not measured yet; the default keep of 7 days and 2 GB is far above it), so a missing reading shows as a gap and never as a guessed state (recommended); the other way stores a row only when something changes plus one row a minute, which is smaller but cannot tell a gap from "no change".
 Blocks: the shape of what is recorded and how it is read ([P-01], [P-04]).
-Your answer: ____ (type A for every reading, or B for changes only). Status: open.
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1).
 If you do not answer: every reading is built. Changing later costs a new build and an update on each Live server (you can also slow the readings with one setting, `config set host.services --every 60`, at no cost).
 
 ## D-4 Also record the stop code Windows gives when a service stops
@@ -71,7 +71,7 @@ When a service stops, Windows keeps one whole number, the exit code (0 means a n
 Recommendation: A, because it answers "did it crash".
 What you lose if you say B: a crash and a planned stop look the same in the lane, and the AI agent has to ask the Windows event log instead (slower, and not always possible).
 Blocks: whether the exit code is recorded, shown and described ([P-01], [P-04], [P-05]).
-Your answer: ____ (type A or B). Status: open.
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1).
 If you do not answer: A is built. Changing later costs a new build (and, to start recording it after the fact, an update on each Live server).
 
 ## D-5 May the AI agent see service names such as W3SVC?
@@ -88,7 +88,8 @@ Question: when the AI agent reads a server's recording straight from that server
 Recommendation: A, with a test that a recording holding a path or an account in a service name is dropped.
 What you lose if you say B: the AI agent cannot tell you which service stopped when it reads a server directly.
 Blocks: how the file reader and the Salt tool show service names ([P-07]).
-Your answer: ____ (type A or B). Status: open.
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1).
+Owner note with the answer (2026-12-23, verbatim): "But also, if possible, it's friendly. If the IIS site is shown, the actual name is difficult to identify. In that case, if we know that it's IIS, we can actually show the actual site name, which is stored in IIS itself, so the user will come to know easily, if possible. This is a pattern for IIS, but similarly for anything else." Not built by A; it needs its own item (a friendly name read from the service's own configuration, such as the IIS site name, kept to the same safe-name rule).
 If you do not answer: A is built. Changing later costs a new build; no recorded data changes.
 
 ## Waits for prototype (BL-1011 round, rc.85)

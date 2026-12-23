@@ -10,7 +10,7 @@
 // --out sends the command's stdout and stderr to a file; the waiting lines still go to the terminal.
 //
 //   PREPUSH_HEAVY_SLOTS      how many heavy commands may run at once on this PC (default 2; 0 turns the limit off)
-//   PREPUSH_HEAVY_WAIT_SECS  how long to wait for a slot (default 2700; 0 = no limit)
+//   PREPUSH_HEAVY_WAIT_SECS  how long to wait for a slot (default 5400: longer than a holder's own wait for the desktop lock plus its tests; 0 = no limit)
 //   PREPUSH_LOCK_STATE_DIR   lock folder, for tests
 //
 // Exit code: the command's own. NO_SLOT (76) means the command was never started (the wait ran out, the lock failed, or the caller is gone).
@@ -78,7 +78,7 @@ async function inner(marker, caller, out, command) {
 
 async function outer(hs, what, caller, out, command) {
   const slots = wholeNumber('PREPUSH_HEAVY_SLOTS', 2)
-  const limit = wholeNumber('PREPUSH_HEAVY_WAIT_SECS', 2700)
+  const limit = wholeNumber('PREPUSH_HEAVY_WAIT_SECS', 5400)
   if (slots === 0 || process.env.PREPUSH_HEAVY_SLOT_HELD) return direct(out, command)
   const state = process.env.PREPUSH_LOCK_STATE_DIR ? ['--state', process.env.PREPUSH_LOCK_STATE_DIR] : []
   const env = { ...process.env, PREPUSH_HEAVY_SLOT_HELD: '1', GOFLAGS: goFlags(process.env.GOFLAGS, slots) }

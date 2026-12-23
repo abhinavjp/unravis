@@ -13,7 +13,9 @@ export type SeriesPoint = [number, number, number, number, number?, number?]
 
 export interface SeriesLine { key: string; group: string; label: string; unit: string; points: SeriesPoint[] }
 /** partial: samples whose reading covered only part of what it sums (some network adapters, for example). Absent from an older server. */
-export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number }
+export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; unread?: string[] }
+/** A selected app pool or service with no figures in part of the window: the recorder's fixed word and in how many samples. */
+export interface SeriesTargetState { kind: string; name: string; state: string; samples: number }
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
 export interface SeriesMarker { t: string; kind: string; detail?: string }
@@ -21,6 +23,9 @@ export interface SeriesEventId { channel: number; eventId: number; level: number
 export interface SeriesDump { name: string; size: number; mtime: string; target?: string }
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
+  targetStates?: SeriesTargetState[];
+  /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
+  coveredFrom?: string; oldestSaved?: string; keepDays?: number;
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
   gaps: SeriesGap[];
   /** Runs of samples whose reading of the PC itself (CPU, memory, disk, network) was slow: those lines break across them, the other lines carry on. Absent from an older server. */
@@ -66,7 +71,10 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
   return {
     start: v.start, end: v.end, bucketSeconds: v.bucketSeconds, intervalSeconds: typeof v.intervalSeconds === 'number' ? v.intervalSeconds : 0,
     samples: v.samples, first: typeof v.first === 'string' ? v.first : undefined, last: typeof v.last === 'string' ? v.last : undefined,
+    coveredFrom: typeof v.coveredFrom === 'string' ? v.coveredFrom : undefined, oldestSaved: typeof v.oldestSaved === 'string' ? v.oldestSaved : undefined,
+    keepDays: typeof v.keepDays === 'number' && v.keepDays > 0 ? v.keepDays : undefined,
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
+    targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),
     dumps: (isArr(v.dumps) ? v.dumps : []).filter((d): d is SeriesDump => isObj(d) && typeof d.name === 'string' && typeof d.mtime === 'string' && typeof d.size === 'number'),
     state: isObj(v.state) && typeof v.state.label === 'string' ? { state: typeof v.state.state === 'string' ? v.state.state : '', label: v.state.label, detail: typeof v.state.detail === 'string' ? v.state.detail : '', tone: typeof v.state.tone === 'string' ? v.state.tone : '' } : undefined,
@@ -441,6 +449,7 @@ export function coverNote(c: SeriesGroupCover): string | null {
   // The SQL service's part has its own notes (sqlNote): its "partial" is a cut at the row limit, not adapters.
   if (c.group === SQL_DMV_GROUP) return null;
   if (c.read > 0) {
+    if (c.unread?.length) return 'could not read ' + c.unread.join(', ') + ' in some readings';
     const p = c.partial ?? 0;
     if (p <= 0) return null;
     return p === c.read ? 'every reading covered only part of what it adds up (for example some network adapters), so totals are low'
@@ -452,14 +461,18 @@ export function coverNote(c: SeriesGroupCover): string | null {
   return null;
 }
 
+const TARGET_STATE_WORDS: Record<string, string> = { 'not-running': 'not running', unavailable: 'could not be read', ambiguous: 'more than one process, so only the IIS figures were recorded' };
+/** Why a selected target has no figures for part of the window, in plain words. Never drawn as 0. */
+export function targetNote(t: SeriesTargetState, samples: number): string {
+  return (t.kind === 'appPool' ? 'App pool ' : 'Service ') + t.name + ': ' + (own(TARGET_STATE_WORDS, t.state) ?? 'not read')
+    + (t.samples >= samples ? ' in every reading' : ' in ' + t.samples + ' of ' + samples + ' readings');
+}
+
 /* ------------------------------------------------------------- windows */
 
 export type WindowPreset = '15m' | '1h' | '6h' | '24h' | '7d';
 export const PRESET_MS: Record<WindowPreset, number> = { '15m': 15 * 60_000, '1h': 3_600_000, '6h': 6 * 3_600_000, '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000 };
 export const PRESET_LABELS: Record<WindowPreset, string> = { '15m': 'Last 15 min', '1h': 'Last hour', '6h': 'Last 6 hours', '24h': 'Last 24 hours', '7d': 'Last 7 days' };
-/** The server reads at most 7 days at once. */
-export const MAX_SPAN_MS = PRESET_MS['7d'];
-
 /**
  * A preset window ending at the last recorded sample (not now: a stopped Blackbox still shows its last hours), never starting
  * before the first sample. Null when nothing was recorded.
@@ -492,6 +505,6 @@ export function alignedRequest(startMs: number, endMs: number, intervalSeconds: 
   const bucketSeconds = iv * Math.max(1, Math.ceil(spanS / max / iv));
   const step = bucketSeconds * 1000;
   const alignedEnd = Math.ceil(endMs / step) * step;
-  const points = Math.min(max, Math.floor(MAX_SPAN_MS / step), Math.max(1, Math.ceil((alignedEnd - startMs) / step)));
+  const points = Math.min(max, Math.max(1, Math.ceil((alignedEnd - startMs) / step)));
   return { startMs: alignedEnd - points * step, endMs: alignedEnd, points, bucketSeconds };
 }

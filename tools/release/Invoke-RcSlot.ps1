@@ -191,7 +191,7 @@ function Get-NoVisibleChangeReason { param([string]$LastRelease) return "Nothing
 
 function New-SlotResult {
     param([string]$Outcome, [string]$Reason, [string]$Rc = '', [string]$Previous = '', [string]$GSha = '', [string[]]$Carries = @())
-    return [pscustomobject]@{ Outcome = $Outcome; Reason = $Reason; Rc = $Rc; Previous = $Previous; GSha = $GSha; Carries = @($Carries); Again = $false }
+    return [pscustomobject]@{ Outcome = $Outcome; Reason = $Reason; Rc = $Rc; Previous = $Previous; GSha = $GSha; Carries = @($Carries); Again = $false; Contains = '' }
 }
 
 # Reads the release-lock answer (a gh api result). $null = free to go, else why not. Anything odd is a skip: never a guess that it is free.
@@ -239,7 +239,7 @@ function Get-SlotDecision {
     param([scriptblock[]]$Steps, [hashtable]$Ctx)
     foreach ($s in $Steps) {
         $r = @(& $s $Ctx) | Where-Object { $_ -and $_.PSObject.Properties['Outcome'] } | Select-Object -First 1
-        if ($r) { return [pscustomobject]@{ Go = $false; Outcome = $r.Outcome; Reason = $r.Reason } }
+        if ($r) { return [pscustomobject]@{ Go = $false; Outcome = $r.Outcome; Reason = $r.Reason; Contains = $(if ($r.PSObject.Properties['Contains']) { [string]$r.Contains } else { '' }) } }
     }
     return [pscustomobject]@{ Go = $true; Outcome = 'go'; Reason = 'all checks passed' }
 }
@@ -443,9 +443,27 @@ function Invoke-SlotHandOff {
         Save-LastOutput 'promote check' $chk
         if ($chk.Code -eq $script:PromoteNoNotesExit) { return (New-SlotResult 'skipped' (Get-NoVisibleChangeReason $prev) '' $prev $g) }
         if ($chk.Code -eq 5) { return (New-SlotResult 'skipped' ('a hold covers the project: ' + (Format-OneLine $chk.Last 200)) '' $prev $g) }
-        # The pre-flight prints this refusal inside a table whose cell is cut with '...' ("...docs/whatsnew/fragment..."), so match the part that always survives.
-        if ($chk.Code -eq 1 -and $Auto.AutoRoll -and @($chk.Tail | Where-Object { $_ -match "note file\(s\) are still waiting in docs/whatsnew/fragment" }).Count) { return (Invoke-NotesPr $wt $prev $g) }
-        if ($chk.Code -ne 0) { return (New-SlotResult 'failed' (Get-RunFailure 'promote check' $chk) '' $prev $g) }
+        # The pre-flight prints this refusal inside a table whose cell is cut with '...' after 72 characters, wherever that falls once the count has two digits, so match only the words before the path.
+        # Not when another row of the table fails too: the notes pull request takes the better part of an hour and that row would still refuse the commit after it.
+        $waiting = @($chk.Tail | Where-Object { $_ -match 'note file\(s\) are still waiting' })
+        $others = @($chk.Tail | Where-Object { $_ -match '^[^|]+\| FAIL ' -and $_ -notmatch 'note file\(s\) are still waiting' })
+        if ($chk.Code -eq 1 -and $Auto.AutoRoll -and $waiting.Count -and -not $others.Count) { return (Invoke-NotesPr $wt $prev $g) }
+        if ($chk.Code -ne 0) {
+            $why = if ($others.Count) { 'promote check: ' + (Format-OneLine (($others | ForEach-Object { $_ -replace '\s+', ' ' }) -join '; ') 400) } else { Get-RunFailure 'promote check' $chk }
+            if ($chk.Code -ne 1) { return (New-SlotResult 'failed' $why '' $prev $g) }
+            # Step-Scope asked the scope checks first, but the promote check's own can still refuse. Only such a refusal goes to the roll tool:
+            # on a moving develop it answers 'already rolled, wait', which would hide any other failure and check the same thing again.
+            # Every failing row must be about scope: another failure in the same table is not cured by a roll.
+            $scopeRow = '^(Requirements chain|Release scope)\s*\|\s*FAIL'
+            $notScope = @($others | Where-Object { $_ -notmatch $scopeRow })
+            $scope = @($chk.Tail | Where-Object { $_ -match "$scopeRow|requirements chain is broken|release scope is not reconciled|docs/ci/RELEASE-SCOPE\.md" })
+            if ($notScope.Count -or -not $scope.Count) { return (New-SlotResult 'failed' $why '' $prev $g) }
+            $next = if ($prev -match '-rc\.(\d+)$') { [long]$Matches[1] + 1 } else { 1 }
+            $no = Invoke-ScopeRoll $Ctx $next (New-Refusal 'failed' $why)
+            $res = New-SlotResult $no.Outcome $no.Reason '' $prev $g
+            if ($no.PSObject.Properties['Contains']) { $res.Contains = [string]$no.Contains }
+            return $res
+        }
     }
     $fArgs = @('tools/release/rc-cadence.mjs', 'freeze', '--sha', $g, '--previous', $prev, '--work-tree', $wt, '--repo', $script:Cfg.Repo, '--state-dir', $Auto.FactoryStateDir)
     if ($Ctx.ReleaseOnly) { $fArgs += '--release-only' }
@@ -527,6 +545,30 @@ function Wait-CoveredGreen {
         Wait-RcSeconds 60
     }
     return $false
+}
+
+# Waits (bounded) until the newest green develop commit contains $Sha (a scope roll this run just merged). Its notes may still be missing: the
+# next round writes them.
+function Wait-GreenWith {
+    param([string]$Tag, [string]$Sha, [string[]]$Refused = @())
+    $end = (Get-SlotNow).AddMinutes($script:GreenWaitMinutes)
+    while ((Test-ChainOpen) -and (Get-SlotNow) -lt $end) {
+        $p = @{ Tag = $Tag; GSha = ''; Refused = $Refused }
+        if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')).Code -eq 0 -and -not (Step-Green $p) -and (Test-GitAncestor $Sha $p.GSha) -eq $true) { return $true }
+        Wait-RcSeconds 60
+    }
+    return $false
+}
+
+# The merge commit of a pull request, or '' when GitHub cannot say.
+function Get-MergeSha {
+    param([string]$Pr)
+    if ($Pr -notmatch '^\d+$') { return '' }
+    $r = Invoke-RcGh @('pr', 'view', $Pr, '-R', $script:Cfg.Repo, '--json', 'mergeCommit')
+    if ($r.Code -ne 0) { return '' }
+    try { $s = [string](($r.Lines -join "`n") | ConvertFrom-Json -ErrorAction Stop).mergeCommit.oid } catch { return '' }
+    if ($s -match '^[0-9a-f]{40}$') { return $s }
+    return ''
 }
 
 # The run's own checks are old by the time a notes try starts (one wait is up to 45 minutes): may it still write or merge notes? $null = yes.
@@ -649,12 +691,20 @@ function Step-Scope {
     $gate = Invoke-RcNode @('tools/release/check-release-scope.mjs', '--target', "$next", '--ref', $c.GSha, '--base-ref', $c.Tag) $dir
     if ($gate.Code -eq 1) { return (Invoke-ScopeRoll $c $next (New-Refusal 'skipped' ("release scope is not reconciled: $($gate.Lines -join ' ')`n$preflight`n$reportNote"))) }
     if ($gate.Code -ne 0) { return (New-Refusal 'failed' ('release scope check could not judge: ' + ($gate.Lines -join ' '))) }
+    # The promotion's own requirements chain, read at the same commit. It used to be asked only after the notes pull request (over an hour in),
+    # and a tagged item outside the scope then failed the slot instead of being carried forward like every other scope gap (rc.99, 23 Dec 2026).
+    $chain = Invoke-RcNode @('tools/requirements/check.mjs', '--rc', "$next", '--ref', $c.GSha, '--files-from-ref', $c.GSha, '--only', 'S0,S1,S2,S4,S7') $dir
+    if ($chain.Code -eq 0) { return }
+    # Exit 1 is "broken" only with the checker's own verdict line: a node crash also exits 1.
+    if ($chain.Code -ne 1 -or -not @($chain.Lines | Where-Object { $_ -match 'scope check FAILED' }).Count) { return (New-Refusal 'failed' ('requirements chain could not judge: ' + (Format-OneLine (($chain.Lines | Select-Object -First 3) -join ' ') 300))) }
+    $broken = @($chain.Lines | Where-Object { $_ -match '^S\d+ ' })
+    return (Invoke-ScopeRoll $c $next (New-Refusal 'failed' ("requirements chain is broken for rc.${next}: $($broken.Count) problem(s): " + (Format-OneLine (($broken | Select-Object -First 3) -join '; ') 400))))
 }
 
 # Rolling scope (owner standing policy, 20 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT): when the scope gates refuse rc.N
 # and automatic rc is on, tools/release/rc-roll.mjs carries every unfinished non-blocker item forward to rc.(N+1) through ONE pull request
-# into develop that develop's required checks judge; it merges it when they pass (bounded wait). The gates are never weakened: the next slot
-# reads them again at a green develop commit that contains the roll. Designated blockers (Blocker: true) are never moved and still hold.
+# into develop that develop's required checks judge; it merges it when they pass (bounded wait). The gates are never weakened: the same run
+# (or the next slot, when its time is over) reads them all again at a green develop commit that contains the roll (Contains). Designated blockers (Blocker: true) are never moved and still hold.
 function Invoke-ScopeRoll {
     param($c, [long]$Next, $Refusal)
     $auto = $script:Auto
@@ -670,20 +720,28 @@ function Invoke-ScopeRoll {
     $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
     $j = $null
     try { $j = (@($r.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
-    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300))) }
+    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
     $pr = if ($j.PSObject.Properties['pr'] -and $j.pr) { " #$($j.pr)" } else { '' }
     $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
     switch ([string]$j.state) {
-        'merged' { return (New-Refusal 'skipped' "release scope rolled forward: pull request$pr merged ($moved item(s) carried to rc.$($Next + 1)); the next slot freezes at a green develop commit that contains it") }
-        'opened' { return (New-Refusal 'skipped' "release scope roll: pull request$pr opened ($moved item(s) to rc.$($Next + 1)); merged by the next slot once develop's required checks pass") }
-        'waiting' { return (New-Refusal 'busy' "release scope roll: pull request$pr waits for develop's required checks ($(Format-OneLine ([string]$j.reason) 120))") }
+        'merged' {
+            $no = New-Refusal 'skipped' "release scope rolled forward: pull request$pr merged ($moved item(s) carried to rc.$($Next + 1)); a green develop commit that contains it comes next`n$($Refusal.Reason)"
+            $no | Add-Member -NotePropertyName Contains -NotePropertyValue (Get-MergeSha ([string]$j.pr))
+            return $no
+        }
+        'opened' { return (New-Refusal 'skipped' "release scope roll: pull request$pr opened ($moved item(s) to rc.$($Next + 1)); merged by the next slot once develop's required checks pass`n$($Refusal.Reason)") }
+        'waiting' { return (New-Refusal 'busy' "release scope roll: pull request$pr waits for develop's required checks ($(Format-OneLine ([string]$j.reason) 120))`n$($Refusal.Reason)") }
         'clean' {
             $tip = [string]$j.tip
-            if ($tip -and $tip -ne $c.GSha) { return (New-Refusal 'skipped' "release scope is already rolled on develop $(Get-ShortSha $tip); waiting for a green develop run that contains it (newest green: $(Get-ShortSha $c.GSha))`n$($Refusal.Reason)") }
+            if ($tip -and $tip -ne $c.GSha) {
+                $no = New-Refusal 'skipped' "release scope is already rolled on develop $(Get-ShortSha $tip); waiting for a green develop run that contains it (newest green: $(Get-ShortSha $c.GSha))`n$($Refusal.Reason)"
+                $no | Add-Member -NotePropertyName Contains -NotePropertyValue $tip
+                return $no
+            }
             return $Refusal
         }
         'blocked' { return (New-Refusal 'skipped' ("designated release blockers hold rc.${Next}: " + (Format-OneLine ([string]$j.reason) 300) + "`n$($Refusal.Reason)")) }
-        default { return (New-Refusal 'failed' ("rolling scope $($j.state): " + (Format-OneLine ([string]$j.reason) 300))) }
+        default { return (New-Refusal 'failed' ("rolling scope $($j.state): " + (Format-OneLine ([string]$j.reason) 300) + "`n$($Refusal.Reason)")) }
     }
 }
 
@@ -982,18 +1040,22 @@ function Invoke-SlotRun {
                     $res = @(& $Act $ctx) | Select-Object -Last 1
                 } else {
                     $res = New-SlotResult $d.Outcome $d.Reason '' $ctx.Tag $ctx.GSha
+                    $res.Contains = $d.Contains
                 }
             } catch {
                 $res = New-SlotResult 'failed' ('error: ' + $_.Exception.Message) '' $ctx.Tag $ctx.GSha
             }
             # Go on in the same run, with every check from the start: with the newest green commit when the older covered one was refused, or
-            # with the commit that now holds the merged notes. Anything else ends the run; the next one resumes from what is on GitHub.
+            # with the commit that now holds the merged notes or the merged scope roll. Anything else ends the run; the next one resumes from what is on GitHub.
             if ($round -ge $script:RoundLimit) { break }
             $refused = $ctx.Older -and $res.Outcome -in 'skipped', 'failed'
             if (-not $refused) {
-                if ($Cfg.DryRun -or -not ($res.PSObject.Properties['Again'] -and $res.Again)) { break }
+                $rolled = if ($res.PSObject.Properties['Contains']) { [string]$res.Contains } else { '' }
+                if ($Cfg.DryRun -or -not ($rolled -or ($res.PSObject.Properties['Again'] -and $res.Again))) { break }
+                # The commit just judged lacks the roll: as an older covered commit it must not be offered again, or the wait never sees the roll.
+                if ($rolled) { $ctx.Refused = @($ctx.Refused) + $ctx.GSha; if (-not (Wait-GreenWith $ctx.Tag $rolled $ctx.Refused)) { break } }
+                elseif (-not (Wait-CoveredGreen $ctx.Tag $ctx.Refused)) { break }
             }
-            if (-not $refused -and -not (Wait-CoveredGreen $ctx.Tag $ctx.Refused)) { break }
             if ($auto -and -not (Get-AutoConfig $Cfg.StateDir).Enabled) { break }
             if (-not $Cfg.DryRun) { Add-SlotLog -Dir $Cfg.StateDir -Outcome $res.Outcome -Reason $res.Reason }
             $no = @($ctx.Refused) + $(if ($refused) { $ctx.GSha })
