@@ -432,6 +432,21 @@ function Read-SettledPromotionHead([scriptblock]$Read, [string]$Expected, [int]$
     return $got
 }
 
+# Promote-Develop.ps1: which jobs of a finished ci.yml run stopped it, when EVERY one of them was cut off by its own time limit (BL-1299).
+# Returns their names, or nothing. `build` only sums up the others, so it is left out. One job that failed a check, was cancelled by a
+# person, or whose reason cannot be read makes the answer nothing: the run counts as failed. ReadMessages gets a job id and gives the
+# messages GitHub keeps for that job. GitHub reports a job cut off by its limit as 'cancelled', so the message is what tells them apart.
+function Get-TimeLimitCuts([object[]]$Jobs, [scriptblock]$ReadMessages) {
+    $bad = @($Jobs | Where-Object { $_.name -ne 'build' -and $_.conclusion -notin @('success', 'skipped') })
+    foreach ($j in $bad) {
+        if ($j.conclusion -notin @('cancelled', 'timed_out')) { return }
+        if (@($j.steps | Where-Object { $_.conclusion -eq 'failure' }).Count) { return }
+        $said = try { @(& $ReadMessages $j.databaseId) -join "`n" } catch { '' }
+        if ($said -notmatch 'exceeded the maximum execution time') { return }
+    }
+    $bad | ForEach-Object { $_.name }
+}
+
 # Promote-Develop.ps1: the head the script built and checked is the only head it may merge. Throws when the pull request head
 # (headRefOid) is not the expected one, so a commit pushed to promote/* during the CI wait is never merged unseen.
 function Assert-PromotionHead([string]$Expected, [string]$Actual, [string]$Branch) {

@@ -805,6 +805,20 @@ try {
     Assert-That 'promote head: a head that stays different is read 3 times and then refused' ($rdCnt.n -eq 3 -and (Get-ThrownMessage { Assert-PromotionHead $sha40 $stuck 'promote/aaaaaaa' }) -match 'Someone pushed') "$($rdCnt.n) $stuck"
     Assert-That 'promote head: the wait loop reads through Read-SettledPromotionHead' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1')) -match 'Read-SettledPromotionHead \{ Invoke-Gh pr view')
 
+    # BL-1299: only a run stopped by nothing but time limits may be run once more.
+    $limit = 'The job has exceeded the maximum execution time of 12m0s'
+    function J($name, $conclusion, $id = 1, $step = 'cancelled') { [pscustomobject]@{ name = $name; conclusion = $conclusion; databaseId = $id; steps = @([pscustomobject]@{ conclusion = $step }) } }
+    $says = { param($id) if ($id -eq 1) { $limit; 'The operation was canceled.' } elseif ($id -eq 3) { throw 'gh failed' } else { 'The operation was canceled.' } }
+    $sum = J 'build' 'failure' 9 'failure'
+    $cuts = { param($jobs) @(Get-TimeLimitCuts $jobs $says) -join ',' }
+    Assert-That 'BL-1299 promote: a run stopped only by a time limit names that job (rc.100, 23 Dec)' ((& $cuts @((J 'web' 'success'), (J 'lint' 'skipped'), (J 'go-tests (3/4)' 'cancelled'), $sum)) -eq 'go-tests (3/4)')
+    Assert-That 'BL-1299 promote: one job that failed a check means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled'), (J 'web' 'failure' 1 'failure'), $sum)) -eq '')
+    Assert-That 'BL-1299 promote: a failed step inside the cut job means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled' 1 'failure'), $sum)) -eq '')
+    Assert-That 'BL-1299 promote: a job cancelled by a person means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled'), (J 'web' 'cancelled' 2), $sum)) -eq '')
+    Assert-That 'BL-1299 promote: a reason that cannot be read means no second run' ((& $cuts @((J 'web' 'cancelled' 3), $sum)) -eq '')
+    Assert-That 'BL-1299 promote: only build failing means no second run' ((& $cuts @((J 'web' 'success'), $sum)) -eq '')
+    Assert-That 'BL-1299 promote: asked for once, on the first attempt, and build is judged again' ($pd -match '\$runs\[0\]\.attempt -eq 1 -and -not \$rerunId' -and ([regex]::Matches($pd, 'run rerun')).Count -eq 1 -and $pd -match '(?s)run rerun.*?continue\s')
+
     # New-ToolWorktree: a build that fails leaves no registered worktree behind (Make-Keys, Set-Control and Refresh-Feed call it).
     $tw = Join-Path $root 'toolwt'
     New-Item -ItemType Directory -Path (Join-Path $tw 'tools/release/sigtool') -Force | Out-Null
