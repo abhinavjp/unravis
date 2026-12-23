@@ -24,6 +24,7 @@
   "diskCpu": "Disks and processor detail",
   "memPressure": "Memory pressure",
   "vm": "Virtual machine",
+  "services": "Windows services",
   "tcp": "Network (TCP)",
   "events": "Windows events",
   "redis": "Redis",

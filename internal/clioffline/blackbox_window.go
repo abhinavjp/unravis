@@ -100,6 +100,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"aspnet":        func(s *blackbox.Sample) bool { return s.ASPNET != nil },
 	"memPressure":   func(s *blackbox.Sample) bool { return s.MemPressure != nil },
 	"vm":            func(s *blackbox.Sample) bool { return s.VM != nil },
+	"services":      func(s *blackbox.Sample) bool { return s.Services != nil },
 	"dumps":         func(s *blackbox.Sample) bool { return s.Dumps != nil },
 	"sqlLog":        func(s *blackbox.Sample) bool { return s.SQLLog != nil },
 	"extraCounters": func(s *blackbox.Sample) bool { return s.ExtraCounters != nil },

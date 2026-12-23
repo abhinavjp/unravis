@@ -100,6 +100,8 @@ type groupBudget struct {
 // The comment beside each row is the measured figure on the day the row was set
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
+	// 16 watched services out of a 200-service listing; the Windows enumeration itself is not in this figure
+	"services": {maxBytesPerRound: 100000, maxAllocsPerRound: 600, fake: "in-memory listing of 200 services, 20 of them watched by default"},
 	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
 	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
 	// measured 2897 B, 44 allocs
@@ -467,6 +469,18 @@ func newPGEnv(t *testing.T) *pgEnv {
 		return bbredis.NewClient(newPGRedisConn(), timeout), nil
 	}
 	t.Cleanup(func() { redisDial = oldDial })
+
+	// services: the production group over a fixed listing.
+	rows := make([]serviceRow, 200)
+	for i := range rows {
+		rows[i] = serviceRow{Name: fmt.Sprintf("Svc%03d", i), State: 4, PID: uint32(100 + i)} //nolint:gosec // small test numbers
+		if i < 20 {
+			rows[i].Name = fmt.Sprintf("MSSQL$I%02d", i)
+		}
+	}
+	oldList := listServiceRows
+	listServiceRows = func() ([]serviceRow, error) { return rows, nil }
+	t.Cleanup(func() { listServiceRows = oldList })
 
 	// mongo: the production group over a fake session that answers with the M3 fixtures (2000 connections, 40 members).
 	pgMongoSeams(t)

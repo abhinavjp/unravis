@@ -799,6 +799,48 @@
       "gaps": []
     },
     {
+      "collection": "group:services",
+      "group": "services",
+      "id": "group:services",
+      "kind": "group",
+      "title": "State of the IIS, SQL Server, Redis, MongoDB and Unravis services",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "host.services",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "group:sqlHost",
       "group": "sqlHost",
       "id": "group:sqlHost",

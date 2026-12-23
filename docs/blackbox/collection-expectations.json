@@ -11,6 +11,7 @@
           "group:memPressure",
           "group:tcp",
           "group:vm",
+          "group:services",
           "group:extraCounters"
         ]
       },

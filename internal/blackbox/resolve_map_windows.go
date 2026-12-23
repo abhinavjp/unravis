@@ -103,16 +103,29 @@ func enumW3WPObjectItems() ([]string, error) {
 	return out, nil
 }
 
-// enumServiceProcs lists RUNNING win32 services with their PIDs via
-// EnumServicesStatusEx (winenv_windows.go pattern). Only names and PIDs are
-// read — never binary paths or command lines.
+// enumServiceProcs lists RUNNING win32 services with their PIDs. Only names and PIDs are read — never binary paths or
+// command lines.
 func enumServiceProcs() ([]svcProc, error) {
-	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
+	var out []svcProc
+	err := enumServiceRows(func(r serviceRow) {
+		if r.State == windows.SERVICE_RUNNING && r.PID != 0 {
+			out = append(out, svcProc{name: r.Name, pid: r.PID})
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+// enumServiceRows visits every win32 service with its state and process id via EnumServicesStatusEx (winenv_windows.go
+// pattern).
+func enumServiceRows(visit func(serviceRow)) error {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
+	if err != nil {
+		return err
+	}
 	defer windows.CloseServiceHandle(m)
-	var out []svcProc
 	var resume uint32
 	buf := make([]byte, 64<<10)
 	for {
@@ -120,22 +133,29 @@ func enumServiceProcs() ([]svcProc, error) {
 		err := windows.EnumServicesStatusEx(m, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32,
 			windows.SERVICE_STATE_ALL, &buf[0], uint32(len(buf)), &needed, &returned, &resume, nil)
 		if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
-			return nil, err
+			return err
 		}
 		if returned > 0 {
 			entries := unsafe.Slice((*windows.ENUM_SERVICE_STATUS_PROCESS)(unsafe.Pointer(&buf[0])), int(returned))
 			for _, e := range entries {
-				if e.ServiceStatusProcess.CurrentState == windows.SERVICE_RUNNING && e.ServiceStatusProcess.ProcessId != 0 {
-					out = append(out, svcProc{name: windows.UTF16PtrToString(e.ServiceName), pid: e.ServiceStatusProcess.ProcessId})
-				}
+				visit(serviceRow{Name: windows.UTF16PtrToString(e.ServiceName), State: int(e.ServiceStatusProcess.CurrentState), PID: e.ServiceStatusProcess.ProcessId, ExitCode: e.ServiceStatusProcess.Win32ExitCode})
 			}
 		}
 		runtime.KeepAlive(buf)
 		if err == nil {
-			return out, nil
+			return nil
 		}
 		if returned == 0 && needed > uint32(len(buf)) {
 			buf = make([]byte, needed) // buffer too small for even one entry
 		}
 	}
+}
+
+// osServiceRows is the Windows reader of the services group.
+func osServiceRows() ([]serviceRow, error) {
+	var out []serviceRow
+	if err := enumServiceRows(func(r serviceRow) { out = append(out, r) }); err != nil {
+		return nil, errServicesUnread
+	}
+	return out, nil
 }
