@@ -52,6 +52,7 @@
       </tbody>
     </table>
   </div>
+  <p class="incomplete-note">The same list from a command line: unravis audit requests --result-id ID --state incomplete --order oldest (or --state pending), where ID is what unravis audit compare prints. For an AI client: audit_get_requests.</p>
   {#if totals.invalid}<p class="incomplete-note">{formatCount(totals.invalid)} unusable {totals.invalid === 1 ? 'row is' : 'rows are'} left out of every share above.</p>{/if}
 </section>
 {/if}
