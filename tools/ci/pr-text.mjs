@@ -2,7 +2,7 @@
 // Run (repo root):
 //   node tools/ci/pr-text.mjs --base origin/develop [--head HEAD] [--title <text> | --title-file <file>] [--pr-body-file <file>]
 //   node tools/ci/pr-text.mjs --base origin/develop --outline     prints the sections this change needs in its pull request text
-// Exit 0 = fine, 1 = something to answer (listed), 2 = a check could not run.
+// Exit 0 = fine, 1 = something to answer (listed), 2 = a check could not run. The outline exits 1 only for a gap that no text can answer.
 //
 // Why (docs/ci/PR-TEXT.md): between 16 and 23 Dec 2026, 44 of 98 red fast gates on pull requests failed one of these checks, half of
 // them for a missing sentence in the description. The checks ran one after another and stopped at the first problem, so a description
@@ -81,7 +81,7 @@ export async function main(argv, { run = node, log = console.log } = {}) {
   return exitCode(results);
 }
 
-/** Before a pull request exists: run the text checks against an empty description, so each one says what it will ask for. Never fails on a gap. */
+/** Before a pull request exists: run the text checks against an empty description, so each one says what it will ask for. Never fails on a gap in the text. */
 async function outline(opts, run, log) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'unravis-pr-text-'));
   try {
@@ -91,7 +91,10 @@ async function outline(opts, run, log) {
     const need = results.filter((r) => r.code === 1), broken = results.filter((r) => r.code > 1);
     log(need.length ? `The pull request text must answer: ${need.map((r) => r.name).join('; ')}` : 'The pull request text needs no extra section.');
     for (const r of [...need, ...broken]) log(`--- ${r.name}${r.code > 1 ? ' (could not run)' : ''}\n${r.out.trim()}`);
-    return broken.length ? 2 : 0;
+    // R1 to R4 and R6 judge the change itself (a collector without its matrix row, for example), so no text can answer them: that is a failure now.
+    const change = need.filter((r) => /^R(?!5)\d: FAIL/m.test(r.out));
+    if (change.length) log('The blackbox matrix rules marked FAIL above (other than R5) are about the change, not the text. Fix them before the push.');
+    return broken.length ? 2 : change.length ? 1 : 0;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
