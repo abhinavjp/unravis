@@ -280,6 +280,10 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     assert.equal(sh(origin, 'rev-parse', 'develop'), sh(repo, 'rev-parse', 'develop'), 'develop is untouched: nothing merged');
     const effort = measureEffort(state, NOW + 180_000, 7, iso);
     assert.equal(effort.product.jobs, 1, 'the isolated implement job counts as product effort');
+    // A dry run does no full isolation check, so it looks at the links itself before it reads the worker's records.
+    const dry = (links) => replenish({ root: repo, env, run, now: NOW + 180_000, pulls: [], links, submit, readUsageFacts: freshUsage });
+    assert.equal((await dry(() => null)).share.product?.jobs, 1);
+    assert.notEqual((await dry(() => 'links are open')).share?.product?.jobs, 1, 'the outbox is not read while links are open');
   } finally { cleanUp(tmp); }
 });
 
@@ -308,6 +312,17 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
         sh(ws, 'reset', '-q', '--hard', sh(ws, 'commit-tree', tree, '-p', 'HEAD', '-p', 'origin/develop', '-m', 'merge')); }, /merge commit/u],
       [(ws) => { fs.writeFileSync(path.join(ws, 'conf.go'), '++ apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'plus'); }, /secret/u],
       [(ws) => { fs.writeFileSync(path.join(ws, 'x.bin'), Buffer.from([0, 1, 2, 0])); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'bin'); }, /binary file/u],
+      // Second review of 24 Dec 2026: other names for a blocked path, text the pattern cannot read, and what travels besides the files.
+      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},CLAUDE~1/settings.local.json`); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path \(CLAUDE~1/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'web/.claude/settings.json')), { recursive: true }); fs.writeFileSync(path.join(ws, 'web/.claude/settings.json'), '{}\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path \(web\/\.claude/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'web/CLAUDE.md')), { recursive: true }); fs.writeFileSync(path.join(ws, 'web/CLAUDE.md'), 'x\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path \(web\/CLAUDE\.md/u],
+      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `120000,${blob},link`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
+      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `160000,${sh(ws, 'rev-parse', 'HEAD')},sub`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'u16.txt')), { recursive: true }); fs.writeFileSync(path.join(ws, 'u16.txt'), Buffer.concat([Buffer.from('x\n'.repeat(5000)), Buffer.from('sk-abcdefghijklmnop1234\n', 'utf16le')])); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /binary file/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'long.txt')), { recursive: true }); fs.writeFileSync(path.join(ws, 'long.txt'), 'eyJ-'.repeat(20_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /line too long/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'big.txt')), { recursive: true }); fs.writeFileSync(path.join(ws, 'big.txt'), 'plain text\n'.repeat(110_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /over 1 MiB/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'b.txt')), { recursive: true }); fs.writeFileSync(path.join(ws, 'b.txt'), 'b\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'use sk-abcdefghijklmnop1234'); }, /secret/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'sk-abcdefghijklmnop1234.txt')), { recursive: true }); fs.writeFileSync(path.join(ws, 'sk-abcdefghijklmnop1234.txt'), 'b\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /secret/u],
     ];
     let n = 0;
     for (const [work, reason] of cases) {
