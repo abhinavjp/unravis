@@ -3,6 +3,8 @@ import { SAVED_FILE_TEXT } from './copy/savedFileCopy';
 // RV-DAT-1 (W-13): the saved MongoDB connections file fails closed. When the server cannot read it, it answers the code below, and this is
 // the only case where the page offers "Set aside and start a new list" instead of "Try again".
 export const SAVED_FILE_DAMAGED = 'saved-file-damaged';
+/** BL-729: the list was written by a newer Unravis. It is not damaged: show the server's sentence and offer no set-aside. */
+export const SAVED_FILE_NEWER = 'saved-file-newer';
 /** The server refused to set aside a file that reads fine. */
 export const SAVED_FILE_NOT_DAMAGED = 'saved-file-not-damaged';
 /** Three damaged files are already kept; the server refuses a fourth and says how to make room. */
@@ -12,6 +14,8 @@ const codeOf = (cause: unknown): string => (cause !== null && typeof cause === '
 const statusOf = (cause: unknown): number => (cause !== null && typeof cause === 'object' && typeof (cause as { status?: unknown }).status === 'number' ? (cause as { status: number }).status : 0);
 
 export const isSavedFileDamaged = (cause: unknown): boolean => codeOf(cause) === SAVED_FILE_DAMAGED;
+
+export const newerNote = (cause: unknown): string => (codeOf(cause) === SAVED_FILE_NEWER && cause instanceof Error ? cause.message : '');
 
 /** The server's own sentence for a damaged list (it names the real folder), and whether the list is the whole PC's (reason "shared"). */
 export function damagedInfo(cause: unknown): { detail: string; shared: boolean } {

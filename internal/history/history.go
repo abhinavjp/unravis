@@ -28,7 +28,9 @@ const (
 var (
 	ErrUnavailable = errors.New("encrypted connection history is unavailable")
 	ErrCorrupt     = errors.New("saved connection history could not be read")
-	ErrNotFound    = errors.New("saved connection was not found")
+	// ErrNewer is a file written by a newer Unravis (BL-729). It is not damaged, so it is never set aside: it is left for the newer copy.
+	ErrNewer    = errors.New("saved connection history was written by a newer Unravis")
+	ErrNotFound = errors.New("saved connection was not found")
 	// ErrFull means MaxRecords connections are already saved and this one is new. Nothing is removed to make room: a saved password is the
 	// owner's to forget.
 	ErrFull = errors.New("the list of saved connections is full")
@@ -402,6 +404,16 @@ func (s *Service) load() (vault, error) {
 	return s.readLocked()
 }
 
+// newerFormat says whether a list this build cannot accept was written by a newer one: whole JSON with a higher version number, or with a
+// field this build does not know. The bytes already passed the sealer, so they are what some Unravis wrote, not noise.
+func newerFormat(plain []byte, strict error) bool {
+	var head struct{ Version int }
+	if json.Unmarshal(plain, &head) != nil {
+		return false
+	}
+	return head.Version > 1 || (head.Version == 1 && strict != nil && strings.HasPrefix(strict.Error(), "json: unknown field "))
+}
+
 func (s *Service) mutate(change func(*vault) error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -451,7 +463,10 @@ func (s *Service) readLocked() (vault, error) {
 	var v vault
 	decoder := json.NewDecoder(bytes.NewReader(plain))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&v) != nil || v.Version != 1 || v.Records == nil || len(v.Records) > MaxRecords {
+	if err := decoder.Decode(&v); err != nil || v.Version != 1 || v.Records == nil || len(v.Records) > MaxRecords {
+		if newerFormat(plain, err) {
+			return vault{}, ErrNewer
+		}
 		return vault{}, ErrCorrupt
 	}
 	var extra any
