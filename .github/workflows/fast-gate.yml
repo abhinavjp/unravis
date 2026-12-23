@@ -415,6 +415,9 @@ jobs:
     # The self-tests of the CI tools and the action-pin check: Node only, so they run beside the Go jobs and not in front of them.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # the current pull request text (docs/ci/PR-TEXT.md)
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -446,16 +449,33 @@ jobs:
           target="$(node -e "const s=require('./docs/requirements/rc-scope.json'); console.log(Math.max(...Object.keys(s).filter(k=>/^rc\.\d+$/.test(k)).map(k=>+k.slice(3))))")"
           node tools/release/rc-status.mjs --target "$target" --ref HEAD --summary >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Read the pull request text
+        # docs/ci/PR-TEXT.md. The event keeps the text from when the run was made, so a re-run after an edited description would fail again
+        # until somebody pushed a commit. This reads the text as it is now; if GitHub does not answer, the text of the event is used.
+        # Title and body go through env and files, never into the script text.
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+          EVENT_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          if ! { gh api "$pr" --jq .title > "$RUNNER_TEMP/pr-title.txt" && gh api "$pr" --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"; }; then
+            echo "::warning::could not read the pull request text now; using the text from the event"
+            printf '%s' "$EVENT_TITLE" > "$RUNNER_TEMP/pr-title.txt"
+            printf '%s' "$EVENT_BODY" > "$RUNNER_TEMP/pr-body.md"
+          fi
+
       - name: Completeness (pull requests)
         # docs/ci/COMPLETENESS-GATES.md. The pull request text and labels come through env, never into the script text.
         # The baseline ratchet runs on every event against the first parent (the develop tip); the label gate-change lets it grow.
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
           PR_LABELS: ${{ toJson(github.event.pull_request.labels) }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
             node tools/completeness/check.mjs --mode pr --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/pr-body.md"
           fi
           if printf '%s' "$PR_LABELS" | grep -Eq '"name":[[:space:]]*"gate-change"'; then
@@ -463,37 +483,23 @@ jobs:
           fi
           node tools/completeness/check.mjs --check-baseline --base HEAD^1
 
-      - name: Parity (UI change needs CLI, MCP and Code mode)
-        # docs/ci/COMPLETENESS-GATES.md, "Parity". A pull request that changes web/src needs a "## Parity" section in its body.
-        # The body comes through env, never into the script text.
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-pr-backlog-id.mjs --base HEAD^1 --head HEAD --title "$PR_TITLE" --pr-body-file "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-blackbox-matrix.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-blackbox-expectations.mjs --base HEAD^1 --head HEAD
-            node tools/ci/check-parity-answer.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-            node tools/ci/check-fidelity-attest.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-            node tools/requirements/check-approved-edits.mjs --base HEAD^1 --head HEAD --pr-body-file "$RUNNER_TEMP/parity-body.md"
-          fi
+      - name: Pull request text (backlog id, reuse map, parity, attestation, owner citation)
+        # tools/ci/pr-text.mjs runs every check that reads the pull request text and lists all problems at once (docs/ci/PR-TEXT.md).
+        # The checks themselves: docs/ci/COMPLETENESS-GATES.md, docs/blackbox/COLLECTION-MATRIX-CHECK.md, docs/ci/THREAD-GATE.md.
+        if: ${{ github.event_name == 'pull_request' }}
+        run: node tools/ci/pr-text.mjs --base HEAD^1 --head HEAD --title-file "$RUNNER_TEMP/pr-title.txt" --pr-body-file "$RUNNER_TEMP/pr-body.md"
 
       - name: Factory routing (product code needs a work item)
         # tools/factory/check-routing.mjs. Warns until the date in tools/factory/routing.json, then fails. A waiver is a line
         # "no-factory: <reason>" in the pull request body. The text comes through env, never into the script text.
         # --auto-start: in CI, compute the item name in memory and pass (no file written) so a cloud-pushed PR passes.
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
           HEAD_REF: ${{ github.head_ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
-            printf '%s' "$PR_BODY" > "$RUNNER_TEMP/routing-body.md"
-            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/routing-body.md" --auto-start
+            node tools/factory/check-routing.mjs --base HEAD^1 --head HEAD --branch "$HEAD_REF" --pr "$PR_NUMBER" --pr-body-file "$RUNNER_TEMP/pr-body.md" --auto-start
           fi
 
       - name: Checks that always run (tests of the CI tools, action pins)

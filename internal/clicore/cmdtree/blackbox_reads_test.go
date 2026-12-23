@@ -89,9 +89,10 @@ func newBBDash() *bbDash {
 		"dumps":      []any{map[string]any{"name": "a.dmp", "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": "w3wp"}},
 		"gaps":       []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": "stopped"}},
 		"hostBreaks": []any{},
-		"markers":    []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": "restart", "detail": "ubk-PLANTEDSECRET"}},
-		"read":       map[string]any{"files": 3, "samples": 360, "torn": 0},
-		"state":      map[string]any{"state": "running", "label": "Running"},
+		"markers": []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": "restart", "detail": "ubk-PLANTEDSECRET"},
+			map[string]any{"t": "2026-12-01T10:06:00Z", "kind": "restart", "detail": "after-crash"}},
+		"read":  map[string]any{"files": 3, "samples": 360, "torn": 0},
+		"state": map[string]any{"state": "running", "label": "Running"},
 	}
 	return d
 }
@@ -267,7 +268,7 @@ func TestBlackboxEventsReads(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart"} {
+	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart", "MEANING", "The earlier run did not stop cleanly"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
 		}

@@ -139,9 +139,9 @@ export function realContext(env = process.env) {
   // The commit the runtime's working tree is at, and the develop commit last fetched into it: they differ when a fetch ran but the
   // checkout did not move, and then the work items read from the tree are older than the fetch time says.
   ctx.runtimeShas = async () => {
-    // The runtime is checked out detached at FETCH_HEAD (develop): the two are compared directly. --short verifies one rev at a time.
+    // The runtime is checked out detached at origin/develop (FETCH_HEAD can point elsewhere): the two are compared directly. --short verifies one rev at a time.
     const sha = async (rev) => (await run('git', ['-C', ctx.runtimeDir, 'rev-parse', '--short=9', rev])).trim();
-    return { head: await sha('HEAD'), develop: await sha('FETCH_HEAD') };
+    return { head: await sha('HEAD'), develop: await sha('refs/remotes/origin/develop') };
   };
   ctx.developFetchedAt = async () => { try { return mtime((await run('git', ['-C', path.join(factoryDir, 'runtime'), 'rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD'])).trim()); } catch { return null; } };
   ctx.listProcesses = async () => {

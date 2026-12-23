@@ -30,6 +30,16 @@
  "reads": [
   {
    "paths": [
+    "web/src/lib/blackboxHappened.ts",
+    "web/src/lib/blackboxSeries.ts"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "why": "internal/blackbox/marker_words_test.go keeps the CLI and AI tool words for recorder notes equal to the screen words"
+  },
+  {
+   "paths": [
     "web/tests/fixtures/blackbox-range-parts.json"
    ],
    "dirs": [
