@@ -604,3 +604,19 @@ func seriesWithProviders(t *testing.T) bbSeriesAnswer {
 	}
 	return buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(10 * time.Minute)}, 60)
 }
+
+// BL-1173: a window whose only Redis blocks say the server could not be read names redis in notRead; one good block clears it.
+func TestBL1173SeriesNamesAServerThatCouldNotBeRead(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	bad := blackbox.Sample{T: at.Add(time.Minute), Redis: &blackbox.RedisGroup{State: blackbox.RedisPasswordRefused}}
+	good := blackbox.Sample{T: at.Add(2 * time.Minute), Redis: &blackbox.RedisGroup{State: blackbox.RedisOK}}
+	build := func(s ...blackbox.Sample) []string {
+		return buildBBSeriesShape(blackbox.Manifest{}, s, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at, End: at.Add(time.Hour)}, 100, false, false).NotRead
+	}
+	if got := build(bad); len(got) != 1 || got[0] != "redis" {
+		t.Fatalf("notRead = %v, want redis", got)
+	}
+	if got := build(bad, good); len(got) != 0 {
+		t.Fatalf("notRead = %v after a good read, want none", got)
+	}
+}

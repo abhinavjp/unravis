@@ -1,4 +1,4 @@
-// schema_sha256: 942776f08dba2e8b9dcd79e39af022c9c1e61074fee2666693cfb0ae15aa2e2c
+// schema_sha256: a1c04c8ec158b162c264910d5fd01367e209406ecdcbe92f44a29aa4807ff708
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -7824,10 +7824,12 @@ declare namespace unravis {
    * insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason, say, serviceState
    * (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard,
    * everything, deep or unknown) are the shared SQL coverage state. kinds[] {kind, state, stateReason,
-   * say}, present only while the SQL service is not working, breaks that state down per SQL kind (for
-   * example blocking, qhash) for the seven kinds this tool always knows are recorded; it never claims a
-   * kind is observed or has no data, because this tool reads no per-kind row count. sql is the SQL
-   * rights verdict: verdict is ready, too-many-rights (the SQL login holds more rights than the recorder
+   * say} breaks that state down per SQL kind (for example blocking, qhash): the seven kinds this tool
+   * always knows are recorded, plus every optional kind with rows in the window (observed). An optional
+   * kind with no rows is left out, because this tool cannot see the server's profile; a kind with no
+   * rows in a cut read is stale_or_failed, never no_data. A redis or mongo row whose only samples say
+   * the server could not be read is recorded false, and its reason says so. sql is the SQL rights
+   * verdict: verdict is ready, too-many-rights (the SQL login holds more rights than the recorder
    * accepts, so it stopped), needs-grant (a right is missing), denied (SQL was refused for another or
    * unknown cause), not-installed (no SQL service, or SQL is not on) or not-reported (this recorder does
    * not tell: a remote recorder shows only four SQL fields; run unravis-blackbox sql-status --json on
