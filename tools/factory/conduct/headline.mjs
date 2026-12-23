@@ -6,7 +6,7 @@ import path from 'node:path';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE;
 export const WINDOW = 3 * HOUR; // Local checks looked at.
-export const LIMITS = { waitSecs: 600, waitShare: 0.25, minRuns: 2, cpuPct: 85, freeRamGB: 6, queuedMs: 15 * MINUTE, idleMs: 24 * HOUR, slotMs: 3 * HOUR };
+export const LIMITS = { waitSecs: 600, waitShare: 0.25, minRuns: 2, cpuPct: 85, freeRamGB: 6, queuedMs: 15 * MINUTE, idleMs: 24 * HOUR, readyMs: 2 * HOUR, slotMs: 3 * HOUR };
 const RED = new Set(['failure', 'timed_out', 'startup_failure']);
 const lower = (value) => String(value ?? '').toLowerCase();
 const short = (value, max = 160) => String(value ?? '').replace(/\s+/gu, ' ').trim().slice(0, max);
@@ -100,17 +100,25 @@ export function machineLoad(dir, now) {
   } catch { return null; }
 }
 
-/** Open pull requests to develop that wait for somebody: red, or no change for a day. */
-export function stuckPulls(pulls, now) {
+// Pull requests registered for the merge without AI (watchdog/merge-when-green.mjs), as "<number>-<first 9 of the commit>".
+function registeredMerges(dir) {
+  try { return new Set(fs.readdirSync(path.join(dir, 'merge-when-green')).map((name) => name.replace(/^pr-/u, ''))); } catch (error) { return error.code === 'ENOENT' ? new Set() : null; }
+}
+
+/** Open pull requests to develop that wait for somebody: red, in conflict with develop, green with nobody merging them, or no change for a day. */
+export function stuckPulls(pulls, now, registered = null) {
   if (!Array.isArray(pulls)) return null;
-  const red = [], idle = [];
+  const red = [], idle = [], conflict = [], ready = [];
   for (const p of pulls.filter((x) => x.baseRefName === 'develop' && !x.isDraft)) {
     const checks = (p.statusCheckRollup ?? []).filter((c) => c.name === 'fast-build');
     const last = checks.toSorted((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))[0];
     if (last && checks.every((c) => c.status === 'COMPLETED') && RED.has(lower(last.conclusion))) red.push(p.number);
+    else if (p.mergeable === 'CONFLICTING') conflict.push(p.number);
+    else if (registered && p.mergeable === 'MERGEABLE' && last && checks.every((c) => lower(c.conclusion) === 'success') && p.headRefOid &&
+      !registered.has(`${p.number}-${p.headRefOid.slice(0, 9)}`) && now - Date.parse(p.updatedAt) > LIMITS.readyMs) ready.push(p.number);
     else if (now - Date.parse(p.updatedAt) > LIMITS.idleMs) idle.push(p.number);
   }
-  return { red, idle };
+  return { red, conflict, ready, idle };
 }
 
 // Releases that stand still or wait for a person, whatever their id looks like (watchdog/lib/release-stall.mjs, release-resume.mjs).
@@ -131,7 +139,7 @@ export function bottleneck({ develop, slot, packets, load, checks, hosted, stuck
 }
 
 export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
-  const develop = developState(runs), hosted = hostedQueue(runs, now), checks = localChecks(dir, now), load = machineLoad(dir, now), stuck = stuckPulls(pulls, now);
+  const develop = developState(runs), hosted = hostedQueue(runs, now), checks = localChecks(dir, now), load = machineLoad(dir, now), stuck = stuckPulls(pulls, now, registeredMerges(dir));
   let slot = null;
   try {
     const value = JSON.parse(fs.readFileSync(slotFile, 'utf8').replace(/^\uFEFF/u, ''));
@@ -158,6 +166,8 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
   add(load ? 'verified' : 'unknown', load ? `This PC, last hour: CPU ${load.cpu}% on average, lowest free memory ${load.ram} GB.` : 'PC load could not be read.');
   add(slot ? 'verified' : 'unknown', slot ? `Last release slot, ${span(now - slot.at)} ago: ${slot.outcome}.` : 'No release slot result from the last 3 hours.');
   if (stuck?.red.length) add('verified', `Pull requests with failed checks: ${stuck.red.map((n) => `#${n}`).join(', ')}.`);
+  if (stuck?.conflict.length) add('verified', `Pull requests in conflict with develop: ${stuck.conflict.map((n) => `#${n}`).join(', ')}.`);
+  if (stuck?.ready.length) add('verified', `Pull requests with green checks that nobody is merging: ${stuck.ready.map((n) => `#${n}`).join(', ')}.`);
   if (stuck?.idle.length) add('verified', `Pull requests without any change for a day: ${stuck.idle.map((n) => `#${n}`).join(', ')}.`);
   return { bottleneck: neck, develop: develop.state, lines };
 }

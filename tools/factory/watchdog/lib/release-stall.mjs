@@ -203,6 +203,16 @@ function causeOf({ slot, auto, stopped }) {
   return { cause: 'transient', next: 'No action: the slot is waiting on a gate (green CI, notes pull request, release lock). If this episode does not clear within a day it is a permanent fault: read rc-slot.log.' };
 }
 
+// The slot's last words name a packet that "needs a person", but the packet went on after that (BL-1302 continues a stopped promote by itself).
+// Only the slot writes status.json, so its verdict stays there until the next slot run, up to two hours later (BL-1305).
+function wentOn(slot, packets) {
+  const s = slot.status;
+  if (s?.outcome !== 'failed' || !/needs a person|escalated/iu.test(String(s.reason ?? ''))) return null;
+  const p = packets.find((x) => String(s.reason).includes(`rc packet ${x.id} `));
+  if (!p || p.stopped || p.lastProgress === null || p.lastProgress <= (time(s.at) ?? Infinity)) return null;
+  return p.completed || p.supersededAt !== null || p.status !== 'escalated' ? p : null;
+}
+
 export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, slotRunning = false, known = {} }) {
   const rows = [];
   const unknown = [];
@@ -215,10 +225,10 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
   });
   const f = facts ? await facts() : null;
   const s = slot.status;
-  const slotEvidence = s ? `${slot.file}: outcome ${one(s.outcome, 20)} at ${one(s.at, 30)}${s.repeats > 1 ? `, unchanged since ${one(s.since, 30)}, ${s.repeats} slots` : ''}: ${one(s.reason)}` : `${slot.file} is missing or unreadable`;
-  const next = causeOf({ slot, auto, stopped });
-
   const packets = rcPackets(packetsDir, jobsDir);
+  const went = auto && !stopped ? wentOn(slot, packets) : null;
+  const slotEvidence = went ? `the rc slot said at ${one(s.at, 30)} that rc packet ${went.id} needs a person; the packet went on after that and is now ${went.completed ? 'complete' : went.supersededAt !== null ? 'superseded' : `at step ${went.step} (${went.status})`}` : s ? `${slot.file}: outcome ${one(s.outcome, 20)} at ${one(s.at, 30)}${s.repeats > 1 ? `, unchanged since ${one(s.since, 30)}, ${s.repeats} slots` : ''}: ${one(s.reason)}` : `${slot.file} is missing or unreadable`;
+  const next = went ? { cause: 'transient', next: `No action: the factory continued rc packet ${went.id} by itself. If this episode does not clear within a day, read node tools/factory/watchdog/packet.mjs status ${went.id}.` } : causeOf({ slot, auto, stopped });
   const open = openOf(packets);
   const moving = open.some((p) => p.lastProgress !== null && now - p.lastProgress <= PACKET_LIMIT);
   const designedSkip = DESIGNED_SKIP.test(String(s?.reason ?? ''));
@@ -233,15 +243,15 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
     if (age > AGE_LIMIT && waiting > 0 && !quiet && !designedSkip) {
       row('rcstall:age', { name: f.tag }, [
         `product work has waited ${hours(age)} h since ${f.tag} (limit ${hours(AGE_LIMIT)} h; tag cut ${hours(now - f.tagAt)} h ago): origin/develop holds ${waiting} product file(s), e.g. ${f.developProducts.slice(0, 3).join(', ')}`,
-        slotEvidence, ...(slot.logLine ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);
+        slotEvidence, ...(slot.logLine && !went ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);
     }
-    if (s && Number(s.repeats) >= REPEAT_LIMIT && !designedSkip && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
+    if (s && !went && Number(s.repeats) >= REPEAT_LIMIT && !designedSkip && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
       row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence, `${waiting} product file(s) wait since ${f.tag}`], next.next, next.cause);
     }
   } else {
     unknown.push('unknown: release facts (git, gh) unavailable');
     // Without git the failed-repeat fact is still the slot's own file.
-    if (s && Number(s.repeats) >= REPEAT_LIMIT && s.outcome === 'failed') row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence], next.next, next.cause);
+    if (s && !went && Number(s.repeats) >= REPEAT_LIMIT && s.outcome === 'failed') row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence], next.next, next.cause);
   }
 
   for (const p of open) {

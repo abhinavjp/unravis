@@ -92,8 +92,15 @@ test('stuck pull requests: red ones, and quiet ones that are not drafts', () => 
   const pull = (number, conclusion, ago, extra) => ({ number, baseRefName: 'develop', isDraft: false, updatedAt: iso(now - ago),
     statusCheckRollup: [{ name: 'fast-build', status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion, completedAt: iso(now - ago) }], ...extra });
   assert.deepEqual(stuckPulls([pull(1, 'FAILURE', HOUR), pull(2, 'SUCCESS', 25 * HOUR), pull(3, 'SUCCESS', HOUR), pull(4, '', HOUR),
-    pull(5, 'FAILURE', 25 * HOUR, { isDraft: true }), pull(6, 'FAILURE', HOUR, { baseRefName: 'master' })], now), { red: [1], idle: [2] });
+    pull(5, 'FAILURE', 25 * HOUR, { isDraft: true }), pull(6, 'FAILURE', HOUR, { baseRefName: 'master' })], now), { red: [1], conflict: [], ready: [], idle: [2] });
   assert.equal(stuckPulls(null, now), null);
+  const sha = 'a'.repeat(40);
+  const open = [pull(1, 'SUCCESS', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }), pull(2, 'SUCCESS', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }),
+    pull(3, 'SUCCESS', 3 * HOUR, { mergeable: 'CONFLICTING', headRefOid: sha }), pull(4, 'SUCCESS', HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }),
+    pull(5, '', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }), pull(6, 'SUCCESS', 3 * HOUR, { mergeable: 'UNKNOWN', headRefOid: sha }),
+    pull(7, 'FAILURE', 3 * HOUR, { mergeable: 'CONFLICTING', headRefOid: sha })];
+  assert.deepEqual(stuckPulls(open, now, new Set([`2-${'a'.repeat(9)}`])), { red: [7], conflict: [3], ready: [1], idle: [] }, 'a registered one is being merged');
+  assert.deepEqual(stuckPulls(open, now, null).ready, [], 'nothing is called unattended while the registrations cannot be read');
 });
 
 test('one bottleneck, in a fixed order, and never "none" while something could not be read', () => {

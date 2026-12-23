@@ -100,7 +100,7 @@ async function readRemote({ root, run, since }) {
   const [rc, open, merged, runs] = await Promise.all([
     read(async () => latestRc(await run('git', ['ls-remote', '--tags', 'origin', 'v*-rc.*'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'open', '--limit', '100',
-      '--json', 'number,title,baseRefName,headRefName,isDraft,updatedAt,statusCheckRollup'], root))),
+      '--json', 'number,title,baseRefName,headRefName,headRefOid,isDraft,mergeable,updatedAt,statusCheckRollup'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'merged', '--base', 'develop', '--limit', '50',
       '--search', `merged:>=${new Date(since).toISOString().slice(0, 19)}Z`, '--json', 'number,title,mergedAt'], root))),
     read(async () => JSON.parse(await run('gh', ['run', 'list', '--branch', 'develop', '--limit', '60',
