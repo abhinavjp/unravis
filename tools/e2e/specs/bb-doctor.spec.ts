@@ -263,18 +263,15 @@ test('BBDOC-14 the cover help opens and closes; Back returns to the cards and th
   await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
 });
 
-test('BBDOC-15 the recorder card has no Check this PC link (prototype has none on any recorder card); the check opens from the overview and Back lands on its entry', async ({ page }) => {
+test('BBDOC-15 the stopped recorder card links to the check and Back returns to that card (BL-1177)', async ({ page }) => {
   await fake(page, { report: () => json(report(STOPPED)) });
   await world(page, true);
   const pop = await openStatus(page, 'web-a');
-  // blackbox-status-charts-PROTOTYPE.html: the recorder card's button row (Take a snapshot etc.) has no "Not sure why it stopped?" button.
   await pop.locator('[data-card="recorder"]').getByRole('button').click();
-  await expect(pop.locator('[data-key="doctor-recorder"]')).toHaveCount(0);
-  await pop.getByRole('button', { name: 'Back', exact: true }).click();
-  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
+  await pop.locator('[data-key="doctor-recorder"]').click();
   await expect(pop.locator('.dc-head.bad')).toBeVisible();
   await pop.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
+  await expect(pop.locator('[data-key="doctor-recorder"]')).toBeFocused();
 });
 
 test('BBDOC-16 from the overview with SQL Server in trouble: Done continues with Collect SQL data', async ({ page }) => {
