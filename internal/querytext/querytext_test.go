@@ -247,8 +247,8 @@ func TestBL1211ReviewScrubGaps(t *testing.T) {
 		"SELECT c FROM t WHERE h = 0x4142\\\r\nDEAD\\\nBEEF AND k = 1",
 		"SELECT c FROM t WHERE h = 0x\\\nDEADBEEF AND k = 1",
 	} {
-		if got := Scrub(in, 0); got != "SELECT c FROM t WHERE h = ? AND k = ?" {
-			t.Errorf("Scrub(%q) = %q", in, got)
+		if got := Scrub(in, 0); got != Withheld { // was kept as ?: joining the lines can hide the start of the next word from later masking
+			t.Errorf("Scrub(%q) = %q, want withheld", in, got)
 		}
 	}
 }
@@ -322,6 +322,11 @@ func TestBL1211HexContinuationHidesNoWord(t *testing.T) {
 			"IF @x = 0x1\\" + nl + "BEGIN usp Smith END",
 			"IF @x = 0x1\\" + nl + "CREATE/**/LOGIN bob",
 			"EXEC usp 0x1\\" + nl + "DEAD",
+			// Joined, these lost the start of a secret's name, of IN, or of the next value, and the rest was kept.
+			"SELECT 0x1\\" + nl + "AccountKey=abcdef123456",
+			"SELECT 0x1\\" + nl + "IN ([John Smith])",
+			"SELECT 0x1\\" + nl + "0xDEADBEEF",
+			"SELECT 0x1\\" + nl + "12Hunter2",
 		} {
 			if got := Scrub(in, 0); got != Withheld {
 				t.Errorf("Scrub(%q) = %q, want withheld", in, got)

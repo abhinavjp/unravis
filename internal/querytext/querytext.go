@@ -63,19 +63,17 @@ func Scrub(text string, maxChars int) string {
 	if withheld(strings.Join(strings.Fields(text), " ")) {
 		return Withheld
 	}
-	raw, joined := shape(text, true)
+	raw, continued := shape(text)
+	// A hex value that goes on over a line break: joining the lines can take the start of the next word (0x1\ then EXEC, or AccountKey=)
+	// and hide it from the checks and the masking below, and not joining them can keep a part of the value. Neither reading is safe to keep.
+	if continued {
+		return Withheld
+	}
 	shaped := strings.Join(strings.Fields(raw), " ")
 	// The words are checked again on what is left: a comment or extra white space cannot split a phrase (CREATE/**/LOGIN), and a procedure
 	// call with a bare word for an argument (EXEC usp bob, Hunter2) is withheld, because a bare word is a string value in T-SQL.
 	if withheld(shaped) || execBareArgs(shaped) {
 		return Withheld
-	}
-	// A hex value joined over a line break may have taken the first letters of a word (0x1\ then EXEC): judge the text unjoined as well.
-	if joined {
-		raw, _ = shape(text, false)
-		if apart := strings.Join(strings.Fields(raw), " "); withheld(apart) || execBareArgs(apart) {
-			return Withheld
-		}
 	}
 	shaped = strings.Join(strings.Fields(secretscrub.Mask(shaped, mask)), " ")
 	return cut(shaped, limit)
@@ -122,9 +120,9 @@ func inValueList(out string) bool {
 	return false
 }
 
-// shape drops comments and replaces literals with ?. With joinHex a hex value goes on over a line break after a backslash; joined says
-// whether one did.
-func shape(s string, joinHex bool) (out string, joined bool) {
+// shape drops comments and replaces literals with ?. It stops with continued set at a hex value that goes on over a line break: the
+// caller withholds such a text, so out is then not used.
+func shape(s string) (out string, continued bool) {
 	var b strings.Builder
 	b.Grow(len(s))
 	i := 0
@@ -197,9 +195,11 @@ func shape(s string, joinHex bool) (out string, joined bool) {
 			i = skipIdentTail(s, i)
 			b.WriteByte('?')
 		case !prevIdent && c == '0' && i+1 < len(s) && (s[i+1] == 'x' || s[i+1] == 'X'):
-			var j bool
-			i, j = skipHex(s, i+2, joinHex)
-			joined = joined || j
+			for i += 2; i < len(s) && isHex(s[i]); i++ {
+			}
+			if i+1 < len(s) && s[i] == '\\' && (s[i+1] == '\n' || s[i+1] == '\r') { // T-SQL continues the value on the next line
+				return "", true
+			}
 			b.WriteByte('?')
 		case !prevIdent && (isDigit(c) || (c == '.' && i+1 < len(s) && isDigit(s[i+1]))):
 			i = skipIdentTail(s, skipNumber(s, i)) // 12AB34 is one token
@@ -215,7 +215,7 @@ func shape(s string, joinHex bool) (out string, joined bool) {
 			i += n
 		}
 	}
-	return b.String(), joined
+	return b.String(), false
 }
 
 // skipQuoted returns the index after the quote that closes the one at i; a doubled quote is a quote inside. Unclosed runs to the end.
@@ -251,29 +251,6 @@ func skipNumber(s string, i int) int {
 		}
 	}
 	return i
-}
-
-// skipHex moves past the digits of a hex value. With join, a backslash at the end of a line continues the value on the next one (T-SQL);
-// joined says whether that happened.
-func skipHex(s string, i int, join bool) (end int, joined bool) {
-	for i < len(s) {
-		switch {
-		case isHex(s[i]):
-			i++
-		case join && s[i] == '\\' && i+1 < len(s) && s[i+1] == '\n':
-			i += 2
-			joined = true
-		case join && s[i] == '\\' && i+1 < len(s) && s[i+1] == '\r':
-			i += 2
-			joined = true
-			if i < len(s) && s[i] == '\n' {
-				i++
-			}
-		default:
-			return i, joined
-		}
-	}
-	return i, joined
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
