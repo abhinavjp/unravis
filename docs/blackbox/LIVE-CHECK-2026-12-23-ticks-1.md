@@ -46,3 +46,5 @@ Also checked, not ticked:
 - BL-962: dry run on the real saved connection gave the expected valid and invalid rows. Nothing was saved, and 30 distinct real collections are not available here.
 - BL-122: fails. The recorder process working set was 92.7 MB against a target under 50 MB.
 - BL-619: the live agent did run an owner-opened pull request into develop (PR 1359), but on the collaborator path, because not every commit is written and committed by the owner. Left open for the owner to decide whether that counts. RV-SEC-3: no run in this PC's run store took the owner path.
+
+Update 2026-12-23: the owner approved naming BL-115, BL-116 and RV-SEC-5 on their tests; those three are now ticked. BL-112, BL-120 and RV-DAT-1 stay open because no test proves the whole item.
