@@ -158,7 +158,10 @@ var pgBudgets = map[string]groupBudget{
 // pgUnmeasured lists catalogue groups no test can run, with the one-line reason.
 // It is empty: every group runs through a fake. A group may move here only with a
 // reason, and it must still appear in the catalogue.
-var pgUnmeasured = map[string]string{}
+var pgUnmeasured = map[string]string{
+	// off until switched on, and it reads a live .NET program: netcore_test.go drives it with a fake and, on request, a real one
+	"netCore": "off by default; needs a running .NET program",
+}
 
 // The SQL service's groups have a separate runner and are measured at their row
 // caps over fake replies. One round includes decoding and encoding its sample.

@@ -15,11 +15,15 @@ import (
 // message encoders are unexported. Adding a name here is a security decision.
 var fixedSurface = []string{
 	// functions
-	"CLIDialer", "DefaultDialer", "DefaultOptions", "ExitCode", "ParsePreamble", "Probe", "RunAs", "Sentence",
+	"CLIDialer", "OpenCounters", "DefaultDialer", "DefaultOptions", "ExitCode", "ParsePreamble", "Probe", "RunAs", "Sentence",
 	// types
-	"Conn", "Dialer", "Error", "Options", "Peer", "Preamble", "Reason", "Result", "Target",
+	"Conn", "Counter", "CounterSession", "Dialer", "Error", "Options", "Peer", "Preamble", "Reason", "Result", "Target",
 	// consts
-	"PreambleLen",
+	"PreambleLen", "CounterIntervalSec",
+	"CounterCPUPct", "CounterWorkingSetBytes", "CounterGCHeapBytes", "CounterGen0Bytes", "CounterGen1Bytes",
+	"CounterGen2Bytes", "CounterLOHBytes", "CounterPctTimeInGC", "CounterAllocBytesPerSec", "CounterExceptionsPerSec",
+	"CounterContentionPerSec", "CounterThreads", "CounterThreadQueueLength", "CounterRequestsPerSec",
+	"CounterRequestsCurrent", "CounterRequestsFailedPerSec", "CounterConnections", "CounterRequestsQueued",
 	"ReasonBadReply", "ReasonBadStream", "ReasonBusy", "ReasonCancelled", "ReasonDenied",
 	"ReasonDisabled", "ReasonNotRunning", "ReasonOther", "ReasonPeerMismatch", "ReasonRejected",
 	"ReasonStopFailed", "ReasonTimeout", "ReasonUnsupported",
@@ -28,7 +32,7 @@ var fixedSurface = []string{
 }
 
 // fixedMethods are the exported methods, as Type.Method.
-var fixedMethods = []string{"Error.Error"}
+var fixedMethods = []string{"CounterSession.Close", "CounterSession.Latest", "Error.Error"}
 
 func TestPublicSurfaceIsFixed(t *testing.T) {
 	entries, err := os.ReadDir(".")

@@ -75,6 +75,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `vm` | optional | every sample | 5,200 | 10 | 2,592 and 5 |
 | `httpErr` | optional | every sample | 600,000 | 4,000 | 213,088 and 523 (500 new rows a round) |
 | `iisSites` | optional | every sample | 20,000 | 90 | 5,192 and 22 (2 sites, fake counter source; a real IIS has not been measured) |
+| `netCore` | optional, off by default | every sample | not budgeted | not budgeted | one open session per watched program, 8 at most; on Linux an idle .NET 8 program used 3 CPU ticks a minute with a session and 2 without |
 | `services` | optional | every sample | 100,000 | 600 | 22,176 and 326 (200-service listing, 16 recorded; the Windows enumeration not measured) |
 | `events` | optional | every sample | 1,400 | 25 | 670 and 12 |
 | `dumps` | optional | every sample | 200 | 4 | 51 and 1 (loose on purpose: at one allocation a tight limit would fail on a stray one) |

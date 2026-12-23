@@ -2581,6 +2581,12 @@
     "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
     "to": "rc.102",
     "reason": "from rc.101: rolled at the rc.101 freeze on 2026-12-23, not merged then"
+   },
+   {
+    "id": "BL-1306",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.102",
+    "reason": "from rc.101: rolled at the rc.101 freeze on 2026-12-23, not merged then"
    }
   ]
  }
