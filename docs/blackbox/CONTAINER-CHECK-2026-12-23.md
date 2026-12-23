@@ -38,6 +38,8 @@ The recorder's SQL runner ran for 7 minutes with every extra and query text on, 
 | waits | 8 | 60 |
 | workers | 28 | 28 |
 
+Rows count samples and entries, not whether each figure inside is non-zero. `qtext` is written to its own file and the reader does not serve it (by design), so `sqlkind:qtext` is recorded but not listed as read back. On the single-replica group the `agDetail` selector drew only its two totals.
+
 `health` has no current sampler (the hourly `deadlocks` read replaced it), so `sqlkind:health` is not listed.
 
 ## MongoDB 7
@@ -46,4 +48,4 @@ The recorder's SQL runner ran for 7 minutes with every extra and query text on, 
 
 ## Redis 7.0.15
 
-13 of 13 checks of `tools/live-verify/run.mjs` with the real binary.
+12 of 12 checks of `tools/live-verify/run.mjs` with the real binary. The real server was idle, so the time-window checks prove sample counts, not values.

@@ -324,7 +324,8 @@ func TestContainerSQLRecording(t *testing.T) {
 		}
 	}
 	t.Log(string(out))
-	if rep.Reader.Corrupt != 0 || len(rep.Kinds) == 0 {
-		t.Fatalf("corrupt %d, kinds %d", rep.Reader.Corrupt, len(rep.Kinds))
+	// A run that proved nothing must not pass.
+	if rep.Reader.Corrupt != 0 || len(rep.Missing) != 0 || len(rep.LoadErrors) != 0 || len(rep.ChartLines) == 0 {
+		t.Fatalf("corrupt %d, kinds never sampled %v, load errors %v, chart families %d", rep.Reader.Corrupt, rep.Missing, rep.LoadErrors, len(rep.ChartLines))
 	}
 }

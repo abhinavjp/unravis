@@ -380,12 +380,6 @@
    "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 3 samples, 15 rows"
   },
   {
-   "id": "sqlkind:qtext",
-   "on": "2026-12-23",
-   "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
-   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 3 samples, 59 rows"
-  },
-  {
    "id": "sqlkind:requests",
    "on": "2026-12-23",
    "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
@@ -443,13 +437,13 @@
    "id": "sqlselector:sqlDmv.agDetail",
    "on": "2026-12-23",
    "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
-   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 2 chart lines from the series route (agDetail)"
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 2 chart lines from the series route, the notHealthy and suspended totals only; no queue or rate line on a single-replica group"
   },
   {
    "id": "sqlselector:sqlDmv.blocking",
    "on": "2026-12-23",
    "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
-   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 5 chart lines from the series route (blocking)"
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 10 headBlocker chart lines from the series route; no maintenance operation ran, so no maint line"
   },
   {
    "id": "sqlselector:sqlDmv.dbOptions",
@@ -461,13 +455,13 @@
    "id": "sqlselector:sqlDmv.health",
    "on": "2026-12-23",
    "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
-   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 chart lines from the series route (health)"
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 1 chart line from the series route (deadlocks); long waits not exercised"
   },
   {
    "id": "sqlselector:sqlDmv.memory",
    "on": "2026-12-23",
    "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service",
-   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 29 chart lines from the series route (mem, memClerks)"
+   "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 35 chart lines from the series route (mem, memClerks, grants)"
   },
   {
    "id": "sqlselector:sqlDmv.perfActivity",
