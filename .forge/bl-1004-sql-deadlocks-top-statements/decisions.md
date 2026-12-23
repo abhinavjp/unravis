@@ -35,7 +35,7 @@ Fact (corrected 2026-12-22 after review): a statement can be matched to its proc
 Recommended: **A**. Your rule is no new collector without your go, and B and C each add a SQL read and a rights question. One read-only check on UK-01 can settle the rights question before anyone chooses.
 Blocks: only the design note about procedure names; nothing else waits. (P-03; B or C would become a new build step after the security review record exists)
 If you do not answer: A is built in rc.84 (statement codes only, no procedure names). Changing later costs a new build, and a security review if you pick B or C.
-Your answer: ____ Status: open
+Your answer: B: record procedure ids for the top statements and send names to every door. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 
 ## D-2. Which source draws the deadlock marker on the timeline?
 Kind: Confirm
@@ -43,7 +43,7 @@ Kind: Confirm
 The marker uses both sources without counting a deadlock twice (the exact time from the hourly log read where it exists, otherwise a softer marker from SQL Server's own deadlock counter at the time of the reading, which is the only source that works on UK-01 today); say `BL-1004 D-2 B` for the counter only or `D-2 C` for the log only.
 Blocks: the rule against double counting and the words on the marker. (P-01, P-07)
 If you do not answer: both sources are used, as written. Changing later costs a new build.
-Your answer: ____ Status: open
+Your answer: A, with one change: deadlock marks use both sources without counting one twice; the counter mark says roughly how many deadlocks it stands for and is hidden only when exact log times account for all of them. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-3. Turn Deep on at UK-01 for the live proof, and when
 Kind: Choice
@@ -75,7 +75,7 @@ Kind: Choice
 Recommended: **A**. An earlier review of showing query text is still open, and an always-available text view is risky.
 Blocks: a "text is off" line in the panel; B would be a new build step. (P-05, P-06)
 If you do not answer: A is built in rc.85 with the screens (no text anywhere, one line saying text is off). Changing later costs a new item and a new build.
-Your answer: ____ Status: open
+Your answer: B: scrubbed query text on every door after an independent review (and after BL-1211 H10's protection). Note: CLAUDE.md's rule that no statement text leaves the recorder's machine must be updated in the same change, with the owner's word. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 
 ## D-5. Pick the watched statements by recent change in the SQL
 Kind: Confirm
@@ -83,7 +83,7 @@ Kind: Confirm
 The recorder keeps watching the 51 statements that used the most CPU overall, and the panel says in one sentence that a statement that only just became heavy may take a few minutes to appear; say `BL-1004 D-5 B` only if you want the watched list ordered by "busiest for its age", which needs UK-01 numbers and a security review first.
 Blocks: only the "statements picked by recent change" part. (P-04, built only if you say B)
 If you do not answer: nothing about the SQL read changes; the one-sentence note is shown. Changing later costs a security review and a new build.
-Your answer: ____ Status: open
+Your answer: A new option (split list): 25 places by total CPU, the rest by CPU per minute since cached (5-minute floor), measured in the UK-01 read-only checks before use; falls back to B automatically if the measurement shows a real cost. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-6. What do we call a plan change?
 Kind: Choice

@@ -39,7 +39,7 @@ Kind: Confirm.
 
 The first quarter of the same window (at least 10 minutes) is treated as normal and the rest as the part that may have changed (recommended; if an incident starts at the very start of the window the list says "no quiet start to compare with" for that figure instead of guessing), rather than a second window you give or the same length of time just before.
 Blocks: how a figure's change is measured ([REQ-003], [REQ-005]).
-Your answer: ____ (type "go ahead", or B for a window you give, or C for the time just before). Status: open.
+Your answer: Changed (C with B): normal is the same length of time just before the window, or a comparison window the caller gives; the first quarter only when nothing was recorded before, and the answer says so. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: A is built. Changing later costs a new build and one new input on every door.
 
 ## D-3 Which figures may appear in the list?
@@ -48,7 +48,7 @@ Kind: Confirm.
 
 Every figure the answer holds, and for the file reader on a server only the groups the caller asked for (recommended; a figure from a group the caller did not ask for still shows with its group name, so one more call fetches the line), rather than only the groups the caller asked for everywhere, which makes the agent guess what to ask for.
 Blocks: which figures the list may hold ([REQ-002]).
-Your answer: ____ (type "go ahead", or B for only the groups asked for). Status: open.
+Your answer: Changed for the file reader: the dashboard route ranks every figure it returns; the file reader ranks every group of machine figures when rank is asked, SQL groups only when asked, and lists the groups not looked at. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: A is built. Changing later costs a new build.
 
 ## D-4 Always on, or only when asked?
@@ -57,7 +57,7 @@ Kind: Confirm.
 
 The list appears only when the agent asks for it, with a "rank" switch in its call (recommended; existing callers see no change, which the requirements document asks for, and the tool text tells the agent to ask), rather than always, which adds up to about 4 KB to every answer.
 Blocks: the tool text and the contract wording ([REQ-010], [REQ-011]).
-Your answer: ____ (type "go ahead", or B for always on). Status: open.
+Your answer: A: ranked lists appear only when the caller sets the rank switch. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 If you do not answer: A is built. Changing later costs a new build and a new contract section.
 
 ## I will proceed on these unless you object
