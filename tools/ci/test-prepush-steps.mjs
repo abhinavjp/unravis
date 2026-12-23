@@ -69,16 +69,16 @@ assert.match(r.out, /step  1\/13 .* \.\.\. ok\n/);
 assert.match(r.out, /step 13\/13 .* \.\.\. SKIPPED \(nothing changed against origin\/develop\)/);
 assert.doesNotMatch(r.out, /NOT RUN/);
 
-// 4. The lock wait settings: 10 minutes and a line every 30 s by default; the environment overrides; a bad value is refused loudly.
+// 4. The lock wait settings: 45 minutes and a line every 30 s by default; the environment overrides; a bad value is refused loudly.
 const args = (env) => bash('pp_lock_args; echo "${PP_LOCK_ARGS[*]}|$PP_LOCK_WAIT_SECS"', env);
 r = args({ PREPUSH_LOCK_WAIT_SECS: '', PREPUSH_LOCK_PROGRESS_SECS: '', PREPUSH_LOCK_STATE_DIR: '' });
-assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+assert.equal(r.out.trim(), '--max-wait 2700s --progress-every 30s --no-steal|2700');
 r = args({ PREPUSH_LOCK_WAIT_SECS: '20', PREPUSH_LOCK_PROGRESS_SECS: '5', PREPUSH_LOCK_STATE_DIR: 'x/state' });
 assert.equal(r.out.trim(), '--max-wait 20s --progress-every 5s --no-steal --state x/state|20');
 r = args({ PREPUSH_LOCK_WAIT_SECS: '0' });
 assert.match(r.out.trim(), /^--max-wait 0s /, 'a wait of 0 means no limit');
 r = args({ PREPUSH_LOCK_WAIT_SECS: 'ten minutes', PREPUSH_LOCK_PROGRESS_SECS: '-3' });
-assert.equal(r.out.trim(), '--max-wait 600s --progress-every 30s --no-steal|600');
+assert.equal(r.out.trim(), '--max-wait 2700s --progress-every 30s --no-steal|2700');
 assert.match(r.err, /PREPUSH_LOCK_WAIT_SECS='ten minutes' is not a whole number/);
 assert.match(r.err, /PREPUSH_LOCK_PROGRESS_SECS='-3' is not a whole number/);
 
@@ -93,8 +93,8 @@ function checkNarrowLock(text) {
   const step9=text.slice(text.indexOf('pp_begin 9'),text.indexOf('pp_begin 10'));
   assert.match(step8,/desk_lock go test/);
   assert.doesNotMatch(step9,/desk_lock go test/);
-  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" node tools\/ci\/go-test-run.mjs/);
-  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 10m -json >"\$tmp\/go-test.json"/);
+  assert.match(step9,/UNRAVIS_CI_EXCLUSIVE_CMD="\$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools\/ci\/go-test-run.mjs/);
+  assert.match(step9,/--desktop-packages tools\/ci\/desktop-packages.json -- -count=1 -timeout 30m -json >"\$tmp\/go-test.json"/);
   assert.match(step9,/if \[ "\$code" = "\$PP_LOCK_BUSY" \]; then lock_failed/);
   assert.match(text,/printf -v UNRAVIS_CI_EXCLUSIVE_CMD '%q ' "\$helper" ci exclusive desktop-first-instance "\$\{PP_LOCK_ARGS\[@\]\}" --/);
 }
@@ -122,5 +122,40 @@ assert.deepEqual(commandWords(command.out.trim()).slice(1), ['ci','exclusive','d
 const failed = src.slice(src.indexOf('lock_failed() {'),src.indexOf('\n# Give the package runner'));
 r=bash(`fails=(); fail() { echo "$*"; }; ${failed}\nlock_failed 75 'go test of the affected packages'`);
 assert.match(r.out,/lock was not free in time/);
+
+// BL-1250: the heavy steps take a machine-wide slot, and a slot that never came free is a failure, not a pass.
+for (const step of [/heavy "tool tests" "\$tmp\/t\.out" node tools\/ci\/run-tool-tests\.mjs/, /heavy "web: npm run check and npm test" - /]) assert.match(src, step);
+assert.match(src, /elif \[ "\$code" = "\$PP_NO_SLOT" \] \|\| \[ "\$code" = "\$PP_CUT_OFF" \]; then heavy_failed/);
+assert.match(read('heavy-slot.mjs'), /NO_SLOT = 76[\s\S]*CUT_OFF = 77/);
+assert.match(src, /compare-go-failures\.mjs [^\n]*--packages-file "\$tmp\/test-packages\.txt"/);
+const heavy = src.slice(src.indexOf('heavy() {'), src.indexOf('\npp_begin 1'));
+const runHeavy = (setup, env) => bash(`
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT; mkdir -p "$tmp/tools/ci"; cd "$tmp"; : > tools/ci/heavy-slot.mjs
+printf '#!/bin/sh\\nexit 0\\n' > "$tmp/homestretch.exe"; chmod +x "$tmp/homestretch.exe"
+fails=(); fail() { echo "FAIL $*"; }; warn() { echo "WARN $*"; }; PP_SCOPE=full; unset CI
+uname() { echo MINGW64_NT; }; node() { echo "slot"; return 76; }; go() { return 1; }
+${heavy}
+${setup}
+heavy "the check" - echo ran || heavy_failed "$?" "the check"
+`, env);
+const plain = { PREPUSH_HEAVY_SLOTS: '', PREPUSH_HEAVY_SLOT_HELD: '' };
+r = runHeavy('', plain);
+assert.match(r.out, /^slot\nFAIL the check did not run: it got no heavy-check slot/);
+r = runHeavy('node() { echo "slot"; return 77; }', plain);
+assert.match(r.out, /^slot\nFAIL the check was cut off before it ended/);
+if (process.platform === 'win32') {
+  r = runHeavy('node() { echo "$*"; return 0; }', plain);
+  assert.match(r.out, / --caller [1-9]\d* -- echo ran\n$/, 'the helper must know which run it works for');
+  // It must name the run itself: alive while the helper works, gone once the run has ended.
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  r = runHeavy(`node() { command node -e 'const p=Number(process.argv[process.argv.indexOf("--caller")+1]);process.kill(p,0);console.log("alive "+p)' x "$@"; }`, plain);
+  assert.match(r.out, /^alive [1-9]\d*\n$/, r.out);
+  assert.equal(alive(Number(r.out.slice(6))), false, 'the caller must be the run, not something that outlives it');
+}
+for (const direct of ['CI=true', 'PP_SCOPE=scoped', 'PREPUSH_HEAVY_SLOT_HELD=1', 'PREPUSH_HEAVY_SLOTS=0', 'rm tools/ci/heavy-slot.mjs', 'uname() { echo Linux; }']) {
+  assert.equal(runHeavy(direct, plain).out, 'ran\n', `${direct} must run the command without a slot`);
+}
+r = runHeavy('rm "$tmp/homestretch.exe"', plain);
+assert.match(r.out, /^WARN could not build the CI lock helper[^\n]*\nran\n$/);
 
 console.log('prepush steps: ok');

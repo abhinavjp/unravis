@@ -56,8 +56,8 @@ func (r Row) Cell(s Surface) Access {
 }
 
 // The v1 matrix (spec 05-cli, section 3.6). Add a row before the operation exists. The code.* rows of area 04 stay deny except the cells that
-// area has flipped: code.run and code.types are open to the person at the command line (BL-371) and to nobody else; code.replay stays
-// closed until it is built (BL-370).
+// area has flipped: code.run, code.types (BL-371), code.replay and code.verify (BL-370) are open to the person at the command line
+// and to nobody else.
 var matrix = []Row{
 	{Op: "version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "schema", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
@@ -257,7 +257,8 @@ var matrix = []Row{
 	{Op: "blackbox.disks.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.types", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "code.replay", Gui: Deny, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.replay", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.verify", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 }
 
 var byOp = func() map[string]Row {

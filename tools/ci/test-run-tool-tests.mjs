@@ -165,6 +165,24 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('polite')}\n`)
   assert.equal(run(['--jobs', '2', '--nice']).status, 0) // priority is best effort, never a failure
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
+  // --limit: a command that hangs, with a child of its own holding the output open, is stopped and named; the others still run.
+  const hang = path.join(dir, 'hang.mjs')
+  const hangChild = path.join(dir, 'hang-child.txt')
+  fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' }); writeFileSync(${JSON.stringify(hangChild)}, String(c.pid)); console.log('hang-began'); setTimeout(() => {}, 60000)`)
+  fs.writeFileSync(list, `node ${quote(hang.replaceAll('\\', '/'))}\n${command('beside')}\n`)
+  const hangStart = Date.now()
+  const hung = run(['--jobs', '1', '--limit', '5'], { ...process.env, LOCAL_CI_RUNNER: 'false' })
+  assert.equal(hung.status, 1, hung.stdout)
+  assert.ok(Date.now() - hangStart < 40_000, 'a hung command must not be waited for')
+  assert.match(hung.stdout, /\[FAILED\] .*hang\.mjs/)
+  assert.match(hung.stdout, /hang-began[\s\S]*stopped after 5 s/)
+  assert.match(hung.stdout, /tool tests: 1 ok, 1 failed/)
+  const childPid = Number(fs.readFileSync(hangChild, 'utf8'))
+  assert.ok(childPid > 0)
+  const childAlive = () => { try { process.kill(childPid, 0); return true } catch { return false } }
+  for (let i = 0; i < 50 && childAlive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+  assert.equal(childAlive(), false, 'the child of a stopped command is stopped too')
+  for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--limit', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
 } finally {

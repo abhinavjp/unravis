@@ -237,10 +237,18 @@ func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn fu
 	return row
 }
 
+// catalogueCarriedBy names the recorder group whose sample block holds a catalogue entry's figures, for an entry
+// with no group of its own: mongo.slow is MongoOpsGroup.SlowCount and SlowMaxMs (internal/blackbox/mongo_settings.go).
+var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps"}
+
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
 // into the mongoOps group's output), so it gets its own row instead of a group's.
 func buildCatalogueRow(c blackbox.CollectorInfo, defaultOn func(string) bool, doors doorLists, hasGroup func(string) bool, legacyDoc string) Row {
 	d := computeDoors("catalogue", c.ID, doors, hasGroup)
+	// Its figures are fields of another group's sample block, so every door that reads that group reads them.
+	if g, ok := catalogueCarriedBy[c.ID]; ok {
+		d = computeDoors("group", g, doors, hasGroup)
+	}
 	on := defaultOn(c.ID)
 	id := c.ID
 	legacyIds := []string{}

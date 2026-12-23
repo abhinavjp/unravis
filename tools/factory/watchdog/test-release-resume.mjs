@@ -456,7 +456,11 @@ test('end to end: kill a release mid-stage, the watchdog resumes it from the rec
   assert.deepEqual(started, ['Preflight', 'Tag', 'Wait', 'Sign', 'Publish', 'Publish', 'Feed', 'Verify']);
   assert.deepEqual(finished, STAGES.slice(0, 4).concat(STAGES.slice(4)));
   say(`state.json after: stage ${state().stage} status ${state().status}; stage runs: ${started.join(' > ')} (the killed Publish ran again, no finished stage did)`);
-  assert.equal(lockHeld(path.join(data, 'run.lock')), false);
+  // 'done' is written a moment before the process ends: wait for the lock, then for the resumer's last line, or the clean-up races with it
+  await waitFor(() => !lockHeld(path.join(data, 'run.lock')), 30_000);
+  const resumeLog = () => { try { return fs.readFileSync(path.join(data, 'logs', 'auto-resume.log'), 'utf8'); } catch { return ''; } };
+  await waitFor(() => /"exitCode":[^\n]*\}\n$/u.test(resumeLog()), 30_000);
+  assert.match(resumeLog(), /"exitCode":0\}\n$/u);
   const third = await watch(40);
   say(`watchdog --act after it finished: ${third.actions.length ? JSON.stringify(third.actions) : 'no action'}; open ${third.open.length}`);
   assert.deepEqual([third.actions, third.open], [[], []]);

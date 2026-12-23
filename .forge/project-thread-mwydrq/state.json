@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "item": "project-thread-mwydrq",
+  "title": "Open charts series read takes any From/To and says how far it got (BL-1240)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:2b5ebf0"
+          ],
+          "rev": "2b5ebf051ac54d334de1e3c29253eba76697f053",
+          "at": "2026-12-22T20:11:37.771Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2b5ebf0"
+          ],
+          "rev": "2b5ebf051ac54d334de1e3c29253eba76697f053",
+          "at": "2026-12-22T20:11:57.722Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0ccc67c"
+          ],
+          "rev": "0ccc67c487ae73aed0ae8e6e903cca6607c4a438",
+          "at": "2026-12-22T20:18:58.481Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0ccc67c"
+          ],
+          "rev": "0ccc67c487ae73aed0ae8e6e903cca6607c4a438",
+          "at": "2026-12-22T20:19:54.496Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:568112a"
+          ],
+          "rev": "568112a5f4d9b4895edcc0282b5d255d6b0e0b25",
+          "at": "2026-12-22T23:39:31.775Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:568112a"
+          ],
+          "rev": "568112a5f4d9b4895edcc0282b5d255d6b0e0b25",
+          "at": "2026-12-22T23:39:59.662Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:92d01b1"
+          ],
+          "rev": "92d01b1da4e41c4415d71ee97ece2f1176a97b63",
+          "at": "2026-12-22T23:55:03.649Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:92d01b1"
+          ],
+          "rev": "92d01b1da4e41c4415d71ee97ece2f1176a97b63",
+          "at": "2026-12-22T23:55:15.642Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a84e7fc"
+          ],
+          "rev": "a84e7fcffb89ea6e7fe6e42b2553ffaf6c6629eb",
+          "at": "2026-12-23T00:15:51.475Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a84e7fc"
+          ],
+          "rev": "a84e7fcffb89ea6e7fe6e42b2553ffaf6c6629eb",
+          "at": "2026-12-23T00:16:05.982Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ad40181"
+          ],
+          "rev": "ad40181e5333f43a82620d8b0115d3585437de30",
+          "at": "2026-12-23T02:32:30.538Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ad40181"
+          ],
+          "rev": "ad40181e5333f43a82620d8b0115d3585437de30",
+          "at": "2026-12-23T02:33:22.279Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T02:33:22.279Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T19:30:41.217Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Open charts series read takes any From/To and says how far it got (BL-1240)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T19:30:41.217Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-mwydrq\",\"thread\":null,\"backlog\":[\"BL-1240\"]}"
+    },
+    {
+      "at": "2026-12-22T20:11:37.771Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T20:11:57.722Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T20:18:58.481Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T20:19:54.496Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T23:39:31.775Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T23:39:59.662Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T23:55:03.649Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T23:55:15.642Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T00:15:51.475Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T00:16:05.982Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T02:32:30.538Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T02:33:22.279Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-mwydrq",
+    "thread": null,
+    "backlog": [
+      "BL-1240"
+    ]
+  }
+}

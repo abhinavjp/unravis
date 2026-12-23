@@ -16,10 +16,19 @@ import (
 type fakeCode struct {
 	types func(ctx context.Context) (any, error)
 	run   func(ctx context.Context, in CodeRunInput) (any, error)
+	// record answers replay (with a run id) and verify (without one).
+	record func(caseID, runID string, allowIdentifiers bool) (any, error)
 }
 
 func (f fakeCode) Types(ctx context.Context) (any, error)                { return f.types(ctx) }
 func (f fakeCode) Run(ctx context.Context, in CodeRunInput) (any, error) { return f.run(ctx, in) }
+
+func (f fakeCode) Replay(_ context.Context, caseID, runID string, allow bool) (any, error) {
+	return f.record(caseID, runID, allow)
+}
+func (f fakeCode) Verify(_ context.Context, caseID string) (any, error) {
+	return f.record(caseID, "", false)
+}
 
 func codeHandler(c Code) http.Handler {
 	return Handler(Deps{Backend: echo(), Code: c, Info: func() Info { return Info{PID: 42, Gen: "133", AppVersion: "1.2.3", Owner: "app"} }, Logf: func(string, ...any) {}})
@@ -215,7 +224,7 @@ func TestCodeRunDeadlineAndCancel(t *testing.T) {
 }
 
 // code.run and code.types are for the human command line only: nothing in a request can name another principal, and the page of a browser
-// is never ours. code.replay is not built.
+// is never ours.
 func TestCodeIsOnlyForTheHumanCommandLine(t *testing.T) {
 	called := false
 	h := codeHandler(fakeCode{
@@ -225,7 +234,7 @@ func TestCodeIsOnlyForTheHumanCommandLine(t *testing.T) {
 	for _, body := range []string{
 		`{"op":"code.run","args":{"code":"1"},"requestId":"` + rid + `","principal":"cli-ci"}`,
 		`{"op":"code.types","args":{},"requestId":"` + rid + `","principal":"mcp"}`,
-		`{"op":"code.replay","args":{},"requestId":"` + rid + `"}`,
+		`{"op":"code.replay","args":{"runId":"01a2a01f-f26d-7239-b9c4-ddfa983a85d2"},"requestId":"` + rid + `","principal":"mcp"}`,
 	} {
 		if r := post(t, h, "/cli/v1/op", body); r.OK {
 			t.Errorf("%s: %+v", body, r)

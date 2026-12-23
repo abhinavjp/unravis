@@ -38,6 +38,26 @@ func bbParseStamp(name, v string) (time.Time, error) {
 }
 
 // bbParseWindow reads and checks a start and end given as text.
+// bbParseRange is bbParseWindow without the 24 hour cap, for blackbox_get_series: the app bounds each read and says in coveredFrom
+// how far it got.
+func bbParseRange(start, end string) (time.Time, time.Time, error) {
+	s, err := bbParseStamp("start", start)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	e, err := bbParseStamp("end", end)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if !e.After(s) || s.Year() < 1970 || e.Year() > 9999 {
+		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start and end are required RFC3339 times, from 1970 on, with end after start")
+	}
+	if s.After(time.Now()) {
+		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start is in the future: nothing is recorded there yet")
+	}
+	return s, e, nil
+}
+
 func bbParseWindow(start, end string) (time.Time, time.Time, error) {
 	s, err := bbParseStamp("start", start)
 	if err != nil {

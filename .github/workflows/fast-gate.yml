@@ -632,11 +632,12 @@ jobs:
         if: ${{ steps.scope.outputs.web == 'true' }}
         run: |
           set -euo pipefail
-          git config core.autocrlf true
+          # Only for these commands: `git config` would write the file that every job's checkout shares on Home Stretch.
           git rm -rq --cached .
-          git reset -q --hard
+          git -c core.autocrlf=true reset -q --hard
           # Fail closed: if the conversion did not happen, this job would only repeat the LF run.
-          if ! grep -q $'\r' web/package.json; then echo "::error::web/package.json has no CRLF after the CRLF checkout"; exit 1; fi
+          # -U: on Windows (Home Stretch runs this in Git Bash) grep drops carriage returns first unless told to read bytes.
+          if ! grep -qU $'\r' web/package.json; then echo "::error::web/package.json has no CRLF after the CRLF checkout"; exit 1; fi
           echo "Text files are now CRLF (files with eol=lf or -text in .gitattributes keep their bytes, as on Windows)."
 
       - name: Set up Node

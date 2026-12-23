@@ -40,6 +40,14 @@
   },
   {
    "paths": [
+    "web/tests/fixtures/blackbox-range-parts.json"
+   ],
+   "dirs": [
+    "internal/server"
+   ]
+  },
+  {
+   "paths": [
     "tools/release/Preflight-Release.ps1"
    ],
    "dirs": [
@@ -1122,6 +1130,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+  "bb-charts-range.spec.ts": ["blackbox"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",

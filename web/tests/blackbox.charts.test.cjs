@@ -392,7 +392,6 @@ test('windows end at the last sample, not now, never start before the first, and
   assert.equal(s.presetWindow('1h', undefined, undefined), null);
   assert.equal(s.firstPreset(first, last), '1h');
   assert.equal(s.firstPreset('2026-11-10T00:00:00Z', last), '7d');
-  assert.ok(s.MAX_SPAN_MS <= 7 * 24 * 3600 * 1000, 'the server refuses more than 7 days');
 });
 
 test('the charts copy passes the copy lint', () => {
@@ -423,9 +422,9 @@ test('alignedRequest makes each point a whole number of recorder readings and ne
   const short = s.alignedRequest(end - 15 * 60_000, end, 15);
   assert.equal(short.bucketSeconds, 15);
   assert.equal(s.alignedRequest(end - 7 * 24 * 3600_000, end, 15).points <= 600, true);
-  // the server refuses more than 7 days; stretching to whole buckets must stay under it
-  const week = s.alignedRequest(end - 7 * 24 * 3600_000 + 60_000, end, 15);
-  assert.ok(week.endMs - week.startMs <= 7 * 24 * 3600_000, 'stays inside 7 days');
+  // no span cap: a long range keeps every day it was asked for
+  const long = s.alignedRequest(end - 30 * 24 * 3600_000, end, 15);
+  assert.ok(long.points <= 600 && long.startMs < end - 30 * 24 * 3600_000 + long.bucketSeconds * 1000 && long.endMs >= end);
 });
 
 test('a group read only in part says how many readings were partial, and an older server without the count says nothing', () => {

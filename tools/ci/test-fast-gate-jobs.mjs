@@ -221,8 +221,15 @@ for (const event of ['pull_request', 'workflow_dispatch', 'push']) {
 }
 {
   const crlf = stepsOf(real, 'web-crlf').find((s) => /CRLF line endings/.test(s.name))
-  assert.ok(crlf && crlf.text.includes('git config core.autocrlf true') && crlf.text.includes("grep -q $'\\r' web/package.json"),
+  assert.ok(crlf && crlf.text.includes('git -c core.autocrlf=true reset -q --hard') && crlf.text.includes("grep -qU $'\\r' web/package.json"),
     'web-crlf must convert the checkout to CRLF and fail when the conversion did not happen')
+  assert.ok(!/^\s*git config\b/m.test(crlf.text), 'web-crlf must not store the setting: on Home Stretch all jobs share that config file')
+  // Run the check itself: without -U, Git Bash's grep never sees the carriage return, so the job was red on every Home Stretch run.
+  const check = /if ! (grep -qU \S+) web\/package\.json/.exec(crlf.text)[1]
+  for (const [bytes, found] of [['{\r\n}\r\n', true], ['{\n}\n', false]]) {
+    const got = spawnSync(bash, ['-c', `${check} -`], { input: bytes, encoding: 'utf8' })
+    assert.equal(got.status, found ? 0 : 1, `${check} on ${JSON.stringify(bytes)}: ${got.stderr}`)
+  }
   const tests = stepsOf(real, 'web-crlf').find((s) => /Web - tests on CRLF/.test(s.name))
   assert.ok(tests && /run: npm test$/m.test(tests.text), 'web-crlf runs the same npm test')
 }

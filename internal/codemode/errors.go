@@ -31,6 +31,10 @@ const (
 	CodeBadRequest          = "bad_request"
 	CodeInternal            = "internal_error"
 	CodeCLIClosed           = "cli_closed"
+	CodeReplayNotPossible   = "replay_not_possible"
+	CodeReplayDivergence    = "replay_divergence"
+	CodeNoRun               = "no_run"
+	CodeVerifyFailed        = "verify_failed"
 )
 
 // Refusal is a request the broker refuses before it writes anything to the audit record (spec 3.5 step 1). A run that was accepted
@@ -68,6 +72,18 @@ var plain = map[string]string{
 	CodeDenied:              "This request is not allowed.",
 	CodeBadRequest:          "The request is not valid.",
 	CodeInternal:            "The app hit an internal problem and stopped the run. The app is unaffected.",
+	CodeReplayNotPossible:   "The run cannot be repeated from its record.",
+	CodeReplayDivergence:    "The script did not make the same tool calls as it did when it was recorded, so the replay was stopped.",
+	CodeNoRun:               "The case has no run with that id.",
+	CodeVerifyFailed:        "The record of the code runs in this case was changed after it was written.",
 	CodeSyntaxError:         "The script could not be read.",
 	CodeCLIClosed:           "The command line is not allowed to run scripts right now. Allow it in the app's code-mode settings.",
+}
+
+// errorText is what a person and the record are told about a failure.
+func errorText(f *failure) string {
+	if f.detail != "" {
+		return f.detail
+	}
+	return plain[f.code]
 }
