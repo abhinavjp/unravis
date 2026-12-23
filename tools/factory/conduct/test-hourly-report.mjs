@@ -22,6 +22,7 @@ function fixture(t) {
 }
 const TIP = 'a'.repeat(40);
 const run = async (command, args) => {
+  if (/near-limits\.mjs$/u.test(args[0])) return '- ci: go-tests came within 0.4 min of its limit\n';
   if (/ci-lessons\.mjs$/u.test(args[0])) return 'Merge gate, 7 days: 4 of 9 runs failed.\n- the same test: 3 runs\n';
   if (args[0] === 'rev-parse') return `${TIP}\n`;
   if (args.includes('refs/heads/develop')) return `${TIP}\trefs/heads/develop\n`;
@@ -190,6 +191,13 @@ test('what was told is kept in the written report, so the next hour knows it', a
   const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
   assert.deepEqual([saved.told, saved.lastDevelop], [{ develop: new Date(now).toISOString() }, 'broken']);
   assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
+});
+
+test('checks close to their time limit are listed, and unknown when GitHub cannot be read', async (t) => {
+  const { root, env } = fixture(t);
+  assert.match((await buildReport({ root, env, now, run })).markdown, /## Close to a time limit\n- \[verified\] ci: go-tests came within 0\.4 min of its limit\n/u);
+  const down = await buildReport({ root, env, now, run: async (...a) => { if (/near-limits/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
+  assert.match(down.markdown, /\[unknown\] Check times could not be read from GitHub\./u);
 });
 
 test('what keeps going wrong comes from ci-lessons, and is unknown when GitHub cannot be read', async (t) => {

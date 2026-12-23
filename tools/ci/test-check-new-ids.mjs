@@ -101,9 +101,23 @@ test('new ids: the branch that holds the claim keeps the number, and the other o
     w.push(w.repo, 'mine', w.start + item('BL-2', 'A stopped release goes on without a person'));
     assert.equal(w.check().length, 1, 'nobody claimed it');
     claim(w.repo, ['BL-2'], { branch: 'mine' });
-    assert.deepEqual(w.check(), []);
+    const said = [];
+    assert.deepEqual(w.check({ log: (l) => said.push(l) }), []);
+    assert.match(said.join('\n'), /BL-2 stays yours; branch theirs uses it for another item/u);
     git(w.repo, 'checkout', '-q', 'theirs');
     assert.equal(w.check().length, 1);
+  } finally { w.end(); }
+});
+
+test('new ids: a branch stacked on the holder is not refused for a third branch that clashes', () => {
+  const w = world();
+  try {
+    const held = w.start + item('BL-2', 'A stopped release goes on without a person');
+    w.push(w.repo, 'third', w.start + item('BL-2', 'Charts show the last seven days of memory use'));
+    w.push(w.repo, 'holder', held);
+    claim(w.repo, ['BL-2'], { branch: 'holder' });
+    w.push(w.repo, 'stacked', held + item('BL-3', 'Something of its own'));
+    assert.deepEqual(w.check(), []);
   } finally { w.end(); }
 });
 

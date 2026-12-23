@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, submit } from './isolation.mjs';
+import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
 import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
 import { launchOne, readSecrets, requestProblem, workerEnv } from './launcher.mjs';
 import { runChecks } from './probe.mjs';
@@ -103,7 +103,8 @@ test('probe result: needed fresh, for this account, every check passed and every
 
 test('independent review and runtime copy are bound to HEAD', () => {
   const tree = 'a'.repeat(40);
-  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/cli-usage.mjs': 'u'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40) };
+  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/cli-usage.mjs': 'u'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40),
+    'tools/factory/dispatch/dispatch.mjs': 'd'.repeat(40), 'tools/factory/watchdog/lib/packets.mjs': 'e'.repeat(40) };
   const review = { verdict: 'pass', independent: true, reviewer: 'security reviewer', hashes };
   const fake = (files) => (cmd, args) => {
     const key = args.join(' ');
@@ -139,7 +140,8 @@ test('isolation status fails closed until every check passes', () => {
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
       if (args[0] === 'show') return { status: 0, stdout: JSON.stringify({ verdict: 'pass', independent: true, reviewer: 'r',
-        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/cli-usage.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree } }) };
+        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/cli-usage.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree,
+          'tools/factory/dispatch/dispatch.mjs': tree, 'tools/factory/watchdog/lib/packets.mjs': tree } }) };
       return { status: 1, stdout: '' };
     };
     const status = () => isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts });
@@ -148,6 +150,9 @@ test('isolation status fails closed until every check passes', () => {
     assert.equal(status().problem, null);
     l2r = 'ENABLED';
     assert.match(status().problem, /local-to-remote .* enabled/u);
+    fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), '{}');
+    assert.equal(status().problems.length, 1, 'while links are open the outbox is not read, so its bad probe is not reported');
+    fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), JSON.stringify(goodProbe()));
     l2r = 'DISABLED';
     assert.match(isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts: () => null }).problem, /could not be read/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -200,6 +205,15 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
 });
 
 const SAMPLE = (l2r) => `Local-to-local symbolic link evaluation is: ENABLED\r\nLocal-to-remote symbolic link evaluation is: ${l2r}\r\nRemote-to-local symbolic link evaluation is: DISABLED\r\nRemote-to-remote symbolic link evaluation is: DISABLED\r\n`;
+
+test('a probe is not queued while links in the outbox could be followed', () => {
+  const sent = [];
+  const send = (iso, request) => { sent.push(request); return { woke: true }; };
+  assert.deepEqual(startProbe({ root: 'x' }, { links: () => 'links are open', send, now: 5 }), { problem: 'links are open' });
+  assert.deepEqual(sent, []);
+  assert.deepEqual(startProbe({ root: 'x' }, { links: () => null, send, now: 5 }), { jobId: 'probe.5', woke: true });
+  assert.deepEqual(sent, [{ jobId: 'probe.5', kind: 'probe' }]);
+});
 
 test('SymlinkEvaluation: real output parsed; enabled is a problem, disabled passes, garbled or unreadable fails closed', () => {
   assert.deepEqual(parseSymlinkEvaluation(SAMPLE('ENABLED')), { l2l: true, l2r: true, r2l: false, r2r: false });
