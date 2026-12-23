@@ -83,7 +83,8 @@ finish() {
   for w in "${warns[@]+"${warns[@]}"}"; do printf 'WARN  %s\n' "$w"; done
   if [ "${#fails[@]}" -gt 0 ]; then
     for f in "${fails[@]}"; do printf 'FAIL  %s\n' "$f"; done
-    printf 'prepush: NOT ready to push (%d problem(s)).\n' "${#fails[@]}"; exit 1
+    # Never the words of the passing line here: a script that looked for "ready to push" read "NOT ready to push" as a pass (PR 1313, 23 Dec 2026).
+    printf 'prepush: BLOCKED, do not push (%d problem(s)).\n' "${#fails[@]}"; exit 1
   fi
   [ -z "${1:-}" ] || printf '%s\n' "$1"
   exit 0
@@ -261,6 +262,7 @@ else
   # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
   node tools/ci/pr-text.mjs --base "$base" --outline >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: pull request text outline"
+  elif [ "$rc" = 1 ]; then fail "blackbox matrix: the change needs its matrix row or rule (see below; docs/blackbox/COLLECTION-MATRIX-CHECK.md)"; cat "$tmp/c.out"
   else fail "pull request text checks could not run (exit $rc)"; head -20 "$tmp/c.out"; fi
   # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
   # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
