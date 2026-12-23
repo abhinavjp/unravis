@@ -638,6 +638,15 @@ try {
     Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'hold' -and $script:H.Node.Count -eq 0) 'hand-off: promote dry run exit 5 (hold) is skipped, no packet'
     $auto = Reset-HandOff -DryCode 1
     Check ((Invoke-SlotHandOff $hctx $auto).Outcome -eq 'failed' -and $script:H.Node.Count -eq 0) 'hand-off: any other promote refusal is failed, no packet'
+    & {
+        $auto = Reset-HandOff -DryCode 1
+        function Invoke-ScopeRoll { param($c, [long]$Next, $Refusal) $script:H.Rolled = "$($c.GSha) $Next"; return (New-Refusal 'skipped' 'release scope roll: pull request #12 opened') }
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($script:H.Rolled -eq "$sha 97" -and $r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #12' -and $script:H.Node.Count -eq 0) 'hand-off: a promote refusal is offered to the scope roll, which answers when it has something to move'
+        $auto = Reset-HandOff -DryCode 2
+        $r = Invoke-SlotHandOff $hctx $auto
+        Check ($r.Outcome -eq 'failed' -and -not $script:H.Rolled) 'hand-off: a promote check that could not run (exit 2) is failed, no roll'
+    }
     $auto = Reset-HandOff -FreezeCode 1 -FreezeLines @('{"frozen":false,"reason":"rc packet rc-x is still open"}')
     $r = Invoke-SlotHandOff $hctx $auto
     Check ($r.Outcome -eq 'failed' -and $r.Reason -match 'freeze refused: rc packet rc-x is still open') 'hand-off: a refused freeze is failed with its reason'
