@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
-  GATE_PASS_MAX_AGE_MS,
+  GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -35,6 +35,7 @@ function world(over = {}) {
       if (j === `merge-base --is-ancestor ${G} origin/master`) return { code: w.onMaster ? 0 : 1, out: '' };
       if (j.startsWith(`diff --quiet ${G} origin/master -- `)) return { code: w.scriptsDiffer ? 1 : 0, out: '' };
       if (j === `rev-list -n 1 v0.1.0-rc.97`) return { code: 0, out: TAGC };
+      if (j === `merge-base --is-ancestor ${G} ${TAGC}`) return { code: w.otherRun ? 1 : 0, out: '' };
       if (j === `merge-base --is-ancestor ${G} v0.1.0-rc.97`) return { code: w.contains ? 0 : 1, out: '' };
       if (j === `rev-list --first-parent --reverse ${G}..origin/develop`) return { code: 0, out: w.later ? `${w.later}\n${'d'.repeat(40)}` : '' };
       if (j === `merge-base --is-ancestor ${NEXT} v0.1.0-rc.97`) return { code: w.laterInTag ? 0 : 1, out: '' };
@@ -53,6 +54,7 @@ function world(over = {}) {
     readGatePass: (sha) => (w.gatePass === 'ok' ? { schema: 1, sha, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' } : w.gatePass),
     writeGatePass: (rec) => { (w.written ??= []).push(rec); },
     readState: () => w.state,
+    readAudit: () => w.audit ?? null,
     recordPreflightRerun: (rec) => { if (w.recordFails) throw new Error('disk full'); if (w.rerun) return false; w.rerun = rec; return true; },
     log: (line) => logs.push(line),
   };
@@ -219,22 +221,62 @@ test('release: a Preflight stop older than the frozen commit belongs to an earli
   }
 });
 
-test('release: a Preflight stop of this candidate runs once more with every check, recorded first; the second is a person\'s', () => {
+// The text Release.ps1 recorded for rc.99 on 2026-12-23.
+const TIMEOUT_STOP = 'Completeness check: 1 open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again: 1. Which passing test proves BBST-1? [R4:BBST-1] Why: tools/e2e/specs/blackbox-status-flows.spec.ts timed out after 90 seconds To close: Name an existing spec that contains the item ID and make its targeted run pass.';
+
+test('release: only a plainly transient Preflight stop counts as one; every other reason is a person\'s', () => {
+  const second = ' 2. Which passing test proves BL-7? [R4:BL-7] Why: tools/e2e/specs/a.spec.ts ';
+  const two = TIMEOUT_STOP.replace('1 open', '2 open');
+  for (const yes of [TIMEOUT_STOP, `${two}${second}timed out after 90 seconds To close: x`,
+    'git fetch of origin/master failed (network?), so it cannot be checked that the pinned commit is still part of it.',
+    'git could not ask GitHub whether the tag v0.1.0-rc.97 exists (network?). Nothing was done; run the same command again.']) assert.equal(transientPreflightStop(yes), true, yes);
+  for (const no of ['', undefined, 'spec timed out after 90 seconds', two, `${two}${second}failed: Error: expected 1 To close: x`,
+    `${two}${second}failed: it timed out after 90 seconds To close: x`,
+    'Preflight-Release.ps1 failed (exit 1). See table above.',
+    'A local tag v0.1.0-rc.97 points at another commit (network?).',
+    "These commits on master since v0.1.0-rc.96 did not come through a merged pull request: abc. Find out who pushed them before releasing.",
+    'This PC could log the passphrase: timed out after 90 seconds', 'Someone else\'s key; do not release.']) assert.equal(transientPreflightStop(no), false, String(no));
+});
+
+test('release: a transient Preflight stop of this candidate runs once more with every check, recorded first; the second is a person\'s', () => {
   const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
-  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: '', updated: '2026-12-22T06:00:00Z', reason: 'spec timed out after 90 seconds' };
+  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: '', updated: '2026-12-22T06:00:00Z', reason: TIMEOUT_STOP };
+  const start = { event: 'run-start', version: stop.version, head: TAGC }; const stopped = { event: 'stopped', version: stop.version, reason: stop.reason };
+  const audit = [{ event: 'stopped', version: '0.1.0-rc.96', reason: 'x' }, start, stopped];
   const ran = (t) => t.calls.filter((c) => c[0] === 'pwsh').length;
-  const t = world({ state: stop });
+  const t = world({ state: stop, audit });
   assert.equal(stepRelease(o, t.deps), 0);
   assert.equal(ran(t), 1);
   assert.equal(t.calls.find((c) => c[0] === 'pwsh').includes('-From'), false, 'nothing is skipped');
-  assert.deepEqual([t.w.rerun.sha, t.w.rerun.reason], [G, stop.reason]);
+  assert.deepEqual([t.w.rerun.sha, t.w.rerun.reason], [G, stop.reason.slice(0, 500)]);
   assert.equal(stepRelease(o, t.deps), 9, 'stopped again: a person');
   assert.equal(ran(t), 1);
-  for (const over of [{ recordFails: true }, { state: { ...stop, stage: 'Preflight' } }, { state: { ...stop, reason: 'Someone else\'s key; do not release.' } }]) {
-    const n = world({ state: stop, ...over });
+  for (const over of [{ recordFails: true }, { state: { ...stop, stage: 'Preflight' } }, { state: { ...stop, updated: undefined } },
+    { state: { ...stop, reason: 'Preflight-Release.ps1 failed (exit 1). See table above.' } },
+    { audit: null }, { audit: [] }, { audit: [stopped] }, { audit: [start, { ...stopped, reason: 'another stop' }] }, { audit: [start, stopped, start] },
+    { audit: [{ ...start, head: '' }, stopped] }, { otherRun: true }]) {
+    const n = world({ state: stop, audit, ...over });
     assert.equal(stepRelease(o, n.deps), 9, JSON.stringify(over));
     assert.equal(ran(n), 0);
   }
+});
+
+test('release: the real rerun record is written once per version and commit, and a broken audit file reads as nothing known', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-rerun-'));
+  try {
+    const env = { ...process.env, LOCALAPPDATA: dir, UNRAVIS_RELEASE_DATA: '' };
+    const deps = realDeps({ cwd: dir, env });
+    const file = path.join(releaseDataDir(env), 'audit.jsonl');
+    assert.ok(file.startsWith(dir), 'never the real release folder');
+    assert.equal(deps.readAudit(), null);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"event":"run-start"}\r\n{"event":"stopped"}\n');
+    assert.deepEqual(deps.readAudit().map((e) => e.event), ['run-start', 'stopped']);
+    fs.appendFileSync(file, '{"event":');
+    assert.equal(deps.readAudit(), null);
+    const rec = { version: '0.1.0-rc.97', sha: G };
+    assert.deepEqual([deps.recordPreflightRerun(rec), deps.recordPreflightRerun(rec), deps.recordPreflightRerun({ ...rec, sha: NEXT })], [true, false, true]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('release: only Release.ps1\'s done state skips it; stopped/withdrawn is a person\'s; a later promotion on master is refused', () => {

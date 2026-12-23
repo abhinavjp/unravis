@@ -238,6 +238,10 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
       try { fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
     },
     readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
+    // null when it cannot be read or one line is not JSON: then nothing may be concluded from it.
+    readAudit: () => {
+      try { return fs.readFileSync(path.join(releaseDataDir(env), 'audit.jsonl'), 'utf8').split(/\r?\n/u).filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return null; }
+    },
     log: (line) => process.stdout.write(`${line}\n`),
   };
 }
@@ -318,15 +322,35 @@ function stoppedBeforeThisCandidate(state, sha, deps) {
   return true;
 }
 
-// A refusal about who signed or changed something is never run again by a machine, whatever stage it was in.
-const SIGNING_STOP = /not releas|signature|signing|keys?\b|This PC could log/iu;
+// The only Preflight stops a machine may run again: plainly transient ones, matched whole. Everything else (who signed or pushed something,
+// a tag elsewhere, a failed gate table, a new or changed message) is a person's, so an unknown reason is never run again.
+const NETWORK_STOP = /^git (?:fetch of origin\/\S+ failed|could not ask GitHub whether the tag \S+ exists) \(network\?\)[.,]/u;
+export function transientPreflightStop(reason) {
+  const text = String(reason ?? '').trim();
+  if (NETWORK_STOP.test(text)) return true;
+  // Completeness: every open question must be a test that ran into its own time limit, not one that failed or is missing.
+  const open = /^Completeness check: (\d+) open question\(s\)\./u.exec(text);
+  if (!open) return false;
+  const whys = text.split(/\sWhy:\s/u).slice(1);
+  return whys.length > 0 && whys.length === Number(open[1]) && whys.every((why) => /^\S+ timed out after \d+ seconds(?:\s+To close:|\s*$)/u.test(why));
+}
+
+// The stop must come from a run of this very candidate: in Release.ps1's own audit file, the newest stop of the version carries the same
+// reason, and the run before it started at a commit that contains the frozen one. Not provable means it stays a person's.
+function stopIsOfCandidate(state, sha, deps) {
+  if (!Number.isFinite(Date.parse(state.updated))) return false;
+  const events = (deps.readAudit() ?? []).filter((e) => e.version === state.version && (e.event === 'run-start' || e.event === 'stopped'));
+  const [start, stop] = events.slice(-2);
+  if (start?.event !== 'run-start' || stop?.event !== 'stopped' || stop.reason !== state.reason || !SHA.test(start.head ?? '')) return false;
+  return deps.git(['merge-base', '--is-ancestor', sha, start.head]).code === 0;
+}
 
 // BL-1304: Preflight changes nothing, and one slow check in it (rc.99: a 90 second time limit) used to spend the packet's second attempt on
-// "a person decides". A Preflight stop of this very candidate therefore runs once more: Release.ps1 starts at Preflight again, so every check is
+// "a person decides". Such a stop of this very candidate therefore runs once more: Release.ps1 starts at Preflight again, so every check is
 // read again and none is skipped. The rerun is written down before it starts; without that record, or with one already there, it stays a person's.
 function rerunPreflightOnce(state, sha, deps) {
-  if (state.status !== 'stopped' || state.stage !== '' || SIGNING_STOP.test(String(state.reason ?? ''))) return false;
-  const record = { schema: 1, version: state.version, sha, stoppedAt: state.updated ?? null, reason: String(state.reason ?? '').slice(0, 500), rerunAt: new Date(deps.now()).toISOString() };
+  if (state.status !== 'stopped' || state.stage !== '' || !transientPreflightStop(state.reason) || !stopIsOfCandidate(state, sha, deps)) return false;
+  const record = { schema: 1, version: state.version, sha, stoppedAt: state.updated, reason: state.reason.slice(0, 500), rerunAt: new Date(deps.now()).toISOString() };
   try { if (!deps.recordPreflightRerun(record)) return false; } catch (e) { deps.log(`the Preflight rerun could not be recorded (${e.message}); not run again`); return false; }
   deps.log(`release ${state.version}: stopped in Preflight (${record.reason.slice(0, 200)}); running every check once more (the only automatic rerun of this candidate)`);
   return true;

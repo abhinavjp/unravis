@@ -81,8 +81,11 @@ function Protect-Text {
     param([string]$Text)
     $t = [string]$Text
     $t = $t -replace '\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})', '***'
+    $t = $t -replace '(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$)', '***'
     $t = $t -replace '(authorization:\s*)(bearer|token|basic)?\s*\S+', '$1***'
-    $t = $t -replace '\b(passphrase|password|passwd|token|secret|api[_-]?key)(\s*=\s*)\S+', '$1$2***'
+    $t = $t -replace '\b(bearer\s+)[A-Za-z0-9._~+/=-]{8,}', '$1***'
+    $t = $t -replace '(://)[^/\s:@]*:[^/\s@]+@', '$1***@'
+    $t = $t -replace '\b(passphrase|password|passwd|token|secret|api[_-]?key)(["'']?\s*[=:]\s*)\S+', '$1$2***'
     return $t
 }
 
@@ -710,7 +713,7 @@ function Save-RollCrash {
     try {
         $f = Join-Path $script:Cfg.StateDir 'roll-crash.txt'
         New-Item -ItemType Directory -Force -Path $script:Cfg.StateDir | Out-Null
-        $text = @("$(Get-UtcStamp) rc-roll.mjs ensure --target $Next, run $Try, exit $($Run.Code)") + @($Run.Lines | Select-Object -Last 400 | ForEach-Object { Protect-Text $_ })
+        $text = @("$(Get-UtcStamp) rc-roll.mjs ensure --target $Next, run $Try, exit $($Run.Code)") + @(Protect-Text (@($Run.Lines | Select-Object -Last 400) -join "`n"))   # as one text: a private key spans lines
         if ($Try -eq 1) { Set-Content -LiteralPath $f -Value $text -Encoding utf8 } else { Add-Content -LiteralPath $f -Value $text -Encoding utf8 }
     } catch { }
 }
@@ -728,7 +731,7 @@ function Invoke-ScopeRoll {
     }
     if ($script:Cfg.DryRun) { return (New-Refusal $Refusal.Outcome ("$($Refusal.Reason)`n(automatic rc is on: a real slot carries the unfinished items forward with tools/release/rc-roll.mjs ensure --target $Next)")) }
     # A crash (no answer at all) is run once more: ensure looks for its own open pull request first, so a second run never opens another one.
-    # What the crash printed is kept whole in roll-crash.txt (BL-1304): the log line below only has room for the end of it.
+    # What the crash printed is kept (last 400 lines) in roll-crash.txt (BL-1304): the log line below only has room for the end of it.
     $j = $null
     foreach ($try in 1, 2) {
         $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
@@ -736,7 +739,7 @@ function Invoke-ScopeRoll {
         if ($j -and $j.state) { break }
         Save-RollCrash $Next $try $r
     }
-    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure; tried twice, whole output in roll-crash.txt): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
+    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure; tried twice, its output is in roll-crash.txt): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
     $pr = if ($j.PSObject.Properties['pr'] -and $j.pr) { " #$($j.pr)" } else { '' }
     $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
     switch ([string]$j.state) {
