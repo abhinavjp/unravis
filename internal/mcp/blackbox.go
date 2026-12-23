@@ -52,7 +52,7 @@ var bbIDPattern = regexp.MustCompile(`^bb-[0-9a-f]{24}$`)
 
 // bbSeriesGroupNames are the groups the dashboard's series route reports (internal/server/blackbox_series.go: "host" for the core
 // measurements, bbSeriesGroups, and the SQL service's "sqlDmv"), plus "processes" for the per-process list.
-var bbSeriesGroupNames = []string{"host", "http", "iis", "iisLog", "httpErr", "redisLog", "mongoLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes", "processes"}
+var bbSeriesGroupNames = []string{"host", "http", "iis", "iisLog", "httpErr", "iisSites", "redisLog", "mongoLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes", "processes"}
 
 // SQL selectors use the existing series group and keep these lines reachable
 // even when other sqlDmv lines fill the reply limit. The sub-selectors of the SQL extras (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools,

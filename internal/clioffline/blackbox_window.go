@@ -103,6 +103,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"httpErr":       func(s *blackbox.Sample) bool { return s.HTTPErr != nil },
 	"redisLog":      func(s *blackbox.Sample) bool { return s.RedisLog != nil },
 	"mongoLog":      func(s *blackbox.Sample) bool { return s.MongoLog != nil },
+	"iisSites":      func(s *blackbox.Sample) bool { return s.IISSites != nil },
 	"services":      func(s *blackbox.Sample) bool { return s.Services != nil },
 	"dumps":         func(s *blackbox.Sample) bool { return s.Dumps != nil },
 	"sqlLog":        func(s *blackbox.Sample) bool { return s.SQLLog != nil },

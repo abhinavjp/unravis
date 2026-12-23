@@ -142,6 +142,8 @@ var pgBudgets = map[string]groupBudget{
 	// PK-COUNTERS (BL-1153): 7008 B, 33 allocs with the six APP_POOL_WAS counters of both pools (one allocation per pool row);
 	// was 3928 B, 23 allocs (about 1.4 kB of the rise is the larger shared fixture)
 	"http": {maxBytesPerRound: 14000, maxAllocsPerRound: 66, fake: "fake counter source"},
+	// per-site web service counters over the shared fake source (row 71)
+	"iisSites": {maxBytesPerRound: 20000, maxAllocsPerRound: 90, fake: "fake counter source"},
 	// measured 5728 B, 23 allocs
 	"iis": {maxBytesPerRound: 11500, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake process list"},
 	// measured 2656 B, 9 allocs

@@ -113,6 +113,8 @@ type Sample struct {
 	// RedisLog and MongoLog count the server log lines by kind since the reading before (BL-796, BL-797, dblog.go).
 	RedisLog *DBLogGroup `json:"redisLog,omitempty"`
 	MongoLog *DBLogGroup `json:"mongoLog,omitempty"`
+	// IISSites is the Web Service counters of each IIS site (row 71, iissites.go).
+	IISSites *IISSitesGroup `json:"iisSites,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed

@@ -572,6 +572,17 @@ func buildCompReadings(s *compCounterSource) {
 		s.addRate(pre+"RejectedRequests", 0, 0)
 		s.addRate(pre+"ArrivalRate", 120, 0)
 	}
+	// iisSites: two sites, six counters each.
+	for _, site := range []string{"Default Web Site", "Payroll"} {
+		for _, c := range iisSiteCounters {
+			pre := `\Web Service(` + site + `)\` + c.counter
+			if c.kind == KindPDHRate {
+				s.addRate(pre, 10, 0)
+			} else {
+				s.add(pre, 3)
+			}
+		}
+	}
 	// iis: the selected pool's worker (gauges).
 	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Requests`, 7)
 	s.add(`\W3SVC_W3WP(100_PayrollPool)\Active Threads Count`, 9)
