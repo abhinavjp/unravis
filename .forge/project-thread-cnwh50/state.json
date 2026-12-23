@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "item": "project-thread-cnwh50",
+  "title": "Merge master into promote/741acc3",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Merge master into promote/741acc3"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-cnwh50\",\"thread\":null,\"backlog\":[]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-cnwh50",
+    "thread": null,
+    "backlog": []
+  }
+}
