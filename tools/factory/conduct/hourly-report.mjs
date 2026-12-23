@@ -14,6 +14,7 @@ import { closedFile, isDone, readClosed } from '../lib/derived-done.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { showToast } from '../watchdog/lib/alerts.mjs';
 import { deliverySections, readDelivery } from './delivery.mjs';
+import { claimsDir, releaseAbandoned } from '../lib/claims.mjs';
 import { headline } from './headline.mjs';
 import { writeUrgency } from './pr-urgency.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
@@ -215,7 +216,7 @@ export function itemChanges(before, after) {
   return out;
 }
 
-export async function buildReport({ root, env = process.env, now = Date.now(), run = runRead, previous = null }) {
+export async function buildReport({ root, env = process.env, now = Date.now(), run = runRead, previous = null, abandoned = null }) {
   const dir = factoryDir(env);
   const status = readJson(path.join(dir, 'status.json'));
   const liveness = readJson(path.join(dir, 'liveness.json'));
@@ -336,7 +337,7 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else addList(release, 'verified', 'Open release PR', remote.releasePrs.map((pr) => `#${pr.number} ${clean(pr.title, 100)} -> ${pr.baseRefName}${pr.isDraft ? ' (draft)' : ''}`));
 
   const delivery = await readDelivery({ root, factory: dir, now, run, tag: remote.rcTag });
-  const told = deliverySections(delivery, now);
+  const told = deliverySections({ ...delivery, abandoned }, now);
   for (const [label, text] of told.release) release(label, clean(text, 600));
   for (const [title, lines] of [['Progress by priority', told.priorities], ['Inactive workers and corrections', told.workers]]) {
     const add = section(title);
@@ -396,6 +397,15 @@ export function reportNotice(record, previous) {
   return { title: key === 'develop' ? 'Unravis: develop is broken' : 'Unravis: new bottleneck', text: clean(text, 200), url: null };
 }
 
+// Before the hour's report: ends the claims nobody works on any more (BL-1316). Never stops the report.
+async function endAbandoned({ root, now, run = runRead }) {
+  try {
+    if (!claimsDir(root)) return null;
+    const pulls = JSON.parse(await run('gh', ['pr', 'list', '--repo', 'abhinavjp/unravis', '--state', 'open', '--limit', '1000', '--json', 'headRefName'], root));
+    return releaseAbandoned(root, { openBranches: new Set(pulls.map((pr) => pr.headRefName)), now });
+  } catch (error) { return { released: [], kept: [], failed: clean(error.message) }; }
+}
+
 // One report per UAE hour; a later run in the same hour does nothing.
 export async function writeReport({ root, env = process.env, now = Date.now(), run } = {}) {
   const directory = reportDir(env);
@@ -403,7 +413,8 @@ export async function writeReport({ root, env = process.env, now = Date.now(), r
   const json = path.join(directory, `report-${hour}.json`);
   if (fs.existsSync(json)) return { written: false, reason: 'exists', file: json };
   const previous = previousReport(directory, hour);
-  const report = await buildReport({ root, env, now, run, previous });
+  const abandoned = await endAbandoned({ root, now, run });
+  const report = await buildReport({ root, env, now, run, previous, abandoned });
   fs.mkdirSync(directory, { recursive: true });
   const notice = reportNotice(report.record, previous); // Before the write: it records what was told.
   const markdown = path.join(directory, `report-${hour}.md`);
