@@ -73,7 +73,7 @@ func TestTornPageOneIsWrittenAgainFromTheLog(t *testing.T) {
 	db := filepath.Join(c.dir, dbName)
 	kept := map[string][]byte{}
 	for _, name := range []string{db, db + "-wal"} {
-		b, err := os.ReadFile(name)
+		b, err := os.ReadFile(name) // #nosec G304 -- the test's own temporary case
 		if err != nil || len(b) < pageSize {
 			t.Fatalf("%s: %d bytes, %v", filepath.Base(name), len(b), err)
 		}
@@ -95,7 +95,7 @@ func TestTornPageOneIsWrittenAgainFromTheLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open after a cut checkpoint: %v", err)
 	}
-	defer again.Close()
+	defer func() { _ = again.Close() }()
 	conn := poolConn(t, again.(*Case))
 	if !pageChecksumsOn(t, conn) {
 		t.Error("the connection does not use page checksums")

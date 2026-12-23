@@ -27,7 +27,7 @@ func TestOpenCaseDBUsesPageChecksums(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Close()
+	defer func() { _ = writer.Close() }()
 	if _, err := writer.ExecContext(ctx, "CREATE TABLE zz(x)"); err != nil { // puts page 1 in the log
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestOpenCaseDBUsesPageChecksums(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	var on string
 	if err := db.QueryRowContext(ctx, "PRAGMA checksum_verification").Scan(&on); err != nil || on != "1" {
 		t.Errorf("page checksums of the snapshot connection: %q, %v", on, err)
