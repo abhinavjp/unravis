@@ -1,18 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changedIds, ownProblems } from './check-scope-own.mjs'
+import { asOnGitHub, newProblems, withoutS2 } from './check-scope-own.mjs'
 
-const diff = [
-  '--- a/docs/BACKLOG.md', '+++ b/docs/BACKLOG.md', '@@ -349,0 +350 @@',
-  '+- [ ] **BL-1299** [Must, found on rc.100] A stopped promotion. See BL-1234.',
-  '-- [ ] **BL-AUD-048** [Should] Old wording.',
-].join('\n')
-
-test('BL-1301: the ids are those of the changed items, not the ones they mention', () => {
-  assert.deepEqual([...changedIds(diff)].sort(), ['BL-1299', 'BL-AUD-048'])
+test('BL-1301: only problems that the base does not have are the branch\'s own', () => {
+  assert.deepEqual(newProblems(['old'], ['old', 'BL-1299 is tagged rc.100']), ['BL-1299 is tagged rc.100'])
+  assert.deepEqual(newProblems(['old', 'fixed here'], ['old']), [])
+  assert.deepEqual(newProblems(['same'], ['same', 'same']), ['same'])
 })
 
-test('BL-1301: a problem of a changed item is reported, one that was there before is not', () => {
-  const own = 'S1 BL-1299 is tagged rc.100 in the backlog but is neither in the rc.100 scope nor deferred'
-  assert.deepEqual(ownProblems([own, 'BL-77 is a NOT-STARTED BLOCKER for rc.100', 'BL-12999 is something else'], changedIds(diff)), [own])
+test('BL-1301: merged pull requests are looked up on the base, commits that mention an item on the branch', () => {
+  const run = asOnGitHub((args) => args.join(' '), 'BASE')
+  assert.equal(run(['log', '--first-parent', '--format=%s', 'HEAD']), 'log --first-parent --format=%s BASE')
+  assert.equal(run(['log', '--grep=BL-1', 'HEAD']), 'log --grep=BL-1 HEAD')
+})
+
+test('BL-1301: the slow rule S2 is not asked for, the others are', () => {
+  assert.deepEqual(withoutS2((o) => o.only)({ rc: 1, only: ['S1', 'S2', 'S4'] }), ['S1', 'S4'])
 })
