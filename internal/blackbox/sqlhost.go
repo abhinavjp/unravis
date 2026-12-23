@@ -419,6 +419,11 @@ func (g *sqlHostGroup) discoveryWanted(now time.Time, changed, retryDue bool) bo
 	if retryDue {
 		return true
 	}
+	// With no engine running and no instance known there is no counter object for the safety net to find (BL-1184: it
+	// cost a full performance-library refresh every 30 minutes on a PC without SQL Server).
+	if sig == 0 && len(g.prefixes) == 0 {
+		return false
+	}
 	return changed && (g.lastDiscover.IsZero() || now.Sub(g.lastDiscover) >= sqlRediscoverEvery)
 }
 
