@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "item": "project-thread-immdr5",
+  "title": "BL-814 (part): a slow recorder read is no longer cut; only silence ends it",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T03:15:42.147Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-814 (part): a slow recorder read is no longer cut; only silence ends it"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T03:15:42.147Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-immdr5\",\"thread\":null,\"backlog\":[\"BL-1178\",\"BL-814\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-immdr5",
+    "thread": null,
+    "backlog": [
+      "BL-1178",
+      "BL-814"
+    ]
+  }
+}
