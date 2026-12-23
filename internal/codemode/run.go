@@ -314,10 +314,7 @@ func (r *run) execute(ctx context.Context, set Settings, seed string, baseMs int
 	}
 	if out.fail != nil {
 		end.ErrorCode = out.fail.code
-		msg := out.fail.detail
-		if msg == "" {
-			msg = plain[out.fail.code]
-		}
+		msg := errorText(out.fail)
 		end.ErrorText = msg
 		res.Error = &RunError{Code: out.fail.code, Message: msg}
 	} else {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/codemode/privacy"
@@ -21,7 +22,8 @@ import (
 //
 // Honest limits. A script whose result depends on how much time went by (a second Date.now(), a performance.now()) ends differently on
 // the frozen clock: that is reported as a different result, not as an error. So is a script that a newer worker runs differently, which
-// is why SameWorker is in the answer.
+// is why SameWorker is in the answer. The record holds a hash of the tool list and not the list, so a script that looks at which tools
+// there are can end otherwise when they changed: SameTools says whether they are the same. The log is not compared.
 
 // ReplayRequest names the run. Surface and AllowIdentifiers mean what they mean in a RunRequest.
 type ReplayRequest struct {
@@ -35,15 +37,17 @@ type ReplayRequest struct {
 type ReplayResult struct {
 	V              int    `json:"v"`
 	RunID          string `json:"runId"`
-	Same           bool   `json:"same"`   // the same ending, and the same result to the byte
+	Same           bool   `json:"same"`   // the same ending, and the same result to the byte or the same text of a script error
 	Status         string `json:"status"` // how the replay ended
 	RecordedStatus string `json:"recordedStatus"`
 	ErrorCode      string `json:"errorCode,omitempty"`
 	RecordedError  string `json:"recordedErrorCode,omitempty"`
+	OtherErrorText bool   `json:"otherErrorText,omitempty"` // both ended with a script error, with another text
 	ResultHash     string `json:"resultSha256,omitempty"`
 	RecordedHash   string `json:"recordedResultSha256,omitempty"`
 	Calls          int    `json:"calls"`
 	SameWorker     bool   `json:"sameWorker"` // the very worker file that made the record
+	SameTools      bool   `json:"sameTools"`  // the script was offered the tools it had the first time
 	DurationMS     int64  `json:"durationMs"`
 }
 
@@ -73,6 +77,10 @@ type VerifyProblem struct {
 // ended by a clock, by a person or by a fault is not one of them.
 var replayable = []string{"", CodeScriptError, CodeTicks, CodeOOM, CodeStack, CodeOutputTooLarge}
 
+// replayIdle is how long a replayed script may stay silent while it waits for an answer that the record does not give yet. Such a script
+// waits for ever; without this it would hold one of the two slots for the whole time limit. It may also be computing, so it is not short.
+const replayIdle = 30 * time.Second
+
 // mayReplay is the switch and the permission of a run: a replay runs a script too.
 func (b *Broker) mayReplay(ctx context.Context, caseID, surface string) (Settings, error) {
 	var set Settings
@@ -100,13 +108,18 @@ func (b *Broker) mayReplay(ctx context.Context, caseID, surface string) (Setting
 // Verify recomputes the hash chain of the code runs of a case from its rows. It runs no script and answers with counts and hashes only, so
 // it works with code mode switched off: a record can be checked by somebody who does not want scripts to run.
 func (b *Broker) Verify(ctx context.Context, caseID string) (VerifyResult, error) {
-	store, _, err := b.cfg.Cases(ctx, caseID)
+	store, id, err := b.cfg.Cases(ctx, caseID)
 	if err != nil || store == nil {
 		return VerifyResult{}, refuse(CodeNoCase, plain[CodeNoCase])
 	}
-	rep, err := store.VerifyCodeChain(ctx, nil)
+	r, done, err := b.reader(ctx, id, RunRequest{})
 	if err != nil {
 		return VerifyResult{}, err
+	}
+	defer done()
+	rep, err := store.VerifyCodeChain(r.ctx, nil)
+	if err != nil {
+		return VerifyResult{}, r.readError(err)
 	}
 	out := VerifyResult{V: 1, OK: rep.OK, Runs: rep.Runs, OpenRuns: rep.OpenRuns, Rows: rep.Rows, HeadN: rep.HeadN, Head: rep.Head,
 		Problems: []VerifyProblem{}, MoreProblems: rep.MoreProblems, Warnings: append([]string{}, rep.Warnings...)}
@@ -114,6 +127,41 @@ func (b *Broker) Verify(ctx context.Context, caseID string) (VerifyResult, error
 		out.Problems = append(out.Problems, VerifyProblem(p))
 	}
 	return out, nil
+}
+
+// reader puts work that reads the record of a case among the live runs before it reads anything, so closing the case, a key change or a
+// lock ends it as it ends a run. It has a key of its own: the run it reads may be read twice at once. The caller calls done.
+func (b *Broker) reader(ctx context.Context, caseID string, req RunRequest) (r *run, done func(), err error) {
+	now := b.cfg.Now()
+	key, err := casestore.NewRunID(now)
+	if err != nil {
+		return nil, nil, refuse(CodeInternal, plain[CodeInternal])
+	}
+	r = &run{b: b, id: key, caseID: caseID, req: req, start: now, parent: ctx, usedIDs: map[int64]bool{}, tools: slices.Clone(b.tools)}
+	r.timer.now = b.cfg.Now
+	r.timer.kick = make(chan struct{}, 1)
+	r.ctx, r.cancel = context.WithTimeout(ctx, b.runCap)
+	r.callsCtx, r.callsCancel = context.WithCancel(r.ctx)
+	b.mu.Lock()
+	b.active[key] = r
+	b.mu.Unlock()
+	return r, func() {
+		r.cancel()
+		b.mu.Lock()
+		delete(b.active, key)
+		b.mu.Unlock()
+	}, nil
+}
+
+// readError is what reading the record ended with: the reason the work was ended, when that is why it failed.
+func (r *run) readError(err error) error {
+	if r.ctx.Err() == nil {
+		return err
+	}
+	r.settleCause()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return refuse(r.cause.code, plain[r.cause.code])
 }
 
 // Replay runs a recorded run again. Everything that stops it from being compared is a Refusal: replay_not_possible (the record does not
@@ -139,52 +187,42 @@ func (b *Broker) Replay(ctx context.Context, req ReplayRequest) (ReplayResult, e
 	if err != nil || store == nil {
 		return ReplayResult{}, refuse(CodeNoCase, plain[CodeNoCase])
 	}
-	rec, calls, answers, err := b.readRecord(ctx, store, req)
+	r, done, err := b.reader(ctx, caseID, RunRequest{Surface: req.Surface})
 	if err != nil {
 		return ReplayResult{}, err
 	}
-
-	now := b.cfg.Now()
-	// The key of the live table: a replay has no id of its own, and the run it repeats may be replayed twice at once.
-	key, err := casestore.NewRunID(now)
-	if err != nil {
-		return ReplayResult{}, refuse(CodeInternal, plain[CodeInternal])
+	defer done()
+	rec, calls, answers, err := b.readRecord(r.ctx, store, req)
+	if err == nil {
+		err = r.ctx.Err() // told to stop when the last read was done: no script starts
 	}
-	r := &run{b: b, id: key, caseID: caseID, req: RunRequest{Code: rec.Source, Surface: req.Surface}, allow: rec.AllowIdentifiers, start: now, parent: ctx,
-		usedIDs: map[int64]bool{}, guard: privacy.NewGuard(rec.AllowIdentifiers), tools: slices.Clone(b.tools)}
-	r.timer.now = b.cfg.Now
-	r.timer.kick = make(chan struct{}, 1)
-	r.ctx, r.cancel = context.WithTimeout(ctx, b.runCap)
-	r.callsCtx, r.callsCancel = context.WithCancel(r.ctx)
-	defer r.cancel()
-	b.mu.Lock()
-	b.active[key] = r
-	b.mu.Unlock()
-	defer func() {
-		b.mu.Lock()
-		delete(b.active, key)
-		b.mu.Unlock()
-	}()
+	if err != nil {
+		return ReplayResult{}, r.readError(err)
+	}
+	r.allow, r.guard = rec.AllowIdentifiers, privacy.NewGuard(rec.AllowIdentifiers)
 
 	p := &replay{calls: calls, answers: answers, wireID: make([]int64, len(calls))}
 	out := r.guardedReplay(set, rec, p)
 	r.finishWatchers()
+	// A run over MCP had the tools of its grant and not all of them.
+	sameTools := rec.Surface != "mcp" && rec.ToolSchemaHash == b.schema
+	if out.fail != nil && out.fail.code == CodeReplayDivergence && !sameTools {
+		out.fail = &failure{code: CodeReplayNotPossible, detail: "The script did not make the same tool calls, and it was not offered the same tools either. That says nothing about the record."}
+	}
 	if out.fail != nil && !slices.Contains(replayable, out.fail.code) {
-		msg := out.fail.detail
-		if msg == "" {
-			msg = plain[out.fail.code]
-		}
-		return ReplayResult{}, refuse(out.fail.code, msg)
+		return ReplayResult{}, refuse(out.fail.code, errorText(out.fail))
 	}
 
 	res := ReplayResult{V: 1, RunID: rec.RunID, Status: statusFor(out.fail), RecordedStatus: rec.Status, RecordedError: rec.ErrorCode, RecordedHash: rec.ResultHash,
-		Calls: len(calls), SameWorker: out.workerSH == rec.WorkerSHA256, DurationMS: b.cfg.Now().Sub(now).Milliseconds()}
+		Calls: len(calls), SameWorker: out.workerSH == rec.WorkerSHA256, SameTools: sameTools, DurationMS: b.cfg.Now().Sub(r.start).Milliseconds()}
 	if out.fail != nil {
 		res.ErrorCode = out.fail.code
+		res.OtherErrorText = out.fail.code == CodeScriptError && rec.ErrorCode == CodeScriptError &&
+			casestore.StoredErrorText(errorText(out.fail), rec.AllowIdentifiers) != rec.ErrorText
 	} else {
 		res.ResultHash = casestore.SHA256Hex(out.result)
 	}
-	res.Same = res.Status == res.RecordedStatus && res.ErrorCode == res.RecordedError && res.ResultHash == res.RecordedHash
+	res.Same = res.Status == res.RecordedStatus && res.ErrorCode == res.RecordedError && res.ResultHash == res.RecordedHash && !res.OtherErrorText
 	return res, nil
 }
 
@@ -204,7 +242,7 @@ func (b *Broker) readRecord(ctx context.Context, store casestore.CodeRunStore, r
 	rec, err := store.GetRun(ctx, req.RunID)
 	switch {
 	case errors.Is(err, casestore.ErrRunNotFound):
-		return no(CodeReplayNotPossible, "The case has no run with that id.")
+		return no(CodeNoRun, plain[CodeNoRun])
 	case errors.Is(err, casestore.ErrCodeTampered):
 		return no(CodeVerifyFailed, plain[CodeVerifyFailed])
 	case err != nil:
@@ -328,7 +366,7 @@ func (r *run) runReplay(set Settings, rec casestore.CodeRun, p *replay) (out out
 		return ended(CodeWorkerCrashed)
 	}
 	// Nothing outside is waited for, so the clock of the script never stands still. A script that waits for an answer that is not next in
-	// the record waits until it runs out: that is a divergence too, and the caller sees it as one.
+	// the record is stopped after replayIdle: that is a divergence too.
 	r.timer.begin()
 	// Answers are written on the side, as in a run: a worker that is itself writing would not read them, and nobody would read it.
 	rets := make(chan []byte, len(p.calls))
@@ -341,16 +379,24 @@ func (r *run) runReplay(set Settings, rec casestore.CodeRun, p *replay) (out out
 		}
 	}()
 	defer r.watchScriptTime(MaxTimeout)()
+	idle := time.NewTimer(r.b.replayIdle)
+	defer idle.Stop()
 	for {
+		idle.Reset(r.b.replayIdle)
 		var fr frameResult
 		select {
 		case fr = <-frames:
+		case <-idle.C:
+			if p.made > p.given {
+				return ended(CodeReplayDivergence)
+			}
+			continue
 		case <-r.ctx.Done():
 			r.settleCause()
 			r.mu.Lock()
 			out.fail = r.cause
 			r.mu.Unlock()
-			if out.fail.code == CodeWall && p.given < len(p.calls) {
+			if out.fail.code == CodeWall { // the recorded run ended by itself
 				out.fail = &failure{code: CodeReplayDivergence}
 			}
 			return out

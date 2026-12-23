@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/casestore"
 )
@@ -132,8 +133,12 @@ func TestReplayWithAnotherEnding(t *testing.T) {
 		t.Errorf("an error: %+v %v", got, err)
 	}
 	failed := e.run("return 1").RunID
-	if got, err = e.replay(failed); err != nil || !got.Same || got.RecordedError != CodeScriptError {
+	if got, err = e.replay(failed); err != nil || !got.Same || got.RecordedError != CodeScriptError || !got.SameTools {
 		t.Errorf("a recorded script error: %+v %v", got, err)
+	}
+	e.sp.script = func(w *fakeWorker) { w.doneErr(CodeScriptError, "another boom") }
+	if got, err = e.replay(failed); err != nil || got.Same || !got.OtherErrorText {
+		t.Errorf("another script error: %+v %v", got, err)
 	}
 }
 
@@ -151,17 +156,39 @@ func TestReplayHashOnlyNotReplayable(t *testing.T) {
 // changedStore is a case whose rows were changed behind the store's back.
 type changedStore struct {
 	casestore.CodeRunStore
+	run    func(*casestore.CodeRun)   // changes what GetRun answers
+	calls  func([]casestore.CodeCall) // changes what RunCalls answers
+	walk   func()                     // called while the chain is checked
 	bad    bool
 	result error
 }
 
 func (s *changedStore) VerifyCodeChain(ctx context.Context, a *casestore.ChainAnchor) (casestore.ChainReport, error) {
+	if s.walk != nil {
+		s.walk()
+	}
 	rep, err := s.CodeRunStore.VerifyCodeChain(ctx, a)
 	if s.bad {
 		rep.OK = false
 		rep.Problems = append(rep.Problems, casestore.ChainProblem{N: 2, Check: casestore.CheckBeginMismatch})
 	}
 	return rep, err
+}
+
+func (s *changedStore) GetRun(ctx context.Context, id string) (casestore.CodeRun, error) {
+	r, err := s.CodeRunStore.GetRun(ctx, id)
+	if s.run != nil {
+		s.run(&r)
+	}
+	return r, err
+}
+
+func (s *changedStore) RunCalls(ctx context.Context, id string) ([]casestore.CodeCall, error) {
+	c, err := s.CodeRunStore.RunCalls(ctx, id)
+	if s.calls != nil {
+		s.calls(c)
+	}
+	return c, err
 }
 
 func (s *changedStore) CallResult(ctx context.Context, runID string, seq int) ([]byte, error) {
@@ -206,7 +233,7 @@ func TestReplayRefusals(t *testing.T) {
 	_, err = e.replay(syntax)
 	wantRefusal(t, err, CodeReplayNotPossible)
 	_, err = e.replay("00000000-0000-7000-8000-000000000000")
-	wantRefusal(t, err, CodeReplayNotPossible)
+	wantRefusal(t, err, CodeNoRun)
 	_, err = e.replay("x")
 	wantRefusal(t, err, CodeBadRequest)
 	_, err = e.b.Replay(context.Background(), ReplayRequest{RunID: id, Surface: "mcp"})
@@ -241,6 +268,89 @@ func TestReplayAndCancel(t *testing.T) {
 	}
 	_, err = e.replay(res.RunID)
 	wantRefusal(t, err, CodeReplayNotPossible)
+}
+
+// The case can be closed while the record is still being read: nothing starts after that.
+func TestReplayAndVerifyAreCancelledWhileReading(t *testing.T) {
+	e := newEnv(t, func(w *fakeWorker) { w.done(1) })
+	id := e.run("return 1").RunID
+	told := 0
+	e.inner = &changedStore{CodeRunStore: e.cas, walk: func() { told = e.b.CancelCase(e.caseID) }}
+	_, err := e.replay(id)
+	wantRefusal(t, err, CodeCancelled)
+	if told != 1 || e.sp.started() != 1 {
+		t.Errorf("replay: told %d, workers %d", told, e.sp.started())
+	}
+	told = 0
+	_, err = e.b.Verify(context.Background(), "")
+	wantRefusal(t, err, CodeCancelled)
+	if told != 1 {
+		t.Errorf("verify: told %d", told)
+	}
+	if n := e.b.CancelCase(""); n != 0 {
+		t.Errorf("%d still among the live runs", n)
+	}
+}
+
+// What the replay compares besides the result, and what it cannot repeat.
+func TestReplayOfAnotherWorkerToolsAndRecord(t *testing.T) {
+	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"))
+	id := e.run("return 1").RunID
+	replay := func(s *changedStore) (ReplayResult, error) {
+		s.CodeRunStore = e.cas
+		e.inner = s
+		return e.replay(id)
+	}
+	other := strings.Repeat("0", 64)
+	if got, err := replay(&changedStore{run: func(r *casestore.CodeRun) { r.WorkerSHA256 = other }}); err != nil || got.SameWorker || !got.SameTools {
+		t.Errorf("another worker: %+v %v", got, err)
+	}
+	tools := func(r *casestore.CodeRun) { r.ToolSchemaHash = other }
+	grant := func(r *casestore.CodeRun) { r.Surface = "mcp" }
+	for name, change := range map[string]func(*casestore.CodeRun){"tools": tools, "grant": grant} {
+		if got, err := replay(&changedStore{run: change}); err != nil || got.SameTools {
+			t.Errorf("other %s: %+v %v", name, got, err)
+		}
+	}
+	_, err := replay(&changedStore{run: func(r *casestore.CodeRun) { r.StrippedJSHash = other }})
+	wantRefusal(t, err, CodeReplayNotPossible)
+	_, err = replay(&changedStore{calls: func(c []casestore.CodeCall) { c[0].DoneSeq = c[1].DoneSeq }})
+	wantRefusal(t, err, CodeVerifyFailed)
+	_, err = replay(&changedStore{calls: func(c []casestore.CodeCall) { c[1].Seq = 3 }})
+	wantRefusal(t, err, CodeVerifyFailed)
+
+	// Another call is no sign of a changed record when the tools were others.
+	e.sp.script = func(w *fakeWorker) { _, _ = w.Call("audit_list_sources", map[string]any{}) }
+	_, err = replay(&changedStore{run: grant})
+	wantRefusal(t, err, CodeReplayNotPossible)
+	_, err = replay(&changedStore{})
+	wantRefusal(t, err, CodeReplayDivergence)
+}
+
+// A script that waits for an answer the record gives only after a call it does not make must not hold a slot for two minutes.
+func TestReplayThatWaitsForEverEndsSoon(t *testing.T) {
+	first := make(chan struct{})
+	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"), func(e *env) {
+		e.hosts = func(HostScope) Host {
+			return hostFunc(func(_ context.Context, tool string, _ json.RawMessage) ([]byte, bool) {
+				if tool == "audit_get_guide" {
+					<-first // ends last
+				} else {
+					defer close(first)
+				}
+				return []byte(`{}`), false
+			})
+		}
+	})
+	id := e.run("return 1").RunID
+	e.b.replayIdle = 50 * time.Millisecond
+	e.sp.script = func(w *fakeWorker) { _, _ = w.Call("audit_get_guide", map[string]any{"b": 1, "a": 2}) }
+	begin := time.Now()
+	_, err := e.replay(id)
+	wantRefusal(t, err, CodeReplayDivergence)
+	if took := time.Since(begin); took > 20*time.Second {
+		t.Errorf("it took %s", took)
+	}
 }
 
 // procSpawner starts the real worker as a plain process: a test of the script engine, not of the sandbox.

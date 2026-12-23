@@ -5412,6 +5412,7 @@
         ],
         "example": "unravis code verify -o json",
         "limits": [
+          "its own timeout is 2m30s (the global --timeout is 30s)",
           "runs no script and works with code mode switched off",
           "rows cut off the end show only against a head you noted earlier"
         ],

@@ -169,12 +169,12 @@ func (st *state) codeVerifyCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "verify",
 		Short: "Check that the record of the code runs in a case was not changed",
-		Long: "Computes the hash chain of the recorded code runs again and names the first checks that fail. It runs no script and works with code mode switched off. " +
+		Long: "Computes the hash chain of the recorded code runs again and names the first checks that fail. It runs no script and works with code mode switched off. A record with many kept answers takes a while; --timeout gives it more time. " +
 			"Note the head it prints: rows that were cut off the end show only against a head noted earlier. A changed record exits with a non-zero code. " +
 			"Give the same arguments as one JSON object with --request FILE (or - for the input) instead.",
 		Example:     "  unravis code verify\n  unravis code verify --case ge3dgmrtgq4tkmzrha2tomjxgi -o json",
 		Args:        cobra.NoArgs,
-		Annotations: online("code.verify", ""),
+		Annotations: online("code.verify", CodeTimeout.String()),
 		RunE: func(c *cobra.Command, args []string) error {
 			a, err := st.requestOr(c, []string{"case"}, func() (json.RawMessage, error) {
 				m, err := recordArgs(c, caseID)
@@ -222,12 +222,17 @@ func replayTable(w io.Writer, data json.RawMessage) error {
 		RecordedHash   string `json:"recordedResultSha256"`
 		Calls          int    `json:"calls"`
 		SameWorker     bool   `json:"sameWorker"`
+		SameTools      bool   `json:"sameTools"`
+		OtherErrorText bool   `json:"otherErrorText"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil {
 		return pretty(w, data)
 	}
+	if d.OtherErrorText {
+		d.ErrorCode += " (another text)"
+	}
 	return clicore.WriteTable(w, []string{"FIELD", "RECORDED", "REPLAY"}, [][]string{{"run id", d.RunID, ""}, {"same", "", yesNo(d.Same)}, {"status", d.RecordedStatus, d.Status},
-		{"error", d.RecordedError, d.ErrorCode}, {"result (sha256)", d.RecordedHash, d.ResultHash}, {"tool calls", strconv.Itoa(d.Calls), strconv.Itoa(d.Calls)}, {"same worker file", "", yesNo(d.SameWorker)}})
+		{"error", d.RecordedError, d.ErrorCode}, {"result (sha256)", d.RecordedHash, d.ResultHash}, {"tool calls", strconv.Itoa(d.Calls), strconv.Itoa(d.Calls)}, {"same worker file", "", yesNo(d.SameWorker)}, {"same tools", "", yesNo(d.SameTools)}})
 }
 
 func verifyTable(w io.Writer, data json.RawMessage) error {
