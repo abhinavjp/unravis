@@ -29,7 +29,7 @@ Kind: Choice (and a step for you).
 Recommendation: A. It is what BL-1009 says and the only one that helps the agent on a server.
 You will need to (only if you choose A and want summaries on a Live server): type "update the recorder on <server name>" in chat for each server, UK-01 first. Until you do, that server still reads raw readings as today.
 Blocks: the per-minute summary work: the recorder part and the faster long reads ([P-05] to [P-08]).
-Your answer: ____ (type A, B or C in chat). Status: open.
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1). Each Live host's recorder update still needs the owner's own typed message.
 If you do not answer: A is built. Changing later costs a new build and a recorder update on every Live host that already has it (changes a Live server, needs your typed message).
 
 ## D-1b How much disk may the summaries use? (answer later, when the number exists)

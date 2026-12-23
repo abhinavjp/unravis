@@ -225,7 +225,7 @@ func TestFailFastConfigAndBodyStepOrder(t *testing.T) {
 		seen := 0
 		for _, s := range steps {
 			switch s.Name {
-			case "Completeness (pull requests)", "Parity (UI change needs CLI, MCP and Code mode)", "Factory routing (product code needs a work item)":
+			case "Completeness (pull requests)", "Pull request text (backlog id, reuse map, parity, attestation, owner citation)", "Factory routing (product code needs a work item)":
 				seen++
 			case "Checks that always run (tests of the CI tools, action pins)":
 				return seen == 3

@@ -60,7 +60,7 @@ Recommended: **A**. No change happens on a Live server without your own typed me
 You will need to: (1) ask your SQL administrator to run the read-only checks and paste the results in chat; (2) later, type "switch UK-01 to Deep" yourself; (3) type the rollback message too if anything turns out heavy.
 Blocks: the live proof on UK-01 and the ticks for BL-791 and BL-808. Everything else goes on. (P-08)
 If you do not answer: nothing is switched on at UK-01. The deadlock counter is proven live (it already records), the Deep-only parts (exact deadlock times and the Top statements numbers) stay unproven on live data and unticked, and I say so plainly in the live-check file. Changing your mind later costs nothing but time.
-Your answer: ____ Status: open
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1). UK-01 switches to Deep only on the owner's own typed message.
 
 ## D-4. May the Top statements panel ever show the SQL query text?
 Kind: Choice
