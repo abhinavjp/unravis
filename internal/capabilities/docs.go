@@ -179,6 +179,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "query text, command arguments, message text, paths, addresses and read keys"},
 	},
+	"blackbox_get_happened": {
+		Summary: "Give the sentences of the screen's What happened and Latest compared views for one Blackbox and window: the recorder's state, what it noted (gaps, crash dumps, notes), Windows events, and how processor, free memory, disk time and disk queue stand against their own range.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
+		Refuses: []string{"a host with a limited source grant", "dump contents, read keys, folders and network addresses"},
+	},
 	"blackbox_get_diagnostics": {
 		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
 		Needs:   []string{"app", "blackbox"},
@@ -704,6 +711,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox suspects --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"query text, command arguments, message text, paths, addresses and read keys"},
+	},
+	"blackbox happened": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox happened --host UK-WEB-01 --from 2026-12-01T09:00:00Z --to 2026-12-01T10:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses"},
 	},
 	"blackbox facts": {
 		Needs:   []string{"app", "blackbox"},

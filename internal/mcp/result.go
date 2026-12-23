@@ -357,6 +357,11 @@ var toolShapes = map[string]shape{
 		stable:      []string{"contract", "range", "servers", "timeline", "page", "complete", "timeZone", "note"},
 		hint:        "lower limit, or read the next page with page.nextCursor",
 	},
+	"blackbox_get_happened": {
+		untrusted: []string{"hostName", "screen.verdict", "screen.items[].title", "screen.items[].detail", "screen.health[].value", "screen.latest.counters[].title", "screen.latest.counters[].sentence"},
+		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
+		hint:      "ask for a shorter window",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},

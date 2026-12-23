@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/casestore"
 )
 
@@ -85,6 +86,9 @@ type bbSeriesBody struct {
 	// Shape is "" (the points are [t, avg, lo, hi]) or "m4" (the points are
 	// [t, avg, lo, hi, first, last]).
 	Shape string `json:"shape"`
+	// ViewLines keeps only the lines the What happened and Latest compared views read, and no programs, so the JSON answer of a busy
+	// server stays inside the reply limit (BL-1067). The screen never sets it.
+	ViewLines bool `json:"viewLines,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -846,6 +850,9 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	if rd.Status != nil {
 		ans.KeepDays = rd.Status.KeepDays
 	}
+	if body.ViewLines {
+		bbKeepViewLines(&ans)
+	}
 	if body.Shape == "m4" && strings.Contains(r.Header.Get("Accept"), bbSeriesBinaryType) {
 		writeBBSeriesBinary(w, ans)
 		return
@@ -903,6 +910,21 @@ func bbGapsFrom(gaps []bbSeriesGap, from time.Time) []bbSeriesGap {
 		out = append(out, g)
 	}
 	return out
+}
+
+// bbKeepViewLines cuts an answer to the lines the two text views read (blackboxwords.NeededLines).
+func bbKeepViewLines(ans *bbSeriesAnswer) {
+	keys := make([]string, len(ans.Lines))
+	for i, l := range ans.Lines {
+		keys[i] = l.Key
+	}
+	lines := ans.Lines[:0]
+	for i, keep := range blackboxwords.NeededLines(keys) {
+		if keep {
+			lines = append(lines, ans.Lines[i])
+		}
+	}
+	ans.Lines, ans.Processes, ans.ProcessStarts = lines, []bbSeriesProc{}, nil
 }
 
 // bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once.

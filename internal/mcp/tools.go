@@ -351,6 +351,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxEvents(ctx, raw)
 	case "blackbox_get_facts":
 		return b.blackboxFacts(ctx, raw)
+	case "blackbox_get_happened":
+		return b.blackboxHappened(ctx, raw)
 	case "blackbox_get_suspects":
 		return b.blackboxSuspects(ctx, raw)
 	case "blackbox_get_history":

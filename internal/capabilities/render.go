@@ -133,15 +133,13 @@ func LLMS(m Manifest) string {
 	line("")
 	line("## Code mode (%d functions)", len(m.CodeMode.Bindings))
 	line("%s", m.CodeMode.Summary)
-	line("- Declarations: %s. Run: %s. A recorded run: %s", m.CodeMode.Types, m.CodeMode.Run, strings.Join(recorded, ", "))
+	line("- Declarations: %s. Run: %s. Example: %s. A recorded run: %s", m.CodeMode.Types, m.CodeMode.Run, m.CodeMode.Example, strings.Join(recorded, ", "))
 	var names []string
 	for _, f := range m.CodeMode.Bindings {
 		names = append(names, f.Name)
 	}
 	line("- Functions: %s", strings.Join(names, ", "))
-	line("- Example: %s", m.CodeMode.Example)
-	line("- Needs: %s", needList(m.CodeMode.Needs))
-	line("- Limits: %s", strings.Join(m.CodeMode.Limits, "; "))
+	line("- Needs: %s. Limits: %s", needList(m.CodeMode.Needs), strings.Join(m.CodeMode.Limits, "; "))
 	line("- %s", m.CodeMode.Note)
 	return b.String()
 }
