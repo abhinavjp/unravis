@@ -30,6 +30,9 @@ func TestTagKindFitsMatchesTheWebRule(t *testing.T) {
 	if !tagKindFits("iis-w3c", "iis-w3c") || tagKindFits("iis-w3c", "iis-httperr") {
 		t.Fatal("equal importer names fit, different ones do not")
 	}
+	if !tagKindFits("app-log", "redis-log") {
+		t.Error("an app-log tag must pair with a redis-log import (BL-CF-02)")
+	}
 	if !tagKindFits("app-log", "serilog-clef") || tagKindFits("app-log", "iis-w3c") {
 		t.Fatal("an app-log tag fits any importer that is not a catalog name")
 	}
