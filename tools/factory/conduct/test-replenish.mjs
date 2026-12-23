@@ -301,6 +301,13 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
         sh(ws, 'rm', '-q', '.github/x.yml'); sh(ws, 'commit', '-q', '-m', 'drop'); }, /denied path \(\.github\/x\.yml\)/u],
       [(ws) => { fs.writeFileSync(path.join(ws, 'conf.go'), 'const apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
         fs.writeFileSync(path.join(ws, 'conf.go'), 'package x\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'rm'); }, /secret/u],
+      // Git lists no files and no patch for a merge commit, so what one adds was invisible to both checks (review of 24 Dec 2026).
+      [(ws) => { fs.writeFileSync(path.join(ws, 'b.txt'), 'b\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'harmless');
+        fs.mkdirSync(path.join(ws, '.github')); fs.writeFileSync(path.join(ws, '.github', 'x.yml'), 'a: 1\n'); sh(ws, 'add', '.');
+        const tree = sh(ws, 'write-tree');
+        sh(ws, 'reset', '-q', '--hard', sh(ws, 'commit-tree', tree, '-p', 'HEAD', '-p', 'origin/develop', '-m', 'merge')); }, /merge commit/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'conf.go'), '++ apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'plus'); }, /secret/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'x.bin'), Buffer.from([0, 1, 2, 0])); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'bin'); }, /binary file/u],
     ];
     let n = 0;
     for (const [work, reason] of cases) {

@@ -148,6 +148,9 @@ test('isolation status fails closed until every check passes', () => {
     assert.equal(status().problem, null);
     l2r = 'ENABLED';
     assert.match(status().problem, /local-to-remote .* enabled/u);
+    fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), '{}');
+    assert.equal(status().problems.length, 1, 'while links are open the outbox is not read, so its bad probe is not reported');
+    fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), JSON.stringify(goodProbe()));
     l2r = 'DISABLED';
     assert.match(isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts: () => null }).problem, /could not be read/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
