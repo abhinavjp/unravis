@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	discovery "api-audit-explorer/internal/discover"
 	"api-audit-explorer/internal/iislog"
 )
 
@@ -75,7 +74,7 @@ func defaultMongoLogPaths() []string {
 			if err != nil {
 				continue
 			}
-			if p := discovery.MongoLogPath(data); p != "" && filepath.IsAbs(p) {
+			if p := mongoLogPath(data); p != "" && filepath.IsAbs(p) {
 				out = append(out, p)
 			}
 		}
@@ -84,6 +83,36 @@ func defaultMongoLogPaths() []string {
 		}
 	}
 	return out
+}
+
+// mongoLogPath is the systemLog.path of a mongod.cfg, or "" when it names no log file. No other value is read.
+func mongoLogPath(data []byte) string {
+	inLog, path, dest := false, "", ""
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimRight(line, "\r \t")
+		if line == "" || strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		if line[0] != ' ' && line[0] != '\t' {
+			inLog = line == "systemLog:"
+			continue
+		}
+		if !inLog {
+			continue
+		}
+		key, value, _ := strings.Cut(strings.TrimSpace(line), ":")
+		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		switch key {
+		case "path":
+			path = value
+		case "destination":
+			dest = value
+		}
+	}
+	if dest != "" && !strings.EqualFold(dest, "file") {
+		return ""
+	}
+	return path
 }
 
 func readBounded(path string, limit int64) ([]byte, error) {

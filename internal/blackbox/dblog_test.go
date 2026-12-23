@@ -82,6 +82,16 @@ func TestBL796RedisWindowsLineMarksAreRead(t *testing.T) {
 	}
 }
 
+func TestBL797MongoLogPathIsReadFromTheSettings(t *testing.T) {
+	cfg := "storage:\n  dbPath: C:\\data\nsystemLog:\r\n  destination: file\r\n  path: \"C:\\log\\mongod.log\"\nnet:\n  path: no\n"
+	if got := mongoLogPath([]byte(cfg)); got != `C:\log\mongod.log` {
+		t.Fatalf("path = %q", got)
+	}
+	if got := mongoLogPath([]byte("systemLog:\n  destination: syslog\n  path: x\n")); got != "" {
+		t.Fatalf("path = %q", got)
+	}
+}
+
 func TestDBLogWithoutALogIsNotApplicable(t *testing.T) {
 	if _, err := newDBLogGroup("redisLog", []string{filepath.Join(t.TempDir(), "none.log")}, countRedisLine); err != errNotApplicable {
 		t.Fatalf("err = %v", err)
